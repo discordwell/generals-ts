@@ -33,6 +33,7 @@ mod path;
 mod refpack;
 pub use compression::*;
 pub use disk::*;
+pub use inflate::inflateRaw;
 pub use path::*;
 pub use refpack::REF_encode;
 
@@ -42,6 +43,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use text::AsciiString;
 
 /// What lies on the player's disk, by its key: see [`pathKey`].
+#[derive(Clone)]
 struct Node {
     disk: Arc<dyn Disk>,
     /// Below the folder that was mounted, as the disk spells it.
@@ -50,6 +52,7 @@ struct Node {
 }
 
 /// What the game has written. A folder has no content.
+#[derive(Clone)]
 struct Stored {
     name: AsciiString,
     content: Option<Arc<[u8]>>,
@@ -109,6 +112,20 @@ impl File {
 }
 
 impl FileSystem {
+    /// The same files, and a folder more: [`FileSystem::mount`].
+    pub fn with(&self, path: &[u8], disk: Arc<dyn Disk>) -> FileSystem {
+        let mut files = FileSystem {
+            mounted: self.mounted.clone(),
+            local: self.local.clone(),
+            written: self.written.clone(),
+            m_archiveFileMap: self.m_archiveFileMap.clone(),
+            archived: self.archived.clone(),
+            m_fileExist: Mutex::default(),
+            m_language: self.m_language.clone(),
+        };
+        files.mount(path, disk);
+        files
+    }
     /// Puts a folder of the player's where the game finds it: `""` is the working directory, in which every relative path begins, and any other path has a drive. A folder inside of another one hides what lies there.
     pub fn mount(&mut self, path: &[u8], disk: Arc<dyn Disk>) {
         let root = pathKey(path);

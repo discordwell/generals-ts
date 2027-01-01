@@ -51,6 +51,14 @@ impl Stands {
     }
 }
 
+/// This match does not begin: its map is broken, or asks for something that the rules do not have.
+fn cannot(of: &str) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(1);
+    to.text(of);
+    std::mem::take(&mut to.0)
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum Kind {
     Friend,
@@ -134,6 +142,9 @@ impl Ours {
             self.told = Some((stands, Instant::now()))
         }
     }
+    pub fn cannot(&self, net: &Net, of: &str) {
+        net.send(self.known(Kind::Relay).map(|link| (link, cannot(of))))
+    }
     /// This machine does not lead any more, or not yet: whoever follows it has to look elsewhere.
     pub fn sendAway(&mut self, net: &Net) {
         let friends: Vec<Number> = self.all.iter().filter(|(_, it)| it.kind == Kind::Friend).map(|(link, _)| *link).collect();
@@ -167,10 +178,12 @@ mod tests {
             watchDelay: 180,
             gathering: 120,
             seats: vec![seat(0, "Änne"), seat(255, "W")],
+            map: vec![80, 75, 5, 6],
         };
         let all = [Wish::Begin(setup), Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() }, Wish::End { of: "abc-2".into() }];
         all.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(i)).as_ref(), Ok(wish)));
         assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true }.write(), line(3));
+        assert_eq!(cannot("abc-2"), line(4));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

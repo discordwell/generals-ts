@@ -15,12 +15,15 @@ const REACHED = 2000
 /** What a page asks for: /play/MATCH/NAME, where the name is that of one of its three lines. */
 const PLAY = /^(?:\/[a-z0-9]+)?\/play\/([a-z0-9-]{1,40})\/([0-9a-f]{33})$/
 
+type State = Extract<FromMachine, { kind: 'state' }>
 /** One machine, at ws://ADDRESS or wss://ADDRESS. */
 class Machine {
   readonly url: URL
   private readonly key: string
   private socket: WebSocket | null = null
-  private last: { said: FromMachine; at: number } | null = null
+  private last: { said: State; at: number } | null = null
+  /** The match that it cannot begin */
+  refuses = ''
   private isClosed = false
 
   constructor(address: string, key: string) {
@@ -34,7 +37,9 @@ class Machine {
     socket.onopen = () => socket.send(new TextEncoder().encode(this.key))
     socket.onmessage = ({ data }) => {
       try {
-        this.last = { said: fromBytes(fromMachine, new Uint8Array(data as ArrayBuffer)), at: performance.now() }
+        const said = fromBytes(fromMachine, new Uint8Array(data as ArrayBuffer))
+        if (said.kind === 'cannot') this.refuses = said.match
+        this.last = said.kind === 'state' ? { said, at: performance.now() } : null
       } catch {
         socket.close()
       }
@@ -50,7 +55,7 @@ class Machine {
     this.socket?.close()
   }
   /** Null: it is not there. */
-  get state(): FromMachine | null {
+  get state(): State | null {
     return this.last && performance.now() - this.last.at < OLD ? this.last.said : null
   }
   tell(what: ToMachine): void {
@@ -112,8 +117,10 @@ export class PlayingMachines implements Machines {
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })
     if (pair) pair.match = ''
   }
-  stateOf(match: string): { seconds: number; isOver: boolean } | null {
-    return this.pairOf(match)?.leads(match)?.state ?? null
+  stateOf(match: string): { seconds: number; isOver: boolean; isRefused?: boolean } | null {
+    const pair = this.pairOf(match)
+    if (pair?.machines.some(({ refuses }) => refuses === match)) return { seconds: 0, isOver: true, isRefused: true }
+    return pair?.leads(match)?.state ?? null
   }
 
   /** Whether this is the line of a guest. `head` is what has come behind the request, and `address` whose it is. */

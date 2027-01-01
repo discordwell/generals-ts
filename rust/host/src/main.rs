@@ -1,14 +1,15 @@
 //! One machine plays a match for all, without a window, and sends each player only what he can see. docs/hosted.md says how.
 //!
 //!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 limit=0 pro=RULES teams=2, watchers=3 late=180 (seconds behind),
-//!                                                                      led=yes (computers lead the armies of those who sit there)
+//!                                                                      led=yes (computers lead the armies of those who sit there), own=FILE (a ZIP archive with the map)
 //!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
 //!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
 //!
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
-//!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same
+//!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
+//!                                                                      state of the first one each so many steps, as the second machine does
 //!
 //! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
 
@@ -23,6 +24,7 @@ mod late;
 mod log;
 mod net;
 mod ours;
+mod ownmap;
 mod pack;
 mod people;
 mod play;
@@ -128,6 +130,7 @@ fn made(words: &Words) -> Result<Setup, String> {
         watchDelay: words.number("late", 0)?,
         gathering: words.number("gathering", 120)?,
         seats,
+        map: words.text("own").map(std::fs::read).transpose().map_err(|error| error.to_string())?.unwrap_or_default(),
     })
 }
 fn listen(words: &Words) -> Result<net::Net, String> {
@@ -194,13 +197,17 @@ fn keep(words: Vec<String>) -> Result<(), String> {
 }
 
 fn same(words: &Words) -> Result<(), String> {
-    let (maps, other) = (words.text("maps").map(Path::new), words.text("as").ok_or("as=FOLDER")?);
+    let (maps, states) = (words.text("maps").map(Path::new), words.number("states", 0)?);
     let setup = made(words)?;
     let begin = |files| game::Game::begin(&files, &setup, Arc::new(Threads::from_environment()));
-    let nothing = files::Folder::new("");
-    let mut both = [begin(game::files(maps))?, begin(game::filesIn([files::Folder::new(other), nothing], None))?];
+    let others = words.text("as").map_or_else(|| game::files(maps), |other| game::filesIn([files::Folder::new(other), files::Folder::new("")], None));
+    let mut both = [begin(game::files(maps))?, begin(others)?];
     for step in 0..words.number("until", 3000)? {
-        if step % 100 == 0 && both[0].sum() != both[1].sum() {
+        if states > 0 && step % states == 0 && step > 0 {
+            let state = both[0].state();
+            both[1].take(&state)?
+        }
+        if step % if states > 0 { 10 } else { 100 } == 0 && both[0].sum() != both[1].sum() {
             for it in both[0].world.differences(&both[1].state(), 3).map_err(|error| error.0)? {
                 println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
             }

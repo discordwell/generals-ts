@@ -413,6 +413,7 @@ function openLines(rooms: Rooms): void {
     }
     if (DEVELOPMENT) Object.assign(self, { guest: own })
   }
+  LANRoomFile.endMatch = () => guest?.end()
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
 let hasMachines = false

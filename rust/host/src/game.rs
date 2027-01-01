@@ -1,11 +1,14 @@
 //! The engine with one match in it: it begins, runs its steps, and gives and takes its whole state.
 
 use crate::form::{Player, Score};
+use crate::ownmap::OwnMap;
 use crate::setup::Setup;
+use door::Door;
 use files::{Disk, FileSystem, Folder};
 use object::{PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use threads::Threads;
@@ -36,7 +39,17 @@ pub fn filesIn(folders: [Arc<dyn Disk>; 2], maps: Option<&Path>) -> Arc<FileSyst
     Arc::new(files)
 }
 impl Game {
+    /// A map may come from anybody, and when the rules stop at it that is an answer like any other.
     pub fn begin(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
+        let files = if setup.map.is_empty() {
+            files.clone()
+        } else {
+            let map = OwnMap::unpack(&setup.map).ok_or("the map that came with it is damaged")?;
+            Arc::new(files.with(OwnMap::folder(&setup.settings).ok_or("these settings are not understood")?.as_bytes(), Arc::new(map)))
+        };
+        catch_unwind(AssertUnwindSafe(|| Game::beginWith(&files, setup, threads))).unwrap_or_else(|_| Err("the rules stop at its map".into()))
+    }
+    fn beginWith(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
         let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
         orders::fill();
         let mut info = start::GameInfo::parse(&setup.settings, &rules).ok_or("these settings are not understood")?;
@@ -44,7 +57,9 @@ impl Game {
         if info.m_isLargeBattle {
             rules.repairFiles(info.repairs())
         }
-        let (world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
+        let (mut world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
+        // Who begins in the middle, with the second machine or behind a fault, has to know what he has seen.
+        Door::keepMemories(&mut world);
         // No two start at the same place. The map has players of its own, who start nowhere and take no part.
         let list = world.the::<PlayerList>().m_players.clone();
         let takesPart = world.the::<VictoryConditions>().m_players;

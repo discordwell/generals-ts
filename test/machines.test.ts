@@ -7,6 +7,7 @@ import { Client } from '../src/net/client.ts'
 import { fromMachine, type Machines, type Match, settingsOf, toMachine } from '../src/net/machines.ts'
 import { GAME, type Seat, SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
+import { readZip, writeZip } from '../src/formats/zip.ts'
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 const ticket = (first: number): Uint8Array => Uint8Array.from({ length: 16 }, (_, i) => i + first)
@@ -16,12 +17,21 @@ test('the relay and a machine that plays mean the same', () => {
   const setup = {
     name: 'abc-2', number: 2, settings: 'US=1;S=HP1:;', steps: 60, patience: 20, strength: 1, watchDelay: 180, gathering: 120,
     seats: [{ ticket: ticket(0), slot: 0, name: 'Änne' }, { ticket: ticket(255), slot: 255, name: 'W' }],
+    map: Uint8Array.of(80, 75, 5, 6),
   }
   const lines = [
     toBytes(toMachine, { kind: 'begin', setup }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
-    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true }),
+    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
+})
+
+/** And this archive: rust/host/src/ownmap.rs. The time in it is the same everywhere. */
+test('a machine can read a map that a page has packed', async () => {
+  const packed = Uint8Array.from(Buffer.from(readFileSync(new URL('../rust/host/src/ownmap.txt', import.meta.url), 'utf8').trim(), 'hex'))
+  const files = [{ name: 'X.map', content: new Uint8Array(300).fill(109), time: new Date(2026, 0, 1) }, { name: 'X.tga', content: new Uint8Array(9), time: new Date(2026, 0, 1) }]
+  assert.equal(hex(new Uint8Array(await (await writeZip(files)).arrayBuffer())), hex(packed))
+  assert.deepEqual((await readZip(new Blob([packed]))).map(({ name, content }) => [name, content.length]), [['X.map', 300], ['X.tga', 9]])
 })
 
 test('a room becomes the line of settings, and nothing that somebody has chosen can end it', () => {
@@ -38,7 +48,7 @@ class Trial implements Machines {
   readonly begun: Match[] = []
   readonly seats: string[] = []
   readonly ended: string[] = []
-  state: { seconds: number; isOver: boolean } | null = { seconds: 1, isOver: false }
+  state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false }
   areThere = true
   begin(match: Match): boolean {
     if (this.areThere) this.begun.push(match)
@@ -46,7 +56,7 @@ class Trial implements Machines {
   }
   seat(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
   end(match: string): void { this.ended.push(match) }
-  stateOf(): { seconds: number; isOver: boolean } | null { return this.state }
+  stateOf(): ReturnType<Machines['stateOf']> { return this.state }
 }
 
 test('a room with Anti-maphack has its matches played by a machine, one after the other, and everybody gets a ticket of his own', () => {
@@ -105,4 +115,23 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   machines.state = null
   wait(70)
   assert.equal(guest.client.room!.phase, 'room', 'nobody plays it any more')
+
+  // A map that only the host has goes to the machine too, and when he is quicker than it the match begins as soon as it is there.
+  const own = new Uint8Array(100_000).map((_, i) => i * 7), set = (name: string, value: string): void => host.client.tell({ kind: 'set', place: GAME, name, value })
+  machines.state = { seconds: 0, isOver: false }
+  set('mapCRC', '77')
+  set('map', 'userdata\\maps\\y\\y.map')
+  wait(1)
+  start()
+  assert.equal(machines.begun.length, 2, 'without its map it does not begin')
+  host.client.offer('77', own)
+  wait(5)
+  assert.equal(hex(machines.begun[2]!.map), hex(own))
+  assert.equal(guest.client.room!.phase, 'playing')
+  machines.state = { seconds: 0, isOver: true, isRefused: true }
+  wait(1)
+  assert.deepEqual([guest.client.room!.phase, guest.client.played!.game, guest.client.played!.match], ['room', 0, `${code}-3`], 'a machine that cannot play it says so')
+  machines.state = { seconds: 0, isOver: false }
+  start()
+  assert.equal(hex(machines.begun[3]!.map), hex(own), 'it is here already')
 })

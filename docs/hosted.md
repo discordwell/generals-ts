@@ -32,6 +32,7 @@ The room of such a relay has the choice **Anti-maphack**. Where there is no mach
 ## Who is who
 
 - **The relay** keeps the room as in any game: who sits where, armies, colours, teams, map, chat. At the start it makes a ticket for everybody, 16 random bytes, and tells a machine what to play: the line of settings as in the head of a recording, and the tickets (`src/net/machines.ts`).
+  A map that only the host has goes with it, as his page has packed it for the others. The machine reads the map and what it changes of the rules, and nothing else in it; when it cannot play it, it says so, and all are back in the room.
 - **The machine** lets in who has a ticket, and nobody else. It knows no account and no address, and its log has neither names nor tickets.
 - **The page** comes to the machine through the relay, at `/play/MATCH/...`. The relay leads the line on without looking into it. So a page needs no other address, and does not notice which of two machines answers.
 
@@ -51,6 +52,7 @@ The room of such a relay has the choice **Anti-maphack**. Where there is no mach
 |---|---|
 | is slow | gets less: smaller letters, fewer of them |
 | is gone | the clock goes on. After the time that the room says (20 seconds from 32 on, else 30) a computer plays for him |
+| is here and sees nothing: his page is being loaded, or stands still | gets no letters until something comes from him, and then all anew. After the same time a computer plays for him |
 | is back, or has loaded his page again | is told everything that he may know anew, and has his army back with the first letter that he confirms |
 | more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
 | has lost | watches from then on, as late as the others who watch |

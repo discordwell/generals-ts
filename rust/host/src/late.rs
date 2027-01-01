@@ -14,6 +14,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use threads::Threads;
 
+/// Beats after which nothing is kept any more for somebody who gets no letters
+const FORGOTTEN: u32 = 150;
+
 /// What somebody who watches gets this time
 pub struct Turn {
     pub who: usize,
@@ -93,7 +96,8 @@ struct Match {
     /// What has happened in the match and has still to happen here
     entries: VecDeque<Entry>,
     door: Door,
-    viewers: BTreeMap<usize, (u32, Viewer)>,
+    /// Of each with the series of his letters and the beats since he got one. Whoever has had none for long begins anew when he is here again: he sees all that there is.
+    viewers: BTreeMap<usize, (u32, u32, Viewer)>,
     secret: u32,
 }
 /// The step before which this entry is, for those that have one
@@ -140,15 +144,21 @@ impl Match {
     fn letters(&mut self, turns: Vec<Turn>) -> Vec<Made> {
         let (door, secret) = (&self.door, self.secret);
         for turn in &turns {
-            let (series, viewer) = self.viewers.entry(turn.who).or_insert_with(|| (turn.series, Viewer::new(Who::Watcher, secret, Limit::default())));
+            let new = || (turn.series, 0, Viewer::new(Who::Watcher, secret, Limit::default()));
+            let (series, beats, viewer) = self.viewers.entry(turn.who).or_insert_with(new);
+            *beats = 0;
             if *series != turn.series {
                 *series = turn.series;
                 viewer.again()
             }
         }
-        self.viewers.values_mut().for_each(|(_, viewer)| viewer.look(door));
+        self.viewers.retain(|_, (_, beats, _)| {
+            *beats += 1;
+            *beats < FORGOTTEN
+        });
+        self.viewers.values_mut().for_each(|(.., viewer)| viewer.look(door));
         let write = |turn: Turn| {
-            let (_, viewer) = self.viewers.get_mut(&turn.who)?;
+            let (.., viewer) = self.viewers.get_mut(&turn.who)?;
             turn.confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
             Some(Made { who: turn.who, series: turn.series, room: turn.room, letter: viewer.letter(door, &viewOf(turn.view), turn.room) })
         };

@@ -8,7 +8,7 @@ import { type Listed, SHOWN, SHOWN_OF_HOST } from './listing.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
 import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
-import { type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
+import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
 import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { Saves } from './saves.ts'
 import { cleanLine, cleanName } from './words.ts'
@@ -145,6 +145,8 @@ export class RelayRoom {
   private list: Listed | null = null
   private listedAt: number = -1
   private readonly files = new Map<string, File>()
+  /** The host has begun a match, and the map that the machine needs for it is on its way. */
+  private startsWithMap = false
   /** The one of which the host sends pieces now */
   private sent: File | null = null
   /** Where this room is kept while a game runs, so that it stands again when this program has ended. */
@@ -567,7 +569,7 @@ export class RelayRoom {
         this.sent = { name: letter.name, size: letter.size, have: 0, pieces: [], usedAt: now }
         this.files.delete(letter.name)
         this.files.set(letter.name, this.sent)
-        for (const name of this.files.keys()) if (this.files.size > FILES && name !== this.nameOfSet()) this.files.delete(name)
+        for (const name of this.files.keys()) if (this.files.size > FILES && !this.isNeeded(name)) this.files.delete(name)
         for (const { wants } of this.members) if (wants?.name === letter.name) wants.next = -1
         return
       case 'piece':
@@ -577,6 +579,7 @@ export class RelayRoom {
         this.sent.have += letter.bytes.length
         this.sent.pieces.push(letter.bytes)
         this.sent.usedAt = now
+        if (this.startsWithMap && this.hasMap) this.start(member)
         return
       case 'rest':
         if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes)
@@ -602,7 +605,8 @@ export class RelayRoom {
     const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)
-    if (place === GAME && name === 'balance' && value !== '' && !this.files.has(this.nameOfSet())) this.askFor(this.nameOfSet())
+    if (place === GAME && name === 'balance') this.need(this.nameOfSet())
+    if (place === GAME && (name === 'map' || name === ANTI_MAPHACK)) this.need(this.nameOfMap())
     this.isChanged = true
     if (FACTS.has(name)) return
     if (place === GAME) this.changeSetup()
@@ -626,6 +630,7 @@ export class RelayRoom {
   /** Something has changed that concerns everybody, such as the map or a rule: all have to look again whether they are ready. Who else comes, goes or chooses an army is no reason for that: among many somebody always does. */
   private changeSetup(): void {
     ++this.changes
+    this.startsWithMap = false
     if (this.phase === 'room') for (const { seat } of this.members) seat.isReady = false
     this.isChanged = true
   }
@@ -634,14 +639,29 @@ export class RelayRoom {
     const word = this.values.get('balance') ?? ''
     return word === '' ? '' : `balance ${word.slice(0, 16)}`
   }
+  /** That with a map of the host's own, when a machine plays the matches of this room: it has only those of the game and ours. Its checksum is the name. */
+  private nameOfMap(): string {
+    return this.values.get(ANTI_MAPHACK) === '1' && isOwnMap(this.values.get('map') ?? '') ? this.values.get('mapCRC') ?? '' : ''
+  }
+  private get hasMap(): boolean {
+    const file = this.files.get(this.nameOfMap())
+    return this.nameOfMap() === '' || (file !== undefined && file.have === file.size)
+  }
+  private isNeeded(name: string): boolean { return name === this.nameOfSet() || name === this.nameOfMap() }
+  private need(name: string): void {
+    if (name !== '' && !this.files.has(name)) this.askFor(name)
+  }
   /** Maps and whatever has not come as a whole */
   private forgetFiles(): void {
-    for (const [name, file] of this.files) if (name !== this.nameOfSet() || file.have < file.size) this.files.delete(name)
+    for (const [name, file] of this.files) if (!this.isNeeded(name) || file.have < file.size) this.files.delete(name)
     this.sent = null
   }
   private start(host: Member): void {
     const players = this.members.filter(({ seat }) => seat.place < SLOTS)
     if (players.length === 0 || players.some(player => player !== host && !(player.seat.isReady && player.connection))) return
+    // It begins as soon as the machine can have the map.
+    this.startsWithMap = !this.hasMap
+    if (this.startsWithMap) return this.need(this.nameOfMap())
     const [a, b, c, d] = this.random(4) as Uint8Array & [number, number, number, number]
     this.seed = (a | b << 8 | c << 16 | d << 24) >>> 0
     this.forgetFiles()
@@ -731,7 +751,7 @@ export class RelayRoom {
     const hasBegun = machines?.begin({
       name, number: game, settings: settingsOf({ seats: slots, values }, this.seed, this.textOfSet()), steps: values.get('rules') === '1' ? 60 : 30,
       // Nobody waits here. So long somebody is gone until a computer plays for him, if the host has not said how long.
-      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats,
+      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats, map: joined(this.files.get(this.nameOfMap())?.pieces ?? []),
     })
     if (!hasBegun) {
       for (const member of members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: '', ticket: new Uint8Array(16) })
@@ -762,6 +782,7 @@ export class RelayRoom {
     const played = this.played!, state = this.machines?.stateOf(played.name)
     if (state) played.heardAt = now
     if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
+    if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
     this.played = null
     this.changeSetup()
   }
@@ -830,7 +851,7 @@ export class RelayRoom {
       this.send(member, member.connection, now)
       this.handover?.send(member, now)
     }
-    for (const [name, file] of this.files) if (now - file.usedAt > FORGOTTEN && name !== this.nameOfSet()) this.files.delete(name)
+    for (const [name, file] of this.files) if (now - file.usedAt > FORGOTTEN && !this.isNeeded(name)) this.files.delete(name)
   }
   /** Before anybody gets what has come to the game since the last time. */
   private keep(now: number): void {

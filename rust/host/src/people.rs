@@ -19,6 +19,8 @@ const TOGETHER: usize = 6000;
 /// Nobody says more: blocks at once, and a second for long
 const TALK: f64 = 400.0;
 const TALKS: f64 = 60.0;
+/// Milliseconds after which a page that has not said of a letter that it came counts as one that hears nothing.
+const SILENT: f64 = 5000.0;
 
 pub struct Person {
     pub ticket: Ticket,
@@ -28,7 +30,7 @@ pub struct Person {
     pub life: Option<u32>,
     lines: BTreeMap<u8, Link>,
     turn: u8,
-    /// Since when he has no line
+    /// When he was here last, with letters that came
     pub goneAt: Instant,
     /// He has gone for good.
     pub hasLeft: bool,
@@ -44,6 +46,8 @@ pub struct Person {
     pub confirmed: Vec<(u32, u64)>,
     /// He has had a letter of this series on his screen.
     pub isReady: bool,
+    /// Something has come from him since his letters began anew because nothing came.
+    isHeard: bool,
     pub flow: Flow,
 
     /// From `newsFirst` on, each with when it was sent
@@ -74,6 +78,7 @@ impl Person {
             view: View::default(),
             confirmed: Vec::new(),
             isReady: false,
+            isHeard: false,
             flow: Flow::new(now, most),
             news: Vec::new(),
             newsFirst: 0,
@@ -87,6 +92,18 @@ impl Person {
     }
     pub fn isHere(&self) -> bool {
         !self.lines.is_empty()
+    }
+    /// Letters that come are for him to read, and he reads them.
+    pub fn sees(&self) -> bool {
+        self.isHere() && self.isReady
+    }
+    /// Whether a letter for him makes sense now. A page that stands still, or behind a line that is stuck, gets none until something comes from it again, and then all anew: else whatever comes and goes in the match would pile up for it here.
+    pub fn listens(&mut self, now: Instant) -> bool {
+        if self.isHeard && self.flow.waits(now) > SILENT {
+            self.restart();
+            self.isHeard = false
+        }
+        self.isHere() && self.isHeard
     }
     pub fn tell(&mut self, news: &News) {
         self.tellBytes(news.write())
@@ -153,6 +170,7 @@ impl Person {
     }
     fn hear(&mut self, up: Up, at: Instant) -> Vec<UpBlock> {
         self.owes.get_or_insert(at);
+        self.isHeard = true;
         if let Some(view) = up.view {
             self.view = view
         }
@@ -278,9 +296,6 @@ impl People {
         let Some(person) = who.map(|who| &mut self.all[who]) else { return };
         if person.lines.get(&number).is_some_and(|it| it.number == link) {
             person.lines.remove(&number);
-            if !person.isHere() {
-                person.goneAt = Instant::now()
-            }
         }
     }
     fn refuse(&self, net: &Net, link: Number, why: Closed) {
@@ -368,6 +383,5 @@ impl People {
         for link in std::mem::take(&mut self.all[who].lines).into_values() {
             self.refuse(net, link.number, why)
         }
-        self.all[who].goneAt = Instant::now()
     }
 }

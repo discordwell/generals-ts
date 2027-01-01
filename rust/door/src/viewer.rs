@@ -57,6 +57,14 @@ impl Viewer {
         self.seen.again()
     }
 
+    /// Nothing has come back from him for long: `seen::Viewer::sleep`. Until `again` nobody asks for a letter.
+    pub fn sleep(&mut self) {
+        self.seen.sleep()
+    }
+    pub fn isAsleep(&self) -> bool {
+        self.seen.isAsleep()
+    }
+
     /// An order of his has come, in the bytes of a room, with 1 + his name for a thing and 0 for nobody. `letter` is the newest that he had: a name that has gone to somebody else since means nobody.
     pub fn order(&mut self, door: &Door, rules: &Rules, letter: i32, bytes: &[u8]) {
         let Who::Player(player) = self.who else { return };

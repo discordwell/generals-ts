@@ -237,6 +237,18 @@ fn a_house_in_the_fog_is_remembered_as_it_was_seen_last() {
         let inMind = |w: &World, player| w.the::<PartitionManager>().rememberedBy(player).cloned().collect::<Vec<_>>();
         goTo(&mut w, 120.0);
         assert_eq!(inMind(&w, 2).len(), 0, "{order:?}: he sees it");
+        // A machine that takes the state from the very step before he loses sight of it has it in mind for him too: the second machine of a match that is played for all had other sums.
+        w.now_nobody(|w| setPosition(&mut w.be(scout), &Coord3D { x: 1500.0, y: 0.0, z: 0.0 }));
+        let mut before = Vec::new();
+        while inMind(&w, 2).is_empty() {
+            before.clear();
+            w.put_state(&mut before);
+            logic::update(&mut w)
+        }
+        let (sums, kept) = (w.sums(), inMind(&w, 2));
+        w.take_state(&mut &before[..]).unwrap();
+        logic::update(&mut w);
+        assert!(w.sums() == sums && inMind(&w, 2) == kept, "{order:?}: another machine goes on with the same");
         goTo(&mut w, 1500.0);
         let seen = inMind(&w, 2);
         assert_eq!(seen.len(), 1, "{order:?}: he does not see it any more");

@@ -70,6 +70,10 @@ impl Flow {
         self.quickest = [f64::INFINITY; 2];
         self.triedAt = f64::NEG_INFINITY
     }
+    /// Milliseconds since the oldest letter went of which nobody knows whether it has come
+    pub fn waits(&self, now: Instant) -> f64 {
+        self.sent.front().map_or(0.0, |first| self.time(now) - first.at)
+    }
     /// How many bytes the next letter may have. None: not now.
     pub fn room(&mut self, now: Instant, lettersPerSecond: f64) -> Option<usize> {
         let now = self.time(now);

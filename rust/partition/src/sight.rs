@@ -206,6 +206,10 @@ pub struct Sight {
     seenBy: [Vec<[AtomicU64; 2]>; 2],
 }
 
+/// Of a thing who sees it
+fn playersOf([low, high]: &[AtomicU64; 2]) -> Players {
+    Players(low.load(Relaxed) as u128 | (high.load(Relaxed) as u128) << 64)
+}
 impl Sight {
     /// Has somebody come to see something since `noteSeen`, or ceased to?
     pub(crate) fn hasNews(&self) -> bool {
@@ -275,8 +279,7 @@ impl Sight {
     }
     /// Who sees a thing, and who saw it a frame before: as it was when all had looked last. Only where `asksWhoSees`
     pub fn seenBy(&self, it: Obj) -> [Players; 2] {
-        [&self.seenBy[0], &self.seenBy[1]]
-            .map(|all| all.get(it.place()).map_or(Players::NONE, |[low, high]| Players(low.load(Relaxed) as u128 | (high.load(Relaxed) as u128) << 64)))
+        [&self.seenBy[0], &self.seenBy[1]].map(|all| all.get(it.place()).map_or(Players::NONE, playersOf))
     }
 
     // ---- when the map grows
@@ -804,7 +807,9 @@ impl State for Sight {
         // Two machines may have made room for more or for fewer.
         let count = self.everSeen.iter().rposition(|it| *it != Players::NONE).map_or(0, |last| last + 1);
         self.everSeen[..count].to_vec().put(to);
-        (self.remembered.clone(), self.newest).put(to)
+        (self.remembered.clone(), self.newest).put(to);
+        // Who loses sight of something in the next step has to have seen it in this one.
+        self.seenBy[0].iter().map(playersOf).collect::<Vec<_>>().put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let cells = self.clear.len();
@@ -848,6 +853,9 @@ impl State for Sight {
         self.everSeen.resize(room.max(self.everSeen.len()), Players::NONE);
         self.remembered.take(from)?;
         self.newest.take(from)?;
+        let mut seen = Vec::<Players>::new();
+        seen.take(from)?;
+        self.seenBy[0] = seen.into_iter().map(|it| [it.0 as u64, (it.0 >> 64) as u64].map(AtomicU64::new)).collect();
         for cell in 0..cells {
             self.clear[cell] = self.lookers.players(cell)
         }

@@ -66,8 +66,12 @@ pub fn inflate(source: &[u8], most: usize) -> Option<Vec<u8>> {
     if source.len() < 2 || source[0] & 15 != 8 || !u16::from_be_bytes([source[0], source[1]]).is_multiple_of(31) || source[1] & 32 != 0 {
         return None;
     }
+    inflateRaw(&source[2..], most)
+}
+/// The same without the two bytes in front, as in a ZIP archive
+pub fn inflateRaw(source: &[u8], most: usize) -> Option<Vec<u8>> {
     let mut out: Vec<u8> = Vec::with_capacity(most);
-    let mut input = Bits { source, at: 2, bit: 0 };
+    let mut input = Bits { source, at: 0, bit: 0 };
     let mut isLast = false;
     while !isLast {
         isLast = input.bits(1)? == 1;

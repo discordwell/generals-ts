@@ -68,7 +68,7 @@ test('the lines of guests are led on to the machine that plays, and to the other
   const machines = new PlayingMachines(`ws://127.0.0.1:${portA}+ws://127.0.0.1:${portB}`, KEY), rooms = new Rooms({ hasList: false }), relay = createServer()
   rooms.letPlay(machines)
   rooms.take(relay)
-  const port = await listen(relay), match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [] }
+  const port = await listen(relay), match: Match = { name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], map: new Uint8Array(0) }
   const line = hostedLine([`ws://127.0.0.1:${port}/play/abcd-1`], new Uint8Array(16))
   const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => [a, b].forEach(it => it.say()), 300)
   try {

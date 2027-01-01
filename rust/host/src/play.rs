@@ -14,10 +14,12 @@ use files::FileSystem;
 use orders::{Argument, Message};
 use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
 use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
+use world::World;
 
 /// No player can give orders from this one on: MSG_TAKE_OVER and MSG_HAND_BACK are the host's.
 const FIRST_OF_OURS: i32 = MSG_TAKE_OVER.0;
@@ -67,6 +69,8 @@ struct Seat {
     isLate: bool,
     is: Is,
     viewer: Viewer,
+    /// Since the last time that somebody has looked
+    hasBroken: bool,
     /// The series of letters that the viewer is in
     series: u32,
     asksPause: bool,
@@ -81,12 +85,21 @@ impl Seat {
             isLate: false,
             is: Is::Here,
             viewer: Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default()),
+            hasBroken: false,
             series: 0,
             asksPause: false,
             lines: LINES,
             linesAt: Instant::now(),
         }
     }
+}
+/// For whoever begins in the middle of a match: he knows what his player has seen before.
+fn newViewer(player: Option<u8>, secret: u32, door: &Door, world: &World) -> Viewer {
+    let mut viewer = Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default());
+    if let Some(player) = player {
+        viewer.remember(&door.memories(world, player))
+    }
+    viewer
 }
 /// What those see who watch later
 struct Later {
@@ -172,6 +185,9 @@ impl Play {
         }
         let mut door = Door::new(&mut game.world);
         door.look(&mut game.world);
+        if !isNew {
+            seats.iter_mut().for_each(|it| it.viewer = newViewer(it.player, secret, &door, &game.world))
+        }
         net.leads(true);
         let delay = setup.watchDelay * setup.steps;
         let later = (delay > 0).then(|| {
@@ -458,9 +474,14 @@ impl Play {
         let patience = Duration::from_secs(u64::from(self.setup.patience));
         let (mut here, mut counted) = (0, 0);
         for who in 0..self.seats.len() {
-            let (person, seat) = (&self.people.all[who], &self.seats[who]);
-            let (isHere, isReady) = (person.isHere(), person.isHere() && person.isReady);
-            let isGone = person.hasLeft || !isHere && now.duration_since(person.goneAt) > patience;
+            let (person, seat) = (&mut self.people.all[who], &self.seats[who]);
+            let (isHere, isReady) = (person.isHere(), person.sees());
+            if isReady {
+                person.goneAt = now
+            }
+            // Also whoever is here and sees nothing: his page stands still, or is being loaded again.
+            let away = now.duration_since(person.goneAt);
+            let isGone = person.hasLeft || away > patience;
             let Some(player) = seat.player else {
                 if person.slot == WATCHER {
                     self.seats[who].is = if isHere { Is::Here } else { Is::Gone }
@@ -486,7 +507,7 @@ impl Play {
                     self.orders.push(order(MSG_TAKE_OVER));
                     self.becomes(who, Is::Computer)
                 }
-                Is::Here if !isHere && now.duration_since(person.goneAt) > STUMBLES => self.becomes(who, Is::Gone),
+                Is::Here if self.phase == Phase::Playing && away > STUMBLES => self.becomes(who, Is::Gone),
                 _ => {}
             }
             if self.seats[who].is != Is::Computer {
@@ -505,7 +526,7 @@ impl Play {
                     return false;
                 }
                 // Whoever is not there yet has his time from now on.
-                self.people.all.iter_mut().filter(|it| !it.isHere()).for_each(|it| it.goneAt = now);
+                self.people.all.iter_mut().for_each(|it| it.goneAt = now);
                 self.watch.say(&format!("the match begins with {here} of {counted}"));
                 self.phase = Phase::Playing
             }
@@ -609,29 +630,41 @@ impl Play {
             person: &'a mut Person,
             room: Option<usize>,
             letter: Vec<u8>,
+            player: Option<u8>,
+            hasBroken: &'a mut bool,
         }
         let mut turns = Vec::with_capacity(self.seats.len());
         for (seat, person) in self.seats.iter_mut().zip(&mut self.people.all).filter(|(seat, _)| !seat.isLate) {
-            if seat.series != person.series {
+            let listens = person.listens(now);
+            if seat.series != person.series || listens && seat.viewer.isAsleep() {
                 seat.series = person.series;
                 seat.viewer.again()
             }
-            let isTurn = isLook && person.isHere();
+            if !listens && !seat.viewer.isAsleep() {
+                seat.viewer.sleep()
+            }
+            let isTurn = isLook && listens;
             let room = if isTurn { person.room(now, f64::from(rate)).map(|room| if room < most { room } else { most }) } else { None };
-            turns.push(Turn { viewer: &mut seat.viewer, person, room, letter: Vec::new() })
+            turns.push(Turn { viewer: &mut seat.viewer, person, room, letter: Vec::new(), player: seat.player, hasBroken: &mut seat.hasBroken })
         }
         let threads = self.game.world.threads.clone();
-        let door = &self.door;
+        let (door, world, secret) = (&self.door, &self.game.world, self.secret);
         if isLook {
             threads.each(&mut turns[..], 1, |_, turns| {
-                for Turn { viewer, person, room, letter } in turns {
-                    for (newest, before) in person.confirmed.drain(..) {
-                        viewer.confirm(newest as i32, before)
-                    }
-                    viewer.look(door);
-                    if let Some(room) = room {
-                        *letter = viewer.letter(door, &viewOf(person.view), *room)
-                    }
+                for Turn { viewer, person, room, letter, player, hasBroken } in turns {
+                    let confirmed = std::mem::take(&mut person.confirmed);
+                    // A fault in the letters of one ends neither those of the others nor the match. He begins anew with what the engine knows that he has seen.
+                    let made = catch_unwind(AssertUnwindSafe(|| {
+                        confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
+                        viewer.look(door);
+                        room.map_or(Vec::new(), |room| viewer.letter(door, &viewOf(person.view), room))
+                    }));
+                    *letter = made.unwrap_or_else(|_| {
+                        **viewer = newViewer(*player, secret, door, world);
+                        person.restart();
+                        (*room, **hasBroken) = (None, true);
+                        Vec::new()
+                    })
                 }
             })
         }
@@ -643,7 +676,11 @@ impl Play {
             person.packet(room.map(|room| Due { at, speed, bytes: &letter, room }), made)
         });
         self.net.send(packets.collect::<Vec<_>>());
-        self.watch.letters(now, made)
+        self.watch.letters(now, made);
+        let broken = self.seats.iter_mut().filter_map(|it| std::mem::take(&mut it.hasBroken).then_some(())).count();
+        if broken > 0 {
+            self.watch.say(&format!("the letters of {broken} have broken off and begin anew"))
+        }
     }
 
     /// The same for those who watch later. Their match has a clock of its own, which goes on when the other one stands still.
@@ -677,7 +714,7 @@ impl Play {
         if later.late.isFree() && self.watch.beats.is_multiple_of(steps / rate) {
             let mut turns = Vec::new();
             for (who, (person, seat)) in self.people.all.iter_mut().zip(&self.seats).enumerate() {
-                if !seat.isLate || !person.isHere() {
+                if !seat.isLate || !person.listens(now) {
                     continue;
                 }
                 match person.room(now, f64::from(rate)) {

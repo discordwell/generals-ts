@@ -42,6 +42,10 @@ impl Settings {
 const TOLERANCE: [f64; 3] = [1.0, 3.0, 8.0];
 const WAIT: [i32; 3] = [0, 4, 12];
 /// What was not confirmed is lost when so many later letters could have been, or after so many frames.
+/// As many as a letter can say
+const MOST_NAMES: usize = 65_000;
+/// So much of what must not get lost is kept for somebody whom nobody hears: the last of it.
+const MOST_SURE: usize = 1000;
 const OVERTAKEN: i32 = 4;
 const LOST: i32 = 24;
 const UNSAID: i32 = -1;
@@ -119,6 +123,8 @@ pub struct Viewer {
     texts: Vec<(Vec<i32>, i32)>,
     /// Of everybody whom he sees he is told once more what goes on with him.
     isAnew: bool,
+    /// Nobody hears him: `sleep`.
+    isAsleep: bool,
     bytes: Vec<u8>,
 }
 
@@ -153,6 +159,7 @@ impl Viewer {
             numbers: BTreeMap::new(),
             texts: Vec::new(),
             isAnew: false,
+            isAsleep: false,
             bytes: Vec::new(),
         }
     }
@@ -202,6 +209,7 @@ impl Viewer {
         self.ending.clear();
         self.notes.clear();
         self.isAnew = true;
+        self.isAsleep = false;
         self.texts.iter_mut().for_each(|it| it.1 = UNSAID);
         self.sure.iter_mut().for_each(|it| it.letter = UNSAID);
         for (cell, state) in self.cells.iter().enumerate() {
@@ -214,6 +222,16 @@ impl Viewer {
             known.sent = None;
             known.since = -1
         }
+    }
+
+    /// Nothing has come back from him for long. Until `again` no letter is made for him, and he only keeps what he has to know then. Whatever he was told counts as not told: who comes and goes meanwhile would else take one name after the other, all of them waiting for his
+    /// word that he has heard of their end.
+    pub fn sleep(&mut self) {
+        self.again();
+        self.isAsleep = true
+    }
+    pub fn isAsleep(&self) -> bool {
+        self.isAsleep
     }
 
     /// He has seen all this before, and does not see it now: for one who begins in the middle of a game, before his first look. Only buildings are remembered.
@@ -277,6 +295,10 @@ impl Viewer {
             } else {
                 self.waiting.push(heard)
             }
+        }
+        if self.isAsleep {
+            self.waiting.clear();
+            self.sure.drain(..self.sure.len().saturating_sub(MOST_SURE));
         }
     }
     fn numberOf(&mut self, world: &World, name: u32) -> u16 {
@@ -395,7 +417,9 @@ impl Viewer {
                 continue;
             }
             self.byId.remove(&known.id);
-            self.ending.insert(known.name, UNSAID);
+            if !self.isAsleep {
+                self.ending.insert(known.name, UNSAID);
+            }
             for kind in 0..16 {
                 self.notes.remove(&Key { kind, isOfThing: true, about: known.name });
             }
@@ -430,7 +454,8 @@ impl Viewer {
     /// The lowest names that are free, and room for them. Nobody gets one of which he may still think that it is somebody else's.
     fn named(&mut self, count: usize) -> Vec<u16> {
         let isFree = |name: &usize| !self.known.get(*name).is_some_and(|known| known.is_some()) && !self.ending.contains_key(&(*name as u16));
-        let names: Vec<u16> = (0..).filter(isFree).take(count).map(|name| name as u16).collect();
+        // Whoever finds none stays unseen until one is free.
+        let names: Vec<u16> = (0..MOST_NAMES).filter(isFree).take(count).map(|name| name as u16).collect();
         let most = names.last().map_or(0, |last| *last as usize + 1);
         if self.known.len() < most {
             self.known.resize_with(most, || None)

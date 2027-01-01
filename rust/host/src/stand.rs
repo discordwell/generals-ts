@@ -116,6 +116,13 @@ pub fn leads(address: &str) -> bool {
     ask().is_ok_and(|answer| answer.starts_with("HTTP/1.1 200"))
 }
 
+/// For whoever looks for the fault: in which parts of the state the two machines had come apart. What was ordered in the last moment is missing here.
+fn sayWhatDiffers(mut old: Follower, step: u32, state: &[u8]) {
+    old.runTo(step);
+    for it in old.game.world.differences(state, 2).unwrap_or_default().iter().take(12) {
+        println!("  {} {}: {}", it.part, it.whose, it.field)
+    }
+}
 /// A match that goes on here
 struct Leads {
     setup: Setup,
@@ -179,7 +186,15 @@ impl Stand {
                     continue;
                 }
                 (None, None, Some(setup)) => {
-                    let game = Game::begin(&self.files, &setup, self.threads.clone())?;
+                    let game = match Game::begin(&self.files, &setup, self.threads.clone()) {
+                        Ok(game) => game,
+                        Err(error) if isOnce => return Err(error),
+                        Err(error) => {
+                            println!("a match cannot begin: {error}");
+                            ours.cannot(&net, &setup.name);
+                            continue;
+                        }
+                    };
                     let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
                     Play::new(net, ours, setup, game, None, Some(log), self.place())
                 }
@@ -227,7 +242,9 @@ impl Stand {
 
     /// Plays along until the match is over (None) or this machine's turn.
     fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>, Option<Entry>)>) -> Result<Option<Leads>, String> {
-        let mut beside = None;
+        let mut beside: Option<Beside> = None;
+        // What this machine has had when it came out otherwise than the first one
+        let mut parted: Option<Follower> = None;
         if let Some((log, entries, state)) = found {
             let Some(Entry::Begin(setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
             let mut own = Beside::begin(self, &setup, log)?;
@@ -277,15 +294,19 @@ impl Stand {
                     (Entry::Begin(setup), _) => {
                         println!("follows match {}", setup.number);
                         let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
+                        parted = beside.take().map(|own| own.follower).filter(|old| old.hasParted);
                         beside = Some(Beside::begin(self, &setup, log)?)
                     }
                     (entry, Some(own)) => {
+                        if let (Entry::State { step, bytes, .. }, Some(old)) = (&entry, parted.take()) {
+                            sayWhatDiffers(old, *step, bytes)
+                        }
                         own.take(&bytes, entry)?;
                         if own.follower.hasParted {
                             // One of the two has a fault, and nobody knows which. The one that plays is right.
                             println!("the sums differ before step {}: takes the whole match anew", own.follower.step);
-                            own.follower.hasParted = false;
-                            line = self.connect()
+                            line = self.connect();
+                            break;
                         }
                     }
                     (_, None) => {}

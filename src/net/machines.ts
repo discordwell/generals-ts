@@ -2,8 +2,8 @@
 //
 // The relay knows nothing of the game. It hands on what the room has agreed on as the line of settings that stands in the head of a recording too, and gives each who sits there a ticket.
 
-import { exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
-import { type Room, type Seat, SLOTS } from './protocol.ts'
+import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
+import { MOST, type Room, type Seat, SLOTS } from './protocol.ts'
 
 /** The place of somebody who only watches. */
 export const WATCHES = 255
@@ -24,6 +24,8 @@ export const setup = record({
   /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */
   watchDelay: uint, gathering: uint,
   seats: list(seat, SLOTS + 200),
+  /** A map of the host's own, as his page has packed it for the others. Empty when it is one of the game's or of ours. */
+  map: blob(MOST.file),
 })
 export type Match = ValueOf<typeof setup>
 
@@ -40,6 +42,8 @@ export const toMachine = message({
 export const fromMachine = message({
   /** It leads this match, or '': nothing. */
   state: { match: text(40), seconds: uint, here: uint, isOver: flag },
+  /** Its map is broken, or asks for something that the rules do not have. */
+  cannot: { match: text(40) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
@@ -56,6 +60,8 @@ function slotOf({ kind, place, values }: Seat): string {
   if (kind === 'player') return `HP${place + 1},0,0,TT,${choices},1:`
   return kind === 'computer' ? `C${LEVELS[values.get('level') ?? ''] ?? 'E'},${choices}:` : 'X:'
 }
+/** A map that only the host has lies with the page under this name: src/engine/gamestate.ts. */
+export const isOwnMap = (path: string): boolean => /^userdata[\\/]/i.test(path)
 /** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. `set`: the list of its balance set (docs/balance.md), as the host has sent it. */
 export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number, set = ''): string {
   const map = plain(values.get('map') ?? '').replaceAll('\\', '/').replace(/\/[^/]*\.map$/i, '')
@@ -71,8 +77,8 @@ export interface Machines {
   begin(match: Match): boolean
   seat(match: string, ticket: Uint8Array, name: string): void
   end(match: string): void
-  /** Null: no machine has said anything of it for a while, or ever. */
-  stateOf(match: string): { seconds: number; isOver: boolean } | null
+  /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
+  stateOf(match: string): { seconds: number; isOver: boolean; isRefused?: boolean } | null
   /** Whether a room can have Anti-maphack now. */
   readonly areThere: boolean
 }

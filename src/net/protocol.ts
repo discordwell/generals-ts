@@ -264,7 +264,7 @@ export const downLetter = message({
    * that place has the sum `before` (sumOn).
    */
   state: { game: uint, frame: uint, sum: word, at: uint, before: word },
-  /** A machine plays this game for all (Anti-maphack), and lets in whoever has this ticket: at /play/MATCH beside the address of the relay (src/net/hosted.ts). Without a name there is no such game any more, or no machine for it. */
+  /** A machine plays this game for all (Anti-maphack), and lets in whoever has this ticket: at /play/MATCH beside the address of the relay (src/net/hosted.ts). Without a number there is none: no machine is free, or, with the name of the match, the machine cannot play its map. */
   played: { game: uint, match: text(40), ticket: exactly(16) },
 })
 export type UpLetter = ValueOf<typeof upLetter>

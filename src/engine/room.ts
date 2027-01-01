@@ -74,6 +74,8 @@ export const LANRoomFile = {
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
   showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; leave(): void }) => void) | null,
+  /** It is not played after all. */
+  endMatch: null as (() => void) | null,
   /** Somebody in this room has other files than this player. */
   onOtherFiles: null as ((code: string) => void) | null,
   /** What this player alone has to know when he comes in. */
@@ -272,8 +274,10 @@ export class LANRoom {
       // It is said again whenever the line to the relay is a new one.
       const isAnother = played.match !== this.m_played?.match
       this.m_played = played
-      if (played.game === 0) this.say('No machine is free to play the match.')
-      else if (isAnother) this.OnMatch(room, played)
+      if (played.game === 0) {
+        this.say(played.match === '' ? 'No machine is free to play the match.' : 'The machine cannot play this map.')
+        LANRoomFile.endMatch?.()
+      } else if (isAnother) this.OnMatch(room, played)
     }
     // Nobody waits for somebody who still looks at the score of the game that goes on.
     if (setup && setup.back !== null && setup.game > this.m_begun && room.phase === 'loading' && G.TheShell!.top()?.m_update === ScoreScreenUpdate) G.TheShell!.pop()

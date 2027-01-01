@@ -4,7 +4,7 @@ use crate::form::*;
 use crate::log::Stand;
 use crate::net::{Event, Net, Options};
 use crate::ours::{Heard as Of, Ours, Wish};
-use crate::people::{People, Said};
+use crate::people::{Due, People, Said};
 use crate::robots::{Single, open};
 use crate::setup::Seat;
 use crate::{GUESTS, SPARE, STEER};
@@ -164,6 +164,26 @@ fn whoever_has_the_ticket_sits_there_and_only_the_last_page_of_his() {
     drop(other);
     table.run(100);
     assert!(!table.people.all[1].isHere())
+}
+
+/// server-guest has seen it: a page that stood still for six minutes took all names that there are, one for each thing that came and went meanwhile, and the match of all ended.
+#[test]
+fn who_says_nothing_gets_no_letters_until_he_is_heard_again() {
+    let mut table = Table::new();
+    let mut page = table.page('a', 1, 77, (0, vec![]));
+    let now = Instant::now();
+    let person = &mut table.people.all[1];
+    assert!(person.listens(now));
+    let series = person.series;
+    person.packet(Some(Due { at: 0, speed: 100, bytes: &[1], room: 100 }), now);
+    assert!(person.listens(now + Duration::from_secs(4)));
+    assert!(!person.listens(now + Duration::from_secs(6)));
+    assert!(!person.listens(now + Duration::from_secs(60)) && person.isHere());
+    page.send(&Up { ping: Some(1), ..Default::default() }.write());
+    table.run(60);
+    let person = &mut table.people.all[1];
+    assert!(person.listens(Instant::now()));
+    assert_eq!(person.series, series + 1, "his letters begin anew")
 }
 
 #[test]
