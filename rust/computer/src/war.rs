@@ -9,7 +9,7 @@
 //! - planes fly where an army is, or against who stands in the base, and by themselves when there are many of them: its scripts send each team of them once, and then they would stand at home for ever,
 //! - a superweapon strikes when an army is there, or when it has waited a while, and not everybody strikes the same one.
 //!
-//! What it knows of others is what the original's scripts ask: how much somebody has, and where his buildings stand.
+//! What it knows of others: how much somebody has, which the original's scripts ask too; but where his things stand only as far as it has seen them (search.rs).
 
 use crate::*;
 use bitflags::KindOfMaskType;
@@ -54,6 +54,9 @@ const IN_SIGHT: Real = 900.0;
 /// An army that has not come so far in so many seconds, and does not fight, stands.
 const A_STEP: Real = 150.0;
 const STANDS_AT_MOST: i32 = 60;
+/// Whatever brings so many dollars a minute is worth a way that is so much longer.
+const EARNS_MUCH: Real = 500.0;
+const PURSE: Real = 0.6;
 /// So many planes fly to one goal. Without an army that needs them they wait until there are so many goals' worth of them.
 const WING: usize = 4;
 const WINGS_OF_A_RAID: usize = 3;
@@ -88,9 +91,8 @@ struct Strength {
     army: Real,
     /// What his buildings have cost
     worth: Real,
-    /// How far his nearest building is, and where
-    far: Real,
-    at: Coord3D,
+    /// How far the nearest building is that is known of him, or the place where he has begun, as long as nobody has been there. None: nobody knows where he is.
+    far: Option<Real>,
 }
 impl Strength {
     fn size(&self) -> Real {
@@ -133,47 +135,49 @@ pub fn isInvader(w: &W, me: Idx<Player>, obj: Obj) -> bool {
     let farFrom = |player: Option<Idx<Player>>| player.and_then(baseOf).map_or(FAR_AWAY, |base| distSqr(at, &base));
     isFighter(w, obj) && getRelationship(w, me, obj) == Relationship::ENEMIES && farFrom(Some(me)) < farFrom(Object::getControllingPlayer(w, obj))
 }
-/// Where the buildings of a player stand
-fn buildingsOf<'w>(w: &'w W, player: Idx<Player>) -> impl Iterator<Item = Coord3D> + 'w {
-    let isOne = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead();
-    Player::objects(w, player).filter(isOne).map(|obj| *w[obj].getPosition())
-}
-/// The nearest one to which these soldiers, or the first of them, can go: some stand on islands.
-fn nearestBuilding(w: &W, player: Idx<Player>, soldiers: &[Obj]) -> Option<Coord3D> {
+/// The nearest one that `me` knows of and to which these soldiers, or the first of them, can go: some stand on islands. What earns much is worth a longer way. As long as he knows of none it is the place where that one has begun.
+fn nearestBuilding(w: &W, me: Idx<Player>, player: Idx<Player>, soldiers: &[Obj]) -> Option<Coord3D> {
     let (first, middle) = (*soldiers.first()?, middleOf(w, soldiers));
-    let mut all: Vec<(Coord3D, Real)> = buildingsOf(w, player).map(|at| (at, distSqr(&at, &middle))).collect();
+    let weigh = |obj: Obj| {
+        let (at, earns) = (*w[obj].getPosition(), worthOf(w, obj) >= EARNS_MUCH);
+        (at, distSqr(&at, &middle) * if earns { PURSE * PURSE } else { 1.0 })
+    };
+    let mut all: Vec<(Coord3D, Real)> = knownBuildings(w, me, player).map(weigh).collect();
+    if all.is_empty() {
+        all.extend(unseenStart(w, me, player).map(|at| (at, 0.0)))
+    }
     all.sort_by(|a, b| a.1.total_cmp(&b.1));
     all.into_iter().map(|(at, _)| at).find(|at| Pathfinder_isQuickPathAvailable(w, first, at))
 }
 fn costOf(w: &W, obj: Obj) -> Real {
     Object::getTemplate(w, obj).m_buildCost as Real
 }
-fn strengthOf(w: &W, player: Idx<Player>, from: &Coord3D) -> Strength {
-    let (mut it, mut nearest) = (Strength::default(), FAR_AWAY);
+fn strengthOf(w: &W, me: Idx<Player>, player: Idx<Player>, from: &Coord3D) -> Strength {
+    let (mut it, mut nearest) = (Strength::default(), None::<Real>);
     for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
         if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
             let isGun = Object::isKindOf(w, obj, KindOfType::KINDOF_FS_BASE_DEFENSE);
             *if isGun { &mut it.army } else { &mut it.worth } += costOf(w, obj);
             let far = distSqr(w[obj].getPosition(), from);
-            if far < nearest {
-                (nearest, it.at) = (far, *w[obj].getPosition())
+            if nearest.is_none_or(|nearest| far < nearest) && knows(w, me, obj) {
+                nearest = Some(far)
             }
         } else if isFighter(w, obj) {
             it.army += costOf(w, obj)
         }
     }
-    it.far = Sqrt(nearest);
+    it.far = nearest.or_else(|| unseenStart(w, me, player).map(|at| distSqr(&at, from))).map(Sqrt);
     it
 }
 /// Whoever still plays and is an enemy of this one
-fn enemies(w: &W, me: Idx<Player>) -> Vec<Idx<Player>> {
+pub fn enemies(w: &W, me: Idx<Player>) -> Vec<Idx<Player>> {
     let isEnemy = |player: &Idx<Player>| {
         w[*player].m_isPlayableSide && w[*player].m_defaultTeam.is_some_and(|team| Player::getRelationship(w, me, Some(team)) == Relationship::ENEMIES)
     };
     let all = w.the::<PlayerList>().m_players.iter().copied();
     all.filter(isEnemy).filter(|player| Player::hasAnyObjects(w, *player)).collect()
 }
-fn skirmishAI(w: &W, player: Idx<Player>) -> Option<Idx<AISkirmishPlayer>> {
+pub fn skirmishAI(w: &W, player: Idx<Player>) -> Option<Idx<AISkirmishPlayer>> {
     w.down(w[player].m_ai?)
 }
 fn enemyOf(w: &W, player: Idx<Player>) -> Option<Idx<Player>> {
@@ -187,6 +191,7 @@ impl AISkirmishPlayer {
         let (every, turn) = (2 * stepsPerSecond(w), w[this].m_playerIndex as u32);
         if (w.getFrame() + turn * 7) % every == 0 {
             w.timed("leadArmies", |w| Self::leadArmies(w, this));
+            w.timed("search", |w| Self::search(w, this));
             w.timed("callStrays", |w| Self::callStrays(w, this));
             w.timed("setOut", |w| Self::setOut(w, this));
             w.timed("flyOut", |w| Self::flyOut(w, this))
@@ -202,18 +207,21 @@ impl AISkirmishPlayer {
         Self::countBlows(w, this, every);
         let base = w[this].m_baseCenter;
         let current = w[this].m_currentEnemy;
-        w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[])
+        // When nobody knows where anybody is its scripts still want a name.
+        let anybody = enemies(w, w[this].m_player).first().copied();
+        w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[]).or(anybody)
     }
-    /// Who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
+    /// Of those of whom it knows where they are: who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
     fn bestEnemy(w: &Now, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
         let me = w[this].m_player;
         let all = enemies(w, me);
         // With sixty-four who play that is to look at thousands of things.
-        let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, all[i], from));
-        let mine = strengthOf(w, me, from);
+        let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, me, all[i], from));
+        let mine = strengthOf(w, me, me, from);
         let whole = strengths.iter().map(Strength::size).sum::<Real>() + mine.size();
         let mut best = None::<(Idx<Player>, Real)>;
         for (&enemy, his) in all.iter().zip(&strengths).filter(|(enemy, _)| !but.contains(&w[**enemy].m_playerIndex)) {
+            let Some(far) = his.far else { continue };
             let middle = (whole - his.size()) / all.len() as Real;
             // Whom it fights already stays one until he is much smaller, or it would change its mind with each of his buildings.
             let giant = if current == Some(enemy) { GIANT * 0.7 } else { GIANT };
@@ -221,7 +229,7 @@ impl AISkirmishPlayer {
             // Who is after him already, and how strong he is beside me: both count for nothing with a giant, since all stand against him.
             let many = all.iter().filter(|other| **other != enemy && enemyOf(w, **other) == Some(enemy)).count();
             let strength = within((his.army + SMALL_ARMY) / (mine.army + SMALL_ARMY), 0.25, 3.0);
-            let mut score = (his.far + NEAR) * if isGiant { DANGER } else { strength * (1.0 + CROWD * many as Real) };
+            let mut score = (far + NEAR) * if isGiant { DANGER } else { strength * (1.0 + CROWD * many as Real) };
             let blows = w[this].m_war.m_blows.get(&w[enemy].m_playerIndex).copied().unwrap_or(0.0);
             score *= 1.0 - (1.0 - REVENGE) * within(blows / MANY_BLOWS, 0.0, 1.0);
             if current == Some(enemy) {
@@ -274,16 +282,15 @@ impl AISkirmishPlayer {
     }
     /// Who stands at home and belongs to no army
     fn atHome(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
-        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
         Player::objects(w, w[this].m_player)
-            .filter(|obj| isSoldier(w, *obj) && Self::isReady(w, this, *obj) && Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj))
+            .filter(|obj| isSoldier(w, *obj) && Self::isReady(w, this, *obj) && Self::isAtHome(w, this, w[*obj].getPosition()) && !Self::isOut(w, this, *obj))
             .collect()
     }
     /// The fighters of others who stand in its base
     fn invaders(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
         let all = w.the::<PlayerList>().enemiesOf(w[this].m_playerIndex);
         let far = w[this].m_baseRadius + AROUND_THE_BASE;
-        let isOne = |obj: Obj| isInvader(w, w[this].m_player, obj);
+        let isOne = |obj: Obj| isInvader(w, w[this].m_player, obj) && knows(w, w[this].m_player, obj);
         let found = iterateObjectsInRangeOf(w, all, Around::Pos(w[this].m_baseCenter), far, DistanceCalculationType::FROM_CENTER_2D, isOne);
         found.into_iter().map(|(obj, _)| obj).collect()
     }
@@ -307,7 +314,7 @@ impl AISkirmishPlayer {
             return;
         }
         // Small beside what stands at home is no front any more, and who has very many can bear another one.
-        let base = w[this].m_baseCenter;
+        let (me, base) = (w[this].m_player, w[this].m_baseCenter);
         let armies = &w[this].m_war.m_armies;
         let mut fronts: Vec<u8> = armies.iter().filter(|army| army.m_soldiers.len() * 3 > soldiers.len()).map(|army| army.m_whom).collect();
         fronts.sort();
@@ -320,15 +327,26 @@ impl AISkirmishPlayer {
         // Those who are out already and too weak for whom they fight get help before anybody else is attacked, or it would fight everybody and finish nobody. Else it is another one.
         let list = w.the::<PlayerList>();
         let isWeak = |whom: &u8| {
-            let his = strengthOf(w, list.getNthPlayer(*whom), &base);
+            let his = strengthOf(w, me, list.getNthPlayer(*whom), &base);
             his.size() > 0.0 && sent(*whom) < his.army * general.caution
         };
         let weak = fronts.iter().copied().find(isWeak).map(|whom| list.getNthPlayer(whom));
         let current = w[this].m_currentEnemy;
-        let other = || Self::bestEnemy(w, this, &base, current, &fronts).filter(|_| mayOpen);
-        let isAlone = enemies(w, w[this].m_player).len() == 1;
+        // Some can be reached by nobody who walks: then it is the next best.
+        let mut but = fronts.clone();
+        let other = || {
+            while let Some(enemy) = Self::bestEnemy(w, this, &base, current, &but).filter(|_| mayOpen) {
+                if nearestBuilding(w, me, enemy, &soldiers).is_some() {
+                    return Some(enemy);
+                }
+                but.push(w[enemy].m_playerIndex)
+            }
+            None
+        };
+        let isAlone = enemies(w, me).len() == 1;
         let Some(enemy) = weak.or_else(other).or(current.filter(|_| isAlone || fronts.is_empty())) else { return };
-        let his = strengthOf(w, enemy, &base);
+        let Some(m_goal) = nearestBuilding(w, me, enemy, &soldiers) else { return };
+        let his = strengthOf(w, me, enemy, &base);
         let waited = now.wrapping_sub(w[this].m_war.m_gathersSince) / stepsPerSecond(w);
         // Who is clearly the stronger one, with those who are there already, goes at once. Else it waits, and the longer the war the larger the army has to be; but not for ever, since the other one grows too.
         let large = general.smallest + (w.getFrame() / stepsPerSecond(w) / SECONDS_FOR_ONE_MORE) as usize;
@@ -345,18 +363,11 @@ impl AISkirmishPlayer {
             stays -= costOf(w, *obj);
             !isGuard
         });
-        // They leave their teams, whose scripts would call them back, and which the factories make anew only when nobody is in them any more.
-        let home = w[w[this].m_player].m_defaultTeam;
-        for &obj in &soldiers {
-            if w[obj].m_team != home {
-                Object_setTeam(w, obj, home)
-            }
-        }
-        setRecruitable(w, &soldiers, false);
+        enlist(w, me, &soldiers);
         let army = Army {
             m_soldiers: soldiers.iter().map(|obj| w.getID(*obj)).collect(),
             m_whom: w[enemy].m_playerIndex,
-            m_goal: nearestBuilding(w, enemy, &soldiers).unwrap_or(his.at),
+            m_goal,
             m_stoodAt: base,
             m_stoodSince: now,
             m_foughtLast: now,
@@ -403,8 +414,9 @@ impl AISkirmishPlayer {
             if isInDanger && !army.m_isHome && isNearHome && !Self::isAtHome(w, this, &middle) {
                 (army.m_isHome, army.m_goal) = (true, base);
                 AIGroup_groupAttackMoveToPosition(w, &soldiers, &base, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
-            } else if !army.m_isHome {
-                Self::goOn(w, this, &mut army, &soldiers, &middle)
+            } else if !army.m_isHome && !Self::goOn(w, this, &mut army, &soldiers, &middle) {
+                Self::sendToSearch(w, this, &soldiers, SQUAD);
+                continue;
             }
             stays.push(army)
         }
@@ -413,9 +425,12 @@ impl AISkirmishPlayer {
     /// Who stands somewhere and belongs to nobody, neither to a team nor to an army, comes home: what his scripts have forgotten, and after loading all whose army nobody knows any more.
     fn callStrays(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (me, base) = (w[this].m_player, w[this].m_baseCenter);
-        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
         let isStray = |obj: &Obj| {
-            isSoldier(w, *obj) && w[*obj].m_team == w[me].m_defaultTeam && isIdle(w, *obj) && !Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj)
+            isSoldier(w, *obj)
+                && w[*obj].m_team == w[me].m_defaultTeam
+                && isIdle(w, *obj)
+                && !Self::isAtHome(w, this, w[*obj].getPosition())
+                && !Self::isOut(w, this, *obj)
         };
         let strays: Vec<Obj> = Player::objects(w, me).filter(isStray).collect();
         if !strays.is_empty() {
@@ -423,9 +438,9 @@ impl AISkirmishPlayer {
             AIGroup_groupAttackMoveToPosition(w, &strays, &base, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
     }
-    /// The nearest building of the one against whom it fights, as seen from the army. When he has nothing left, the next enemy from there.
-    fn goOn(w: &mut Now, this: Idx<AISkirmishPlayer>, army: &mut Army, soldiers: &[Obj], middle: &Coord3D) {
-        let now = w.getFrame();
+    /// The nearest building of the one against whom it fights, as seen from the army. When nobody knows of any, the next enemy from there. false: nobody knows where anybody is.
+    fn goOn(w: &mut Now, this: Idx<AISkirmishPlayer>, army: &mut Army, soldiers: &[Obj], middle: &Coord3D) -> bool {
+        let (me, now) = (w[this].m_player, w.getFrame());
         if distSqr(middle, &army.m_stoodAt) > A_STEP * A_STEP {
             (army.m_stoodAt, army.m_stoodSince) = (*middle, now)
         }
@@ -437,27 +452,31 @@ impl AISkirmishPlayer {
         let isStuck =
             isLonger(army.m_stoodSince, STANDS_AT_MOST) && isLonger(army.m_foughtLast, STANDS_AT_MOST / 2) || isLonger(army.m_stoodSince, 4 * STANDS_AT_MOST);
         let whom = w.the::<PlayerList>().getNthPlayer(army.m_whom);
-        let his = strengthOf(w, whom, middle);
-        let goal = nearestBuilding(w, whom, soldiers);
-        let (whom, his, goal) = match goal.filter(|_| !isStuck) {
-            Some(goal) => (whom, his, goal),
+        let goal = nearestBuilding(w, me, whom, soldiers);
+        let (whom, goal) = match goal.filter(|_| !isStuck) {
+            Some(goal) => (whom, goal),
             None => {
                 army.m_stoodSince = now;
-                let but: &[u8] = if his.worth > 0.0 { &[army.m_whom] } else { &[] };
-                let next = Self::bestEnemy(w, this, middle, None, but).and_then(|next| Some((next, nearestBuilding(w, next, soldiers)?)));
+                let next = Self::bestEnemy(w, this, middle, None, &[army.m_whom]).and_then(|next| Some((next, nearestBuilding(w, me, next, soldiers)?)));
                 match next {
-                    Some((next, goal)) => (next, strengthOf(w, next, middle), goal),
+                    Some(next) => next,
+                    None if goal.is_none() => return false,
                     // There is nobody else: each squad tries another way.
-                    None => return Self::sweep(w, soldiers, whom),
+                    None => {
+                        Self::sweep(w, me, soldiers, whom);
+                        return true;
+                    }
                 }
             }
         };
+        let his = strengthOf(w, me, whom, middle);
         let hasGoal = distSqr(&goal, &army.m_goal) < NEAR;
         (army.m_whom, army.m_goal) = (w[whom].m_playerIndex, goal);
         // Who can hardly fight any more is not besieged house by house: the army parts, and each squad goes for another building, or he builds faster than they fall.
         let all: Real = soldiers.iter().map(|obj| costOf(w, *obj)).sum();
         if !isStuck && his.army * HELPLESS < all {
-            return Self::sweep(w, soldiers, whom);
+            Self::sweep(w, me, soldiers, whom);
+            return true;
         }
         // Who is faster than the others waits for them on the way, so that an army arrives as one and not man by man.
         let ahead = if isStuck { Vec::new() } else { aheadOf(w, soldiers, &army.m_goal) };
@@ -468,10 +487,11 @@ impl AISkirmishPlayer {
         if !idle.is_empty() && (!hasGoal || idle.len() * 4 > soldiers.len()) {
             AIGroup_groupAttackMoveToPosition(w, &idle, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
+        true
     }
     /// Each squad goes for the building that is nearest to it, and not two for the same one as long as there are others. Who is at work is left alone.
-    fn sweep(w: &mut Now, soldiers: &[Obj], whom: Idx<Player>) {
-        let all: Vec<Coord3D> = buildingsOf(w, whom).collect();
+    fn sweep(w: &mut Now, me: Idx<Player>, soldiers: &[Obj], whom: Idx<Player>) {
+        let all: Vec<Coord3D> = knownBuildings(w, me, whom).map(|obj| *w[obj].getPosition()).collect();
         let mut left = Vec::new();
         for squad in soldiers.chunks(SQUAD) {
             if left.is_empty() {
@@ -492,17 +512,16 @@ impl AISkirmishPlayer {
     pub fn mayLaunch(w: &Now, this: Idx<AISkirmishPlayer>) -> bool {
         w[this].m_war.m_armies.iter().any(|army| hasArrived(w, army)) || hasWaited(w, w[this].m_player)
     }
-    /// Planes that stand idle: first against whoever is in the base, then with an army that is where it goes, each wing against something else. When no army needs them, many of them go for what the enemy has paid most for.
-    fn flyOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        let me = w[this].m_player;
-        let isPlane = |obj: &Obj| {
-            isFighter(w, *obj)
-                && Object::isKindOf(w, *obj, KindOfType::KINDOF_AIRCRAFT)
-                && w[*obj].m_containedBy.is_none()
-                && isIdle(w, *obj)
-                && Self::isReady(w, this, *obj)
+    pub fn idlePlanes(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
+        let isOne = |obj: &Obj| {
+            let isPlane = isFighter(w, *obj) && Object::isKindOf(w, *obj, KindOfType::KINDOF_AIRCRAFT) && w[*obj].m_containedBy.is_none();
+            isPlane && isIdle(w, *obj) && Self::isReady(w, this, *obj)
         };
-        let planes: Vec<Obj> = Player::objects(w, me).filter(isPlane).collect();
+        Player::objects(w, w[this].m_player).filter(isOne).collect()
+    }
+    /// Planes that stand idle: first against whoever is in the base, then with an army that is where it goes, each wing against something else. When no army needs them, many of them go for what earns most for the enemy, or what he has paid most for.
+    fn flyOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (me, planes) = (w[this].m_player, Self::idlePlanes(w, this));
         if planes.len() < WING {
             return;
         }
@@ -513,7 +532,7 @@ impl AISkirmishPlayer {
             && let Some(army) = armies.iter().find(|army| hasArrived(w, army))
         {
             // What shoots at the army comes first.
-            let isGoal = |obj: &Obj| !w[*obj].isEffectivelyDead() && distSqr(w[*obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED;
+            let isGoal = |obj: &Obj| !w[*obj].isEffectivelyDead() && distSqr(w[*obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED && knows(w, me, *obj);
             goals = Player::objects(w, w.the::<PlayerList>().getNthPlayer(army.m_whom)).filter(isGoal).collect();
             goals.sort_by_key(|obj| {
                 let isGun = isFighter(w, *obj) || Object::isKindOf(w, *obj, KindOfType::KINDOF_FS_BASE_DEFENSE);
@@ -523,8 +542,8 @@ impl AISkirmishPlayer {
             && planes.len() >= WING * WINGS_OF_A_RAID
             && let Some(enemy) = current
         {
-            goals = Player::objects(w, enemy).filter(|obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead()).collect();
-            goals.sort_by_key(|obj| (-costOf(w, *obj) as i64, w.getID(*obj)))
+            goals = knownBuildings(w, me, enemy).collect();
+            goals.sort_by_key(|obj| (-worthOf(w, *obj) as i64, -costOf(w, *obj) as i64, w.getID(*obj)))
         }
         let mut orders = Vec::new();
         for wing in planes.chunks(WING) {
@@ -546,15 +565,17 @@ impl AISkirmishPlayer {
     /// richest of the others nearby gets it.
     pub fn whomToStrike(w: &mut Now, this: Idx<AISkirmishPlayer>) -> Option<Idx<Player>> {
         let current = Self::getAiEnemy(w, this);
+        let (me, base) = (w[this].m_player, w[this].m_baseCenter);
         let list = w.the::<PlayerList>();
         let fought = w[this].m_war.m_armies.iter().filter(|army| !army.m_isHome).map(|army| list.getNthPlayer(army.m_whom));
-        let isFree = |enemy: &Idx<Player>| Player::hasAnyObjects(w, *enemy) && strikesOn(w, *enemy) < MOST_STRIKES;
+        let isThere = |enemy: Idx<Player>| knownBuildings(w, me, enemy).next().is_some() || unseenStart(w, me, enemy).is_some();
+        let isFree = |enemy: &Idx<Player>| isThere(*enemy) && strikesOn(w, *enemy) < MOST_STRIKES;
         if let Some(enemy) = fought.chain(current).find(isFree) {
             return Some(enemy);
         }
-        let (me, base) = (w[this].m_player, w[this].m_baseCenter);
         let all = enemies(w, me).into_iter().filter(isFree);
-        let others = all.map(|player| (player, strengthOf(w, player, &base))).map(|(player, his)| (player, his.worth / (his.far + NEAR)));
+        let others =
+            all.map(|player| (player, strengthOf(w, me, player, &base))).map(|(player, his)| (player, his.worth / (his.far.unwrap_or(FAR_AWAY) + NEAR)));
         others.fold(None::<(Idx<Player>, Real)>, |best, it| if best.is_none_or(|best| it.1 > best.1) { Some(it) } else { best }).map(|it| it.0).or(current)
     }
     /// It has fired there.
@@ -563,6 +584,12 @@ impl AISkirmishPlayer {
         let war = &mut w[this].m_war;
         (war.m_struckAt, war.m_struckWhom, war.m_struckFrame) = (*at, whom, now)
     }
+}
+/// Where its land ends towards each enemy against whom it has an army out: of its own buildings the nearest one to where that army fights. A factory there is half the way.
+pub fn frontsOf(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Coord3D> {
+    let mine: Vec<Coord3D> = knownBuildings(w, w[this].m_player, w[this].m_player).map(|obj| *w[obj].getPosition()).collect();
+    let armies = w[this].m_war.m_armies.iter().filter(|army| !army.m_isHome);
+    armies.filter_map(|army| mine.iter().copied().min_by(|a, b| distSqr(a, &army.m_goal).total_cmp(&distSqr(b, &army.m_goal)))).collect()
 }
 /// It is so near to where it goes that planes and superweapons help it.
 fn hasArrived(w: &W, army: &Army) -> bool {
@@ -597,13 +624,23 @@ fn aheadOf(w: &Now, soldiers: &[Obj], goal: &Coord3D) -> Vec<Obj> {
 fn isAttacking(w: &Now, obj: Obj) -> bool {
     w[obj].m_ai.and_then(|ai| w[ai].m_attackState).is_some_and(|attack| w[attack].m_isActive)
 }
+/// They leave their teams, whose scripts would call them back, and which the factories make anew only when nobody is in them any more.
+pub fn enlist(w: &mut Now, me: Idx<Player>, soldiers: &[Obj]) {
+    let home = w[me].m_defaultTeam;
+    for &obj in soldiers {
+        if w[obj].m_team != home {
+            Object_setTeam(w, obj, home)
+        }
+    }
+    setRecruitable(w, soldiers, false)
+}
 /// May new teams take them?
-fn setRecruitable(w: &mut Now, soldiers: &[Obj], may: bool) {
+pub fn setRecruitable(w: &mut Now, soldiers: &[Obj], may: bool) {
     for ai in soldiers.iter().filter_map(|obj| w[*obj].m_ai).collect::<Vec<_>>() {
         w[ai].m_isRecruitable = may
     }
 }
-fn middleOf(w: &W, soldiers: &[Obj]) -> Coord3D {
+pub fn middleOf(w: &W, soldiers: &[Obj]) -> Coord3D {
     let sum = soldiers.iter().map(|obj| w[*obj].getPosition()).fold((0.0, 0.0), |(x, y), at| (x + at.x, y + at.y));
     let many = soldiers.len() as Real;
     Coord3D { x: sum.0 / many, y: sum.1 / many, z: 0.0 }

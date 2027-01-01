@@ -331,12 +331,26 @@ fields! {
     }
 }
 fields! {
+    /// A few who look for an enemy of whom nobody knows where he is: see computer/src/search.rs.
+    #[derive(Clone)]
+    pub struct Seekers, state {
+        m_soldiers: Vec<ObjectID>, state;
+        m_goal: Coord3D, state;
+    }
+}
+fields! {
     /// What a computer player remembers of its wars when more than eight play. Not in the original, and in no saved game of its form.
     #[derive(Clone)]
     pub struct War, state {
         /// How hard each of the others has struck it lately: so many of its things, older ones count less
         m_blows: BTreeMap<u8, Real>, state;
         m_armies: Vec<Army>, state;
+        m_search: Vec<Seekers>, state;
+        /// At whose start it has had somebody who looked around
+        m_startsSeen: Vec<u8>, state;
+        /// Of each piece of the map in which look it was seen last, counted from 1, and how often it has looked. Empty as long as nobody hides.
+        m_seen: Vec<u32>, state;
+        m_looks: u32, state;
         /// Since when the next army gathers
         m_gathersSince: u32, state;
         /// What stood at home a while ago, in money, and when that was: who grows no more has no reason to wait

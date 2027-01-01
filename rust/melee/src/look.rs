@@ -200,10 +200,14 @@ impl<T: Write> Look<T> {
             things.iter().for_each(|it| {
                 places.insert(it.id, (it.x, it.y));
             });
-            // Who waits at home for an army to set out, and what those are worth who stand there against him
-            let (ready, danger) = self.ask(w, |w| {
+            // Who waits at home for an army to set out, what those are worth who stand there against him, of how many he does not know where they are, and how many squads look for them
+            let (ready, danger, hidden, squads) = self.ask(w, |w| {
                 let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai));
-                ai.map_or((0, 0.0), |ai| (AISkirmishPlayer::atHome(w, ai).len(), AISkirmishPlayer::dangerAtHome(w, ai)))
+                let ofAI = |ai: Idx<AISkirmishPlayer>| {
+                    let squads = w[ai].m_war.m_search.len();
+                    (AISkirmishPlayer::atHome(w, ai).len(), AISkirmishPlayer::dangerAtHome(w, ai), computer::hiddenFrom(w, player).len(), squads)
+                };
+                ai.map_or((0, 0.0, 0, 0), ofAI)
             });
             let hitBy = said(self.hits.iter().filter(|((_, victim), _)| *victim == me).map(|((who, _), times)| (*who, *times)));
             let row = &w[player];
@@ -212,7 +216,7 @@ impl<T: Write> Look<T> {
             let _ = write!(
                 text,
                 "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
-                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\"ready\":{},\"danger\":{:.0},\
+                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\"ready\":{},\"danger\":{:.0},\"hidden\":{},\"squads\":{},\
                  \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\"earns\":{},\"bare\":{},\
                  \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"centersAt\":[{}],\"things\":[{}]}}",
                 if isFirst { "" } else { "," },
@@ -239,6 +243,8 @@ impl<T: Write> Look<T> {
                 has.stillAway,
                 ready,
                 danger,
+                hidden,
+                squads,
                 has.buildings,
                 has.factories,
                 has.defences,

@@ -125,7 +125,7 @@ fn game(more: [&[&str]; 2]) -> String {
         unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
         unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
         unit("Worker", "INFANTRY DOZER HARVESTER SELECTABLE", "Depot", 200, &truck.replace("SupplyTruck", "Worker")),
-        unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
+        unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  VisionRange = 250\n  ShroudClearingRange = 250\n  Behavior = AIUpdateInterface Tag_3\n  End\n"),
         unit("Taker", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, &format!("  Behavior = AIUpdateInterface Tag_3\n  End\n{TAKES}")),
         "Weapon Gun\n  PrimaryDamage = 20\n  AttackRange = 100\n  AcceptableAimDelta = 5\n  DelayBetweenShots = 200\nEnd\n".into(),
         unit("Plane", "AIRCRAFT SELECTABLE CAN_ATTACK", "Barracks", 900, "  Behavior = AIUpdateInterface Tag_3\n  End\n  WeaponSet\n    Weapon = PRIMARY Gun\n  End\n"),
@@ -170,7 +170,14 @@ fn skirmish(order: (Order, u32)) -> Skirmish {
 fn among(order: (Order, u32), players: u8) -> Skirmish {
     amongWith(order, players, [&[], &[]])
 }
-fn amongWith((order, steps): (Order, u32), players: u8, more: [&[&str]; 2]) -> Skirmish {
+/// He sees the whole map.
+fn amongWith(order: (Order, u32), players: u8, more: [&[&str]; 2]) -> Skirmish {
+    let mut it = inTheDark(order, players, more);
+    it.w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
+    it
+}
+/// He sees only what his own things see, and most of this game see nothing.
+fn inTheDark((order, steps): (Order, u32), players: u8, more: [&[&str]; 2]) -> Skirmish {
     let mut rules = Rules::default();
     let mut text = game(more).into_bytes();
     INI::ready(&mut text);
@@ -804,6 +811,27 @@ fn what_pays_is_known_by_its_modules() {
     }
 }
 
+/// Whoever has one building left somewhere, and nobody knows where, is found: squads go through the map, those pieces first that nobody has seen for longest. A computer does not look through the fog.
+#[test]
+fn among_many_squads_search_the_map() {
+    for players in [8, 9] {
+        let mut s = inTheDark((FAST, 30), players, [&[], &[]]);
+        let (me, last) = (s.me, s.put("Plant", 2, -700.0, 500.0));
+        let soldiers: Vec<Obj> = (0..30).map(|i| s.put("Soldier", 1, 1100.0 + 12.0 * i as Real, 150.0)).collect();
+        let isFound = |s: &mut Skirmish| s.w.ask(|w| knows(w, me, last));
+        assert!(!isFound(&mut s));
+        let found = (0..700).find(|_| {
+            (0..s.w.steps()).for_each(|_| logic::update(&mut s.w));
+            isFound(&mut s)
+        });
+        assert_eq!(found.is_some(), players == 9, "{players} players: after {found:?} s");
+        if players == 9 {
+            let ways: std::collections::BTreeSet<i32> = soldiers.iter().map(|obj| (s.w[*obj].getPosition().y / 400.0) as i32).collect();
+            assert!(ways.len() > 1, "all of them go the same way")
+        }
+    }
+}
+
 /// Among many it goes on building what makes money without supplies, for as long as one more pays for itself before it is likely to fall: each apart from the others, and with a gun in reach that hits planes. Among few, and by the rules
 /// Original, it builds none that its scripts do not want. And where everything falls it builds none either.
 #[test]
@@ -894,6 +922,42 @@ fn among_many_it_takes_what_pays() {
             assert_eq!(owner(&mut s, near), Some(1), "it is taken back")
         }
     }
+}
+
+/// A match begins with a map that everybody knows, and only the fog lies on it. That is not to have been there: an army goes to where somebody has begun, and only when nothing is there do squads look for him.
+#[test]
+fn among_many_an_army_goes_to_where_somebody_has_begun() {
+    let mut s = inTheDark((FAST, 30), 9, [&[], &[]]);
+    let me = s.me;
+    let m_location = at(-1500.0, 0.0);
+    s.w.now_nobody(|w| PartitionManager_doShroudReveal(w, &m_location, 300.0, 1 << 1));
+    (0..30).for_each(|_| logic::update(&mut s.w));
+    s.w.now_nobody(|w| PartitionManager_undoShroudReveal(w, &m_location, 300.0, 1 << 1));
+    (0..30).for_each(|_| logic::update(&mut s.w));
+    let start = ground::Waypoint {
+        m_id: 1,
+        m_name: "Player_1_Start".into(),
+        m_location,
+        m_links: Vec::new(),
+        m_pathLabels: Default::default(),
+        m_biDirectional: false,
+    };
+    s.w.the_mut::<ground::TerrainLogic>().m_waypoints.0.push(start);
+    s.put("Plant", 2, 3000.0, 3000.0);
+    for i in 0..30 {
+        s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real);
+    }
+    let war = |s: &mut Skirmish| {
+        s.w.ask(|w| {
+            let war = &w[skirmishAI(w, me).unwrap()].m_war;
+            (war.m_armies.iter().map(|army| army.m_goal.x).collect::<Vec<_>>(), war.m_search.len())
+        })
+    };
+    (0..20 * 30).for_each(|_| logic::update(&mut s.w));
+    assert_eq!(war(&mut s), (vec![-1500.0], 0));
+    (0..100 * 30).for_each(|_| logic::update(&mut s.w));
+    let (armies, squads) = war(&mut s);
+    assert!(armies.is_empty() && squads > 1, "{armies:?}, {squads}")
 }
 
 /// Of what comes next only the first is ever tried. One for which there is no room once kept a computer with 60,000 dollars from building anything else for a quarter of an hour.
