@@ -1465,7 +1465,7 @@ export class RelayRoom {
     this.isChanged = true
     return true
   }
-  private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
+  get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   /** The word in hexadecimal digits, and what its window shows. It shows the whole map: so when one of those who know the word has an army himself it is late, whatever he has asked for, and it is where nobody may watch. */
   get streamed(): (Streamed & { key: string }) | null {
     const { stream, watch } = this

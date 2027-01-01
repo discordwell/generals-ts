@@ -482,7 +482,7 @@ function besideMatch(guest: GuestMatch): void {
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
-  hasMachines = rooms.hasMachines
+  hasMachines = rooms.hasMachines || rooms.canHost
   asksPass = rooms.asksPass
   hasSecond = rooms.second !== ''
   LANRoomFile.main = rooms.main

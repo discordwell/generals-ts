@@ -5,8 +5,10 @@ use crate::disk;
 use crate::game::Game;
 use orders::Message;
 use std::collections::BTreeMap;
+#[cfg(not(target_family = "wasm"))]
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 
 /// Whose order was being carried out counts more than who had given one in the same step: in a match of many there are several in each.
 const HIS: u32 = 3;
@@ -17,10 +19,42 @@ fn file(folder: &Path) -> PathBuf {
     folder.join("faults")
 }
 /// Runs a step of the match that lies in this folder. When it breaks off that is written down, and it breaks off all the same.
+#[cfg(target_family = "wasm")]
+pub fn step(game: &mut Game, folder: Option<&Path>, step: u32, orders: &[Message]) {
+    *running() = folder.filter(|_| !orders.is_empty()).map(|folder| Running { folder: folder.into(), step, orders: orders.to_vec(), at: game.at.clone() });
+    game.step(orders);
+    *running() = None
+}
+/// A page cannot catch a fault: the program is over with it. What can be done before is written down when it is said.
+#[cfg(target_family = "wasm")]
+struct Running {
+    folder: PathBuf,
+    step: u32,
+    orders: Vec<Message>,
+    at: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+#[cfg(target_family = "wasm")]
+fn running() -> std::sync::MutexGuard<'static, Option<Running>> {
+    static RUNNING: std::sync::Mutex<Option<Running>> = std::sync::Mutex::new(None);
+    RUNNING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+/// For the thread of this name, which makes the steps: a fault of another one is nobody's order.
+#[cfg(target_family = "wasm")]
+pub fn noteBeforeItEnds(thread: &'static str) {
+    std::panic::set_hook(Box::new(move |fault| {
+        eprintln!("{fault}");
+        if std::thread::current().name() == Some(thread)
+            && let Some(Running { folder, step, orders, at }) = running().take()
+        {
+            let _ = note(&folder, step, &orders, at.load(Relaxed));
+        }
+    }))
+}
+#[cfg(not(target_family = "wasm"))]
 pub fn step(game: &mut Game, folder: Option<&Path>, step: u32, orders: &[Message]) {
     let Err(fault) = catch_unwind(AssertUnwindSafe(|| game.step(orders))) else { return };
     // Without a line he is heard once more.
-    let _ = folder.map(|folder| note(folder, step, orders, game.at.get()));
+    let _ = folder.map(|folder| note(folder, step, orders, game.at.load(Relaxed)));
     resume_unwind(fault)
 }
 /// `at`: the order that was being carried out, or none of them

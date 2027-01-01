@@ -6,6 +6,7 @@
  * --twins          the page comes from two relays that stand by for each other, as players get it from a service (tools/relay/twin.ts). The first one is killed in the middle of the first match and stays dead: the match goes on,
  *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --named          the same, and the page comes by a name, from a web server that only leads to the first relay (--own in tools/relay.ts). It is that server which is killed: nobody may notice, and the guest loads his page again all the same
+ * --page           no machine is there, and the page of the host plays the match for both (src/host/machine.ts), after 'rust/x wasm hostpage'
  * --original       by the original's rules
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
@@ -33,7 +34,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
+  page: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -46,9 +47,9 @@ function build(): string {
   if (built.status !== 0) throw new Error('rust/host cannot be built')
   return built.stdout.trim().split('\n').at(-1)!
 }
-const program = at ? '' : values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
+const program = at || values.page ? '' : values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
 writeFileSync(join(out, 'key'), key)
-const host: ChildProcess | null = at ? null : spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+const host: ChildProcess | null = at || values.page ? null : spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
 const saidByHost: string[] = []
 if (host) for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
   saidByHost.push(line)
@@ -141,7 +142,7 @@ async function serveHere(): Promise<Served> {
 /** At the address of the evening. */
 const servedThere = (): Served => ({ address: new URL('/', at).href, ticket: '', kill() {}, end() {} })
 values.twins ||= values.named
-Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
+Object.assign(process.env, values.page ? { ONE_RUNS: '1' } : { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
 const { address, ticket, kill, end } = at ? servedThere() : values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
 try {

@@ -7,12 +7,14 @@
  * --pages 3     so many pages of the room can play
  * --kill 40     in these seconds the program of the page that plays is killed, as when somebody closes his tab
  * --goes 60     in these it says goodbye
+ * --line 60/1/2000  how the line of each page is: milliseconds there and back, of 100 packets so many lost, and so many kbit/s upwards. What comes behind a lost one over the same of its three lines waits for it, as with TCP
+ * --program FILE     rust/host, built before, for the guests. Without it this builds it
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { type AddressInfo, connect, createServer as createProxy, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setFlagsFromString } from 'node:v8'
@@ -33,20 +35,49 @@ if (process.argv[2] === 'page') {
   process.on('message', () => machine.close())
 } else await judge()
 
+/** A line to this port that is as bad as one likes. `carries`: bytes upwards in a millisecond. Gives the port at which it begins. */
+async function badLine(port: number, delay: number, loss: number, carries: number): Promise<number> {
+  const PACKET = 1400, LATE = 200
+  /** When the packets that are on their way upwards are all gone: the three lines share it. */
+  let free = 0
+  const proxy = createProxy(from => {
+    const to = connect(port, '127.0.0.1')
+    const lead = (from: Socket, to: Socket, isUp: boolean): void => {
+      let last = 0
+      const queue: { bytes: Buffer; at: number }[] = []
+      const drain = (): void => { while (queue[0] && queue[0].at <= now() + 1) { const { bytes } = queue.shift()!; if (!to.destroyed) to.write(bytes) } }
+      from.on('data', (all: Buffer) => {
+        for (let i = 0; i < all.length; i += PACKET) {
+          const bytes = all.subarray(i, i + PACKET), at = now()
+          if (isUp) free = Math.max(free, at) + bytes.length / carries
+          last = Math.max(last, (isUp ? free : at) + delay / 2 + (Math.random() < loss ? delay + LATE : 0))
+          queue.push({ bytes, at: last })
+          setTimeout(drain, last - at)
+        }
+      })
+      from.on('close', () => to.destroy()).on('error', () => to.destroy())
+    }
+    lead(from, to, true)
+    lead(to, from, false)
+  })
+  await new Promise<void>(done => proxy.listen(0, '127.0.0.1', done))
+  return (proxy.address() as AddressInfo).port
+}
+
 async function judge(): Promise<void> {
   const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
     people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' },
-    map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' },
+    map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' }, line: { type: 'string', default: '' }, program: { type: 'string' },
   } })
   if (!given) throw new Error('usage: node judge/pagehost.ts <folder of Zero Hour>, see the head of this file')
   const folder = withOurMaps(given), people = Number(values.people), computers = Number(values.computers), sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
   const times = (text: string): number[] => text.split(',').filter(Boolean).map(Number), children: ChildProcess[] = []
   process.on('exit', () => children.forEach(child => child.kill('SIGKILL')))
   const env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') }
-  const program = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
+  const program = values.program ? resolve(values.program) : spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
 
   let said: FromMachine | null = null, saidAt = 0
-  const pages = new Pages(code => code === CODE), match = pages.match(CODE, [], {
+  const pages = new Pages({ codeOf: code => code, isIn: code => code === CODE, hostOf: () => '' }), match = pages.match(CODE, {
     said(bytes) {
       const what = fromBytes(fromMachine, bytes)
       if (what.kind === 'cannot') throw new Error('it cannot play it')
@@ -54,17 +85,22 @@ async function judge(): Promise<void> {
     },
     gone() { said = null },
   })
+  /** Of each page that could play, by the port from which it calls: what it has sent and got so far */
+  const sockets = new Map<Socket, string>()
   const server = createServer()
   server.on('upgrade', (request, socket, head) => {
     const [, kind, name] = /^\/(host|play)\/(?:abcd-1\/)?([0-9a-f]{33})$/.exec(request.url!) ?? []
+    if (kind === 'host') sockets.set(socket as Socket, name!.slice(0, 32))
     if (kind === 'host') pages.comes(new WebSocketLine(request, socket as never, head, 1 << 24, now()))
-    else if (kind === 'play') match.lead(socket as never, null, request, head, name)
+    else if (kind === 'play') match.take(request, socket as never, head, name!)
     else socket.destroy()
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   const { port } = server.address() as AddressInfo, of = new Map<string, { child: ChildProcess; number: number }>()
+  const [delay = 0, loss = 0, kilobits = Infinity] = values.line.split('/').filter(Boolean).map(Number)
   for (let number = 0; number < Number(values.pages); ++number) {
-    const token = randomBytes(16).toString('hex'), child = spawn(process.execPath, [import.meta.filename, 'page', `ws://127.0.0.1:${port}`, token, folder, values.threads, String(number)], { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+    const at = values.line ? await badLine(port, delay, loss / 100, kilobits / 8) : port
+    const token = randomBytes(16).toString('hex'), child = spawn(process.execPath, [import.meta.filename, 'page', `ws://127.0.0.1:${at}`, token, folder, values.threads, String(number)], { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
     children.push(child)
     of.set(token, { child, number })
   }
@@ -90,17 +126,30 @@ async function judge(): Promise<void> {
     await sleep(20)
   }
   console.log(`the match goes ${((now() - beganAt) / 1000).toFixed(1)} s after the word of the relay`)
+  /** Bytes up and down over the lines of each page since the last time, as the relay's system has counted them */
+  let before = new Map<string, [number, number]>(), at = now()
+  const sayLines = (): void => {
+    const all = new Map<string, [number, number]>()
+    for (const [{ bytesRead, bytesWritten }, name] of sockets) {
+      const [up, down] = all.get(name) ?? [0, 0]
+      all.set(name, [up + bytesRead, down + bytesWritten])
+    }
+    const seconds = (now() - at) / 1000, kilobits = (bytes: number): number => Math.round(bytes * 8 / 1000 / seconds)
+    console.log(`  second ${stands()?.seconds}, over ${seconds.toFixed(0)} s: ${[...all].map(([name, [up, down]]) => `${kilobits(up - (before.get(name)?.[0] ?? 0))} up and ${kilobits(down - (before.get(name)?.[1] ?? 0))} down`).join('; ')} kbit/s (one number pair for each page that can play), ${Math.round(match.size / 1000)} kB lie at the relay`)
+    ;[before, at] = [all, now()]
+  }
+  setInterval(sayLines, 30_000).unref()
   const does = [...times(values.kill).map(at => ({ at, isKilled: true })), ...times(values.goes).map(at => ({ at, isKilled: false }))].sort((a, b) => a.at - b.at)
   for (const { at, isKilled } of does) {
     while ((stands()?.seconds ?? 0) < at) await sleep(20)
-    const { page } = match, { child, number } = of.get(page!.token)!, before = stands()!.seconds
-    console.log(`second ${before}: page ${number} ${isKilled ? 'is killed' : 'says goodbye'}; ${Math.round(match.size / 1000)} kB lie at the relay`)
+    const { page } = match, { child, number } = of.get(page!.token)!, second = stands()!.seconds
+    console.log(`second ${second}: page ${number} ${isKilled ? 'is killed' : 'says goodbye'}; ${Math.round(match.size / 1000)} kB lie at the relay`)
     const from = now()
     if (isKilled) child.kill('SIGKILL')
     else child.send('goes')
     while (match.page === page) await sleep(5)
     const next = now()
-    while ((stands()?.seconds ?? 0) < before) await sleep(5)
+    while ((stands()?.seconds ?? 0) < second) await sleep(5)
     console.log(`  another one has it after ${Math.round(next - from)} ms, and it is as far again after ${Math.round(now() - from)} ms`)
   }
   await new Promise(done => guests.once('exit', done))

@@ -4,7 +4,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
-import { toMachine } from '../../src/net/machines.ts'
+import { fromMachine, toMachine } from '../../src/net/machines.ts'
 import { type FromPage, fromPage, LANES, LARGE_PIECE, MOST_SAID, PAGE_HOST, type ToPage, toPage } from '../../src/net/pagehost.ts'
 import type { Hears, Way } from './called.ts'
 import { WebSocketLine } from './websocket.ts'
@@ -61,8 +61,6 @@ export class PageMatch implements Way {
   readonly code: string
   private readonly pages: Pages
   private readonly hears: Hears
-  /** Who shall play it if he can, the first one first. */
-  private readonly wanted: readonly string[]
   page: Page | null = null
   /** It plays the match along and goes on at once when the first one is gone. It gives the states meanwhile, so the first one loses no moment for them. */
   second: Page | null = null
@@ -73,8 +71,9 @@ export class PageMatch implements Way {
   private missed: Uint8Array[] = []
   private readonly files = new Map<string, Kept>()
   private coming: { name: string; size: number; have: number; pieces: Uint8Array[] } | null = null
-  /** Who cannot, will not or is too slow. */
+  /** Who cannot or will not play this match, and what speaks against the others: each fault of their programs, and that they are too slow. */
   private readonly out = new Set<Page>()
+  private readonly against = new Map<Page, number>()
   private readonly guests = new Map<number, { line: WebSocketLine; name: string }>()
   private count = 1
   private tries = 0
@@ -82,10 +81,11 @@ export class PageMatch implements Way {
   /** Since when nobody plays it */
   private since: number
   isOver = false
+  /** The host wants it for another day. */
+  private isSaved = false
 
-  constructor(code: string, wanted: readonly string[], pages: Pages, hears: Hears) {
+  constructor(code: string, pages: Pages, hears: Hears) {
     this.code = code
-    this.wanted = wanted
     this.pages = pages
     this.hears = hears
     this.since = pages.now()
@@ -101,6 +101,7 @@ export class PageMatch implements Way {
       return this.next()
     }
     if (what.kind === 'end') return this.close()
+    if (what.kind === 'save') this.isSaved = true
     if (this.page) this.page.say({ kind: 'said', bytes })
     else this.missed.push(bytes)
   }
@@ -117,9 +118,11 @@ export class PageMatch implements Way {
   /** Bytes that lie here of it */
   get size(): number { return [...this.files.values()].reduce((sum, { size }) => sum + size, 0) }
 
-  /** The line of a guest, which ends here. */
-  lead(socket: Socket, _first: unknown, request?: IncomingMessage, head: Buffer = Buffer.alloc(0), name = ''): void {
-    if (!request || this.isOver) return void socket.destroy()
+  /** A machine elsewhere greets its guests itself. Here `take` does. */
+  lead(guest: Socket): void { guest.destroy() }
+  /** The line of a guest, which ends here. `name`: the one that his page has made for it, with the number of it behind */
+  take(request: IncomingMessage, socket: Socket, head: Buffer, name: string): void {
+    if (this.isOver) return void socket.destroy()
     const line = new WebSocketLine(request, socket, head, OF_GUEST, performance.now()), own = Number.parseInt(name.slice(-1), 16) % LANES
     const number = this.count++ * LANES + own
     this.pages.looksAfter(line, () => { if (this.guests.delete(number)) this.page?.say({ kind: 'closed', line: number }, own) })
@@ -133,15 +136,15 @@ export class PageMatch implements Way {
     page.say({ kind: 'ends' })
     page.match = null
   }
-  /** The first one of those who can. */
+  /** The first one of those who can: the host, then whoever has the most threads. */
   private best(): Page | undefined {
-    const order = ({ token, threads }: Page): number => (this.wanted.includes(token) ? 1000 - this.wanted.indexOf(token) : threads)
+    const host = this.pages.hostOf(this.code), order = (page: Page): number => (page.token === host ? 1000 : page.threads) - 10_000 * (this.against.get(page) ?? 0)
     return this.pages.of(this.code).filter(page => page.isHere && !page.match && !this.out.has(page)).sort((a, b) => order(b) - order(a))[0]
   }
   private begin(page: Page, follows: boolean): void {
     page.match = this
     page.goneAt = null
-    page.say({ kind: 'begins', match: this.name, map: this.map, tries: this.tries, follows })
+    page.say({ kind: 'begins', match: this.name, map: this.map, tries: follows ? 0 : this.tries, follows })
     for (const [name, file] of this.files) page.file(name, file)
     page.say({ kind: 'starts' })
   }
@@ -200,16 +203,19 @@ export class PageMatch implements Way {
 
   hear(page: Page, what: FromPage): void {
     if (page === this.second) {
-      if (what.kind === 'piece') this.take(page, what)
+      if (what.kind === 'piece') this.keep(page, what)
       else if (what.kind === 'ends') {
-        this.out.add(page)
+        this.counts(page, what.why)
         this.losesSecond(what.why)
       }
       return
     }
     if (page !== this.page) return
     switch (what.kind) {
-      case 'said': return this.hears.said(what.bytes.slice())
+      case 'said':
+        // A whole match is large, and comes only when somebody has asked for it.
+        if (!this.isSaved && fromBytes(fromMachine, what.bytes).kind === 'saved') return
+        return this.hears.said(what.bytes.slice())
       case 'send': return this.guests.get(what.line)?.line.send(what.bytes)
       case 'close': {
         const guest = this.guests.get(what.line)
@@ -217,13 +223,21 @@ export class PageMatch implements Way {
         return guest?.line.close()
       }
       case 'disk': return this.write(what.does, what.name, what.bytes.slice())
-      case 'piece': return this.take(page, what)
+      case 'piece': return this.keep(page, what)
       case 'ends':
-        if (what.why === 'fault') {
-          this.tries = this.pages.now() - this.beganAt > STEADY ? 1 : this.tries + 1
-        } else this.out.add(page)
+        if (what.why === 'fault') this.tries = this.pages.now() - this.beganAt > STEADY ? 1 : this.tries + 1
+        this.counts(page, what.why)
         return this.loses(what.why)
+      case 'slow':
+        // To change helps only if somebody is ready who has not been slow himself.
+        if (!this.second || this.against.has(this.second)) return
+        this.against.set(page, (this.against.get(page) ?? 0) + 1)
+        return this.loses('it is too slow')
     }
+  }
+  private counts(page: Page, why: Extract<FromPage, { kind: 'ends' }>['why']): void {
+    if (why === 'fault') this.against.set(page, (this.against.get(page) ?? 0) + 1)
+    else this.out.add(page)
   }
   private write(does: Extract<FromPage, { kind: 'disk' }>['does'], name: string, bytes: Uint8Array): void {
     const file = this.files.get(name)
@@ -241,7 +255,7 @@ export class PageMatch implements Way {
     } else if (does === 'write' || does === 'add') this.files.set(name, { isPacked: false, pieces: [bytes], size: bytes.length })
     if (this.size > MOST_OF_MATCH) this.close()
   }
-  private take(page: Page, { name, size, at, bytes }: Extract<FromPage, { kind: 'piece' }>): void {
+  private keep(page: Page, { name, size, at, bytes }: Extract<FromPage, { kind: 'piece' }>): void {
     if (at === 0) this.coming = { name, size, have: 0, pieces: [] }
     page.say({ kind: 'has', at })
     const { coming } = this
@@ -255,33 +269,42 @@ export class PageMatch implements Way {
   }
 }
 
+/** What the relay knows of its rooms. */
+export interface RoomsOfPages {
+  /** A room may get another code, and is still known by those that it had. '': there is none. */
+  codeOf(code: string): string
+  isIn(code: string, token: string): boolean
+  /** The token of the host */
+  hostOf(code: string): string
+}
+
 export class Pages {
   private readonly all = new Set<Page>()
   private readonly matches = new Set<PageMatch>()
   private readonly lines = new Set<WebSocketLine>()
-  /** Whether whoever has this token is in the room of this code. */
-  private readonly isIn: (code: string, token: string) => boolean
+  private readonly rooms: RoomsOfPages
   private readonly clock: NodeJS.Timeout
 
   readonly now: () => number
 
   /** `now`: milliseconds by any clock that never turns back */
-  constructor(isIn: (code: string, token: string) => boolean, now = (): number => performance.now()) {
-    this.isIn = isIn
+  constructor(rooms: RoomsOfPages, now = (): number => performance.now()) {
+    this.rooms = rooms
     this.now = now
     this.clock = setInterval(() => this.look(), LOOKS).unref()
   }
-  of(code: string): Page[] { return [...this.all].filter(page => page.code === code) }
-  /** Whether somebody of this room could play its next match, and who of them would: his token. */
-  freeFor(code: string, wanted: readonly string[] = []): string | null {
-    const free = this.of(code).filter(page => page.isHere && !page.match)
-    return (free.find(({ token }) => wanted.includes(token)) ?? free.sort((a, b) => b.threads - a.threads)[0])?.token ?? null
+  of(code: string): Page[] { return [...this.all].filter(page => this.rooms.codeOf(page.code) === this.rooms.codeOf(code)) }
+  /** Who of this room would play its next match: his token. Null: nobody can. */
+  freeFor(code: string): string | null {
+    const free = this.of(code).filter(page => page.isHere && !page.match), host = this.rooms.hostOf(code)
+    return (free.find(({ token }) => token === host) ?? free.sort((a, b) => b.threads - a.threads)[0])?.token ?? null
   }
-  match(code: string, wanted: readonly string[], hears: Hears): PageMatch {
-    const match = new PageMatch(code, wanted, this, hears)
+  match(code: string, hears: Hears): PageMatch {
+    const match = new PageMatch(code, this, hears)
     this.matches.add(match)
     return match
   }
+  hostOf(code: string): string { return this.rooms.hostOf(code) }
   forget(match: PageMatch): void { this.matches.delete(match) }
   get size(): number { return [...this.matches].reduce((sum, { size }) => sum + size, 0) }
   close(): void {
@@ -338,7 +361,7 @@ export class Pages {
   private greet(what: FromPage): Page | null {
     if (what.kind !== 'hello' || what.protocol !== PAGE_HOST) return null
     const token = Buffer.from(what.token).toString('hex')
-    if (!this.isIn(what.code, token)) return null
+    if (!this.rooms.isIn(what.code, token)) return null
     const known = [...this.all].find(page => page.code === what.code && page.token === token && page.life === what.life)
     if (known) return known
     const page = new Page(what.code, token, what.life, what.threads, this.now)

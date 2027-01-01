@@ -12,7 +12,8 @@ import { Relay } from '../../src/net/relay.ts'
 import type { RoomSeen } from '../../src/net/room.ts'
 import { Streaming } from '../../src/net/streaming.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
-import type { PlayingMachines } from './machines.ts'
+import { PlayingMachines } from './machines.ts'
+import { MOST_OF_PAGE, Pages } from './pages.ts'
 import { awakeClock } from './awake.ts'
 import { Disk } from './shelf.ts'
 import { Second, Twins } from './twin.ts'
@@ -145,6 +146,12 @@ export class Rooms {
     machines.onStreamed = (match, what) => streaming.hear(match, what)
     setInterval(() => streaming.step(now()), STREAMS).unref()
   }
+  /** The page of a player can play the match of his own room: pages.ts. */
+  letPagesPlay(): void {
+    const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
+    machines.pages = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code) })
+    if (!this.machines) this.letPlay(machines)
+  }
   /** They play along where each machine works the game out for itself. */
   letJudge(referees: Referees): void {
     this.relay.referees = referees
@@ -155,11 +162,12 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || this.pages.includes(origin)
-      const [path, isLook, isStream, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(stream)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
+      const [path, isLook, isStream, isTwin, isMachine, own, isPage] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(stream)|(twin)|(machine)(?:\/([0-9a-f]{32}))?|(host)\/[0-9a-f]{33})$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
       const number = own ?? undefined
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isStream && !this.streaming) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isStream && !this.streaming) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) || (isPage && !this.machines?.pages) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
+      if (status === null && isPage) return this.machines!.pages!.comes(new WebSocketLine(request, socket, head, MOST_OF_PAGE, performance.now()))
       if (status === null && isMachine) return this.letCome(number, request, socket, head)
       if (status === null && isTwin) return this.hear(this.beside!.second, request, socket, head)
       if (status === null && isStream) return this.show(this.streaming!, request, socket, head)

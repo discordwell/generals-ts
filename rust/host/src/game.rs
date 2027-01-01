@@ -12,10 +12,10 @@ use files::{Disk, FileSystem, Folder};
 use object::{Player as Side, PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
-use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use threads::Threads;
 use warmap::{Warmap, Who};
 use weapons::DumbProjectileBehavior;
@@ -40,7 +40,7 @@ pub struct Game {
     /// The last of these seconds, until somebody takes it
     pub second: Option<Vec<u8>>,
     /// The order that is being carried out, by its place among those of this step, or none of them: faults.rs asks for it when a step breaks off.
-    pub at: Cell<usize>,
+    pub at: Arc<AtomicUsize>,
     /// It has made no step yet.
     isNew: bool,
 }
@@ -115,7 +115,7 @@ impl Game {
             rules,
             players,
             info,
-            at: Cell::new(usize::MAX),
+            at: Arc::new(AtomicUsize::new(usize::MAX)),
             isNew: true,
         })
     }
@@ -144,7 +144,7 @@ impl Game {
         let (at, before) = (&self.at, self.world.the::<Shown>().0.len());
         logic::updateWith(&mut self.world, |w| {
             for (i, one) in all.iter().enumerate() {
-                at.set(i);
+                at.store(i, Relaxed);
                 if one.kind.0 == start::KEEP_ALIVE {
                     start::keepAlive(w);
                     continue;
@@ -152,7 +152,7 @@ impl Game {
                 let does = if start::isLasting(w) { orders::dispatchBesideComputer } else { orders::dispatch };
                 if door::isLegal(w, one) { does(w, one) } else { does(w, &goThere(one)) }
             }
-            at.set(usize::MAX)
+            at.store(usize::MAX, Relaxed)
         });
         self.war.heard(self.world.the::<Shown>().0.iter().skip(before));
         if self.world.frame.is_multiple_of(self.world.steps()) {

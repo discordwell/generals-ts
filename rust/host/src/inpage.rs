@@ -14,6 +14,8 @@ pub struct Begins {
     /// Another page leads, and this one plays along until the relay says otherwise.
     pub follows: bool,
 }
+/// The thread that makes the steps
+const MATCH: &str = "match";
 fn folder() -> PathBuf {
     "match".into()
 }
@@ -49,5 +51,6 @@ pub fn start(Begins { threads, tries, follows }: Begins) {
             panic!("{error}")
         }
     };
-    std::thread::Builder::new().name("match".into()).spawn(run).expect("a helper waits for it");
+    crate::faults::noteBeforeItEnds(MATCH);
+    std::thread::Builder::new().name(MATCH.into()).spawn(run).expect("a helper waits for it");
 }

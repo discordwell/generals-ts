@@ -11,6 +11,7 @@ import type { Army } from '../../src/net/protocol.ts'
 import { type FromMachine, fromMachine, type Machines, type Match, PIECE, type ToMachine, toMachine } from '../../src/net/machines.ts'
 import type { Names, Streams } from '../../src/net/streaming.ts'
 import { Called, type Hears, type Way } from './called.ts'
+import { PageMatch, type Pages } from './pages.ts'
 import type { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds: after which what a machine has said last does not count any more, and until it is tried again. */
@@ -85,6 +86,9 @@ class Addressed implements Way {
   }
 }
 
+/** For a machine that has no address at all: the page of a player. */
+type MakesWay = (hears: Hears) => Way
+
 /** One machine, at ws://ADDRESS or wss://ADDRESS, or call:CHECKSUM: it has no address and calls itself (called.ts). */
 class Machine {
   readonly way: Way
@@ -104,10 +108,10 @@ class Machine {
   /** Of a stream */
   private readonly streamed: (said: Streamed) => void
 
-  constructor(address: string, key: string, streamed: (said: Streamed) => void) {
+  constructor(address: string | MakesWay, key: string, streamed: (said: Streamed) => void) {
     this.streamed = streamed
     const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null } }
-    this.way = address.startsWith('call:') ? new Called(address.slice(5), hears) : new Addressed(address, key, hears)
+    this.way = typeof address !== 'string' ? address(hears) : address.startsWith('call:') ? new Called(address.slice(5), hears) : new Addressed(address, key, hears)
   }
   private hear(bytes: Uint8Array): void {
     const said = fromBytes(fromMachine, bytes)
@@ -161,7 +165,7 @@ class Pair {
   /** For matches beside a large one alone: it has what another machine, which plays or stands by, has left over. */
   readonly isBeside: boolean
 
-  constructor(addresses: readonly string[], key: string, isBeside: boolean, streamed: (said: Streamed) => void) {
+  constructor(addresses: readonly (string | MakesWay)[], key: string, isBeside: boolean, streamed: (said: Streamed) => void) {
     this.isBeside = isBeside
     this.machines = addresses.map(address => new Machine(address, key, streamed))
   }
@@ -188,6 +192,10 @@ class Pair {
 
 export class PlayingMachines implements Machines, Streams {
   private readonly pairs: readonly Pair[]
+  /** The pages that can play the match of their own room. Null: here none does. */
+  pages: Pages | null = null
+  /** Of each match that a page plays, as long as it lasts: to everything here it is a machine alone. By the name that the relay has given the match, and never by what the page says that it plays. */
+  private readonly own = new Map<string, Pair>()
 
   readonly takesPass: Machines['takesPass']
 
@@ -195,13 +203,16 @@ export class PlayingMachines implements Machines, Streams {
   constructor(addresses: string, key: string, pass = '') {
     const sumOf = (word: string): Buffer => createHash('sha256').update(word).digest()
     if (pass) this.takesPass = word => timingSafeEqual(sumOf(word), sumOf(pass))
-    this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE), said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
+    this.pairs = addresses.split(',').filter(Boolean).map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE), said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
   }
   /** What a machine says of a match for the window of a stream */
   onStreamed: ((match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }) => void) | null = null
   /** One of them is this computer. */
   get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ way }) => way.isHere)) }
-  close(): void { for (const { machines } of this.pairs) for (const { way } of machines) way.close() }
+  close(): void {
+    for (const { machines } of [...this.pairs, ...this.own.values()]) for (const { way } of machines) way.close()
+    this.pages?.close()
+  }
   /** How each of them stands, in the order of their addresses. Null: it is not there. */
   get stands(): (Omit<State, 'kind' | 'back'> | null)[] {
     return this.pairs.flatMap(({ machines }) => machines.map(({ state }) => state && { match: state.match, seconds: state.seconds, here: state.here, isOver: state.isOver }))
@@ -209,9 +220,9 @@ export class PlayingMachines implements Machines, Streams {
   get canPlayBeside(): boolean { return this.pairs.some(pair => pair.isBeside && pair.isFree) }
   get areThere(): boolean { return this.pairs.some(pair => !pair.isBeside && pair.machines.some(({ state }) => state)) }
   begin(match: Match, isBeside = false, saved?: { bytes: Uint8Array; absent: number[] }): boolean {
-    const pair = this.pairs.find(pair => pair.isBeside === isBeside && pair.isFree)
+    const pair = this.pairs.find(pair => pair.isBeside === isBeside && pair.isFree) ?? this.ownFor(match)
     // The one that still shows the end of the match before plays the next one too.
-    const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state }) => state)
+    const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state, way }) => state || way instanceof PageMatch)
     if (!pair || !machine) return false
     pair.match = match.name
     if (saved) machine.begin(match, saved)
@@ -219,8 +230,15 @@ export class PlayingMachines implements Machines, Streams {
     machine.begins(match.name)
     return true
   }
+  private ownFor({ name }: Match): Pair | undefined {
+    const { pages } = this, code = name.slice(0, name.lastIndexOf('-'))
+    if (!pages || pages.freeFor(code) === null) return undefined
+    const own = new Pair([hears => pages.match(code, hears)], '', false, () => {})
+    this.own.set(name, own)
+    return own
+  }
   private pairOf(match: string): Pair | undefined {
-    return this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
+    return this.own.get(match) ?? this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
   }
   /** To the one that leads this match. */
   private tell(match: string, what: ToMachine): void { this.pairOf(match)?.leads(match)?.tell(what) }
@@ -246,6 +264,7 @@ export class PlayingMachines implements Machines, Streams {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })
     if (pair) pair.match = ''
+    this.own.delete(match)
   }
   stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null {
     const pair = this.pairOf(match)
@@ -254,10 +273,14 @@ export class PlayingMachines implements Machines, Streams {
   }
 
   /** Whether this is the line of a guest. `head` is what has come behind the request, and `address` whose it is. */
-  take({ url = '', headers, httpVersion }: IncomingMessage, socket: Socket, head: Buffer, address: string): boolean {
-    const [, match, name] = PLAY.exec(url) ?? []
+  take(request: IncomingMessage, socket: Socket, head: Buffer, address: string): boolean {
+    const { url = '', headers, httpVersion } = request, [, match, name] = PLAY.exec(url) ?? []
     const machine = match === undefined ? undefined : this.pairOf(match)?.next(match)
     if (!machine) return false
+    if (machine.way instanceof PageMatch) {
+      machine.way.take(request, socket, head, name!)
+      return true
+    }
     const kept = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version'].map(name => `${name}: ${String(headers[name] ?? '').slice(0, 200)}\r\n`)
     socket.setNoDelay(true)
     socket.setTimeout(0)

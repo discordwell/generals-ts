@@ -22,13 +22,15 @@ const RELAY = 0
 const CHANCE = 1 << 16
 /** Milliseconds: until a line that has broken off is opened again, without a word of the relay until it is taken for dead, and between two looks. */
 const AGAIN = 300, SILENT = 6000, LOOKS = 1000
+/** So many looks lie between two words about it. */
+const TELLS = 60
 /** So often it is looked what the lines have not taken yet, and so much of it is no reason to wait: a browser hands over what it has in its own time. */
 const DRAINS = 15, FREE = 1 << 15
 /** A state goes to the relay beside the letters, and nothing may wait behind it. So much more than at best a piece may take, in milliseconds, before there are fewer of them on the way. */
 const LATE = 30, MOST_AHEAD = 64
 
-/** So many workers the program needs beside the one that loads it: the match itself, what helps it with the rules, the letters with their helpers, and who writes a state down. */
-export const helpersFor = (threads: number): number => 1 + (threads - 1) + 1 + (Math.ceil(threads / 2) - 1) + 1
+/** So many workers the program needs beside the one that loads it: the match itself, what helps it with the rules, the letters with their helpers, who writes a state down, and the match once more for those who watch it later. */
+export const helpersFor = (threads: number): number => 1 + (threads - 1) + 1 + (Math.ceil(threads / 2) - 1) + 1 + 1
 
 export interface WhoPlays { code: string; token: Uint8Array; threads: number }
 /** What a browser and Node have each in its own way. */
@@ -50,11 +52,11 @@ class Running {
   private program: Program | null = null
   private waiting: [word: number, line: number, bytes: Uint8Array][] = []
 
-  constructor(around: Around, files: ReadonlyMap<string, File>, threads: number, { map, tries, follows }: Begins, hear: (letter: Letter) => void, failed: (error: string) => void) {
+  constructor(around: Around, files: ReadonlyMap<string, File>, threads: number, { map, tries, follows }: Begins, hear: (letter: Letter) => void, failed: (error: string, hasBegun: boolean) => void) {
     const fails = (error: unknown): void => {
       if (this.isOver) return
       this.end()
-      failed(String((error as Error).stack ?? error))
+      failed(String((error as Error).stack ?? error), this.program !== null)
     }
     const begin = async (): Promise<void> => {
       const began = performance.now()
@@ -96,6 +98,8 @@ class Running {
     this.put(bytes)
     ;(this.program.exports as unknown as Exports).host_hear(word, line)
   }
+  /** What its memory has grown to */
+  get megabytes(): number { return Math.round((this.program?.memory.buffer.byteLength ?? 0) / 1e6) }
   end(): void {
     this.isOver = true
     this.program?.end()
@@ -159,6 +163,7 @@ export class HostMachine {
   private readonly told = Array.from({ length: LANES }, () => 0)
   private readonly clocks: ReturnType<typeof setInterval>[] = []
   private heardAt = performance.now()
+  private looks = 0
   private files = new Map<string, File>()
   private begins: Begins | null = null
   /** Another page leads the match that this one plays along. */
@@ -210,6 +215,7 @@ export class HostMachine {
   }
   private look(): void {
     this.say({ kind: 'here' })
+    if (this.running && ++this.looks % TELLS === 0) this.around.say(`match ${this.match}${this.follows ? ', which another one leads' : ''}: the program has ${this.running.megabytes} MB`)
     if (performance.now() - this.heardAt < SILENT) return
     this.heardAt = performance.now()
     for (const line of this.lanes) line?.close()
@@ -239,11 +245,11 @@ export class HostMachine {
       }
       case 'starts': {
         if (!this.begins) return
-        const { match, follows } = this.begins, running: Running = new Running(this.around, this.files, this.who.threads, this.begins, letter => this.takes(letter), error => {
+        const { match, follows } = this.begins, running: Running = new Running(this.around, this.files, this.who.threads, this.begins, letter => this.takes(letter), (error, hasBegun) => {
           this.around.say(`the program has ended: ${error}`)
           if (this.running !== running) return
           this.stop()
-          this.say({ kind: 'ends', why: 'fault' })
+          this.say({ kind: 'ends', why: hasBegun ? 'fault' : 'cannot' })
         })
         this.running = running
         this.follows = follows
@@ -277,6 +283,7 @@ export class HostMachine {
   private takes([kind, data]: Letter): void {
     if (kind === 'lines') this.leadOn(data)
     else if (kind === 'disk') this.writeDown(data)
+    else if (kind === 'slow') this.say({ kind: 'slow' })
   }
   private leadOn(data: Uint8Array): void {
     const view = new DataView(data.buffer, data.byteOffset, data.length)

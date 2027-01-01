@@ -149,6 +149,8 @@ export const HAS_MACHINES = '<meta name="machines">'
 export const HAS_MACHINES_FOR_PASS = '<meta name="machines" content="pass">'
 /** The same where the host plays on the very computer that plays the match for all: he could see everything. */
 export const HAS_OWN_MACHINE = '<meta name="machines" content="own">'
+/** For the head of a page whose rooms can have the page of a player play their match (pages.ts). */
+export const PAGES_PLAY = '<meta name="pages-play">'
 /** Somebody in the same house, whose packets do not go over its line to the outside. Who comes from this machine and asks for another name has been led here by a tunnel. */
 export const isNear = (request: IncomingMessage): boolean =>
   isFromHere(request) || request.headers['x-forwarded-for'] === undefined && /^((::ffff:)?(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|f[c-e])/i.test(request.socket.remoteAddress ?? '')

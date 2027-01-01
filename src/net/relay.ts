@@ -227,6 +227,11 @@ export class Relay {
   /** Somebody who has loaded nothing yet says that he was playing there, by this name. `address` as in open. */
   givePass(code: string, token: string, word: string): boolean { return this.rooms.get(code)?.room.givePass(token, word) ?? false }
   claim(code: string, token: string, name: string, address: string, now: number): Answer { return this.rooms.get(code)?.room.claim(token, name, address, now) ?? 'nobody' }
+  /** The code that this room has now. '': there is none. */
+  codeOf(code: string): string { return this.rooms.has(code) ? code : this.before.get(code)?.code ?? '' }
+  /** Whether whoever has this token has a place there. */
+  isIn(code: string, token: string): boolean { return this.rooms.get(this.codeOf(code))?.room.knows(token) ?? false }
+  hostOf(code: string): string { return this.rooms.get(this.codeOf(code))?.room.hostsToken ?? '' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {
     return this.rooms.get(code)?.room.slotCount ?? USUAL_SLOTS

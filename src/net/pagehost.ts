@@ -21,8 +21,8 @@ export const MOST_SAID = MOST.file + MOST_SETTINGS + (1 << 16)
 export const MOST_KEPT = 1 << 26
 
 const name = text(24)
-/** Why a page plays no more: it has made a fault, it cannot keep up, its player goes, or it cannot even begin. */
-export const PAGE_ENDS = ['fault', 'slow', 'goes', 'cannot'] as const
+/** Why a page plays no more: its program has made a fault, its player goes, or it could not even get the program. */
+export const PAGE_ENDS = ['fault', 'goes', 'cannot'] as const
 /** What the program does with a file of the match: rust/host/src/disk.rs. */
 export const DISK = ['write', 'add', 'cut', 'remove', 'all'] as const
 
@@ -37,6 +37,8 @@ export const fromPage = message({
   /** A piece of a file that is too large for that, packed, and how large all of it is. */
   piece: { name, size: upTo(MOST_KEPT), at: uint, bytes: blob(PIECE) },
   ends: { why: oneOf(...PAGE_ENDS) },
+  /** Also with half the steps the clock of the match falls behind here. Whoever has played it along may be quicker. */
+  slow: {},
   here: {},
 })
 export const toPage = message({

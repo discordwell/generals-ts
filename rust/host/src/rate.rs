@@ -58,9 +58,40 @@ impl Load {
     }
 }
 
+/// So much of the time may be lost for good: what is held up now and then is nobody's fault.
+const BEARS: f64 = 0.05;
+/// So many seconds more than that, and the machine is too slow for this match.
+const TOO_MUCH: f64 = 2.0;
+/// How far the clock has fallen behind although there are only thirty steps a second
+#[derive(Default)]
+pub struct Behind(f64);
+impl Behind {
+    /// So much of the match has gone by, in seconds, and so much was lost in it. True now and then as long as it is too slow: where somebody else can play the match, he should.
+    pub fn round(&mut self, lasts: f64, lost: f64) -> bool {
+        self.0 += lost - lasts * BEARS;
+        if self.0 < 0.0 {
+            self.0 = 0.0
+        }
+        let is = self.0 > TOO_MUCH;
+        if is {
+            self.0 = 0.0
+        }
+        is
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_machine_that_loses_a_fifth_of_the_time_says_so_within_fifteen_seconds_and_one_long_step_is_nothing() {
+        let (mut behind, second) = (Behind::default(), 1.0 / 30.0);
+        let first = (0..30 * 60).position(|_| behind.round(second, second / 5.0));
+        assert!(first.is_some_and(|it| (300..450).contains(&it)), "{first:?}");
+        let mut behind = Behind::default();
+        assert!(!(0..30 * 600).any(|i| behind.round(second, if i % 1800 == 0 { 1.3 } else { 0.0 })))
+    }
 
     /// Plays so many seconds with steps that cost so many milliseconds, and says at which second it has had another rate, and which.
     fn play(load: &mut Load, now: &mut u32, seconds: u32, rules: f64, reads: f64) -> Vec<(u32, u32)> {

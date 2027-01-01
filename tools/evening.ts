@@ -16,6 +16,7 @@
 //   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
+//   --rooms page      the same without that program: the page of a player works the match out for all, and another one goes on when he is gone. 'rust/x wasm hostpage' has to have built what it needs
 //   --rooms relay     the rooms are on a machine of their own, by tools/relay.ts as whoever runs one starts it, and the referee plays along there. The host makes the room himself, on a map of ours or of the game, and each page works the match out
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
 //   --rooms https://A,https://B   the evening stands already, with two relays and two machines (tools/evening-side.ts): page, rooms and match are theirs, and the guests' lines lead there as they are. --reach ADDRESS:PORT,ADDRESS:PORT
@@ -86,7 +87,7 @@ const standing = values.rooms.startsWith('https://') ? values.rooms.split(',').m
   return { origin, hostname, at, port: Number(there), file: '' }
 }) : []
 if (standing.length > 0 && values.browsers !== 'chromium') throw new Error('At an evening that stands the lines go on as they are, and only Chromium finds its way through them: --browsers chromium')
-const isServer = values.rooms === 'server' || standing.length > 0, crowd = Number(values.crowd)
+const doPagesPlay = values.rooms === 'page', isServer = values.rooms === 'server' || doPagesPlay || standing.length > 0, crowd = Number(values.crowd)
 const isRelay = values.rooms === 'relay', isMadeByHost = isRelay || standing.length > 0
 /** The line of all who have no page, one for each of their connections as good as this. */
 const OF_THE_OTHERS: Line = { delay: 60, loss: 1 }
@@ -356,17 +357,20 @@ function asked(): string {
 }
 /** The relay with the page of the download, and the program that plays. Gives the relay, and the link of a room in which nobody is. */
 async function rentedMachine(work: string, folder: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; link: string }> {
-  say('builds the program that plays')
+  if (!doPagesPlay) say('builds the program that plays')
   const games = withOurMaps(folder)
   leftovers.push(games)
   const env = { ZEROHOUR: games, GENERALS: join(games, 'ZH_Generals'), FAST: '1' }, key = join(work, 'machines.key')
-  const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-  if (built.status !== 0) throw new Error('rust/host cannot be built')
   writeFileSync(key, randomBytes(32).toString('hex'), { mode: 0o600 })
-  const plays = enter('relay', [built.stdout.trim().split('\n').at(-1)!, 'stand', `port=${ROOMS_PORT + 100}`, `key=${key}`, `save=${join(work, 'match')}`], env)
-  createInterface(plays.stdout!).on('line', line => say(`[plays] ${line}`))
-  const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), `ws://127.0.0.1:${ROOMS_PORT + 100}`, key], {})
-  const code = await new Promise<string>(done => createInterface(program.stdout!).once('line', done))
+  if (!doPagesPlay) {
+    const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+    if (built.status !== 0) throw new Error('rust/host cannot be built')
+    const plays = enter('relay', [built.stdout.trim().split('\n').at(-1)!, 'stand', `port=${ROOMS_PORT + 100}`, `key=${key}`, `save=${join(work, 'match')}`], env)
+    createInterface(plays.stdout!).on('line', line => say(`[plays] ${line}`))
+  }
+  const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), doPagesPlay ? '' : `ws://127.0.0.1:${ROOMS_PORT + 100}`, key, ...(doPagesPlay ? ['pages=play'] : [])], {})
+  const lines = createInterface(program.stdout!), code = await new Promise<string>(done => lines.once('line', done))
+  lines.on('line', line => say(`[relay] ${line}`))
   return { program, link: `${address || 'http://ROUTER'}/${code}${asked()}` }
 }
 /** What whoever runs a relay has, with a proxy before it, and the referee. It builds the page itself. */

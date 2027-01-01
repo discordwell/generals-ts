@@ -9,7 +9,7 @@ use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
-use crate::rate::Load;
+use crate::rate::{Behind, FEW, Load};
 use crate::setup::{self, Setup};
 use crate::watch::Watch;
 use door::{Door, Limit, Viewer, Who};
@@ -170,6 +170,7 @@ pub struct Play {
     toldArmiesAt: Option<Instant>,
     /// Whether there is room for all steps, and with how many it shall go on
     load: Load,
+    behind: Behind,
     nextRate: Option<u32>,
     /// A state is being written, the one before this step.
     saving: Option<(u32, JoinHandle<std::io::Result<()>>)>,
@@ -321,6 +322,7 @@ impl Play {
             toldFriendAt: now,
             toldArmiesAt: None,
             load: Load::default(),
+            behind: Behind::default(),
             nextRate: None,
             saving: None,
             pausedSince: None,
@@ -414,8 +416,14 @@ impl Play {
             }
             self.ours.tell(&self.net, Stands { of: self.setup.name.clone(), seconds: self.step / steps, here, isOver, back: if isOver { 0 } else { back } });
             next += period * counted.max(1);
-            if next + BEHIND < Instant::now() {
-                next = Instant::now()
+            let late = Instant::now().saturating_duration_since(next);
+            let lost = if late > BEHIND { late } else { Duration::ZERO };
+            next += lost;
+            if goes && self.behind.round(f64::from(counted) / f64::from(steps), lost.as_secs_f64()) && self.game.rate() == FEW {
+                self.watch.say("this machine is too slow for the match");
+                // A page that has played it along may be quicker.
+                #[cfg(target_family = "wasm")]
+                page::say("slow", &[])
             }
         }
         self.finishSaving();

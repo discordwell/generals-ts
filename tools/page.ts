@@ -29,7 +29,7 @@ import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
 import { NativeReferees } from './relay/referee.ts'
 import { Rooms } from './relay/rooms.ts'
-import { ALONE, ENTRY, HAS_MACHINES } from './relay/server.ts'
+import { ALONE, ENTRY, HAS_MACHINES, PAGES_PLAY } from './relay/server.ts'
 import { built } from './rust/built.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -188,7 +188,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       if (plays) made.set(names.plays!, plays)
-      return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
+      return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', `$&${machines ? HAS_MACHINES : ''}${doPagesPlay ? PAGES_PLAY : ''}`))
     }
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
     if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
@@ -202,8 +202,9 @@ export async function serve(port: number, games: string | null = null, maps?: st
     response.writeHead(404).end()
   }
   const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
-  const rooms = new Rooms(), machines = namedMachines()
+  const rooms = new Rooms(), machines = namedMachines(), doPagesPlay = process.env.ONE_RUNS === '1'
   if (machines) rooms.letPlay(machines)
+  if (doPagesPlay) rooms.letPagesPlay()
   if (process.env.REFEREE) rooms.letJudge(new NativeReferees(Number(process.env.REFEREE)))
   rooms.take(server)
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve))
