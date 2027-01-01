@@ -43,3 +43,6 @@ oldpad.md
 
 # What Python keeps of tools/models/men
 __pycache__/
+
+# Games that robots have played, as they come home from a run.
+/*.game
