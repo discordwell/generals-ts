@@ -6,7 +6,8 @@ use crate::effects::Effects;
 use crate::enhance::Enhance;
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
-use crate::enhance_shapes::{LEVELS, Shapes};
+use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
+use crate::enhance_shapes::Shapes;
 use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
@@ -106,11 +107,11 @@ struct Run {
     count: u32,
 }
 
-/// Units of a kind in the list of instances, by the level of their shape: enhance_shapes.rs
+/// Units of a kind in the list of instances, by the level of their shape: enhance_shapes.rs, and behind those enhance_own.rs
 #[derive(Clone, Copy, Default)]
 struct Runs {
     first: u32,
-    counts: [u32; LEVELS],
+    counts: [u32; ALL],
 }
 impl Runs {
     fn all(&self) -> Run {
@@ -118,6 +119,10 @@ impl Runs {
     }
     fn of(&self, level: usize) -> Run {
         Run { first: self.first + self.counts[..level].iter().sum::<u32>(), count: self.counts[level] }
+    }
+    /// Those with the game's own shape, however round
+    fn theirs(&self) -> Run {
+        Run { first: self.first, count: self.counts[..OURS].iter().sum() }
     }
 }
 
@@ -210,6 +215,7 @@ pub struct Scene {
     pub enhance: Enhance,
     pub effects: Effects,
     shapes: Shapes,
+    ours: Ours,
     pub light: Light,
     /// What is drawn now sheds its glow: `Light::begin_glow`.
     is_glowing: bool,
@@ -245,16 +251,18 @@ pub struct Scene {
     /// Of each group, by how they are seen
     runs: Vec<[Runs; SEEN.len()]>,
     /// Of each group who may stand behind a building, those first that nobody sees through. Empty if nobody does.
-    behind: Vec<[Run; 2]>,
+    behind: Vec<[Runs; 2]>,
+    /// The level of each unit in the picture, beside `Frames::instances`
+    levels: Vec<u8>,
     /// How near a building comes in each field of the board
     nearest: Vec<f32>,
     /// Whether anyone in the picture has this level
-    has_level: [bool; LEVELS],
+    has_level: [bool; ALL],
     items: Vec<Item>,
     board: Vec<(u32, u32)>,
     casters: Vec<Runs>,
     /// Room for `choose`: the instances of the higher levels, until those of the lower ones are all there
-    later: [Vec<Instance>; LEVELS - 1],
+    later: [Vec<Instance>; ALL - 1],
     pub visible: usize,
     view: View,
     planes: [[f32; 4]; 6],
@@ -306,6 +314,7 @@ impl Scene {
             enhance: Enhance::default(),
             effects: Effects::default(),
             shapes: Shapes::default(),
+            ours: Ours::default(),
             light: Light::default(),
             is_glowing: false,
             is_glaring: false,
@@ -332,8 +341,9 @@ impl Scene {
             instances: Vec::new(),
             runs: Vec::new(),
             behind: Vec::new(),
+            levels: Vec::new(),
             nearest: Vec::new(),
-            has_level: [false; LEVELS],
+            has_level: [false; ALL],
             items: Vec::new(),
             board: Vec::new(),
             casters: Vec::new(),
@@ -373,6 +383,13 @@ impl Scene {
         self.bake(model, number);
         self.models = own;
         Some(number as u32)
+    }
+
+    /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
+    pub fn set_own(&mut self, model: u32, words: &[u32]) -> Option<()> {
+        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, words)?;
+        self.is_new = true;
+        Some(())
     }
 
     /// Puts the bones that count into the pose texture, unless they come with each frame.
@@ -482,6 +499,7 @@ impl Scene {
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
     pub fn begin(&mut self, view: &View) {
         self.send_new();
+        self.ours.send(lay_ours);
         self.light.set(&self.enhance);
         if self.enhance.shapes > 0 {
             self.shapes.work(&self.models, &self.geometry, lay_round);
@@ -594,18 +612,19 @@ impl Scene {
 
     /// The walls of all shadows, one call for each kind
     fn draw_casters(&mut self) {
-        for level in 0..LEVELS {
+        for level in 0..ALL {
+            let is_round = level > 0 && level < OURS;
             let mut is_bound = false;
             for number in 0..self.casters.len() {
                 let run = self.casters[number].of(level);
                 let kind = self.frames.groups[number].model;
                 let model = &self.models[kind];
-                let (first, count) = if level == 0 { model.walls } else { self.shapes.walls(kind, level) };
+                let (first, count) = if is_round { self.shapes.walls(kind, level) } else { model.walls };
                 if run.count == 0 || count == 0 {
                     continue;
                 }
                 if !std::mem::replace(&mut is_bound, true) {
-                    gl::bind_vertex_array(if level == 0 { self.rim_array } else { self.shapes.rim_array });
+                    gl::bind_vertex_array(if is_round { self.shapes.rim_array } else { self.rim_array });
                     gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
                 }
                 let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
@@ -707,6 +726,19 @@ impl Scene {
                         self.draw_run(&mut state, &look, model, batch, level, false, runs[number][Seen::Glowing as usize].of(level));
                     }
                 }
+                if level < OURS || stage != Stage::Solid {
+                    continue;
+                }
+                for (number, runs) in runs.iter().enumerate() {
+                    let group = self.frames.groups[number];
+                    if wants(&group) && runs[Seen::Whole as usize].counts[level] > 0 {
+                        if marks {
+                            gl::stencil_mask(if group.marks & SHINES_THROUGH != 0 { 255 } else { 0 });
+                        }
+                        self.draw_ours(group.model, level, false, runs[Seen::Whole as usize].of(level));
+                        state = State::default();
+                    }
+                }
             }
         }
         self.runs = runs;
@@ -716,24 +748,84 @@ impl Scene {
     }
 
     /// Units in one colour, a call for each group
-    fn draw_shapes(&mut self, traits: u32, run_of: impl Fn(&Scene, usize) -> Run) {
-        gl::bind_vertex_array(self.array);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+    fn draw_shapes(&mut self, traits: u32, run_of: impl Fn(&Scene, usize) -> Runs) {
         gl::enable(gl::CULL_FACE);
         if self.light.is_open {
             gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
         }
         for number in 0..self.frames.groups.len() {
-            let run = run_of(self, number);
-            if run.count == 0 {
-                continue;
+            let runs = run_of(self, number);
+            let kind = self.frames.groups[number].model;
+            let model = &self.models[kind];
+            let traits = traits | if model.is_controlled { CONTROLLED } else { 0 } | if self.is_glowing { GLOWS } else { 0 };
+            if runs.theirs().count > 0 {
+                self.draw_shape(traits, model.shape, runs.theirs());
             }
-            let model = &self.models[self.frames.groups[number].model];
-            let (first, count) = model.shape;
-            let traits = Traits(traits | if model.is_controlled { CONTROLLED } else { 0 } | if self.is_glowing { GLOWS } else { 0 });
-            let program = self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
+            for level in (OURS..ALL).filter(|&level| runs.counts[level] > 0) {
+                self.draw_shape(traits | shader::OURS, self.ours.whole(kind, level), runs.of(level));
+                for batch in 0..self.models[kind].batches.len() {
+                    if self.models[kind].batches[batch].look.is_shape {
+                        self.draw_shape(traits, self.ours.kept(kind, batch), runs.of(level));
+                    }
+                }
+            }
+        }
+    }
+    fn draw_shape(&mut self, traits: u32, (first, count): (u32, u32), run: Run) {
+        if count == 0 {
+            return;
+        }
+        gl::bind_vertex_array(if traits & shader::OURS != 0 { self.ours.array } else { self.array });
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        gl::use_program(self.shape_programs.entry(Traits(traits)).or_insert_with(|| shader::shape_program(Traits(traits))).number);
+        self.point_to(run);
+        gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+    }
+
+    /// A model of our own, a call for each of its materials
+    fn draw_ours(&mut self, model: usize, level: usize, is_veiled: bool, run: Run) {
+        gl::bind_vertex_array(self.ours.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
+        self.point_to(run);
+        gl::depth_mask(1);
+        gl::depth_func(gl::LEQUAL);
+        if is_veiled {
+            gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA)
+        } else {
+            gl::blend_func(gl::ONE, gl::ZERO)
+        }
+        for (material, (first, count)) in self.ours.parts(model, level) {
+            let is_sampled = self.light.is_open && material.holes > 0.0 && !is_veiled;
+            let mut traits = shader::OURS | FINE;
+            for (is_so, bit) in [
+                (self.models[model].is_controlled, CONTROLLED),
+                (is_veiled, VEILED),
+                (material.holes > 0.0, ALPHA_TEST),
+                (is_sampled, SAMPLED),
+                (self.is_glowing, GLOWS),
+                (self.is_glaring, GLARES),
+            ] {
+                traits |= if is_so { bit } else { 0 };
+            }
+            let program = self.programs.entry(Traits(traits)).or_insert_with(|| shader::unit_program(Traits(traits)));
             gl::use_program(program.number);
-            self.point_to(run);
+            gl::uniform4fv(program.matter, &material.numbers());
+            gl::uniform4f(program.scroll, 0.0, 0.0, 0.0, 0.0);
+            if self.light.is_open {
+                if is_sampled { gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE) } else { gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE) }
+            }
+            if material.marks & enhance_own::TWO_SIDED != 0 {
+                gl::disable(gl::CULL_FACE)
+            } else {
+                gl::enable(gl::CULL_FACE)
+            }
+            for (unit, (number, none)) in (shader::OWN_PICTURES..).zip(material.pictures.into_iter().zip([0, 1, 0])) {
+                gl::active_texture(gl::TEXTURE0 + unit);
+                gl::bind_texture(
+                    gl::TEXTURE_2D,
+                    self.skins.get(&number).filter(|skin| number > 0 && skin.is_flat).map_or(self.ours.plain[none], |skin| skin.texture),
+                );
+            }
             gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
         }
     }
@@ -742,7 +834,7 @@ impl Scene {
     fn draw_glowing(&mut self) {
         gl::depth_mask(0);
         gl::blend_func(gl::ONE, gl::ONE);
-        self.draw_shapes(0, |scene, number| scene.runs[number][Seen::Glowing as usize].all());
+        self.draw_shapes(0, |scene, number| scene.runs[number][Seen::Glowing as usize]);
     }
 
     /// Those that one can see through, whole: they write depth, so what stands in front hides the rest of them.
@@ -751,13 +843,17 @@ impl Scene {
         for number in 0..self.runs.len() {
             let runs = self.runs[number][Seen::Veiled as usize];
             let model = self.frames.groups[number].model;
-            for level in (0..LEVELS).filter(|&level| runs.counts[level] > 0) {
+            for level in (0..ALL).filter(|&level| runs.counts[level] > 0) {
                 for at in 0..self.models[model].order.len() {
                     let batch = self.models[model].order[at];
                     let look = self.models[model].batches[batch].look;
                     if look.stage < Stage::Sorted {
                         self.draw_run(&mut state, &look, model, batch, level, true, runs.of(level));
                     }
+                }
+                if level >= OURS {
+                    self.draw_ours(model, level, true, runs.of(level));
+                    state = State::default();
                 }
             }
         }
@@ -797,14 +893,17 @@ impl Scene {
             view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
         // How many points of the picture a step of the world is at a distance of 1
         let points = wide * view.viewport[2] as f32 * 0.5;
-        let shapes = &mut self.shapes;
+        let (shapes, ours) = (&mut self.shapes, &self.ours);
         let step = self.enhance.shapes;
         let forward = view.camera[3];
         let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
             let depth = dot([forward[0], forward[1], forward[2]], [ball[0], ball[1], ball[2]]) + forward[3];
-            shapes.level(model, ball[3] / scale, points * scale / if depth > 1.0 { depth } else { 1.0 }, step)
+            let points = points * scale / if depth > 1.0 { depth } else { 1.0 };
+            ours.level(model, points, step).unwrap_or_else(|| shapes.level(model, ball[3] / scale, points, step))
         };
-        self.has_level = [true, false, false];
+        self.has_level = [false; ALL];
+        self.levels.clear();
+        self.levels.resize(self.frames.instances.len(), 0);
         for group in &self.frames.groups {
             let model = group.model;
             let runs = SEEN.map(|seen| {
@@ -818,6 +917,7 @@ impl Scene {
                     let instance = self.frames.instances[at];
                     let unit = self.frames.unit(at);
                     let level = level_of(model, &sphere, unit.scale);
+                    self.levels[at] = level as u8;
                     if level == 0 {
                         self.instances.push(instance)
                     } else {
@@ -839,7 +939,7 @@ impl Scene {
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
-                (0..LEVELS).for_each(|level| self.has_level[level] |= runs.counts[level] > 0);
+                (0..ALL).for_each(|level| self.has_level[level] |= runs.counts[level] > 0);
                 runs
             });
             self.runs.push(runs);
@@ -903,13 +1003,14 @@ impl Scene {
                     for at in group.range(seen).filter(|&at| self.frames.unit(at).marks & SHINES_THROUGH != 0) {
                         let (place, depth, radius) = circle(at);
                         if fields(place).flatten().any(|field| self.nearest[field] < depth + radius) {
-                            self.instances.push(self.frames.instances[at]);
+                            let level = self.levels[at] as usize;
+                            if level == 0 { &mut self.instances } else { &mut self.later[level - 1] }.push(self.frames.instances[at]);
                         }
                     }
                 }
-                Run { first: first as u32, count: (self.instances.len() - first) as u32 }
+                in_levels(first, &mut self.instances, &mut self.later)
             });
-            found |= runs.iter().any(|run| run.count > 0);
+            found |= runs.iter().any(|runs| runs.all().count > 0);
             self.behind.push(runs);
         }
         if !found {
@@ -947,13 +1048,18 @@ impl Scene {
 
     fn draw_run(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, level: usize, is_veiled: bool, run: Run) {
         let Batch { first, count, .. } = self.models[model].batches[batch];
-        let (first, count) = if level == 0 { (first, count) } else { self.shapes.span(model, batch, level) };
+        let is_round = level > 0 && level < OURS;
+        let (first, count) = match level {
+            0 => (first, count),
+            OURS.. => self.ours.kept(model, batch),
+            _ => self.shapes.span(model, batch, level),
+        };
         if run.count == 0 || count == 0 {
             return;
         }
-        if state.is_round != Some(level > 0) {
-            state.is_round = Some(level > 0);
-            gl::bind_vertex_array(if level > 0 { self.shapes.array } else { self.array });
+        if state.is_round != Some(is_round) {
+            state.is_round = Some(is_round);
+            gl::bind_vertex_array(if is_round { self.shapes.array } else { self.array });
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
         let is_sampled = self.light.is_open && look.alpha_test && look.blend == Blend::None && !is_veiled;
@@ -965,7 +1071,7 @@ impl Scene {
             (look.detail_alpha, DETAIL_ALPHA),
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && !look.adds, VEILED),
-            (level > 0 && self.shapes.is_soft(model), SOFT),
+            (is_round && self.shapes.is_soft(model), SOFT),
             (self.light.step >= enhance_light::FINE, FINE),
             (is_sampled, SAMPLED),
             (self.is_glowing, GLOWS),
@@ -1040,8 +1146,8 @@ impl Default for Scene {
 }
 
 /// Puts those of the higher levels behind the others, which begin at `first`.
-fn in_levels(first: usize, instances: &mut Vec<Instance>, later: &mut [Vec<Instance>; LEVELS - 1]) -> Runs {
-    let mut runs = Runs { first: first as u32, counts: [0; LEVELS] };
+fn in_levels(first: usize, instances: &mut Vec<Instance>, later: &mut [Vec<Instance>; ALL - 1]) -> Runs {
+    let mut runs = Runs { first: first as u32, counts: [0; ALL] };
     runs.counts[0] = (instances.len() - first) as u32;
     for (count, later) in runs.counts[1..].iter_mut().zip(later) {
         *count = later.len() as u32;
@@ -1100,6 +1206,19 @@ fn lay_round(shapes: &Shapes) {
     lay_instances();
     shapes.bind(true);
     lay_rims();
+    lay_instances();
+}
+
+/// The same for our own models, whose vertices have more still: `Corner`
+fn lay_ours() {
+    let size = size_of::<Corner>();
+    lay_vertices(size);
+    for (index, offset) in [(10, 48), (12, 60), (13, 72)] {
+        gl::enable_vertex_attrib_array(index);
+        gl::vertex_attrib_pointer(index, 3, gl::FLOAT, 0, size as u32, offset);
+    }
+    gl::enable_vertex_attrib_array(11);
+    gl::vertex_attrib_i_pointer(11, 4, gl::UNSIGNED_INT, size as u32, 84);
     lay_instances();
 }
 

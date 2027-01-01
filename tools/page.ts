@@ -16,6 +16,8 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findGames, type GameFile, type Games } from '../src/browser/page/folders.ts'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
+import type { PageModel } from '../src/browser/page/pagemodels.ts'
+import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { shareFiles } from './host/files.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE } from './relay/server.ts'
@@ -24,7 +26,7 @@ import { built } from './rust/built.ts'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
 const TEXTS = ['LICENSE.md', 'NOTICES.md']
-const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm' }
+const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm', glb: 'model/gltf-binary' }
 
 /** Of this folder's own repository, not of one around it. */
 const git = (...words: string[]): string =>
@@ -90,6 +92,18 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
   return files.set('maps.json', Buffer.from(JSON.stringify(maps)))
 }
 
+/** The same for our own models (docs/own-models.md), with models.json. */
+function modelFiles(folder = join(root, 'models')): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>()
+  const names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []
+  const models = names.map((name): PageModel => {
+    const content = readFileSync(join(folder, name)), address = `model-${name.replace(/\.glb$/, '').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
+    files.set(address, content)
+    return { replaces: readOwnModel(content, name).replaces, address }
+  })
+  return files.set('models.json', Buffer.from(JSON.stringify(models)))
+}
+
 /** All files in the folder and below, also those to which a link in it leads now. */
 export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(name => {
   const stats = statSync(join(folder, name), { throwIfNoEntry: false })
@@ -98,10 +112,10 @@ export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { rec
 
 /**
  * Hands out the page on this machine alone, with rooms for games against each other. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository.
- * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one.
+ * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one. `models` is a folder with other models than those of the repository (docs/own-models.md).
  * With `ticket` behind the # of an address, as its end, the page has the games that lie in the folder `games`, as if the player had chosen that.
  */
-export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = []): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
+export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
@@ -110,7 +124,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       const rust = built('web'), drawing = built('drawpage')
       const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }) }
       const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'inline' })
-      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps)])
+      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models)])
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art))
@@ -156,7 +170,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   names.worker = await write('worker', ENTRIES.worker, names)
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
-  for (const [name, content] of mapFiles()) writeFileSync(join(dist, name), content)
+  for (const [name, content] of [...mapFiles(), ...modelFiles()]) writeFileSync(join(dist, name), content)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

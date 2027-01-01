@@ -34,6 +34,7 @@ import { Replay } from './faultplay.ts'
 import type { GameFile } from './folders.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
+import { pageModels } from './pagemodels.ts'
 import { sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import type { InRoom, Rooms } from './room.ts'
@@ -209,7 +210,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (!canDraw) throw new Error('There is no WebGL 2 in a worker.')
   const card = painter && await meetPainter(painter)
   if (card) {
-    const way = linkTo(painter!)
+    const way = linkTo(painter!), ours = await pageModels()
     let drawn = 0
     const recorder = installRecorder({ canvas, desktop: { Width: width, Height: height }, present() {
       drawn++
@@ -217,7 +218,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       tellPage()
       link.send('alive') // The page gets no picture from here, and would take the game for dead.
     } }, card, timeOfPicture, tape => way.send('tape', tape, [tape.words, ...tape.pieces]), look => way.send('look', look))
-    if (card.hasCrate) installRows(recorder)
+    if (card.hasCrate) installRows(recorder, ours)
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures, every }) => {
       shown = pictures
@@ -243,7 +244,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
     }))
     way.on<ToEngine['lost']>('lost', isLost => {
       recorder.cooperative = isLost ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET
-      if (!isLost && card.hasCrate) installRows(recorder)
+      if (!isLost && card.hasCrate) installRows(recorder, ours)
       lost(isLost)
     })
     if (DEVELOPMENT) Object.assign(self, { recorder })

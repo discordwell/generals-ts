@@ -9,7 +9,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' }
 
 /** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
 export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }

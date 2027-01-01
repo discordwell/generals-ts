@@ -5,6 +5,7 @@ import {
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
   RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
+import type { Theirs } from '../formats/ownmodel.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
 /** Flags of a mesh: rust/draw/src/model.rs */
@@ -80,6 +81,8 @@ export interface Sink {
   addAnimation(model: number, poses: Float32Array): number
   /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. */
   addSkin(number: number, layers: TextureClass[], filters: readonly number[]): boolean
+  /** For this model there is one of our own at this address. */
+  addOwn?(model: number, address: string, theirs: Theirs): void
 }
 
 export class CrateModels {
@@ -88,10 +91,13 @@ export class CrateModels {
   /** Those with a layer for each colour of the palette */
   private readonly coloured: { number: number; texture: TextureClass; name: string }[] = []
   private readonly sink: Sink
+  /** The addresses of our own models by the names of the game's: docs/own-models.md */
+  private readonly ours: ReadonlyMap<string, string>
   /** The colours of the players; the first one stands for none. */
   readonly palette: number[]
 
-  constructor(palette: readonly number[], sink: Sink) {
+  constructor(palette: readonly number[], sink: Sink, ours: ReadonlyMap<string, string> = new Map()) {
+    this.ours = ours
     this.palette = [0, ...palette.map(colour => colour & 0xffffff)]
     this.sink = sink
   }
@@ -135,9 +141,23 @@ export class CrateModels {
       })
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
-    const words = new Words()
-    if (this.writeModel(words, robj, tree, isControlled, template, known.treads)) known.look = this.sink.addModel(words.take())
+    const words = new Words(), own = this.ours.get(robj.Get_Name().toLowerCase())
+    if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
+    if (own !== undefined && known.look !== null) this.sink.addOwn?.(known.look, own, this.theirs(robj, tree))
     return known
+  }
+  /** On what a model of our own has to fit. */
+  private theirs(robj: RenderObjClass, tree: HTreeClass | null): Theirs {
+    const free = tree && this.free(tree)
+    free?.Base_Update(new Matrix3D(true))
+    return {
+      scale: tree ? this.sizeOf(robj, tree) : 1,
+      bones: free ? this.pivots(free).map(({ Name, Transform: { Row } }) => ({ name: Name, place: [Row[3]!, Row[7]!, Row[11]!] })) : [{ name: 'ROOTTRANSFORM', place: [0, 0, 0] }],
+      parts: this.partsOf(robj).map(part => {
+        const isSeen = part.Class_ID() === RenderObjClass_CLASSID_MESH, name = part.Get_Name()
+        return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen }
+      }),
+    }
   }
   /** For whoever looks what is missing: how many models the crate does not draw, by the reason. */
   readonly unknown = new Map<string, number>()
@@ -190,13 +210,13 @@ export class CrateModels {
     return words.take()
   }
   /** False if one of its pictures cannot go to the crate. */
-  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null, treads: [number, number]): boolean {
+  private writeModel(words: Words, robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null, treads: [number, number], hasOwn = false): boolean {
     this.isWhole = true
     if (tree) {
       const free = this.free(tree)
       free.Base_Update(new Matrix3D(true))
       const pivots = this.pivots(free)
-      words.words(pivots.length, ...pivots.map(pivot => pivot.Parent?.Index ?? 0xffffffff), isControlled ? 1 : 0)
+      words.words(pivots.length, ...pivots.map(pivot => pivot.Parent?.Index ?? 0xffffffff), (isControlled ? 1 : 0) | (hasOwn ? 2 : 0))
       this.writeSpot(words, robj, template)
       words.numbers(this.poses(free))
     } else {

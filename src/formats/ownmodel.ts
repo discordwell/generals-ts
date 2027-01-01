@@ -54,7 +54,7 @@ export interface OwnModel {
 }
 
 /** What the drawing bears of one model. A good one is far below it. */
-export const MOST = { bytes: 16 << 20, triangles: 60_000, corners: 120_000, materials: 8, bones: 255, picture: 4096 }
+export const MOST = { bytes: 16 << 20, triangles: 30_000, corners: 60_000, materials: 8, bones: 255, picture: 4096 }
 /** So far may a bone of the file lie beside that of the game, in steps of the world: then it is another skeleton. */
 const BESIDE = 0.5
 /** Bits of `Unit::hidden` */
@@ -199,4 +199,60 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   })
   if (model.meshes.length === 0) throw new Error('There is no mesh in it.')
   return model
+}
+
+/** Ours laid on theirs, as the crate takes it (`Own::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. */
+export function fitOwnModel({ bones, materials, meshes, without }: OwnModel, { scale, bones: theirs, parts }: Theirs, skins: readonly number[]): Uint32Array {
+  const numberOf = new Map(theirs.map(({ name }, i) => [name.toLowerCase(), i] as const).reverse())
+  const boneOf = bones.map(({ name, place }) => {
+    const at = numberOf.get(name.toLowerCase()) ?? -1, there = theirs[at]?.place
+    return { at, name, isBeside: there !== undefined && Math.hypot(...place.map((value, k) => value * scale - there[k]!)) > BESIDE * scale }
+  })
+  const bone = (number: number, mesh: string): number => {
+    const { at, name, isBeside } = boneOf[number]!
+    if (at < 0) throw new Error(`'${mesh}' hangs on the bone ${name}, which the game's model does not have.`)
+    if (isBeside) throw new Error(`The bone ${name} lies somewhere else in the game's model.`)
+    return at
+  }
+  const partOf = (name: string): number => parts.findIndex(part => part.name.toLowerCase() === name)
+  const gone = new Uint32Array(PARTS_WITH_A_BIT / 32)
+  const leave = (part: number): void => { if (part >= 0 && part < PARTS_WITH_A_BIT) gone[part >> 5]! |= 1 << (part & 31) }
+  without.forEach(name => leave(partOf(name)))
+
+  const sorted = [...meshes].sort((a, b) => a.material - b.material), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
+  const faces = triangles.reduce((sum, count) => sum + count, 0), skin = parts.findIndex(({ isSkin, isSeen }) => isSkin && isSeen)
+  const HEAD = 3 + gone.length, MATERIAL = 13, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
+  let at = HEAD
+  const row = (count: number): number => (at += count) - count
+  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, pictures }, number) => {
+    const from = row(MATERIAL)
+    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0), sorted.reduce((sum, { material }, i) => sum + (material === number ? triangles[i]! : 0), 0)], from)
+    numbers.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes], from + 5)
+  })
+  const [places, normals, coordinates, links, weights, mesh, order] = [3, 3, 2, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number]
+  let first = 0, done = 0
+  for (const own of sorted) {
+    const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen
+    if (isPart) leave(part)
+    else parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
+    const stiff = own.links ? 0 : own.bone >= 0 ? bone(own.bone, own.name) : isPart ? parts[part]!.bone : -1
+    if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
+    for (let i = 0; i < 3 * count; i++) numbers[places + 3 * first + i] = own.places[i]! * scale
+    numbers.set(own.normals, normals + 3 * first)
+    numbers.set(own.coordinates, coordinates + 2 * first)
+    const bodyOf = isPart ? part : skin
+    for (let v = 0; v < count; v++) {
+      for (let k = 0; k < 4; k++) {
+        const weight = own.weights ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
+        bytes[4 * (weights + first + v) + k] = weight
+        bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links ? bone(own.links[4 * v + k]!, own.name) : stiff
+      }
+      words[mesh + first + v] = bodyOf >= 0 && bodyOf < PARTS_WITH_A_BIT ? bodyOf : ALWAYS_SEEN
+    }
+    for (let i = 0; i < own.corners.length; i++) words[order + done + i] = own.corners[i]! + first
+    first += count
+    done += own.corners.length
+  }
+  words.set([corners, faces, materials.length, ...gone])
+  return words
 }

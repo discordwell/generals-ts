@@ -15,7 +15,9 @@ const { G } = Engine
 type Vector = [number, number, number]
 type Turn = [number, number, number, number]
 
-let textures: KeptTextures
+let kept: KeptTextures
+/** What went into the textures of the engine's card */
+export const textures = (): KeptTextures => kept
 
 /** FOLDER holds both games, wherever they lie in it. */
 export function startGame(folder: string): void {
@@ -25,9 +27,9 @@ export function startGame(folder: string): void {
     if (found === undefined) throw new Error(`Both games, Generals and Zero Hour, have to lie in the folder: ${archive} is not there.`)
     return join(resolve(folder), dirname(found))
   }
-  const kept = keepingCard(1024, 768)
-  textures = kept.textures
-  installDirect3D({ canvas: kept.canvas, present: () => {} })
+  const { canvas, textures } = keepingCard(1024, 768)
+  kept = textures
+  installDirect3D({ canvas, present: () => {} })
   idleFonts()
   Engine.WinMainFile.clientWidth = 1024
   Engine.WinMainFile.clientHeight = 768
@@ -161,9 +163,9 @@ export const isOf = (names: ReadonlySet<string>, name: string): boolean => names
 
 /** The picture on a part: red, green, blue and alpha of each point. */
 export function pictureOf(name: string): { width: number; height: number; points: Uint8Array } | null {
-  const plane = Engine.WW3DAssetManager.Get_Instance()!.Get_Texture(name)?.Peek_D3D_Texture() as unknown as { ready(): WebGLTexture } | null, kept = plane && textures.of(plane.ready()), first = kept?.levels[0]
-  if (!kept || !first) return null
-  const { width, height, internal } = kept, { bytes, type } = first
+  const plane = Engine.WW3DAssetManager.Get_Instance()!.Get_Texture(name)?.Peek_D3D_Texture() as unknown as { ready(): WebGLTexture } | null, picture = plane && kept.of(plane.ready()), first = picture?.levels[0]
+  if (!picture || !first) return null
+  const { width, height, internal } = picture, { bytes, type } = first
   const packed = { 0x83f1: WW3DFormat.WW3D_FORMAT_DXT1, 0x83f2: WW3DFormat.WW3D_FORMAT_DXT3, 0x83f3: WW3DFormat.WW3D_FORMAT_DXT5 }[internal]
   if (packed !== undefined) return { width, height, points: decodeDXT(bytes, width, height, packed) }
   if (type === 0x1401) return { width, height, points: bytes }

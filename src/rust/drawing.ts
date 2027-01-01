@@ -9,6 +9,7 @@ interface Exports {
   room(words: number): number
   add_model(): number
   add_animation(model: number): number
+  set_own(model: number): number
   add_skin(number: number): void
   add_texture(number: number, texture: number, is_flat: number): void
   set_weather(): number
@@ -110,6 +111,11 @@ export class Drawing {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
+  }
+  /** A model of our own in the place of the one with this number, as fitOwnModel (src/formats/ownmodel.ts) has laid it. False if it does not fit: then the game's own stays. */
+  setOwn(model: number, words: Uint32Array): boolean {
+    this.put(words)
+    return this.crate.set_own(model) !== 0
   }
   private wellDone(number: number, what: string): number {
     if (number < 0) throw new Error(`This is no ${what}.`)

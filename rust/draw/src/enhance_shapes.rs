@@ -9,7 +9,7 @@ use crate::shadow::Rim;
 /// The model of the file, and the rounder ones
 pub const LEVELS: usize = 1 + FINE.len();
 /// So many points of the picture may an edge lie beside its curve, by the steps of the choice. Then the next level has its turn.
-const OFF: [f32; 2] = [0.8, 0.5];
+pub const OFF: [f32; 2] = [0.8, 0.5];
 /// Whoever is smaller in the picture, in points from its middle to its rim, is not made round for it.
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.

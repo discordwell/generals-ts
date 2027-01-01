@@ -213,7 +213,7 @@ impl Assets {
             self.objects.insert(name, object);
         }
         let parents = tree.Pivot.iter().map(|pivot| pivot.Parent.map_or(draw::pose::NO_BONE, |parent| parent as u16)).collect();
-        Some(Loaded { parts: ModelParts { parents, is_controlled: wanted.is_controlled, spot: None, rest, meshes }, hidden })
+        Some(Loaded { parts: ModelParts { parents, is_controlled: wanted.is_controlled, is_whole: false, spot: None, rest, meshes }, hidden })
     }
 
     /// All bones of the model in each frame of the animation TREE.NAME, one behind the other, and how many frames a second it has. None if there is no such animation.

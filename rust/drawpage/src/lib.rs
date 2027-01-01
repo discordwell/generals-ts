@@ -56,6 +56,12 @@ pub extern "C" fn add_animation(model: u32) -> i32 {
     .map_or(-1, |number| number as i32)
 }
 
+/// A model of our own in the place of the one with this number: what src/formats/ownmodel.ts makes of its file
+#[unsafe(no_mangle)]
+pub extern "C" fn set_own(model: u32) -> bool {
+    with(|scene, block| scene.set_own(model, block).is_some())
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn add_skin(number: u32) {
     with(|scene, block| {

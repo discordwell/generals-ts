@@ -129,6 +129,7 @@ impl Plain for Unit {}
 impl Plain for Control {}
 impl Plain for Light {}
 impl Plain for f32 {}
+impl Plain for [u8; 4] {}
 impl Plain for [f32; 2] {}
 impl Plain for [f32; 3] {}
 impl Plain for [f32; 4] {}

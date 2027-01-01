@@ -749,6 +749,8 @@ vec3 turnedAt(vec3 n, vec2 at, float layer, sampler2DArray skin) {
   vec2 slope = (around.xz - around.yw) / (2. * half2);
   return bent(n, world, dot(slope, across), dot(slope, up), DEEP);
 }
+/// How small the spot is in which a sun is seen in something
+float sharp = 24.;
 /// The light on a surface that is `uneven` and looks towards `n` as a whole, and in `mirrored` what of it is thrown towards the eye
 /// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
 float reach(int which, out vec3 way) {
@@ -778,7 +780,7 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
     }
     light += hue * max(dot(n, way), 0.);
     there += hue * max(dot(uneven, way), 0.);
-    mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
+    mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp);
   }
   if (many > 0 && lamps.x > 65535u) {
     vec3 near = vec3(0.), nearThere = vec3(0.);
@@ -789,7 +791,7 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
       vec3 hue = lights[3 * i + 1].rgb * strength, everywhere = lights[3 * i + 2].rgb * strength;
       near += hue * max(dot(n, way), 0.) + everywhere;
       nearThere += hue * max(dot(uneven, way), 0.) + everywhere;
-      mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
+      mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp);
     }
     // Many at once do not add up to a white spot: one still sees who stands there.
     vec3 part = 1. / (1. + .5 * near);

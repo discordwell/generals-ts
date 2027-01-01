@@ -1,0 +1,366 @@
+//! Models of our own in the place of the game's (docs/own-models.md), from step 1 of the shapes on. Ours hangs on the same bones, so it does all that the game's model does; what the crate has of that one stays as it is, and is drawn
+//! where ours is not there.
+//!
+//! Ours are levels of their own behind those of enhance_shapes.rs: all faces of the file, and then fewer and fewer of them (enhance_fewer.rs). A unit gets the one with the fewest that is off by less than one sees.
+
+use std::collections::BTreeMap;
+
+use crate::enhance_curves::{Span, on_bone, turned_back};
+use crate::enhance_fewer::{Surface, fewer};
+use crate::enhance_shapes::{LEVELS, OFF};
+use crate::format::{Hidden, Plain, rows};
+use crate::gl;
+use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, Vertex};
+use crate::pose::{NO_BONE, Vector};
+use crate::store::Growing;
+
+/// The first level that is ours, how many there are of them, and how many of all
+pub const OURS: usize = LEVELS;
+const FEWER: usize = 4;
+pub const ALL: usize = OURS + FEWER;
+/// Of the triangles of the file, in each of our levels
+const SHARES: [usize; FEWER] = [1, 3, 9, 27];
+
+/// `Material::marks`: its picture says where the colour of the army lies.
+pub const ARMY: u32 = 1;
+pub const TWO_SIDED: u32 = 2;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Material {
+    /// Numbers of skins, which are flat: colour, normals, and shade, roughness and metal. 0 for none
+    pub pictures: [u32; 3],
+    pub marks: u32,
+    /// So many triangles have it, behind those of the materials before it.
+    pub count: u32,
+    pub colour: Vector,
+    pub metal: f32,
+    pub rough: f32,
+    /// How much the shade of the picture counts, and how much its normals
+    pub shade: f32,
+    pub bend: f32,
+    /// Below this alpha is a hole. 0: there are none.
+    pub holes: f32,
+}
+impl Plain for Material {}
+
+impl Material {
+    /// `matter` of `MADE`
+    pub fn numbers(&self) -> [[f32; 4]; 3] {
+        let [r, g, b] = self.colour;
+        [
+            [r, g, b, if self.marks & ARMY != 0 { 1.0 } else { 0.0 }],
+            [self.metal, self.rough, self.shade, self.bend],
+            // The programs of the game's units let through what has less than 96 of 255.
+            [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, 0.0, 0.0, 0.0],
+        ]
+    }
+}
+
+/// What src/formats/ownmodel.ts makes of a file, laid on a model of the player's
+struct Words<'a> {
+    /// The parts of the game's model in whose place it stands
+    gone: Hidden,
+    materials: &'a [Material],
+    /// In the model at rest
+    places: &'a [Vector],
+    normals: &'a [Vector],
+    coordinates: &'a [[f32; 2]],
+    /// Of the player's skeleton, and how much each of them holds the corner: together 255
+    bones: &'a [[u8; 4]],
+    weights: &'a [[u8; 4]],
+    /// With which part of the game's model it comes and goes
+    parts: &'a [u32],
+    corners: &'a [u32],
+}
+
+impl<'a> Words<'a> {
+    fn read(words: &'a [u32]) -> Option<Words<'a>> {
+        let (&[count, triangles, materials, a, b, c], rest) = words.split_first_chunk()?;
+        let (count, triangles) = (count as usize, triangles as usize);
+        let (materials, rest) = rows(rest, materials as usize)?;
+        let (places, rest) = rows(rest, count)?;
+        let (normals, rest) = rows(rest, count)?;
+        let (coordinates, rest) = rows(rest, count)?;
+        let (bones, rest) = rows(rest, count)?;
+        let (weights, rest) = rows(rest, count)?;
+        let (parts, rest) = rest.split_at_checked(count)?;
+        let corners = rest.get(..3 * triangles)?;
+        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, corners };
+        let is_whole =
+            corners.iter().all(|&corner| (corner as usize) < count) && own.materials.iter().map(|material| material.count as usize).sum::<usize>() == triangles;
+        is_whole.then_some(own)
+    }
+}
+
+/// A corner that goes with up to four bones, and lies on each of them
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Corner {
+    /// As the bone has it that holds it most
+    pub vertex: Vertex,
+    /// As the three others have it
+    pub places: [Vector; 3],
+    /// A normal, 127 for 1, and above it how much this bone holds: 255 for 1
+    pub holds: [u32; 3],
+    /// Their numbers, a byte each
+    pub bones: u32,
+}
+
+struct Own {
+    materials: Vec<Material>,
+    /// For each level, by the materials and then of all
+    spans: [Vec<Span>; FEWER],
+    whole: [Span; FEWER],
+    errors: [f32; FEWER],
+    /// What is left of each batch of the game's model, among the corners of all models
+    kept: Vec<Span>,
+}
+
+pub struct Ours {
+    known: BTreeMap<usize, Own>,
+    corners: Vec<Corner>,
+    indices: Vec<u32>,
+    is_new: bool,
+    buffers: [Growing; 2],
+    pub array: u32,
+    /// For whoever has no picture: one white point, and one that is even
+    pub plain: [u32; 2],
+}
+
+fn point(colour: [u8; 4]) -> u32 {
+    let texture = gl::create_texture();
+    gl::bind_texture(gl::TEXTURE_2D, texture);
+    gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, 1, 1);
+    gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::NEAREST);
+    gl::fill_texture(gl::TEXTURE_2D, 0, 0, 0, 0, 1, 1, gl::RGBA, gl::UNSIGNED_BYTE, colour.as_ptr(), 4);
+    texture
+}
+
+impl Default for Ours {
+    fn default() -> Ours {
+        Ours {
+            known: BTreeMap::new(),
+            corners: Vec::new(),
+            indices: Vec::new(),
+            is_new: false,
+            buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
+            array: gl::create_vertex_array(),
+            plain: [point([255; 4]), point([128, 128, 255, 255])],
+        }
+    }
+}
+
+impl Ours {
+    /// Puts one in the place of this model. None if the words are none, or if it hangs on what the model does not have.
+    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, words: &[u32]) -> Option<()> {
+        let own = Words::read(words)?;
+        let first = self.corners.len() as u32;
+        let rest = &model.poses[..model.skeleton.parents.len()];
+        let mut seen = [NO_BONE; 256];
+        for (at, &bone) in model.seen.iter().enumerate().filter(|(at, _)| *at < 256) {
+            if let Some(seen) = seen.get_mut(bone as usize) {
+                *seen = at as u16;
+            }
+        }
+        let is_skin = model.batches.iter().any(|batch| geometry.vertices[geometry.indices[batch.first as usize] as usize].marks & HANGS != 0);
+        let mut corners = Vec::with_capacity(own.places.len());
+        for v in 0..own.places.len() {
+            let [one, others @ ..] = std::array::from_fn::<_, 4, _>(|k| {
+                let (bone, weight) = (own.bones[v][k], own.weights[v][k]);
+                let pose = rest.get(bone as usize).filter(|_| weight > 0 || k == 0)?;
+                let normal = turned_back(pose, own.normals[v]);
+                Some((on_bone(pose, own.places[v]), normal, seen[bone as usize], weight))
+            });
+            let (place, normal, bone, _) = one.filter(|one| one.2 != NO_BONE)?;
+            let mut corner = Corner {
+                vertex: Vertex {
+                    place,
+                    normal: normal.map(|k| (k * 32767.0) as i16),
+                    bone,
+                    coordinates: own.coordinates[v],
+                    diffuse: [255; 4],
+                    ambient: [255; 3],
+                    mesh: own.parts[v] as u8,
+                    marks: FADES | GLOWS | if is_skin { HANGS } else { 0 },
+                    ..Vertex::default()
+                },
+                ..Corner::default()
+            };
+            for (k, other) in others.into_iter().enumerate() {
+                let Some((place, normal, bone, weight)) = other else { continue };
+                if bone == NO_BONE {
+                    return None;
+                }
+                let [x, y, z] = normal.map(|k| (k * 127.0) as i8 as u8);
+                corner.places[k] = place;
+                corner.holds[k] = u32::from_le_bytes([x, y, z, weight]);
+                corner.bones |= (bone as u32) << (8 * k);
+            }
+            corners.push(corner);
+        }
+
+        // Fewer and fewer faces, by the materials
+        let goals = SHARES.map(|share| own.corners.len() / 3 / share);
+        let apart = |a: u32, b: u32| {
+            let (a, b) = (a as usize, b as usize);
+            let hold = |v: usize, bone: u8| (0..4).filter(|&k| own.bones[v][k] == bone).map(|k| own.weights[v][k] as u32).sum::<u32>();
+            let both: u32 = (0..4).map(|k| (own.weights[a][k] as u32).min(hold(b, own.bones[a][k]))).sum();
+            1.0 - both as f32 / 255.0
+        };
+        let mut levels = vec![];
+        let all = (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect();
+        levels.push((all, 0.0));
+        levels.extend(fewer(&Surface { places: own.places, apart: &apart }, own.corners, &goals[1..]).into_iter().map(|level| (level.triangles, level.error)));
+        let mut made = Own { materials: own.materials.to_vec(), spans: Default::default(), whole: Default::default(), errors: [0.0; FEWER], kept: Vec::new() };
+        for (level, (triangles, error)) in levels.into_iter().enumerate() {
+            let begin = self.indices.len() as u32;
+            let (mut at, mut until) = (0, 0);
+            for material in own.materials {
+                until += material.count;
+                let start = self.indices.len() as u32;
+                while let Some(&(_, corners)) = triangles.get(at).filter(|&&(number, _)| number < until) {
+                    self.indices.extend(corners.map(|corner| corner + first));
+                    at += 1;
+                }
+                made.spans[level].push((start, self.indices.len() as u32 - start));
+            }
+            made.whole[level] = (begin, self.indices.len() as u32 - begin);
+            made.errors[level] = error;
+        }
+
+        // What of the game's model stays beside ours
+        let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
+        for batch in &model.batches {
+            let range = batch.first as usize..(batch.first + batch.count) as usize;
+            let begin = geometry.indices.len();
+            let left: Vec<u32> =
+                geometry.indices[range].chunks_exact(3).filter(|t| !is_gone(geometry.vertices[t[0] as usize].mesh)).flatten().copied().collect();
+            made.kept.push(if left.len() == batch.count as usize { (batch.first, batch.count) } else { (begin as u32, left.len() as u32) });
+            if left.len() < batch.count as usize {
+                geometry.indices.extend(left);
+            }
+        }
+        self.corners.extend(corners);
+        self.known.insert(number, made);
+        self.is_new = true;
+        Some(())
+    }
+
+    /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
+    pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
+        let own = self.known.get(&model).filter(|_| step > 0)?;
+        let off = OFF[(step as usize).min(OFF.len()) - 1];
+        Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
+    }
+
+    /// What is left of a batch of the game's model
+    pub fn kept(&self, model: usize, batch: usize) -> Span {
+        self.known.get(&model).map_or((0, 0), |own| own.kept[batch])
+    }
+    /// Each material and its corners
+    pub fn parts(&self, model: usize, level: usize) -> impl Iterator<Item = (Material, Span)> + use<> {
+        let parts: Vec<_> =
+            self.known.get(&model).map_or(Vec::new(), |own| own.materials.iter().copied().zip(own.spans[level - OURS].iter().copied()).collect());
+        parts.into_iter().filter(|(_, span)| span.1 > 0)
+    }
+    /// All of it in one colour
+    pub fn whole(&self, model: usize, level: usize) -> Span {
+        self.known.get(&model).map_or((0, 0), |own| own.whole[level - OURS])
+    }
+
+    /// The card gets what is new. `lay` says what lies where in a corner, for the array and the buffer that are bound.
+    pub fn send(&mut self, lay: impl FnOnce()) {
+        if std::mem::take(&mut self.is_new) {
+            gl::bind_vertex_array(self.array);
+            self.buffers[1].put(&self.indices);
+            self.buffers[0].put(&self.corners);
+            lay();
+            gl::bind_vertex_array(0);
+        }
+    }
+}
+
+/// `find` of shader.rs for a corner that hangs on several bones
+pub const HUNG: &str = "
+layout(location=10) in vec3 firstThere;
+layout(location=11) in uvec4 holds; // `Corner::holds` and `Corner::bones`
+layout(location=12) in vec3 secondThere;
+layout(location=13) in vec3 thirdThere;
+bool hangOnAll(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
+  bool isSeen = hang(bone, now0, old0, spot, normal);
+  uvec3 parts = holds.xyz >> 24;
+  if (parts == uvec3(0u)) return isSeen;
+  vec3 there[3] = vec3[3](firstThere, secondThere, thirdThere);
+  float part = float(255u - parts.x - parts.y - parts.z) / 255.;
+  spot *= part;
+  normal *= part;
+  for (int i = 0; i < 3; i++) {
+    if (parts[i] == 0u) continue;
+    vec3 other = there[i], up = normalize(vec3(ivec3(holds[i] << 24, holds[i] << 16, holds[i] << 8) >> 24));
+    hang((holds.w >> (8 * i)) & 255u, now0, old0, other, up);
+    part = float(parts[i]) / 255.;
+    spot += other * part;
+    normal += up * part;
+  }
+  normal = normalize(normal);
+  return isSeen;
+}
+";
+
+/// What a point of ours looks like in its light, behind `LIT` of enhance_light.rs
+pub const MADE: &str = "
+uniform sampler2D ownColour;
+uniform sampler2D ownTurns;
+uniform sampler2D ownMatter;
+uniform vec4 matter[3]; // `Material::numbers`
+/// Where the picture says that the surface looks, by its own directions on the screen (Schueler, 2006). Green is up, and the picture begins above.
+vec3 turnedBy(vec3 n, vec2 at) {
+  vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
+  vec2 wayX = dFdx(at), wayY = dFdy(at);
+  vec3 right = one * wayX.x + other * wayY.x, above = -(one * wayX.y + other * wayY.y);
+  float size = sign(dot(across, one)) / sqrt(max(max(dot(right, right), dot(above, above)), 1e-20));
+  vec3 turn = texture(ownTurns, at).xyz * 2. - 1.;
+  return normalize(size * (right * turn.x + above * turn.y) * matter[1].w + n * max(turn.z, .05));
+}
+vec4 madeOf(out vec3 mirrored) {
+  vec2 at = coordinate.xy;
+  vec4 own = texture(ownColour, at);
+  vec3 base = own.rgb * matter[0].rgb, facts = texture(ownMatter, at).rgb, sight = normalize(world - eye.xyz), n = normalize(turned);
+  if (layer > 0.) base = mix(base, base * houses[int(layer)].rgb, matter[0].a * own.a);
+  n *= dot(n, sight) > .3 ? -1. : 1.; // The other side of a thin thing
+  float shade = mix(1., facts.r, matter[1].z), rough = clamp(facts.g * matter[1].y, .12, 1.), metal = facts.b * matter[1].x;
+  vec3 uneven = turnedBy(n, at);
+  sharp = clamp(2. / (rough * rough * rough * rough) - 2., 2., 180.);
+  vec3 light = litAt(n, uneven, mirrored), back = mix(vec3(.04), base, metal), way = reflect(sight, uneven);
+  // There is no picture of what stands around: bright above, dark below.
+  vec3 sky = (under + suns[int(lamps.x & 65535u) + 3].rgb * .5) * mix(vec3(.26, .24, .21), vec3(.9, .96, 1.05), smoothstep(-.4, .6, way.z));
+  float edge = .5 * (1. - rough) * pow(1. - max(dot(uneven, -sight), 0.), 5.);
+  vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough);
+  mirrored *= shade * min(back * (sharp + 8.) / 8., 1.5);
+  return vec4(c * shade, matter[2].x > 0. ? own.a * matter[2].x : 1.);
+}
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::words;
+
+    #[test]
+    fn words_that_break_off_or_name_what_is_not_there_are_none() {
+        let material = Material { pictures: [0; 3], marks: 0, count: 1, colour: [1.0; 3], metal: 0.0, rough: 1.0, shade: 0.0, bend: 1.0, holes: 0.0 };
+        let made = |corner: u32, count: u32| {
+            let mut all = vec![3, 1, 1, 0, 0, 0];
+            all.extend_from_slice(words(&[Material { count, ..material }]));
+            all.extend([0; 3 * (8 + 3)]);
+            all.extend([0, 1, corner]);
+            all
+        };
+        let good = made(2, 1);
+        assert!(Words::read(&good).is_some());
+        assert!((0..good.len()).all(|end| Words::read(&good[..end]).is_none()));
+        assert!(Words::read(&made(3, 1)).is_none() && Words::read(&made(2, 2)).is_none());
+        assert!(Words::read(&[u32::MAX; 40]).is_none());
+    }
+}

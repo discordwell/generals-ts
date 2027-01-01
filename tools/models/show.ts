@@ -1,0 +1,106 @@
+// In a page: a model of the game and ours in its place, drawn by the crate beside each other in the same poses. check.ts starts it.
+
+import { OwnModels, type OwnWish } from '../../src/browser/ownmodels.ts'
+import { Drawing, type Skin } from '../../src/rust/drawing.ts'
+
+/** Bytes as text */
+type Bytes = string
+export interface ShowOrder {
+  wasm: Bytes
+  /** As the crate takes them: src/browser/cratemodels.ts */
+  model: Bytes
+  animations: Bytes[]
+  skins: (Omit<Skin, 'bytes'> & { number: number; bytes: Bytes })[]
+  weather: Bytes
+  file: Bytes
+  wish: Omit<OwnWish, 'address'>
+  enhance: number
+  background: [number, number, number]
+  /** Of one cell, in points of the screen */
+  size: number
+  /** One below the other, each with its cells beside each other */
+  rows: Cell[][]
+  /** What stands over each column, and beside each row */
+  heads: string[]
+  names: string[]
+}
+export interface Cell {
+  isOurs: boolean
+  /** Frames of the logic: the unit in the last one and in the one before */
+  frames: [Bytes, Bytes]
+  view: Bytes
+}
+export interface Shown {
+  /** PNG */
+  picture: Bytes
+  /** Of each cell how many of its points the model covers, and the colours of all its points: red, green, blue */
+  cells: { covered: number; points: Bytes }[][]
+  said: string[]
+}
+
+const bytesOf = (text: Bytes): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+const wordsOf = (text: Bytes): Uint32Array => new Uint32Array(bytesOf(text).buffer)
+const textOf = (bytes: Uint8Array): Bytes => {
+  let all = ''
+  for (let at = 0; at < bytes.length; at += 0x8000) all += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  return btoa(all)
+}
+
+async function show({ wasm, model, animations, skins, weather, file, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
+  const said: string[] = []
+  console.warn = (...words: unknown[]) => said.push(words.join(' '))
+  const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
+  const drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
+  for (const { number, bytes, ...skin } of skins) drawing.addSkin(number, { ...skin, bytes: bytesOf(bytes) })
+  for (let twice = 0; twice < 2; twice++) {
+    const number = drawing.addModel(wordsOf(model))
+    for (const poses of animations) drawing.addAnimation(number, new Float32Array(bytesOf(poses).buffer))
+  }
+  drawing.setWeather(new Float32Array(bytesOf(weather).buffer))
+  drawing.setShadows('volumes')
+  const own = new OwnModels(gl), address = URL.createObjectURL(new Blob([bytesOf(file)]))
+  own.want(1, { address, ...wish })
+  do {
+    own.look(drawing)
+    await new Promise(resolve => setTimeout(resolve, 20))
+  } while (own.waiting > 0)
+  own.look(drawing)
+
+  const HEAD = 24, sheet = new OffscreenCanvas(size * heads.length, size * rows.length + HEAD), paper = sheet.getContext('2d')!
+  paper.fillRect(0, 0, sheet.width, sheet.height)
+  paper.font = '16px sans-serif'
+  const write = (text: string, x: number, y: number): void => {
+    paper.fillStyle = '#000'
+    paper.fillText(text, x + 1, y + 1)
+    paper.fillStyle = '#fff'
+    paper.fillText(text, x, y)
+  }
+  heads.forEach((head, x) => write(head, x * size + 6, 17))
+  const cells = rows.map((cells, y) => cells.map(({ isOurs, frames, view }, x) => {
+    drawing.setEnhance(enhance)
+    for (const frame of frames) drawing.takeFrame(wordsOf(frame))
+    const pixels = new Uint8Array(4 * size * size)
+    // What takes long to make comes picture by picture.
+    for (let i = 0; i < (x + y === 0 ? 20 : 3); i++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.clearColor(...background, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+      drawing.draw(new Float32Array(bytesOf(view).buffer))
+    }
+    const error = gl.getError()
+    if (error) said.push(`WebGL says ${error} (${isOurs ? 'ours' : 'theirs'})`)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    paper.drawImage(canvas, x * size, y * size + HEAD)
+    if (x === 0) write(names[y]!, 6, y * size + HEAD + 18)
+    const points = new Uint8Array(3 * size * size)
+    let covered = 0
+    for (let i = 0; i < size * size; i++) {
+      points.set(pixels.subarray(4 * i, 4 * i + 3), 3 * i)
+      if (background.some((value, k) => Math.abs(value * 255 - pixels[4 * i + k]!) > 3)) covered++
+    }
+    return { covered, points: textOf(points) }
+  }))
+  return { picture: textOf(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())), cells, said }
+}
+Object.assign(globalThis, { show })

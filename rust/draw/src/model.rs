@@ -56,13 +56,13 @@ const TREADS: [u8; 2] = [2, 4];
 /// The texture is what the surface mirrors.
 const MIRRORS: u8 = 8;
 /// How far one sees through it is what its unit says, if that can be seen through, and else what the material says. (`DX8TextureCategoryClass::Render_Override`)
-const FADES: u8 = 16;
+pub const FADES: u8 = 16;
 /// It shines, so it gets darker in place of clearer.
 const DIMS: u8 = 32;
 /// The heat of its unit is seen on it.
-const GLOWS: u8 = 64;
+pub const GLOWS: u8 = 64;
 /// Its points hang on several bones. The light falls on it otherwise when its unit has another size.
-const HANGS: u8 = 128;
+pub const HANGS: u8 = 128;
 /// More meshes than bits: this one is always seen, unless its bone is hidden.
 const NO_MESH: u8 = 255;
 const HIDEABLE: usize = 8 * size_of::<Hidden>();
@@ -381,6 +381,8 @@ impl Plain for Spot {}
 pub struct ModelParts {
     pub parents: Vec<u16>,
     pub is_controlled: bool,
+    /// All its bones come to the card, and not only those that something hangs on: a model of our own may want others (enhance_own.rs).
+    pub is_whole: bool,
     pub spot: Option<Spot>,
     /// The bones at rest, where they are in the model
     pub rest: Vec<Pose>,
@@ -393,11 +395,11 @@ impl ModelParts {
     pub fn read(from: &mut Words) -> Option<ModelParts> {
         let bones = from.word()? as usize;
         let parents = from.words(bones)?.iter().map(|&parent| parent as u16).collect();
-        let is_controlled = from.word()? != 0;
+        let how = from.word()?;
         let spot = from.rows::<Spot>(1)?.first().copied().filter(|spot| spot.texture != 0);
         let rest = from.rows::<Pose>(bones)?.to_vec();
         let meshes = (0..from.word()?).map(|_| MeshParts::read(from)).collect::<Option<_>>()?;
-        Some(ModelParts { parents, is_controlled, spot, rest, meshes })
+        Some(ModelParts { parents, is_controlled: how & 1 != 0, is_whole: how & 2 != 0, spot, rest, meshes })
     }
 }
 
@@ -406,7 +408,7 @@ impl ModelParts {
     pub fn write(&self) -> Vec<u32> {
         let mut to: Vec<u32> = vec![self.parents.len() as u32];
         to.extend(self.parents.iter().map(|&parent| if parent == NO_BONE { u32::MAX } else { parent as u32 }));
-        to.push(self.is_controlled as u32);
+        to.push(self.is_controlled as u32 | (self.is_whole as u32) << 1);
         to.extend_from_slice(words(&[self.spot.unwrap_or_default()]));
         to.extend_from_slice(words(&self.rest));
         to.push(self.meshes.len() as u32);
@@ -526,6 +528,9 @@ impl Model {
         // From behind: in the original too the last mesh of a batch is drawn first.
         for (number, mesh) in parts.meshes.iter().enumerate().rev().filter(|(_, mesh)| !mesh.corners.is_empty()) {
             model.add_mesh(mesh, number, &parts.rest, geometry, &mut heaps);
+        }
+        if parts.is_whole {
+            (0..parts.parents.len()).for_each(|bone| _ = model.bone(bone as u32));
         }
         heaps.sort_by_key(|heap| (!heap.look.is_shape, heap.rank));
         model.order = (0..heaps.len()).collect();

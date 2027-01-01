@@ -103,7 +103,7 @@ export class Intake extends CrateModels {
   protected readonly Engine: EngineType
   private readonly textures: KeptTextures
 
-  constructor(Engine: EngineType, textures: KeptTextures, palette: readonly number[], sink: SkinSink) {
+  constructor(Engine: EngineType, textures: KeptTextures, palette: readonly number[], sink: SkinSink, ours?: ReadonlyMap<string, string>) {
     super(palette, {
       addModel: words => sink.addModel(words), addAnimation: (model, poses) => sink.addAnimation(model, poses),
       addSkin: (number, layers, filters) => {
@@ -111,7 +111,7 @@ export class Intake extends CrateModels {
         if (skin) sink.addSkin(number, skin)
         return skin !== null
       },
-    })
+    }, ours)
     this.Engine = Engine
     this.textures = textures
   }

@@ -30,3 +30,21 @@ Whoever makes one begins with the skeleton of the game's:
     node tools/models/template.ts FOLDER NAME OUT.glb
 
 writes the bones at rest, the game's mesh as a pattern, and all its movements, and says which parts are hidden, which flash and where shots start. **That file is made out of Electronic Arts' work and stays at home.**
+
+When it is done,
+
+    node tools/models/check.ts FILE.glb FOLDER
+
+says in words what is wrong with it, and writes a sheet with the game's model and ours beside each other: in each thing that its units do, near by and from where one plays, in two armies' colours. `node tools/play.ts FOLDER --models FOLDER2 ...` plays
+with the models in a folder of one's own instead of those of the repository.
+
+## How it gets into the picture
+
+- `tools/page.ts` puts the files of `models/` beside the scripts of the page, and a list of them, `models.json`. The engine's worker reads the list (`page/pagemodels.ts`). When it meets a model of the game for which there is one of ours
+  (`cratemodels.ts`), it has all bones sent to the card, and says to the worker that draws which file it is, what the bones are called, where they lie at rest, and what the parts are called.
+- That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
+  not have or that lies elsewhere there, or has more than 30,000 triangles, the game's own model is shown.
+- In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
+  away when the file comes, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
+- A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
+- What the unit throws on the ground is the game's: the dark spot below a soldier, the shadow of the game's own mesh for anything else.

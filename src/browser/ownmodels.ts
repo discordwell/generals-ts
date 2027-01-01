@@ -1,0 +1,96 @@
+// Models of our own in the place of the game's, in the worker that draws (docs/own-models.md). The engine says which of the models that it shows we have one for; its file is fetched when the better graphics are on, and the crate
+// draws it from the picture on in which it is there. Whatever is wrong with a file, the game's own model stays.
+
+import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
+import type { Drawing } from '../rust/drawing.ts'
+
+/** What the engine says of a model of the game: the address of our file, from where the scripts of the page lie, and on what it has to fit. */
+export interface OwnWish extends Theirs { address: string }
+
+/** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
+const SKINS = 1 << 20
+
+interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number }
+
+export class OwnModels {
+  private readonly gl: WebGL2RenderingContext
+  /** By their addresses. Null: it is on its way, or of no use. */
+  private readonly files = new Map<string, Ready | null>()
+  private readonly wishes: { number: number; wish: OwnWish }[] = []
+  /** How many files are on their way. */
+  waiting = 0
+  private last = SKINS
+
+  constructor(gl: WebGL2RenderingContext) { this.gl = gl }
+
+  /** The crate has got this model of the game, for which we have one. */
+  want(number: number, wish: OwnWish): void { this.wishes.push({ number, wish }) }
+  /** It begins anew, and with it the numbers of its models. */
+  restart(): void {
+    this.wishes.length = 0
+    // Without the card the textures are gone too.
+    for (const [address, ready] of this.files) if (ready?.textures.some(texture => !this.gl.isTexture(texture))) this.files.delete(address)
+  }
+
+  /** Between two pictures: what has come goes to the crate. True if there was something. */
+  look(drawing: Drawing): boolean {
+    let isNew = false
+    for (let i = 0; i < this.wishes.length; i++) {
+      const { number, wish } = this.wishes[i]!, ready = this.files.get(wish.address)
+      if (ready === undefined) void this.fetch(wish.address)
+      if (!ready) continue
+      this.wishes.splice(i--, 1)
+      try {
+        const skins = this.skinsOf(ready, drawing)
+        if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins))) throw new Error('It does not fit on the bones.')
+        isNew = true
+      } catch (error) {
+        console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
+      }
+    }
+    return isNew
+  }
+
+  private async fetch(address: string): Promise<void> {
+    this.files.set(address, null)
+    this.waiting++
+    try {
+      const answer = await fetch(new URL(address, self.location.href))
+      if (!answer.ok) throw new Error(`the server answers ${answer.status}`)
+      const model = readOwnModel(new Uint8Array(await answer.arrayBuffer()), address)
+      const pictures = await Promise.all(model.pictures.map(({ type, bytes }) => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))
+      if (pictures.some(({ width, height }) => Math.max(width, height) > MOST.picture)) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
+      this.files.set(address, { model, pictures, textures: [], first: 0 })
+    } catch (error) {
+      console.warn(`${address} is not shown: ${(error as Error).message}`)
+    } finally {
+      this.waiting--
+    }
+  }
+
+  /** The numbers of its pictures in this crate. */
+  private skinsOf(ready: Ready, drawing: Drawing): number[] {
+    const { gl } = this
+    if (ready.pictures.length > 0) {
+      const finer = gl.getExtension('EXT_texture_filter_anisotropic')
+      ready.first = this.last
+      this.last += ready.pictures.length
+      ready.textures = ready.pictures.map(picture => {
+        const texture = gl.createTexture()
+        gl.bindTexture(gl.TEXTURE_2D, texture)
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+        gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(picture.width, picture.height))), gl.RGBA8, picture.width, picture.height)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture)
+        gl.generateMipmap(gl.TEXTURE_2D)
+        if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+        picture.close()
+        return texture
+      })
+      ready.pictures = []
+    }
+    return ready.textures.map((texture, i) => {
+      drawing.addTexture(ready.first + i, texture, true, [gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT, gl.REPEAT])
+      return ready.first + i
+    })
+  }
+}

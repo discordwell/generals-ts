@@ -4,6 +4,7 @@ import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
+import { OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
 export class CratePlayer implements CrateHere {
@@ -23,6 +24,7 @@ export class CratePlayer implements CrateHere {
   private readonly broken: (error: unknown) => void
   readonly own: OwnGrounds
   private readonly puffs: OwnPuffs
+  private readonly models: OwnModels
 
   /** `broken` hears why it does nothing any more. */
   constructor(gl: WebGL2RenderingContext, module: WebAssembly.Module, broken: (error: unknown) => void) {
@@ -31,11 +33,12 @@ export class CratePlayer implements CrateHere {
     this.module = module
     this.own = new OwnGrounds(gl)
     this.puffs = new OwnPuffs(gl)
+    this.models = new OwnModels(gl)
     new Drawing(gl, module).destroy() // Whoever cannot make one says so now.
   }
 
-  /** How many of our own pictures are still being drawn: ownpaint.ts */
-  get waiting(): number { return this.own.waiting + this.puffs.waiting }
+  /** How many of our own pictures are still being drawn, and how many of our models are on their way: ownpaint.ts, ownmodels.ts */
+  get waiting(): number { return this.own.waiting + this.puffs.waiting + this.models.waiting }
 
   /** What breaks in it does not end the game: the engine draws by itself then. */
   private with<T>(work: (drawing: Drawing) => T): T | null {
@@ -53,13 +56,15 @@ export class CratePlayer implements CrateHere {
 
   take(what: number, number: number, bytes: Uint8Array): void {
     this.isNew = true
-    const name = TOLD[what]!
+    if (what === TELL.OWN) return this.models.want(number, JSON.parse(new TextDecoder().decode(bytes)) as OwnWish)
+    const name = TOLD[what]! as Exclude<(typeof TOLD)[number], 'set_own'>
     if (name !== TOLD[TELL.RESTART]) {
       return void this.with(drawing => {
         drawing.tell(name, number, bytes)
         if (what === TELL.GROUND && this.enhance >> 8 >= 2) this.own.look(drawing) // While the map loads there is time to draw them.
       })
     }
+    this.models.restart()
     this.with(drawing => drawing.destroy())
     this.drawing = this.isBroken || this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
   }
@@ -74,6 +79,7 @@ export class CratePlayer implements CrateHere {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.with(drawing => drawing.swapTexture(from, to)) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {
+      if ((enhance >> 4 & 15) >= 1 && this.models.look(drawing)) this.isNew = true
       let isSame = !this.isNew && enhance === this.enhance && strength === this.strength
       for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
       if (!isSame) {

@@ -121,9 +121,9 @@ export const OP = {
   DONE: 71,
 } as const
 
-/** The functions of rust/drawpage by their numbers on the tape. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
-export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects', 'set_trees', 'tell_puff'] as const
-export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8, TREES: 9, PUFF: 10 } as const
+/** The functions of rust/drawpage by their numbers on the tape. Of the last one the crate hears only when our file is there: ownmodels.ts. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
+export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects', 'set_trees', 'tell_puff', 'set_own'] as const
+export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8, TREES: 9, PUFF: 10, OWN: 11 } as const
 
 /** Milliseconds, by the clock of the engine's worker. */
 type Time = number

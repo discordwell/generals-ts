@@ -10,6 +10,7 @@ import { TELL } from './d3d8tape.ts'
 import { lookOf, RowWriter, type Shown, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
+import type { OwnWish } from './ownmodels.ts'
 import { ownPuff } from './ownpuffs.ts'
 import { CrateGround } from './ground.ts'
 import { CrateTrees } from './trees.ts'
@@ -36,7 +37,7 @@ export class CrateRows implements Rows {
   private shroud: unknown = null
   private frame = 0
 
-  constructor(tape: Recorder) {
+  constructor(tape: Recorder, ours: ReadonlyMap<string, string> = new Map()) {
     this.tape = tape
     tape.tellCrate(TELL.RESTART, 0)
     tape.tellCrate(TELL.SHADOWS, 1) // Whether somebody throws one stands in his row.
@@ -50,7 +51,8 @@ export class CrateRows implements Rows {
         return ++this.animations[model]!
       },
       addSkin: (number, layers, filters) => this.addSkin(number, layers, filters),
-    })
+      addOwn: (model, address, theirs) => tape.tellCrate(TELL.OWN, model, new TextEncoder().encode(JSON.stringify({ address, ...theirs } satisfies OwnWish))),
+    }, ours)
     this.writer = new RowWriter(this.models)
     this.effects = new EffectRows((number, texture) => {
       tape.tellSkin(number, [LINEAR, LINEAR, CLAMP, CLAMP], true, [recordedOf(texture)!])
@@ -164,9 +166,10 @@ export class CrateRows implements Rows {
 const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_Texture() as unknown as Recorded | null
 
 /** Once more behind each game, and after the card was lost. */
-export function installRows(tape: Recorder): void {
-  Crate.renew = () => installRows(tape)
-  Crate.rows = new CrateRows(tape)
+/** `ours`: the addresses of our own models by the names of the game's */
+export function installRows(tape: Recorder, ours: ReadonlyMap<string, string> = new Map()): void {
+  Crate.renew = () => installRows(tape, ours)
+  Crate.rows = new CrateRows(tape, ours)
   Crate.ground = new CrateGround(tape)
   Crate.trees = new CrateTrees(tape)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)

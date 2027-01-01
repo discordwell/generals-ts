@@ -99,10 +99,10 @@ fn most(a: f32, b: f32) -> f32 {
 }
 
 /// Where a point of the model lies as this bone has it
-fn on_bone(bone: &Pose, place: Vector) -> Vector {
+pub fn on_bone(bone: &Pose, place: Vector) -> Vector {
     turned_back(bone, minus(place, bone.place))
 }
-fn turned_back(bone: &Pose, way: Vector) -> Vector {
+pub fn turned_back(bone: &Pose, way: Vector) -> Vector {
     let [x, y, z, w] = bone.turn;
     rotate([-x, -y, -z, w], way)
 }

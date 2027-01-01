@@ -2,6 +2,7 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::enhance_light;
+use crate::enhance_own;
 use crate::gl;
 
 /// What a program is made for. Each combination is one of its own.
@@ -33,7 +34,9 @@ pub const DETAIL_ALPHA: u32 = 32;
 pub const SILHOUETTE: u32 = 64;
 /// Puffs that we have drawn ourselves are among them: enhance_effects.rs
 pub const OWN: u32 = 1 << 21;
-const NAMES: [(u32, &str); 14] = [
+/// A model of our own, `enhance_own::Corner`
+pub const OURS: u32 = 1 << 23;
+const NAMES: [(u32, &str); 15] = [
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -48,6 +51,7 @@ const NAMES: [(u32, &str); 14] = [
     (DETAIL_ALPHA, "DETAIL_ALPHA"),
     (SILHOUETTE, "SILHOUETTE"),
     (OWN, "OWN"),
+    (OURS, "OURS"),
 ];
 
 pub const LIGHTS: usize = 64;
@@ -150,6 +154,7 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
 layout(location=10) in vec3 placeThere; // as the second bone has it, whose number is above that of the first one
 layout(location=11) in uint normalThere; // and how much it holds the point
 #endif
+HUNG
 
 /// Turns a point of the model and a direction into those of the world. False if nobody sees the mesh.
 bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
@@ -164,6 +169,8 @@ bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
     spot = mix(spot, other, part);
     normal = normalize(mix(normal, normalize(up), part));
   }
+#elif defined(OURS)
+  bool isSeen = hangOnAll(bone, now0, old0, spot, normal);
 #else
   bool isSeen = hang(bone, now0, old0, spot, normal);
 #endif
@@ -365,6 +372,11 @@ uniform sampler2DArray skin;
 uniform sampler2DArray detail;
 PIXELS
 void main() {
+#ifdef OURS
+  vec3 mirrored;
+  vec4 c = madeOf(mirrored);
+  c.a *= colour.a;
+#else
   vec4 c = texture(skin, vec3(coordinate.xy, layer));
 #ifdef FINE
   vec3 mirrored, even = normalize(turned), light = litAt(even, turnedAt(even, coordinate.xy, layer, skin), mirrored);
@@ -372,6 +384,7 @@ void main() {
   c *= vec4(light, colour.a);
 #else
   c *= colour;
+#endif
 #endif
 #ifdef DETAIL_SCALE
   c.rgb *= texture(detail, vec3(coordinate.zw, layer)).rgb;
@@ -411,7 +424,7 @@ void main() {
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 9] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts"];
+const SAMPLERS: [&str; 12] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts", "ownColour", "ownTurns", "ownMatter"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
@@ -422,11 +435,15 @@ pub const CELLS: u32 = 6;
 pub const CORNERS: u32 = 7;
 /// Of `enhance_light::Plate`
 pub const FACTS: u32 = 8;
+/// The first of three: `enhance_own::Material::pictures`
+pub const OWN_PICTURES: u32 = 9;
 
 pub struct Program {
     pub number: u32,
     pub scroll: i32,
     pub spot: i32,
+    /// `enhance_own::Material::numbers`
+    pub matter: i32,
 }
 
 const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1) out vec4 shed;";
@@ -435,7 +452,7 @@ const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1)
 pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
     let number = gl::program(
-        &format!("{HEAD}{defines}invariant gl_Position;\n{vertex}"),
+        &format!("{HEAD}{defines}invariant gl_Position;\n{}", vertex.replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" })),
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );
     gl::use_program(number);
@@ -445,7 +462,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, scroll: gl::uniform(number, "scroll"), spot: gl::uniform(number, "spot") }
+    Program { number, scroll: gl::uniform(number, "scroll"), spot: gl::uniform(number, "spot"), matter: gl::uniform(number, "matter") }
 }
 
 pub fn unit_program(traits: Traits) -> Program {
@@ -453,7 +470,12 @@ pub fn unit_program(traits: Traits) -> Program {
     build(
         traits,
         &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
-        &format!("{}{SHROUD_AT}{}{PIXEL}", between("in"), if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() }),
+        &format!(
+            "{}{SHROUD_AT}{}{}{PIXEL}",
+            between("in"),
+            if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() },
+            if traits.0 & OURS != 0 { enhance_own::MADE } else { "" }
+        ),
     )
 }
 
