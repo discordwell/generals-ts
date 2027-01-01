@@ -11,6 +11,7 @@ import { readDisabled } from './disabled.ts'
 import { letSleep } from './eyes.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from './driving.ts'
 import { seeWhetherItSwims } from './dying.ts'
+import { findLayer } from './layer.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { playMisc, seeBonus, seeDisguise, seeStatus } from './small.ts'
 import type { Words } from './words.ts'
@@ -141,6 +142,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   }
   if (mask & PLACE) {
     for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
+    findLayer(thing, matrix)
     thing.setTransformMatrix(matrix)
   }
   if (mask & SPEED) readSpeed(words, thing)

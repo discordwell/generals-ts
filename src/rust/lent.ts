@@ -10,6 +10,7 @@ import {
 } from '../engine/all.ts'
 import { BARREL, DRIVE_WORDS, driveOf, isDriven, type Joint, jointsOf, leans, MOVES, takeBack } from './drive.ts'
 import { isSeenBehind } from '../browser/cratelook.ts'
+import { findLayer } from './layer.ts'
 import { ofThisGame } from './thisgame.ts'
 import type { Words } from './words.ts'
 
@@ -117,6 +118,7 @@ export class Lent implements Lender {
         continue
       }
       known++
+      findLayer(lease.thing, matrix)
       // Cells, riders and whoever else goes by his place may be some frames behind.
       if ((id + frame) % LOOKS === 0) lease.thing.setTransformMatrix(matrix)
       else lease.thing.standAt(matrix)

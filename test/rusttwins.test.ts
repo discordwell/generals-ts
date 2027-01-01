@@ -8,6 +8,7 @@ import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
 import { readDying } from '../src/rust/dying.ts'
+import { findLayer } from '../src/rust/layer.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { seeHit } from '../src/rust/seen.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
@@ -38,6 +39,19 @@ test('a tank is made with a turret beside it, and the turret that Rust has told 
   for (const it of logic.m_objectsToDestroy.splice(0)) logic.removeObjectFromLookupTable(it)
   assert.deepEqual([logic.findObjectByID(11), logic.findObjectByID(12)], [tank, turret])
   assert.equal(logic.m_objVector.length, 13)
+})
+
+// Rust says only where it stands: it was taken for one that flies, and left no track on a bridge.
+test('who drives over a bridge stands on it, and who flies over it does not', () => {
+  const [tank, plane] = [thing(18), thing(19)], above = new Matrix3D(true), before = G.TheTerrainLogic
+  plane.isKindOf = kind => kind === KindOfType.KINDOF_AIRCRAFT
+  above.Row[11] = 30
+  G.TheTerrainLogic = { getLayerForDestination: ({ z }: Coord3D) => (z > 20 ? 3 : 0) } as unknown as typeof G.TheTerrainLogic
+  for (const it of [tank, plane]) findLayer(it, above)
+  assert.deepEqual([tank.getLayer(), plane.getLayer() ?? 0], [3, 0])
+  findLayer(tank, new Matrix3D(true))
+  assert.equal(tank.getLayer(), 0)
+  G.TheTerrainLogic = before
 })
 
 test('a twin that goes takes nobody with it', () => {
