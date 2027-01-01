@@ -11,8 +11,9 @@ use orders::Message;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use threads::Threads;
+use world::Spent;
 
 /// Steps from one look of the door to the next, as in a match of many
 const BEAT: u32 = 4;
@@ -191,7 +192,7 @@ fn setupOf(words: &Words) -> Result<Setup, String> {
 }
 
 /// `save=FOLDER`: each state that `host hours` has left there, with the words of its match, or `log=FOLDER`: those of a match that a machine plays or has played. How long it takes to read it and to go on with it, and what a step costs then, on `on=4,8` threads: how large a machine has to be
-/// for that hour of a match.
+/// for that hour of a match. `deep=yes`: and what of it goes where.
 pub fn opens(words: &Words) -> Result<(), String> {
     let files = files(words.text("maps").map(Path::new));
     let folder = Path::new(words.text("log").or(words.text("save")).unwrap_or("build/host-hours"));
@@ -226,6 +227,9 @@ pub fn opens(words: &Words) -> Result<(), String> {
             door.look(&mut game.world);
             (0..WARM).for_each(|_| game.step(&[]));
             let (mut rules, mut looks) = (Vec::new(), 0.0);
+            if words.text("deep").is_some() {
+                game.world.watch_it(true)
+            }
             for i in 1..=many {
                 rules.push(milliseconds(|| game.step(&[])).1);
                 if i.is_multiple_of(rate / 15) {
@@ -238,7 +242,16 @@ pub fn opens(words: &Words) -> Result<(), String> {
                 "    {count} threads, {rate} steps a second: the clock needs {:.0} ms of each second, {all:.0} for the rules ({worst:.0} in the worst second) and {:.0} to read the engine",
                 all + looks / 20.0,
                 looks / 20.0
-            )
+            );
+            let Some(watch) = game.world.watch.take() else { continue };
+            let inSecond = |it: Duration| it.as_secs_f64() * 1000.0 / 20.0;
+            let mut stages: Vec<_> = watch.stages.iter().map(|it| (inSecond(it.time), format!("{} {:.0} ({:.0})", it.name, inSecond(it.time), inSecond(it.shared)))).collect();
+            let named = |(name, it): (&&str, &Spent)| (inSecond(it.all), format!("{name} {:.0} in {}", inSecond(it.all), it.count / 20));
+            let (mut turns, mut deeds) = (watch.turns.iter().map(named).collect::<Vec<_>>(), watch.sites.iter().map(named).collect::<Vec<_>>());
+            for (what, all) in [("the stages, milliseconds of a second, and those of them that are shared", &mut stages), ("the turns", &mut turns), ("the deeds", &mut deeds)] {
+                all.sort_by(|a, b| b.0.total_cmp(&a.0));
+                println!("      {what}: {}", all.iter().take(NAMED).map(|(_, text)| text.as_str()).collect::<Vec<_>>().join(", "))
+            }
         }
     }
     Ok(())
