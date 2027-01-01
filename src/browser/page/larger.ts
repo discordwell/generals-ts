@@ -23,10 +23,11 @@ interface Exports {
   finish_larger(width: number, height: number, scale: number, by: number, form: number, grain: number): number
   make_larger(width: number, height: number, scale: number, form: number, grain: number): number
   pack_picture(width: number, height: number, form: number): number
+  soften_larger(width: number, height: number, scale: number, share: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 4
+const WAY = 5
 const ASTC = 0x93b0, RGBA8 = 0x8058
 /** `form` of rust/drawpage/src/larger.rs: four bytes for each point and no smaller ones */
 const RGBA = 2
@@ -99,20 +100,25 @@ async function make({ order, width, height, points }: ToLarger['make']): Promise
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null
   if (kept) return hand(order.id, kept)
-  const cuts = order.scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
+  const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale, soft = 0 } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
   let words = 0
-  if (order.scale === 1) {
-    put(crate, new Uint8Array(points))
+  if (scale === 1) {
+    put(crate, own.points)
     words = crate.pack_picture(width, height, form)
-  } else if (cuts.length > 0) {
-    const { sheet, places } = apart({ width, height, points: new Uint8Array(points) }, cuts), { scale } = order, [wide, high] = [scale * sheet.width, scale * sheet.height]
-    const large = taken(crate, await enlarge(crate, card, sheet, scale, RGBA, 0)), whole = together({ width: wide, height: high, points: large }, places, cuts, scale, width, height)
-    put(crate, whole.points)
-    words = crate.pack_picture(whole.width, whole.height, form)
-  } else words = await enlarge(crate, card, { width, height, points: new Uint8Array(points) }, order.scale, form, order.grain)
+  } else if (soft || cuts.length > 0) {
+    const laid = cuts.length > 0 ? apart(own, cuts) : null, small = laid?.sheet ?? own
+    let large = taken(crate, await enlarge(crate, card, small, scale, RGBA, order.grain))
+    if (soft) {
+      put(crate, small.points, large)
+      large = taken(crate, crate.soften_larger(small.width, small.height, scale, soft))
+    }
+    if (laid) large = together({ width: scale * small.width, height: scale * small.height, points: large }, laid.places, cuts, scale, width, height).points
+    put(crate, large)
+    words = crate.pack_picture(scale * width, scale * height, form)
+  } else words = await enlarge(crate, card, own, scale, form, order.grain)
   if (words === 0) throw new Error(`${width} by ${height}`)
-  const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes: taken(crate, words) }
-  if (order.scale > 1) await write(order, picture)
+  const picture = { width: scale * width, height: scale * height, format: order.format, bytes: taken(crate, words) }
+  if (scale > 1) await write(order, picture)
   hand(order.id, picture)
 }
 

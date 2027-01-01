@@ -29,7 +29,7 @@ const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.
 const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: None };
 
 /// The pictures of buttons and of what is selected, small and drawn out most of all
-const BUTTONS: Way = Way { name: "buttons-1", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.25, harshness: None };
+const BUTTONS: Way = Way { name: "buttons-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.15) };
 
 pub const ALL: [&Way; 6] = [&THINGS, &SOLDIERS, &TOWNS, &GROUND, &REST, &BUTTONS];
 /// The net that makes the outlines of holes larger

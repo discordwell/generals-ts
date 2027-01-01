@@ -22,9 +22,9 @@ export interface ToLarger {
   /**
    * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as
    * large when it is made here. Once as large it is only packed. `grain` in hundredths: `finish_with` of rust/enlarge/src/make.rs.
-   * `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
+   * `soft` in hundredths: rust/enlarge/src/soft.rs. `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
    */
-  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number; cuts?: Cut[] }
+  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number; soft?: number; cuts?: Cut[] }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
   make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
 }
@@ -103,6 +103,8 @@ const WIDE = 1024, HIGH = 2048
 const AROUND = 4
 /** The ground is made of it. */
 const GRAIN = 60
+/** Windows and their small pictures were made for a screen, and sharpened: the net draws rims beside their lines. */
+const SOFT = 65
 
 /** Bytes that the larger ones may have on the card together. */
 const ROOM = 8e8
@@ -165,7 +167,7 @@ export class Larger {
       const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
-      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height))
+      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height), isScreen ? SOFT : 0)
     }
     return texture.name!
   }
@@ -263,10 +265,10 @@ export class Larger {
     if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
     else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
-  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number): Wanted | null {
+  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number, soft = 0): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
     if (scale < wish && scale < 2 || this.bytes > ROOM) return null
-    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
+    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0, ...(soft > 0 && { soft }), ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
     this.wanted.set(id, wanted)
     this.workers.send('ask', order)
     return wanted

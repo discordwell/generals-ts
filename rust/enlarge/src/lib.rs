@@ -9,3 +9,4 @@ pub mod make;
 pub mod net;
 pub mod plain;
 mod quick;
+pub mod soft;

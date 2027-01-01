@@ -57,6 +57,18 @@ pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u
     })
 }
 
+/// The block has the picture and behind it the larger one, `scale` times as large, as `form` 2 has it. It leaves that in the block, softer: enlarge::soft, `share` in hundredths
+#[unsafe(no_mangle)]
+pub extern "C" fn soften_larger(width: usize, height: usize, scale: usize, share: u32) -> usize {
+    PAGE.with_borrow_mut(|Page { block, .. }| {
+        let (own, large) = block.split_at(width * height);
+        let mut large = picture(large, scale * width, scale * height);
+        enlarge::soft::soften(&mut large, &picture(own, width, height), GOES, share as f32 / 100.0);
+        *block = packed(large, 2);
+        block.len()
+    })
+}
+
 /// The same for a picture that is large already
 #[unsafe(no_mangle)]
 pub extern "C" fn pack_picture(width: usize, height: usize, form: u32) -> usize {
