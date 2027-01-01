@@ -615,6 +615,17 @@ export class RecorderClass extends SubsystemInterface {
   }
 
   /** Whether the file is from another version of the game. The C++'s comment says the opposite. 'engine': it cannot be played here at all. */
+  /**
+   * Not in the C++: whether the head says that the program of 2005 has written it, Zero Hour 1.04 as it was sold, with the rules that are here. It calculated with other last bits, so that the game of such a recording is another one here after
+   * some seconds. A page may have an engine that calculates as it did (docs/compared.md).
+   */
+  isOfSoldProgram(filename: string): boolean {
+    const header = new RecorderClass_ReplayHeader()
+    header.filename = filename
+    return !RTS.GENERALS && this.readReplayHeader(header) && header.versionNumber === G.TheVersion!.getVersionNumber() && /\b2005\b/.test(header.versionTimeString)
+      && header.iniCRC === G.TheWritableGlobalData!.m_iniCRC
+  }
+
   testVersionPlayback(filename: string): boolean | 'engine' {
     const header = new RecorderClass_ReplayHeader()
     header.forPlayback = true

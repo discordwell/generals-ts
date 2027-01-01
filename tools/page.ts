@@ -33,6 +33,7 @@ import { NativeReferees } from './relay/referee.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE, ENTRY, HAS_MACHINES, PAGES_PLAY } from './relay/server.ts'
 import { built } from './rust/built.ts'
+import { asSold } from './sold.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
@@ -98,10 +99,10 @@ const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; host?: string; plays?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string }
+interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; host?: string; plays?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), HOST: JSON.stringify(names.plays && names.helper ? { worker: names.host ?? 'host.js', program: names.plays, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.plays && names.helper ? { worker: names.host ?? 'host.js', program: names.plays, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** rust/hostpage, with which a page works the match of its room out for all. Nobody has it who has not built it: `rust/x wasm hostpage`. */
@@ -190,7 +191,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
       const rust = built('web'), drawing = built('drawpage'), plays = hostProgram()
-      const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }), ...(plays && { plays: 'plays.wasm' }) }
+      const names: Names = { sold: 'sold.js', ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }), ...(plays && { plays: 'plays.wasm' }) }
       // The map of a script in a file of its own: inside of it each worker would hold it too, 77 MB of text in the engine's alone.
       const all = settings(true, true, names), { DEVICE_MEMORY: memory } = process.env // DEVICE_MEMORY=8: the page takes this machine for one with so many gigabytes.
       const { outputFiles } = await build({ ...all, ...(memory && { define: { ...all.define, 'navigator.deviceMemory': String(Number(memory)) } }), write: false, outdir: root, sourcemap: 'linked' })
@@ -203,6 +204,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
     if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
     if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), target: 'chrome103', entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
+    if (path === 'sold.js') return send('text/javascript', (await build({ ...settings(true, true, built('drawpage') ? { crate: 'drawing.wasm' } : {}), entryPoints: { sold: ENTRIES.worker }, plugins: [asSold], write: false, outdir: root })).outputFiles!.find(({ path }) => path.endsWith('.js'))!.contents) // The fonts come with it.
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {
@@ -253,6 +255,9 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
     if (plays) Object.assign(names, { plays: writeProgram('plays', plays), host: await write('host', ENTRIES.host, {}) })
   }
   names.worker = await write('worker', ENTRIES.worker, names)
+  // Its places are lines of the engine, and whoever changes one of them has still to be able to build the page: test/assold.test.ts says which it was.
+  try { names.sold = await write('sold', ENTRIES.worker, own, { plugins: [asSold] }) }
+  catch (error) { console.warn(`This page plays the recordings of the program of 2005 as all others, and they come to another end: ${/.*has changed.*/.exec((error as Error).message)?.[0] ?? String(error)}`) }
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   const stream = await write('stream', STREAM.script, {}, { target: 'chrome103' })
   writeFileSync(join(dist, 'stream.html'), readFileSync(STREAM.html, 'utf8').replace('src="stream.js"', `src="${stream}"`))

@@ -30,6 +30,8 @@ import {
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
 export const Desktop = { copy: null as ((name: string, content: Uint8Array) => void) | null }
+/** Whoever runs the engine may have another one for the recordings of the program of 2005 (RecorderClass.isOfSoldProgram), and plays them there. */
+export const Elsewhere = { play: null as ((name: string) => void) | null }
 
 export const ReplayMenuFile = {
   parentReplayMenuID: NameKeyType.NAMEKEY_INVALID as NameKeyType,
@@ -224,6 +226,8 @@ function selectedReplay(): number {
   return selected.value
 }
 
+const isForElsewhere = (asciiFilename: string): boolean => Elsewhere.play !== null && G.TheRecorder!.isOfSoldProgram(asciiFilename)
+
 function playReplay(asciiFilename: string): void {
   const header = new RecorderClass_ReplayHeader()
   header.filename = asciiFilename
@@ -232,6 +236,8 @@ function playReplay(asciiFilename: string): void {
     MessageBoxOk(fetch('GUI:ErrorStartingGame'), fetch('GUI:CantFindMap'), null)
     return
   }
+
+  if (isForElsewhere(asciiFilename)) return Elsewhere.play!(asciiFilename)
 
   if (!G.TheRecorder!.playbackFile(asciiFilename)) {
     PopulateReplayFileListbox(file.listboxReplayFiles)
@@ -280,7 +286,7 @@ export function ReplayMenuSystem(window: GameWindow, msg: number, mData1: Window
 
           const asciiFilename = translate_UnicodeString(GetReplayFilenameFromListbox(file.listboxReplayFiles, selected))
 
-          const isOther = G.TheRecorder!.testVersionPlayback(asciiFilename)
+          const isOther = !isForElsewhere(asciiFilename) && G.TheRecorder!.testVersionPlayback(asciiFilename)
           if (isOther === 'engine') MessageBoxOk(fetch('GUI:OlderReplayVersionTitle'), 'Only the engine in Rust plays this recording: Settings, Engine.', null)
           else if (isOther) MessageBoxOkCancel(fetch('GUI:OlderReplayVersionTitle'), fetch('GUI:OlderReplayVersion'), reallyLoadReplay, null)
           else playReplay(asciiFilename)

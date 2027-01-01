@@ -12,6 +12,8 @@ import { askedFor, chosenEngine, lackingForRust } from './which.ts'
 declare const DEVELOPMENT: boolean
 declare const WORKER: string
 declare const PICTURE: string
+/** The engine in TypeScript once more, as the program of 2005 calculated (tools/sold.ts). Null when the page was built without it. */
+declare const SOLD: string | null
 /** Null when the page was built without the engine in Rust. */
 declare const RUST: { rust: string } | null
 
@@ -25,6 +27,14 @@ const isShown = words.get('rust') === 'show' && RUST !== null && lackingForRust(
 export const hasEyes = DEVELOPMENT || 'hasEyes' in window, isBlind = hasEyes && 'isBlind' in window
 /** Whether this browser can take the engine in Rust, and this page has it. */
 export const canTakeRust = RUST !== null && lackingForRust() === ''
+/** Whether this page can play the recordings of the program of 2005 as they were. */
+export const hasSold = SOLD !== null
+/** It has megabytes too, and nobody loads them who has no such recording. */
+export const soldWorker = (): Worker => {
+  const script = new URL(SOLD!, document.baseURI)
+  if (hasEyes) script.searchParams.set('eyes', isBlind ? 'blind' : '')
+  return new Worker(script, { type: 'module' })
+}
 
 /**
  * The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. `count`: for a match of so many armies. `isForMany`: for a room of more than eight, which

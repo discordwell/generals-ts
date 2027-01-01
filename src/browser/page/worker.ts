@@ -3,7 +3,7 @@
 import './many.ts'
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3D8, Elsewhere, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, GadgetStaticTextGetText, GadgetStaticTextSetText, type GameWindow, NAMEKEY, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
   StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf, PlayedBy
@@ -95,6 +95,10 @@ export interface Start {
   edit?: boolean
   /** A match of many armies, as the address says: src/rust/match. */
   armies?: Asked | null
+  /** The page has the engine that plays the recordings of the program of 2005, and this one hands them over. */
+  hasSold?: boolean
+  /** The name of such a recording, for that engine. It begins with it, and goes when it is over. */
+  recording?: string
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
@@ -239,7 +243,7 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isRehearsal, isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, edit = false, armies = null, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, edit = false, armies = null, hasSold = false, recording, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language, mods }, { files: generals, language: ofGenerals, mods: ofFirst }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
@@ -430,18 +434,23 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     }
   }
   hosts.share = isGenerals ? [generals, []] : [zeroHour, generals]
-  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies || edit ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies || edit || recording ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
   if (given.pack) await packs.open(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address, given.pack.before)
   focus(true)
   if (trial) skirmish = trialSkirmish()
-  if (skirmish || armies) {
+  if (hasSold && !recording) Elsewhere.play = name => {
+    engine = null
+    void settled().then(() => link.send('as sold', name))
+  }
+  if (skirmish || armies || recording) {
     // As GameEngine::init does for a map on the command line. The film of the maker would hold up the new game, while the logic takes it for begun.
     G.TheWritableGlobalData!.m_playIntro = false
     G.TheWritableGlobalData!.m_afterIntro = true
     starting.update() // The menu comes first, and goes when the game begins.
     if (skirmish) startSkirmish(skirmish)
+    else if (recording) watchOver(recording)
     else if (starting.m_logicElsewhere) many = Match.begin(armies!, link, starting.m_logicElsewhere as RustLogic)
     else throw new Error('Only the engine in Rust has room for so many, and it is not here.')
   }
@@ -466,6 +475,19 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   applySettings()
   if (isDivided) ownRound()
 }
+
+/** It plays this recording, and is over when the player has come back from it to the menu. */
+function watchOver(recording: string): void {
+  if (!G.TheRecorder!.playbackFile(recording)) throw new Error('the recording cannot be opened')
+  let hasBegun = false
+  isOver = () => {
+    const logic = G.TheGameLogic!, isPlaying = logic.isInGame() || logic.isLoadingMap()
+    hasBegun ||= isPlaying
+    return hasBegun && !isPlaying && G.TheShell!.isShellActive() && G.TheShell!.getScreenCount() <= 1
+  }
+}
+/** Of the engine that is here for one recording: whether it has nothing more to do. */
+let isOver: (() => boolean) | null = null
 
 /** Of a match of so many at least, which the engine in Rust has. */
 function listBeside(game: Engine.GameInfo, least: number): Match | null {
@@ -838,6 +860,9 @@ function frame(now: number, screenStep: number): boolean {
   if (running.getQuitting()) {
     engine = null
     void settled().then(() => link.send('quit'))
+  } else if (isOver?.()) {
+    engine = null
+    void settled().then(() => link.send('as usual'))
   }
   return true
 }

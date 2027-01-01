@@ -12,7 +12,7 @@ import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
 import { pointerScale } from '../pointerscale.ts'
-import { canTakeRust, engineWorker, graphicsOf, hasEyes, isBlind, pictureWorker, rememberBorne } from './engine.ts'
+import { canTakeRust, engineWorker, graphicsOf, hasEyes, hasSold, isBlind, pictureWorker, rememberBorne, soldWorker } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Claim } from './claim.ts'
 import { Door } from './entry.ts'
@@ -277,8 +277,7 @@ function sizeOfPicture(): { width: number; height: number; lines: number } {
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
 /** `isForMany`: for a room of more than eight (src/browser/page/many.ts). */
-function prepare(armies?: string, isForMany = false): { worker: Worker; link: Link; error: Promise<ErrorEvent>; isForMany: boolean } {
-  const worker = engineWorker(armies, isForMany)
+function prepare(armies?: string, isForMany = false, worker = engineWorker(armies, isForMany)): { worker: Worker; link: Link; error: Promise<ErrorEvent>; isForMany: boolean } {
   const link = linkTo(worker)
   link.on<keyof typeof UNABLE>('unable', why => {
     canDraw = false
@@ -392,7 +391,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const isPlainRoom = withMods() && codeOfLink() !== '' && ofTab.get(PLAIN_ROOM) === codeOfLink()
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...(pack && packFile && { pack: { address: packIn(new URLSearchParams(location.search)), file: packFile, before: pack.before! } }), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), hasSold, before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...(pack && packFile && { pack: { address: packIn(new URLSearchParams(location.search)), file: packFile, before: pack.before! } }), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -572,6 +571,18 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     prepared?.worker.terminate()
     prepared = prepare(undefined, isForMany ?? wasForMany())
     play({ ...more, rooms: { ...more.rooms!, code, main: code === codeOfLink() ? '' : codeOfLink(), fell: null } })
+  })
+  // A recording of the program of 2005 plays in an engine that calculates as that one did, and behind it the usual one is here again.
+  link.on<string>('as sold', recording => {
+    end(null, true)
+    prepared?.worker.terminate()
+    prepared = prepare(undefined, false, soldWorker())
+    play({ ...more, recording, ...(more.rooms && { rooms: { ...more.rooms, code: '', fell: null } }) }) // He has gone out of the room of his link to look at it, and does not come into it again behind it.
+    element('progress').textContent = 'The program of 2005 has made this recording. It plays as that program calculated, or it would come to another end.'
+  })
+  link.on('as usual', () => {
+    end(null, true)
+    play({ ...more, recording: undefined })
   })
   link.on<string>('without mods', code => {
     ofTab.set(PLAIN_ROOM, code)

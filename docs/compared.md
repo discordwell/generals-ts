@@ -75,6 +75,10 @@ One of the last bits is a whole frame: a script's timer of 20 seconds counts 600
 
 The six recordings of Generals in the same collection differ at the first checksum still: the list was read from a program of Zero Hour, and Generals was compiled by itself.
 
+**The page plays such recordings as they were.** Whoever opens one in the list of recordings whose head says that the program of 2005 has written it, for Zero Hour 1.04 with the same rules, gets this copy as the engine of the page (`tools/sold.ts`), and the usual one again when it is over.
+Only then is it loaded: it is a script of its own, 1.6 MB packed. Two of the recordings above, of 9 and 92 checksums, were opened so in Chromium, the longer one in WebKit and the shorter one in Firefox, and every checksum that the page made was the recording's. Long ones were only played without a page.
+All other recordings play in the usual engine as before: those of Generals, of later builds and of other rules.
+
 `node judge/retail.ts <Zero Hour> <folder of recordings> --as-sold` plays a whole folder, in another engine too with `--engine`. `judge/retail/words.ts` finds the first frame and the first number that differ, with TheSuperHackers' build for Visual C++ as a second reference
 ([tools/original/visualc](../tools/original/README.md#the-program-that-was-sold)). Recordings are of real people: neither they nor their names are in this repository.
 
