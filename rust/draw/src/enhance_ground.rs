@@ -347,7 +347,7 @@ impl Own {
             Kind::Tufts => (0.7, 0.8, 0.3),
             Kind::Gravel => (0.55, 0.6, 0.3),
             Kind::Grass | Kind::Stony => (0.35, 0.6, 0.15),
-            Kind::Concrete | Kind::Asphalt => (0.3, 0.0, 0.4),
+            Kind::Concrete | Kind::Asphalt => (0.45, 0.25, 0.4),
             Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9 }),
         };
         Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps })

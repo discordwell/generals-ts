@@ -25,6 +25,8 @@ const TEXELS: usize = 3;
 /// The map in squares of this side, and so many of them in each, the newest. It is what keeps a picture from costing more, however many drive.
 const SQUARE: f32 = 160.0;
 const MOST: usize = 700;
+/// Beside how much of it is there: of somebody who turned on the spot this is the arc
+const ARC: u32 = 1 << 16;
 /// So much is left of one behind which so many newer ones have come there: they drive it flat, and where hundreds have been the ground is churned and calm, and no net of sharp edges.
 fn trodden(newer: usize) -> f32 {
     match newer {
@@ -69,6 +71,9 @@ const _: () = assert!(size_of::<Row>() == TEXELS * 16);
 impl Row {
     fn lies(&self) -> u8 {
         self.how[3] >> 3 & 3
+    }
+    fn is_smear(&self) -> bool {
+        self.how[3] >> 5 & 1 != 0
     }
     fn starts(&self) -> bool {
         self.how[3] >> 6 & 1 != 0
@@ -219,11 +224,14 @@ impl Tracks {
                     continue;
                 }
                 let entry = [at, (left * 65535.0) as u32];
-                if row.lies() != BRIDGE {
-                    self.seen.push(entry);
-                }
-                if row.lies() != 0 {
-                    self.laid.push(entry);
+                // Who turns on the spot sweeps the ground with the ends of his treads, and below that their middles go on in an arc, so that what he drove before and behind it has no gap between.
+                for entry in [[at, entry[1] | ARC], entry].into_iter().skip(!row.is_smear() as usize) {
+                    if row.lies() != BRIDGE {
+                        self.seen.push(entry);
+                    }
+                    if row.lies() != 0 {
+                        self.laid.push(entry);
+                    }
                 }
             }
         }
@@ -404,7 +412,7 @@ const VERTEX: &str = "
 uniform highp usampler2D rows; // Row
 uniform vec4 said[SAID]; // the way into the picture; or the camera, the place of the picture, the ground, the sun
 uniform sampler2D corners;
-layout(location=0) in uvec2 which; // its place, and how much of it is there
+layout(location=0) in uvec2 which; // its place, and how much of it is there, with ARC
 out vec2 at; // across the tread, and along it, in units of the map
 out vec2 there; // how much of it is there, how much it slips
 out vec2 world;
@@ -426,7 +434,7 @@ void main() {
   float along = uintBitsToFloat(b.w), angle = uintBitsToFloat(c.x), turned = uintBitsToFloat(c.y);
   vec4 size = vec4(c.zzzz >> uvec4(0, 8, 16, 24) & 255u) / vec4(8., 32., 8., 32.);
   vec2 ends = vec2(c.ww >> uvec2(0, 8) & 255u) / 255., slips = vec2(c.ww >> uvec2(16, 20) & 15u) / 15.;
-  bool isSmear = (c.w >> 29 & 1u) != 0u;
+  bool isSmear = (c.w >> 29 & 1u) != 0u && which.y < 65536u;
   tread = vec4(size.yzw, float(c.w >> 24 & 7u));
   how = ivec2(isSmear, c.w >> 27 & 3u);
 
@@ -434,7 +442,7 @@ void main() {
   int vertex = gl_VertexID % (2 * CUTS + 2);
   float side = gl_VertexID < 2 * CUTS + 2 ? -1. : 1., t = float(vertex >> 1) / float(CUTS), edge = float(vertex & 1) * 2. - 1.;
   vec2 way = to.xy - from.xy, place;
-  float far = length(way), slip = mix(slips.x, slips.y, t), much = mix(ends.x, ends.y, t) * float(which.y) / 65535.;
+  float far = length(way), slip = mix(slips.x, slips.y, t), much = mix(ends.x, ends.y, t) * float(which.y & 65535u) / 65535.;
   if (isSmear) {
     // As wide as the tread is long. It is there before and behind the turn too, half as wide as it is.
     float beyond = .7 * size.y / size.z;
