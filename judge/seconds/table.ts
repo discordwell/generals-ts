@@ -54,10 +54,11 @@ export function print(all: readonly Measured[]): void {
   for (const { title, hows, text } of groups.values()) console.log(`${title}: ${hows.join('; ')}\n${text}`)
 }
 
-const HERE = ['by the rules Original', 'by Optimized with 30 steps', 'by Optimized with 60 steps', 'when 60 steps are held against 30, both by Optimized']
-/** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play, and in the last column how many stay the same when nothing but the steps is another. Null is what is not measured yet. */
+const HERE = ['by the rules Original', 'by Optimized with 30 steps', 'by Optimized with 60 steps', 'when 60 steps are held against 30, both by Optimized', 'when Optimized is held against Optimized in TypeScript, both with 30 steps']
+const HEADS = ['Original', 'Optimized, 30 steps', 'Optimized, 60 steps', '60 steps against 30', 'Optimized against Optimized in TypeScript']
+/** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play, and then how many stay the same when nothing but the steps is another, and when nothing but the engine is. Null is what is not measured yet. */
 export function writeTable(path: string, isGenerals: boolean, comparisons: readonly (Comparison | null)[]): void {
-  const columns = comparisons.flatMap((one, i) => (one ? [HERE[i]!] : [])), others = comparisons.filter(one => one !== null)
+  const [columns, heads] = [HERE, HEADS].map(words => comparisons.flatMap((one, i) => (one ? [words[i]!] : []))) as [string[], string[]], others = comparisons.filter(one => one !== null)
   const game = isGenerals ? 'Generals' : 'Zero Hour', begin = `<!-- judge/seconds.ts --table writes from here: ${game} -->`, end = `<!-- to here: ${game} -->`
   const count = (one: Comparison): number => one.same + one.differences.length, abouts = [...new Set(others.flatMap(({ about }) => [...about.keys()]))], [first] = others
   // What counts is a whole thing, and not each of its numbers: one with a single wrong number is wrong.
@@ -72,7 +73,7 @@ export function writeTable(path: string, isGenerals: boolean, comparisons: reado
   }
   const lines = [
     `**In ${game} ${others.map((one, i) => `${part(one.same, count(one))} numbers are the same ${columns[i]}`).join('; ')}.** That is ${others.map(one => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')}`).join('; ')}. A small game in which one number differs: ${others.map(one => wrongs(one).toLocaleString('en')).join('; ')}.`, '',
-    `| What | Numbers | ${others.map((_, i) => columns[i]).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
+    `| What | Numbers | ${heads.join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
     ...abouts.map(name => `| ${ABOUT[name] ?? name} | ${(first!.about.get(name)?.all ?? 0).toLocaleString('en')} | ${others.map(one => share(one, name)).join(' | ')} |`), '',
     `In brackets the time that is farthest off in each kind.${others.some(({ sooner }) => sooner) ? ` With 60 steps in a second ${others.reduce((sum, { sooner }) => sum + sooner, 0).toLocaleString('en')} things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.` : ''}`,
   ]

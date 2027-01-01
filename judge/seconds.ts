@@ -6,7 +6,7 @@
  *   node judge/seconds.ts <folder> [--only fire,drive] [--part 1/8] [--seeds 3,4] --to FILE        all of them, or a part, as lines of JSON
  *   node judge/seconds.ts --from FILE --unit NAME [--only fire]                                    what such a file has of a thing, at once
  *   node judge/seconds.ts --compare FILE,FILE [--rate 60]                                          what two engines have measured: the first is right, the worst differences first, each with its name
- *   node judge/seconds.ts --table FILE,FILE,FILE,FILE --to docs/seconds.md                         the table of the document, which names nobody: the original, and Rust by the rules Original, Optimized with 30 and with 60 steps
+ *   node judge/seconds.ts --table FILE,FILE,FILE,FILE[,FILE] --to docs/seconds.md                  the table of the document, which names nobody: the original, and Rust by the rules Original, Optimized with 30 and with 60 steps, and the engine in TypeScript by Optimized
  *
  * --generals      the first game: <folder> is that of Generals
  * --list          only says what there is: things by number and name
@@ -30,7 +30,7 @@ import { parseArgs, promisify } from 'node:util'
 import { applyChanges, REPAIRS, RULES_LARGE_BATTLES } from '../src/engine/all.ts'
 import { listOfFile } from './balances.ts'
 import { type Cell, nameOf, worldOf } from './seconds/cells.ts'
-import { compare, isAsGood, type Measured, readMeasured } from './seconds/compare.ts'
+import { compare, type Comparison, isAsGood, type Measured, readMeasured } from './seconds/compare.ts'
 import { ABOUTS, experiments } from './seconds/experiments.ts'
 import { plant } from './seconds/fault.ts'
 import { factions, listKinds } from './seconds/kinds.ts'
@@ -63,8 +63,8 @@ if (values.from) {
   process.exit()
 }
 if (values.table) {
-  const [here, ...others] = values.table.split(',').map(path => (path ? readMeasured(path) : null)), [, coarse, fine] = others
-  writeTable(values.to!, values.generals, [...others.map((there, i) => there && compare(here!, there, i === 2)), coarse && fine ? compare(coarse, fine, true) : null])
+  const [here, original, coarse, fine, typescript] = values.table.split(',').map(path => (path ? readMeasured(path) : null)), held = (one: Measured[] | null | undefined, other: Measured[] | null | undefined, isFiner = false): Comparison | null => (one && other ? compare(one, other, isFiner) : null)
+  writeTable(values.to!, values.generals, [held(here, original), held(here, coarse), held(here, fine, true), held(coarse, fine, true), held(typescript, coarse)])
   process.exit()
 }
 const [game] = positionals
