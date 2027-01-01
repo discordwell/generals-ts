@@ -128,15 +128,16 @@ fn wakeScripts(w: &mut Now, player: Idx<Player>) {
 fn addAreas(w: &mut Now, all: &Scripts, scripts: &[ScriptRef]) {
     let map = TerrainLogic_getExtent(w);
     let places = (1..).map_while(|place| waypoint(w, &format!("Player_{place}_Start"))).count();
-    let mut names: Vec<String> = (1..=places).flat_map(|place| SQUARES.map(|(kind, _)| format!("{kind}{place}"))).collect();
+    let mut names: Vec<AsciiString> = (1..=places).flat_map(|place| SQUARES.map(|(kind, _)| format!("{kind}{place}").as_str().into())).collect();
     let asked = scripts.iter().flat_map(|it| all.scripts[*it as usize].allParameters()).filter(|it| it.m_paramType == Parameter_ParameterType::TRIGGER_AREA);
-    names.extend(asked.filter(|it| !it.m_string.starts_with(b"[")).map(|it| text::shown(&it.m_string)));
+    names.extend(asked.filter(|it| !it.m_string.starts_with(b"[")).map(|it| it.m_string.clone()));
     let mut areas: Vec<PolygonTrigger> = Vec::new();
     for name in names {
-        if w.the::<TerrainLogic>().getTriggerAreaByName(name.as_bytes()).is_some() || areas.iter().any(|it| *it.m_triggerName == *name.as_bytes()) {
+        if w.the::<TerrainLogic>().getTriggerAreaByName(&name).is_some() || areas.iter().any(|it| it.m_triggerName == name) {
             continue;
         }
-        let square = SQUARES.iter().find_map(|(kind, half)| Some((name.strip_prefix(kind)?.parse::<u32>().ok()?, *half)));
+        let placeOf = |kind: &str| std::str::from_utf8(name.strip_prefix(kind.as_bytes())?).ok()?.parse::<u32>().ok();
+        let square = SQUARES.iter().find_map(|(kind, half)| Some((placeOf(kind)?, *half)));
         let (middle, half) = match square {
             Some((place, half)) => match waypoint(w, &format!("Player_{place}_Start")) {
                 Some(at) => ((at.x, at.y), half),
@@ -144,7 +145,7 @@ fn addAreas(w: &mut Now, all: &Scripts, scripts: &[ScriptRef]) {
             },
             None => ((0.0, 0.0), Real::INFINITY),
         };
-        areas.push(PolygonTrigger::square(name.as_str().into(), middle, half, &map, w.isOptimized()))
+        areas.push(PolygonTrigger::square(name.clone(), middle, half, &map, w.isOptimized()))
     }
     w.the_mut::<TerrainLogic>().addAreas(areas)
 }

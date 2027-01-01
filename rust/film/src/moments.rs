@@ -158,9 +158,7 @@ pub fn find(game: &mut Match, last: u32, every: u32, many: usize, states: Option
         }
     }
     println!("\n{} superweapons were launched", seconds.iter().flat_map(|second| second.values()).map(|here| here.launches).sum::<u32>());
-    lines += &say("where superweapons strike", &strikes, many, |it| {
-        (it.all.launches * (1 + 4 * it.all.razed + it.all.fallen)) as f32
-    });
+    lines += &say("where superweapons strike", &strikes, many, |it| (it.all.launches * (1 + 4 * it.all.razed + it.all.fallen)) as f32);
     lines += &say("the hardest blows within three seconds", &blows, many, |it| it.all.harm);
     out.map_or(Ok(()), |out| std::fs::write(out, lines).map_err(|error| format!("{}: {error}", out.display())))
 }
