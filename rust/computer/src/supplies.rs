@@ -78,6 +78,9 @@ impl AIPlayer {
     /// Queue up a supply truck to be built, where one is missing, and send those who have nothing to do.
     pub fn queueSupplyTruck(w: &mut Now, this: Idx<AIPlayer>) {
         // GLA dozers (workers) are also resource gatherers, so make sure it isn't a worker. jba.
+        if Self::growth(w, this).is_some() {
+            Self::forgetWhoHasCome(w, this)
+        }
         if w[this].m_teamBuildQueue.iter().any(|team| team.m_workOrders.iter().any(|order| order.m_isResourceGatherer)) {
             return; // already building a supply truck.
         }
@@ -125,6 +128,21 @@ impl AIPlayer {
                 }
             }
             w[player].m_canBuildUnits = canBuildUnits
+        }
+    }
+    /// Not in the C++. The first gatherer comes with the supply center, and an order waits for him. When he has come out before it was written down it waits for ever, and as long as it waits no other one is ordered: a base of one whole game
+    /// had two gatherers in place of twelve. So one that waits for a factory which makes nobody goes after half a minute.
+    fn forgetWhoHasCome(w: &mut Now, this: Idx<AIPlayer>) {
+        let now = w.getFrame();
+        let isVain = |team: &TeamInQueue| {
+            let order = team.m_workOrders.iter().find(|order| order.m_isResourceGatherer && order.m_numCompleted < order.m_numRequired);
+            let factory = order.and_then(|order| w.findObjectByID(order.m_factoryID));
+            let makesNobody = factory.and_then(|it| economy::ProductionUpdate::of(w, it)).is_some_and(|it| w[it].m_productionCount == 0);
+            makesNobody && team.m_frameStarted + (seconds(w, 30) as u32) < now
+        };
+        if let Some(at) = w[this].m_teamBuildQueue.iter().position(isVain) {
+            let vain = w[this].m_teamBuildQueue.remove(at);
+            Self::drop(w, vain)
         }
     }
     /// See how many harvesters we have servicing this supply src, as long as there are supplies near it.

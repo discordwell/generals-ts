@@ -935,3 +935,29 @@ fn among_many_what_has_no_room_holds_up_nothing() {
     s.w[me].m_money.m_money = 9000;
     s.until(180 * SECOND, |s| s.count("Silo") > 0);
 }
+
+/// The first gatherer comes with the supply centre. When he was there before the order that waits for him, it waited for ever, and no other one was ordered.
+#[test]
+fn among_many_an_order_for_who_has_come_is_forgotten() {
+    for count in [8, 9] {
+        let mut s = among((FAST, 60), count);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.put("Warehouse", 0, 1000.0, -900.0);
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        let depot = s.put("Depot", 1, 1000.0, -800.0);
+        let truck = s.template("Truck");
+        s.until(10 * SECOND, |s| s.count("Truck") == 1);
+        s.w.now(me, |w| {
+            let (place, id) = (*w[depot].getPosition(), w.getID(depot));
+            AIPlayer::addToPriorityBuildList(w, ai, &"Depot".into(), &place, 0.0);
+            let player = w[ai].m_player;
+            let info = &mut w[player].m_pBuildList[0];
+            (info.m_objectID, info.m_isSupplyBuilding, info.m_desiredGatherers) = (id, true, 4);
+            AIPlayer::queueOne(w, ai, WorkOrder { m_thing: truck, m_required: true, m_isResourceGatherer: true, m_factoryID: id, ..Default::default() })
+        });
+        let before = s.count("Truck");
+        (0..90 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(s.count("Truck") > before + 1, count == 9, "{count} players, {} trucks: {}", s.count("Truck"), s.says())
+    }
+}
