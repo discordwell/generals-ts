@@ -350,9 +350,10 @@ Of whole pages in an evening (`tools/evening.ts`) the sums of each 20th frame ar
 | Optimized | 5: 3 Chromium, Firefox, WebKit, at `tools/relay.ts` with its referee | 10 and 3 | 1,250 but for those of the flipped bit | passed |
 | Optimized | 3: Chromium, Firefox, WebKit | 2 and 1 | 328 | passed |
 | Optimized | 8: 4 Chromium, 3 Firefox, WebKit | 5 and 30 | 2,855 | ended by its time, so nobody saw the score |
+| Optimized | 12: 7 Chromium, 3 Firefox, 2 WebKit, on three machines | 19 | 1,694 | stopped behind the first match. One page in WebKit stood still for ever after 83 seconds; the cause is not known, and it did not happen again |
 | Original | 4: 2 Chromium, Firefox, WebKit | 8 and 2 | 998 | the second match ended by its time, and on a full machine all stood still twice for 15 s |
 
-What is not among them: people, more than eight whole pages, and Safari itself.
+What is not among them: people, an evening of more than eight whole pages to its end, and Safari itself.
 
 ## A computer in somebody's place
 

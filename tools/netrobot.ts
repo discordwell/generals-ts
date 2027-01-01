@@ -222,6 +222,7 @@ async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (say
   const dice = new Dice(player.seed + 1000 * player.people)
   /** When the game stops with an error the page begins anew by itself, without the robot. What it knows of the error it keeps (src/browser/page/main.ts). */
   const why = async (error: unknown): Promise<never> => {
+    if (game.page.isClosed()) throw error
     const kept = await game.page.evaluate(() => `${(window as { failure?: string }).failure ?? 'no error is kept'}; on the page: ${document.body.innerText.slice(0, 400)}`).catch(String)
     throw new Error(`The page has begun anew: ${kept}`, { cause: error })
   }
