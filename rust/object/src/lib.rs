@@ -9,6 +9,7 @@ mod bodymodule;
 mod bones;
 mod calls;
 mod collidemodule;
+mod containmodule;
 mod createmodule;
 mod damage;
 mod damagemodule;
@@ -46,6 +47,7 @@ pub use bodymodule::*;
 pub use bones::*;
 pub use calls::*;
 pub use collidemodule::*;
+pub use containmodule::*;
 pub use createmodule::*;
 pub use damage::*;
 pub use damagemodule::*;
@@ -101,6 +103,7 @@ pub mod ones {
     pub const MAP_EXTENT: usize = 12;
     pub const VICTORY_CONDITIONS: usize = 20;
     pub const BUILD_ASSISTANT: usize = 21;
+    pub const CAVE_SYSTEM: usize = 22;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

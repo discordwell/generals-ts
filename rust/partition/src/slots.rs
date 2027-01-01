@@ -33,6 +33,9 @@ pub fn fill() {
             let pos = *w[me].getPosition();
             Pathfinder_updatePos(w, &pos)
         }
+        if w[me].m_contain.is_some() {
+            Object_containReactToTransformChange(w, me)
+        }
     });
     slots::PartitionManager_update.fill(update);
     slots::PartitionManager_registerObject.fill(registerObject);

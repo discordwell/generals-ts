@@ -16,12 +16,21 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of RiderChangeContain.cpp and RiderChangeContain.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: RiderChangeContain.cpp: a bike. What it can do comes with who rides it, whoever gets on throws the one before him off, and without a rider it falls over and is gone.
+//!
+//! Open: who was selected on foot is selected on the bike, and the other way round: that is the player's view, which has to ask for it.
 
+use crate::opencontain::{of, order, owner};
+use crate::soon::*;
 use crate::*;
+use ai::*;
+use damage::*;
+use enums::*;
 use fields::fields;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
+
+use ContainModuleInterface as Contain;
 
 fields! {
     #[derive(Clone)]
@@ -46,8 +55,119 @@ class!(RiderChangeContain = classes::RIDER_CHANGE_CONTAIN, shared, is TransportC
 
 impl RiderChangeContain {
     pub const MODULE: ModuleClass = ModuleClass {
-        update: Some(|_, _| later("RiderChangeContain.update")),
-        contain: Some(&ContainModuleInterface { friend_getRider: OpenContain::getFirstContained, ..OpenContain::CONTAIN }),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        contain: Some(&Self::CONTAIN),
+        exit: Some(&Self::EXIT),
         ..ModuleClass::of::<Self>()
     };
+    const CONTAIN: Contain = Contain {
+        isRiderChangeContain: |_, _| true,
+        getExtraSlotsInUse: |w, this| w[of::<Self>(this)].m_extraSlotsInUse_RiderChangeContain,
+        // Don't check capacity because our rider will kick the other rider out! Scuttled... too late! We can enter this bike... but now we need to extend the base functionality by limiting which infantry can enter.
+        isValidContainerFor: |w, this, rider, _| {
+            TransportContain::isValidContainerFor(w, this, rider, false) && w[of::<Self>(this)].m_scuttledOnFrame == 0 && Self::infoOf(w, this, rider).is_some()
+        },
+        // Yes, this does assume that infantry never ride double on the bike
+        friend_getRider: OpenContain::getFirstContained,
+        onContaining: Self::onContaining,
+        onRemoving: Self::onRemoving,
+        ..TransportContain::CONTAIN
+    };
+    const EXIT: ExitInterface = ExitInterface { isExitBusy: |_, _| false, ..TransportContain::EXIT };
+
+    /// What the bike becomes with him on it
+    fn infoOf<'a>(w: &W<'a>, this: Idx<OpenContain>, rider: Obj) -> Option<&'a RiderInfo> {
+        let isIt = |info: &&RiderInfo| findTemplate(w, &info.m_templateName).is_some_and(|thing| rules(w).isEquivalentTo(thing, w[rider].m_template));
+        data::<RiderChangeContainModuleData>(w, this).m_riders.iter().find(isIt)
+    }
+    fn onContaining(w: &mut Now, this: Idx<OpenContain>, rider: Obj) {
+        let obj = owner(w, this);
+        let me = of::<Self>(this);
+        w[me].m_containing = true;
+        // Remove our existing rider
+        if w[me].m_payloadCreated {
+            throwOut(w, this, rider)
+        }
+        // Find the rider in the list and set the appropriate model condition, the correct weaponset flag and the object status
+        if let Some(info) = Self::infoOf(w, this, rider) {
+            w[obj].m_modelCondition.set(info.m_modelConditionFlagType, true);
+            Object_setWeaponSetFlag(w, obj, info.m_weaponSetFlag, true);
+            w[obj].setStatus(info.m_objectStatusType, true);
+            // Set the new commandset override
+            setCommandSetStringOverride(w, obj, &info.m_commandSet);
+            // Change the locomotor.
+            order(w, obj, |w, ai| {
+                AIUpdateInterface::chooseLocomotorSet(w, ai, info.m_locomotorSetType);
+            });
+            if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) {
+                markAsDetected(w, obj)
+            }
+            // Transfer experience from the rider to the bike.
+            handOverRank(w, rider, obj)
+        }
+        // Extend base class
+        TransportContain::onContaining(w, this, rider);
+        w[me].m_containing = false
+    }
+    fn onRemoving(w: &mut Now, this: Idx<OpenContain>, rider: Obj) {
+        let (bike, me) = (owner(w, this), of::<Self>(this));
+        // Note if the bike dies, the rider dies too.
+        if w[bike].isEffectivelyDead() {
+            return TheGameLogic_destroyObject(w, rider);
+        }
+        // Extend base class
+        if w[me].m_payloadCreated {
+            TransportContain::onRemoving(w, this, rider)
+        }
+        // Find the rider in the list and clear various data.
+        if let Some(info) = Self::infoOf(w, this, rider) {
+            let shown = &mut w[bike].m_modelCondition;
+            shown.set(info.m_modelConditionFlagType, false);
+            shown.set(ModelConditionFlagType::MODELCONDITION_DOOR_1_CLOSING, false);
+            Object_setWeaponSetFlag(w, bike, info.m_weaponSetFlag, false);
+            w[bike].setStatus(info.m_objectStatusType, false);
+            // Wow, completely unforseeable game teardown order crash: without a player it is game teardown, so don't worry about transfering exp.
+            if w[rider].m_team.is_some() {
+                handOverRank(w, bike, rider)
+            }
+        }
+        // If we're not replacing the rider, then scuttle the bike so nobody else can use it! <Design Spec>
+        if !w[me].m_containing {
+            w[me].m_scuttledOnFrame = w.getFrame();
+            let scuttleState = data::<RiderChangeContainModuleData>(w, this).m_scuttleState;
+            let isMoving = w[bike].m_ai.is_some_and(|ai| AIUpdateInterface::isMoving(w, ai));
+            let it = &mut w[bike];
+            it.setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
+            it.m_modelCondition.set(scuttleState, true);
+            if !isMoving {
+                it.setStatus(ObjectStatusTypes::OBJECT_STATUS_IMMOBILE, true)
+            }
+        }
+    }
+    fn update(w: &mut W, this: Mine<RiderChangeContain>) -> SleepTime {
+        // Bike in the process of getting scuttled.
+        let scuttledOn = w[this].m_scuttledOnFrame;
+        if scuttledOn != 0 && scuttledOn + data::<RiderChangeContainModuleData>(w, this.idx()).m_scuttleFrames <= w.getFrame() {
+            // We have scuttled the bike (at least as far as tipping it over via scuttle animation. Now kill the bike in a way that will cause it to sink into the ground without any real destruction.
+            let me = w.me().idx();
+            w.then(rank::DAMAGE, me, move |w| Object::killBy(w, me, DamageType::DAMAGE_UNRESISTABLE, DeathType::DEATH_TOPPLED)) // Sneaky, eh? Toppled heheh.
+        }
+        // extend base class
+        TransportContain::update(w, this.up()) // extend
+    }
+}
+
+/// aiEvacuateInstantly: whoever sat on it is beside it at once.
+fn throwOut(w: &mut Now, this: Idx<OpenContain>, newRider: Obj) {
+    let old: Vec<Obj> = w[this].m_containList.iter().copied().filter(|rider| *rider != newRider).collect();
+    for rider in old {
+        OpenContain::markAllPassengersDetected(w, this);
+        ExitInterface::exitObjectViaDoor(w, this.up(), rider, ExitDoorType::DOOR_1)
+    }
+}
+/// One has the rank of the other, and that one begins anew.
+fn handOverRank(w: &mut Now, from: Obj, to: Obj) {
+    let level = w[from].m_experienceTracker.m_currentLevel;
+    ExperienceTracker::setVeterancyLevel(w, to, level);
+    ExperienceTracker_setExperienceAndLevel(w, from, 0)
 }

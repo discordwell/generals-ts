@@ -16,8 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of HealContain.cpp and HealContain.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: HealContain.cpp: a place in which one gets well, and which one leaves then.
 
+use crate::opencontain::owner;
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +33,30 @@ fields! {
 class!(HealContain = classes::HEAL_CONTAIN, shared, is OpenContain UpdateModule BehaviorModule);
 
 impl HealContain {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("HealContain.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..ModuleClass::of::<Self>() };
+    const CONTAIN: ContainModuleInterface = ContainModuleInterface { isHealContain: |_, _| true, ..OpenContain::CONTAIN };
+
+    /// for each of our objects, we give them a little health each frame so that when the the TimeTillHealed is up, the object will exit and be fully healed
+    fn update(w: &mut W, this: Mine<HealContain>) -> SleepTime {
+        OpenContain::update(w, this.up());
+        if w[this].getContainCount() > 0 {
+            let me = w.me().idx();
+            w.then(rank::DAMAGE, me, move |w| Self::healAll(w, this.idx()))
+        }
+        UPDATE_SLEEP_NONE
+    }
+    fn healAll(w: &mut Now, this: Idx<HealContain>) {
+        let (me, frames) = (owner(w, this.up()), data::<HealContainModuleData>(w, this).m_framesForFullHeal as Real);
+        for obj in w[this].m_containList.clone() {
+            // if we're done healing, we need to remove us from the healing container
+            if w[obj].m_containedBy == Some(me) && healOne(w, obj, frames, Some(me)) {
+                let template = w[obj].m_template;
+                let exitDoor = ExitInterface::reserveDoorForExit(w, this.up(), template, Some(obj));
+                if exitDoor != ExitDoorType::DOOR_NONE_AVAILABLE {
+                    ExitInterface::exitObjectViaDoor(w, this.up(), obj, exitDoor)
+                }
+            }
+        }
+    }
 }

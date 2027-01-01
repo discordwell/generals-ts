@@ -8,6 +8,10 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ai = { path = "../ai" }
+damage = { path = "../damage" }
+moving = { path = "../moving" }
+weapons = { path = "../weapons" }
 bitflags = { path = "../bitflags" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }

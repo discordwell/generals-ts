@@ -51,7 +51,7 @@ use enums::*;
 use math::basetype::{Coord2D, Coord3D, Region2D};
 use math::trig::{Cos, Sin};
 use object::*;
-use weapons::{Target, WeaponMembers};
+use weapons::WeaponMembers;
 
 /// Whose way it is: his whose turn it is.
 fn me(w: &W) -> Who {

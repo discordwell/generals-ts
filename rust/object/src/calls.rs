@@ -268,6 +268,16 @@ calls! {
     fn Object_exitViaDoor(w: &mut Now, container: Obj, who: Obj, isInstant: bool) -> ExitResult = ExitResult::NoDoor;
     fn Object_orderAllPassengersToExit(w: &mut Now, container: Obj, commandSource: CommandSourceType, instantly: bool);
     fn Object_markAllPassengersDetected(w: &mut Now, container: Obj);
+    /// It has moved or turned, and somebody is inside: of whose turn it is.
+    fn Object_containReactToTransformChange(w: &mut W, this: Mine<Object>);
+    /// He is in no group any more: what his player has selected, or a team's.
+    fn Object_leaveGroup(w: &mut Now, this: Obj);
+    /// A bomb that sticks to it goes off, if the victim is not a friend of whoever has put it there. Whether it has.
+    fn Object_checkAndDetonateBoobyTrap(w: &mut Now, this: Obj, victim: Option<Obj>) -> bool = false;
+    /// He is found out for so many frames, or with 0 for as long as he waits before he hides.
+    fn StealthUpdate_markAsDetected(w: &mut Now, this: Obj, numFrames: u32);
+    /// He can hide from now on, or no more: for so many frames, or with 0 for good.
+    fn StealthUpdate_receiveGrant(w: &mut Now, this: Obj, active: bool, frames: u32);
     fn Team_setActive(w: &mut Now, team: Idx<Team>);
     /// Its object is dead: it lies down and does nothing more.
     fn AIUpdateInterface_markAsDead(w: &mut W, this: Mine<AIUpdateInterface>);

@@ -16,9 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of InternetHackContain.cpp and InternetHackContain.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: InternetHackContain.cpp: a house in which hackers go on with their work.
 
+use crate::opencontain::order;
+use crate::soon::*;
 use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -31,5 +34,12 @@ fields! {
 class!(InternetHackContain = classes::INTERNET_HACK_CONTAIN, shared, is TransportContain OpenContain UpdateModule BehaviorModule);
 
 impl InternetHackContain {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { contain: Some(&Self::CONTAIN), ..ModuleClass::of::<Self>() };
+    const CONTAIN: ContainModuleInterface = ContainModuleInterface {
+        onContaining: |w, this, rider| {
+            TransportContain::onContaining(w, this, rider);
+            order(w, rider, |w, ai| aiHackInternet(w, ai, CommandSourceType::CMD_FROM_AI))
+        },
+        ..TransportContain::CONTAIN
+    };
 }

@@ -55,6 +55,7 @@ fn fill() {
         partition::fill();
         economy::fill();
         small::fill();
+        contain::fill();
         paths::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);
@@ -130,6 +131,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(MapExtent(EVERYWHERE));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
+    w.put(contain::CaveSystem::default());
     w.put(GameLogic::default());
     w.put(paths::Pathfinder::default());
     w.put(Holes::default());

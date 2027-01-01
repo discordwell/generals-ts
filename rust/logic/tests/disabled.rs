@@ -52,7 +52,8 @@ fn a_power_waits_while_its_thing_is_disabled_and_the_rider_is_disabled_too() {
             logic::update(&mut w)
         }
         logic::update(&mut w);
-        assert!(!w[ship].m_disabledMask.any() && !w[rider].m_disabledMask.any(), "both work again");
+        // Whoever is inside is held there, as before.
+        assert!(!w[ship].m_disabledMask.any() && !w[rider].isDisabledByType(DisabledType::DISABLED_EMP), "both work again");
 
         // Two seconds are 60 frames, and for 15 of them it has waited.
         while w.frame < begin + 60 + 15 {

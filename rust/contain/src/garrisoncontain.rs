@@ -17,13 +17,24 @@
 */
 
 //! Translated to Rust and changed: GarrisonContain.cpp: soldiers in a house, their places at its windows, and whose house it is.
+//!
+//! Open: the barrel that looks out of a window, and its flash, are the picture's. Nobody draws them yet.
 
-use crate::OpenContainMembers;
+use crate::opencontain::{of, order, owner};
+use crate::*;
+use ai::*;
+use bitflags::ModelConditionFlags;
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
+use math::matrix3d::Matrix3D;
+use math::trig::{Cos, Sin};
+use math::vector3::Vector3;
 use object::*;
+use weapons::*;
 use xfer::{Saved, Xfer};
+
+use ContainModuleInterface as Contain;
 
 pub const MAX_GARRISON_POINTS: usize = GarrisonContain_MAX_GARRISON_POINTS as usize;
 pub const MAX_GARRISON_POINT_CONDITIONS: usize = 3;
@@ -90,64 +101,92 @@ fn xferPoints(all: &mut [[Coord3D; MAX_GARRISON_POINTS]; MAX_GARRISON_POINT_COND
     xfer::pieceOf(all.as_flattened_mut(), xfer)
 }
 
-/// WEAPONBONUSCONDITION_GARRISONED
-const GARRISONED: u32 = 1 << WeaponBonusConditionType::WEAPONBONUSCONDITION_GARRISONED.0;
+const GARRISON_POINTS: [(usize, &[ModelConditionFlagType], Option<ModelConditionFlagType>); MAX_GARRISON_POINT_CONDITIONS] = {
+    use ModelConditionFlagType as M;
+    const BROKEN: [M; 4] = [M::MODELCONDITION_REALLY_DAMAGED, M::MODELCONDITION_RUBBLE, M::MODELCONDITION_SPECIAL_DAMAGED, M::MODELCONDITION_DAMAGED];
+    [
+        (GarrisonContain_GARRISON_POINT_PRISTINE as usize, &BROKEN, None),
+        (GarrisonContain_GARRISON_POINT_DAMAGED as usize, &BROKEN, Some(M::MODELCONDITION_DAMAGED)),
+        (GarrisonContain_GARRISON_POINT_REALLY_DAMAGED as usize, &BROKEN, Some(M::MODELCONDITION_REALLY_DAMAGED)),
+    ]
+};
 
 impl GarrisonContain {
-    pub const MODULE: ModuleClass =
-        ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), contain: Some(&Self::CONTAIN), ..ModuleClass::of::<Self>() };
-    const CONTAIN: ContainModuleInterface = ContainModuleInterface {
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| Self::update(w, this.cast())),
+        onBodyDamageStateChange: Some(|w, this, _, _, newState| Self::onBodyDamageStateChange(w, own(this), newState)),
+        onObjectCreated: Some(|w, this| Self::onObjectCreated(w, own(this))),
+        contain: Some(&Self::CONTAIN),
+        exit: Some(&Self::EXIT),
+        ..ModuleClass::of::<Self>()
+    };
+    const CONTAIN: Contain = Contain {
         isGarrisonable: |_, _| true,
+        isBustable: |_, _| true,
+        isImmuneToClearBuildingAttacks: |w, this| data::<GarrisonContainModuleData>(w, this).m_immuneToClearBuildingAttacks,
         isEnclosingContainerFor: |w, this, _| data::<GarrisonContainModuleData>(w, this).m_isEnclosingContainer,
         isValidContainerFor: Self::isValidContainerFor,
-        onContaining: |w, this, rider| {
-            if let Some(this) = this.down() {
-                Self::onContaining(w, this, rider)
-            }
-        },
-        onRemoving: |w, this, rider| {
-            if let Some(this) = this.down() {
-                Self::onRemoving(w, this, rider)
-            }
-        },
-        attemptBestFirePointPosition: |w, this, source, victim| {
-            if let Some(this) = this.down() {
-                Self::attemptBestFirePointPosition(w, this, source, victim)
-            }
-        },
-        isImmuneToClearBuildingAttacks: |w, this| data::<GarrisonContainModuleData>(w, this).m_immuneToClearBuildingAttacks,
         // A GarrisonContain always lets people shoot out
-        isPassengerAllowedToFire: |w, this, _| w.owner::<_, Object>(this).is_none_or(|me| !w[me].isDisabledByType(DisabledType::DISABLED_SUBDUED)),
+        isPassengerAllowedToFire: |w, this, _| !w[owner(w, this)].isDisabledByType(DisabledType::DISABLED_SUBDUED),
         getApparentControllingPlayer: |w, this, observingPlayer| {
-            let mine = w.owner::<_, Object>(this).and_then(|me| Object::getPlayerIndex(w, me))?;
-            let garrison = this.down::<GarrisonContain>().map(|it| &w[it])?;
+            let mine = Object::getPlayerIndex(w, owner(w, this))?;
+            let garrison = &w[of::<Self>(this)];
             match garrison.m_originalTeam {
-                Some(team)
-                    if garrison.m_hideGarrisonedStateFromNonallies && w.the::<PlayerList>().getRelationship(mine, observingPlayer) != Relationship::ALLIES =>
-                {
-                    Some(w[team].m_player)
-                }
+                Some(team) if garrison.m_hideGarrisonedStateFromNonallies && !isAlly(w, mine, observingPlayer) => Some(w[team].m_player),
                 _ => Some(mine),
             }
         },
         calcBestGarrisonPosition: |w, this, targetPos| {
-            let this = this.down::<GarrisonContain>()?;
+            let this = of::<Self>(this);
             let conditionIndex = Self::findConditionIndex(w, this);
             w[this].findClosestFreeGarrisonPointIndex(conditionIndex, targetPos).map(|index| w[this].m_garrisonPoint[conditionIndex][index])
         },
+        removeAllContained: |w, this, exposeStealthUnits| {
+            // only even bother doing this if we have contents inside us just cause it's a waste
+            if Contain::getContainCount(w, this) > 0 {
+                // validate the current rally point is still a good one, or pick a new one
+                Self::validateRallyPoint(w, of(this))
+            }
+            OpenContain::removeAllContained(w, this, exposeStealthUnits);
+            Self::recalcApparentControllingPlayer(w, of(this))
+        },
+        onSelling: |w, this| {
+            if !RTS::GENERALS() {
+                Contain::removeAllContained(w, this, false)
+            }
+            (OpenContain::CONTAIN.onSelling)(w, this)
+        },
+        setEvacDisposition: |w, this, disp| w[of::<Self>(this)].m_evacDisposition = disp,
+        onContaining: |w, this, rider| Self::onContaining(w, of(this), rider),
+        onRemoving: |w, this, rider| Self::onRemoving(w, of(this), rider),
+        redeployOccupants: |w, this| Self::redeployOccupants(w, of(this)),
+        attemptBestFirePointPosition: |w, this, source, target| Self::attemptBestFirePointPosition(w, of(this), source, target),
         ..OpenContain::CONTAIN
     };
+    const EXIT: ExitInterface = ExitInterface { exitObjectViaDoor: |w, this, rider, _| Self::exitObjectViaDoor(w, own(this), rider), ..OpenContain::EXIT };
 
     fn isValidContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj, checkCapacity: bool) -> bool {
+        // extend functionality: this just tests kindof masks
+        if !OpenContain::isValidContainerFor(w, this, rider) {
+            return false;
+        }
         // zero-health buildings are not garrisonable. ReallyDamaged buildings are not garrisonable as well.
-        let Some(body) = w.owner(this).and_then(|me: Obj| Object::getActiveBody(w, me)) else { return false };
-        let isBroken = w[body].m_currentHealth <= 0.0 || w[body].m_curDamageState == BodyDamageType::BODY_REALLYDAMAGED;
-        !isBroken && !Object::isKindOf(w, rider, KindOfType::KINDOF_NO_GARRISON) && OpenContain::isValidContainerFor(w, this, rider, checkCapacity)
+        let me = owner(w, this);
+        let Some(body) = Object::getActiveBody(w, me) else { return false };
+        let isBroken =
+            w[body].m_curDamageState == BodyDamageType::BODY_REALLYDAMAGED && !Object::isKindOf(w, me, KindOfType::KINDOF_GARRISONABLE_UNTIL_DESTROYED);
+        w[body].m_currentHealth > 0.0
+            && !isBroken
+            && !Object::isKindOf(w, rider, KindOfType::KINDOF_NO_GARRISON)
+            && (!checkCapacity || (Contain::getContainCount(w, this) as i32) < Contain::getContainMax(w, this))
     }
+
+    // ---- its turn
 
     /// Whoever is inside is moved about by the house: one deed. An empty one has nothing to do.
     pub fn update(w: &mut W, this: Mine<GarrisonContain>) -> SleepTime {
-        if w[this].getContainCount() > 0 {
+        OpenContain::update(w, this.up());
+        if w[this].getContainCount() > 0 || w[this].m_garrisonPointsInUse > 0 {
             let me = w.me().idx();
             w.then(rank::CONTAIN, me, move |w| Self::updateThoseInside(w, this.idx()))
         }
@@ -158,42 +197,45 @@ impl GarrisonContain {
         for contained in w[this].m_containList.clone() {
             if w[contained].isEffectivelyDead() {
                 // remove from container
-                OpenContain::removeFromContain(w, this.up(), contained);
+                Contain::removeFromContain(w, this.up(), contained, false);
                 // set the safe occlusion frame to way way way in the future so we never see it during death
                 w[contained].m_safeOcclusionFrame = w.getFrame() + HUGE_FRAME_IN_FUTURE
             }
         }
-        // matchObjectsToGarrisonPoints
-        let d = data::<GarrisonContainModuleData>(w, this);
-        if d.m_isEnclosingContainer {
-            Self::removeInvalidObjectsFromGarrisonPoints(w, this);
-            for obj in w[this].m_containList.clone() {
-                // are there any objects in the center that have now obtained targets and need to move to a garrison point
-                if let Some(target) = Self::victimOf(w, obj) {
-                    Self::putObjectAtBestGarrisonPoint(w, this, obj, target)
-                }
+        Self::matchObjectsToGarrisonPoints(w, this);
+        let (d, me) = (data::<GarrisonContainModuleData>(w, this), owner(w, this.up()));
+        if d.m_doIHealObjects {
+            healInside(w, w[this].m_containList.clone(), d.m_framesForFullHeal)
+        }
+        // A Mobile garrison keeps its occupants with it when it moves
+        if d.m_mobileGarrison && Object::isMobile(w, me) {
+            let pos = *w[me].getPosition();
+            w[this].m_containList.clone().into_iter().for_each(|rider| setPosition(&mut w.be(rider), &pos))
+        }
+    }
+    /// Every frame, and whenever anyone enters or leaves
+    fn matchObjectsToGarrisonPoints(w: &mut Now, this: Idx<GarrisonContain>) {
+        if !data::<GarrisonContainModuleData>(w, this).m_isEnclosingContainer {
+            // enforce that everybody stays at their pre-assigned space
+            return Self::positionObjectsAtStationGarrisonPoints(w, this);
+        }
+        // are there any objects at the garrison points who now need to go back to the center of the structure
+        Self::removeInvalidObjectsFromGarrisonPoints(w, this);
+        // are there any objects in the center that have now obtained targets and need to move to a garrison point
+        for obj in w[this].m_containList.clone() {
+            if let Some(target) = Self::victimOf(w, obj) {
+                Self::putObjectAtBestGarrisonPoint(w, this, obj, target)
             }
         }
-        if d.m_doIHealObjects {
-            Self::healObjects(w, this, d.m_framesForFullHeal)
-        }
+        // given all the objects that are at the garrison points shooting at something, if their target moves around the structure and closer to another open garrison point we want to shuffle our object to the new closest garrison point.
+        Self::trackTargets(w, this)
     }
-    fn victimOf(w: &W, obj: Obj) -> Option<Obj> {
-        w[obj].m_ai.and_then(|ai| w.findObjectByID(w[ai].m_currentVictimID))
-    }
-    fn healObjects(w: &mut Now, this: Idx<GarrisonContain>, framesForFullHeal: Real) {
-        for obj in w[this].m_containList.clone() {
-            let Some(body) = Object::getActiveBody(w, obj) else { continue };
-            // if we've been in here long enough ... set our health to max. Else, given the *whole* time it would take to heal this object, lets pretend that the object is at zero health ...
-            // and give it a sliver of health as if it were at 0 health and would be fully healed at 'framesForFullHeal'
-            let (most, inside) = (w[body].m_maxHealth, w.getFrame() - w[obj].m_containedByFrame);
-            let m_amount = if inside as Real >= framesForFullHeal { most } else { most / framesForFullHeal };
-            let mut healInfo = DamageInfo {
-                in_: DamageInfoInput { m_damageType: DamageType::DAMAGE_HEALING, m_deathType: DeathType::DEATH_NONE, m_amount, ..Default::default() },
-                ..Default::default()
-            };
-            Object_attemptDamage(w, obj, &mut healInfo)
-        }
+    /// getCurrentVictim, or getCurrentVictimPos
+    fn victimOf(w: &Now, obj: Obj) -> Option<Target> {
+        let ai = w[obj].m_ai?;
+        let victim = w.findObjectByID(w[ai].m_currentVictimID);
+        let isAtPlace = w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING) && w[ai].m_currentVictimID == ObjectID::INVALID_ID;
+        victim.map(Target::Object).or(isAtPlace.then(|| Target::Pos(w[ai].m_stateMachine.m_goalPosition)))
     }
 
     // ---- places at the windows
@@ -204,7 +246,7 @@ impl GarrisonContain {
     }
     /// Based on the damage state, the index that we should use for the garrison points
     fn findConditionIndex(w: &W, this: Idx<GarrisonContain>) -> usize {
-        let body = w.owner(this).and_then(|me: Obj| Object::getActiveBody(w, me));
+        let body = Object::getActiveBody(w, owner(w, this.up()));
         match body.map(|body| w[body].m_curDamageState) {
             Some(BodyDamageType::BODY_DAMAGED) => GarrisonContain_GARRISON_POINT_DAMAGED as usize,
             Some(BodyDamageType::BODY_REALLYDAMAGED | BodyDamageType::BODY_RUBBLE) => GarrisonContain_GARRISON_POINT_REALLY_DAMAGED as usize,
@@ -223,20 +265,23 @@ impl GarrisonContain {
         closest.map(|(i, _)| i)
     }
     /// Place the object at the "best" garrison point position so it's on the same "side" of the structure that its target is
-    fn putObjectAtBestGarrisonPoint(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj, target: Obj) {
+    fn putObjectAtBestGarrisonPoint(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj, target: Target) {
         // if this object is already at a garrison point do nothing
         if w[this].getObjectGarrisonPointIndex(obj).is_some() {
             return;
         }
-        let targetPos = *w[target].getPosition();
         let conditionIndex = Self::findConditionIndex(w, this);
-        let Some(index) = w[this].findClosestFreeGarrisonPointIndex(conditionIndex, &targetPos) else { return };
-        let (targetID, placeFrame) = (w.getID(target), w.getFrame());
+        if let Some(index) = w[this].findClosestFreeGarrisonPointIndex(conditionIndex, &target.pos(w)) {
+            Self::putObjectAtGarrisonPoint(w, this, obj, target, conditionIndex, index)
+        }
+    }
+    fn putObjectAtGarrisonPoint(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj, target: Target, conditionIndex: usize, pointIndex: usize) {
+        let pos = w[this].m_garrisonPoint[conditionIndex][pointIndex];
+        setPosition(&mut w.be(obj), &pos);
+        let (targetID, placeFrame) = (target.object().map_or(ObjectID::INVALID_ID, |it| w.getID(it)), w.getFrame());
         let garrison = &mut w[this];
-        garrison.m_garrisonPointData[index] = GarrisonPointData { object: Some(obj), targetID, placeFrame, ..Default::default() };
-        garrison.m_garrisonPointsInUse += 1;
-        let pos = garrison.m_garrisonPoint[conditionIndex][index];
-        setPosition(&mut w.be(obj), &pos)
+        garrison.m_garrisonPointData[pointIndex] = GarrisonPointData { object: Some(obj), targetID, placeFrame, ..Default::default() };
+        garrison.m_garrisonPointsInUse += 1
     }
     /// Remove the object from the garrison point position and replace at the center of the building
     fn removeObjectFromGarrisonPoint(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj) {
@@ -246,78 +291,306 @@ impl GarrisonContain {
         garrison.m_garrisonPointData[index] = GarrisonPointData::default();
         garrison.m_garrisonPointsInUse -= 1;
         // set the position of the object to back to the center of the garrisoned building
-        if let Some(me) = w.owner::<_, Object>(this) {
-            let pos = *w[me].getPosition();
-            setPosition(&mut w.be(obj), &pos)
-        }
+        let pos = *w[owner(w, this.up())].getPosition();
+        setPosition(&mut w.be(obj), &pos)
     }
     /// Any objects that are sitting at the garrison points which no longer have targets need to be moved to the center of the building and taken off the garrison point
     fn removeInvalidObjectsFromGarrisonPoints(w: &mut Now, this: Idx<GarrisonContain>) {
+        if w[this].m_garrisonPointsInUse == 0 {
+            return; // my, that was easy
+        }
         for i in 0..MAX_GARRISON_POINTS {
-            if w[this].m_garrisonPointsInUse == 0 {
-                return; // my, that was easy
-            }
-            if let Some(obj) = w[this].m_garrisonPointData[i].object
-                && !w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING)
-            {
+            let Some(obj) = w[this].m_garrisonPointData[i].object else { continue };
+            // As a garrisoned member, if our target is out of range, then get out of the space, because someone else might be able to shoot it.
+            let goalObject = w[obj].m_ai.and_then(|ai| AIStateMachine::getGoalObject(w, ai));
+            let inRange = |goal: Obj| w[obj].getCurrentWeapon().is_some_and(|weapon| Weapon::isWithinAttackRange(w, weapon, obj, goal));
+            let targetIsValid = goalObject.is_none_or(inRange);
+            // note that we can be attacking a position, rather than an object...
+            if !w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING) || !targetIsValid {
                 Self::removeObjectFromGarrisonPoint(w, this, obj)
             }
         }
     }
+    /// It keeps any of the attacking units at any of the fire points closest to their active target and shuffles them around to any open garrison points that are available if they are closer.
+    fn trackTargets(w: &mut Now, this: Idx<GarrisonContain>) {
+        let conditionIndex = Self::findConditionIndex(w, this);
+        for obj in w[this].m_containList.clone() {
+            // only consider objects that are actually at garrison points for re-shuffling
+            if w[this].getObjectGarrisonPointIndex(obj).is_none() {
+                continue;
+            }
+            // does this object have a target?
+            let Some(target) = Self::victimOf(w, obj) else { continue };
+            // find the closest free (of all remaining) garrison points to our target
+            let victimPos = target.pos(w);
+            let Some(newIndex) = w[this].findClosestFreeGarrisonPointIndex(conditionIndex, &victimPos) else { continue };
+            // if the newly chosen index is closer than our current index, switch
+            let currentDistSq = (victimPos - *w[obj].getPosition()).lengthSqr();
+            let newDistSq = (victimPos - w[this].m_garrisonPoint[conditionIndex][newIndex]).lengthSqr();
+            if newDistSq < currentDistSq {
+                Self::removeObjectFromGarrisonPoint(w, this, obj);
+                Self::putObjectAtGarrisonPoint(w, this, obj, target, conditionIndex, newIndex)
+            }
+        }
+    }
     /// The AI is entering the aim state and would like to move the unit to the best position, perform a range check, and if it succeeds, leave him there -- otherwise, remove him immediately.
-    fn attemptBestFirePointPosition(w: &mut Now, this: Idx<GarrisonContain>, source: Obj, victim: Obj) {
+    fn attemptBestFirePointPosition(w: &mut Now, this: Idx<GarrisonContain>, source: Obj, target: Target) {
+        let Some(weapon) = w[source].getCurrentWeapon() else { return };
         // If this object is already at a garrison point, remove him.
         Self::removeObjectFromGarrisonPoint(w, this, source);
-        Self::putObjectAtBestGarrisonPoint(w, this, source, victim)
-        // Whether he reaches his victim from there, he asks in his next step: who does not goes back when he no longer attacks.
+        Self::putObjectAtBestGarrisonPoint(w, this, source, target);
+        // Okay, now we have positioned the object in the best position for the victim. Now check if we are able to fire on our victim.
+        if !Weapon::isTargetWithinAttackRange(w, weapon, source, target) {
+            // Crap, we failed... so remove the object from the garrison point.
+            Self::removeObjectFromGarrisonPoint(w, this, source)
+        }
+    }
+    /// Remove all the objects at garrison points back to the center and redeploy them among the garrison points. NOTE that we are preserving the frame in which the object was put at the garrison point originally as this method is
+    /// used when the model condition changes which could shuffle the garrison point positions but that shouldn't logically change when an object was placed at the point
+    fn redeployOccupants(w: &mut Now, this: Idx<GarrisonContain>) {
+        let before = w[this].m_garrisonPointData.clone();
+        // ATTENTION... setting this false allows each redeployOccupants() call to create fresh station points, based on the new transform
+        w[this].m_stationGarrisonPointsInitialized = false;
+        Self::matchObjectsToGarrisonPoints(w, this);
+        // restore the frame markers that things were recorded as entering their point
+        for it in before {
+            if let Some(index) = it.object.and_then(|obj| w[this].getObjectGarrisonPointIndex(obj)) {
+                w[this].m_garrisonPointData[index].placeFrame = it.placeFrame
+            }
+        }
+    }
+    /// The places of this name in the world, as the house looks with somebody in it, however broken it is now
+    fn placesOf(
+        w: &W,
+        this: Idx<GarrisonContain>,
+        clear: &[ModelConditionFlagType],
+        set: Option<ModelConditionFlagType>,
+        bone: &[u8],
+        most: usize,
+    ) -> Vec<Coord3D> {
+        let structure = owner(w, this.up());
+        let mut condition: ModelConditionFlags = w[structure].m_modelCondition;
+        clear.iter().for_each(|flag| condition.set(*flag, false));
+        condition.set(ModelConditionFlagType::MODELCONDITION_GARRISONED, true);
+        if let Some(flag) = set {
+            condition.set(flag, true)
+        }
+        let bones = rules(w).getPristineBonePositions(Object::getTemplate(w, structure), &condition, bone, 1, most);
+        let place = |bone: &Matrix3D| {
+            let at = Matrix3D::Transform_Vector(w[structure].getTransformMatrix(), &bone.Get_Translation());
+            Coord3D { x: at.X, y: at.Y, z: at.Z }
+        };
+        bones.iter().map(place).collect()
+    }
+    /// Load the garrison point position data and save for use later. By caching all the bone positions once we will have access to any of the points for any condition state at any time
+    fn loadGarrisonPoints(w: &mut Now, this: Idx<GarrisonContain>) {
+        // initialize all the garrison points to the center of the object, this assumes that we will never move (these points are cached)
+        let center = *w[owner(w, this.up())].getPosition();
+        for (index, clear, set) in GARRISON_POINTS {
+            let places = Self::placesOf(w, this, clear, set, b"FIREPOINT", MAX_GARRISON_POINTS);
+            let points = &mut w[this].m_garrisonPoint[index];
+            points.fill(center);
+            points[..places.len()].copy_from_slice(&places)
+        }
+        w[this].m_garrisonPointsInitialized = true
+    }
+
+    // ---- places on top of it, for a house that does not enclose
+
+    fn loadStationGarrisonPoints(w: &mut Now, this: Idx<GarrisonContain>) {
+        let most = data::<GarrisonContainModuleData>(w, this).m_containMax.max(0) as usize;
+        let places = Self::placesOf(w, this, GARRISON_POINTS[0].1, None, b"STATION", most);
+        let free = |position| GarrisonContain_StationPointData { occupantID: ObjectID::INVALID_ID, position };
+        w[this].m_stationPointList = places.into_iter().map(free).collect(); // we are starting over... forget everything
+        w[this].m_stationGarrisonPointsInitialized = true
+    }
+    /// enforce that everybody stays at their pre-assigned space
+    fn positionObjectsAtStationGarrisonPoints(w: &mut Now, this: Idx<GarrisonContain>) {
+        if !w[this].m_stationGarrisonPointsInitialized {
+            Self::loadStationGarrisonPoints(w, this)
+        }
+        for contained in w[this].m_containList.clone() {
+            let id = w.getID(contained);
+            // now lets find him in our station point list, and make sure he stays put there.
+            if let Some(at) = w[this].m_stationPointList.iter().position(|it| it.occupantID == id) {
+                let pos = w[this].m_stationPointList[at].position;
+                setPosition(&mut w.be(contained), &pos)
+            } else if let Some(free) = w[this].m_stationPointList.iter_mut().find(|it| it.occupantID == ObjectID::INVALID_ID) {
+                // When a new guy enters a non-enclosing garrison container: found a vacancy
+                free.occupantID = id
+            }
+        }
     }
 
     // ---- in and out
 
+    /// Validate any exit rally point that has been chosen (if any).  If it's not valid, try to find a new one
+    fn validateRallyPoint(w: &mut Now, this: Idx<GarrisonContain>) {
+        let me = owner(w, this.up());
+        let mut options = FindPositionOptions {
+            flags: FindPositionFlags::FPF_IGNORE_ALLY_OR_NEUTRAL_UNITS.0 as u32,
+            ignoreObject: Some(me),
+            relationshipObject: Some(me),
+            ..Default::default()
+        };
+        // if we have a rally point already picked, make sure it's valid
+        if w[this].m_rallyValid {
+            // ask for a valid position exactly at the rally point
+            (options.minRadius, options.maxRadius) = (0.0, 0.0);
+            let at = w[this].m_exitRallyPoint;
+            w[this].m_rallyValid = PartitionManager_findPositionAround(&mut w.be(me), &at, &options).is_some()
+        }
+        // if no rally point is present, try to find one
+        if !w[this].m_rallyValid {
+            // pick a location for everybody to rally at. arbitrary max distance away, change as needed
+            options.minRadius = w[me].m_geometryInfo.m_boundingCircleRadius;
+            options.maxRadius = options.minRadius * 1.8;
+            let at = *w[me].getPosition();
+            let found = PartitionManager_findPositionAround(&mut w.be(me), &at, &options);
+            w[this].m_rallyValid = found.is_some();
+            if let Some(found) = found {
+                w[this].m_exitRallyPoint = found
+            }
+        }
+    }
+    /// 'exitObj' is one of the things we contain, it needs to 'exit' us. We don't use the ExitPath system of the general OpenContain, we just send people out.
+    fn exitObjectViaDoor(w: &mut Now, this: Idx<GarrisonContain>, exitObj: Obj) {
+        let me = owner(w, this.up());
+        deed!(w, GarrisonContain.exitObjectViaDoor, me, exitObj);
+        Contain::removeFromContain(w, this.up(), exitObj, false);
+
+        let exitAngle = w[me].getOrientation();
+        let center = *w[me].getPosition();
+        let mut startPosition = center;
+        // In the case of cliff bunkers, the units start in a cliff.  So we want to adjust.
+        {
+            let him = w.be(exitObj);
+            let loco = him[exitObj].m_ai.and_then(|ai| AIUpdateInterface::getCurLocomotor(&him, him.mine(ai)).cloned());
+            if let Some(loco) = loco {
+                let isGood = |pos: &Coord3D| Pathfinder_validMovementTerrain(&him, PathfindLayerEnum::LAYER_GROUND, &loco, pos);
+                if !isGood(&startPosition) {
+                    // try front & back.
+                    let offset = him[me].m_geometryInfo.m_majorRadius;
+                    startPosition.x -= offset * Cos(exitAngle);
+                    startPosition.y -= offset * Sin(exitAngle);
+                    if !isGood(&startPosition) {
+                        startPosition.x += 2.0 * offset * Cos(exitAngle);
+                        startPosition.y += 2.0 * offset * Sin(exitAngle);
+                        if !isGood(&startPosition) {
+                            startPosition = center
+                        }
+                    }
+                }
+            }
+        }
+
+        let disposition = w[this].m_evacDisposition;
+        let mut endPosition;
+        if matches!(disposition, EvacDisposition::EVAC_TO_LEFT | EvacDisposition::EVAC_TO_RIGHT) {
+            let side = if disposition == EvacDisposition::EVAC_TO_LEFT { 1.0 } else { -1.0 };
+            let (halfLength, halfWidth) = (w[me].m_geometryInfo.m_majorRadius, w[me].m_geometryInfo.m_minorRadius);
+            // a rectangular pocket to act as the "doorway"
+            let doorPosition = Vector3 { X: w.real(-halfLength / 4.0, halfLength / 4.0), Y: w.real(halfWidth / 2.0, halfWidth * 2.0) * side, Z: 0.0 };
+            // spread-out!
+            let walkToPosition = Vector3 { X: w.real(-halfLength, halfLength), Y: halfWidth * 10.0 * side, Z: 0.0 };
+            let mtx = *w[me].getTransformMatrix();
+            let place = |at: &Vector3| {
+                let at = Matrix3D::Transform_Vector(&mtx, at);
+                Coord3D { x: at.X, y: at.Y, z: at.Z }
+            };
+            (startPosition, endPosition) = (place(&doorPosition), place(&walkToPosition));
+            setPosition(&mut w.be(exitObj), &startPosition)
+        } else {
+            // must be EVAC_BURST_FROM_CENTER. then! if we are not enclosed, then just walk away from where we "are."
+            endPosition = startPosition;
+            if Contain::isEnclosingContainerFor(w, this.up(), exitObj) {
+                // correct for non-ground-level station points
+                let mut at = startPosition;
+                if !RTS::GENERALS() {
+                    at.z = TerrainLogic_getLayerHeight(w, at.x, at.y, PathfindLayerEnum::LAYER_GROUND)
+                }
+                let mut him = w.be(exitObj);
+                setPosition(&mut him, &startPosition);
+                setPosition(&mut him, &at)
+            }
+        }
+        setOrientation(&mut w.be(exitObj), exitAngle);
+        // tell the AI about it
+        Pathfinder_addObjectToPathfindMap(w, exitObj);
+        order(w, exitObj, |w, ai| {
+            let set = AIUpdateInterface::getLocomotorSet(w, ai);
+            Pathfinder_adjustToPossibleDestination(w, set, &mut endPosition);
+            AIUpdateInterface::aiFollowPath(w, ai, vec![endPosition], Some(me), CommandSourceType::CMD_FROM_AI);
+            let layer = TerrainLogic_getLayerForDestination(w, &endPosition);
+            Pathfinder_updateGoal(w, &endPosition, layer)
+        });
+        Self::recalcApparentControllingPlayer(w, this)
+    }
+
     fn onContaining(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj) {
         // extend base class
         OpenContain::onContaining(w, this.up(), obj);
-        let Some(structure) = w.owner::<_, Object>(this) else { return };
+        let structure = owner(w, this.up());
         // objects inside a building are held
-        w[obj].m_disabledMask.set(DisabledType::DISABLED_HELD, true);
+        hold(w, obj);
         // the building can now attack, since it has soldiers inside of it
         w[structure].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_ATTACK, true);
         // give the object a garrisoned version of its weapon
-        w[obj].m_weaponBonusCondition |= GARRISONED;
+        Object_setWeaponBonusCondition(w, obj, WeaponBonusConditionType::WEAPONBONUSCONDITION_GARRISONED, true);
         // put the object in the center of the building
-        if ContainModuleInterface::isEnclosingContainerFor(w, this.up(), obj) {
+        if Contain::isEnclosingContainerFor(w, this.up(), obj) {
             let pos = *w[structure].getPosition();
             setPosition(&mut w.be(obj), &pos)
         }
         // the team of the building is now the same as those that have garrisoned it, be sure to save our original team tho so that we can revert back to it when all the occupants are gone
-        Self::recalcApparentControllingPlayer(w, this, structure)
+        Self::recalcApparentControllingPlayer(w, this)
     }
     fn onRemoving(w: &mut Now, this: Idx<GarrisonContain>, obj: Obj) {
         // extend base class
         OpenContain::onRemoving(w, this.up(), obj);
-        let Some(structure) = w.owner::<_, Object>(this) else { return };
-        // first remove the object from any garrison fire point if it's at one
-        Self::removeObjectFromGarrisonPoint(w, this, obj);
+        let structure = owner(w, this.up());
+        if Contain::isEnclosingContainerFor(w, this.up(), obj) {
+            // first remove the object from any garrison fire point if it's at one
+            Self::removeObjectFromGarrisonPoint(w, this, obj)
+        } else {
+            let id = w.getID(obj);
+            if let Some(his) = w[this].m_stationPointList.iter_mut().find(|it| it.occupantID == id) {
+                his.occupantID = ObjectID::INVALID_ID // give up your space
+            }
+            let mut pos = *w[obj].getPosition();
+            pos.z = TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
+            setPosition(&mut w.be(obj), &pos)
+        }
         // give the object back a regular weapon
-        w[obj].m_weaponBonusCondition &= !GARRISONED;
+        Object_setWeaponBonusCondition(w, obj, WeaponBonusConditionType::WEAPONBONUSCONDITION_GARRISONED, false);
         // object is no longer held inside a garrisoned building
-        w[obj].m_disabledMask.set(DisabledType::DISABLED_HELD, false);
+        Object_clearDisabled(w, obj, DisabledType::DISABLED_HELD);
 
-        // if we have nothing left inside of us then we also lose our transient attack ability
-        if w[this].getContainCount() == 0 {
+        let count = Contain::getContainCount(w, this.up());
+        // if we have nothing left inside of us then we are once again back to our original team
+        if count == 0 {
+            // (hokey exception: if our team is null, don't bother -- this usually means we are being called during game-teardown and the teams are no longer valid...)
+            if w[structure].m_team.is_some() {
+                let team = w[this].m_originalTeam.take();
+                Object_setTeam(w, structure, team)
+            }
+            // we also lose our transient attack ability
             w[structure].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_ATTACK, false);
-            w[this].m_hideGarrisonedStateFromNonallies = false
-        } else if w[this].m_stealthUnitsContained != w[this].getContainCount() {
+            w[this].m_hideGarrisonedStateFromNonallies = false;
+            // change the state back from garrisoned
+            w[structure].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_GARRISONED, false)
+        } else if w[this].m_stealthUnitsContained != count {
             w[this].m_hideGarrisonedStateFromNonallies = false
         }
         // disable occlusion while the unit walks out of the building
         w[obj].m_safeOcclusionFrame = w.getFrame() + Object::getTemplate(w, obj).m_occlusionDelay;
-        Self::recalcApparentControllingPlayer(w, this, structure)
+        Self::recalcApparentControllingPlayer(w, this)
     }
     /// Whose house it is follows from who is inside.
-    fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>, structure: Obj) {
-        // Record original team first time through.
-        if w[this].m_originalTeam.is_none() {
+    fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>) {
+        let structure = owner(w, this.up());
+        // Record original team first time through. (hokey trick: if our team is null, nuke originalTeam)
+        if w[this].m_originalTeam.is_none() || w[structure].m_team.is_none() {
             w[this].m_originalTeam = w[structure].m_team
         }
         // Check to see if we have any units contained in our object
@@ -326,13 +599,51 @@ impl GarrisonContain {
                 // Check to see if all the contained units are stealthy.  Need to set this flag before the capture, since the Radar refresh in setTeam will want to use it to decide our color.
                 let detected = w[rider].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
                 w[this].m_hideGarrisonedStateFromNonallies = !detected && w[this].m_stealthUnitsContained == w[this].getContainCount();
-                w[structure].m_team = w[rider].m_team
+                if let Some(team) = defaultTeamOf(w, rider) {
+                    Object_setTeam(w, structure, Some(team))
+                }
             }
             // Nothing in object, so set team to original team.
             None => {
-                w[structure].m_team = w[this].m_originalTeam.take();
+                let team = w[this].m_originalTeam;
+                Object_setTeam(w, structure, team);
                 w[this].m_hideGarrisonedStateFromNonallies = false
             }
         }
+        Self::showApparentControllingPlayer(w, this)
+    }
+    /// Whoever does not know that somebody hides in it sees an empty house. What a player knows says getApparentControllingPlayer: here it is what all see.
+    fn showApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>) {
+        let structure = owner(w, this.up());
+        let isGarrisoned = w[this].getContainCount() > 0;
+        let isSeen = isGarrisoned && !w[this].m_hideGarrisonedStateFromNonallies;
+        w[structure].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_GARRISONED, isSeen);
+        // now that we have an object inside us, we need to get all the garrison point positions if we don't already have them.
+        if isGarrisoned {
+            if data::<GarrisonContainModuleData>(w, this).m_isEnclosingContainer {
+                if !w[this].m_garrisonPointsInitialized {
+                    Self::loadGarrisonPoints(w, this)
+                }
+            } else if !w[this].m_stationGarrisonPointsInitialized {
+                // must need station points instead
+                Self::loadStationGarrisonPoints(w, this)
+            }
+        }
+    }
+    /// A Garrison Contain must eject all passengers when it crosses the ReallyDamaged threshold. This is an event triggered on edge, so we just need to look at the newState. And we don't need to check Rubble, since death exiting is
+    /// already handled.
+    fn onBodyDamageStateChange(w: &mut Now, this: Idx<GarrisonContain>, newState: BodyDamageType) {
+        let me = owner(w, this.up());
+        if newState == BodyDamageType::BODY_REALLYDAMAGED
+            && !Object::isKindOf(w, me, KindOfType::KINDOF_GARRISONABLE_UNTIL_DESTROYED)
+            && Contain::getContainCount(w, this.up()) > 0
+        {
+            Contain::orderAllPassengersToExit(w, this.up(), CommandSourceType::CMD_FROM_AI, false)
+        }
+    }
+    /// A garrison that comes with an initial roster
+    fn onObjectCreated(w: &mut Now, this: Idx<GarrisonContain>) {
+        let roster = &data::<GarrisonContainModuleData>(w, this).m_initialRoster;
+        load(w, this.up(), &roster.templateName, roster.count)
     }
 }

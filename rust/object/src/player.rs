@@ -186,6 +186,20 @@ fields! {
 }
 
 fields! {
+    /// All tunnels of a player: whoever goes into one sits in all of them.
+    #[derive(Clone)]
+    pub struct TunnelTracker, version 1 {
+        /// I have to try to keep track of these because Caves need to iterate on them.
+        m_tunnelIDs: Vec<ObjectID>, save;
+        m_containList: Vec<ObjectID>, save(with xfer::counted::<i32, _>);
+        /// How many tunnels have registered so we know when we should kill our contain list
+        m_tunnelCount: u32, save;
+        /// If we have team(s) guarding a tunnel network system, this is one of the current targets.
+        m_curNemesisID: ObjectID, state;
+        m_nemesisTimestamp: u32, state;
+    }
+}
+fields! {
     /// A "player" is an entity that has a set of teams and things. Whoever wants to know who is his ally asks `PlayerList`.
     #[derive(Clone)]
     pub struct Player, state {
@@ -252,6 +266,7 @@ fields! {
         m_supplyCenters: Vec<ObjectID>, state;
         /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.
         m_foundBuilding: ObjectID, state;
+        m_tunnelSystem: TunnelTracker, state;
     }
 }
 class!(Player = classes::PLAYER, shared);

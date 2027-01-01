@@ -16,11 +16,14 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of RailedTransportContain.cpp and RailedTransportContain.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: RailedTransportContain.cpp: a train, which lets people in and out through its dock.
 
+use crate::opencontain::owner;
 use crate::*;
 use fields::fields;
 use object::*;
+
+use ContainModuleInterface as Contain;
 
 fields! {
     #[derive(Clone)]
@@ -30,6 +33,27 @@ fields! {
 }
 class!(RailedTransportContain = classes::RAILED_TRANSPORT_CONTAIN, shared, is TransportContain OpenContain UpdateModule BehaviorModule);
 
+/// getDockUpdateInterface
+fn dockOf(w: &W, it: Obj) -> Option<Idx<DockUpdate>> {
+    w[it].m_behaviors.iter().find_map(|module| w.down(*module))
+}
 impl RailedTransportContain {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { contain: Some(&Self::CONTAIN), exit: Some(&Self::EXIT), ..ModuleClass::of::<Self>() };
+    const CONTAIN: Contain = Contain {
+        // if we are in transit we cannot exit, when we're in transit, the dock is closed. we can now exit, note we're not extending the base class cause *we* handle it all
+        isSpecificRiderFreeToExit: |w, this, _| dockOf(w, owner(w, this)).is_none_or(|dock| w[dock].m_dockOpen),
+        onRemoving: |w, this, rider| {
+            // extend functionality
+            TransportContain::onRemoving(w, this, rider);
+            // once we have removed all our contents we are "open" for docking again for more transportation
+            if Contain::getContainCount(w, this) == 0
+                && let Some(dock) = dockOf(w, owner(w, this))
+            {
+                w[dock].m_dockOpen = true
+            }
+        },
+        ..TransportContain::CONTAIN
+    };
+    // A fault of the original: it looks for the dock that unloads by a function that gives nothing here, so nobody leaves the train one by one.
+    const EXIT: ExitInterface = ExitInterface { exitObjectViaDoor: |_, _, _, _| {}, ..TransportContain::EXIT };
 }

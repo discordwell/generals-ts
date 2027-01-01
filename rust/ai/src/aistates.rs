@@ -25,7 +25,7 @@ use math::trig::normalizeAngle;
 use math::wwmath::WWMath;
 use members::members;
 use object::{EXIT_MACHINE_WITH_FAILURE, *};
-use weapons::{ObjectWeapons, Target, WeaponMembers};
+use weapons::{ObjectWeapons, WeaponMembers};
 
 const CHASE_TARGET: u32 = AttackStateMachine_StateType::CHASE_TARGET.0 as u32;
 const AIM_AT_TARGET: u32 = AttackStateMachine_StateType::AIM_AT_TARGET.0 as u32;
@@ -149,7 +149,7 @@ mod aim {
         if let (Some(victim), Some(container)) = (victim, w[source].m_containedBy)
             && let Some(contain) = w[container].m_contain
         {
-            w.then(rank::CONTAIN, container, move |w| ContainModuleInterface::attemptBestFirePointPosition(w, contain, source.idx(), victim))
+            w.then(rank::CONTAIN, container, move |w| ContainModuleInterface::attemptBestFirePointPosition(w, contain, source.idx(), Target::Object(victim)))
         }
         // add ourself as a targeter BEFORE calling isTemporarilyPreventingAimSuccess().
         if let Some(victim) = victim {

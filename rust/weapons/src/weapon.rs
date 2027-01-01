@@ -63,27 +63,6 @@ pub struct Firing {
     pub isHarmless: bool,
 }
 
-/// What it is shot at: a thing, or a place.
-#[derive(Clone, Copy)]
-pub enum Target {
-    Object(Obj),
-    Pos(Coord3D),
-}
-impl Target {
-    pub fn object(self) -> Option<Obj> {
-        match self {
-            Target::Object(it) => Some(it),
-            Target::Pos(_) => None,
-        }
-    }
-    pub fn pos(self, w: &W) -> Coord3D {
-        match self {
-            Target::Object(it) => *w[it].getPosition(),
-            Target::Pos(pos) => pos,
-        }
-    }
-}
-
 /// BRIDGE: they have 2 target points at either end, the nearer one counts.
 fn distanceSqrToTarget(w: &W, source: Obj, target: Obj) -> (Real, Coord3D) {
     if Object::isKindOf(w, target, KindOfType::KINDOF_BRIDGE)

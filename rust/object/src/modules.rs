@@ -259,32 +259,3 @@ impl State for ModuleClasses {
 pub fn moduleClass(w: &W, module: Idx<BehaviorModule>) -> ModuleClass {
     *w.the::<ModuleClasses>().get(module.class())
 }
-
-fn containClass(w: &W, contain: Idx<OpenContain>) -> &'static ContainModuleInterface {
-    w.the::<ModuleClasses>().get(contain.class()).contain.unwrap_or_else(|| panic!("{contain:?} contains nobody"))
-}
-virtuals! {
-    /// ContainModuleInterface
-    pub struct ContainModuleInterface by containClass;
-    fn isGarrisonable(w: &W, this: Idx<OpenContain>) -> bool;
-    fn isEnclosingContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj) -> bool;
-    /// can this container contain this kind of object?
-    /// and, if checkCapacity is TRUE, does this container have enough space left to hold the given unit?
-    fn isValidContainerFor(w: &W, this: Idx<OpenContain>, rider: Obj, checkCapacity: bool) -> bool;
-    /// Neither flash bangs nor clearing weapons touch those inside.
-    fn isImmuneToClearBuildingAttacks(w: &W, this: Idx<OpenContain>) -> bool;
-    /// Hey, can I shoot out of this container? `None` stands for whoever might be inside.
-    fn isPassengerAllowedToFire(w: &W, this: Idx<OpenContain>, who: Option<Obj>) -> bool;
-    /// return the player that *appears* to control this unit, as this one sees it. With `None` it is whose it is.
-    fn getApparentControllingPlayer(w: &W, this: Idx<OpenContain>, observingPlayer: u8) -> Option<u8>;
-    /// the garrison point that is closest to the target
-    fn calcBestGarrisonPosition(w: &W, this: Idx<OpenContain>, targetPos: &Coord3D) -> Option<Coord3D>;
-    /// Who rides on it for all to see, and is disabled with it
-    fn friend_getRider(w: &W, this: Idx<OpenContain>) -> Option<Obj>;
-    /// object now contains 'rider'
-    fn onContaining(w: &mut Now, this: Idx<OpenContain>, rider: Obj);
-    /// object no longer contains 'rider'
-    fn onRemoving(w: &mut Now, this: Idx<OpenContain>, rider: Obj);
-    /// 'exitObj' wants a place from which it can shoot at the victim: whether there is one, it sees in its next turn.
-    fn attemptBestFirePointPosition(w: &mut Now, this: Idx<OpenContain>, source: Obj, victim: Obj);
-}

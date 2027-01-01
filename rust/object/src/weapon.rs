@@ -21,6 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
+use math::basetype::Coord3D;
 
 fields! {
     #[derive(Clone)]
@@ -84,4 +85,25 @@ pub fn weaponRows<const N: usize>(
         (None, Some(row)) => Some(w.add(row, owner)),
         (at, None) => at,
     })
+}
+
+/// What it is shot at: a thing, or a place.
+#[derive(Clone, Copy)]
+pub enum Target {
+    Object(Obj),
+    Pos(Coord3D),
+}
+impl Target {
+    pub fn object(self) -> Option<Obj> {
+        match self {
+            Target::Object(it) => Some(it),
+            Target::Pos(_) => None,
+        }
+    }
+    pub fn pos(self, w: &W) -> Coord3D {
+        match self {
+            Target::Object(it) => *w[it].getPosition(),
+            Target::Pos(pos) => pos,
+        }
+    }
 }

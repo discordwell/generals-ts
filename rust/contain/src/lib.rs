@@ -1,7 +1,9 @@
-//! Being inside of something: houses so far, then transports, tunnels, caves.
+//! Being inside of something: houses, transports, tunnels and caves, what rides on a tank or hangs on a parachute.
 
 mod autofindhealingupdate;
 mod cavecontain;
+mod common;
+mod enter;
 mod garrisoncontain;
 mod healcontain;
 mod helixcontain;
@@ -13,10 +15,14 @@ mod parachutecontain;
 mod railedtransportaiupdate;
 mod railedtransportcontain;
 mod riderchangecontain;
+mod soon;
 mod transportcontain;
 mod tunnelcontain;
+mod tunneltracker;
 pub use autofindhealingupdate::*;
 pub use cavecontain::*;
+pub(crate) use common::*;
+pub use enter::fill;
 pub use garrisoncontain::*;
 pub use healcontain::*;
 pub use helixcontain::*;
@@ -28,5 +34,8 @@ pub use parachutecontain::*;
 pub use railedtransportaiupdate::*;
 pub use railedtransportcontain::*;
 pub use riderchangecontain::*;
+pub use soon::CaveSystem;
+pub(crate) use soon::*;
 pub use transportcontain::*;
 pub use tunnelcontain::*;
+pub use tunneltracker::*;
