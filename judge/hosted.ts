@@ -4,6 +4,7 @@
  *   node judge/hosted.ts <folder of Zero Hour, with Generals in ZH_Generals> [--kills 10] [--people 8] [--computers 4] [--map Meridian] [--level M] [--threads 4] [--orders 300]
  *   node judge/hosted.ts <folder of Zero Hour> --kills 0 --both                          both end at once after some minutes, and only the one that led comes again
  *   node judge/hosted.ts <folder of Zero Hour> --kills 0 --slow 50                       each step takes the second one so many milliseconds more, as on a server whose processors others take: it must not fall behind by more and more
+ *   node judge/hosted.ts <folder of Zero Hour> --cut 7                                   the way between the two takes everything and says nothing for so many seconds before each death, as one over a computer that has lost its line does
  *   node judge/hosted.ts <folder of Zero Hour> --minutes 10 --people 64 --computers 0       one machine, nobody dies: what a minute costs
  *
  * Two programs stand by for each other. So many times the one that leads is killed, at any moment, and started again some seconds later. Everybody has to go on with the other one within ten seconds, no letter may be spoilt, and the two have to
@@ -13,6 +14,7 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { connect, createServer, type Socket } from 'node:net'
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -20,7 +22,7 @@ import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
   kills: { type: 'string', default: '10' }, slow: { type: 'string', default: '0' }, people: { type: 'string', default: '8' }, computers: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, level: { type: 'string', default: 'M' }, threads: { type: 'string', default: '4' },
-  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, led: { type: 'boolean', default: false }, watchers: { type: 'string', default: '0' }, late: { type: 'string', default: '0' }, away: { type: 'string', default: '0' }, port: { type: 'string', default: '8123' }, both: { type: 'boolean', default: false },
+  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, led: { type: 'boolean', default: false }, watchers: { type: 'string', default: '0' }, late: { type: 'string', default: '0' }, away: { type: 'string', default: '0' }, port: { type: 'string', default: '8123' }, both: { type: 'boolean', default: false }, cut: { type: 'string', default: '0' },
 } })
 if (!game) throw new Error('usage: node judge/hosted.ts <folder of Zero Hour> [--kills 10 | --minutes 10] [--people 8] [--computers 4]')
 /** From the death of the one that led until the last guest is with the other one, in milliseconds. */
@@ -46,6 +48,35 @@ process.on('exit', () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
+/** Between the two, with --cut. */
+class Between {
+  private readonly lines = new Set<Socket>()
+  private isCut = false
+  constructor(port: number, to: number) {
+    createServer(near => {
+      const holds = (line: Socket, other: Socket): void => void this.lines.add(line.on('error', () => line.destroy()).on('close', () => {
+        this.lines.delete(line)
+        if (!this.isCut) other.destroy()
+      }))
+      if (this.isCut) return holds(near.pause(), near)
+      const far = connect(to, '127.0.0.1')
+      holds(near, far)
+      holds(far, near)
+      near.pipe(far).pipe(near)
+    }).listen(port, '127.0.0.1').unref()
+  }
+  cut(): void {
+    this.isCut = true
+    for (const line of this.lines) line.unpipe().pause()
+  }
+  mend(): void {
+    this.isCut = false
+    for (const line of this.lines) line.destroy()
+  }
+}
+/** Its port, from that of the machine to which it leads */
+const BETWEEN = 20
+
 /** One of the two: each has its own port and its own disk. */
 class Machine {
   readonly port: number
@@ -58,7 +89,7 @@ class Machine {
   private get file(): string { return join(place, `${this.name}.txt`) }
   get said(): string { return existsSync(this.file) ? readFileSync(this.file, 'utf8') : '' }
   start(words: readonly string[], other: Machine | null): void {
-    const child = this.child = spawn(program, [...words, `port=${this.port}`, `key=${key}`, `save=${join(place, this.name)}`, ...other ? [`other=127.0.0.1:${other.port}`] : []], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = this.child = spawn(program, [...words, `port=${this.port}`, `key=${key}`, `save=${join(place, this.name)}`, ...other ? [`other=127.0.0.1:${other.port + (isCut ? BETWEEN : 0)}`] : []], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     all.add(child)
     const out = createWriteStream(this.file, { flags: 'a' })
     child.stdout!.pipe(out, { end: false })
@@ -78,13 +109,14 @@ class Machine {
   }
 }
 
-const isAway = values.away !== '0', isLong = values.minutes !== undefined, isSlow = values.slow !== '0', kills = isLong ? 0 : Number(values.kills), port = Number(values.port)
+const isCut = values.cut !== '0', isAway = values.away !== '0', isLong = values.minutes !== undefined, isSlow = values.slow !== '0', kills = isLong ? 0 : Number(values.kills), port = Number(values.port)
 let [first, second] = [new Machine('a', port), new Machine('b', port + 1)]
+const between = isCut ? [new Between(port + BETWEEN, port), new Between(port + 1 + BETWEEN, port + 1)] : []
 const before = loadavg()[0]!
 first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['patience=10'] : []], isLong ? null : second)
 await first.has('ticket', 120)
 if (!isLong) second.start(['stand', ...values.led ? ['led=yes'] : [], `slow=${values.slow}`], first)
-const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40 + (isSlow ? SLOW : 0) + (values.both ? (UNTIL_BOTH + LONGEST_ALONE) / 1000 : 0)
+const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * (25 + Number(values.cut)) + 40 + (isSlow ? SLOW : 0) + (values.both ? (UNTIL_BOTH + LONGEST_ALONE) / 1000 : 0)
 const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, `away=${values.away}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 all.add(guests)
 let told = ''
@@ -98,8 +130,11 @@ if (!isLong) await sleep(15_000)
 if (isSlow) await sleep(SLOW * 1000)
 for (let i = 0; i < kills; ++i) {
   await sleep(Math.random() * 8000)
+  between.forEach(way => way.cut())
+  await sleep(Number(values.cut) * 1000)
   await first.kill()
   await sleep(5000)
+  between.forEach(way => way.mend())
   first.start(['stand', ...values.led ? ['led=yes'] : []], second)
   ;[first, second] = [second, first]
   await sleep(10_000)

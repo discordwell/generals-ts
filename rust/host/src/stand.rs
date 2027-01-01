@@ -444,6 +444,24 @@ impl Stand {
     fn connect(&self) -> Option<Line> {
         connect(self.other.as_ref()?, &self.key).ok()
     }
+    /// The same beside everything else, for while there are knocks to be heard: the way to the first machine may take what goes there and never answer, and that is only known after seconds.
+    #[cfg(not(target_family = "wasm"))]
+    fn connects(&self) -> Receiver<Line> {
+        let (sender, comes) = channel();
+        let (other, key) = (self.other.clone(), self.key.clone());
+        std::thread::spawn(move || {
+            if let Some(Ok(line)) = other.map(|other| connect(&other, &key)) {
+                let _ = sender.send(line);
+            }
+        });
+        comes
+    }
+    #[cfg(target_family = "wasm")]
+    fn connects(&self) -> Receiver<Line> {
+        let (sender, comes) = channel();
+        self.connect().into_iter().for_each(|line| drop(sender.send(line)));
+        comes
+    }
     #[cfg(target_family = "wasm")]
     fn connect(&self) -> Option<Line> {
         crate::net::entries().map(|entries| Line { entries, early: VecDeque::new(), isMixed: false, newest: 0, askedAt: None, socket: None })
@@ -565,6 +583,7 @@ impl Stand {
             beside = Some(own)
         }
         let (mut heardAt, mut triedAt, mut knockedAt) = (Instant::now(), Instant::now(), Instant::now());
+        let mut comes: Option<Receiver<Line>> = None;
         loop {
             let (mut isSilent, began) = (true, Instant::now());
             while let Some(from) = &mut line {
@@ -675,12 +694,18 @@ impl Stand {
             if !isSilent {
                 continue;
             }
-            if line.is_none() && triedAt.elapsed() > Duration::from_millis(500) {
-                triedAt = Instant::now();
-                line = self.connect();
-                if line.is_some() {
-                    heardAt = triedAt;
-                    continue;
+            if line.is_none() {
+                if comes.is_none() && triedAt.elapsed() > Duration::from_millis(500) {
+                    triedAt = Instant::now();
+                    comes = Some(self.connects())
+                }
+                match comes.as_ref().map(Receiver::try_recv) {
+                    Some(Ok(it)) => {
+                        (line, comes, heardAt) = (Some(it), None, Instant::now());
+                        continue;
+                    }
+                    Some(Err(TryRecvError::Disconnected)) => comes = None,
+                    _ => {}
                 }
             }
             let (knocks, here, isAny) = own.knocks(Instant::now());
