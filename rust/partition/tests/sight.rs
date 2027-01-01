@@ -234,6 +234,8 @@ fn a_house_in_the_fog_is_remembered_as_it_was_seen_last() {
                 m_kindof: bitflags::KindOfMaskType::of([kind]),
                 m_shroudClearingRange: sees,
                 m_behaviorModuleInfo: vec![ModuleInfo { class: <ActiveBody as world::Class>::NUMBER, data: body, ..Default::default() }],
+                // What draws nothing nobody keeps in mind.
+                m_drawModuleInfo: vec![ModuleInfo { first: "W3DModelDraw", ..Default::default() }],
                 m_geometryInfo: GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, 20.0, 20.0),
                 ..Default::default()
             };
@@ -262,7 +264,11 @@ fn a_house_in_the_fog_is_remembered_as_it_was_seen_last() {
         // A machine that takes the state from the very step before he loses sight of it has it in mind for him too: the second machine of a match that is played for all had other sums.
         w.now_nobody(|w| setPosition(&mut w.be(scout), &Coord3D { x: 1500.0, y: 0.0, z: 0.0 }));
         let mut before = Vec::new();
-        while inMind(&w, 2).is_empty() {
+        for left in (0..1000).rev() {
+            if !inMind(&w, 2).is_empty() {
+                break;
+            }
+            assert!(left > 0, "{order:?}: he has lost sight of it and does not keep it in mind");
             before.clear();
             w.put_state(&mut before);
             logic::update(&mut w)

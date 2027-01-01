@@ -8,7 +8,7 @@ if wants lint:; then
 fi
 if wants rust:; then
   some=$(crates rust: "$1"); [[ $some != *'?'* ]] || some=
-  LOUD=1 timeout 1500 rust/x test $some > "$out/test.txt" 2>&1 || python3 "$here/cargo.py" rust: "$out/test.txt"
+  LOUD=1 timeout 600 rust/x test $some > "$out/test.txt" 2>&1 || { [ $? != 124 ] || echo "TIMED OUT" >> "$out/test.txt"; python3 "$here/cargo.py" rust: "$out/test.txt"; }
   echo "$(grep -c '^test .* ok$' "$out/test.txt") passed"
   took rust
 fi
