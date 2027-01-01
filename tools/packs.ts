@@ -1,5 +1,5 @@
 /**
- * Writes the tables of words in docs/balance.md and the ends of each number in rust/rules/src/ends.rs from src/packs/fields.ts, and the ready sets of rules/ into src/packs/ready.ts, where the page and the engine find them. test/packs.test.ts looks whether all are new.
+ * Writes the tables of words in docs/balance.md and the ends of each number in rust/rules/src/ends.rs from src/packs/fields.ts, those of docs/events.md from src/packs/events.ts, what events can come to in rust/rules/src/deeds.rs from src/packs/deeds.ts, and the ready sets of rules/ into src/packs/ready.ts, where the page and the engine find them. test/packs.test.ts looks whether all are new.
  *
  *   node tools/packs.ts
  */
@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOOKS, SORTS } from '../src/packs/assets.ts'
 import { ACTIONS, CONDITIONS, type Place } from '../src/packs/deeds.ts'
+import { ASKS, DOES, type EventWordSays, SETTINGS, TIMES } from '../src/packs/events.ts'
 import { ALSO, ARMOR, BLOCKS, BODY, type Field, POWER, RANK, SCIENCE, THING, type Unit, UPGRADE, WAY, WEAPON } from '../src/packs/fields.ts'
 
 const number = (n: number, unit: Unit): string => (unit === '%' ? `${n * 100}%` : unit === '$' ? `$${n}` : unit === 's' && n > 0 ? `${Number(n.toPrecision(2))} s` : String(n))
@@ -57,6 +58,15 @@ export function ends(): string {
   ].join('\n')
 }
 
+export const EVENTS_FILE = join(import.meta.dirname, '../docs/events.md')
+/** The words of events, out of the tables by which they are read */
+export function eventWords(): string {
+  const table = (title: string, words: Record<string, EventWordSays>): string[] => [`**${title}**`, '', '| Word | | For example |', '|---|---|---|', ...Object.entries(words).map(([word, { says, as }]) => `| \`${word}\` | ${says} | \`${word}: ${as}\` |`), '']
+  return [...table('Beside the events', SETTINGS), ...table('An event', TIMES), ...table('What `when` and `if` ask', ASKS), ...table('What is done', DOES)].join('\n')
+}
+const BETWEEN_WORDS = /(<!-- words -->\n)[^]*(<!-- \/words -->)/
+export const eventsWritten = (): string => readFileSync(EVENTS_FILE, 'utf8').replace(BETWEEN_WORDS, (_, before: string, after: string) => `${before}\n${eventWords()}${after}`)
+
 export const DEEDS_FILE = join(import.meta.dirname, '../rust/rules/src/deeds.rs')
 /** What an event of a pack can come to, for the same program */
 export function deeds(): string {
@@ -70,6 +80,7 @@ export function deeds(): string {
 
 if (process.argv[1] === import.meta.filename) {
   writeFileSync(DEEDS_FILE, deeds())
+  writeFileSync(EVENTS_FILE, eventsWritten())
   writeFileSync(FILE, written())
   writeFileSync(LOOKS_FILE, looks())
   writeFileSync(READY_FILE, ready())

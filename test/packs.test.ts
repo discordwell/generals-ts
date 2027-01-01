@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { type Changes, MOST, PRO_SETS, readChanges, writeChanges } from '../src/engine/all.ts'
 import { distance } from '../src/packs/json5.ts'
 import { Mistake, type Node, readJson5 } from '../src/packs/json5.ts'
-import { ENDS_FILE, ends, looks, READY_FILE, ready, written } from '../tools/packs.ts'
+import { DEEDS_FILE, deeds, EVENTS_FILE, eventsWritten, ENDS_FILE, ends, looks, READY_FILE, ready, written } from '../tools/packs.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -80,6 +80,8 @@ test('docs/balance.md has the words of the code, the engine in Rust their ends, 
   // rustfmt may have put a line another way.
   const words = (text: string): string => text.replace(/[\s,]+/g, '')
   assert.equal(words(readFileSync(ENDS_FILE, 'utf8')), words(ends()), 'run node tools/packs.ts')
+  assert.equal(words(readFileSync(DEEDS_FILE, 'utf8')), words(deeds()), 'run node tools/packs.ts')
+  assert.equal(readFileSync(EVENTS_FILE, 'utf8'), eventsWritten(), 'run node tools/packs.ts')
 })
 
 test('the ready sets forbid what they have forbidden since recordings hold their names', () => {

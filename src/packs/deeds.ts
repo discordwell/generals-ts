@@ -30,6 +30,7 @@ export const CONDITIONS = {
   SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS: ['side', HOW, [0, 1000]],
   SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED: ['side', HOW, [0, 1000]],
   TEAM_ENTERED_AREA_PARTIALLY: ['team', 'area', [1, 3]],
+  TEAM_STATE_IS: ['team', 'name'],
   TEAM_ATTACKED_BY_PLAYER: ['team', 'side'],
 } as const satisfies Record<string, readonly Place[]>
 export const ACTIONS = {
@@ -49,6 +50,7 @@ export const ACTIONS = {
   TEAM_ATTACK_AREA: ['team', 'area'],
   TEAM_GUARD_AREA: ['team', 'area'],
   TEAM_HUNT: ['team'],
+  TEAM_SET_STATE: ['team', 'name'],
   TEAM_DELETE: ['team'],
   TEAM_KILL: ['team'],
   PLAYER_GIVE_MONEY: ['side', MONEY],

@@ -8,6 +8,7 @@
 //!         save=OUT         the game as it stands then, with the blocks that this engine knows
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
+//!         trace=OUT        each script that was asked and what it said, and each action that was done
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
 //!         balance=FILE     a balance set, as `judge/balance.ts --line` writes it
 //!         memory=yes       who has the large blocks of memory at the peak, and at the end (src/memory.rs)
@@ -100,6 +101,8 @@ fn play(words: &[String]) -> Result<(), String> {
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
     let mut turns = if word("turns").is_some() { saves::listen(&mut w, &rules, &Default::default()) } else { String::new() };
+    let mut trace = String::new();
+    w.the_mut::<scripts::ScriptEngine>().m_trace = word("trace").map(|_| Vec::new());
     let mut watch = if isEverybody { Some(Watch::new(words, &w)?) } else { None };
     if watch.is_none() {
         println!("{}", standing(&mut w))
@@ -114,6 +117,9 @@ fn play(words: &[String]) -> Result<(), String> {
             turns += &saves::frame(&mut w, &rules, &Default::default(), &Default::default())
         } else {
             logic::update(&mut w)
+        }
+        if let Some(said) = &mut w.the_mut::<scripts::ScriptEngine>().m_trace {
+            said.drain(..).for_each(|line| trace += &format!("{line}\n"))
         }
         // Nobody looks.
         w.the_mut::<Shown>().0.clear();
@@ -148,6 +154,9 @@ fn play(words: &[String]) -> Result<(), String> {
     }
     if let Some(out) = word("turns") {
         std::fs::write(out, turns).map_err(|error| error.to_string())?
+    }
+    if let Some(out) = word("trace") {
+        std::fs::write(out, trace).map_err(|error| error.to_string())?
     }
     if let Some(out) = word("draws") {
         std::fs::write(out, draws).map_err(|error| error.to_string())?

@@ -1,6 +1,6 @@
 # Packs: games made of rules and assets
 
-A pack is a folder, or one file with all of it, that makes another game out of this one: other numbers, new units, new events, pictures and models of its own, under the name of whoever made it. It holds no code. The smallest pack is one file with numbers, bans and new things made of old ones, [balance.md](balance.md), and `rules/wizards.json5` is an example that one can play. The folder is read and packed too (below). Its events, pictures, models, sounds and maps do nothing yet. Whoever writes a rule reads the first part.
+A pack is a folder, or one file with all of it, that makes another game out of this one: other numbers, new units, new events, pictures and models of its own, under the name of whoever made it. It holds no code. The smallest pack is one file with numbers, bans and new things made of old ones, [balance.md](balance.md), and `rules/wizards.json5` is an example that one can play. The folder is read and packed too (below). Its maps do nothing yet. Whoever writes a rule reads the first part.
 
 ## For whoever writes a rule
 
@@ -18,7 +18,7 @@ A pack is a folder, or one file with all of it, that makes another game out of t
 |---|---|
 | `pack.json5` | Name, author, version, what it builds on (the game or another pack), and its look: logo, colours, title picture, one sentence |
 | `rules/` | Numbers, bans and limits, and new things, each "like" one that is there, with other blocks and other numbers: [balance.md](balance.md) |
-| `events/` | When something happens, something is done: conditions and actions out of a list, as in the scripts of the original's maps |
+| `events/` | When something happens, something is done: [events.md](events.md) |
 | `assets/` | Models, pictures and sounds in formats that people's programs write: glTF ([own-models.md](own-models.md)), PNG, OGG |
 | `maps/`, `text/` | Maps, and words in several languages |
 

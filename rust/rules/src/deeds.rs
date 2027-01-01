@@ -25,6 +25,7 @@ pub(crate) const CONDITIONS: &[(&str, &[Place])] = &[
     ("SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS", &[Place::Side, Place::Number(0, 5), Place::Number(0, 1000)]),
     ("SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED", &[Place::Side, Place::Number(0, 5), Place::Number(0, 1000)]),
     ("TEAM_ENTERED_AREA_PARTIALLY", &[Place::Team, Place::Area, Place::Number(1, 3)]),
+    ("TEAM_STATE_IS", &[Place::Team, Place::Name]),
     ("TEAM_ATTACKED_BY_PLAYER", &[Place::Team, Place::Side]),
 ];
 /// What can be done
@@ -45,6 +46,7 @@ pub(crate) const ACTIONS: &[(&str, &[Place])] = &[
     ("TEAM_ATTACK_AREA", &[Place::Team, Place::Area]),
     ("TEAM_GUARD_AREA", &[Place::Team, Place::Area]),
     ("TEAM_HUNT", &[Place::Team]),
+    ("TEAM_SET_STATE", &[Place::Team, Place::Name]),
     ("TEAM_DELETE", &[Place::Team]),
     ("TEAM_KILL", &[Place::Team]),
     ("PLAYER_GIVE_MONEY", &[Place::Side, Place::Number(-1000000, 1000000)]),

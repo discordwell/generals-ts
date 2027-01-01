@@ -65,7 +65,7 @@ test('each two minutes more ghosts come for each player', () => {
   assert.match(text, /^event The dead rise\narmy the dead 5f7f6f\n/)
   assert.match(text, /\nplace Pack\.place\d+\.<start> edge:Player_<start>_Start 30 /)
   assert.match(text, /\narea Pack\.area\d+\.<start> way:Player_<start>_Start 250\n/)
-  assert.match(text, /\nteam Pack\.e1\.t\d+\.<me> player PackArmy Ghost 0 Pack\.e1\.t\d+\.born\.<me>  Pack\.idle\n/)
+  assert.match(text, /\nteam (Pack\.e1\.t\d+)  PackArmy Ghost 0   Pack\.idle\n[^]*do CREATE_REINFORCEMENT_TEAM \1 Pack\.place\d+\.<me start> 1\ndo TEAM_ATTACK_AREA \1 Pack\.area\d+\.<me start>\n/)
   // Three stand there before it grows, and two more for each night.
   const makers = scriptsOf(lines).filter(script => script.includes('CREATE_REINFORCEMENT_TEAM'))
   assert.deepEqual(makers.map(script => script.split('CREATE_REINFORCEMENT_TEAM').length - 1).slice(0, 3), [3, 2, 2])
@@ -97,9 +97,9 @@ test('what happens to one of the army happens for each, and the killer is known'
     "Won": { when: { gone: "the wave", score: 50 }, do: { win: "everybody" } }`).join('\n')
   assert.match(text, /\nway Pack\.way\d+ way:Gate way:Bend way:Home\n/)
   assert.match(text, /if TEAM_ENTERED_AREA_PARTIALLY Pack\.e1\.t\d+ Pack\.area\d+ 3\ndo CALL_SUBROUTINE Pack\.e2\.1\n[^]*?do TEAM_DELETE <This Team>/)
-  assert.match(text, /script Pack\.e1\.t\d+\.died  called\nif CONDITION_TRUE\ndo CALL_SUBROUTINE Pack\.e3\.1\n/)
-  assert.match(text, /if TEAM_ATTACKED_BY_PLAYER <This Team> player<me>\ndo PLAYER_GIVE_MONEY player<me> 5\n/)
-  assert.match(text, /do CALL_SUBROUTINE Pack\.e3\.\d+\.<player>\n/, 'for the killer each player is asked')
+  assert.match(text, /script Pack\.e1\.t\d+\.died  called\nif CONDITION_TRUE\ndo TEAM_SET_STATE <This Team> Dying\ndo CALL_SUBROUTINE Pack\.e3\.1\n/)
+  assert.match(text, /if TEAM_STATE_IS (Pack\.e1\.t\d+) Dying\nif TEAM_ATTACKED_BY_PLAYER \1 player<me>\nif FLAG Pack\.e3\.go 1\ndo PLAYER_GIVE_MONEY player<me> 5\n/)
+  assert.match(text, /do CALL_SUBROUTINE Pack\.e3\.\d+k1\.<player>\n/, 'for the killer each player is asked')
   assert.match(text, /if PLAYER_ALL_DESTROYED PackArmy\nif COUNTER Pack\.e1\.t\d+\.left 1 0\nif COUNTER Pack\.c\.score 3 50\ndo/, 'who is still to come is not gone')
 })
 
@@ -107,9 +107,9 @@ test('a name for things of several sides means the one of each, and what can be 
   const text = linesOf(`
     "One": { when: { loses: "Soldier" }, again: 1, give: 100 },
     "Two": { when: { loses: "Soldier", upgrade: "Flag" }, spawn: "Soldier", at: "in front of his base" }`).join('\n')
-  assert.match(text, /do OBJECTLIST_ADDOBJECTTYPE Pack\.list1 FirstSoldier\ndo OBJECTLIST_ADDOBJECTTYPE Pack\.list1 OtherSoldier\n/)
+  assert.match(text, /do OBJECTLIST_ADDOBJECTTYPE Pack\.list1 OtherSoldier\ndo OBJECTLIST_ADDOBJECTTYPE Pack\.list1 FirstSoldier\n/)
   assert.equal(text.split('PLAYER_LOST_OBJECT_TYPE').length, 2)
-  assert.match(text, /team Pack\.e2\.t\d+\.<me> player player<me> FirstSoldier OtherSoldier 1   \n/)
+  assert.match(text, /team Pack\.e2\.t\d+\.<me> player player<me> OtherSoldier FirstSoldier 1   \n/)
 })
 
 test('a mistake in an event says its line and what was meant', () => {

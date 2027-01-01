@@ -81,6 +81,8 @@ type Line = Extract<Change, { words: readonly string[] }>
 type Words = readonly [name: ConditionName | ActionName | typeof WAITING, ...words: (string | number)[]]
 /** In its place stand conditions for all who are still to come, when these are known. */
 const WAITING = 'WAITING'
+const DYING = 'Dying'
+type Write = (name: string, clauses: Clauses, does: readonly Words[], whose: string, isOfKiller: boolean) => void
 /** All of them have to hold: one of these is enough. */
 type Clauses = Words[][]
 /** Whom something is about: 'me' in a script for each player, 'enemy', 'ally', 'player' for each of these, or the army. null: the game */
@@ -107,6 +109,8 @@ interface Event {
   me: Whom
   /** Its scripts hang on a team: what dies or comes in */
   isOfTeam: boolean
+  /** Somebody has died, and somebody has done it. */
+  isDeath: boolean
   /** Its deeds come after a while, when nobody knows any more who it was. */
   isLater: boolean
   scripts: number
@@ -187,7 +191,8 @@ class Compiler {
     if (events.length === 0) return []
     this.begin()
     const teams = this.teams.map(({ name, whose, isArmy, things, born, idle, calls }): Line => {
-      const died = calls.length === 0 ? '' : this.script(`${name}.died`, whose, 'called', [[['CONDITION_TRUE']]], calls.map((call): Words => ['CALL_SUBROUTINE', call.replace('<me>', '<player>')]))
+      // In what a script asks nobody is "this team", so the one that dies has a state of its own for as long as that.
+      const died = calls.length === 0 ? '' : this.script(`${name}.died`, whose, 'called', [[['CONDITION_TRUE']]], [['TEAM_SET_STATE', '<This Team>', DYING], ...calls.map((call): Words => ['CALL_SUBROUTINE', call.replace('<me>', '<player>')]), ['TEAM_SET_STATE', '<This Team>', 'Dead']])
       return { does: 'team', words: [name, whose, isArmy ? PACK_ARMY : 'player<me>', things.join(' '), isArmy || born !== '' ? '0' : '1', born, died, idle] }
     })
     const waiting = this.teams.flatMap(({ waiting }): Line[] => (waiting === null ? [] : [{ does: 'if', words: ['COUNTER', waiting.replace('<me>', '<player>'), String(AT_MOST), '0'] }]))
@@ -221,7 +226,7 @@ class Compiler {
       if (a !== undefined && b !== undefined && Number(a) <= 100 && Number(b) <= 100) return `map:${Number(a)}:${Number(b)}`
     }
     if (node.is !== 'text') return wrong(node.line, 'a place is the name of a way point of the map, as "Gate", or ["25%", "75%"], or [1200, 800]')
-    const known = this.known(node.text, null)
+    const own = this.places.get(node.text), known = own?.where ?? this.known(node.text, null)
     return known === null ? `way:${textIn(node, 'a place', 100)}` : known.includes('<') ? wrong(node.line, `"${node.text}" is another place for each player, and has its name already`) : known
   }
   private place({ name, line, value }: Entry): void {
@@ -467,7 +472,7 @@ class Compiler {
     if (when === undefined && at === undefined && every === undefined) wrong(line, `"${name}" has to say at which second, every how many seconds or when it happens`)
     const isOfTeam = when?.is === 'group' && when.all.some(one => one.name === 'enters' || one.name === 'dies')
     const said = of('for'), whose = !said ? (when && !isOfTeam && this.isAboutPlayers(when) ? 'player' : '') : ({ 'each player': 'player', everybody: 'player', 'each human': 'human', 'each computer': 'computer', 'the game': '' } as Record<string, string>)[textIn(said, 'for')] ?? wrong(said.line, 'for is "each player", "each human", "each computer" or "the game"')
-    const me: Whom = whose === '' ? null : 'me', event: Event = { name, id, whose, me, isOfTeam, isLater: after !== undefined, scripts: 0 }, own = me === 'me' ? '.<me>' : '', go = `${id}.go${own}`, clock = `${id}.clock${own}`
+    const me: Whom = whose === '' ? null : 'me', event: Event = { name, id, whose, me, isOfTeam, isDeath: isOfTeam && eachOf(when!).some(one => one.is === 'group' && one.all.some(({ name }) => name === 'dies')), isLater: after !== undefined, scripts: 0 }, own = me === 'me' ? '.<me>' : '', go = `${id}.go${own}`, clock = `${id}.clock${own}`
     this.events.push(event)
     const goes: Words = ['FLAG', go, 1], starts: Words[] = [['SET_FLAG', go, 1], ['SET_FLAG', `${id}.done${own}`, 1]]
 
@@ -506,54 +511,60 @@ class Compiler {
     }
     if (me !== null) wrong(what.line, `${what.name} happens to one of the army, and for the game: for stands with the deeds`)
     const any = what.name === 'enters' || (what.value.is === 'text' && ['any', 'anybody'].includes(what.value.text.toLowerCase()) ), kinds = any ? null : this.things(what.line, textIn(what.value, 'who dies')).map(found => found.name)
-    const held = this.asks(when, me, names, ['dies', 'enters', 'who', 'owner']), go = `${id}.go`, goes: Words = ['FLAG', go, 1], calls: string[] = []
-    const call = (name: string, clauses: Clauses, does: readonly Words[], whose = ''): void => void calls.push(this.script(name, whose, 'called', clauses, does))
+    const held = this.asks(when, me, names, ['dies', 'enters', 'who', 'owner']), go = `${id}.go`, goes: Words = ['FLAG', go, 1]
+    /** In their order: what the team calls. Who is asked for as the killer is asked of each kind of team by its name. */
+    const calls: ((team: string, number: number) => string)[] = []
+    const call = (name: string, clauses: Clauses, does: readonly Words[], whose = '', isOfKiller = false): void => {
+      if (!isOfKiller) this.script(name, whose, 'called', clauses, does)
+      calls.push((team, number) => (isOfKiller ? this.script(name.replace(/(\.<me>)?$/, `k${number}$1`), whose, 'called', clauses.map(clause => [['TEAM_STATE_IS', team, DYING], ['TEAM_ATTACKED_BY_PLAYER', team, 'player<me>'], ...clause]), does) : name))
+    }
     const starts: Words[] = [['SET_FLAG', go, 1], ['SET_FLAG', `${id}.done`, 1]], count: Words[] = times === undefined ? [] : [['COUNTER', `${id}.times`, LESS, times]]
     call(this.nextScript(event), held.map(clause => (clause.length + count.length === 0 ? [['CONDITION_TRUE']] : [...count, ...clause])), [...(after === undefined ? starts : [['SET_TIMER', `${id}.after`, turnsOf(after)] as const]), ...(times === undefined ? [] : [['INCREMENT_COUNTER', 1, `${id}.times`] as const])])
     const isIt = (deed: readonly Entry[]): boolean => deed.some(({ name, value }) => name === 'remove' && value.is === 'text' && value.text === 'it'), list = of(all, 'do'), isLater = after !== undefined
     const removes = isIt(all) || (list !== undefined && eachOf(list).some(deed => deed.is === 'group' && isIt(deed.all)))
     if (isLater) this.script(this.nextScript(event), whose, 'again', [[['TIMER_EXPIRED', `${id}.after`]]], [['STOP_TIMER', `${id}.after`], ...starts])
-    this.deeds(event, all, goes, names, (name, clauses, does, whose) => (isLater ? void this.script(name, whose, 'again', clauses, does) : call(name, clauses, does, whose)))
+    this.deeds(event, all, goes, names, (name, clauses, does, whose, isOfKiller) => (isLater ? void this.script(name, whose, 'again', clauses, does) : call(name, clauses, does, whose, isOfKiller)))
     if (isLater) this.script(this.nextScript(event), '', 'again', [[goes]], [['SET_FLAG', go, 0]])
     else call(this.nextScript(event), [[goes]], [['SET_FLAG', go, 0]])
     if (removes && what.name === 'dies') wrong(what.line, 'who dies goes by himself: remove "it" is for who comes in')
-    const does = calls.map((name): Words => ['CALL_SUBROUTINE', name.replace('<me>', '<player>')]), area = what.name === 'enters' ? this.areaOf(what.value, null) : null
+    const area = what.name === 'enters' ? this.areaOf(what.value, null) : null
     // When all teams are known: also those of events that stand behind this one.
     this.later.push(() => {
       const its = this.teams.filter(({ isArmy, things }) => isArmy && (kinds === null || things.some(thing => kinds.includes(thing))))
       if (its.length === 0) wrong(what.line, kinds === null ? 'nobody belongs to the army: no event has spawn with owner: "the dead"' : `no event brings a ${(what.value as { text: string }).text} for the army. For what a player loses there is loses`)
-      for (const team of its) {
-        if (area === null) team.calls.push(...calls)
-        else this.script(`${this.nextScript(event, null)}${team.whose === '' ? '' : '.<me>'}`, team.whose, 'again', [[['TEAM_ENTERED_AREA_PARTIALLY', team.name, area, ANY_SURFACE]]], [...does, ...(removes ? [['TEAM_DELETE', '<This Team>'] as const] : [])])
+      for (const [i, team] of its.entries()) {
+        const names = calls.map(name => name(team.name, i + 1))
+        if (area === null) team.calls.push(...names)
+        else this.script(this.nextScript(event, null), '', 'again', [[['TEAM_ENTERED_AREA_PARTIALLY', team.name, area, ANY_SURFACE]]], [...names.map((name): Words => ['CALL_SUBROUTINE', name.replace('<me>', '<player>')]), ...(removes ? [['TEAM_DELETE', '<This Team>'] as const] : [])])
       }
     })
   }
 
   // ---- what is done
 
-  private deeds(event: Event, all: readonly Entry[], goes: Words, names: ReadonlySet<string>, write: (name: string, clauses: Clauses, does: readonly Words[], whose: string) => void): void {
+  private deeds(event: Event, all: readonly Entry[], goes: Words, names: ReadonlySet<string>, write: Write): void {
     const list = of(all, 'do'), beside = all.filter(({ name }) => Object.hasOwn(DOES, name))
     if (!list && beside.length === 0) wrong(all[0]?.line ?? 1, `"${event.name}" does nothing: do: [{ say: "..." }]`)
     // What stands beside `at` and `when` is a deed too. `for` and `if` are then the event's.
     const deeds = [...(beside.length > 0 ? [all.filter(({ name }) => Object.hasOwn(DOES, name) || (OF_DEED as readonly string[]).includes(name) && !['for', 'if', 'at'].includes(name) || (name === 'at' && !isSeconds(all)))] : []), ...(list ? eachOf(list).map(one => groupIn(one, 'a deed')) : [])]
     for (const deed of deeds) this.try(() => this.deed(event, deed, goes, names, write))
   }
-  private deed(event: Event, deed: readonly Entry[], goes: Words, names: ReadonlySet<string>, write: (name: string, clauses: Clauses, does: readonly Words[], whose: string) => void): void {
+  private deed(event: Event, deed: readonly Entry[], goes: Words, names: ReadonlySet<string>, write: Write): void {
     for (const { name, line } of deed) if (!Object.hasOwn(DOES, name) && !(OF_DEED as readonly string[]).includes(name)) wrong(line, `a deed has no "${name}"${near(name, [...Object.keys(DOES), ...OF_DEED])}`)
     const line = deed[0]?.line ?? 1, target = (['for', 'to', 'of'] as const).map(word => deed.find(one => one.name === word)).find(one => one !== undefined)
     let whose = event.whose, me = event.me, whom: Whom = me
-    const more: Words[] = [], isKiller = target?.value.is === 'text' && target.value.text.toLowerCase() === 'the killer', says = of(deed, 'say'), speaksOfKiller = says?.is === 'text' && says.text.includes('{killer}')
-    if (isKiller || speaksOfKiller) {
-      if (!event.isOfTeam || event.isLater) wrong(line, 'there is a killer only when somebody dies, and not any more after a while')
+    const isKiller = target?.value.is === 'text' && target.value.text.toLowerCase() === 'the killer', says = of(deed, 'say'), speaksOfKiller = says?.is === 'text' && says.text.includes('{killer}')
+    const isOfKiller = isKiller || speaksOfKiller
+    if (isOfKiller) {
+      if (!event.isDeath || event.isLater) wrong(line, 'there is a killer only when somebody dies, and not any more after a while')
       // There is one script for each player, and only his who did it does something.
       ;[whose, me, whom] = ['player', 'me', isKiller ? 'me' : target ? this.whom(target.value, null) : 'player']
-      more.push(['TEAM_ATTACKED_BY_PLAYER', '<This Team>', 'player<me>'])
     } else if (target) {
       whom = this.whom(target.value, me)
       if (me === null && whom === 'player' && target.name === 'for') [whose, me, whom] = ['player', 'me', 'me']
     }
     const asked = of(deed, 'if'), held = asked ? this.asks(asked, me, names) : [[]], does: Words[] = []
-    const script = (clause: readonly Words[], does: readonly Words[]): void => write(this.nextScript(event, me), held.map(other => [goes, ...more, ...clause, ...other]), does, whose)
+    const script = (clause: readonly Words[], does: readonly Words[]): void => write(this.nextScript(event, me), held.map(other => [goes, ...clause, ...other]), does, whose, isOfKiller)
     const needs = (what: string): Exclude<Whom, null> => whom ?? wrong(line, `to whom? ${what} says to: "everybody", or the event for: "each player"`)
     for (const { name, line, value } of deed) {
       if (!Object.hasOwn(DOES, name)) continue
@@ -579,7 +590,7 @@ class Compiler {
           else {
             does.push(['PLAYER_KILL', 'player<enemy>'])
             // Who has no enemy but the army wins against that.
-            write(this.nextScript(event, me), held.map(other => [goes, ...more, ...other]), [['VICTORY']], 'alone')
+            write(this.nextScript(event, me), held.map(other => [goes, ...other]), [['VICTORY']], 'alone', isOfKiller)
           }
           break
         }
@@ -655,13 +666,13 @@ class Compiler {
     if (goes?.is === 'text' && goes.text === 'hunt') born.push(['TEAM_HUNT', '<This Team>'])
     else if (way) born.push(['TEAM_FOLLOW_WAYPOINTS', '<This Team>', this.made('way', way.path.join(' '), false, null, () => [...way.path]), 0])
     else if (goes) born.push(['MOVE_TEAM_TO', '<This Team>', `${this.spotsOf(goes, its, 1, 10, null)} 1`])
-    const perPlayer = its === 'me' && born.some(words => words.some(word => String(word).includes('<me'))), isPer = isArmy && perPlayer
-    // The army's own go for somebody's base: then there is a kind of team for each of them too.
-    const full = isPer ? `${id}.<me>` : team, teamWhose = isArmy && !isPer ? '' : 'player', suffix = teamWhose === '' ? '' : '.<me>', own = me === 'me' ? '.<me>' : ''
+    // Some of the army go for one player's base and some for another's: then each hears it where he is made, and not from his kind of team.
+    const ordersHere = isArmy && born.some(words => words.some(word => String(word).includes('<me'))) ? born.map(([name, , ...more]): Words => [name, team, ...more]) : []
+    const teamWhose = isArmy ? '' : 'player', suffix = isArmy ? '' : '.<me>', own = me === 'me' ? '.<me>' : ''
     const waiting = apart === undefined ? null : `${id}.left${own}`
     this.teams.push({
       name: `${id}${suffix}`, whose: teamWhose, isArmy, things: known, calls: [], waiting: isArmy ? waiting : null,
-      born: born.length > 0 ? this.script(`${id}.born${suffix}`, teamWhose, 'called', [[['CONDITION_TRUE']]], born) : '', idle: isArmy && !guard ? this.idle() : '',
+      born: born.length > 0 && ordersHere.length === 0 ? this.script(`${id}.born${suffix}`, teamWhose, 'called', [[['CONDITION_TRUE']]], born) : '', idle: isArmy && !guard ? this.idle() : '',
     })
 
     const room: Words = ['PLAYER_HAS_OBJECT_COMPARISON', sideOf(his), LESS, isArmy && me === 'me' ? `${most}*<players>` : most, this.kindOf(line, name)]
@@ -678,7 +689,7 @@ class Compiler {
     }
     if (apart === undefined) {
       this.atOnce += counter === null ? count(0) : highest
-      for (const [clause, from, to] of steps()) script([room, ...clause], Array.from({ length: to - from }, (_, i): Words => ['CREATE_REINFORCEMENT_TEAM', full, `${spots} ${from + i + 1}`]))
+      for (const [clause, from, to] of steps()) script([room, ...clause], Array.from({ length: to - from }, (_, i): Words[] => [['CREATE_REINFORCEMENT_TEAM', team, `${spots} ${from + i + 1}`], ...ordersHere]).flat())
       return
     }
     // One after the other: a counter has how many are still to come.
@@ -687,7 +698,7 @@ class Compiler {
     for (const [clause, from, to] of steps()) script(clause, [['INCREMENT_COUNTER', to - from, left]])
     for (let i = 1; i <= SPOTS; i++) {
       this.script(`${id}.next${i}${own}`, whose, 'again', [[['TIMER_EXPIRED', clock], ['COUNTER', left, MORE, 0], room, ['COUNTER', spot, EQUAL, i - 1]]],
-        [['CREATE_REINFORCEMENT_TEAM', full, `${spots} ${i}`], ['SET_TIMER', clock, turnsOf(apart)], ['INCREMENT_COUNTER', -1, left], i === SPOTS ? ['SET_COUNTER', spot, 0] : ['INCREMENT_COUNTER', 1, spot]])
+        [['CREATE_REINFORCEMENT_TEAM', team, `${spots} ${i}`], ...ordersHere, ['SET_TIMER', clock, turnsOf(apart)], ['INCREMENT_COUNTER', -1, left], i === SPOTS ? ['SET_COUNTER', spot, 0] : ['INCREMENT_COUNTER', 1, spot]])
     }
   }
   /** "3 + 2 * night": so many, and so many more for each that the counter has */
