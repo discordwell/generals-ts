@@ -127,6 +127,10 @@ test('the pictures of our own models are packed also when there is no room for l
   const larger = Larger.on(card, workers, () => {})!
   for (let i = 0; i < 200; i++) larger.pack({}, 1024, 1024, [], () => {})
   assert.equal(asked.length, 200)
+  // A pack brings models that are seen with the original's graphics too.
+  larger.setStep(0)
+  larger.missing(asked[0]!)
+  assert.ok(larger.hasWork)
 })
 
 /** A texture with what stands beside it, that nobody has asked for yet */

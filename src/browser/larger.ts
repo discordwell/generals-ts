@@ -410,7 +410,8 @@ export class Larger {
 
   // ---- Between two pictures
 
-  get hasWork(): boolean { return this.step > 0 && this.toRead.length + this.reading.length + this.toSend.length + this.rising.size > 0 }
+  /** Also with the original's graphics: what a pack brings is packed then too. */
+  get hasWork(): boolean { return this.toRead.length + this.reading.length + this.toSend.length + this.rising.size > 0 }
   /** A little of what is to be done on the card. Whoever draws has to look at all its states again. */
   work(): void {
     if (this.card.gl.isContextLost()) return
