@@ -80,6 +80,10 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['aipathfind.ts', 'const s = Sin(-obj.getOrientation())', 'const s = Math.sin(-obj.getOrientation())'],
   ['aipathfind.ts', /fround\(s \* STEP_SIZE\)/g, 'fround(Math.sin(angle) * STEP_SIZE)'],
   ['terrainlogic.ts', /const s = Sin\(angle\)(\n +const xc )/, 'const s = Math.sin(angle)$1'],
+  // The beam of the particle cannon: its sine and its angle stay on the stack, the cosine is stored.
+  ['particleuplinkcannonupdate.ts', 'const height = WWMath.Sin(radians)', 'const height = Math.sin(radians)'],
+  ['particleuplinkcannonupdate.ts', 'let angle = ACos(dotProduct)', 'let angle = (ACos)(dotProduct)'],
+  ['particleuplinkcannonupdate.ts', 'mtx.Rotate_Z(-angle)', 'mtx.Rotate_Z_float_float(Math.sin(-angle), fround(Math.cos(-angle)))'],
   ['quat.ts', 'const theta = WWMath.Fast_Acos(cos_t)', 'const theta = Math.abs(cos_t) > fround(0.975) ? Math.atan2(fround(Math.sqrt(fround(fround(1 + cos_t) * fround(1 - cos_t)))), cos_t) : WWMath.Fast_Acos(cos_t)'],
 
   // Turning a matrix: its sine and its cosine are unrounded, but where the machine stores them.
@@ -91,6 +95,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['parachutecontain.ts', /mtx\.In_Place_Pre_Rotate_([XY])\((.*)\)/g, 'mtx.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
   ['structuretoppleupdate.ts', /xfrm\.In_Place_Pre_Rotate_([XYZ])\((.*)\)/g, 'xfrm.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
   ['weapon.ts', /Adjustment\.In_Place_Pre_Rotate_([YZ])\((.*)\)/g, 'Adjustment.In_Place_Pre_Rotate_$1_float_float(fround(Math.sin($2)), Math.cos($2))'],
+  ['w3dmodeldraw.ts', /launchPos\.Pre_Rotate_([YZ])\((.*)\)/g, 'launchPos.Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
   ['object.ts', /turnAdjustment\.In_Place_Pre_Rotate_Z\((.*)\)/, 'turnAdjustment.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
   // ApplyRandomForceNugget stores this sine, GenericObjectCreationNugget does not.
   ['objectcreationlist.ts', 'maxPitch: Real, force: Coord3D): void {', 'maxPitch: Real, force: Coord3D, isStored = false): void {'],
@@ -115,8 +120,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['matrix3d.ts', /for \(let i = 0; i < 12; i \+= 4\) \{\n      const x = a\[i\]!, y = a\[i \+ 1\]!, z = a\[i \+ 2\]!\n[\s\S]*?\n    \}/, `for (let i = 0; i < 12; i += 4) {
       const X = a[i]!, Y = a[i + 1]!, Z = a[i + 2]!, inOrder = this.isInlined || i !== 0
       const sum = (p: number, q: number, r: number): number => {
-        const x = fround(X * p), y = fround(Y * q), z = fround(Z * r)
-        return inOrder ? KEEP(fround(fround(z + y) + x)) : KEEP(fround(fround(x + z) + y))
+        return inOrder ? KEEP(fround(fround(fround(Z * r) + fround(Y * q)) + fround(X * p))) : KEEP(fround(fround(fround(X * p) + fround(Z * r)) + fround(Y * q)))
       }
       Row[i + 3] = sum(b3, b7, b11) + a[i + 3]!
       Row[i] = sum(b0, b4, b8)
