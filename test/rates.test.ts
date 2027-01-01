@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const rust = fileURLToPath(new URL('../rust', import.meta.url))
-const LOOKS_LIKE_ONE = /frame|time|until|delay|countdown|timer|since|when|began|expir|deadline|life|sleep|speed|[^e]vel$|velocity|accel|rate$|spin$|lift|braking|lag$|wait|inertia/i
+const LOOKS_LIKE_ONE = /frame|time|until|delay|countdown|timer|since|when|began|begins|settles|expir|deadline|life|sleep|speed|[^e]vel$|velocity|accel|rate$|spin$|lift|braking|lag$|wait|inertia/i
 /** They look like one and are none, each with its reason. */
 const NONE: Record<string, string> = {
   'AIMoveAndTightenState.m_okToRepathTimes': 'how many times',
@@ -32,19 +32,22 @@ const NONE: Record<string, string> = {
   'UpdateModule.m_nextCallFrameAndPhase': 'NextCall in world/src/updates.rs does it by itself',
 }
 
+const files = readdirSync(rust, { recursive: true, encoding: 'utf8' }).filter(file => /^[^/]+\/src\/.*\.rs$/.test(file) && !/^(fields|fight)\//.test(file)) // The small fight is a world of its own.
+const texts = files.map(file => readFileSync(`${rust}/${file}`, 'utf8').replace(/^\s*\/\/.*$/gm, ''))
+
 interface Field { class: string; name: string; type: string }
 /** All fields of `fields!` that are in the state */
 function fields(): Field[] {
   const all: Field[] = []
-  const files = readdirSync(rust, { recursive: true, encoding: 'utf8' }).filter(file => /^[^/]+\/src\/.*\.rs$/.test(file) && !/^(fields|fight)\//.test(file)) // The small fight is a world of its own.
-  for (const file of files) {
-    const text = readFileSync(`${rust}/${file}`, 'utf8').replace(/^\s*\/\/.*$/gm, '')
+  for (const text of texts) {
     for (const [, name, body] of text.matchAll(/\n    (?:pub(?:\(crate\))? )?struct (\w+)[^{;]*\{\n(.*?)\n    \}/gs)) {
       for (const [, field, type, how] of body!.matchAll(/^ {8}(\w+)\s*:\s*(.*?),\s*(save|state|derived)\b[^;]*;/gms)) if (how !== 'derived') all.push({ class: name!, name: field!, type: type!.replace(/\s*=.*/s, '') })
     }
   }
   return all
 }
+/** Whatever they are called: a rule puts so many steps after this one into them, or asks whether this step is before or behind them. */
+const NOW = String.raw`(?:now|w\.getFrame\(\))`, asked = new Set(texts.flatMap(text => [...text.matchAll(new RegExp(String.raw`\.(\w+) (?:= ${NOW} \+|[<>]=? ${NOW}\b)|\b${NOW} [<>]=? [\w.[\]]*\.(\w+)\b(?!\()`, 'g'))].map(([, one, other]) => one ?? other!)))
 const isNumber = ({ type }: Field): boolean => !/bool|String|ID\b|Ref\b|Idx<|Flags|Type\b|State|Level|Mask/.test(type) && /\b(u16|u32|i32|f32|Real|Coord3D|Vec<)/.test(type)
 
 test('each field of the state that counts steps of the game is in the table of rust/xfer/src/rate.rs', () => {
@@ -52,5 +55,5 @@ test('each field of the state that counts steps of the game is in the table of r
   const none = new Set(Object.keys(NONE).flatMap(names => names.split(' '))), all = fields(), known = new Set(all.map(field => `${field.class}.${field.name}`))
   assert.ok(all.length > 1500 && table.size > 200, `${all.length} fields, ${table.size} in the table`)
   assert.deepEqual([...table.keys()].filter(name => !known.has(name)), [], 'in the table, and there is no such field')
-  assert.deepEqual(all.filter(field => LOOKS_LIKE_ONE.test(field.name) && isNumber(field)).map(field => `${field.class}.${field.name}`).filter(name => !table.has(name) && !none.has(name)), [], 'does it count steps?')
+  assert.deepEqual(all.filter(field => (LOOKS_LIKE_ONE.test(field.name) || asked.has(field.name)) && isNumber(field)).map(field => `${field.class}.${field.name}`).filter(name => !table.has(name) && !none.has(name)), [], 'does it count steps?')
 })
