@@ -45,7 +45,15 @@ function kindOf(trees: W3DTreeBuffer, type: TTreeType): Uint32Array {
   return words
 }
 
-function writeTree(trees: W3DTreeBuffer, tree: TTree, words: Uint32Array, numbers: Float32Array, at: number): void {
+/**
+ * How high the foot of a tree is, from which on it sways. A tree that lies there sinks into the ground, and its foot stays where it was: W3DTreeBuffer.updateVertexBuffer leaves it alone. `feet`: of each tree, by its number
+ */
+export function footOf(feet: number[], number: number, { m_toppleState, location }: Pick<TTree, 'm_toppleState' | 'location'>): number {
+  if (m_toppleState !== W3DToppleState.TOPPLE_DOWN || feet[number] === undefined) feet[number] = location.Z
+  return feet[number]!
+}
+
+function writeTree(trees: W3DTreeBuffer, tree: TTree, foot: number, words: Uint32Array, numbers: Float32Array, at: number): void {
   if (tree.treeType < 0 || !trees.m_treeTypes[tree.treeType]!.m_mesh) {
     words.fill(0, at, at + ROW)
     words[at + ROW - 1] = NONE << 16
@@ -72,7 +80,7 @@ function writeTree(trees: W3DTreeBuffer, tree: TTree, words: Uint32Array, number
   numbers.set(Row, at)
   numbers[at + 12] = location.X
   numbers[at + 13] = location.Y
-  numbers[at + 14] = location.Z
+  numbers[at + 14] = foot
   numbers[at + 15] = 1 - m_darkening * pushAside
   numbers[at + 16] = bounds.Center.X
   numbers[at + 17] = bounds.Center.Y
@@ -92,6 +100,7 @@ export class CrateTrees implements TreeRows {
   private kinds = 0
   /** Of each tree, by its number */
   private told: number[] = []
+  private feet: number[] = []
   /** The wind has given them other ways to sway. */
   private breeze = -1
   private light = new Float32Array(0)
@@ -104,7 +113,7 @@ export class CrateTrees implements TreeRows {
       this.version = trees.m_version
       this.texture = trees.m_treeTexture
       this.kinds = trees.m_numTreeTypes
-      this.told.length = 0
+      this.told.length = this.feet.length = 0
       this.tape.tellCrate(TELL.TREES, 0, Uint32Array.of(KINDS, this.kinds), ...trees.m_treeTypes.slice(0, this.kinds).map(type => kindOf(trees, type)))
     }
     this.tellLight()
@@ -124,7 +133,7 @@ export class CrateTrees implements TreeRows {
       words.set([ROWS, first, count])
       for (let i = 0; i < count; i++) {
         const tree = trees.m_trees[first + i]!
-        writeTree(trees, tree, words, numbers, 3 + ROW * i)
+        writeTree(trees, tree, footOf(this.feet, first + i, tree), words, numbers, 3 + ROW * i)
         this.told[first + i] = tree.treeType
       }
       this.tape.tellCrate(TELL.TREES, 0, words)
