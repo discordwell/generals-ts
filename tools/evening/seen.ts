@@ -30,8 +30,8 @@ export interface News {
   end: '' | 'won' | 'lost'
   pictures: number
   stands: Stand[]
-  /** Behind a frame the sum of the state. */
-  sums: [game: number, frame: number, sum: number][]
+  /** Behind a frame the sum of the state: the one that the engine tells the relay, or ours, which also has each player's money. */
+  sums: [game: number, frame: number, sum: number, of: 'engine' | 'eyes'][]
   texts: Text[]
 }
 
@@ -63,6 +63,23 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
     if (now.phase === 'loading') why.add('loading')
   }
 
+  /** The engine's own sum is the original's, and that leaves out the players' money. The logic in Rust has a sum of its whole state. */
+  const elsewhere = G.TheGameEngine!.m_logicElsewhere
+  const numbers = new Float64Array(1), halves = new Uint32Array(numbers.buffer)
+  const sumOfAll = (): number => {
+    let sum = 0
+    const add = (number: number): void => {
+      numbers[0] = number
+      for (const half of halves) sum = Math.imul(sum ^ half, 0x9e3779b1) ^ (sum >>> 15)
+    }
+    for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); i++) add(G.ThePlayerList!.getNthPlayer(i)!.getMoney().countMoney())
+    for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+      const { x, y, z } = object.getPosition()!
+      for (const number of [object.getID(), x, y, z, object.getOrientation(), object.getBodyModule()?.getHealth() ?? 0]) add(number)
+    }
+    return sum >>> 0
+  }
+
   const lines = new WeakSet<object>()
   const { prototype } = Engine.Network, done = prototype.frameDone
   prototype.frameDone = function () {
@@ -72,7 +89,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
       lines.add(line)
       const ran = line.ran.bind(line)
       line.ran = (frame, sum) => {
-        if (sum !== null) sums.push([game, frame, sum >>> 0])
+        if (sum !== null) sums.push([game, frame, sum >>> 0, 'engine'])
         ran(frame, sum)
       }
     }
@@ -85,10 +102,11 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
     game = number
     frame = this.getLastFrame()
     ranAt = now
+    if (frame % 150 === 0 && !elsewhere) sums.push([game, frame, sumOfAll(), 'eyes'])
     if (why.size > 0) why = new Set()
   }
 
-  const logic = G.TheGameEngine!.m_logicElsewhere ?? G.TheGameLogic!, update = logic.UPDATE.bind(logic)
+  const logic = elsewhere ?? G.TheGameLogic!, update = logic.UPDATE.bind(logic)
   if (slower > 1) {
     logic.UPDATE = () => {
       const begun = performance.now()
@@ -113,6 +131,9 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
     say('line of the room', text)
     add.call(this, text, color)
   }
+
+  // Whoever clicks into a fight hits what springs up in front of it. If that is a button which leaves without a question it is written down, and he stays: else the evening would end there.
+  Engine.DisconnectMenu.prototype.quitGame = () => void texts.push({ at: time(), where: 'one click', text: 'QUIT GAME, in the window for who is gone, leaves the match without a question' })
 
   const textOf = (window: Window): string => ((window.winGetStyle() & Engine.GWS_STATIC_TEXT) !== 0 ? Engine.GadgetStaticTextGetText(window) : window.winGetText())
   const look = (): void => {

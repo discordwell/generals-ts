@@ -377,8 +377,12 @@ class Visitor {
       if (at >= 0 && closed - frame < 30) return this.suffer(this.deeds.splice(at, 1)[0]!)
       if (flips !== null && second >= flips) {
         this.options.flips = null
-        await this.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney().deposit(1, false), null)
-        return say({ kind: 'did', what: 'planted: has one dollar more than the others know' })
+        await this.ask(() => {
+          const money = Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney()
+          if (money.countMoney() % 2 === 0) money.deposit(1, false)
+          else money.withdraw(1, false)
+        }, null)
+        return say({ kind: 'did', what: 'planted: one bit of his money is another one than the others know' })
       }
       if (thrown !== null && second >= thrown) {
         say({ kind: 'did', what: 'planted: is thrown out' })

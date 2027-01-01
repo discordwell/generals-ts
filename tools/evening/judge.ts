@@ -27,7 +27,12 @@ export interface Fault {
 
 /** Seconds. */
 const LONGEST_STAND = 2
+/** Fewer players wait for whoever is gone as long as the room says (usualWaiting in src/net/protocol.ts): that is fairer among few. */
+const CROWD = 5
 const LONGEST_START = 15
+/** Frames. */
+const SAME = 60
+const EARLY = 300
 /** So long after somebody is back his own standstills are those of his return. */
 const RETURNS = 20
 /** A machine on which work waits for so much of the time says nothing of standstills. */
@@ -53,8 +58,8 @@ function nameAt(all: readonly Came[], place: number, game: number): string {
 /** The frames of which two have said different sums: who is alone with his. */
 function partings({ all }: Evening): Fault[] {
   const said = new Map<string, Map<number, Came[]>>()
-  for (const came of all) for (const { sums } of of(came, 'sums')) for (const [game, frame, sum] of sums) {
-    const at = `${game} ${frame}`, frames = said.get(at) ?? said.set(at, new Map()).get(at)!
+  for (const came of all) for (const { sums } of of(came, 'sums')) for (const [game, frame, sum, of] of sums) {
+    const at = `${game} ${frame} ${of}`, frames = said.get(at) ?? said.set(at, new Map()).get(at)!
     const who = frames.get(sum) ?? frames.set(sum, []).get(sum)!
     if (!who.includes(came)) who.push(came)
   }
@@ -64,11 +69,12 @@ function partings({ all }: Evening): Fault[] {
     const [, ...others] = [...sums.values()].sort((a, b) => b.length - a.length)
     for (const came of others.flat()) if (!first.has(came)) first.set(came, at)
   }
-  return [...first].map(([{ guest }, at]) => ({ kind: 'parted', who: guest.name, what: `has another game than the others from match ${at.replace(' ', ', frame ')} on` }))
+  return [...first].map(([{ guest }, at]) => ({ kind: 'parted', who: guest.name, what: `has another game than the others from match ${at.replace(/ (\d+) .*/, ', frame $1')} on` }))
 }
 
 export function faultsOf(evening: Evening): Fault[] {
   const { all, matches } = evening, faults: Fault[] = partings(evening)
+  const standing: { game: number; frame: number; ms: number; who: string[]; reasons: string }[] = []
   const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
   for (const came of all) {
     const { guest: { name, deeds } } = came, away = absences(came)
@@ -80,10 +86,16 @@ export function faultsOf(evening: Evening): Fault[] {
     if (!isGone && (last < end - 60_000 || (left && left.at < end - 10_000))) fault('thrown out', `is gone and does not come back, ${seconds(end - last)} s before the end`)
     for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
+    // Whoever has lost looks on until the end, so all leave a match at the same frame.
+    for (const { game, frame } of of(came, 'over')) {
+      const last = Math.max(...all.flatMap(other => of(other, 'over')).filter(over => over.game === game).map(({ frame }) => frame))
+      if (frame < last - EARLY) fault('thrown out', `has left match ${game} at frame ${frame}, and it went on until ${last}`)
+    }
 
     const texts = of(came, 'text')
     const parted = texts.find(({ text }) => text.text === 'Out of sync')
     if (parted) fault('parted', 'reads "Out of sync"')
+    for (const { text } of texts) if (text.where === 'one click') fault('thrown out', `would have been out by one click: ${text.text}`)
     const stopped = texts.find(({ text }) => /stopped with an error|does not start|Cannot read/.test(text.text))
     if (stopped) fault('stopped', `reads "${stopped.text.text}"`)
 
@@ -92,9 +104,18 @@ export function faultsOf(evening: Evening): Fault[] {
     for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
     for (const { from, ms, why, game, frame } of stands.values()) {
       if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
+      if (all.length < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
       const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
-      fault('standstill', `stands still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}`)
+      // Who stands for the same reason at the same moment is told of in one line.
+      const same = standing.find(other => other.game === game && Math.abs(other.frame - frame) < SAME)
+      if (same) {
+        same.who.push(name)
+        same.ms = Math.max(same.ms, ms)
+      } else standing.push({ game, frame, ms, who: [name], reasons })
     }
+  }
+  for (const { game, frame, ms, who, reasons } of standing) {
+    faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}` })
   }
   // From the last one who is ready to the start.
   const ready = all.flatMap(came => of(came, 'did')).filter(({ what }) => what.startsWith('is ready')).map(({ at }) => at)
@@ -138,6 +159,6 @@ export function textsOf({ all }: Evening): { where: string; text: string; who: s
 /** What is planted has to be among the faults. */
 export const PLANTS = {
   thrown: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'thrown out'),
-  stop: (faults: readonly Fault[]): boolean => faults.filter(({ kind }) => kind === 'standstill').length > 1,
+  stop: (faults: readonly Fault[]): boolean => faults.some(({ kind, who, what }) => kind === 'standstill' && /player|,/.test(who) && !/gone|behind/.test(what)),
   bit: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'parted'),
 }

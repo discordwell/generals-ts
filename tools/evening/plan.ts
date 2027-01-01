@@ -43,11 +43,11 @@ const TROUBLED: readonly (Pick<Guest, 'about' | 'line'> & Partial<Guest>)[] = [
 /** Of more than sixteen players this part has a trouble of its own. The others are far from each other, and that is all. */
 const SHARE = 0.4
 
-/** All but the host. `arrive`: within so many seconds all have opened the link. So many of them draw, those with a trouble first. */
-export function guestsOf(size: number, { arrive, draw }: { arrive: number; draw: number }): Guest[] {
+/** All but the host. `arrive`: within so many seconds all have opened the link. So many of them draw, those with a trouble first. `first`: the trouble of the first one, from 0 on. */
+export function guestsOf(size: number, { arrive, draw, first = 0 }: { arrive: number; draw: number; first?: number }): Guest[] {
   const count = size - 1, troubled = count <= TROUBLED.length ? count : Math.max(TROUBLED.length, Math.round(count * SHARE))
   return Array.from({ length: count }, (_, i): Guest => {
-    const trouble = i < troubled ? TROUBLED[i % TROUBLED.length]! : { about: 'well', line: good([20, 35, 60, 90, 130][i % 5]!) }, round = Math.floor(i / TROUBLED.length)
+    const trouble = i < troubled ? TROUBLED[(first + i) % TROUBLED.length]! : { about: 'well', line: good([20, 35, 60, 90, 130][i % 5]!) }, round = Math.floor(i / TROUBLED.length)
     return {
       name: `Guest ${i + 1}`, slower: 1, hasOldMap: false, draws: i < draw, comes: Math.round((arrive * (i + 1)) / (count + 1)), ...trouble,
       // Not all at the same moment.

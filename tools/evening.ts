@@ -9,6 +9,7 @@
 //   --minutes LIST    of each match. Then one after the other gives up, and the host is left
 //   --arrive SECONDS  until all have opened the link, but for who comes late
 //   --draw N          so many guests draw, with the processor, and the host. The others count only what they would draw
+//   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --map NAME        the host's map. He gives it a name of his own, so it goes from him to all others
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --original        by the original's rules
@@ -38,7 +39,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
-    original: { type: 'boolean', default: false }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -59,7 +60,7 @@ const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const HOST: Guest = { name: 'Host', about: 'has the rooms on his computer', line: { delay: 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: [] }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw) })]
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) })]
 
 // What came of it
 
