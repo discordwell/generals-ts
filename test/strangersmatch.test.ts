@@ -6,6 +6,7 @@ import { dice, Invented, WIDE } from '../judge/seen/invented.ts'
 import { G, type Player, ProductionEntry, ProductionID, ProductionUpdate } from '../src/engine/all.ts'
 import { sayHeard, type Scene } from '../src/guest/heard.ts'
 import { Letters } from '../src/guest/letters.ts'
+import { GuestLine } from '../src/guest/line.ts'
 import { Out } from '../src/guest/out.ts'
 import { Own } from '../src/guest/own.ts'
 import { toBytes } from '../src/net/bytes.ts'
@@ -105,6 +106,14 @@ test('news that cannot be read, and a map that is larger than any, open the line
     say({ news: { first: 1, list: [toBytes(newsBlock, setup)] } })
     assert.equal(hosted.setup?.wide, 100)
   }
+})
+
+test('what others write in a match of the machine is as clean as in a room', () => {
+  const { hosted, say } = page(), letters = new Letters(0, { across: 400, cells: 100 }, hosted), line = new GuestLine(0, hosted, letters, () => -1, new Map([[1, 'Fred']]))
+  const chats = ['well \u202Eplayed', '\u200B \u2066', 'a\u0007b'].map(text => toBytes(newsBlock, { kind: 'chat', slot: 1, name: '', isForAllies: false, text }))
+  say({ news: { first: 0, list: chats } })
+  line.step(2)
+  assert.deepEqual(line.events(), ['well played', 'a b'].map(text => ({ kind: 'chat', slot: 1, name: 'Fred', text })))
 })
 
 test('news from far ahead are not kept', () => {

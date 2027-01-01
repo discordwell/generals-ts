@@ -3,6 +3,7 @@
 import { GameMessage_Type, GameMessageArgumentDataType, orderFromBytes, orderToBytes, type GameMessage } from '../engine/all.ts'
 import type { HostedLine, HostedPlayer, News } from '../net/hosted.ts'
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
+import { cleanLine } from '../net/words.ts'
 import type { Letters } from './letters.ts'
 
 const T = GameMessage_Type
@@ -58,7 +59,12 @@ export class GuestLine implements Line {
   }
   private hear(news: News, now: number): void {
     switch (news.kind) {
-      case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: news.name || (this.names.get(news.slot) ?? ''), text: news.text }); break
+      case 'chat': {
+        // In a room the relay cleans what strangers write. This has not come by it.
+        const text = cleanLine(news.text, news.text.length)
+        if (text) this.told.push({ kind: 'chat', slot: news.slot, name: news.name || (this.names.get(news.slot) ?? ''), text })
+        break
+      }
       case 'pause':
         this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' })
         this.stands = news.is ? { why: 'pause', name: news.name, more: 0, until: news.seconds > 0 ? now + 1000 * news.seconds : 0 } : null
