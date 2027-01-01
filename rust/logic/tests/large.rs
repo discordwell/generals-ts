@@ -219,21 +219,6 @@ fn a_man_gets_into_what_lies_far_behind_a_wall() {
     }
 }
 
-/// What has just been put there has no zones yet: whoever is sent into it gets in all the same, from every side, and does not stop a step before it.
-#[test]
-fn a_man_gets_into_what_has_just_been_put_there() {
-    for game in GAMES {
-        let mut f = field(game, THINGS);
-        logic::update(&mut f.w);
-        let tunnel = f.put(b"Tunnel", 1, 600.0, 600.0);
-        let sides = [(1.0, 0.0), (0.8, 0.6), (0.0, 1.0), (-0.8, 0.6), (-1.0, 0.0), (-0.6, -0.8), (0.0, -1.0), (0.6, -0.8)];
-        let men = sides.map(|(x, y)| f.put(b"Man", 1, 600.0 + 120.0 * x, 600.0 + 120.0 * y));
-        logic::update(&mut f.w);
-        order(&mut f, &men, |w, men| AIGroup_groupEnter(w, men, tunnel, PLAYER));
-        f.until(9, "all are in", |w| men.iter().all(|man| w[*man].m_containedBy == Some(tunnel)))
-    }
-}
-
 /// Whoever comes late gets the state as it is, in the middle of a march through others, and goes on as all the others do, with another number of threads, and from the end of each batch.
 #[test]
 fn who_comes_late_goes_on_as_the_others() {

@@ -31,6 +31,8 @@ const SIEGE: Real = 400.0;
 const AT_DOOR: Real = 80.0;
 /// So near to its goal nobody goes around somebody any more.
 const AT_GOAL: Real = 15.0;
+/// So far behind the place on which he settles down a soldier may come to a stand. If that were the wall of a building, he would see nobody from then on.
+const SLIDES: Real = 6.0;
 /// Nobody stands in the way of somebody who is so much higher or lower.
 const HIGH: Real = 20.0;
 
@@ -590,7 +592,9 @@ pub fn settleDown(w: &mut W, this: Mine<AIUpdateInterface>) {
     }
     let step = 2.0 * me.wide + 2.0 * MARGIN;
     for ring in 1..=3 {
-        for i in 0..8 * ring {
+        for turn in 0..8 * ring {
+            // Two who come to a stand in the same step do not see where the other one goes, so each begins elsewhere.
+            let i = (turn + (w.number(me.it) % 24) as i32) % (8 * ring);
             // Around the square, from its edge on, so that no angle has to be worked out
             let at = i % (2 * ring) - ring;
             let (x, y) = match i / (2 * ring) {
@@ -600,7 +604,8 @@ pub fn settleDown(w: &mut W, this: Mine<AIUpdateInterface>) {
                 _ => (-ring, -at),
             };
             let (x, y) = (me.x + step * x as Real, me.y + step * y as Real);
-            if isFree(w, this, &me, x, y) {
+            let isInTheOpen = [-SLIDES, SLIDES].iter().all(|dx| [-SLIDES, SLIDES].iter().all(|dy| isOpen(w, this, &me, x + dx, y + dy)));
+            if isInTheOpen && isFree(w, this, &me, x, y) {
                 let now = w.getFrame();
                 let mine = &mut w[me.states].m_inCrowd;
                 (mine.aside, mine.askedIn) = (Aside::Goes, now);

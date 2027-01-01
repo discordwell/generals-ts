@@ -1,0 +1,185 @@
+//! Who fights out of tunnels and out of hiding.
+
+#![cfg(not(target_family = "wasm"))]
+
+mod field;
+use enums::*;
+use ai::AIUpdateInterfaceMembers;
+use field::*;
+use math::basetype::Coord3D;
+use math::trig::{Cos, Sin};
+use object::*;
+
+const THINGS: &str = "
+AIData
+  AttackUsesLineOfSight = Yes
+End
+GameData
+  MaxTunnelCapacity = 10
+End
+Locomotor Feet
+  Surfaces = GROUND
+  Speed = 20
+  TurnRate = 500
+  Acceleration = 100
+  Braking = 100
+  Appearance = TWO_LEGS
+  ZAxisBehavior = NO_Z_MOTIVE_FORCE
+  StickToGround = Yes
+End
+Weapon Gun
+  PrimaryDamage = 1
+  AttackRange = 175
+  AcceptableAimDelta = 5
+  DelayBetweenShots = 500
+End
+Object Man
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK ATTACK_NEEDS_LINE_OF_SIGHT
+  VisionRange = 200
+  TransportSlotCount = 1
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryMinorRadius = 7
+  GeometryHeight = 12
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+    AutoAcquireEnemiesWhenIdle = Yes
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Rebel
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  VisionRange = 200
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryHeight = 12
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+    AutoAcquireEnemiesWhenIdle = Yes
+    MoodAttackCheckRate = 250
+  End
+  Behavior = StealthUpdate ModuleTag_04
+    StealthDelay = 2500
+    StealthForbiddenConditions = ATTACKING
+    InnateStealth = Yes
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Target
+  KindOf = VEHICLE SELECTABLE
+  VisionRange = 100
+  Geometry = BOX
+  GeometryMajorRadius = 12
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 5000
+  End
+End
+Object Tunnel
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 200
+  Geometry = CYLINDER
+  GeometryMajorRadius = 25
+  GeometryHeight = 20
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+  End
+  Behavior = TunnelContain ModuleTag_02
+    TimeForFullHeal = 5000
+  End
+End
+";
+
+/// What has just been put there has no zones yet: whoever is sent into it gets in all the same, from every side, from near by and from far away, and does not stop a step before it.
+#[test]
+fn a_man_gets_into_what_has_just_been_put_there() {
+    for (game, far) in GAMES.into_iter().flat_map(|game| [(game, 120.0), (game, 700.0)]) {
+        let mut f = field(game, THINGS);
+        paths::newMap(&mut f.w);
+        logic::update(&mut f.w);
+        let tunnel = f.put(b"Tunnel", 1, 1000.0, 1000.0);
+        f.w.now(tunnel, |w| Pathfinder_addObjectToPathfindMap(w, tunnel));
+        let men = [0, 1, 2, 3, 4, 5, 6, 7].map(|side| {
+            let angle = 0.1 + side as Real * 0.785;
+            f.put(b"Man", 1, 1000.0 + far * Cos(angle), 1000.0 + far * Sin(angle))
+        });
+        logic::update(&mut f.w);
+        f.w.now(tunnel, |w| AIGroup_groupEnter(w, &men, tunnel, CommandSourceType::CMD_FROM_PLAYER));
+        f.until(10 + far as i32 / 15, "all are in", |w| men.iter().all(|man| w[*man].m_containedBy == Some(tunnel)))
+    }
+}
+
+/// Those who come out of a new tunnel have the same goal, and make room for each other beside it. None of them comes to a stand in its wall, from where he would see nobody, and no two on the same spot.
+#[test]
+fn who_settles_down_beside_a_tunnel_stands_in_the_open() {
+    for game in [(FAST, 30, 3), (FAST, 60, 8)] {
+        for side in 0..8 {
+            let mut f = field(game, THINGS);
+            paths::newMap(&mut f.w);
+            let tunnel = f.put(b"Tunnel", 1, 600.0, 600.0);
+            f.w.now(tunnel, |w| Pathfinder_addObjectToPathfindMap(w, tunnel));
+            let (x, y) = (Cos(side as Real * 0.785), Sin(side as Real * 0.785));
+            let men = [0.0, 1.0].map(|n| f.put(b"Man", 1, 600.0 + 100.0 * x + n, 600.0 + 100.0 * y));
+            (0..f.steps).for_each(|_| logic::update(&mut f.w));
+            let goal = Coord3D { x: 600.0 + 40.0 * x, y: 600.0 + 40.0 * y, z: 0.0 };
+            for man in men {
+                f.w.now(man, |w| {
+                    let ai = w.mine(w[man].m_ai.unwrap());
+                    AIUpdateInterface::aiMoveToPosition(w, ai, &goal, CommandSourceType::CMD_FROM_AI)
+                })
+            }
+            (0..12 * f.steps).for_each(|_| logic::update(&mut f.w));
+            let [one, other] = men.map(|man| *f.w[man].getPosition());
+            assert!((one - other).length() > 7.0, "{game:?}, side {side}: {one:?} and {other:?}");
+            for pos in [one, other] {
+                let cell = f.w.ask(|w| Pathfinder_getCellType(w, PathfindLayerEnum::LAYER_GROUND, &pos));
+                assert!(cell != PathfindCell_CellType::CELL_OBSTACLE, "{game:?}, side {side}: {pos:?} is in the wall")
+            }
+        }
+    }
+}
+
+/// Who is told to stop holds his fire until he can hide again, and then he stays hidden.
+#[test]
+fn who_is_told_to_stop_hides_and_does_not_go_on_shooting() {
+    const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let rebel = f.put(b"Rebel", 1, 600.0, 600.0);
+        let target = f.put(b"Target", 2, 700.0, 600.0);
+        logic::update(&mut f.w);
+        f.w.now(rebel, |w| AIGroup_groupAttackObject(w, &[rebel], target, NO_MAX_SHOTS_LIMIT, PLAYER));
+        f.until(5, "he attacks", |w| w[rebel].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING));
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        let is = |f: &Field, status| f.w[rebel].testStatus(status);
+        assert!(!is(&f, ObjectStatusTypes::OBJECT_STATUS_STEALTHED), "{game:?}: he is seen");
+        f.w.now(rebel, |w| AIGroup_groupIdle(w, &[rebel], PLAYER));
+        for _ in 0..8 * f.steps {
+            logic::update(&mut f.w);
+            assert!(!is(&f, ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING), "{game:?}")
+        }
+        assert!(is(&f, ObjectStatusTypes::OBJECT_STATUS_STEALTHED), "{game:?}")
+    }
+}

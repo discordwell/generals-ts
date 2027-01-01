@@ -150,7 +150,8 @@ fn goUpAndIn(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, i
     if isFar(&end) {
         return Some(way);
     }
-    let rest = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(&end, to));
+    // What has stood there for less than ten seconds has no zones yet, and only the closest way leads into it.
+    let rest = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(&end, to).or_else(|| search.findClosestPath(&end, &mut to.clone(), false, 0.0)));
     if let Some(rest) = rest {
         let mut next = rest.m_nodes.first().and_then(|node| node.m_nextOpti);
         while let Some(node) = next.and_then(|at| rest.m_nodes.get(at as usize)) {
