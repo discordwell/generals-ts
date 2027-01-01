@@ -137,6 +137,26 @@ Object Drone
   GeometryMajorRadius = 3
   GeometryHeight = 5
 End
+Object OneOfMany
+  KindOf = INFANTRY
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Behavior = MobMemberSlavedUpdate Tag_4
+    MustCatchUpRadius = 2000
+  End
+  Locomotor = SET_NORMAL Legs
+  Geometry = CYLINDER
+  GeometryIsSmall = Yes
+  GeometryMajorRadius = 3
+  GeometryHeight = 5
+End
 ";
 
 fn world((order, steps): (Order, u32)) -> World {
@@ -220,6 +240,31 @@ fn a_drone_repairs_its_master() {
         steps(&mut w, SECOND);
         assert!(w[drone].isDisabledByType(DisabledType::DISABLED_UNMANNED), "{order:?}")
     }
+}
+
+/// The original asks at each thought of one of a mob how far he and his master still have to go, also when he is near. A way counts that: whoever stands or creeps gets the same answer so many times (Path::m_cpopCountdown), and then a new one.
+#[test]
+fn one_of_a_mob_asks_each_time_how_far_it_is() {
+    let mut w = world(GAMES[0]);
+    // He stands before his master, who has a way and cannot go.
+    let (master, one) = (put(&mut w, "Master", 0.0, 0.0), put(&mut w, "OneOfMany", 10.0, 0.0));
+    w.now(one, |w| {
+        let slaved = Object::getSlavedUpdate(w, one).unwrap();
+        SlavedUpdateInterface::onEnslave(w, slaved, master)
+    });
+    w.now_nobody(|w| AIGroup_groupMoveToPosition(w, &[master], &Coord3D { x: 500.0, y: 0.0, z: 0.0 }, false, CommandSourceType::CMD_FROM_PLAYER));
+    let path = w[w[master].m_ai.unwrap()].m_path.unwrap();
+    let mut left = |count: i32| {
+        steps(&mut w, count);
+        w.now_nobody(|w| w[path].m_cpopCountdown)
+    };
+    let mut before = left(5);
+    // He himself twice in each step, and the other one each 16.
+    let asked = (0..64).map(|_| {
+        let now = left(1);
+        (std::mem::replace(&mut before, now) - now).rem_euclid(21)
+    });
+    assert_eq!(asked.filter(|count| *count == 3).count(), 4)
 }
 
 /// The player selects the site and not its guards: what he orders it to attack they shoot at, and when it shall stop they stop.

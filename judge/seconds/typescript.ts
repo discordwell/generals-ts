@@ -201,6 +201,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
       for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) if (![...things.values()].includes(o)) G.TheGameLogic!.destroyObject(o)
       // At once, so that whoever comes now has his turn in the same order as on an empty map.
       G.TheGameLogic!.processDestroyList()
+      // The path finder looks at the map without them now and not 300 frames later, when it would let everybody wait for his way for one frame.
+      const pathfinder = G.TheAI!.pathfinder()!
+      pathfinder.m_zoneManager.calculateZones(pathfinder.m_blockOfMapCells!, pathfinder.m_layers, pathfinder.m_extent)
       // And nobody has lost who has nothing.
       G.TheVictoryConditions!.setVictoryConditions(0)
     },
@@ -263,7 +266,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
       for (; waiting.length && Math.round(waiting[0]![0] * rate) <= n;) {
         const [, verb, ...words] = waiting.shift()!, act = verbs[verb]
         if (!act) throw new Error(`${name}: nobody knows what ${verb} is`)
+        // Whoever comes, comes in a step of the logic: only there a model says where its bones are, and the first one of its kind would have none.
+        G.TheGameLogic!.m_isInUpdate = true
         act(...words)
+        G.TheGameLogic!.m_isInUpdate = false
       }
       step()
       if (!G.TheGameLogic!.isInGame()) throw new Error(`${name}: the game is over at ${now}`)

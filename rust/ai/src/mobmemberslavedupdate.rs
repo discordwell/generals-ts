@@ -49,6 +49,13 @@ const THINKS: i32 = 16;
 const NO_LIMIT: i32 = 999;
 const MAX_SQUIRRELLINESS: Real = 1.0;
 
+fn howFar(w: &mut Now, it: Obj) -> Real {
+    let Some(ai) = w[it].m_ai else { return 0.0 };
+    let mut w = w.be(it);
+    let ai = w.mine(ai);
+    AIUpdateInterface::getLocomotorDistanceToGoal(&mut w, ai)
+}
+
 impl MobMemberSlavedUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
@@ -119,10 +126,18 @@ impl MobMemberSlavedUpdate {
         // I'm too far from the nexus... I need to catch up now!
         let distSqr = getDistanceSquared(w, me.idx(), master, DistanceCalculationType::FROM_CENTER_3D);
         let square = |x: i32| x.wrapping_mul(x) as Real;
-        if distSqr > square(data.m_mustCatchUpRadius) {
-            // How far his way is is known to nobody but him: a deed may ask him.
-            let isCritical = distSqr > square(data.m_mustCatchUpRadius.wrapping_mul(3));
-            return w.then(rank::ORDER, me.idx(), move |w| Self::catchUp(w, this, master, isCritical));
+        let (isFar, isCritical) = (distSqr > square(data.m_mustCatchUpRadius), distSqr > square(data.m_mustCatchUpRadius.wrapping_mul(3)));
+        // How far his way is is known to nobody but him: a deed may ask him. The original asks both each time, and a way counts how often it is asked (Path::m_cpopCountdown).
+        if isFar || !w.isOptimized() {
+            w.then(rank::ORDER, me.idx(), move |w| {
+                let ways = [master, me.idx()].map(|it| howFar(w, it));
+                if isFar {
+                    Self::catchUp(w, this, master, isCritical, ways)
+                }
+            });
+            if isFar {
+                return;
+            }
         }
         w[this].m_catchUpCrisisTimer = 0; // I'm not too far from the nexus this frame
         if AIUpdateInterface::isMoving(w, ai.idx()) {
@@ -161,19 +176,14 @@ impl MobMemberSlavedUpdate {
             w[this].m_isSelfTasking = false
         }
     }
-    fn catchUp(w: &mut Now, this: Mine<MobMemberSlavedUpdate>, master: Obj, isCritical: bool) {
+    /// `ways`: how far the master still has to go, and how far he himself
+    fn catchUp(w: &mut Now, this: Mine<MobMemberSlavedUpdate>, master: Obj, isCritical: bool, ways: [Real; 2]) {
         let (me, data) = (w.me(), data::<MobMemberSlavedUpdateModuleData>(w, this.idx()));
         let (Some(ai), Some(masterAI)) = (w[me].m_ai.map(|ai| w.mine(ai)), w[master].m_ai) else { return };
         let home = *w[master].getPosition();
         if AIUpdateInterface::isMoving(w, masterAI) {
-            // master is on the move
-            let his = {
-                let mut w = w.be(master);
-                let ai = w.mine(masterAI);
-                AIUpdateInterface::getLocomotorDistanceToGoal(&mut w, ai)
-            };
-            // I'm getting ahead of master, need to slow down. Or I'm lagging, so I need to snap to it!
-            let isAhead = his > AIUpdateInterface::getLocomotorDistanceToGoal(w, ai);
+            // master is on the move. I'm getting ahead of master, need to slow down. Or I'm lagging, so I need to snap to it!
+            let isAhead = ways[0] > ways[1];
             AIInterface::chooseLocomotorSet(w, ai, if isAhead { LocomotorSetType::LOCOMOTORSET_WANDER } else { LocomotorSetType::LOCOMOTORSET_PANIC });
             let goal = w[masterAI].m_stateMachine.m_goalPosition;
             if goal.length() < 1.0 {
