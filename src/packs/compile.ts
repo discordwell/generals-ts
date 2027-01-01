@@ -4,6 +4,7 @@
 import { applyChanges, type Change, G, type Kind, MOST, type PackMark, readPro, RTS, withRulesOfFiles, writeChanges } from '../engine/all.ts'
 import { isAsset, isLook, type Look, LOOKS, type Sort } from './assets.ts'
 import { Births, isNew, isOwnPicture, NEW } from './births.ts'
+import { compileEvents } from './events.ts'
 import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
 import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
@@ -315,6 +316,9 @@ class Compiler {
     if (node.is !== 'group') throw new Mistake(node.line, 'limit says how many of each, as { "Combat Chinook": 2 }')
     for (const { name, line, value } of node.all) this.try(() => this.limit(this.find(line, name), line, value))
   }
+  events(files: readonly (readonly Entry[])[]): void {
+    if (files.length > 0) this.bans.push(...compileEvents(files, (line, name) => this.find(line, name), ({ line, message }) => this.mistakes.push({ line, text: message })))
+  }
   pro(node: Node): string { return readPro(node, ({ line, message }) => tell(this.mistakes, line, message)) }
 
   /** The list. Whoever has the same weapon and gets the same numbers shares it again. */
@@ -362,9 +366,16 @@ function compiled(text: string, pack: InPack | null): Compiled {
     compiler.try(() => {
       const file = readJson5(text)
       if (file.is !== 'group') throw new Mistake(file.line, 'a set stands in { }')
-      // The files of a pack stand in its set as groups under their paths (pack.ts).
-      const entries = file.all.flatMap(entry => (FILE_IN_SET.test(entry.name) && entry.value.is === 'group' ? entry.value.all : [entry]))
-      const born = entries.filter(isNew)
+      // A pack is a set with its files as groups, each under its path.
+      const all: Entry[] = [], events: (readonly Entry[])[] = []
+      for (const entry of file.all) {
+        const isFile = FILE_IN_SET.test(entry.name) || entry.name === 'events'
+        if (!isFile) all.push(entry)
+        else if (entry.value.is !== 'group') compiler.mistakes.push({ line: entry.line, text: 'it stands in { }' })
+        else if (/(^|:)events(\/|$)/.test(entry.name)) events.push(entry.value.all)
+        else all.push(...entry.value.all)
+      }
+      const born = all.filter(isNew)
       if (born.length > 0) {
         const births = compiler.births()
         for (const entry of born) compiler.try(() => births.make(entry))
@@ -378,7 +389,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
           compiler = new Compiler(new Names(), pack, compiler)
         }
       }
-      for (const entry of entries) compiler.try(() => {
+      for (const entry of all) compiler.try(() => {
         const { name, value } = entry
         if ((ABOUT as readonly string[]).includes(name)) about[name] = wordIn(value, name)
         else if (name === 'pro') pro = compiler.pro(value)
@@ -387,6 +398,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
         // Without its new things nobody can say what else is wrong with them.
         else if (!isNew(entry) || begun.length > 0) compiler.entry(entry, made.get(entry))
       })
+      if (born.length === 0 || begun.length > 0) compiler.events(events)
     })
   } finally {
     if (begun.length > 0) applyChanges('')

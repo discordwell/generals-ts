@@ -25,6 +25,7 @@ mod bridge;
 mod heightmap;
 mod loadbridges;
 mod mapfile;
+mod places;
 mod polygontrigger;
 mod slots;
 mod terrainlogic;

@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: VictoryConditions.h and VictoryConditions.cpp.
 
 import {
-  AudioEventRTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SetInGameChatType, SubsystemInterface, VictoryType,
+  AudioEventRTS, VICTORY_BY_EVENTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SetInGameChatType, SubsystemInterface, VictoryType,
 } from './all.ts'
 
 const { VICTORY_NOBUILDINGS, VICTORY_NOUNITS } = VictoryType
@@ -189,7 +189,7 @@ export class VictoryConditions extends VictoryConditionsInterface {
       if (!player.hasAnyUnits()) return true
     } else if (this.m_victoryConditions & VICTORY_NOBUILDINGS) {
       if (!player.hasAnyBuildings_KindOfMaskType(mask)) return true
-    }
+    } else if (this.m_victoryConditions === VICTORY_BY_EVENTS && player.m_isPlayerDead) return true
 
     return false
   }

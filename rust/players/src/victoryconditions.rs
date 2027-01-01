@@ -28,6 +28,9 @@ use xfer::State;
 /// Bits of VictoryType: what a player has to have lost
 const NOTHING_LEFT: i32 = VictoryType::VICTORY_NOBUILDINGS.0 | VictoryType::VICTORY_NOUNITS.0;
 
+/// Not in the original: nobody has lost before a script has beaten him.
+pub const VICTORY_BY_EVENTS: i32 = 4;
+
 pub struct VictoryConditions {
     pub m_victoryConditions: i32,
     /// Who takes part: neither the neutral player nor civilians, and nobody who watches
@@ -116,6 +119,7 @@ impl VictoryConditions {
             it if it == VictoryType::VICTORY_NOBUILDINGS.0 => {
                 !Player::hasAnyBuildings(w, player, KindOfMaskType::of([KindOfType::KINDOF_MP_COUNT_FOR_VICTORY]))
             }
+            VICTORY_BY_EVENTS => w[player].m_isPlayerDead,
             _ => false,
         }
     }

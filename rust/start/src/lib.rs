@@ -2,6 +2,7 @@
 //! engine plays alone.
 
 mod changes;
+mod events;
 mod gameinfo;
 mod newgame;
 mod sideslist;

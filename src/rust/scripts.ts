@@ -83,6 +83,18 @@ export function allScripts(): Script[] {
     list ? [...scriptsOf(list), ...chain(list.getScriptGroup(), it => it.getNext()).flatMap(scriptsOf)] : [])
 }
 
+/** How a counter stood in a frame of the page */
+export interface Counted { value: number; frame: number; isTimer: boolean }
+/** Which counters an action of an event shows, by their names, with what the host says of them: in the order of its words, as `ownWords` in rust/scripts/src/page.rs goes through them. */
+export function countedBy(script: number, isFalse: boolean, place: number, numbers: readonly number[]): [string, Counted][] {
+  const it = allScripts()[script], action = it && chain(isFalse ? it.getFalseAction() : it.getAction(), it => it.getNext())[place]
+  if (!action || numbers.length === 0) return []
+  const words = Array.from({ length: action.getNumParameters() }, (_, i) => action.getParameter(i)!.getString()).find(text => text.startsWith('PACK:Event')) ?? ''
+  const names = words.split(' ').slice(1).map(pair => pair.split('=')).filter(([name]) => !['to', 'player', 'killer'].includes(name!)).map(([, its]) => its!)
+  const isTimer = action.getActionType() === ScriptAction_ScriptActionType.DISPLAY_COUNTDOWN_TIMER
+  return names.slice(0, numbers.length).map((name, i) => [name, { value: numbers[i]!, frame: G.TheGameLogic!.getFrame(), isTimer }])
+}
+
 /** What the engine in Rust hears from the page is an order with a number of its own: `answerOf` in rust/orders/src/lib.rs. */
 const CAMERA_FINISHED = 3000, VIDEO_COMPLETED = 3001, UI_INTERACT = 3002, MUSIC_TRACK = 3003
 

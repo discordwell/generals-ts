@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
+use crate::events;
 use crate::gameinfo::{GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
@@ -76,7 +77,8 @@ pub fn startNewGame(
     let broken = |_| Error::from("the map is broken");
     let rules = Arc::new(rules.finish(steps));
     let (global, names) = (&rules.TheGlobalData, &rules.TheNameKeyGenerator);
-    let ground = TerrainLogic::loadMap(&bytes, names.clone(), (global.m_waterExtentX, global.m_waterExtentY), isOptimized).map_err(broken)?;
+    let mut ground = TerrainLogic::loadMap(&bytes, names.clone(), (global.m_waterExtentX, global.m_waterExtentY), isOptimized).map_err(broken)?;
+    ground.addEventPlaces(&rules.TheEvents, isOptimized);
 
     let mut random = RandomValue::default();
     random.InitRandom(game.m_seed);
@@ -105,6 +107,7 @@ pub fn startNewGame(
             .map_err(|_| "the scripts of skirmishes are broken")?;
     }
     sides.addPlayers(game, &rules, isSkirmish);
+    events::addArmy(&mut sides, game, &rules);
     sides.validateSides();
 
     let mut w = logic::begin(order, game.m_seed, rules.clone(), 0, threads);
@@ -117,6 +120,7 @@ pub fn startNewGame(
     }
     let standIns = if game.canBeLeft() { standInsOf(&sides, &rules) } else { Vec::new() };
     newPlayers(&mut w, &mut sides, game, &rules, proRules.get(ProRule::startingMoney) as u32 * 1000);
+    events::addTeams(&w, &mut sides, game, &rules)?;
     newTeams(&mut w, &sides);
     // if there are no other teams (happens for debugging) don't end the game immediately
     if mission.is_none()
@@ -129,12 +133,13 @@ pub fn startNewGame(
             first.m_firstScript.insert(0, script)
         }
     }
+    events::addScripts(&w, &mut sides, game, &rules)?;
     newScripts(&mut w, &sides, standIns, mission.as_ref(), &rules);
     enforceProRules(&mut w, proRules);
     if mission.is_none() {
         VictoryConditions::cachePlayerPtrs(&mut w)
     }
-    w.the_mut::<VictoryConditions>().m_victoryConditions = VictoryType::VICTORY_NOBUILDINGS.0;
+    w.the_mut::<VictoryConditions>().m_victoryConditions = events::beaten(&rules);
 
     let objects = ground.objects.clone();
     logic::newMap(&mut w, ground);

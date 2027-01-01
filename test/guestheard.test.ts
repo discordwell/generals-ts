@@ -29,7 +29,7 @@ test('the guns at the windows of a house stand where the letter says, and go whe
       },
     },
   })
-  const scene = { idOf: (name: number) => (name === 3 ? HOUSE : 0), placeOf: () => ({ x: 100, y: 200, z: 10 }), text: () => '', weaponOf: () => 0, onSuperweapon() {}, scriptOf: () => -1 } satisfies Scene
+  const scene = { idOf: (name: number) => (name === 3 ? HOUSE : 0), placeOf: () => ({ x: 100, y: 200, z: 10 }), text: () => '', weaponOf: () => 0, onSuperweapon() {}, counted() {}, scriptOf: () => -1 } satisfies Scene
   const show = (more: number[]): void => {
     const out = new Out()
     assert.ok(sayHeard({ kind: KIND.GUNS, number: 0, things: [3], x: 0, y: 0, high: 0, end: null, more, serial: 0 } as never, out, scene))
@@ -62,7 +62,7 @@ test('everybody reads the same health of a thing: who owns it, who does not, and
 })
 
 test('what a script of the map shows is found by its side, since a guest has no scripts of computers, and one that he does not have shows nothing', () => {
-  const scene = { idOf: () => 0, placeOf: () => null, text: () => '', weaponOf: () => 0, onSuperweapon() {}, scriptOf: (side: number, number: number) => (side === 1 && number < 3 ? 40 + number : -1) } satisfies Scene, out = new Out()
+  const scene = { idOf: () => 0, placeOf: () => null, text: () => '', weaponOf: () => 0, onSuperweapon() {}, counted() {}, scriptOf: (side: number, number: number) => (side === 1 && number < 3 ? 40 + number : -1) } satisfies Scene, out = new Out()
   const say = (side: number, number: number): boolean => sayHeard({ kind: KIND.SCRIPT, number, things: [], x: 0, y: 0, high: 0, end: null, more: [0, 1, 4, side], serial: 0 } as never, out, scene)
   assert.ok(say(1, 2))
   const words = new Words(out.buffer, 0, out.length)

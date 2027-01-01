@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { LOOKS, SORTS } from '../src/packs/assets.ts'
+import { ACTIONS, CONDITIONS, type Place } from '../src/packs/deeds.ts'
 import { ALSO, ARMOR, BLOCKS, BODY, type Field, POWER, RANK, SCIENCE, THING, type Unit, UPGRADE, WAY, WEAPON } from '../src/packs/fields.ts'
 
 const number = (n: number, unit: Unit): string => (unit === '%' ? `${n * 100}%` : unit === '$' ? `$${n}` : unit === 's' && n > 0 ? `${Number(n.toPrecision(2))} s` : String(n))
@@ -56,7 +57,19 @@ export function ends(): string {
   ].join('\n')
 }
 
+export const DEEDS_FILE = join(import.meta.dirname, '../rust/rules/src/deeds.rs')
+/** What an event of a pack can come to, for the same program */
+export function deeds(): string {
+  const place = (it: Place): string => (typeof it === 'string' ? `Place::${it[0]!.toUpperCase()}${it.slice(1)}` : `Place::Number(${it[0]}, ${it[1]})`)
+  const table = (name: string, says: string, all: Record<string, readonly Place[]>): string[] => [`/// ${says}`, `pub(crate) const ${name}: &[(&str, &[Place])] = &[`, ...Object.entries(all).map(([deed, places]) => `    ("${deed}", &[${places.map(place).join(', ')}]),`), '];']
+  return [
+    '//! Written by tools/packs.ts from src/packs/deeds.ts: which conditions and actions of scripts the events of a pack can come to, and what may stand in each of their places (docs/events.md).', '', 'use crate::events::Place;', '',
+    ...table('CONDITIONS', 'What can be asked', CONDITIONS), ...table('ACTIONS', 'What can be done', ACTIONS), '',
+  ].join('\n')
+}
+
 if (process.argv[1] === import.meta.filename) {
+  writeFileSync(DEEDS_FILE, deeds())
   writeFileSync(FILE, written())
   writeFileSync(LOOKS_FILE, looks())
   writeFileSync(READY_FILE, ready())

@@ -56,7 +56,25 @@ pub(crate) fn showAction(w: &mut Now, ActionRef { script, isFalse, place }: Acti
         object: it.m_callingObject.map_or(ObjectID::INVALID_ID, |object| w.getID(object)),
         player: it.m_currentPlayer.map_or(-1, |player| w[player].m_playerIndex as i32),
     };
-    w.the_mut::<Shown>().0.push((Audience::All, Seen::Script { script, isFalse, place, whom }))
+    let (audience, numbers) = ownWords(w, action);
+    w.the_mut::<Shown>().0.push((audience, Seen::Script { script, isFalse, place, whom, numbers }))
+}
+/// What a label of an event of a pack says behind its name, as `PACK:Event7 to=2 wave=Pack.c.wave` (`ownWords` in src/engine/events.ts): for whom alone it is, and which counters stand in it
+fn ownWords(w: &W, action: &ScriptAction) -> (Audience, Vec<i32>) {
+    let it = engine(w);
+    let (mut audience, mut numbers) = (Audience::All, Vec::new());
+    let words = action.m_parms.iter().find(|it| it.m_string.starts_with(b"PACK:Event")).map_or(&[][..], |it| &it.m_string[..]);
+    for (name, its) in words.split(|c| *c == b' ').filter_map(|pair| pair.iter().position(|c| *c == b'=').map(|at| (&pair[..at], &pair[at + 1..]))) {
+        match name {
+            b"to" => {
+                let name = [b"player", its].concat();
+                audience = Audience::Player(it.m_playerNames.iter().position(|it| it[..] == name[..]).map_or(u8::MAX, |at| at as u8))
+            }
+            b"player" | b"killer" => {}
+            _ => numbers.push(it.getCounter(its).map_or(0, |it| it.value)),
+        }
+    }
+    (audience, numbers)
 }
 fn movesCamera(action: ScriptAction_ScriptActionType) -> bool {
     use ScriptAction_ScriptActionType as T;

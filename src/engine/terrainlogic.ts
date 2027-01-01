@@ -1019,6 +1019,8 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   }
 
   getFirstWaypoint(): Waypoint | null { return this.m_waypointListHead }
+  /** Not in the C++: a map can have none, and a pack brings some. */
+  friend_setFirstWaypoint(way: Waypoint): void { this.m_waypointListHead = way }
 
   /** Given a name, return the associated waypoint. */
   getWaypointByName(name: string): Waypoint | null {

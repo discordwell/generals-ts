@@ -116,6 +116,7 @@ impl SavedGame {
         let bytes = files::decompressData(map.to_vec()).ok_or(Error("the map is broken"))?;
         let extent = (rules.TheGlobalData.m_waterExtentX, rules.TheGlobalData.m_waterExtentY);
         let mut ground = TerrainLogic::loadMap(&bytes, rules.TheNameKeyGenerator.clone(), extent, !isExact).map_err(|_| Error("the map is broken"))?;
+        ground.addEventPlaces(&rules.TheEvents, !isExact);
         if let Some(block) = self.block(b"CHUNK_TerrainLogic") {
             // W3DTerrainLogic, TerrainLogic
             let mut xfer = XferLoad::new(block);

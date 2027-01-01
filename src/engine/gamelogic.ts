@@ -32,8 +32,8 @@ import {
   SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal,
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
-  TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
+  TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
+  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, addEventArmy, addEventPlaces, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
 const fround = Math.fround
@@ -875,6 +875,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
             alliesString += teamPlayerName
           }
         }
+        // Not in the C++: whom the events of a pack bring
+        if (hasEventArmy()) enemiesString += ` ${PACK_ARMY}`
         d.setAsciiString(TheKey_playerAllies.key(), alliesString)
         d.setAsciiString(TheKey_playerEnemies.key(), enemiesString)
 
@@ -931,6 +933,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     d.setAsciiString(TheKey_teamOwner.key(), 'ReplayObserver')
     d.setBool(TheKey_teamIsSingleton.key(), true)
     G.TheSidesList!.addTeam(d)
+    if (game) addEventArmy(game)
     G.TheSidesList!.validateSides()
 
     // update the loadscreen
@@ -991,6 +994,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       }
     }
 
+    if (game) addEventScripts(game)
+
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_VICTORY_CONDITION_SETUP)
 
@@ -1000,7 +1005,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // Tell the multiplayer victory condition singleton that the players are created
     G.TheVictoryConditions!.cachePlayerPtrs()
-    G.TheVictoryConditions!.setVictoryConditions(VictoryType.VICTORY_NOBUILDINGS)
+    G.TheVictoryConditions!.setVictoryConditions(beatenByEvents())
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_VICTORY_CONDITION_SET_VICTORY_CONDITION)
@@ -1024,6 +1029,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // update the terrain logic now that all is loaded
     G.TheTerrainLogic!.newMap(loadingSaveGame)
+    addEventPlaces()
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP)

@@ -55,6 +55,8 @@ pub enum Change {
     Ban { kind: Kind, name: AsciiString },
     /// So many of these together a player may have at once.
     Limit { most: i32, things: Vec<AsciiString> },
+    /// Places, kinds of teams and scripts: events.rs
+    Event(EventLine),
 }
 
 /// What nobody may have, and of what nobody may have more: object/src/prorules.rs asks.
@@ -118,6 +120,13 @@ impl Changes {
         for line in lines {
             let words = line.split(|c| *c == b'*').map(plain).collect::<Result<Vec<_>>>()?;
             let words: Vec<&[u8]> = words.iter().map(|word| &word[..]).collect();
+            if let Some(event) = EventLine::read(&words) {
+                match event {
+                    Some(event) => changes.all.push(Change::Event(event)),
+                    None => return bad(line),
+                }
+                continue;
+            }
             let kind = |name: &[u8]| KINDS.iter().find(|(word, _)| word.as_bytes() == name).map(|(_, kind)| *kind);
             let of = |name: &[u8]| AsciiString::from(name);
             let change = match words[..] {
@@ -309,6 +318,9 @@ impl Rules {
         }
         let mut own = Vec::new();
         changes.iter().try_for_each(|it| self.changeOne(it, &mut own).map_err(|e| e.inside(format!("{it:?}\n"))))?;
+        if let Some(line) = noEvents(&self.TheEvents) {
+            return error("INI_INVALID_DATA", format!("no set says this: {line:?}"));
+        }
         WeaponStore::postProcessLoad(self);
         Ok(())
     }
@@ -355,6 +367,10 @@ impl Rules {
             Change::Limit { most, things } => {
                 let things = things.iter().map(|name| last(self, THINGS, name)).collect::<Result<_>>()?;
                 self.TheBans.limits.push((*most, things));
+                Ok(())
+            }
+            Change::Event(line) => {
+                self.TheEvents.push(line.clone());
                 Ok(())
             }
         }

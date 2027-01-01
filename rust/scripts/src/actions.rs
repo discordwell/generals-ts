@@ -1475,6 +1475,15 @@ pub(crate) fn doPlayerGrantScience(w: &mut Now, p: &[Parameter]) {
         Player::grantScience(w, player, science);
     }
 }
+/// Not in the original
+pub(crate) fn doPlayerReceiveUpgrade(w: &mut Now, p: &[Parameter]) {
+    let center = &rules(w).TheUpgradeCenter;
+    let upgrade = rules(w).TheNameKeyGenerator.findKey(p[1].getString()).map(|key| center.find(key)).filter(|it| it.is_some());
+    let isPlayers = |it: &UpgradeTemplateRef| center[*it].m_type == UpgradeType::UPGRADE_TYPE_PLAYER;
+    if let (Some(player), Some(upgrade)) = (playerOf(w, &p[0]), upgrade.filter(isPlayers)) {
+        Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE)
+    }
+}
 pub(crate) fn doPlayerPurchaseScience(w: &mut Now, p: &[Parameter]) {
     if let (Some(player), Some(science)) = (playerOf(w, &p[0]), scienceOf(w, &p[1])) {
         Player::attemptToPurchaseScience(w, player, science);

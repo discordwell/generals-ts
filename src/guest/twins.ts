@@ -7,6 +7,7 @@ import {
 import { Eyes } from '../rust/eyes.ts'
 import { fogWord } from '../rust/fog.ts'
 import { scriptsOf } from '../rust/localscripts.ts'
+import { type Counted, countedBy } from '../rust/scripts.ts'
 import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
 import { AWAKE, fillPile, levelGround, wordsOfTeam } from '../rust/twins.ts'
@@ -118,15 +119,22 @@ export class LetterTwins {
   readonly program: Program
   /** A superweapon stands: the player whose it is, and the number of its template. */
   onSuperweapon: (owner: number, look: number) => void = () => {}
+  /** Counters of events that stand on the screen. Nobody else is known here. */
+  private readonly counters = new Map<string, Counted>()
+  private counter(): number {
+    const name = new TextDecoder('latin1').decode(new Uint8Array(this.out.buffer, 0, this.asked)), it = this.counters.get(name)
+    return !it ? 0 : it.isTimer ? Math.max(0, it.value - Math.round(G.TheGameLogic!.getFrame() - it.frame)) : it.value
+  }
+  /** So many bytes logic.ts has put there. */
+  private asked = 0
 
   constructor() {
     const { out } = this, nothing = (): number => 0, noWords = (): void => out.clear()
     const exports: Exports & { _initialize(): void } = {
       _initialize() {}, play_sit() {},
-      // Nobody reads what logic.ts puts there.
-      room: size => (out.holds(size), 0),
+      room: size => (out.holds(size), this.asked = size, 0),
       play_reads: () => 1, play_begin: () => this.begin(), play_frame: () => this.frame(), play_rows: nothing, play_words: () => out.length,
-      play_anew: () => 0xffffffff, play_counter: nothing, play_flag: nothing, play_sum: nothing, play_asks: nothing, play_look: noWords, play_random: noWords, play_sums: noWords, play_squads: noWords, play_strengths: noWords,
+      play_anew: () => 0xffffffff, play_counter: () => this.counter(), play_flag: nothing, play_sum: nothing, play_asks: nothing, play_look: noWords, play_random: noWords, play_sums: noWords, play_squads: noWords, play_strengths: noWords,
       // Nothing is saved here, and nobody can part from the others.
       play_save: nothing, play_history: nothing, play_state: nothing, play_ground: nothing, play_bytes: nothing, play_differs: noWords, play_take: nothing, play_parted: nothing, play_spoil: nothing,
     }
@@ -339,6 +347,7 @@ export class LetterTwins {
     count = 0
     const scene: Scene = {
       idOf: name => this.idOf(name), placeOf: id => this.byId.get(id) ?? null, text: number => guest.text(number), weaponOf: name => lists.weaponOf.get(name) ?? 0, onSuperweapon: (owner, look) => this.onSuperweapon(owner, look), scriptOf,
+      counted: (...which) => { for (const [name, counted] of countedBy(...which)) this.counters.set(name, counted) },
     }
     const heard = [...this.early.splice(0), ...letters.takeEvents().map(event => ({ event, until: now + WAITS }))]
     for (const { event, until } of heard) {

@@ -26,6 +26,8 @@ export interface Scene {
   weaponOf(name: string): number
   /** The place of a script among all that the page has, by its side and its place there, or -1 */
   scriptOf(side: number, number: number): number
+  /** An action of a script speaks of counters, which stand so. */
+  counted(script: number, isFalse: boolean, place: number, numbers: readonly number[]): void
   /** A superweapon stands: the player whose it is, and the number of its template */
   onSuperweapon(owner: number, look: number): void
 }
@@ -146,6 +148,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
     case KIND.SCRIPT: {
       const script = scene.scriptOf(more[3] ?? -1, number)
       if (script < 0) return false
+      scene.counted(script, more[0] === 1, more[1] ?? 0, more.slice(4))
       begins(SAY.SCRIPT)
       out.int(script)
       ints(0, 1)

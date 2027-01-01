@@ -27,7 +27,7 @@ function forged(letter: Letter): Uint8Array {
   return Uint8Array.of(letter.number & 255, letter.number >> 8, 0, ...writer.end())
 }
 G.TheTerrainLogic = { getGroundHeight: () => 0 } as never
-const scene: Scene = { idOf: name => name, placeOf: () => null, text: number => `text${number}`, weaponOf: () => 0, onSuperweapon() {}, scriptOf: () => 0 }
+const scene: Scene = { idOf: name => name, placeOf: () => null, text: number => `text${number}`, weaponOf: () => 0, onSuperweapon() {}, counted() {}, scriptOf: () => 0 }
 const heard = (event: Partial<Heard>): Heard => ({ kind: 0, number: 0, things: [], x: 0, y: 0, high: 0, end: null, more: [], serial: -1, ...event })
 
 test('a letter speaks only of cells that the map has', () => {

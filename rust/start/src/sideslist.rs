@@ -160,7 +160,7 @@ impl TeamsInfo {
         TeamsInfo { teamName: d.text("teamName"), teamOwner: d.text("teamOwner"), teamIsSingleton: d.bool("teamIsSingleton"), info }
     }
     /// A player's own team
-    fn default(player: &AsciiString) -> TeamsInfo {
+    pub(crate) fn default(player: &AsciiString) -> TeamsInfo {
         TeamsInfo { teamName: teamOf(player), teamOwner: player.clone(), teamIsSingleton: true, ..Default::default() }
     }
     /// That of a side becomes one of its player: his number stands behind its name and those of its scripts.
@@ -338,7 +338,8 @@ impl SidesList {
                 playerIsHuman: slot.isHuman(),
                 playerFaction: factionOf(slot.m_playerTemplate),
                 playerAllies: allies.into_iter().map(nameOf).collect(),
-                playerEnemies: enemies.into_iter().map(nameOf).collect(),
+                // Whom the events of a pack bring is everybody's enemy.
+                playerEnemies: enemies.into_iter().map(nameOf).chain(rules.eventArmy().map(|_| rules::PACK_ARMY.into())).collect(),
                 playerColor: color.map(MultiplayerColor::getColor),
                 playerNightColor: color.map(MultiplayerColor::getNightColor),
                 multiplayerStartIndex: slot.m_startPos,
@@ -365,6 +366,12 @@ impl SidesList {
             ..Default::default()
         });
         self.m_teamrec.push(TeamsInfo::default(&"ReplayObserver".into()))
+    }
+
+    /// Which player he is who has this name in the map
+    pub fn numberOf(&self, name: &str) -> Option<u8> {
+        let mut named = self.m_sides.iter().filter(|side| !side.playerName.is_empty());
+        named.position(|side| side.playerName == *name).map(|at| at as u8 + 1)
     }
 
     /// What is missing in a map, or contradicts itself

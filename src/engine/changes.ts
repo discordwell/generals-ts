@@ -2,7 +2,8 @@
 // here. Names, languages and shares are settled by then, so this engine and the one in Rust (rust/rules/src/changes.rs) only do what it says, one line after the other. All of it is taken back when the game is over.
 
 import {
-  ArmorTemplate, G, type Image, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse, forgetKinds,
+  ArmorTemplate, G, type Image, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse,
+  forgetKinds, EVENT_WORDS, type EventLine, Events, isEventWord,
 } from './all.ts'
 import { PACK_ADDRESS, type PackMark } from './packmark.ts'
 
@@ -27,6 +28,8 @@ export type Change =
   | { does: '<'; most: number; things: readonly string[] }
   /** What is seen or heard of it is a file of the pack (docs/packs.md). No state goes by it: it is for the client alone, `Looks`. */
   | { does: '^'; kind: Kind; name: string; what: string; file: string }
+  /** Places, kinds of teams and scripts: events.ts */
+  | EventLine
 
 export interface Changes {
   name: string
@@ -63,6 +66,7 @@ const wordsOf = (change: Change): string[] => {
     case '-': return [change.kind, change.name]
     case '<': return [String(change.most), ...change.things]
     case '^': return [change.kind, change.name, change.what, change.file]
+    default: return [...change.words]
   }
 }
 /** As the settings of a game, recordings, saved games and rooms say it, in one line of ASCII. */
@@ -78,6 +82,12 @@ export function readChanges(list: string): Changes | null {
   let text = '', pack: PackMark | null = null
   for (const [does, ...words] of lines as string[][]) {
     if (words.some(word => word === null)) return null
+    if (isEventWord(does!)) {
+      const [least, most] = EVENT_WORDS[does]
+      if (words.length < least || words.length > most) return null
+      all.push({ does, words })
+      continue
+    }
     const [a = '', b = '', c = '', d = '', e = ''] = words, kind = a as Kind
     const count = { '=': 5, '+': 3, '#': words.length === 5 ? 5 : 3, '>': 4, "'": 2, '-': 2, '~': 1, '^': 4, '@': 3 }[does!]
     if (does !== '<' && words.length !== count) return null
@@ -390,7 +400,9 @@ function changeOne(change: Change, pack: PackMark | null): void {
     case '^': {
       const back = Looks.put?.(change, pack)
       if (back) undo.push(back)
+      return
     }
+    default: Events.lines.push(change)
   }
 }
 
@@ -401,6 +413,7 @@ export function applyChanges(list: string): void {
   own = new Set()
   noBans()
   forgetKinds()
+  Events.lines = []
   InForce.list = ''
   if (list === '') return
   const changes = readChanges(list)

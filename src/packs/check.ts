@@ -1,10 +1,11 @@
 // A list of changes that came from somebody else: whether a set could say each of its lines, with numbers between the same ends. So whoever has made it by hand can do no more with it than whoever writes a set, and nothing that
 // src/packs/differences.ts does not say to those who are asked to play with it: a button that is gone, a soldier under another's name.
 
-import { applyChanges, type Change, type Changes, G, type Kind, readChanges, withRulesOfFiles } from '../engine/all.ts'
+import { applyChanges, type Change, type Changes, type EventLine, G, isEventWord, type Kind, readChanges, withRulesOfFiles } from '../engine/all.ts'
 import { mayLook } from './assets.ts'
 import { SPELLS } from './births.ts'
 import { blockOfClass, scienceInfo } from './cells.ts'
+import { noEvents } from './deeds.ts'
 import { ARMOR, BLOCKS, BODY, type Field, type Place, POWER, SCIENCE, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
 
 /** A name of the files, and a label of a set's own: no other one is its to say. */
@@ -52,8 +53,11 @@ class Check {
   private readonly given = new Map<string, string>()
   private readonly counts = new Map<string, number>()
   private readonly hasPack: boolean
+  /** The first line that no event says */
+  private readonly unsaid: EventLine | null
   constructor({ all, pack }: Changes) {
     this.hasPack = pack != null
+    this.unsaid = noEvents(all.filter((change): change is EventLine => isEventWord(change.does)))
     for (const change of all) {
       if (change.does === '+') this.made.set(`${change.kind} ${change.name}`, change.like)
       else if (change.does === '#') {
@@ -82,6 +86,7 @@ class Check {
       case '-': return NAME.test(change.name)
       case '<': return change.most >= 1 && change.things.length <= 1000 && change.things.every(name => NAME.test(name))
       case '^': return NAME.test(change.name) && this.hasPack && mayLook(change)
+      default: return change !== this.unsaid
     }
   }
   private mayBeLine({ kind, name, module, field, value }: Line): boolean {

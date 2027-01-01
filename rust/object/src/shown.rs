@@ -122,7 +122,8 @@ pub enum Seen {
     /// The guns that look out of the windows of a house: all that it has from now on
     Guns { who: ObjectID, guns: Vec<GunSeen> },
     /// An action of a script that only the page can do, or that it does too: camera, films, sounds, texts. Which one, by its place among all scripts of the game
-    Script { script: u32, isFalse: bool, place: u16, whom: Whom },
+    /// `numbers`: how the counters stand of which its words speak, for a page that has none
+    Script { script: u32, isFalse: bool, place: u16, whom: Whom, numbers: Vec<i32> },
     /// Scripts call this thing by this name from now on.
     Named { who: ObjectID, name: AsciiString },
 }

@@ -31,7 +31,9 @@ pub mod classes;
 mod controlbar;
 mod cratesystem;
 mod damagefx;
+mod deeds;
 mod ends;
+mod events;
 mod filerepairs;
 mod finish;
 mod geometry;
@@ -63,6 +65,7 @@ pub use changes::*;
 pub use controlbar::*;
 pub use cratesystem::*;
 pub use damagefx::*;
+pub use events::*;
 pub use filerepairs::REPAIRS;
 pub use geometry::*;
 pub use globaldata::*;
@@ -143,6 +146,8 @@ pub struct Rules {
     pub TheAudio: AudioEventInfos,
     /// What the players of this game have agreed to go without
     pub TheBans: Bans,
+    /// Places, kinds of teams and scripts that a pack brings into the game: events.rs
+    pub TheEvents: Vec<EventLine>,
 }
 
 // The parse functions of INI.cpp that look something up.

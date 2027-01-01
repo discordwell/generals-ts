@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ScriptActions.cpp and ScriptActions.h.
 
-import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, Pro, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, isNetworkGame, ref, toInt, translate_UnicodeString } from './all.ts'
+import { AllowPlayerRelationship, type AttitudeType, AudioAffect, AudioEventRTS, AudioHandleSpecialValues, BuildableStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, CaveInterface, type CommandButtonHuntUpdate, CommandOption, CommandSourceType, type ContainModuleInterface, Coord2D, Coord3D, DRAWABLE_FRAMES_PER_FLASH, DamageInfo, DamageType, DeathType, type DeliverPayloadAIUpdate, DisabledType, DistanceCalculationType, type EvacDisposition, FOREVER, FilterModes, FilterTypes, G, GUICommandType, GameWindow, GuardMode, HideControlBar, INVALID_ANGLE, IterOrderType, KINDOFMASK_NONE, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, MAP_XY_FACTOR, MAX_COMMANDS_PER_SET, Matrix3D, NAMEKEY, NEVER, NO_MAX_SHOTS_LIMIT, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PLAYERMASK_ALL, Parameter_GREATER, Parameter_GREATER_EQUAL, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterGarrisonable, PartitionFilterGarrisonableByPlayer, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PartitionFilterPolygonTrigger, PartitionFilterRejectByKindOf, PartitionFilterSameMapStatus, PartitionFilterThing, PartitionFilterUnmannedObject, PartitionFilterValidCommandButtonTarget, PartitionSolver, PlayerType, Pro, REAL_TO_INT_CEIL, RGBColor, RTS, RadarEventType, RailroadBehavior, Relationship, ScienceAvailabilityType, ScienceType, ScriptAction, ScriptAction_ScriptActionType, SequentialScript, ShowControlBar, SolutionType, SpecialPowerType, StaticNameKey, StickyBombUpdate, SubsystemInterface, SupplyWarehouseDockUpdate, TheObjectFlagsNames, type ThingTemplate, TimeOfDay, ValueOrThreat, Vector3, View_CameraLockType, View_CameraShakeType, isNetworkGame, ref, toInt, translate_UnicodeString, UpgradeStatusType, UpgradeType, ownWords } from './all.ts'
 
 const fround = Math.fround
 
@@ -985,6 +985,9 @@ export class ScriptActions extends ScriptActionsInterface {
         return
       case ScriptAction_ScriptActionType.PLAYER_SET_RANKLEVELLIMIT:
         this.doMapSetRankLevelLimit(pAction.getParameter(0)!.getInt())
+        return
+      case ScriptAction_ScriptActionType.PLAYER_RECEIVE_UPGRADE:
+        this.doPlayerReceiveUpgrade(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
         return
       case ScriptAction_ScriptActionType.PLAYER_GRANT_SCIENCE:
         this.doPlayerGrantScience(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getString())
@@ -2635,7 +2638,9 @@ export class ScriptActions extends ScriptActionsInterface {
     theGroup.groupDoCommandButtonAtPosition(commandButton, pWaypoint.getLocation(), CommandSourceType.CMD_FROM_SCRIPT)
   }
   doDisplayCountdownTimer(timerName: string, timerText: string): void {
-    G.TheInGameUI!.addNamedTimer(timerName, G.TheGameText!.fetch(timerText), true)
+    const own = ownWords(timerText)
+    if (own === null) return
+    G.TheInGameUI!.addNamedTimer(timerName, own ?? G.TheGameText!.fetch(timerText), true)
   }
   doHideCountdownTimer(timerName: string): void {
     G.TheInGameUI!.removeNamedTimer(timerName)
@@ -2647,7 +2652,9 @@ export class ScriptActions extends ScriptActionsInterface {
     G.TheInGameUI!.showNamedTimerDisplay(true)
   }
   doDisplayCounter(counterName: string, counterText: string): void {
-    G.TheInGameUI!.addNamedTimer(counterName, G.TheGameText!.fetch(counterText), false)
+    const own = ownWords(counterText)
+    if (own === null) return
+    G.TheInGameUI!.addNamedTimer(counterName, own ?? G.TheGameText!.fetch(counterText), false)
   }
   doHideCounter(counterName: string): void {
     G.TheInGameUI!.removeNamedTimer(counterName)
@@ -3018,6 +3025,8 @@ export class ScriptActions extends ScriptActionsInterface {
     pPlayer.killPlayer()
   }
   doDisplayText(displayText: string): void {
+    const own = ownWords(displayText)
+    if (own !== undefined) return void (own !== null && G.TheInGameUI!.message('%s', own))
     G.TheInGameUI!.message_AsciiString(displayText)
   }
   doDisplayCinematicText(displayText: string, fontType: string, timeInSeconds: number): void {
@@ -4283,6 +4292,11 @@ export class ScriptActions extends ScriptActionsInterface {
     const science = G.TheScienceStore!.getScienceFromInternalName(scienceName)
     if (science === ScienceType.SCIENCE_INVALID) return
     pPlayer.grantScience(science)
+  }
+  /** Not in the original */
+  doPlayerReceiveUpgrade(playerName: string, upgradeName: string): void {
+    const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName), upgrade = G.TheUpgradeCenter!.findUpgrade(upgradeName)
+    if (pPlayer && upgrade?.getUpgradeType() === UpgradeType.UPGRADE_TYPE_PLAYER) pPlayer.addUpgrade(upgrade, UpgradeStatusType.UPGRADE_STATUS_COMPLETE)
   }
   doPlayerPurchaseScience(playerName: string, scienceName: string): void {
     const pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(playerName)

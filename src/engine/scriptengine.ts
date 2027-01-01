@@ -241,7 +241,7 @@ export class SequentialScript extends Snapshot {
 type Templates<Item extends string> = { readonly [item in Item]?: readonly (keyof typeof Parameter_ParameterType)[] }
 
 // Written by a script from ScriptEngine::init. The first parameter of CAMERA_BW_MODE_END and of CAMERA_MOTION_BLUR_FOLLOW is not set in the C++, and so 0, INT.
-// TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED sets three and counts two. What has no template cannot stand in a map: NAMED_RECEIVE_UPGRADE and seven conditions.
+// TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED sets three and counts two. What has no template cannot stand in a map: seven conditions.
 const actionTemplates: Templates<keyof typeof ScriptAction_ScriptActionType> = {
   DEBUG_MESSAGE_BOX: ['TEXT_STRING'],
   DEBUG_STRING: ['TEXT_STRING'],
@@ -334,6 +334,7 @@ const actionTemplates: Templates<keyof typeof ScriptAction_ScriptActionType> = {
   PLAYER_SET_RANKLEVEL: ['SIDE', 'INT'],
   PLAYER_SET_RANKLEVELLIMIT: ['INT'],
   PLAYER_GRANT_SCIENCE: ['SIDE', 'SCIENCE'],
+  PLAYER_RECEIVE_UPGRADE: ['SIDE', 'UPGRADE'], // Ours, for the events of packs. In the original a unit's would have this number, and no map can have it, since it has no template there.
   PLAYER_PURCHASE_SCIENCE: ['SIDE', 'SCIENCE'],
   PLAYER_SCIENCE_AVAILABILITY: ['SIDE', 'SCIENCE', 'SCIENCE_AVAILABILITY'],
   SET_BASE_CONSTRUCTION_SPEED: ['SIDE', 'INT'],

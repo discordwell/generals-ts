@@ -1270,7 +1270,7 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
                 to.extend(coord(&gun.pos))
             }
         }
-        Seen::Script { script, isFalse, place, whom } => {
+        Seen::Script { script, isFalse, place, whom, .. } => {
             begin(to, Says::SCRIPT);
             to.extend([*script, *isFalse as u32, *place as u32, whom.callingTeam, whom.conditionTeam, whom.object.0 as u32, whom.player as u32])
         }

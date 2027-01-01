@@ -359,7 +359,7 @@ impl Door {
                 };
                 sure(event(KIND::GUNS, 0, &[who], &guns.iter().flat_map(one).collect::<Vec<i32>>()))
             }
-            Seen::Script { script, isFalse, place, whom } => {
+            Seen::Script { script, isFalse, place, whom, numbers } => {
                 // The page has the scripts of the map, and not those of computers: what these do is nobody's business either.
                 let Some((side, number)) = w.the::<ScriptEngine>().sideOf(script) else { return };
                 let isComputers = w
@@ -370,7 +370,8 @@ impl Door {
                 if isComputers {
                     return;
                 }
-                sure(event(KIND::SCRIPT, number as i32, &[], &[isFalse as i32, place as i32, whom.player, side as i32]))
+                let words = [&[isFalse as i32, place as i32, whom.player, side as i32][..], &numbers].concat();
+                sure(event(KIND::SCRIPT, number as i32, &[], &words))
             }
             Seen::Wave { who, isOver } => {
                 lasts = Some((who, (KIND::WAVE, 0), isOver));
