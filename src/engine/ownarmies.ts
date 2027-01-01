@@ -41,7 +41,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
   'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
   '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
-  '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14] },
+  '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14], isPlayed: true },
   '1396fd04': { places: [{ at: [2350, 950] }], isPlayed: true },
   '04468431': { places: [{ at: [700, 250], store: [525, 400] }], isPlayed: true },
   '795086b7': { places: [{ at: [600, 250] }] },
@@ -51,7 +51,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'd7deff3b': { places: [{ at: [450, 1300], store: [375, 1525] }], isPlayed: true },
   '485e57e8': { places: [{ at: [700, 2500], store: [475, 2425] }], isPlayed: true },
   // One base for two, and the second has somebody who builds: Zero Hour GLA 2; Generals USA 2, GLA 5, China 5
-  '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }] },
+  '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }], isPlayed: true },
   'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
   '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }] },
   '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
@@ -59,7 +59,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
-  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
   '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },

@@ -11,6 +11,8 @@ export interface CrewRow {
   name: string
   /** 0xrrggbb: his mouse and his choice have it in the game. Null: with an army each they have that of his army, and the map, which gives the first one's, is not known before they play. */
   color: number | null
+  /** Which of two he leads, from 0, or null where all lead one. Who sits behind the second leads one with somebody. */
+  army: number | null
   isReady: boolean
   isHost: boolean
   isHere: boolean
@@ -94,7 +96,9 @@ export class CrewSeat {
     return {
       me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty, armies, side }, isOptimized: lan.getRoom()!.values.get('rules') === String(RULES_LARGE_BATTLES),
       rows: seats.filter(({ place, kind }) => place < SLOTS && (kind === 'player' || (kind === 'open' && place < CREW_SEATS))).map(({ place, kind, name, isReady, isHere }) => ({
-        place, isOpen: kind === 'open', name, color: armies < 2 ? lan.colorIn(place) : phase === 'room' ? null : G.TheCrew?.armyColor(place) ?? null, isReady, isHost: place === host, isHere, part: parts[place] ?? '',
+        place, isOpen: kind === 'open', name, color: armies < 2 ? lan.colorIn(place) : phase === 'room' ? null : G.TheCrew?.armyColor(place) ?? null,
+        army: armies < 2 || kind === 'open' ? null : phase === 'room' ? seats.filter(it => it.kind === 'player' && it.place < place).length % armies : G.TheCrew?.armyAmong(armies, place) ?? null,
+        isReady, isHost: place === host, isHere, part: parts[place] ?? '',
       })),
     }
   }

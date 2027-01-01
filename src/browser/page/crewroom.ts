@@ -18,6 +18,7 @@ const STYLE = `
   .crew .what button { margin-left: auto }
   .crew ol { display: grid; gap: .45em; margin: 0; padding: 0; list-style: none }
   .crew li { display: grid; grid-template-columns: 1.2em minmax(0, 1fr) minmax(0, 1.4fr) 7em; align-items: center; gap: .8em; margin: 0; padding: .35em .5em; border: 0; border-bottom: 1px solid #fff1 }
+  .crew.each li { grid-template-columns: 1.2em minmax(0, 1fr) minmax(0, 1fr) 12.5em }
   .crew li.mine { outline: 1px solid var(--mark); outline-offset: -1px; background: #e2a63b20 }
   .crew li.gone { opacity: .5 }
   .crew b { width: 1.2em; height: 1.2em; border-radius: .2em }
@@ -67,7 +68,7 @@ class Line {
     this.part.title = this.part.ariaLabel = `What ${row.name} does`
     this.mark.hidden = row.isOpen
     this.mark.className = row.isReady || row.isHost ? 'mark' : 'mark waits'
-    write(this.mark, row.isHost ? 'Host' : row.isReady ? 'Ready' : 'Not ready')
+    write(this.mark, `${row.isHost ? 'Host' : row.isReady ? 'Ready' : 'Not ready'}${row.army === null ? '' : row.army === 0 ? ', first army' : ', second army'}`)
     this.sit.hidden = !row.isOpen || row.place === me || !isOpen
   }
 }
@@ -131,6 +132,7 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     fill(armies, [['1', 'One for all'], ...most > 1 ? [['2', 'One each']] as const : []])
     armies.value = String(count)
     withArmies.hidden = most < 2
+    all.classList.toggle('each', count > 1)
     fill(general, [['-1', 'The same general'], ...generals.map(({ side, name }) => [String(side), name] as const)])
     general.value = String(side)
     withGeneral.hidden = count < 2 || !chosen?.isChallenge
