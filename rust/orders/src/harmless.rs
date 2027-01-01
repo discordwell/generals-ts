@@ -21,6 +21,15 @@ pub(crate) fn isHarmless(w: &Now, msg: &Message, chosen: &[Obj]) -> bool {
         Type::MSG_DO_SPECIAL_POWER | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => isOwnOrNobody(objectOf(2)),
         Type::MSG_DO_SPECIAL_POWER_AT_OBJECT => isOwnOrNobody(objectOf(3)),
         Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => isOwnOrNobody(objectOf(msg.arguments.len().max(1) - 1)),
+        // Who guards somebody goes wherever he goes, also where his player sees nobody. No button of the game guards an enemy.
+        Type::MSG_DO_GUARD_OBJECT
+            if rules(w).known
+                && objectOf(0)
+                    .and_then(|it| Object::getPlayerIndex(w, it))
+                    .is_some_and(|his| w.the::<PlayerList>().getRelationship(msg.player, his) == Relationship::ENEMIES) =>
+        {
+            false
+        }
         Type::MSG_DO_GUARD_POSITION | Type::MSG_DO_GUARD_OBJECT => {
             (GuardMode::GUARDMODE_NORMAL.0..=GuardMode::GUARDMODE_GUARD_FLYING_UNITS_ONLY.0).contains(&argument(1))
         }

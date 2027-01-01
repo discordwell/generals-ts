@@ -28,7 +28,9 @@ fn x(w: &World, who: Obj) -> Real {
 
 /// Two tanks of player 0 and one of player 1, 200 apart in y.
 fn scene(threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
-    let mut rules = Rules::default();
+    sceneBy(Rules::default(), threads, turret)
+}
+fn sceneBy(mut rules: Rules, threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
     let text = "Locomotor Treads\n Surfaces = GROUND\n Speed = 60\n TurnRate = 720\n Acceleration = 600\n Braking = 600\n Appearance = TREADS\n StickToGround = Yes\nEnd\nWeapon Gun\n PrimaryDamage = 60\n AttackRange = 150\n AcceptableAimDelta = 5\n DelayBetweenShots = 100\nEnd\n";
     let mut bytes = text.as_bytes().to_vec();
     INI::ready(&mut bytes);
@@ -146,6 +148,24 @@ fn nobody_holds_more_than_there_is_however_often_he_chooses_it() {
     assert!([0, 1].map(|at| x(&w, tanks[at]) > 50.0) == [true, true] && x(&w, tanks[2]) == 0.0);
     order(&mut w, 0, T::MSG_REMOVE_FROM_SELECTED_GROUP, &[word(third), word(99), word(other)].repeat(1000));
     assert_eq!(selected(&w), [one])
+}
+
+/// Where one machine plays the match for all nobody has an enemy followed into the dark: who guards him goes wherever he goes.
+#[test]
+fn nobody_guards_an_enemy_where_the_dark_is_dark() {
+    for known in [false, true] {
+        let (mut w, tanks) = sceneBy(Rules { known, ..Rules::default() }, 1, None);
+        w.the_mut::<PlayerList>().setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        let goal = |w: &World, at: usize| word(w.number(tanks[at]));
+        let isGuarding = |w: &World| w[w[tanks[0]].m_ai.unwrap()].m_stateMachine.m_currentState == AIStateType::AI_GUARD.0 as u32;
+        select(&mut w, 0, &tanks[..1]);
+        let of = goal(&w, 2);
+        order(&mut w, 0, GameMessage_Type::MSG_DO_GUARD_OBJECT, &[of, word(0)]);
+        assert_eq!(isGuarding(&w), !known);
+        let of = goal(&w, 1);
+        order(&mut w, 0, GameMessage_Type::MSG_DO_GUARD_OBJECT, &[of, word(0)]);
+        assert!(isGuarding(&w))
+    }
 }
 
 /// The button of hackers reaches all who are selected with them, and whoever is none stops.
