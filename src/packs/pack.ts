@@ -44,6 +44,8 @@ export interface Pack {
   assets: Files
   /** Everything in maps/, in the same way: 'My Hill/My Hill.map' */
   maps: Files
+  /** What its author means by the names of his language, by the inner names of the game, which are the same in every one */
+  names: ReadonlyMap<string, readonly string[]>
   /** What the texts of the pack are in other languages: by 'de', and then as they stand in the rules and events */
   texts: ReadonlyMap<string, ReadonlyMap<string, string>>
 }
@@ -54,6 +56,10 @@ const KB = 1 << 10, MB = 1 << 20
 export const LARGEST = { pack: 64 * MB, files: 500, path: 120, text: 64 * KB, map: 16 * MB } as const
 
 const HEAD = 'pack.json5'
+/** tools/pack.ts writes it. Nobody has to. */
+export const NAMES = 'names.json5'
+export const namesFile = (names: ReadonlyMap<string, readonly string[]>): Bytes =>
+  new TextEncoder().encode(`// What the names in rules and events mean, in every language of the game: tools/pack.ts has written it.\n{\n${[...names].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, all]) => `  ${JSON.stringify(name)}: ${JSON.stringify(all)},\n`).join('')}}\n`)
 const OF_MAP = /^[^/]+\/[^/]+\.(map|tga|ini|str|txt|wak)$/i, TEXT = /\.json5?$/i
 /** What may lie beside the folders and is for people */
 const PAPERS = /^(readme|licen[cs]e|credits|notices?|changelog)(\.(md|txt))?$/i
@@ -147,13 +153,13 @@ export function openPack(given: Files, on?: Pack): Opened {
       return null
     }
   }
-  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), texts: new Map() }
+  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map() }
   if (!files.has(HEAD)) return { pack: null, mistakes: [{ file: HEAD, line: 1, text: 'there is no pack.json5 in it, which says what the pack is called' }], notes }
 
   let size = 0
   const seen = new Map<string, string>()
   if (files.size > LARGEST.files) tell(HEAD, `a pack has ${LARGEST.files} files at most, and not ${files.size}`)
-  const assets = new Map(on?.assets), maps = new Map(on?.maps), texts = new Map(on?.texts), sets: string[] = []
+  const assets = new Map(on?.assets), maps = new Map(on?.maps), texts = new Map(on?.texts), names = new Map(on?.names), sets: string[] = []
   for (const [path, bytes] of files) {
     size += bytes.length
     const not = whyNoPath(path), twin = seen.get(path.toLowerCase())
@@ -166,6 +172,13 @@ export function openPack(given: Files, on?: Pack): Opened {
       return bytes.length <= most
     }
     if (path === HEAD) isSmaller(LARGEST.text)
+    else if (path === NAMES) {
+      const node = isSmaller(4 * LARGEST.text) ? reads(path) : null
+      if (node?.is === 'group') for (const { name, line, value } of node.all) {
+        const all = value.is === 'list' ? value.all.flatMap(one => (one.is === 'text' && /^[\w.-]{1,120}$/.test(one.text) ? [one.text] : [])) : []
+        all.length > 0 && all.length <= 500 ? names.set(name, all) : tell(path, 'behind each name stands a list of inner names of the game', line)
+      }
+    }
     else if (folder === 'rules/' || folder === 'events/') TEXT.test(name) ? isSmaller(LARGEST.text) && reads(path) && sets.push(path) : tell(path, `in ${folder} lie files that end in .json5`)
     else if (folder === 'assets/') {
       const sort = sortOf(name)
@@ -200,7 +213,7 @@ export function openPack(given: Files, on?: Pack): Opened {
     for (const word of ['name', 'author'] as const) if (pack[word] === '' && !head.all.some(({ name }) => name === word)) tell(HEAD, `it says no ${word} yet, as ${word}: "${word === 'name' ? 'Wizard Wars' : 'somebody'}"`)
   }
   if (pack.on !== '' && !on) notes.push({ file: HEAD, line: 1, text: `it builds on ${pack.on}, which is not here` })
-  Object.assign(pack, { assets, maps, texts, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
+  Object.assign(pack, { assets, maps, names, texts, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
   const length = new TextEncoder().encode(pack.set).length
   if (length > LARGEST.text) tell(HEAD, `its rules and events have ${Math.ceil(length / KB)} KB together, and ${LARGEST.text / KB} is the most`)
   mistakes.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1))

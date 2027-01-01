@@ -8,12 +8,12 @@ import { compileEvents } from './events.ts'
 import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
 import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
-import { cellsOfFound, type Found, Names } from './names.ts'
+import { cellsOfFound, type Found, Names, simple } from './names.ts'
 import { FILE_IN_SET } from './pack.ts'
 import { isLikeTheirs, tidy } from './words.ts'
 
 /** The pack in which a set stands, and its files below assets/ */
-export interface InPack { mark: PackMark; files: ReadonlySet<string> }
+export interface InPack { mark: PackMark; files: ReadonlySet<string>; names?: ReadonlyMap<string, readonly string[]> }
 /** Something that its writer should know, with the line of the file */
 export interface Word { line: number; text: string }
 export interface Compiled {
@@ -27,6 +27,8 @@ export interface Compiled {
   /** With one of these the set cannot be played. */
   mistakes: Word[]
   notes: Word[]
+  /** What the names in it have meant here, for whoever has the game in another language: namesFile of pack.ts */
+  names: ReadonlyMap<string, readonly string[]>
 }
 
 const ABOUT = ['name', 'version', 'by', 'about', 'for'] as const
@@ -86,6 +88,8 @@ const isShared = (kind: Kind): boolean => kind === 'Weapon' || kind === 'Armor' 
 class Compiler {
   readonly mistakes: Word[]
   readonly notes: Word[]
+  /** What each name has meant that is none of the inner ones */
+  readonly meant: Map<string, Set<string>>
   private readonly names: Names
   private readonly work = new Map<string, Work>()
   private readonly cells = new Map<string, Cell[]>()
@@ -107,6 +111,7 @@ class Compiler {
     this.pack = pack
     this.mistakes = before?.mistakes ?? []
     this.notes = before?.notes ?? []
+    this.meant = before?.meant ?? new Map()
   }
   births(): Births { return new Births(this.names, (line, name) => this.find(line, name), (line, text) => tell(this.notes, line, text)) }
 
@@ -122,6 +127,7 @@ class Compiler {
   }
   private find(line: number, name: string): Found[] {
     const found = this.known.get(name) ?? this.names.find(name)
+    if (typeof found !== 'string' && found[0]!.name !== name) this.meant.set(simple(name), new Set([...this.meant.get(simple(name)) ?? [], ...found.map(({ name }) => name)]))
     this.known.set(name, found)
     if (typeof found === 'string') throw new Mistake(line, found)
     this.longer(line, name, found)
@@ -356,9 +362,9 @@ const isTooMuch = (changes: readonly Change[], list: string): boolean => changes
 /** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. Of a pack there is always a list: everybody has to know which one it is. */
 export const compile = (text: string, pack: InPack | null = null): Compiled => withRulesOfFiles(() => compiled(text, pack))
 function compiled(text: string, pack: InPack | null): Compiled {
-  const about: Record<string, string> = {}, done: Compiled = { name: '', version: '1', by: '', list: '', pro: '', mistakes: [], notes: [] }
+  const about: Record<string, string> = {}, done: Compiled = { name: '', version: '1', by: '', list: '', pro: '', mistakes: [], notes: [], names: new Map() }
   if (new TextEncoder().encode(text).length > MOST.text) return { ...done, mistakes: [{ line: 1, text: `a set has ${MOST.text >> 10} KB at most` }] }
-  let compiler = new Compiler(new Names(), pack)
+  let compiler = new Compiler(new Names(pack?.names), pack)
   let pro = ''
   const begun: Change[] = []
   let made: ReadonlyMap<Entry, readonly string[]> = new Map()
@@ -386,7 +392,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
           const list = writeChanges({ name: '', version: '', all: begun, text: '' })
           if (isTooMuch(begun, list)) throw new Mistake(born[0]!.line, TOO_MUCH)
           applyChanges(list)
-          compiler = new Compiler(new Names(), pack, compiler)
+          compiler = new Compiler(new Names(pack?.names), pack, compiler)
         }
       }
       for (const entry of all) compiler.try(() => {
@@ -411,5 +417,5 @@ function compiled(text: string, pack: InPack | null): Compiled {
   const list = changes.length === 0 && !pack ? '' : writeChanges({ name: name || 'Own', version, all: changes, text, pack: pack?.mark ?? null })
   if (isTooMuch(changes, list)) mistakes.push({ line: 1, text: TOO_MUCH })
   mistakes.sort((a, b) => a.line - b.line)
-  return { name: name || 'Own', version, by, list: mistakes.length === 0 ? list : '', pro, mistakes, notes }
+  return { name: name || 'Own', version, by, list: mistakes.length === 0 ? list : '', pro, mistakes, notes, names: new Map([...compiler.meant].map(([name, all]) => [name, [...all].sort()])) }
 }

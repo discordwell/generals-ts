@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { writeZip } from '../src/formats/zip.ts'
-import { LARGEST, openPack, packFile, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
+import { LARGEST, NAMES, namesFile, openPack, packFile, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 import { filesOf } from '../tools/pack.ts'
 
 const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
@@ -119,4 +119,10 @@ test('an archive whose files all lie at one place, which gives nothing, is not u
   await assert.rejects(unpackFile(oneForMany(50, nothing)), /damaged/)
   await assert.rejects(unpackFile(oneForMany(20_000, nothing.slice(-5))), /more than 2000 files/)
   await assert.rejects(unpackFile(oneForMany(2, nothing.slice(-5), i => ['rules/a.json5', './rules/a.json5'][i]!)), /twice/)
+})
+
+test('what the names of an author mean stands in a file of its own, and nothing else does', () => {
+  const names = new Map([['Hütte "am See"', ['Hut', 'Hut_2']], ['archer', ['Archer']]]), { pack, mistakes } = openPack(new Map([...files({}), [NAMES, namesFile(names)]]))
+  assert.deepEqual([mistakes, [...pack!.names].sort()], [[], [...names].sort()])
+  for (const wrong of ['{ "a": "Hut" }', '{ "a": [] }', '{ "a": ["x y"] }', '{ "a": ["../x"], }', `{ "a": [${'"Hut",'.repeat(501)}] }`]) assert.match(said({ [NAMES]: wrong }).join(), /names\.json5:1: behind each name/, wrong.slice(0, 30))
 })

@@ -5,6 +5,7 @@
  *   node tools/pack.ts pack FOLDER [FILE]            one file, FOLDER.zip if nobody says another name. The same folder gives the same bytes on each machine
  *   node tools/pack.ts put FOLDER REPOSITORY         what an author puts out: the file of this version, its logo and title picture, and versions.json with what it weighs, into the folder of his repository. What goes to
  *                                                    github.com/author/pack from there is the game ?pack=author/pack. Versions that were there stay, so running games and recordings keep theirs
+ *                                                    pack and put with --game GAME write into the file what the names in rules and events mean: then whoever has the game in another language can play it too
  *   node tools/pack.ts unpack FILE FOLDER            the folder again, which must not be there yet
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { parseArgs } from 'node:util'
 import { sha256 } from '../src/formats/sha256.ts'
 import { readShelf, SHELF, shelve, weightOf } from '../src/packs/address.ts'
 import { brandIn } from '../src/packs/brand.ts'
-import { type Files, LARGEST, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
+import { type Files, LARGEST, NAMES, namesFile, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 
 /** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
 export function filesOf(folder: string): Map<string, Uint8Array<ArrayBuffer>> {
@@ -36,6 +37,17 @@ export function filesOf(folder: string): Map<string, Uint8Array<ArrayBuffer>> {
 /** Of a folder or of one file */
 export const filesAt = async (path: string): Promise<Files> => (statSync(path).isDirectory() ? filesOf(path) : unpackFile(new Uint8Array(readFileSync(path))))
 
+/** With names.json5: what the names in it mean, in the player's own copy and his language. Null when something is wrong, which is told. */
+async function withNames(files: Files, game: string, generals: boolean): Promise<Map<string, Uint8Array<ArrayBuffer>> | null> {
+  const own = new Map([...files].filter(([path]) => path !== NAMES)), { pack } = openPack(own)
+  if (!pack) return null
+  const [{ rulesOf }, { compile }] = await Promise.all([import('../judge/battles-rules.ts'), import('../src/packs/compile.ts')])
+  rulesOf(game, generals)
+  const { mistakes, names } = compile(pack.set, { mark: { address: '', version: pack.version, sum: sumOf(own) }, files: new Set(pack.assets.keys()) })
+  for (const { line, text } of mistakes) console.error(shown({ ...whereIs(pack.set, line), text }))
+  return mistakes.length > 0 ? null : own.set(NAMES, namesFile(names))
+}
+
 const shown = ({ file, line, text }: Said, kind = ''): string => `${file}:${line}: ${kind}${text}`
 
 async function check(path: string, game: string | undefined, generals: boolean): Promise<boolean> {
@@ -51,7 +63,7 @@ async function check(path: string, game: string | undefined, generals: boolean):
   // They bring the whole engine with them.
   const [{ rulesOf }, { compile }, { whyNot }, { differences }] = await Promise.all([import('../judge/battles-rules.ts'), import('../src/packs/compile.ts'), import('../src/packs/check.ts'), import('../src/packs/differences.ts')])
   rulesOf(game, generals)
-  const mark = { address: '', version: pack.version, sum: sumOf(files) }, set = compile(pack.set, { mark, files: new Set(pack.assets.keys()) }), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
+  const mark = { address: '', version: pack.version, sum: sumOf(files) }, set = compile(pack.set, { mark, files: new Set(pack.assets.keys()), names: pack.names }), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
   for (const word of set.mistakes) console.error(shown(inFile(word)))
   for (const word of set.notes) console.error(shown(inFile(word), 'note: '))
   if (set.mistakes.length > 0) return false
@@ -61,13 +73,15 @@ async function check(path: string, game: string | undefined, generals: boolean):
   return true
 }
 
-if (process.argv[1] === import.meta.filename) {
-  const { values: { generals }, positionals: [what, from, to] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false } } })
+async function main(): Promise<void> {
+  const { values: { generals, game }, positionals: [what, from, to] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, game: { type: 'string' } } })
+  if (game === undefined && (what === 'pack' || what === 'put')) console.error('note: without --game GAME only those can play it who have the game in your language, but for guests in a room')
   const end = (isFine: boolean): void => void (process.exitCode = isFine ? 0 : 1)
   if (what === 'check' && from) end(await check(from, to, generals))
   else if (what === 'pack' && from) {
-    const files = filesOf(from), { mistakes } = openPack(files)
+    const all = filesOf(from), { mistakes } = openPack(all), files = game === undefined || mistakes.length > 0 ? all : await withNames(all, game, generals)
     for (const said of mistakes) console.error(shown(said))
+    if (files === null) return void end(false)
     if (mistakes.length === 0) {
       const file = to ?? `${basename(resolve(from))}.zip`, bytes = packFile(files)
       writeFileSync(file, bytes)
@@ -75,7 +89,8 @@ if (process.argv[1] === import.meta.filename) {
     }
     end(mistakes.length === 0)
   } else if (what === 'put' && from && to) {
-    const files = filesOf(from), { pack, mistakes } = openPack(files), said: Said[] = [...mistakes], at = join(to, SHELF)
+    const all = filesOf(from), { pack, mistakes } = openPack(all), said: Said[] = [...mistakes], at = join(to, SHELF), files = game === undefined || !pack ? all : await withNames(all, game, generals)
+    if (files === null) return void end(false)
     const brand = pack && brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message }))
     for (const one of said) console.error(shown(one))
     if (pack && brand && said.length === 0) for (const [name, bytes] of shelve({ ...pack, brand }, packFile(files), sha256, existsSync(at) ? readShelf(readFileSync(at, 'utf8')) : null)) {
@@ -100,3 +115,4 @@ if (process.argv[1] === import.meta.filename) {
     end(false)
   }
 }
+if (process.argv[1] === import.meta.filename) await main()

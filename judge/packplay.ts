@@ -45,7 +45,7 @@ if (values.rust) {
 }
 engine.init_int_char(2, ['port', '-headless'])
 
-const { list, mistakes: inSet, notes } = compile(pack.set, { mark: { address: `examples/${basename(resolve(folder))}`, version: pack.version, sum: sumOf(files) }, files: new Set(pack.assets.keys()) })
+const { list, mistakes: inSet, notes } = compile(pack.set, { mark: { address: `examples/${basename(resolve(folder))}`, version: pack.version, sum: sumOf(files) }, files: new Set(pack.assets.keys()), names: pack.names })
 if (inSet.length > 0) wrong(inSet.map(({ line, text }) => ({ ...whereIs(pack.set, line), text })))
 for (const { line, text } of notes) console.log(`note: ${whereIs(pack.set, line).file}:${whereIs(pack.set, line).line}: ${text}`)
 console.log(`${pack.name}: ${list.length} letters`)

@@ -15,7 +15,7 @@ export interface Found {
 }
 
 /** Where two names are the same for people */
-const simple = (name: string): string => name.normalize('NFD').replace(/\p{M}|[&"'’.]/gu, '').replace(/[\s_-]+/g, ' ').trim().toLowerCase()
+export const simple = (name: string): string => name.normalize('NFD').replace(/\p{M}|[&"'’.]/gu, '').replace(/[\s_-]+/g, ' ').trim().toLowerCase()
 /** What stands on a button without the mark of its key */
 const plain = (text: string): string => text.replaceAll('&', '').replace(/\s+/g, ' ').trim()
 
@@ -37,8 +37,11 @@ export class Names {
   private readonly titles = new Set<string>()
   /** By kind and inner name */
   private readonly known = new Map<string, Found>()
+  private readonly ofPack: ReadonlyMap<string, readonly string[]>
 
-  constructor() {
+  /** `ofPack`: what its author means by a name, by inner names (names.json5). That goes before the player's language, which may be another one than his. */
+  constructor(ofPack: ReadonlyMap<string, readonly string[]> = new Map()) {
+    this.ofPack = ofPack
     for (const side of G.ThePlayerTemplateStore!.m_playerTemplates) if (side.isPlayableSide() && !startsLocked(side)) this.sides.push([side.getDisplayName(), side.getSide()])
     const powers = new Map<SpecialPowerTemplate, Set<string>>()
     for (const button of buttons()) {
@@ -99,6 +102,8 @@ export class Names {
   find(name: string): Found[] | string {
     const inner = this.inner(name)
     if (inner) return [inner]
+    const meant = this.ofPack.get(simple(name))?.flatMap(one => this.inner(one) ?? []) ?? []
+    if (meant.length > 0) return meant
     const [, before, after] = /^([^:]+):(.+)$/.exec(name) ?? []
     if (before === undefined) return this.titled(name) ?? `There is no "${name}"${this.like(name, this.titles)}`
     const side = this.sideOf(before)

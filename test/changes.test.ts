@@ -144,6 +144,19 @@ test('an entry with a new thing means that one alone, whoever else has its name'
   applyChanges('')
 })
 
+test('a pack is the same game for whoever has it in another language, once its names stand in it', () => {
+  const all = ['Soldier', 'Hut', 'Archer'].map(name => thing(name)), called = (...titles: string[]): void => all.forEach((it, i) => void Object.assign(it, { m_displayName: titles[i] }))
+  const text = '"Mage": { like: "Footman", at: "House", needs: ["House"], price: 5 }, "mage ": { health: 7 }, ban: ["Bowman"], limit: { "Footman": 3 }'
+  called('Footman', 'House', 'Bowman')
+  const { list, names, mistakes } = compile(text)
+  called('Fußsoldat', 'Haus', 'Schütze')
+  const alone = compile(text).mistakes, again = compile(text, { mark: { address: '', version: '1', sum: '0'.repeat(64) }, files: new Set(), names })
+  called('Soldier', 'Hut', 'Archer')
+  assert.deepEqual([mistakes, names.get('house'), names.get('mage')], [[], ['Hut'], ['Pack_Mage']])
+  assert.match(alone[0]!.text, /There is no "Footman"/)
+  assert.deepEqual([again.mistakes, readChanges(again.list)!.all], [[], readChanges(list)!.all])
+})
+
 test('of ten thousand mistakes somebody hears the first hundred, soon, and of a note once', () => {
   const many = (one: (i: number) => string): string => Array.from({ length: 5000 }, (_, i) => one(i)).join()
   const began = performance.now()

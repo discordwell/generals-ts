@@ -41,7 +41,7 @@ export async function openHere(bytes: Bytes, address: string, before?: SaidBefor
 }
 /** With the rules of the player's own copy. Throws like openHere. */
 export function rulesOf({ mark, pack }: PackHere): Pick<Compiled, 'list' | 'pro'> {
-  const { list, pro, mistakes } = compile(pack.set, { mark, files: new Set(pack.assets.keys()) })
+  const { list, pro, mistakes } = compile(pack.set, { mark, files: new Set(pack.assets.keys()), names: pack.names })
   if (mistakes.length > 0) {
     throw new Error(mistakes.slice(0, 3).map(({ line, text }) => {
       const at = whereIs(pack.set, line)
