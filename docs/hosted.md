@@ -145,6 +145,18 @@ Nothing else gives way: with fewer than thirty steps fights end otherwise. When 
 **The machine needs processors of its own.** Many rented ones share theirs with others, and then the system says that they were "stolen": the eighth number of the first line of `/proc/stat`. A step waits for the slowest of its threads, so that counts many times over: the same twenty seconds of a match of sixty-four took 0.6 to 0.7 s of each second for the rules while 3 percent were taken away, and 1.0 to 1.4 s while it was 17.
 Look at it while all processors are at work, before the evening: `sh -c 'for i in $(seq $(nproc)); do timeout 9 yes > /dev/null & done; a=$(head -1 /proc/stat); sleep 8; echo $a; head -1 /proc/stat'`. More than one percent, and it is the wrong machine.
 
+**What sixty-four armies take,** on 1 January 2027, out of kept states of one war on our map Meridian: strong computers with all that they build for their income. Milliseconds of each second that the clock waits for the rules, and for the reading of the engine.
+
+| What plays | Processors | Steps | Clock | Rules | Reading | Used of them | Taken away |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Minute 13: 54 armies alive, 4,690 units; 64 letters, no lines | 8 of 4.3 GHz | 60 | 100 % | 492 to 528 | 71 to 79 | | 0.1 % |
+| the same | 8 of 4.3 GHz | 30 | 100 % | 326 to 354 | 71 to 80 | | 0.1 % |
+| Minutes 16 to 19: 49 alive, 4,179 units; 64 guests over lines | 8 of 4.3 GHz | 60 | 100 % | 453 to 513 | 67 to 77 | 3.3 to 3.7 | 0.2 % |
+| Minute 17, the guests have the armies and each gives an order every 4 seconds | 8 of 3.55 GHz | 30 | 100 % | 410 | 118 | 3.2 | 8 % |
+| Minutes 21 to 23, and a second match for those who watch a minute later | 8 of 3.55 GHz | 30 | 100 % | 541 to 619 | 147 to 152 | 5.0 | 3 to 8 % |
+
+In the last row **the second match did not keep up:** it went at 55 percent of full speed in both of two runs, so whoever watches later falls behind more and more for as long as a battle is that large. Eight processors are enough for the match of sixty-four and not for both.
+
 **What the program says each minute:** how fast its clock went, in the worst second and the worst ten too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
 
 `rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty, also from a state that `host hours` has kept; and `host lays` makes of such a state a match that `host stand` goes on with, for guests and all.
