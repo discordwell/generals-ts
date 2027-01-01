@@ -527,11 +527,13 @@ void main() {
       + ahead * (heightAt(crumbled + vec2(0., f), wide, soft, link) - heightAt(crumbled - vec2(0., f), wide, soft, link)) / (2. * f);
     much *= 1. - smoothstep(1.2, 1.58 + .5 * there.y, abs(at.x) / wide);
   }
+  // From far away all edges of a battlefield would glitter, and hide who stands there.
+  slope *= mix(1., .65, smoothstep(.08, .3, fwidth(world.x) + fwidth(world.y)));
 #ifdef DUST
   // A road hardly gives way: it gets a little darker, and one of earth has an edge too.
   float deep = how.y == 2 ? 1. : .35;
   float light = 1. - deep * dot(slope, said[6].xy) / max(.3, said[6].z) * said[6].w * .28;
-  light *= 1. + (how.y == 2 ? .16 : .12) * min(height, 0.) * (.5 + .7 * noise(world * .3));
+  light *= 1. + .22 * min(height, 0.) * (.45 + .8 * noise(world * .3));
   pixel = vec4(mix(vec3(.5), .5 * vec3(clamp(light, .6, 1.3)), much), 0.);
 #else
   // Both the lean and the height go from -1 to 1. Multiplied with how much there is of it, so that the newer one covers the older one.

@@ -75,13 +75,22 @@ function light(to: Words, from: LightClass): boolean {
   return true
 }
 
-/** Which corners of the map lie below water */
-export function wetGround(): Uint32Array {
-  const map = G.TheTerrainRenderObject!.getMap()!, border = map.getBorderSizeInline(), columns = map.getXExtent(), rows = map.getYExtent()
-  const words = new Uint32Array(1 + Math.ceil((columns * rows) / 4))
-  words[0] = WET
-  new Uint8Array(words.buffer, 4).set(G.TheTerrainLogic!.areCornersUnderwater(-border, -border, columns, rows))
-  return words
+/** Which corners of the map lie below water, in the words that the crate takes: `bytes` has one for each of them. */
+export class WetGround {
+  readonly words: Uint32Array
+  private readonly bytes: Uint8Array
+  private readonly border: number
+  private readonly columns: number
+  constructor(map: WorldHeightMap) {
+    const rows = map.getYExtent()
+    this.border = map.getBorderSizeInline()
+    this.columns = map.getXExtent()
+    this.words = new Uint32Array(1 + Math.ceil((this.columns * rows) / 4))
+    this.words[0] = WET
+    this.bytes = new Uint8Array(this.words.buffer, 4)
+    this.bytes.set(G.TheTerrainLogic!.areCornersUnderwater(-this.border, -this.border, this.columns, rows))
+  }
+  at(x: number, y: number): boolean { return this.bytes[(Math.round(y / MAP_XY_FACTOR) + this.border) * this.columns + Math.round(x / MAP_XY_FACTOR) + this.border] === 1 }
 }
 
 const dynamic = new Words()

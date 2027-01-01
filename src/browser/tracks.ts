@@ -7,7 +7,7 @@ import type { OwnTread } from '../formats/ownmodel.ts'
 import type { OwnAddress } from './cratemodels.ts'
 import type { Recorder } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { wetGround } from './ground.ts'
+import { WetGround } from './ground.ts'
 import { Lies, Trail, Trails, type Tread, WORDS } from './trail.ts'
 
 /** By its picture in the game */
@@ -77,7 +77,8 @@ export class CrateTracks implements TrackRows {
   private readonly trails = new Trails()
   private readonly byModule = new WeakMap<W3DModelDraw, Trail>()
   private readonly treads = new Map<string, Tread>()
-  private roads: Roads | null = null
+  /** What lies where on this map */
+  private lies: { roads: Roads; water: WetGround } | null = null
 
   constructor(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()) {
     this.tape = tape
@@ -94,13 +95,15 @@ export class CrateTracks implements TrackRows {
     let trail = this.byModule.get(whose)
     if (!trail) this.byModule.set(whose, (trail = new Trail(this.treadOf(whose, picture))))
     if (!trail.hasMoved(x, y, angle)) return
-    const isOnBridge = (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) !== PathfindLayerEnum.LAYER_GROUND
-    if (!isOnBridge && G.TheTerrainLogic!.isUnderwater(x, y)) return this.trails.lift(trail)
-    if (!this.roads) {
-      this.roads = new Roads(G.TheTerrainRenderObject!.m_roadBuffer!)
-      this.tape.tellCrate(TELL.GROUND, 0, wetGround()) // What flies up there is spray and no dust.
+    if (!trail.isThere) return this.trails.go(trail, x, y, z, angle, Lies.GROUND, WW3D.Get_Sync_Time()) // It only stands there, perhaps on a map that has not its roads yet.
+    if (!this.lies) {
+      const ground = G.TheTerrainRenderObject!
+      this.lies = { roads: new Roads(ground.m_roadBuffer!), water: new WetGround(ground.getMap()!) }
+      this.tape.tellCrate(TELL.GROUND, 0, this.lies.water.words) // What flies up there is spray and no dust.
     }
-    this.trails.go(trail, x, y, z, angle, isOnBridge ? Lies.BRIDGE : this.roads.at(x, y), WW3D.Get_Sync_Time())
+    const isOnBridge = (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) !== PathfindLayerEnum.LAYER_GROUND
+    if (!isOnBridge && this.lies.water.at(x, y)) return this.trails.lift(trail)
+    this.trails.go(trail, x, y, z, angle, isOnBridge ? Lies.BRIDGE : this.lies.roads.at(x, y), WW3D.Get_Sync_Time())
   }
 
   private treadOf(whose: W3DModelDraw, picture: string): Tread {

@@ -75,16 +75,16 @@ pub struct Dust {
 /// What a vehicle does to it: what is left of its colour where it is pressed down, and how deep that goes.
 fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
     match kind {
-        Some(Kind::Sand) => [0.87, 0.85, 0.83, 0.8],
-        Some(Kind::Dunes) => [0.88, 0.86, 0.84, 0.85],
+        Some(Kind::Sand) => [0.87, 0.85, 0.83, 0.64],
+        Some(Kind::Dunes) => [0.88, 0.86, 0.84, 0.68],
         // Dark and wet
-        Some(Kind::Earth) => [0.7, 0.66, 0.63, 0.8],
+        Some(Kind::Earth) => [0.72, 0.68, 0.65, 0.68],
         Some(Kind::Gravel) => [0.84, 0.82, 0.81, 0.42],
         // Blades lie flat, and some of the earth below is seen.
         Some(Kind::Grass | Kind::Stony) => [0.84, 0.75, 0.66, 0.4],
         Some(Kind::Tufts) => [0.87, 0.81, 0.75, 0.6],
         // What is blue in it comes from how it leans: enhance_snow.rs
-        Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.8],
+        Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.7],
         Some(Kind::Concrete | Kind::Asphalt) => [0.95, 0.94, 0.93, 0.05],
         None if is_laid => [0.95, 0.94, 0.93, 0.05],
         None => [0.84, 0.82, 0.8, 0.5],
