@@ -123,7 +123,10 @@ export class RustLogic {
   /** In the place of GameLogic.UPDATE. */
   UPDATE(): void {
     const logic = G.TheGameLogic!
-    if (beginsNow(logic, this.frame)) this.begin(logic)
+    if (beginsNow(logic, this.frame)) {
+      this.steps = stepsOf(logic)
+      this.begin(logic)
+    }
     if (this.loaded && isOurs(logic)) this.begin(logic)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)

@@ -1,7 +1,7 @@
 // What Rust gets of a map that this engine has started: rust/line/src/handed.rs reads it in the same order.
 
 import {
-  G, GameInfoToAsciiString, type GameLogic, Pro, RandomValue, type VictoryConditions,
+  G, GAME_SINGLE_PLAYER, GameInfoToAsciiString, type GameLogic, Pro, RandomValue, type VictoryConditions,
 } from '../engine/all.ts'
 import { savedGame, savedRules } from './saved.ts'
 import { writeScripts } from './scripts.ts'
@@ -50,8 +50,10 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
   return to.done()
 }
 
-/** A skirmish that has just begun Rust begins by itself. All other games go over as they stand. */
-export const beginsThere = (logic: GameLogic): boolean => logic.isInSkirmishGame() && logic.getFrame() === 1 && G.TheGameInfo === G.TheSkirmishGameInfo
+/** A skirmish or a game against others that has just begun Rust begins by itself, and the recording of one too. All other games go over as they stand. */
+export const beginsThere = (logic: GameLogic): boolean => logic.getFrame() === 1 && G.TheGameInfo !== null && (
+  logic.isInSkirmishGame() ? G.TheGameInfo === G.TheSkirmishGameInfo : logic.isInMultiplayerGame() || logic.isInReplayGame() && G.TheRecorder!.getGameMode() !== GAME_SINGLE_PLAYER
+)
 /** So many steps of the game a second: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
 export const stepsOf = (logic: GameLogic): number => beginsThere(logic) && Pro.repairs !== 0 ? 60 : 30
 
