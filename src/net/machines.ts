@@ -8,6 +8,8 @@ import { type Room, type Seat, SLOTS } from './protocol.ts'
 /** The place of somebody who only watches. */
 export const WATCHES = 255
 
+/** With a balance set, which stands in them as a whole: MOST.list of src/engine/changes.ts */
+export const MOST_SETTINGS = 0x50000
 const seat = record({ ticket: exactly(16), slot: upTo(255), name: text(60) })
 export type Ticketed = ValueOf<typeof seat>
 /** rust/host/src/setup.rs has the same. */
@@ -16,7 +18,7 @@ export const setup = record({
   name: text(40),
   /** The matches of a room are counted from 1. */
   number: uint,
-  settings: text(20_000), steps: uint,
+  settings: text(MOST_SETTINGS), steps: uint,
   /** Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2 */
   patience: uint, strength: uint,
   /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */
@@ -44,6 +46,8 @@ export type FromMachine = ValueOf<typeof fromMachine>
 
 const LEVELS: Readonly<Record<string, string>> = { easy: 'E', medium: 'M', hard: 'H' }
 const number = (value: string | undefined, other: number): number => (/^-?\d{1,9}$/.test(value ?? '') ? Number(value) : other)
+/** A list of changes as src/engine/changes.ts writes it, and nothing that could be a slot or another setting */
+const SET = /^B\d+\*[\x20-\x39\x3c-\x7e]*$/
 /** Nothing that would end a slot or the line. */
 const plain = (value: string): string => value.replace(/[:;\x00-\x1f]/g, '')
 
@@ -52,13 +56,13 @@ function slotOf({ kind, place, values }: Seat): string {
   if (kind === 'player') return `HP${place + 1},0,0,TT,${choices},1:`
   return kind === 'computer' ? `C${LEVELS[values.get('level') ?? ''] ?? 'E'},${choices}:` : 'X:'
 }
-/** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. */
-export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number): string {
+/** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. `set`: the list of its balance set (docs/balance.md), as the host has sent it. */
+export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number, set = ''): string {
   const map = plain(values.get('map') ?? '').replaceAll('\\', '/').replace(/\/[^/]*\.map$/i, '')
   const slots = seats.filter(({ place }) => place < SLOTS).map(slotOf)
   while (slots.length < 8) slots.push('X:')
   const more = [['R', values.get('rules') ?? '0'], ['P', values.get('pro') ?? ''], ['Z', values.get('reach') ?? '']].filter(([, value]) => value !== '' && value !== '0').map(([name, value]) => `${name}${plain(value!)}:`)
-  return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')};`
+  return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')}${SET.test(set) ? `${set}:` : ''};`
 }
 
 /** Whoever can play matches for the rooms of this relay. */

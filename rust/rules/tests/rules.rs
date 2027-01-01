@@ -116,6 +116,11 @@ fn players_change_a_number_of_one_thing() {
         change(Kind::Weapon, "Gun", "", "AttackRage", "1"),
         change(Kind::Object, "Tank", "Wings", "MaxHealth", "1"),
         change(Kind::Weapon, "Gun", "", "AttackRange", "1\nEnd\nWeapon Other"),
+        // Farther than a set can say, no number, and a word of the files that no set knows
+        change(Kind::Weapon, "Gun", "", "AttackRange", "100000000"),
+        change(Kind::Weapon, "Gun", "", "AttackRange", "nan"),
+        change(Kind::Weapon, "Gun", "", "HistoricBonusCount", "1"),
+        change(Kind::Object, "Tank", "ActiveBody", "MaxHealth", "0"),
     ] {
         assert!(rules.change(std::slice::from_ref(&wrong)).is_err(), "{wrong:?}")
     }

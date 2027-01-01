@@ -1,11 +1,11 @@
 /**
- * Writes the tables of words in docs/balance.md from src/packs/fields.ts, and the ready sets of rules/ into src/packs/ready.ts, where the page and the engine find them. test/packs.test.ts looks whether both are new.
+ * Writes the tables of words in docs/balance.md and the ends of each number in rust/rules/src/ends.rs from src/packs/fields.ts, and the ready sets of rules/ into src/packs/ready.ts, where the page and the engine find them. test/packs.test.ts looks whether all are new.
  *
  *   node tools/packs.ts
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ARMOR, BLOCKS, BODY, type Field, POWER, RANK, SCIENCE, THING, type Unit, UPGRADE, WAY, WEAPON } from '../src/packs/fields.ts'
+import { ALSO, ARMOR, BLOCKS, BODY, type Field, POWER, RANK, SCIENCE, THING, type Unit, UPGRADE, WAY, WEAPON } from '../src/packs/fields.ts'
 
 const number = (n: number, unit: Unit): string => (unit === '%' ? `${n * 100}%` : unit === '$' ? `$${n}` : unit === 's' && n > 0 ? `${Number(n.toPrecision(2))} s` : String(n))
 const row = ({ name, says, unit, least, most, row }: Field, before = ''): string => `| \`${before}${name}\` | ${says}${row ? `, as a list of ${row} numbers` : ''} | ${number(least, unit)} to ${number(most, unit)} |`
@@ -32,7 +32,24 @@ const READY = ['usual', 'free-for-all', 'teams']
 export const READY_FILE = join(import.meta.dirname, '../src/packs/ready.ts')
 export const ready = (): string => `// The ready sets of rules/, written by tools/packs.ts.\n\nexport const READY: readonly string[] = [\n${READY.map(name => `  ${JSON.stringify(readFileSync(join(import.meta.dirname, `../rules/${name}.json5`), 'utf8'))},\n`).join('')}]\n`
 
+export const ENDS_FILE = join(import.meta.dirname, '../rust/rules/src/ends.rs')
+/** What a balance set can say, for the engine in Rust: a program that plays for a room has nobody beside it who looks at a set before. */
+export function ends(): string {
+  const float = (n: number): string => `${Number.isInteger(n) ? n.toFixed(1) : Number(n.toPrecision(6))}`
+  const row = (of: string, { least, most, places, row = 1 }: Field): string[] => places.map(({ ini, form }, i) => `    ("${of}", "${ini}", Form::${form[0]!.toUpperCase()}${form.slice(1)}, ${i === 0}, ${float(least)}, ${float(most)}, ${row}),`)
+  const kinds: [string, readonly Field[]][] = [['Object', THING], ['Body', BODY], ['Locomotor', WAY], ['Weapon', WEAPON], ['Armor', [ARMOR]], ['Upgrade', UPGRADE], ['Science', SCIENCE], ['SpecialPower', POWER]]
+  return [
+    '//! Written by tools/packs.ts from src/packs/fields.ts: what a balance set can say, and the ends of each number (docs/balance.md).', '', 'use crate::changes::Form;', '',
+    '/// The kind of a template or the class of a module, the word of the files, what kind of number it is, whether it is the one that a set names and not one that goes along, the least and the most, and how many stand side by side',
+    'pub(crate) const ENDS: &[(&str, &str, Form, bool, f64, f64, usize)] = &[', ...kinds.flatMap(([of, fields]) => fields.flatMap(field => row(of, field))),
+    ...BLOCKS.flatMap(({ of, fields }) => [of, ...ALSO[of] ?? []].flatMap(of => fields.flatMap(field => row(of, field)))), '];',
+    '/// Lines with which a thing begins to do something by itself', 'pub(crate) const BEGINS: &[(&str, &str, &str)] = &[',
+    ...BLOCKS.flatMap(({ of, begins = [] }) => begins.map(([ini, value]) => `    ("${of}", "${ini}", "${value}"),`)), '];', '',
+  ].join('\n')
+}
+
 if (process.argv[1] === import.meta.filename) {
   writeFileSync(FILE, written())
   writeFileSync(READY_FILE, ready())
+  writeFileSync(ENDS_FILE, ends())
 }

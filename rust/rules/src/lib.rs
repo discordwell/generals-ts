@@ -31,6 +31,7 @@ pub mod classes;
 mod controlbar;
 mod cratesystem;
 mod damagefx;
+mod ends;
 mod filerepairs;
 mod finish;
 mod geometry;

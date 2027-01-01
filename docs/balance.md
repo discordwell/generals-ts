@@ -194,7 +194,7 @@ It is one line of ASCII and stands in the settings of a game behind the slots, a
 
 - **Where:** `src/engine/changes.ts` and `rust/rules/src/changes.rs` do it, `src/packs/compile.ts` makes it. Whoever hands on the settings of a game hands on the list: recordings, the Rust engine, tools. Saved games have it in a block `CHUNK_Balance`, and lie whole with it.
 - **A game without a set** has nothing of all this, and is the same byte for byte as before there were any.
-- **From somebody else** a list is looked at like all that comes from a network: its size, its lines, whether a set could say each of them, and the ends of each number (`src/packs/check.ts`). Nothing in it is an address, a path, or something that runs. In the page its words are text and never HTML.
+- **From somebody else** a list is looked at like all that comes from a network: its size, its lines, whether a set could say each of them, and the ends of each number (`src/packs/check.ts`). The engine in Rust looks at the last two once more, since a machine that plays for a room has only the word of its host (`ends.rs`, written from the same table). Nothing in it is an address, a path, or something that runs. In the page its words are text and never HTML.
 
 ## In a room
 

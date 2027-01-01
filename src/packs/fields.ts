@@ -122,6 +122,8 @@ export const BLOCKS: readonly Block[] = [
   { name: 'drops', says: 'Something comes by air every so often', of: 'OCLUpdate', isFixed: true, fields: [field('every', 'Seconds between two times', 's', [1, 3600], 'time', 'MinDelay', 'MaxDelay')] },
   { name: 'lives', says: 'Goes by itself after a time', of: 'LifetimeUpdate', begins: [['MinLifetime', '60000'], ['MaxLifetime', '60000']], fields: [field('for', 'Seconds', 's', EVERY, 'time', 'MinLifetime', 'MaxLifetime')] },
 ]
+/** Some classes are one above the other: a helicopter that carries is one that carries. */
+export const ALSO: Record<string, readonly string[]> = { TransportContain: ['HelixContain', 'OverlordContain', 'RiderChangeContain', 'InternetHackContain'], SupplyTruckAIUpdate: ['ChinookAIUpdate', 'WorkerAIUpdate'] }
 
 export const UPGRADE: readonly Field[] = [
   field('price', 'What it costs', '$', MONEY, 'whole', 'BuildCost'),

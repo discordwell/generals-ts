@@ -15,6 +15,8 @@ export interface SetNow {
   /** Of two sets with one name this tells which. */
   sign: string
   what: Difference[]
+  /** As its writer has written it */
+  text: string
 }
 export interface SetSaid {
   set: SetNow | null

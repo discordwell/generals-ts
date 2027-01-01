@@ -4,7 +4,7 @@ import {
   type ArmorTemplate, DamageTypeFlags, type FieldParse, G, type Kind, LocomotorSetType, type LocomotorTemplate, type ModuleData, MultiIniFieldParse, NAMEKEY, scienceFieldParse, type ScienceInfo, type ScienceType, SpecialPowerTemplate,
   type ThingTemplate, type UpgradeTemplate, type WeaponTemplate,
 } from '../engine/all.ts'
-import { ARMOR, type Block, BLOCKS, BODY, type Field, type Form, type Place, POWER, RANK, SCIENCE, SLOTS, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
+import { ALSO, ARMOR, type Block, BLOCKS, BODY, type Field, type Form, type Place, POWER, RANK, SCIENCE, SLOTS, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
 
 const FRAMES = 30
 /** Near enough for people: the files have 0.1, and a float has 0.10000000149. */
@@ -161,8 +161,6 @@ export function cellsOfNew({ name: block, fields, begins = [] }: Block, name: st
     path: `${block}.${field.name}`, field, now: [numberOf(field.places[0]!)], kind: 'Object', name, module, isLater: false, lines: ([n]) => field.places.map(({ ini, form }) => [ini, WRITTEN[form](n!)]),
   }))
 }
-/** Some classes are one above the other: a helicopter that carries is one that carries. */
-const ALSO: Record<string, readonly string[]> = { TransportContain: ['HelixContain', 'OverlordContain', 'RiderChangeContain', 'InternetHackContain'], SupplyTruckAIUpdate: ['ChinookAIUpdate', 'WorkerAIUpdate'] }
 const isOf = (block: Block, kind: string): boolean => kind === block.of || (ALSO[block.of]?.includes(kind) ?? false)
 /** The tag of its first module of this class */
 export const moduleOf = (thing: string, kind: string): string | null =>

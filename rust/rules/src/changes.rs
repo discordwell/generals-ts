@@ -1,6 +1,7 @@
 //! Ours and not translated: what the players of a game have chosen over the files and the map: other numbers, new things, bans and limits. docs/balance.md says how somebody writes it, and how it becomes the plain list that
 //! stands here. Names, languages and shares are settled by then, so this engine and the one in TypeScript (src/engine/changes.ts) only do what it says, one line after the other.
 
+use crate::ends::{BEGINS, ENDS};
 use crate::*;
 use ini::Fields;
 use text::shown;
@@ -146,6 +147,74 @@ impl Changes {
     }
 }
 
+/// What the files have for a number: as it is, without a fraction, in milliseconds, a length or an angle a second, percent
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Form {
+    Number,
+    Whole,
+    Time,
+    Speed,
+    Angle,
+    Share,
+}
+/// What goes along with a number in proportion may come to more than that one may be.
+const ALONG: f64 = 100.0;
+/// Whether a set could say this line of the block or the module `of`. The one in the page has looked already (src/packs/check.ts), but a program that plays for a room has only the word of its host.
+fn isWithin(of: &str, field: &[u8], value: &str) -> bool {
+    let number = |form: Form, text: &str| -> Option<f64> {
+        let (digits, isShare) = text.strip_suffix('%').map_or((text, false), |digits| (digits, true));
+        let n = digits.parse::<f64>().ok().filter(|n| n.is_finite() && isShare == (form == Form::Share))?;
+        Some(if form == Form::Time { n / 1000.0 } else if isShare { n / 100.0 } else { n })
+    };
+    ENDS.iter().filter(|(its, ini, ..)| *its == of && ini.as_bytes() == field).any(|(_, _, form, isFirst, least, most, count)| {
+        let numbers: Vec<Option<f64>> = value.split(' ').map(|text| number(*form, text)).collect();
+        // Numbers of the files are rounded.
+        let near = (least.abs() + 1e-4) / 100.0;
+        let fits = |n: f64| {
+            if *isFirst { (n != 0.0 || *least <= 0.0) && n >= least - near && n <= most * 1.01 } else { (n >= 0.0 || n >= *least) && n <= most * ALONG }
+        };
+        numbers.len() == *count && numbers.iter().all(|n| n.is_some_and(fits))
+    })
+}
+/// Modules that carry out a power all by themselves, wherever they are: src/packs/births.ts
+const SPELLS: [&str; 5] = ["OCLSpecialPower", "CashHackSpecialPower", "SpyVisionSpecialPower", "CleanupAreaPower", "FireWeaponPower"];
+/// The same for what names somebody and is no number
+fn isWord(kind: Kind, field: &[u8]) -> bool {
+    let words: &[&str] = match kind {
+        Kind::Object => &["DisplayName", "CommandSet", "WeaponSet", "Prerequisites"],
+        Kind::CommandButton => &["Object", "SpecialPower", "TextLabel", "DescriptLabel"],
+        Kind::CommandSet => &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
+        Kind::SpecialPower => &["RequiredScience", "PublicTimer", "SharedSyncedTimer", "ShortcutPower"],
+        Kind::Science => &["PrerequisiteSciences"],
+        _ => &[],
+    };
+    words.iter().any(|word| word.as_bytes() == field)
+}
+/// `class`: of the module, empty for the block itself
+fn mayBe(kind: Kind, class: &str, field: &[u8], value: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(value) else { return false };
+    let isPlain = || value.iter().all(|c| c.is_ascii_alphanumeric() || b"_.-:=, ".contains(c));
+    if !class.is_empty() {
+        return if class.ends_with("Body") {
+            isWithin("Body", field, text)
+        } else if SPELLS.contains(&class) {
+            field == b"SpecialPowerTemplate" && isPlain() || field == b"StartsPaused" && value == b"No"
+        } else {
+            isWithin(class, field, text) || BEGINS.iter().any(|(of, ini, begin)| *of == class && ini.as_bytes() == field && *begin == text)
+        };
+    }
+    let name = KINDS.iter().find(|(_, it)| *it == kind).map_or("", |(name, _)| name);
+    match (kind, field) {
+        (Kind::Armor, b"Armor") => text.split_once(' ').is_some_and(|(_, share)| isWithin(name, field, share)),
+        (Kind::Object, b"Scale") => text.parse::<f32>().is_ok_and(|size| (0.2..=5.0).contains(&size)),
+        // By chance between two times
+        (Kind::Weapon, b"DelayBetweenShots") if text.starts_with("Min:") => {
+            text["Min:".len()..].split_once(" Max:").is_some_and(|(least, most)| [least, most].iter().all(|time| isWithin(name, field, time)))
+        }
+        _ => isWord(kind, field) && isPlain() || isWithin(name, field, text),
+    }
+}
+
 fn nobody<T>(name: &[u8]) -> Result<T> {
     error("INI_INVALID_DATA", format!("there is none of this name: {}", shown(name)))
 }
@@ -248,6 +317,10 @@ impl Rules {
         if [field, value].iter().any(|text| text.iter().any(|c| matches!(c, b'\n' | b';' | 0))) {
             return error("INI_INVALID_DATA", "more than a line");
         }
+        let class = if module.is_empty() { "" } else { self.classOf(name, module)? };
+        if !mayBe(kind, class, field, value) {
+            return error("INI_INVALID_DATA", "no set says this");
+        }
         // What somebody needs to build a thing, and its weapons, are blocks of their own: their lines stand side by side here, and nothing else is in them.
         let lines: &[&[u8]] = match field {
             b"Prerequisites" if kind == Kind::Object && module.is_empty() => &[b"Object = ", b"Science = "],
@@ -298,6 +371,12 @@ impl Rules {
                 Ok(())
             }
         }
+    }
+    fn classOf(&mut self, thing: &[u8], module: &[u8]) -> Result<&'static str> {
+        let at = last(self, THINGS, thing)?;
+        let modules = &self.TheThingFactory[at].m_behaviorModuleInfo;
+        let info = modules.iter().find(|info| info.m_moduleTag.as_bytes() == module || info.first.as_bytes() == module);
+        info.map_or_else(|| error("INI_INVALID_DATA", "it has no such module"), |info| Ok(info.first))
     }
     /// Things that began as copies of one share the data of their modules: this one gets its own.
     fn withOwnData(&mut self, name: &[u8]) -> Result<ThingTemplateRef> {

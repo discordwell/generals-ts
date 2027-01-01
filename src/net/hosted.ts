@@ -12,7 +12,7 @@ export const HOSTED = 1
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
-const MOST = { letter: 0x3000, order: 0x7FFF, chat: 200, name: 60, settings: 20_000, blocks: 64, players: 64, blockBytes: 0x10000 } as const
+const MOST = { letter: 0x3000, order: 0x7FFF, chat: 200, name: 60, settings: 0x50000, blocks: 64, players: 64, blockBytes: 0x10000 } as const
 
 const protocol: Field<number> = { write: uint.write, read(from) {
   if (uint.read(from) !== HOSTED) throw new Malformed('version')

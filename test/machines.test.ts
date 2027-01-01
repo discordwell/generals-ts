@@ -28,6 +28,8 @@ test('a room becomes the line of settings, and nothing that somebody has chosen 
   const seat = (place: number, kind: Seat['kind'], values: Record<string, string>): Seat => ({ place, kind, name: 'X;S=', values: new Map(Object.entries(values)) }) as unknown as Seat
   const seats = [seat(0, 'player', { side: '3', team: '1' }), seat(1, 'computer', { level: 'hard', color: '4' }), seat(2, 'open', {}), seat(3, 'player', { side: '1:;SD=1', start: '2' })]
   const values = new Map([['map', 'Maps\\Meridian\\Meridian.map'], ['cash', '20000'], ['rules', '1'], ['pro', 'a;b:c=1']])
+  assert.match(settingsOf({ seats, values }, 77, 'B1*Mine*1|=*Object*A**BuildCost*5'), /:B1\*Mine\*1\|=\*Object\*A\*\*BuildCost\*5:;$/)
+  for (const wrong of ['HX,1:', 'B1*a*1:HX', 'B1*a*1;SD=1', 'B1*a\n']) assert.equal(settingsOf({ seats, values }, 77, wrong), settingsOf({ seats, values }, 77), wrong)
   assert.equal(settingsOf({ seats, values }, 77), 'US=1;M=07Maps/Meridian;MC=0;MS=0;SD=77;C=100;SR=0;SC=20000;O=N;S=HP1,0,0,TT,-1,3,-1,1,1:CH,4,-1,-1,-1:X:HP4,0,0,TT,-1,-1,2,-1,1:X:X:X:X:R1:Pabc=1:;')
 })
 

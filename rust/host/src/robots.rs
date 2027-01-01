@@ -108,7 +108,7 @@ impl Match {
         let from = &mut block;
         byte(from)?;
         let (_, me, _, _) = (uint(from)?, uint(from)?, uint(from)?, uint(from)?);
-        text(from, 20_000)?;
+        text(from, crate::setup::MOST_TEXT)?;
         let mut player = 127;
         for _ in 0..upTo(from, 64)? {
             let (slot, index) = (uint(from)?, uint(from)?);

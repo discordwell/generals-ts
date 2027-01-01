@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { type Changes, MOST, PRO_SETS, readChanges, writeChanges } from '../src/engine/all.ts'
 import { distance } from '../src/packs/names.ts'
 import { Mistake, type Node, readJson5 } from '../src/packs/json5.ts'
-import { READY_FILE, ready, written } from '../tools/packs.ts'
+import { ENDS_FILE, ends, READY_FILE, ready, written } from '../tools/packs.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -72,9 +72,12 @@ test('a wrong name is known again', () => {
   assert.deepEqual([distance('raptr', 'raptor', 3), distance('hacker', 'hacker', 3), distance('abc', 'xyz', 2), distance('a', 'abcdef', 3)], [1, 0, 2, 3])
 })
 
-test('docs/balance.md has the words of the code, and the page the ready sets of rules/', () => {
+test('docs/balance.md has the words of the code, the engine in Rust their ends, and the page the ready sets of rules/', () => {
   assert.equal(readFileSync(join(import.meta.dirname, '../docs/balance.md'), 'utf8'), written(), 'run node tools/packs.ts')
   assert.equal(readFileSync(READY_FILE, 'utf8'), ready(), 'run node tools/packs.ts')
+  // rustfmt may have put a line another way.
+  const words = (text: string): string => text.replace(/[\s,]+/g, '')
+  assert.equal(words(readFileSync(ENDS_FILE, 'utf8')), words(ends()), 'run node tools/packs.ts')
 })
 
 test('the ready sets forbid what they have forbidden since recordings hold their names', () => {

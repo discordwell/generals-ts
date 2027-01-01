@@ -131,7 +131,7 @@ export class Client implements Line, States {
   private happened: LineEvent[] = []
   private readonly offered = new Map<string, Uint8Array>()
   /** The file that somebody lacks, until it is there and goes. */
-  private wanted: string | null = null
+  private readonly wanted = new Set<string>()
   /** The one that this player lacks. */
   private wants: string | null = null
   private parts: Uint8Array[] = []
@@ -595,7 +595,8 @@ export class Client implements Line, States {
     this.hasTaken = 0
     this.up = new Outflow(new Store(), 2)
     this.down = new Inflow()
-    this.sending = this.wanted = this.giving = this.coming = this.promised = null
+    this.sending = this.giving = this.coming = this.promised = null
+    this.wanted.clear()
     this.orders = []
     if (this.isIn) {
       this.isAsking = true
@@ -655,7 +656,7 @@ export class Client implements Line, States {
         if (letter.game === this.game && this.isAsking) this.stands(letter)
         return
       case 'wanted':
-        this.wanted = letter.name
+        this.wanted.add(letter.name)
         return this.giveFile()
       case 'file':
         this.file = { name: letter.name, size: letter.size, have: 0, bytes: null }
@@ -672,17 +673,21 @@ export class Client implements Line, States {
   }
   /** From its beginning, also in place of another one or of the same: the relay asks only when it has nothing of it. */
   private giveFile(): void {
-    const name = this.wanted, bytes = name === null ? undefined : this.offered.get(name)
-    if (!bytes) return
-    this.wanted = null
-    this.tell({ kind: 'file', name: name!, size: bytes.length })
+    const name = this.sending ? undefined : [...this.wanted].find(name => this.offered.has(name)) // One after the other
+    if (name === undefined) return
+    const bytes = this.offered.get(name)!
+    this.wanted.delete(name)
+    this.tell({ kind: 'file', name, size: bytes.length })
     this.sending = { bytes, at: 0 }
   }
   /** The next pieces of a file, not all at once, so that other letters come between them. */
   private feed(): void {
     for (; this.sending && this.up.waiting < WAITING; this.sending.at += MOST.piece) {
       const { bytes, at } = this.sending
-      if (at >= bytes.length) return void (this.sending = null)
+      if (at >= bytes.length) {
+        this.sending = null
+        return this.giveFile()
+      }
       this.tell({ kind: 'piece', bytes: bytes.subarray(at, at + MOST.piece) })
     }
   }

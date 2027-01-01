@@ -600,6 +600,24 @@ test('a file comes also when the host has it only later, takes another one in th
   }
 })
 
+test('two who lack different files of the host both get theirs, and his balance set also whoever comes back when the host is gone', () => {
+  const table = new Table(4), [host, b, c, d] = table.robots.map(robot => robot.client), map = table.world.bytes(900_000), set = table.world.bytes(40_000)
+  const isSame = (client: Client | undefined, bytes: Uint8Array): boolean => Buffer.compare(client!.file?.bytes ?? new Uint8Array(), bytes) === 0
+  host!.offer('map', map)
+  host!.offer('balance 0123456789abcdef', set)
+  host!.tell({ kind: 'set', place: GAME, name: 'balance', value: '0123456789abcdef Mine' })
+  b!.fetch('map')
+  table.wait(0.2)
+  c!.fetch('balance 0123456789abcdef')
+  table.wait(30)
+  assert.deepEqual([isSame(b, map), isSame(c, set)], [true, true])
+  host!.quit()
+  table.wait(90)
+  d!.fetch('balance 0123456789abcdef')
+  table.wait(10)
+  assert.ok(isSame(d, set))
+})
+
 /** Says what no client says. */
 class Stranger {
   isClosed = false

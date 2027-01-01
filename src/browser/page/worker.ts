@@ -470,8 +470,8 @@ let rulesNow: RulesNow | null = null
 let looked: { list: string; set: SetNow | null } = { list: '', set: null }
 function setOf(list: string): SetNow | null {
   if (list !== looked.list) {
-    const { name, version } = readChanges(list) ?? { name: '', version: '' }
-    looked = { list, set: list === '' ? null : { name, version, sign: signOf(list).slice(0, 8), what: differences(list) } }
+    const { name, version, text } = readChanges(list) ?? { name: '', version: '', text: '' }
+    looked = { list, set: list === '' ? null : { name, version, sign: signOf(list).slice(0, 8), what: differences(list), text } }
   }
   return looked.set
 }
@@ -505,7 +505,7 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
 /** A balance set that somebody has written here, to be looked at or to be taken. */
 link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
   const { list, pro, name, version, mistakes, notes } = compile(text), isFine = mistakes.length === 0
-  link.send('set', { mistakes, notes, isTaken, set: isFine && list !== '' ? { name, version, sign: signOf(list).slice(0, 8), what: differences(list) } : null, pro } satisfies SetSaid)
+  link.send('set', { mistakes, notes, isTaken, set: isFine && list !== '' ? { name, version, sign: signOf(list).slice(0, 8), what: differences(list), text } : null, pro } satisfies SetSaid)
   if (!isTaken || !isFine || !rulesNow?.isMine) return
   if (G.TheLAN) {
     G.TheLAN.RequestGameSetting('pro', pro)

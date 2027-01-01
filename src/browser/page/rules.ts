@@ -137,18 +137,14 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   /** What another set makes different stands below the choice, and is open for whoever has not chosen it. */
   const what = document.createElement('details')
   what.className = 'changes'
-  /** The text of the set that was chosen here last */
-  let text: string | null = null
   const write = (begin: string | null): void => {
     dialog = writeSet(link, begin, now!.isFixed === null, taken => {
-      if (taken) text = taken.text
-      else told.onChange()
-      show()
+      if (!taken) show() // The choice stands as it was.
       canvas.focus()
     })
   }
   const more = button('', () => {
-    if (now!.set && canChange()) return write(text)
+    if (now!.set && canChange()) return write(now!.set.text)
     dialog = openRules(now!, canChange(), proRules => send(proRules))
     dialog.addEventListener('close', () => canvas.focus())
   })
@@ -174,8 +170,7 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     const { value } = sets
     if (value === WRITE) return write(null)
     if (value.startsWith(OWN)) {
-      text = own[Number(value.slice(OWN.length))]!.text
-      link.send('set', { text, isTaken: true, isTest: false })
+      link.send('set', { text: own[Number(value.slice(OWN.length))]!.text, isTaken: true, isTest: false })
     } else if (value !== THIS) {
       if (now!.set) link.send('no set')
       send(value)

@@ -5,8 +5,8 @@ use crate::form::{Ticket, WATCHER};
 
 /// Nobody sits in more places, and nobody more watches.
 pub const MOST_SEATS: u32 = 64 + 200;
-/// The changes of a pack stand in the settings too.
-const MOST_TEXT: u32 = 20_000;
+/// A balance set stands in the settings as a whole: docs/balance.md.
+pub const MOST_TEXT: u32 = 0x50000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Seat {
