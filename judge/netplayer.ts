@@ -270,7 +270,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const dice = new Dice(seed + slot)
   let phase = 0
   let thought = 0
-  const logic = G.TheGameLogic!, elsewhere = G.TheGameEngine!.m_logicElsewhere as RustLogic | null
+  const logic = G.TheGameLogic!, elsewhere = (G.TheGameEngine?.m_logicElsewhere ?? null) as RustLogic | null
   const speak = (): void => {
     if (slot < 0 || !isWithOthers) return
     phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
