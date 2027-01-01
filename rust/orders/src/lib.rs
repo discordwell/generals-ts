@@ -221,7 +221,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
     let single = group.first().copied();
     let toGroup = |w: &mut World, does: &dyn Fn(&mut Now)| {
         if let Some(first) = single {
-            w.now(first, does)
+            w.now(first, |w| AIGroup_give(w, group, does))
         }
     };
     // Many orders release any temporary locks.

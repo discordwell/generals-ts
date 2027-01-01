@@ -119,10 +119,19 @@ impl InGroup for GroupOrder {
     /// An order to one of them. His states ask for the group while they begin.
     fn give(&self, w: &mut Now, it: Obj, order: impl FnOnce(&mut Now, Obj)) {
         let Some(ai) = w[it].m_ai else { return };
-        w[ai].m_group = Some(*self);
+        let before = w[ai].m_group.replace(*self);
         order(w, it);
-        w[ai].m_group = None
+        w[ai].m_group = before
     }
+}
+/// Only who has his place in a formation asks for it.
+pub fn give(w: &mut Now, group: &[Obj], order: &dyn Fn(&mut Now)) {
+    let asks = |it: &Obj| w[*it].m_formationID != FormationID::NO_FORMATION_ID;
+    let asking: Vec<Idx<AIUpdateInterface>> = group.iter().copied().filter(asks).filter_map(|it| w[it].m_ai).collect();
+    let all = if asking.is_empty() { None } else { Some(GroupOrder::of(w, group)) };
+    asking.iter().for_each(|ai| w[*ai].m_group = all);
+    order(w);
+    asking.iter().for_each(|ai| w[*ai].m_group = None)
 }
 
 /// Into this part of the map, `margin` away from its edge: true if it was outside.

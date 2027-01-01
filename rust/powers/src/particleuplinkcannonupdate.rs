@@ -276,8 +276,7 @@ impl ParticleUplinkCannonUpdate {
         let Some(power) = Self::power(w, this).filter(|_| !w[this].m_invalidSettings) else { return };
         // must test SOLD *before* the others.
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD) {
-            // killEverything: the beam goes with the flares, and not only when the building has gone.
-            w[this].m_laserStatus = L::LASERSTATUS_NONE;
+            // killEverything: the beam goes with the flares, and not only when the building has gone (see showIt).
             return Self::setLogicalStatus(w, this, S::STATUS_IDLE);
         }
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || w[me].isEffectivelyDead() {
@@ -549,7 +548,9 @@ impl ParticleUplinkCannonUpdate {
     /// The picture has the flares, the beams and the sounds.
     fn showIt(w: &mut W, this: This, scorch: bool) {
         let who = w.getID(w.me().idx());
-        let (status, laser, at) = (w[this].m_status, w[this].m_laserStatus, w[this].m_currentTargetPosition);
+        let isSold = w[w.me()].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD);
+        let laser = if isSold { L::LASERSTATUS_NONE } else { w[this].m_laserStatus };
+        let (status, at) = (w[this].m_status, w[this].m_currentTargetPosition);
         show(w, Audience::Thing, Seen::Uplink { who, status, laser, at, scorch })
     }
 }

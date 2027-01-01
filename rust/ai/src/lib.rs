@@ -72,6 +72,7 @@ pub fn fill() {
     slots::TurretAI_updateTurretAI.fill(TurretAI::updateTurretAI);
     slots::AIGroup_groupMoveToPosition.fill(aigroup::groupMoveToPosition);
     slots::AIGroup_groupIdle.fill(aigroup::groupIdle);
+    slots::AIGroup_give.fill(aigroup::give);
     slots::AIGroup_groupScatter.fill(aigroup::groupScatter);
     slots::AIGroup_setWeaponLockForGroup.fill(aigroup::setWeaponLockForGroup);
     slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);

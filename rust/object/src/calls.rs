@@ -393,6 +393,8 @@ calls! {
 
     // What the orders of players call (crate orders). `group` is who is selected and belongs to him: never empty, by when they were selected.
     // moving
+    /// Any order to all of them. As long as it is given each knows his group, and how fast its slowest is.
+    fn AIGroup_give(w: &mut Now, group: &[Obj], order: &dyn Fn(&mut Now));
     fn AIGroup_groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoint: bool, cmdSource: CommandSourceType);
     fn AIGroup_groupIdle(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
     fn AIGroup_groupScatter(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType);
