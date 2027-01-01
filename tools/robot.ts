@@ -743,11 +743,11 @@ export class Robot {
     return now.mine.filter(({ role, isInside, isReady, isSelectable, isLeftOut }) => role === 'fighter' && isSelectable && !isLeftOut && !isInside && isReady) // The soldiers of a Stinger Site go nowhere.
   }
 
-  private async fight(now: Look, atLeast = options.keen ? 20 : now.frame < 9000 ? 12 : 8): Promise<boolean> {
+  private async fight(now: Look, atLeast = options.keen ? 30 : now.frame < 9000 ? 12 : 8): Promise<boolean> {
     const army = this.army(now)
     const idle = army.filter(({ isIdle }) => isIdle)
     const isUnderway = this.lastAttack > 0 && now.frame - this.lastAttack < 900
-    if (army.length < (this.lastAttack > 0 ? Math.min(6, atLeast) : atLeast) || (isUnderway && idle.length < army.length * 0.6) || now.frame - this.lastAttack < 400) return false
+    if (army.length < (this.lastAttack > 0 ? (options.keen ? 15 : Math.min(6, atLeast)) : atLeast) || (isUnderway && idle.length < army.length * 0.6) || now.frame - this.lastAttack < 400) return false
     return this.strike(now, army)
   }
 
@@ -772,7 +772,9 @@ export class Robot {
     }
     if (!isGroup) await this.key('MSG_META_CREATE_TEAM1')
     const lead = selected.find(({ role }) => role === 'fighter') ?? selected[0]!
-    const foe = threat ?? this.nearestFoe(seen, lead)
+    // What makes him strong comes before a derrick on the way.
+    const heart = options.keen ? seen.enemies.filter(({ role }) => ['center', 'supply', 'barracks', 'factory', 'airfield', 'tech', 'superweapon', 'money', 'power'].includes(role)) : []
+    const foe = threat ?? this.nearestFoe(heart.length > 0 ? { ...seen, enemies: heart } : seen, lead)
     if (!foe) return false
     // On the way they fight whom they meet, and a building that is near is theirs to destroy: a click on it.
     const isNear = !threat && distance(lead, foe) < 450
