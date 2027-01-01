@@ -332,6 +332,30 @@ impl World {
     }
 }
 
+impl World {
+    /// The same as `Now::ask_each` for whoever only looks, from outside of a step: he may also see what only its owner knows, by the `World`.
+    pub fn look_each<T: Send>(&mut self, count: usize, look: impl Fn(&World, &W, usize) -> T + Sync) -> Vec<T> {
+        struct Shared(*mut World);
+        // SAFETY: as long as `self` is borrowed nobody writes to the world, and those who look have it only to look.
+        unsafe impl Sync for Shared {}
+        let (isExact, threads) = (self.isExact(), self.threads.clone());
+        let shared = &Shared(self);
+        let mut answers: Vec<Option<T>> = (0..count).map(|_| None).collect();
+        let one = |i: usize, answer: &mut [Option<T>]| {
+            let mut out = Out::default();
+            // SAFETY: as above.
+            let (world, w) = unsafe { (&*shared.0, W::in_batch(shared.0, &mut out, 0, Mode::Alone)) };
+            answer[0] = Some(look(world, &w, i))
+        };
+        // By the original's order a search leaves marks behind: see there.
+        if isExact {
+            answers.chunks_mut(1).enumerate().for_each(|(i, answer)| one(i, answer))
+        } else {
+            threads.each(&mut answers[..], 1, one)
+        }
+        answers.into_iter().flatten().collect()
+    }
+}
 impl Now<'_> {
     /// Questions to the world as it is now that take long, one for each number below `count`, on all threads at once. The answers come in the order of the numbers, and are the same on any number of threads, since nobody changes anything meanwhile.
     pub fn ask_each<T: Send>(&self, count: usize, ask: impl Fn(&W, usize) -> T + Sync) -> Vec<T> {

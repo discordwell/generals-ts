@@ -17,6 +17,8 @@ pub const WATCHER: u8 = MOST_PLAYERS as u8 - 1;
 const WATCHES: u128 = 1 << WATCHER;
 /// What nobody sees is looked at each so many looks.
 const RARELY: u32 = 16;
+/// So many things are looked at together.
+const PIECE: usize = 128;
 
 /// What a thing is as long as it is there, and where it was a moment ago
 #[derive(Clone, Default)]
@@ -34,6 +36,11 @@ pub(crate) struct Twin {
     /// It neither goes nor thinks, so it keeps its row until its sign is another.
     isStill: bool,
     sign: Sign,
+    pub was: Was,
+}
+/// What the next look has to know of this one
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Was {
     pub last: Option<Last>,
     /// As what it is disguised, and as whose. Who takes his disguise off forgets at once what it was, and is seen in it for half of that time yet.
     pub disguise: Option<(ThingTemplateRef, i32)>,
@@ -144,8 +151,7 @@ impl Door {
         self.world.frame = self.now;
         self.sides(w);
         self.sight(w.the_mut::<PartitionManager>());
-        w.ask(|w| self.things(w, passed));
-        self.turrets(w);
+        self.things(w, passed);
         self.hear(w, false);
         self.tell();
         if self.needsNotes {
@@ -261,42 +267,72 @@ impl Door {
     }
 
     /// The rows of all things: first those that stand still, which keep their rows from one look to the next, and behind them all others, anew each time.
-    fn things(&mut self, w: &W, passed: i32) {
-        let objects = &w.the::<GameLogic>().objects;
+    fn things(&mut self, w: &mut World, passed: i32) {
         self.heard.gone.clear();
         // Whoever is new has a higher number than all others and is the last, so nobody has come or gone when the last one is the same and the list too.
+        let objects = &w.the::<GameLogic>().objects;
         let newest = objects.last().map_or(0, |it| w.number(*it));
         if newest != self.newest || self.objects != *objects {
             self.newest = newest;
             self.objects.clone_from(objects);
-            self.comeAndGo(w)
+            w.ask(|w| self.comeAndGo(w))
         }
         self.round += 1;
-        for row in 0..self.still.len() {
-            // What nobody sees nobody is told of, and it is looked at now and then, should it have got another owner.
-            let [first, last] = self.stillRows[row].cells;
-            let isSeen = self.stillCells[first as usize..last as usize].iter().any(|cell| self.world.clear[*cell as usize] & !WATCHES != 0);
-            if isSeen || (row as u32 + self.round) % RARELY == 0 || !self.isBegun {
-                self.lookAgain(w, row)
+        let others = std::mem::take(&mut self.others);
+        let (door, count) = (&*self, self.still.len().div_ceil(PIECE));
+        let pieces = w.look_each(count + others.len().div_ceil(PIECE), |world, w, piece| match piece.checked_sub(count) {
+            None => Looked::Still((piece * PIECE..door.still.len().min((piece + 1) * PIECE)).filter(|row| door.isAnother(w, *row)).collect()),
+            Some(piece) => {
+                let (mut rows, mut cells) = (Vec::with_capacity(PIECE), Vec::new());
+                others[piece * PIECE..others.len().min((piece + 1) * PIECE)].iter().for_each(|it| rows.push(door.row(world, w, *it, passed, &mut cells)));
+                Looked::Others(rows, cells)
+            }
+        });
+        let mut holders = Vec::new();
+        for piece in pieces {
+            match piece {
+                Looked::Still(all) => w.ask(|w| all.into_iter().for_each(|row| self.lookAgain(w, row))),
+                Looked::Others(rows, cells) => {
+                    if self.world.things.is_empty() {
+                        self.world.things.extend_from_slice(&self.stillRows);
+                        self.world.cells.extend_from_slice(&self.stillCells)
+                    }
+                    let first = self.world.cells.len() as u32;
+                    self.world.cells.extend(cells);
+                    for (place, row) in rows {
+                        let twin = &mut self.twins[place as usize];
+                        twin.row = u32::MAX;
+                        let Some((mut thing, was, holder)) = row else { continue };
+                        (twin.row, twin.was) = (self.world.things.len() as u32, was);
+                        holders.extend(holder.map(|holder| (twin.row, holder)));
+                        thing.cells = thing.cells.map(|cell| first + cell);
+                        self.world.things.push(thing)
+                    }
+                }
             }
         }
-        self.world.things.extend_from_slice(&self.stillRows);
-        self.world.cells.extend_from_slice(&self.stillCells);
-        let others = std::mem::take(&mut self.others);
-        for it in &others {
-            self.push(w, *it, passed)
+        if others.is_empty() {
+            self.world.things.extend_from_slice(&self.stillRows);
+            self.world.cells.extend_from_slice(&self.stillCells)
         }
         // Whoever carries somebody may come behind him.
-        for it in &others {
-            let twin = &self.twins[it.place()];
-            if twin.row != u32::MAX
-                && let Some(holder) = w[*it].m_containedBy
-            {
-                let holder = self.twins[holder.place()].row;
-                self.world.things[twin.row as usize].holder = (holder != u32::MAX).then_some(holder)
-            }
+        for (row, holder) in holders {
+            let holder = self.twins[holder.place()].row;
+            self.world.things[row as usize].holder = (holder != u32::MAX).then_some(holder)
         }
         self.others = others
+    }
+    /// Whether one that stands still has to be looked at again
+    fn isAnother(&self, w: &W, row: usize) -> bool {
+        // What nobody sees nobody is told of, and it is looked at now and then, should it have got another owner.
+        let [first, last] = self.stillRows[row].cells;
+        let isSeen = self.stillCells[first as usize..last as usize].iter().any(|cell| self.world.clear[*cell as usize] & !WATCHES != 0);
+        if !isSeen && !(row as u32 + self.round).is_multiple_of(RARELY) && self.isBegun {
+            return false;
+        }
+        // Who sits in a house is seen by some and not by others, and that may change without it.
+        let it = self.still[row];
+        self.stillRows[row].load >> 8 != 0 || !self.isBegun || insideOf(w, it) != 0 || self.twins[it.place()].sign != self.signOf(w, it)
     }
     /// Somebody has come or gone.
     fn comeAndGo(&mut self, w: &W) {
@@ -322,7 +358,7 @@ impl Door {
             if twin.id == 0 || twin.round == self.round {
                 continue;
             }
-            if let Some(last) = twin.last {
+            if let Some(last) = twin.was.last {
                 self.heard.gone.insert(twin.id, last.at);
             }
             self.places.set(twin.id, 0);
@@ -363,20 +399,20 @@ impl Door {
             }
         }
     }
-    /// A row behind all others
-    fn push(&mut self, w: &W, it: Obj, passed: i32) {
+    /// The place of one that does not stand still, and its row, what the next look has to know and who carries it, if it is there
+    fn row(&self, world: &World, w: &W, it: Obj, passed: i32, cells: &mut Vec<u32>) -> (u32, Option<(Thing, Was, Option<Obj>)>) {
         let (me, place) = (&w[it], it.place());
-        let twin = &mut self.twins[place];
-        twin.row = u32::MAX;
         if me.isDestroyed() {
-            return;
+            return (place as u32, None);
         }
-        twin.row = self.world.things.len() as u32;
-        let row = rowOf(w, it, twin, &self.pictures, passed);
-        let first = self.world.cells.len() as u32;
-        w.the::<PartitionManager>().cellsTouched(it, me, &mut self.world.cells);
-        let cells = [first, self.world.cells.len() as u32];
-        self.world.things.push(Thing { marks: self.marksOf(w, it, &row), cells, ..row })
+        let (twin, mut was) = (&self.twins[place], self.twins[place].was);
+        let row = rowOf(w, it, twin, &mut was, &self.pictures, passed);
+        let first = cells.len() as u32;
+        w.the::<PartitionManager>().cellsTouched(it, me, cells);
+        let cells = [first, cells.len() as u32];
+        // Where a turret looks is its own affair in the middle of a frame.
+        let (turret, pitch) = turretOf(world, it, was.disguise, 0).unwrap_or_default();
+        (place as u32, Some((Thing { marks: self.marksOf(w, it, &row), cells, turret, pitch, ..row }, was, me.m_containedBy)))
     }
     /// Hidden by its art, or nothing that a person could see there: his own side alone knows of it. And in the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
     fn marksOf(&self, w: &W, it: Obj, row: &Thing) -> u16 {
@@ -390,14 +426,11 @@ impl Door {
         let isBeacon = || rules.ThePlayerTemplateStore.iter().any(|(_, side)| side.m_beaconTemplate == *template.getName());
         self.heard.hidden.contains(&id) || template.drawsNothing() || template.isKindOf(KindOfType::KINDOF_ALWAYS_VISIBLE) && isBeacon()
     }
-    /// One that stands still may have been hit, captured, entered, or have begun to burn.
-    fn lookAgain(&mut self, w: &W, row: usize) {
-        let it = self.still[row];
-        let (me, twin) = (&w[it], &mut self.twins[it.place()]);
+    fn signOf(&self, w: &W, it: Obj) -> Sign {
+        let (me, twin) = (&w[it], &self.twins[it.place()]);
         let body = Object::getActiveBody(w, it).map_or([0; 2], |body| [w[body].m_currentHealth, w[body].m_maxHealth].map(f32::to_bits));
-        let inside = me.m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain));
         let at = me.getPosition();
-        let sign = Sign {
+        Sign {
             bits: [me.m_status.0, me.m_modelCondition.0, me.m_disabledMask.0],
             team: me.m_team,
             words: [at.x, at.y, at.z, me.getOrientation(), me.m_constructionPercent].map(f32::to_bits),
@@ -405,33 +438,23 @@ impl Door {
             progress: progressOf(w, &twin.kind),
             isDead: me.isEffectivelyDead(),
             isHidden: self.heard.hidden.contains(&twin.id),
-        };
-        // Who sits in a house is seen by some and not by others, and that may change without it.
-        if twin.sign == sign && inside == 0 && self.stillRows[row].load >> 8 == 0 && self.isBegun {
-            return;
         }
+    }
+    /// One that stands still may have been hit, captured, entered, or have begun to burn.
+    fn lookAgain(&mut self, w: &W, row: usize) {
+        let it = self.still[row];
+        let (me, sign, place) = (&w[it], self.signOf(w, it), it.place());
         let mut cells = self.stillRows[row].cells;
-        let hasMoved = twin.sign.words[..4] != sign.words[..4] || cells[0] == cells[1];
-        twin.sign = sign;
-        let new = rowOf(w, it, twin, &self.pictures, 1);
+        let hasMoved = self.twins[place].sign.words[..4] != sign.words[..4] || cells[0] == cells[1];
+        let mut was = self.twins[place].was;
+        let new = rowOf(w, it, &self.twins[place], &mut was, &self.pictures, 1);
+        (self.twins[place].sign, self.twins[place].was) = (sign, was);
         if hasMoved {
             cells[0] = self.stillCells.len() as u32;
             w.the::<PartitionManager>().cellsTouched(it, me, &mut self.stillCells);
             cells[1] = self.stillCells.len() as u32
         }
         self.stillRows[row] = Thing { marks: self.marksOf(w, it, &new), speed: 0.0, drift: 0.0, climb: 0.0, cells, ..new }
-    }
-    /// Where a turret looks is its own affair in the middle of a frame, so this is read behind it.
-    fn turrets(&mut self, w: &World) {
-        for it in &self.others {
-            let twin = &self.twins[it.place()];
-            if twin.row != u32::MAX
-                && let Some(turret) = turretOf(w, *it, twin, 0)
-            {
-                let row = &mut self.world.things[twin.row as usize];
-                (row.turret, row.pitch) = turret
-            }
-        }
     }
     fn meet(&self, w: &W, it: Obj) -> Twin {
         let template = Object::getTemplate(w, it);
@@ -468,12 +491,12 @@ impl Door {
     /// Where a thing was when somebody looked last, if it was there
     pub(crate) fn wasAt(&self, id: u32) -> Option<[f32; 3]> {
         let place = self.places.get(id).checked_sub(1)?;
-        self.twins[place as usize].last.map(|last| last.at)
+        self.twins[place as usize].was.last.map(|last| last.at)
     }
     /// For a test: nobody sees it, though it is there.
     pub fn isHidden(&self, id: u32) -> bool {
         let place = self.places.get(id).checked_sub(1);
-        self.heard.hidden.contains(&id) || place.is_some_and(|place| self.twins[place as usize].isBornHiding)
+        self.heard.hidden.contains(&id) || place.is_some_and(|place| self.twins[place as usize].was.isBornHiding)
     }
     /// The row of a thing by its number, if it is there
     pub(crate) fn rowOfID(&self, id: ObjectID) -> Option<u32> {
@@ -523,9 +546,9 @@ fn picturesOf(rules: &Rules) -> Vec<u128> {
     all
 }
 /// Where its first or its second turret looks, and how far up. In disguise it has those of what it pretends to be, at rest.
-pub(crate) fn turretOf(w: &World, it: Obj, twin: &Twin, which: usize) -> Option<(f32, f32)> {
+pub(crate) fn turretOf(w: &World, it: Obj, disguise: Option<(ThingTemplateRef, i32)>, which: usize) -> Option<(f32, f32)> {
     let rules = w.rules::<Rules>();
-    if let Some(template) = twin.disguise.map(|(template, _)| rules.thing(template)) {
+    if let Some(template) = disguise.map(|(template, _)| rules.thing(template)) {
         let ai = rules.moduleDatas.get::<AIUpdateModuleData>(template.friend_getAIModuleInfo(rules)?);
         return ai.m_turretData[which].as_ref().map(|turret| (turret.m_naturalTurretAngle, turret.m_naturalTurretPitch));
     }
@@ -564,23 +587,34 @@ fn hidesNext(w: &W, it: Obj) -> bool {
     w[it].m_stealth.map(|stealth| &w[stealth]).is_some_and(|stealth| stealth.m_enabled && stealth.m_stealthAllowedFrame <= w.getFrame().wrapping_add(1))
         && StealthUpdate_allowedToStealth(w, it)
 }
-fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thing {
+/// How many sit in it
+fn insideOf(w: &W, it: Obj) -> u32 {
+    w[it].m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain))
+}
+/// What a piece of all things has come to
+enum Looked {
+    /// The rows of those that stand still of which something is another
+    Still(Vec<usize>),
+    /// And all others, with the cells that they touch
+    Others(Vec<(u32, Option<(Thing, Was, Option<Obj>)>)>, Vec<u32>),
+}
+fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, pictures: &[u128], passed: i32) -> Thing {
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
     let owner = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
-    twin.disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised).and_then(|stealth| match stealth.m_disguiseAsTemplate {
+    was.disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised).and_then(|stealth| match stealth.m_disguiseAsTemplate {
         template if template.is_some() => Some((template, stealth.m_disguiseAsPlayerIndex)),
-        _ => twin.disguise,
+        _ => was.disguise,
     });
-    let disguise = twin.disguise;
+    let disguise = was.disguise;
     let isDead = me.isEffectivelyDead();
     // A mine stands open in the step in which it is laid. Of that a person sees one picture at most, and a letter would tell its place for the whole match.
-    if twin.last.is_none() {
-        twin.since = w.getFrame()
+    if was.last.is_none() {
+        was.since = w.getFrame()
     }
-    twin.isBornHiding = w.getFrame() <= twin.since + 1 && hidesNext(w, it);
+    was.isBornHiding = w.getFrame() <= was.since + 1 && hidesNext(w, it);
     let mark = |is: bool, mark: u16| if is { mark } else { 0 };
-    let hides = (is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) || twin.isBornHiding) && !isDead && disguise.is_none();
+    let hides = (is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) || was.isBornHiding) && !isDead && disguise.is_none();
     let isFound = is(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
     let carried = me
         .m_containedBy
@@ -594,7 +628,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
     let angle = me.getOrientation();
     let (mut speed, mut drift, mut climb) = (0.0, 0.0, 0.0);
     let mut went = [[0.0; 2]; 2];
-    if let Some(last) = twin.last {
+    if let Some(last) = was.last {
         let now = [(at.x - last.at[0]) / passed as f32, (at.y - last.at[1]) / passed as f32];
         // The middle one of three frames each way, or one push would send it off.
         let goes = [0, 1].map(|axis| middle(now[axis], last.went[0][axis], last.went[1][axis]));
@@ -603,7 +637,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
         drift = Coord2D { x: goes[0], y: goes[1] }.toAngle() - angle;
         climb = if high != 0.0 { (high - last.at[2]) / passed as f32 } else { 0.0 }
     }
-    twin.last = Some(Last { at: [at.x, at.y, high], went });
+    was.last = Some(Last { at: [at.x, at.y, high], went });
     if speed < 1.0 / 64.0 {
         speed = 0.0
     }
@@ -621,7 +655,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
     });
     let seems = me.m_modelCondition.0;
     let garrison = me.m_contain.filter(|contain| disguise.is_none() && ContainModuleInterface::isGarrisonable(w, *contain));
-    let inside = me.m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain));
+    let inside = insideOf(w, it);
     // A house in which only hidden soldiers sit is nobody's for whoever does not know of them, and the condition of its model says that it is empty.
     let garrison = garrison.filter(|_| inside > 0);
     let apparent = garrison.and_then(|contain| {

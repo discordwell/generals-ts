@@ -11,7 +11,7 @@ use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
 use crate::rate::{Behind, FEW, Load};
 use crate::setup::{self, Setup};
-use crate::watch::Watch;
+use crate::watch::{Part, Watch};
 use door::{Door, Limit, Viewer, Who};
 use files::FileSystem;
 use orders::{Argument, Message};
@@ -358,12 +358,17 @@ impl Play {
             loop {
                 let left = next.saturating_duration_since(Instant::now());
                 match if left.is_zero() { self.net.events.try_recv().map_err(|_| RecvTimeoutError::Timeout) } else { self.net.events.recv_timeout(left) } {
-                    Ok(event) => self.hear(event),
+                    Ok(event) => {
+                        let began = Instant::now();
+                        self.hear(event);
+                        self.watch.waited(Part::Hears, began)
+                    }
                     Err(_) => break,
                 }
             }
             let (began, before) = (Instant::now(), self.step);
             let goes = self.seeWhoIsHere(began);
+            self.watch.waited(Part::Orders, began);
             if goes {
                 self.advance()
             } else if self.toldFriendAt.elapsed() > Duration::from_secs(1) {
@@ -496,7 +501,10 @@ impl Play {
     /// Beside the match
     fn writes(&mut self, step: u32, entry: Vec<u8>) {
         let Some(folder) = self.log.as_ref().filter(|_| self.saving.is_none()).map(|log| log.folder().to_path_buf()) else { return };
-        let writes = Builder::new().name("writes a state".into()).spawn(move || Log::writeState(&folder, step, &entry));
+        let writes = Builder::new().name("writes a state".into()).spawn(move || {
+            threads::stand_behind();
+            Log::writeState(&folder, step, &entry)
+        });
         self.saving = writes.ok().map(|it| (step, it))
     }
     /// The last state that is not behind this step: here, or with the second machine
@@ -906,7 +914,7 @@ impl Play {
     }
 
     fn advance(&mut self) {
-        let step = self.step;
+        let (step, began) = (self.step, Instant::now());
         let hasFriends = self.ours.hasFriends();
         if step.is_multiple_of(SUMS) && hasFriends {
             let sum = self.game.shareOf(step / SUMS);
@@ -921,6 +929,8 @@ impl Play {
         if let Some(rate) = self.nextRate.take_if(|_| step.is_multiple_of(4)) {
             self.changeRate(rate)
         }
+        self.watch.waited(Part::Keeps, began);
+        let began = Instant::now();
         let mut orders = std::mem::take(&mut self.orders);
         if self.isLasting && step.is_multiple_of(self.setup.steps) {
             orders.push(crate::hours::order(start::KEEP_ALIVE))
@@ -954,7 +964,10 @@ impl Play {
         } else if step.is_multiple_of(self.setup.steps / RAN) {
             self.write(&Entry::Ran(step))
         }
+        self.watch.waited(Part::Orders, began);
+        let began = Instant::now();
         crate::faults::step(&mut self.game, self.log.as_ref().map(Log::folder), step, &orders);
+        self.watch.waited(Part::Rules, began);
         self.step += self.setup.steps / self.game.rate();
         let second = self.game.second.take().filter(|_| self.streamsUntil.is_some_and(|until| until > now));
         if let Some(second) = second {
@@ -1045,6 +1058,7 @@ impl Play {
         let count = if goes { self.step } else { self.watch.beats };
         self.isDue |= count.is_multiple_of(self.setup.steps / rate);
         // To read the engine costs more than the letters themselves, so all of them are of the same moment.
+        let mut began = Instant::now();
         if self.isDue && self.letters.isFree() {
             self.isDue = false;
             if let Ok(mut door) = self.door.write() {
@@ -1052,6 +1066,8 @@ impl Play {
                 door.read(&mut self.game.world)
             }
             self.watch.looked(now);
+            self.watch.waited(Part::Reads, began);
+            began = Instant::now();
             let mut turns = Vec::with_capacity(self.seats.len());
             for (who, (seat, person)) in self.seats.iter_mut().zip(&mut self.people.all).enumerate().filter(|(_, (seat, _))| !seat.isLate) {
                 let listens = person.listens(now);
@@ -1073,7 +1089,8 @@ impl Play {
         }
         let packets: Vec<_> =
             self.people.all.iter_mut().zip(&self.seats).filter_map(|(person, seat)| if seat.isLate { None } else { person.packet(None, now) }).collect();
-        self.net.send(packets)
+        self.net.send(packets);
+        self.watch.waited(Part::Turns, began)
     }
     /// The letters that are ready
     fn sendLetters(&mut self) {

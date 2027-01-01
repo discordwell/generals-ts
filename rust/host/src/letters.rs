@@ -69,11 +69,12 @@ pub struct Letters {
 }
 impl Letters {
     /// `wake` is called when some are ready.
-    pub fn new(door: Arc<RwLock<Door>>, threads: usize, wake: impl Fn() + Send + 'static) -> std::io::Result<Letters> {
+    pub fn new(door: Arc<RwLock<Door>>, count: usize, wake: impl Fn() + Send + 'static) -> std::io::Result<Letters> {
         let (jobs, work) = channel::<(Moment, Vec<Turn>)>();
         let (sender, done) = channel();
         let thread = Builder::new().name("letters".into()).spawn(move || {
-            let threads = Threads::new(threads);
+            threads::stand_behind();
+            let threads = Threads::named("letter", count);
             while let Ok((moment, turns)) = work.recv() {
                 let began = Instant::now();
                 if let Ok(mut door) = door.write() {

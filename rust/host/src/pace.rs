@@ -1,11 +1,14 @@
 //! How fast the clock of a match can go on so many threads: the same stretch of one match again and again, from one state. What has to be done behind each other counts, the rules and the reading of the engine, and not the letters, which are written beside them (letters.rs).
 
+use crate::form::View;
 use crate::game::{Game, files};
+use crate::letters::{Letters, Moment, Shared, Turn};
+use crate::log::{Entry, Log};
 use crate::{Words, made};
-use door::Door;
+use door::{Door, Limit, Viewer, Who};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 use threads::Threads;
 
@@ -13,31 +16,144 @@ use threads::Threads;
 const BEAT: u32 = 4;
 /// Behind a state much has to be worked out once that is no part of it, so these steps do not count.
 const WARM: u32 = 20;
+/// So large a letter may be.
+const ROOM: usize = 2400;
+/// So many of the steps of a stretch are its worst ones.
+const WORST: usize = 100;
 
-/// `at=300,780` seconds of the match, `on=1,2,4,8` threads, `measured=600` steps of each, or as much of the match with half as many: `rates=60,30`. The match itself is as for `host play`.
+/// Letters for so many, as in a match, out of what the door has read
+struct Guests {
+    door: Arc<RwLock<Door>>,
+    letters: Letters,
+    viewers: Vec<Shared>,
+    beat: u32,
+    took: Duration,
+}
+impl Guests {
+    fn new(game: &Game, door: Door, count: usize) -> Result<Guests, String> {
+        let viewer = |player: &u8| Shared::new(Viewer::new(Who::Player(*player), 7, Limit::default()));
+        let (door, viewers) = (Arc::new(RwLock::new(door)), game.players.iter().flatten().cycle().take(count).map(viewer).collect());
+        let letters = Letters::new(door.clone(), game.world.threads.count().div_ceil(2), || ()).map_err(|error| error.to_string())?;
+        Ok(Guests { door, letters, viewers, beat: 0, took: Duration::ZERO })
+    }
+    /// Whether the door may read: the last letters are written.
+    fn areDone(&mut self) -> bool {
+        self.took += self.letters.take().map_or(Duration::ZERO, |it| it.took);
+        self.letters.isFree()
+    }
+    fn write(&mut self) {
+        let across = self.door.read().map_or(0.0, |door| door.world.across);
+        let at = |i: usize| (across * (0.1 + (i % 9) as f32 / 10.0)) as u32;
+        // He looks somewhere, and elsewhere after some seconds. What he says comes back a tenth of a second later.
+        let (beat, confirmed) = (self.beat as usize, self.beat.checked_sub(2).map(|it| (it, u64::MAX)));
+        let turns = self.viewers.iter().enumerate().map(|(who, viewer)| Turn {
+            who,
+            viewer: viewer.clone(),
+            series: 0,
+            confirmed: confirmed.into_iter().collect(),
+            view: View { x: at(who + beat / 50), y: at(who / 9 + beat / 70), across: 300, up: 200 },
+            room: Some(ROOM),
+        });
+        self.letters.begin(Moment { at: 0, speed: 100 }, turns.collect());
+        self.beat += 1
+    }
+}
+
+/// Of each step what its stages took, and how much of it was done by one thread alone, in milliseconds
+#[derive(Default)]
+struct Stages {
+    names: Vec<&'static str>,
+    before: Vec<[f64; 2]>,
+    steps: Vec<Vec<[f64; 2]>>,
+}
+impl Stages {
+    fn note(&mut self, world: &world::World) {
+        let Some(watch) = &world.watch else { return };
+        let milliseconds = |time: Duration| time.as_secs_f64() * 1000.0;
+        // What was between two steps is not of them.
+        let stages = || watch.stages.iter().filter(|it| it.name != "between frames");
+        let now: Vec<[f64; 2]> = stages().map(|it| [milliseconds(it.time), milliseconds(it.time.saturating_sub(it.shared))]).collect();
+        self.names = stages().map(|it| it.name).collect();
+        self.before.resize(now.len(), [0.0; 2]);
+        self.steps.push(now.iter().zip(&self.before).map(|(now, before)| [0, 1].map(|i| now[i] - before[i])).collect());
+        self.before = now
+    }
+    fn say(mut self, rate: f64) {
+        let whole = |it: &Vec<[f64; 2]>| it.iter().map(|it| it[0]).sum::<f64>();
+        self.steps.sort_by(|a, b| whole(b).total_cmp(&whole(a)));
+        let of =
+            |some: &[Vec<[f64; 2]>], stage: usize, i: usize| some.iter().filter_map(|it| it.get(stage)).map(|it| it[i]).sum::<f64>() / some.len().max(1) as f64;
+        let worst = &self.steps[..self.steps.len().min(WORST)];
+        let mut all: Vec<usize> = (0..self.names.len()).collect();
+        all.sort_by(|a, b| of(&self.steps, *b, 0).total_cmp(&of(&self.steps, *a, 0)));
+        for stage in all.into_iter().take(24) {
+            let [time, alone, worstTime, worstAlone] = [(&self.steps[..], 0), (&self.steps[..], 1), (worst, 0), (worst, 1)].map(|(some, i)| of(some, stage, i));
+            println!(
+                "    {:<20} {:6.1} ms of a second, {:6.1} by one thread; a step {time:5.2}, {alone:5.2}; of the worst {worstTime:5.2}, {worstAlone:5.2}",
+                self.names[stage],
+                time * rate,
+                alone * rate
+            )
+        }
+    }
+}
+
+/// What the turns of each class have taken in a second of the match, on all threads together, and what the deeds of each function, which one thread does
+fn deeply(world: &world::World, seconds: f64) {
+    for (what, all) in world.watch.iter().flat_map(|watch| [("turns", &watch.turns), ("deeds", &watch.sites)]) {
+        let mut all: Vec<_> = all.iter().collect();
+        all.sort_by_key(|(_, spent)| std::cmp::Reverse(spent.all));
+        for (name, spent) in all.into_iter().take(30) {
+            let [time, longest] = [spent.all, spent.longest].map(|it| it.as_secs_f64() * 1000.0);
+            println!("    {what} {name:<60} {:6.1} ms of a second, {:7.0} of them, the longest {longest:.2}", time / seconds, spent.count as f64 / seconds)
+        }
+    }
+}
+
+/// `at=300,780` seconds of the match, `on=1,2,4,8` threads, `measured=600` steps of each, or as much of the match with half as many: `rates=60,30`. The match itself is as for `host play`. In the place of `at`: `from=FILE,FILE`, states that `host hours` has left with the same words.
+/// `viewers=64`: for so many letters are written beside it. `clocked=yes`: no step begins before it is due, as in a match. `stages=yes`: what of a step takes how long, and how much of that is done by one thread alone;
+/// `stages=deep`: also each class and each deed, whose measuring itself takes some of the time.
 pub fn pace(words: &Words) -> Result<(), String> {
     let list = |name: &str, other: &str| -> Result<Vec<u32>, String> {
         let text = words.text(name).unwrap_or(other);
         text.split(',').map(|it| it.parse().map_err(|_| format!("{name}={text} are no numbers"))).collect()
     };
     let (moments, counts, many) = (list("at", "300,780")?, list("on", "1,2,4,8")?, words.number("measured", 600)?);
-    let rates = list("rates", "60")?;
+    let (rates, viewers, isClocked) = (list("rates", "60")?, words.number("viewers", 0)? as usize, words.text("clocked").is_some());
     let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
     let begin = |threads: Threads| -> Result<Game, String> {
         let mut game = Game::begin(&files, &setup, Arc::new(threads))?;
         game.step(&[]);
         Ok(game)
     };
-    let (mut game, mut step) = (begin(Threads::from_environment())?, 0);
-    for second in moments {
-        while step < second * setup.steps {
+    // Each state with its step, and how many steps a second it has
+    let mut played = None;
+    let mut reached = |second: u32| -> Result<(u32, u32, Vec<u8>), String> {
+        let (game, step) = match &mut played {
+            Some(it) => it,
+            none => none.insert((begin(Threads::from_environment())?, 0)),
+        };
+        while *step < second * setup.steps {
             game.step(&[]);
             game.forgetShown();
-            step += 1
+            *step += 1
         }
-        let (state, mut sums) = (game.state(), BTreeMap::new());
+        Ok((*step, game.rate(), game.state()))
+    };
+    let read = |file: &str| match Log::stateIn(&std::fs::read(file).map_err(|error| format!("{file}: {error}"))?) {
+        Some(Entry::State { step, rate, bytes, .. }) => Ok((step, rate, bytes)),
+        _ => Err(format!("{file} is no state")),
+    };
+    let stretches = match words.text("from") {
+        Some(all) => all.split(',').map(String::from).collect(),
+        None => vec![String::new(); moments.len()],
+    };
+    for (i, file) in stretches.iter().enumerate() {
+        let (step, rateThen, state) = if file.is_empty() { reached(moments[i])? } else { read(file)? };
+        let mut sums = BTreeMap::new();
         println!(
-            "second {second}: a state of {:.1} MB, and {many} steps from it. {:.1} ms are there for each",
+            "second {}: a state of {:.1} MB, and {many} steps from it. {:.1} ms are there for each",
+            step / setup.steps,
             state.len() as f64 / 1e6,
             1000.0 / f64::from(setup.steps)
         );
@@ -45,40 +161,65 @@ pub fn pace(words: &Words) -> Result<(), String> {
         for (count, rate) in counts.iter().chain(&counts).flat_map(|count| rates.iter().map(move |rate| (count, *rate))) {
             let (many, beat) = (many * rate / setup.steps, BEAT * rate / setup.steps);
             let mut other = begin(Threads::new(*count as usize))?;
-            other.take(&state, game.rate())?;
+            other.take(&state, rateThen)?;
             let mut door = Door::new(&mut other.world);
             door.look(&mut other.world);
             other.goOnWith(rate);
             (0..WARM * rate / setup.steps).for_each(|_| other.step(&[]));
             door.look(&mut other.world);
-            let (mut rules, mut reads, mut longest) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
+            let mut guests = Guests::new(&other, door, viewers)?;
+            let (mut steps, mut isDue, mut stages) = (Vec::new(), false, Stages::default());
+            if let Some(how) = words.text("stages") {
+                other.world.watch_it(how == "deep")
+            }
+            let period = Duration::from_secs_f64(1.0 / f64::from(rate));
+            let (start, mut next) = (Instant::now(), Instant::now());
             for i in 1..=many {
+                if isClocked {
+                    std::thread::sleep(next.saturating_duration_since(Instant::now()));
+                    next = (next + period).max(Instant::now())
+                }
                 let began = Instant::now();
                 other.step(&[]);
-                let ran = began.elapsed();
-                rules += ran;
-                longest = longest.max(ran);
-                if i.is_multiple_of(beat) {
+                let (ran, mut read) = (began.elapsed(), Duration::ZERO);
+                stages.note(&other.world);
+                isDue |= i.is_multiple_of(beat);
+                if isDue && guests.areDone() {
+                    isDue = false;
                     let began = Instant::now();
-                    door.read(&mut other.world);
-                    reads += began.elapsed();
-                    door.see()
+                    if let Ok(mut door) = guests.door.write() {
+                        door.read(&mut other.world)
+                    }
+                    read = began.elapsed();
+                    guests.write()
                 }
+                steps.push([ran, read])
             }
+            let lasted = start.elapsed();
+            let sum = |of: usize, all: &[[Duration; 2]]| all.iter().map(|it| it[of]).sum::<Duration>().as_secs_f64() * 1000.0;
             // Of a second of the match, whatever steps it has
-            let each = |time: Duration| time.as_secs_f64() * 1000.0 * f64::from(rate) / f64::from(many);
+            let each = |time: f64| time * f64::from(rate) / f64::from(many);
+            let (rules, reads, letters) = (each(sum(0, &steps)), each(sum(1, &steps)), each(guests.took.as_secs_f64() * 1000.0));
+            steps.sort_by_key(|[ran, read]| std::cmp::Reverse(*ran + *read));
+            let worst = &steps[..steps.len().min(WORST)];
+            let ofWorst = |of: usize| sum(of, worst) / worst.len().max(1) as f64;
+            let [ran, read] = steps.first().copied().unwrap_or_default();
             println!(
-                "  {count} threads, {rate} steps: of a second {:.0} ms for the rules and {:.0} to read the engine, {:.0} % in all; {:.1} ms a step, the longest {:.0}",
-                each(rules),
-                each(reads),
-                (each(rules) + each(reads)) / 10.0,
-                each(rules) / f64::from(rate),
-                longest.as_secs_f64() * 1000.0
+                "  {count} threads, {rate} steps: of a second {rules:.0} ms for the rules and {reads:.0} to read the engine, {:.0} % in all, beside it {letters:.0} for letters; {:.1} ms a step for the rules, in the worst {} {:.1} and {:.1} to read, the longest {:.0} with both; the clock at {:.0} %",
+                (rules + reads) / 10.0,
+                rules / f64::from(rate),
+                worst.len(),
+                ofWorst(0),
+                ofWorst(1),
+                (ran + read).as_secs_f64() * 1000.0,
+                f64::from(many) / f64::from(rate) / lasted.as_secs_f64() * 100.0
             );
+            stages.say(f64::from(rate));
+            deeply(&other.world, f64::from(many) / f64::from(rate));
             sums.entry(rate).or_insert_with(Vec::new).push(other.sum())
         }
         if sums.values().any(|all: &Vec<u64>| all.iter().any(|it| *it != all[0])) {
-            return Err(format!("they have not all done the same from second {second} on, so the times say nothing: {sums:x?}"));
+            return Err(format!("they have not all done the same from step {step} on, so the times say nothing: {sums:x?}"));
         }
     }
     Ok(())

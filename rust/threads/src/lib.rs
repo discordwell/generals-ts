@@ -4,6 +4,7 @@
 //! `each` is for rows that are changed in place, `gather` for what comes of them (who is hit, who died), which is then gone through in the order of the rows. `Beside` is for what goes on beside
 //! something else, as the logic beside the picture.
 
+mod behind;
 mod beside;
 mod clock;
 mod columns;
@@ -11,6 +12,7 @@ mod gather;
 #[cfg(target_family = "wasm")]
 mod memory;
 
+pub use behind::stand_behind;
 pub use beside::Beside;
 pub use clock::{clock, count_instructions};
 pub use columns::Columns;
@@ -93,6 +95,10 @@ pub struct Threads {
 impl Threads {
     /// `count` with the one that calls. In WebAssembly the page has to have made the workers for the others (src/rust/program.ts). Where one is missing, those that are there do its part.
     pub fn new(count: usize) -> Threads {
+        Threads::named("engine", count)
+    }
+    /// The others are called so, and by their numbers, for whoever looks what each thread of a program does.
+    pub fn named(name: &str, count: usize) -> Threads {
         let shared = Arc::new(Shared {
             job: AtomicU32::new(0),
             work: UnsafeCell::new(None),
@@ -107,7 +113,7 @@ impl Threads {
             .map_while(|number| {
                 let (shared, sleeps) = (shared.clone(), Arc::new(AtomicBool::new(false)));
                 let mark = sleeps.clone();
-                let thread = Builder::new().name(format!("engine {number}")).spawn(move || serve(&shared, &mark)).ok()?;
+                let thread = Builder::new().name(format!("{name} {number}")).spawn(move || serve(&shared, &mark)).ok()?;
                 Some(Helper { sleeps, thread: Some(thread) })
             })
             .collect();

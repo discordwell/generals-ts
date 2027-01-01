@@ -8,6 +8,8 @@
 //!
 //!     host again log=FOLDER watchers=1                                  plays a match that is over once more, for whoever watches: the last ten lie beside save=FOLDER, in FOLDER-past. It goes while somebody is there, and says their tickets
 //!     host pace people=0 computers=64 level=MH at=300,780 on=1,2,4,8      how fast the clock can go on so many threads, from the same moments of one match
+//!     host lays from=FILE save=FOLDER people=64 led=yes level=H seed=7     a state that `host hours` with the same words has left, as if the match had been played here until then: `host stand save=FOLDER led=yes` goes on with it when
+//!                                                                      guests knock, whose tickets this says
 //!     host hours people=0 computers=64 minutes=240 every=15 lasting=yes save=FOLDER
 //!                                                                      what hours do to a match: how large everything has become, and how long it takes. `host opens` with the same words goes on with each state that it has left
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
@@ -104,13 +106,14 @@ pub fn run() {
         "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
         "again" => again(&words),
         "pace" => pace::pace(&words),
+        "lays" => lays(&words),
         "hours" => hours::hours(&words),
         "opens" => hours::opens(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|again|pace|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|pace|lays|hours|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
@@ -252,6 +255,17 @@ fn again(words: &Words) -> Result<(), String> {
     let ours = ours::Ours::new(&key(words)?);
     let place = play::Place { files: &files, folder, other: None, isLasting: false, isLed: false };
     play::Play::new(net, ours, setup, game, before, None, place).again(entries).run();
+    Ok(())
+}
+
+fn lays(words: &Words) -> Result<(), String> {
+    let (setup, folder) = (made(words)?, Path::new(words.text("save").unwrap_or("build/host")));
+    let bytes = std::fs::read(words.text("from").ok_or("from=FILE")?).map_err(|error| error.to_string())?;
+    let Some(log::Entry::State { step, .. }) = log::Log::stateIn(&bytes) else { return Err("from=FILE is no state".into()) };
+    let error = |error: std::io::Error| error.to_string();
+    log::Log::begin(folder, &setup).map_err(error)?.add(&log::Entry::Ran(step).write()).map_err(error)?;
+    std::fs::write(folder.join(format!("state-{step}")), bytes).map_err(error)?;
+    setup.seats.iter().for_each(|Seat { ticket, slot, .. }| println!("ticket {slot} {}", hex(ticket)));
     Ok(())
 }
 

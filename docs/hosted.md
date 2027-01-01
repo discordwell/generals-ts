@@ -83,7 +83,7 @@ One pair of machines plays one match at a time. A relay that has a large evening
 - **What must not get lost** is numbered, goes again until it is confirmed, and counts once: orders and chat on the way up, who is who, who is gone, pause, the end and the score on the way down.
 - **A line gets no more than it bears** (`flow.rs`). The page says of each letter when it came. When they take longer than over the empty line something waits in front of it, and the next letters are smaller: what is near the middle of his screen goes first. Nothing ever piles up, so an order does not wait behind old news.
   A line that stands still gets a try now and then and nothing else.
-- **Letters are written beside the match** (`letters.rs`), on threads of their own, out of what was read of the engine at one moment. The clock waits only while that is read. When they take longer than until the next ones are due, those go later.
+- **Letters are written beside the match** (`letters.rs`), on threads of their own, out of what was read of the engine at one moment. The clock waits only while that is read, which all threads do together. When they take longer than until the next ones are due, those go later.
 - **Each letter has the time of the match** at which it was due, so the page can show an even time however uneven the line is.
 
 ## Nobody waits for anybody
@@ -116,9 +116,13 @@ The relay hands it on to the machine that leads the match (`src/net/machines.ts`
 
 ## When the machine has too much to do
 
-One second of the match shall take one second. When the machine has no room for sixty steps of the engine in a second, all go on with thirty from the same step on (`rate.rs`): everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a fifth of the time early in a match of sixty-four computers and hardly anything in its greatest minutes. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step, and each kept state says which of the two it has. When it has been easy for half a minute there are sixty again.
+One second of the match shall take one second. Whatever stands beside the rules stands behind them: the letters, the match of those who watch later and the writing of a state get only the time of the processors that the rules leave (`stand_behind` in `rust/threads`). All threads do the parts of a step together,
+and each part waits for the last of them: with the letters beside them on equal terms the rules of sixty-four armies took a third to two thirds as long again on eight processors.
 
-Nothing else gives way. When thirty are too many as well the clock falls behind, for all alike: 64 armies of strong computers on a machine with eight processors of 4.2 GHz, which also made the 64 guests, went at full speed for thirteen minutes, and then at 63 to 96 percent of it. The line that the program says each minute has the speed of the clock, in the worst second too, and how many steps there are. `rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty.
+When the machine has no room for sixty steps of the engine in a second, all go on with thirty from the same step on (`rate.rs`): everything lasts as long and is as fast, since whatever is in the world is counted anew for it. That saves a fifth of the time early in a match of sixty-four computers and hardly anything in its greatest minutes. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step, and each kept state says which of the two it has. When it has been easy for half a minute there are sixty again.
+
+Nothing else gives way. When thirty are too many as well the clock falls behind, for all alike: 64 armies of strong computers on a machine with eight processors of 4.2 GHz, which also made the 64 guests, went at full speed for thirteen minutes, and then at 63 to 96 percent of it. The line that the program says each minute has the speed of the clock, in the worst second too, and how many steps there are. Two more lines say for what the clock has waited in a step, in the middle and in the worst hundred of the minute, and how many processors the threads of each name have had and waited for.
+`rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty, also from a state that `host hours` has kept; and `host lays` makes of such a state a match that `host stand` goes on with, for guests and all.
 
 ## Who watches
 

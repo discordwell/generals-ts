@@ -28,6 +28,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use world::World;
 
 fields! {
@@ -70,12 +71,22 @@ impl PartitionManager {
                 }
             }
         }
+        // Late in a match of many there are some ten thousand.
+        const PIECE: usize = 128;
         let Sight { clear, remembered, .. } = &mut self.sight;
-        remembered.retain_mut(|it| {
-            let seen = it.cells.iter().fold(Players::NONE, |all, cell| all | clear[*cell as usize]);
-            it.by = Players(it.by.0 & !seen.0);
-            !it.by.isEmpty()
-        })
+        let isOver = AtomicBool::new(false);
+        w.threads.each(&mut remembered[..], PIECE, |_, some| {
+            for it in some {
+                let seen = it.cells.iter().fold(Players::NONE, |all, cell| all | clear[*cell as usize]);
+                it.by = Players(it.by.0 & !seen.0);
+                if it.by.isEmpty() {
+                    isOver.store(true, Relaxed)
+                }
+            }
+        });
+        if isOver.into_inner() {
+            remembered.retain(|it| !it.by.isEmpty())
+        }
     }
     /// What has nothing to draw leaves nothing behind, and a mine in the fog is not seen.
     fn canBeRemembered(&self, w: &World, it: Obj) -> bool {

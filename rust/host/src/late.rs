@@ -57,7 +57,8 @@ impl Late {
         let (jobs, work) = channel();
         let (sender, done) = channel();
         let begin = move || -> Result<(), String> {
-            let mut follower = Follower::begin(&files, setup, Arc::new(Threads::new(threads)))?;
+            threads::stand_behind();
+            let mut follower = Follower::begin(&files, setup, Arc::new(Threads::named("late", threads)))?;
             let mut entries = VecDeque::new();
             if let Some((folder, step)) = before {
                 // What comes to this match from now on comes here too. Twice is no matter: a step that has run counts no more.

@@ -1,6 +1,7 @@
 //! What the match costs, second by second, and the few words that the program says. No name, no address and no ticket is ever in them.
 
 use crate::net::Net;
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,24 @@ pub struct Second {
     /// Milliseconds of all processors together for this program, also on a machine that has other work
     pub processor: u64,
 }
+/// What the clock waits for in a step, one thing behind the other
+#[derive(Clone, Copy)]
+pub enum Part {
+    /// What has come over the lines, and the letters that are ready on their way out
+    Hears,
+    /// Who is there, the orders of all, and the log
+    Orders,
+    /// The sums for the second machine, and the state that is kept
+    Keeps,
+    Rules,
+    /// The door reads the engine.
+    Reads,
+    /// What each letter shall have, and what there is to say beside them
+    Turns,
+}
+const PARTS: [&str; 6] = ["what comes", "orders", "what is kept", "the rules", "to read the engine", "turns"];
+/// So many steps are the worst ones of a minute.
+const WORST: usize = 100;
 /// Of this program since it began, in milliseconds, and its memory in megabytes, where the system tells them
 fn usage() -> (u64, u64) {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
@@ -32,8 +51,25 @@ fn usage() -> (u64, u64) {
     let at = |i: usize| words.get(i).copied().unwrap_or(0);
     ((at(10) + at(11)) * 10, at(20) * 4096 / 1_000_000)
 }
+/// Of each thread of this program since it began: its name without a number, how long it has worked, and how long it has waited for a processor, in milliseconds
+fn threads() -> BTreeMap<u64, (String, [f64; 2])> {
+    let all = std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten();
+    all.filter_map(|it| {
+        let name = std::fs::read_to_string(it.path().join("comm")).ok()?;
+        let times = std::fs::read_to_string(it.path().join("schedstat")).ok()?;
+        let mut times = times.split_whitespace().map(|word| word.parse::<f64>().unwrap_or(0.0) / 1e6);
+        let name = name.trim().trim_end_matches(|it: char| it.is_ascii_digit() || it == ' ').to_string();
+        Some((it.file_name().to_str()?.parse().ok()?, (name, [times.next()?, times.next()?])))
+    })
+    .collect()
+}
 pub struct Watch {
     steps: u32,
+    /// Milliseconds of each part of this step, and of all steps of this minute
+    parts: [f32; PARTS.len()],
+    minutes: Vec<[f32; PARTS.len()]>,
+    threads: BTreeMap<u64, (String, [f64; 2])>,
+    threadsAt: Instant,
     began: Instant,
     secondAt: Instant,
     pub beats: u32,
@@ -54,6 +90,10 @@ impl Watch {
         let now = Instant::now();
         Watch {
             steps,
+            parts: Default::default(),
+            minutes: Vec::new(),
+            threads: threads(),
+            threadsAt: now,
             began: now,
             secondAt: now,
             beats: 0,
@@ -69,6 +109,10 @@ impl Watch {
     }
     pub fn say(&self, text: &str) {
         println!("{:>6} s: {text}", self.began.elapsed().as_secs())
+    }
+    /// Since `from` the clock has waited for this.
+    pub fn waited(&mut self, part: Part, from: Instant) {
+        self.parts[part as usize] += from.elapsed().as_secs_f32() * 1000.0
     }
     pub fn letter(&mut self, size: usize) {
         self.now.count += 1;
@@ -95,6 +139,7 @@ impl Watch {
         self.beats += counted.max(1);
         self.now.steps += counted;
         self.rate = rate;
+        self.minutes.push(std::mem::take(&mut self.parts));
         self.now.rules += ran.duration_since(began).as_secs_f64() * 1000.0;
         let all = began.elapsed().as_secs_f64() * 1000.0;
         if all > self.now.longest {
@@ -115,8 +160,36 @@ impl Watch {
         self.secondAt = Instant::now();
         if self.seconds.len() == 60 {
             self.say(&self.minute());
-            self.seconds.clear()
+            self.say(&self.whatWaits());
+            let works = self.whoWorks();
+            self.say(&works);
+            self.seconds.clear();
+            self.minutes.clear()
         }
+    }
+    /// For what the clock has waited in a step of the last minute, in the middle and in the worst hundred
+    fn whatWaits(&self) -> String {
+        let mut all: Vec<&[f32; PARTS.len()]> = self.minutes.iter().collect();
+        let whole = |it: &[f32; PARTS.len()]| it.iter().sum::<f32>();
+        all.sort_by(|a, b| whole(b).total_cmp(&whole(a)));
+        let of = |some: &[&[f32; PARTS.len()]], part: usize| some.iter().map(|it| it[part]).sum::<f32>() / some.len().max(1) as f32;
+        let worst = &all[..all.len().min(WORST)];
+        let parts: Vec<String> = PARTS.iter().enumerate().map(|(i, name)| format!("{name} {:.2} ({:.1})", of(&all, i), of(worst, i))).collect();
+        format!("    of a step, in milliseconds, and of the {} worst of {}: {}", worst.len(), all.len(), parts.join(", "))
+    }
+    /// How many processors the threads of each name have had since the last time, and how many they have waited for
+    fn whoWorks(&mut self) -> String {
+        let (now, lasts) = (threads(), self.threadsAt.elapsed().as_secs_f64() * 1000.0);
+        let mut all: BTreeMap<&str, (u32, [f64; 2])> = BTreeMap::new();
+        for (thread, (name, times)) in &now {
+            let before = self.threads.get(thread).map_or([0.0; 2], |(_, times)| *times);
+            let (count, sum) = all.entry(name).or_default();
+            *count += 1;
+            (0..2).for_each(|i| sum[i] += (times[i] - before[i]) / lasts)
+        }
+        let all: Vec<String> = all.iter().map(|(name, (count, [works, waits]))| format!("{count} {name} {works:.2} ({waits:.2})")).collect();
+        (self.threads, self.threadsAt) = (now, Instant::now());
+        format!("    processors by threads, and those that they have waited for: {}", all.join(", "))
     }
     pub fn saved(&mut self, size: usize, began: Instant) {
         self.state = (size, began.elapsed().as_secs_f64() * 1000.0)

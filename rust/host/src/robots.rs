@@ -386,7 +386,7 @@ impl Guest {
     }
     /// `away`: for so long he has no line, after his first quarter of a minute.
     /// `comes`: so late he comes. `pauses`: after so long he asks for a pause, and after seven seconds more takes it back.
-    fn run(mut self, until: &AtomicBool, orders: Duration, away: Duration, comes: Duration, pauses: Duration) -> Told {
+    fn run(mut self, until: &AtomicBool, rests: Duration, orders: Duration, away: Duration, comes: Duration, pauses: Duration) -> Told {
         std::thread::sleep(comes);
         let mut pauses = (!pauses.is_zero())
             .then(|| Instant::now() + pauses)
@@ -428,7 +428,7 @@ impl Guest {
                 self.order();
                 self.send(true)
             }
-            std::thread::sleep(Duration::from_millis(2))
+            std::thread::sleep(rests)
         }
         self.told.things = self.eyes.as_ref().map_or(0, |eyes| eyes.shown.len());
         self.told.own = self.army().len();
@@ -441,7 +441,8 @@ fn middle(all: &mut [f64], share: f64) -> f64 {
     all.sort_by(f64::total_cmp);
     all.get((all.len() as f64 * share) as usize).copied().unwrap_or(0.0)
 }
-/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`. `last=8`: the last one comes so many seconds late; `pause=20`: the first one asks for a pause then
+/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`. `last=8`: the last one comes so many seconds late; `pause=20`: the first one asks for a pause then. `rests=10`: so many milliseconds each of them sleeps between two looks at his lines, for
+/// many of them on the machine that is measured
 pub fn guests(words: &Words) -> Result<(), String> {
     let addresses: Vec<String> = words.text("at").unwrap_or("127.0.0.1:8100").split(',').map(Into::into).collect();
     let file = words.text("tickets").ok_or("tickets=FILE")?;
@@ -453,6 +454,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     };
     let tickets: Vec<Ticket> = text.lines().filter_map(ticketOf).take(words.number("count", 1000)? as usize).collect();
     let (isOver, all) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+    let rests = Duration::from_millis(u64::from(words.number("rests", 2)?));
     let isBlind = words.text("blind").is_some();
     let away = Duration::from_secs(u64::from(words.number("away", 0)?));
     let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
@@ -490,7 +492,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
                     told: Told::default(),
                 };
                 let only = |who: usize, long: Duration| if i == who { long } else { Duration::ZERO };
-                let told = guest.run(&isOver, orders, only(0, away), only(last, late), only(0, pauses));
+                let told = guest.run(&isOver, rests, orders, only(0, away), only(last, late), only(0, pauses));
                 all.lock().expect("nobody panics with it").push((i, told))
             })
         })
