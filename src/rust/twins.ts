@@ -506,9 +506,11 @@ export const wordsOfTeam = (team: Team, player: Player): number[] => [team.getID
 /** The twin of a team: Rust makes new ones of the kinds that the map has. A computer that stands in for somebody has kinds of teams that were not there when the map began: who is in one of them is in his player's own team here. */
 export function teamOf(id: number, kind: number, player: number): Team | null {
   const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)
-  if (known) return known
-  if (!prototype) return G.ThePlayerList!.getNthPlayer(player)?.getDefaultTeam() ?? null
-  const made = factory.createTeamOnPrototype(prototype)
-  made.setID(id)
-  return made
+  if (!known && !prototype) return G.ThePlayerList!.getNthPlayer(player)?.getDefaultTeam() ?? null
+  const team = known ?? factory.createTeamOnPrototype(prototype)
+  if (!known) team.setID(id)
+  // A script gives a whole team to another player, as the men of a post that has been held: they stay in it.
+  const owner = G.ThePlayerList!.getNthPlayer(player)
+  if (owner && team.getControllingPlayer() !== owner) team.setControllingPlayer(owner)
+  return team
 }

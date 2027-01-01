@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { G, GameLogic, GarrisonContain, Object as Thing, ObjectStatusMaskType, type PartitionManager, type Team } from '../src/engine/all.ts'
 import { RustLogic } from '../src/rust/logic.ts'
-import { beTwin, putEarly, readThing } from '../src/rust/twins.ts'
+import { beTwin, putEarly, readThing, teamOf } from '../src/rust/twins.ts'
 import { Words } from '../src/rust/words.ts'
 
 function thing(id: number): Thing {
@@ -14,6 +14,7 @@ function thing(id: number): Thing {
 }
 const logic: GameLogic = Object.assign(Object.create(GameLogic.prototype), { m_objVector: [], m_objectsToDestroy: [] })
 G.TheGameLogic = logic
+G.ThePlayerList = { getNthPlayer: () => null } as unknown as typeof G.ThePlayerList
 
 test('whose a building is says Rust, and not the men who leave it', () => {
   const [town, enemy] = ['town', 'enemy'].map(name => ({ name, m_address: { m_team: null } })) as unknown as [Team, Team]
@@ -62,4 +63,16 @@ test('whom a player sees is still known when the map has got a new border', () =
   G.ThePartitionManager = manager
   ;(RustLogic.prototype as unknown as { lookAround(): void }).lookAround()
   assert.ok(manager.m_updatedSinceLastReset)
+})
+
+test('a team that a script gives to another player is his on the page too', () => {
+  const [spies, player] = [{ name: 'spies' }, { name: 'player' }], players = [null, spies, player]
+  let owner: unknown = spies
+  const post = { getControllingPlayer: () => owner, setControllingPlayer: (to: unknown) => { owner = to } } as unknown as Team
+  G.TheTeamFactory = { findTeamByID: () => post, findTeamPrototypeByID: () => null } as unknown as typeof G.TheTeamFactory
+  G.ThePlayerList = { getNthPlayer: (at: number) => players[at] ?? null } as unknown as typeof G.ThePlayerList
+  assert.equal(teamOf(7, 3, 1), post)
+  assert.equal(owner, spies)
+  assert.equal(teamOf(7, 3, 2), post)
+  assert.equal(owner, player)
 })
