@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
+import { fallsOf } from './warmap/falls.ts'
 import { readTrack, type Second } from './warmap/track.ts'
 
 const { values, positionals: [path] } = parseArgs({ allowPositionals: true, options: {
@@ -25,11 +26,13 @@ function colourOf(number: number): string {
   return '#' + [5, 3, 1].map(n => Math.round(255 * light * (1 - strong * Math.max(0, Math.min((n + hue) % 6, 4 - (n + hue) % 6, 1)))).toString(16).padStart(2, '0')).join('')
 }
 const numberOf = new Map(players.map(({ player, number }) => [player, number]))
+/** Who is still in the war in a second: whoever has not fallen for good */
+const falls = fallsOf(players.map(({ player }) => player), seconds), fellAt = new Map(falls.map(({ player, at }) => [player, at]))
+const livingIn = (at: number): number[] => players.map(({ player }) => player).filter(player => at < (fellAt.get(player) ?? Infinity))
 /** Which seconds of the war go into each picture. All alike, but when few are left the last minute of each of them passes more slowly, a second to a picture, so that one sees the end. */
 const FEW = 5, BEFORE = 45, BEHIND = 8
 function cut(pictures: number): Second[][] {
-  const aliveIn = ({ things }: Second): number => { const all = new Set<number>(); for (let i = 0; i < things.length; i += 6) all.add(things[i]!); return all.size }
-  const alive = seconds.map(aliveIn), isSlow = seconds.map(() => false)
+  const alive = seconds.map((_, at) => livingIn(at).length), isSlow = seconds.map(() => false)
   alive.forEach((many, at) => { if (at && many < alive[at - 1]! && many < FEW) isSlow.fill(true, Math.max(0, at - BEFORE), at + BEHIND) })
   const slow = isSlow.filter(Boolean).length, fast = Math.max(1, (seconds.length - slow) / Math.max(1, pictures - slow)), parts: Second[][] = []
   for (let at = 0; at < seconds.length;) {
@@ -45,31 +48,28 @@ const join6 = (all: Uint8Array[]): Uint8Array => Buffer.concat(all)
 const winnerOf = (player: number): string => players.find(it => it.player === player)!.side.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')
 /** Who has hit whom lately: it shines up with a blow and fades within a quarter of a minute of the picture's time. */
 const wars = new Map<string, number>(), past: number[] = [], said: string[] = []
-let living = new Set(players.map(({ player }) => player)), blows = new Map<number, Map<number, number>>()
+/** Of the seconds so many have been drawn. */
+let seen = 0
 function momentOf(part: Second[]): object {
-  const last = part.at(-1)!, alive = new Map<number, number>()
-  for (let i = 0; i < last.things.length; i += 6) alive.set(last.things[i]!, (alive.get(last.things[i]!) ?? 0) + 1)
+  const last = part.at(-1)!, now = Math.max(seen, seconds.indexOf(last) + 1), alive = new Map(livingIn(now - 1).map(player => [player, 0]))
+  for (let i = 0; i < last.things.length; i += 6) if (alive.has(last.things[i]!)) alive.set(last.things[i]!, alive.get(last.things[i]!)! + 1)
   for (const [war, strength] of wars) if (strength < 0.06) wars.delete(war); else wars.set(war, strength * 0.9)
   for (const { hits } of part) {
-    // A blow counts half after 23 seconds of the game: who beat somebody is who struck him at the end, and not who struck him most in an hour.
-    for (const his of blows.values()) for (const [who, many] of his) if (many < 0.01) his.delete(who); else his.set(who, many * 0.97)
     for (let i = 0; i < hits.length; i += 2) {
-      const [who, whom] = [hits[i]!, hits[i + 1]!], war = `${who} ${whom}`
+      const war = `${hits[i]} ${hits[i + 1]}`
       wars.set(war, Math.min(1, (wars.get(war) ?? 0) + 0.12))
-      const his = blows.get(whom) ?? blows.set(whom, new Map()).get(whom)!
-      his.set(who, (his.get(who) ?? 0) + 1)
     }
   }
-  for (const player of living) if (!alive.has(player)) {
-    const by = [...blows.get(player) ?? []].sort(([, a], [, b]) => b - a)[0]
-    said.push(by ? `${numberOf.get(player)} falls to ${numberOf.get(by[0])}` : `${numberOf.get(player)} is gone`)
+  for (const { at, player, by, isLate } of falls) if (at >= seen && at < now) {
+    const [name, other] = [numberOf.get(player), by === null ? null : numberOf.get(by)]
+    said.push(other === null ? `${name} is gone` : isLate ? `${name} falls to a last shot of ${other}` : `${name} falls to ${other}`)
   }
-  living = new Set(alive.keys())
+  seen = now
   past.push(alive.size)
   const at = Math.floor(last.frame / steps), players = [...alive.keys()]
   return {
     clock: `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`, wars: [...wars].map(([war, strength]) => [...war.split(' ').map(Number), strength]), alive: players, sizes: players.map(player => alive.get(player)!), said, past,
-    share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(last.things[0]!) : null,
+    share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(players[0]!) : null,
     bytes: [last.things, join6(part.map(it => it.gone)), join6(part.map(it => it.strikes))].map(part => Buffer.from(part).toString('base64')),
   }
 }
