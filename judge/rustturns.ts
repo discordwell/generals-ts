@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, mountFolder, Object as Thing, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, WeaponSlotType, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, mountFolder, Object as Thing, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, WeaponSlotType, WeaponStatus } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -277,7 +277,11 @@ if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
+// The original makes what rides on top of a vehicle also when a game is loaded, beside the one that the file has: it belongs to nobody. The Rust engine does not (docs/rust.md), and nothing could be compared behind it.
+const carriers = values.start.startsWith('load ') ? [OverlordContain.prototype, HelixContain.prototype] : [], payloads = carriers.map(carrier => carrier.createPayload)
+for (const carrier of carriers) carrier.createPayload = function () { this.m_payloadCreated = true }
 begin(values.start)
+carriers.forEach((carrier, i) => { carrier.createPayload = payloads[i]! })
 G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
 if (values.beside) {
