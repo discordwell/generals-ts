@@ -122,6 +122,8 @@ export class Robot {
   private tried = new Map<string, number>()
   /** Where each unit stands that has something to do, and since when. */
   private readonly stood = new Map<number, { x: number; y: number; frame: number }>()
+  /** So many places were taken in the last game. */
+  private seats = 0
   /** Whom he has ordered to guard a place: they have something to do for ever, and stand. */
   private readonly guards = new Set<number>()
   /** All that he has had in this game, by name. */
@@ -345,6 +347,9 @@ export class Robot {
       if (level >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, level >= 0 ? level : 2))
       if (rival > 0) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate${i}`, rival))
     }
+    // Who sat there in a larger game before would sit there still, and a map does not begin with more players than it has places.
+    for (let i = foes + 1; i < this.seats; i++) await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, 1)
+    this.seats = foes + 1
     if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
     await this.game.page.getByLabel('Rules', { exact: true }).selectOption(options.large ? 'Optimized' : 'Original')
     if (options.large) chosen.push('large battles')
