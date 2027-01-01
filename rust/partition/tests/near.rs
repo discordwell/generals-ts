@@ -260,3 +260,36 @@ fn threads_and_places_decide_nothing() {
     }
     assert!(sums.iter().all(|sum| *sum == sums[0]))
 }
+
+/// Physics changes a little about whoever stands still, by rounding. For the original that is no move: nobody looks whether he touches somebody now.
+#[test]
+fn whoever_trembles_has_not_moved() {
+    let mut f = Field::new(Order::Exact, 1);
+    let round = |w: &W, it: &Obj| w[*it].m_geometryInfo.m_type == GeometryType::GEOMETRY_CYLINDER;
+    let pair: Vec<Obj> = f.w.ask(|w| f.all.iter().copied().filter(|it| round(w, it)).take(2).collect());
+    let (a, b) = (pair[0], pair[1]);
+    for it in [a, b] {
+        f.w.now_nobody(|w| {
+            PartitionManager_unRegisterObject(w, it);
+            let shape = &mut w[it].m_geometryInfo;
+            (shape.m_majorRadius, shape.m_minorRadius, shape.m_boundingCircleRadius) = (5.0, 5.0, 5.0);
+            PartitionManager_registerObject(w, it)
+        })
+    }
+    f.put(b, &Coord3D { x: -900.0, y: -900.0, z: 0.0 }, 0.0);
+    // Ten apart they touch.
+    for (x, angle, isTold) in [
+        (-920.0, 0.0, false),
+        (-910.004, 0.0, false),
+        (-909.999, 0.0, false),
+        (-909.999, 0.005, false),
+        (-909.999, 0.05, true),
+        (-920.0, 0.0, false),
+        (-910.004, 0.0, false),
+        (-909.95, 0.0, true),
+    ] {
+        f.put(a, &Coord3D { x, y: -900.0, z: 0.0 }, angle);
+        let told = partition::touched(&mut f.w).iter().any(|it| [it.0, it.1] == [a, b] || [it.0, it.1] == [b, a]);
+        assert_eq!(told, isTold, "to {x}, turned to {angle}")
+    }
+}

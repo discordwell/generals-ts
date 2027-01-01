@@ -172,7 +172,7 @@ impl SlavedUpdate {
     /// A random place around `goal`, which he remembers as the offset from it
     fn wander(w: &mut W, this: Mine<SlavedUpdate>, goal: &mut Coord3D, range: i32) {
         let direction = randomRadians(w);
-        let offset = Coord3D { x: range as Real * Cos(direction), y: range as Real * Sin(direction), z: 0.0 };
+        let offset = offsetTo(range as Real, direction);
         (goal.x, goal.y) = (goal.x + offset.x, goal.y + offset.y);
         w[this].m_guardPointOffset = Coord3D { z: groundHeight(w, goal), ..offset }
     }
@@ -309,8 +309,7 @@ impl SlavedUpdate {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         // Decide where our pinned stray point is
         let (range, direction) = (data::<SlavedUpdateModuleData>(w, this).m_guardMaxRange as Real, randomRadians(w));
-        (w[this].m_slaver, w[this].m_guardPointOffset) =
-            (w.getID(slaver), Coord3D { x: 0.0 + range * Cos(direction), y: 0.0 + range * Sin(direction), z: 0.0 });
+        (w[this].m_slaver, w[this].m_guardPointOffset) = (w.getID(slaver), offsetTo(range, direction));
         // mark selves as not selectable
         w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
         if w[slaver].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && w[me].m_stealth.is_some() {
@@ -333,6 +332,10 @@ pub(crate) fn setFree(w: &mut W) {
             Object_clearDisabled(w, me.idx(), DisabledType::DISABLED_HELD);
         })
     }
+}
+/// Added to nothing, as in the C++: who has no range gets 0 and never -0.
+fn offsetTo(range: Real, direction: Real) -> Coord3D {
+    Coord3D { x: 0.0 + range * Cos(direction), y: 0.0 + range * Sin(direction), z: 0.0 }
 }
 /// Only slaves with a ProneUpdate will even care.
 pub(crate) fn goProne(w: &mut Now, this: Idx<BehaviorModule>, info: &DamageInfo) {

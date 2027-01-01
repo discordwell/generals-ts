@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of Object.cpp reactToTransformChange and setTriggerAreaFlagsForChangeInPosition: what hangs on a new place of a thing.
 
+use crate::exact::hasMoved;
 use crate::{PartitionManager, moved};
 use enums::*;
 use ground::TerrainLogic;
@@ -29,8 +30,9 @@ pub(crate) const OFF_MAP: u8 = Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
 
 /// Of the one whose turn it is: he stands elsewhere, or has turned.
 pub fn reactToTransformChange(w: &mut W, me: Mine<Object>) {
+    let hasMoved = !w.isExact() || hasMoved(w, me.idx());
     moved(w);
-    if w[me].m_contain.is_some() {
+    if hasMoved && w[me].m_contain.is_some() {
         Object_containReactToTransformChange(w, me)
     }
     let pos = *w[me].getPosition();
