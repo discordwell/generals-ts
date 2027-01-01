@@ -7,11 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: safari
-  cancel-in-progress: true
 jobs:
+  # Nine minutes in each browser, so only when somebody asks for it.
   behind:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 20
     strategy:
