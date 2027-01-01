@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { withColour } from '../src/browser/artpoints.ts'
 import { allColours, apart, brightnessOf, colourEach, inEye, MORE_COLOURS, partsOf } from '../src/engine/manycolours.ts'
+import { MultiplayerSettings, RGBColor } from '../src/engine/all.ts'
 import { COLOUR_LEAST, COLOUR_MOST } from '../src/engine/w3dassetmanager.ts'
 
 /** Eight of a game: red, green, blue and so on */
@@ -23,6 +25,16 @@ test('there are 64, no two alike, and the first ones are the most unlike', () =>
   const closest = (colours: readonly number[]): number => Math.min(...colours.flatMap((one, at) => colours.slice(at + 1).map(other => apart(partsOf(one), partsOf(other)))))
   const [all, half, quarter] = [64, 32, 16].map(count => closest(MORE_COLOURS.slice(0, count - 8))) as [number, number, number]
   assert.ok(all > 0.05 && half > all && quarter > half, `${all} ${half} ${quarter}`)
+})
+
+test('both engines have the same ones', () => {
+  const rust = readFileSync(new URL('../rust/rules/src/multiplayersettings.rs', import.meta.url), 'utf8'), [list] = /MORE_COLORS[^=]*= \[[^\]]*\]/.exec(rust)!
+  assert.deepEqual([...list.matchAll(/0x([0-9a-f]{2})_([0-9a-f]{4})/g)].map(([, high, low]) => parseInt(high! + low!, 16)), MORE_COLOURS)
+  const settings = new MultiplayerSettings()
+  for (const color of OWN) { const rgb = new RGBColor(), own = settings.newMultiplayerColorDefinition(String(color)); rgb.setFromInt(color); own.setColor(rgb) }
+  settings.addColorsForMany()
+  settings.addColorsForMany()
+  assert.deepEqual(Array.from({ length: settings.getNumColors() }, (_, i) => settings.getColor(i)!.getColor() & 0xffffff), ALL)
 })
 
 test('a picture lies between its two layers in every colour', () => {

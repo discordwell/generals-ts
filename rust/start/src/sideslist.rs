@@ -307,6 +307,7 @@ impl SidesList {
         let nameOf = |i: usize| AsciiString::from(&format!("player{i}")[..]);
         let sides: Vec<&PlayerTemplate> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| side).collect();
         self.m_digits = (game.m_slot.len() - 1).to_string().len();
+        let colors = rules.TheMultiplayerSettings.colorsFor(game.m_slot.len());
         let factionOf = |i: i32| sides.get(i as usize).map_or("FactionObserver".into(), |side| rules.TheNameKeyGenerator.keyToName(side.m_nameKey).clone());
         for i in (0..game.m_slot.len()).filter(|i| game.m_slot[*i].isOccupied()) {
             let slot = &game.m_slot[i];
@@ -314,7 +315,7 @@ impl SidesList {
             // if our team is None, or our team is not equal to their team, then they are our enemy
             let isEnemy = |j: &usize| slot.m_teamNumber == -1 || game.m_slot[*j].m_teamNumber != slot.m_teamNumber;
             let (enemies, allies): (Vec<usize>, Vec<usize>) = others.partition(isEnemy);
-            let color = rules.TheMultiplayerSettings.m_colorList.get(slot.m_color as usize);
+            let color = colors.get(slot.m_color as usize);
             self.m_sides.push(SidesInfo {
                 playerName: nameOf(i),
                 playerDisplayName: slot.m_name.clone(),

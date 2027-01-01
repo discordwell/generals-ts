@@ -36,7 +36,7 @@ pub const PLAYERTEMPLATE_OBSERVER: i32 = -2;
 pub struct GameSlot {
     pub m_state: SlotState,
     pub m_name: UnicodeString,
-    /// Of the colours of the files, or -1: by chance. So are the side and the place.
+    /// Of MultiplayerSettings::colorsFor, or -1: by chance. So are the side and the place.
     pub m_color: i32,
     pub m_startPos: i32,
     pub m_playerTemplate: i32,
@@ -168,7 +168,7 @@ impl GameInfo {
         }
         let (slots, behind) = all.split_at(count);
         self.m_slot = Slots(vec![GameSlot::default(); count]);
-        let (colors, sides) = (rules.TheMultiplayerSettings.m_colorList.len() as i32, rules.ThePlayerTemplateStore.iter().count() as i32);
+        let (colors, sides) = (rules.TheMultiplayerSettings.colorsFor(count).len() as i32, rules.ThePlayerTemplateStore.iter().count() as i32);
         let within = |value: &str, most: i32| Some(number(value, 10)).filter(|it| (-1..most).contains(it));
         for (i, slot) in slots.iter().enumerate() {
             let mut words = slot.split(',').filter(|word| !word.is_empty());
@@ -220,7 +220,7 @@ impl GameInfo {
 
     /// In QuickMatch, people can possibly set preferred color and house. If there is a collision, the first player will get the color, and the other(s) will map to random.
     pub fn checkForDuplicateColors(&mut self, rules: &Rules) {
-        let colors = rules.TheMultiplayerSettings.m_colorList.len() as i32;
+        let colors = rules.TheMultiplayerSettings.colorsFor(self.m_slot.len()).len() as i32;
         for i in (0..self.m_slot.len()).rev().filter(|i| self.m_slot[*i].isOccupied()).collect::<Vec<_>>() {
             let color = self.m_slot[i].m_color;
             if (0..colors).contains(&color) {
@@ -239,7 +239,7 @@ impl GameInfo {
         let isLocked = |side: &PlayerTemplate| locked.iter().any(|name| equalNoCase(name, nameOf(side)));
         let canStart = |side: &&PlayerTemplate| !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(side);
         let startSlots: Vec<usize> = (0..sides.len()).filter(|i| canStart(&sides[*i])).collect();
-        let colors = rules.TheMultiplayerSettings.m_colorList.len() as i32;
+        let colors = rules.TheMultiplayerSettings.colorsFor(self.m_slot.len()).len() as i32;
         for i in 0..self.m_slot.len() {
             if !self.m_slot[i].isOccupied() {
                 continue;

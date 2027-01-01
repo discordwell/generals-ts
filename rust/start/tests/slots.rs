@@ -42,6 +42,23 @@ fn a_line_with_a_mistake_is_none() {
     assert!(GameInfo::parse("US=1;M=07maps/a;S=X:X:X:X:X:X:X:X;", &rules()).is_none(), "no seed, no money")
 }
 
+/// With more than eight slots there are more colours than in the files, so that each has his own. With eight there are not.
+#[test]
+fn nobody_of_sixteen_has_the_colour_of_another() {
+    let game = |count: usize| {
+        let mut game = game(&vec!["CE,-1,-1,-1,-1"; count].join(":")).unwrap();
+        let mut random = RandomValue::default();
+        random.InitRandom(5);
+        game.populateRandomSideAndColor(&rules(), &[], &mut random);
+        game.m_slot.iter().map(|slot| slot.m_color).collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(game(16).len(), 16);
+    assert!(game(8).into_iter().eq(0..3));
+    assert!(self::game(&format!("CE,58,0,0,-1{}", ":X".repeat(8))).is_some(), "the last of them");
+    assert!(self::game(&format!("CE,59,0,0,-1{}", ":X".repeat(8))).is_none());
+    assert!(self::game(&format!("CE,3,0,0,-1{}", ":X".repeat(7))).is_none());
+}
+
 /// Whoever leaves side, colour and place to chance gets one that can be played and that nobody else has, teammates stand next to each other, and the same seed gives the same game.
 #[test]
 fn chance_is_fair_and_the_same_for_all() {

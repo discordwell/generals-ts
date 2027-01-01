@@ -21,6 +21,7 @@
 // The reference adds 100000, 150000 and 200000 to the choices of starting money. The port has the game's own.
 
 import { type FieldParse, INI, Money, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, RGBColor, SubsystemInterface } from './all.ts'
+import { MORE_COLOURS } from './manycolours.ts'
 
 export class MultiplayerColorDefinition {
   /** The parse table for INI definition. */
@@ -133,6 +134,20 @@ export class MultiplayerSettings extends SubsystemInterface {
     this.m_numColors = this.m_colorList.size
 
     return tmp
+  }
+
+  /** Not in the C++: behind the files' own those for up to 64 who play (manycolours.ts), for a page with more than eight slots. With eight there are only the files', or chance would give out others. */
+  addColorsForMany(): void {
+    for (const color of this.m_colorList.size < 64 ? MORE_COLOURS : []) {
+      const rgb = new RGBColor(), more = new MultiplayerColorDefinition()
+      rgb.setFromInt(color)
+      more.setColor(rgb)
+      more.setNightColor(rgb)
+      more.m_rgbValue.set(rgb)
+      more.m_rgbValueNight.set(rgb)
+      this.m_colorList.set(this.m_colorList.size, more)
+    }
+    this.m_numColors = this.m_colorList.size
   }
 
   getDefaultStartingMoney(): Money { return this.m_defaultStartingMoney }
