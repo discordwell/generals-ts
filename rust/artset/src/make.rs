@@ -24,14 +24,17 @@ pub fn read_made(path: &str) -> BTreeMap<u64, String> {
     text.lines().filter_map(|line| line.split_once('\t')).filter_map(|(sum, rest)| Some((u64::from_str_radix(sum, 16).ok()?, rest.to_owned()))).collect()
 }
 
-/// `path` is PNG32:FILE, or a FILE with another ending.
-fn write(path: &str, picture: &Picture) {
+/// `kind` as ImageMagick names it. The file has its name only when it is whole: this program may be ended at any time.
+fn write(kind: &str, path: &str, picture: &Picture) {
     let size = format!("{}x{}", picture.width, picture.height);
     // Without the hour at which it was made
     let options = ["-depth", "8", "rgba:-", "-strip", "-define", "png:exclude-chunks=date,time", "-quality", "85"];
-    let mut child = Command::new("convert").args(["-size", &size]).args(options).arg(path).stdin(Stdio::piped()).spawn().expect("convert of ImageMagick");
+    let begun = format!("{path}.new");
+    let mut command = Command::new("convert");
+    let mut child = command.args(["-size", &size]).args(options).arg(format!("{kind}:{begun}")).stdin(Stdio::piped()).spawn().expect("convert of ImageMagick");
     child.stdin.take().unwrap().write_all(picture.points.as_flattened()).unwrap();
     assert!(child.wait().unwrap().success(), "{path} cannot be written");
+    std::fs::rename(begun, path).unwrap();
 }
 
 struct Nets {
@@ -259,8 +262,8 @@ pub fn make(job: &Job) {
                     let mut large = room.with(row.width * row.height, || one(&source.picture, row, way, scale, &nets));
                     let Verdict { numbers, faults } = check::look(&source.picture, &large, row, scale);
                     cuts::fill_between(&mut large, &cuts::of(&source.picture, row), scale);
-                    write(&format!("PNG32:{}/{:016x}.png", job.out, row.sum), &large);
-                    write(&format!("{}/look/{:016x}.jpg", job.out, row.sum), &strip::strip(&source.picture, &large, scale));
+                    write("PNG32", &format!("{}/{:016x}.png", job.out, row.sum), &large);
+                    write("JPG", &format!("{}/look/{:016x}.jpg", job.out, row.sum), &strip::strip(&source.picture, &large, scale));
                     let faults = if faults.is_empty() { "well".into() } else { faults.join(",") };
                     writeln!(done.lock().unwrap(), "{:016x}\t{}\t{faults}\t{numbers}", row.sum, ways::version(row)).unwrap();
                 }
