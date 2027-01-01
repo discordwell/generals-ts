@@ -48,7 +48,7 @@ thread_local! {
     static WIDTH: Cell<Real> = const { Cell::new(0.0) };
 }
 fn extent(_: &W) -> Region3D {
-    Region3D { lo: Coord3D::default(), hi: Coord3D { x: WIDTH.get(), y: WIDTH.get(), z: 0.0 } }
+    Region3D { lo: Coord3D { x: 0.0, y: 0.0, z: LEVEL }, hi: Coord3D { x: WIDTH.get(), y: WIDTH.get(), z: LEVEL } }
 }
 
 pub struct Scene<'a> {
