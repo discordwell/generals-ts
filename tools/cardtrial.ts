@@ -2,7 +2,7 @@
 // gives each write into a buffer that the card still uses a whole new one (ANGLE's BufferMtl.mm).
 //
 //   node tools/cardtrial.ts [--seconds 15] [--only NAME,NAME] [--limit 4]
-//   node tools/cardtrial.ts --net      the net that makes pictures larger, by WebGPU, at once and in pieces
+//   node tools/cardtrial.ts --net      the net that makes pictures larger, by WebGPU: with the largest picture of the game at once, and with a piece as the page gives it one
 //   node tools/cardtrial.ts --battle 64 [--seconds 120]      the battle of tools/cardbattle.ts through the crate that draws, whose build has to be there: what is kept by the count of the page, and by the system
 
 import { parseArgs } from 'node:util'
@@ -133,10 +133,9 @@ const open = async () => {
   return { browser, page }
 }
 if (options.net) {
-  // The net that makes pictures larger, by WebGPU: a picture at once, and then in pieces. A page has WebGPU only from an address that counts as safe.
+  // A page has WebGPU only from an address that counts as safe.
   const net = readFileSync(new URL('../rust/enlarge/textures.net', import.meta.url)).toString('base64'), script = await scriptOf(`import { GpuNet } from '../src/browser/page/net.ts'; Object.assign(window, { GpuNet })`)
-  const sums: string[] = []
-  for (const piece of [4096, 384]) {
+  for (const size of [1024, 464]) {
     const guard = new CardGuard(Number(options.limit) * 1e9, why => {
       console.log(why)
       process.exit(3)
@@ -145,21 +144,18 @@ if (options.net) {
     await page.route('http://localhost/', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
     await page.goto('http://localhost/')
     await page.addScriptTag({ content: script })
-    const { sum, took } = await page.evaluate(async ({ net, piece }) => {
-      const { GpuNet } = window as unknown as { GpuNet: typeof import('../src/browser/page/net.ts').GpuNet }, size = 1024
-      const card = await GpuNet.open(Uint8Array.from(atob(net), letter => letter.charCodeAt(0)).buffer)
+    const took = await page.evaluate(async ({ net, size }) => {
+      const { GpuNet } = window as unknown as { GpuNet: typeof import('../src/browser/page/net.ts').GpuNet }, card = await GpuNet.open(Uint8Array.from(atob(net), letter => letter.charCodeAt(0)).buffer)
       if (!card) throw new Error('no WebGPU here')
-      Object.assign(card, { piece, rest: 0 })
-      const points = Uint8Array.from({ length: 4 * size * size }, (_, i) => 128 + 90 * Math.sin((i >> 2) % size / 9) * Math.cos((i >> 2) / size / 13) + (i * 7919 >> 7) % 30), begun = performance.now(), large = await card.run(points, size, size, 3)
-      const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', large as Uint8Array<ArrayBuffer>))
-      return { sum: [...sum.slice(0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join(''), took: performance.now() - begun }
-    }, { net, piece })
-    sums.push(sum)
-    console.log(`a picture of 1024 by 1024 in pieces of ${piece}: ${(took / 1000).toFixed(1)} s, its sum ${sum}; ${guard.text}`)
+      card.rest = 0
+      const points = Uint8Array.from({ length: 4 * size * size }, (_, i) => 128 + 90 * Math.sin((i >> 2) % size / 9) * Math.cos((i >> 2) / size / 13) + (i * 7919 >> 7) % 30), begun = performance.now()
+      await card.run(points, size, size, 3)
+      return performance.now() - begun
+    }, { net, size })
+    console.log(`a picture of ${size} by ${size}: ${(took / 1000).toFixed(1)} s; ${guard.text}`)
     guard.end()
     await browser.close()
   }
-  console.log(sums[0] === sums[1] ? 'the same to the last point' : 'NOT THE SAME')
 } else if (options.battle) {
   const guard = new CardGuard(Number(options.limit) * 1e9, why => {
     console.log(why)

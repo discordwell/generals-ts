@@ -7,6 +7,7 @@ mod lane;
 mod line;
 pub mod make;
 pub mod net;
+pub mod pieces;
 pub mod plain;
 mod quick;
 pub mod soft;

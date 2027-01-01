@@ -207,36 +207,6 @@ enum Kind {
     },
 }
 
-/// A picture of no more than so many points along a side is worked out as a whole, and the pieces of a larger one have at most so many, without what is around them.
-const WHOLE: usize = 512;
-const PIECE: usize = 384;
-
-/// A piece of a side: where it begins and how long it is, which points the net sees for it, how many of them come before it, and whether behind the last of them comes the first again.
-struct Piece {
-    first: usize,
-    size: usize,
-    seen: Vec<usize>,
-    before: usize,
-    goes: bool,
-}
-/// Everything is a multiple of four, as the squares of `Quick` are. What is rounded in such a square reaches a little farther than the net sees, so a piece is the whole but for the last bits: some millionths.
-fn pieces(size: usize, goes: bool, around: usize) -> Vec<Piece> {
-    if size <= WHOLE || !size.is_multiple_of(4) {
-        return vec![Piece { first: 0, size, seen: (0..size).collect(), before: 0, goes }];
-    }
-    let each = size.div_ceil(size.div_ceil(PIECE)).next_multiple_of(4);
-    (0..size)
-        .step_by(each)
-        .map(|first| {
-            let own = each.min(size - first);
-            // Beyond the edge lies the other side. Where there is nothing each layer does by itself what it does at the edge of the whole.
-            let (before, behind) = if goes { (around, around) } else { (around.min(first), around.min(size - first - own)) };
-            let seen = (0..before + own + behind).map(|i| (size + first + i - before) % size).collect();
-            Piece { first, size: own, seen, before, goes: false }
-        })
-        .collect()
-}
-
 pub struct Net {
     kind: Kind,
     pub scale: usize,
@@ -277,45 +247,15 @@ impl Net {
     }
 
     /// So far around a point the net looks: one point for each layer of 3 by 3.
-    fn reach(&self) -> usize {
+    pub fn reach(&self) -> usize {
         match &self.kind {
             Kind::Row { layers, .. } => layers.len() + 1,
             Kind::Span { blocks, .. } => 3 * blocks.len() + 3,
         }
     }
 
-    /// Red, green and blue from 0 to 1, larger by `scale`.
-    ///
-    /// Each layer knows up to 48 numbers of each point, and some of them wait until the end: of a picture of 1,024 by 1,024 that was a gigabyte. So a large one is worked out in pieces, each with as much around it as the net sees.
+    /// Red, green and blue from 0 to 1, larger by `scale`. Each layer knows up to 48 numbers of each point, and some of them wait until the end: for a picture of 1,024 by 1,024 that is a gigabyte, so nobody gives it one (pieces.rs).
     pub fn run(&self, picture: &Sheet, goes: Goes, threads: usize) -> Sheet {
-        let Sheet { width, height, depth, .. } = *picture;
-        let around = self.reach().next_multiple_of(4);
-        let [across, down] = [(width, goes[0]), (height, goes[1])].map(|(size, goes)| pieces(size, goes, around));
-        if across.len() * down.len() == 1 {
-            return self.run_whole(picture, goes, threads);
-        }
-        let mut large = Sheet::new(self.scale * width, self.scale * height, 3);
-        for down in &down {
-            for across in &across {
-                let mut piece = Sheet::new(across.seen.len(), down.seen.len(), depth);
-                for (y, &from) in down.seen.iter().enumerate() {
-                    for (x, &from_x) in across.seen.iter().enumerate() {
-                        piece.point_mut(x, y).copy_from_slice(picture.point(from_x, from));
-                    }
-                }
-                let done = self.run_whole(&piece, [across.goes, down.goes], threads);
-                for y in 0..self.scale * down.size {
-                    for x in 0..self.scale * across.size {
-                        let from = done.point(self.scale * across.before + x, self.scale * down.before + y);
-                        large.point_mut(self.scale * across.first + x, self.scale * down.first + y).copy_from_slice(from);
-                    }
-                }
-            }
-        }
-        large
-    }
-
-    fn run_whole(&self, picture: &Sheet, goes: Goes, threads: usize) -> Sheet {
         let again = |layer: &Layer, from: &mut Sheet| {
             from.fill_rim(goes);
             layer.run(from, threads)
@@ -449,31 +389,6 @@ mod tests {
             for (is, was) in large.point(i % 96, i / 96).iter().zip([0.5, 0.4, 0.3]) {
                 assert!((is - was).abs() < 0.05, "{is} {was}");
             }
-        }
-    }
-
-    /// In pieces as in one piece, with edges that go on and with others: a step of a picture's brightness is a thousand times as large as what is rounded otherwise.
-    #[test]
-    fn a_large_picture_in_pieces_is_the_same() {
-        let net = Net::read(include_bytes!("../textures.net")).unwrap();
-        for (width, height, goes) in [(640, 32, [true, true]), (24, 600, [false, false]), (520, 520, [true, false])] {
-            let mut picture = Sheet::new(width, height, 3);
-            let mut seed = 7u32;
-            for i in 0..width * height {
-                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                let base = ((i % width) / 8 + (i / width) / 8) % 5;
-                picture
-                    .point_mut(i % width, i / width)
-                    .copy_from_slice(&std::array::from_fn::<f32, 3, _>(|c| base as f32 * 0.2 + (seed >> (8 + 4 * c) & 15) as f32 / 100.0));
-            }
-            let (whole, pieces) = (net.run_whole(&picture, goes, 4), net.run(&picture, goes, 4));
-            let mut most = 0.0f32;
-            for i in 0..whole.width * whole.height {
-                for (a, b) in whole.point(i % whole.width, i / whole.width).iter().zip(pieces.point(i % whole.width, i / whole.width)) {
-                    most = if (a - b).abs() > most { (a - b).abs() } else { most }
-                }
-            }
-            assert!(most < 4e-6, "{width} by {height}: {most}");
         }
     }
 }

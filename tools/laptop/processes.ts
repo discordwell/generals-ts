@@ -37,6 +37,32 @@ export function megabytesOf(id: number): number {
   return sizeOf('Pss') + sizeOf('SwapPss')
 }
 
+/** The highest moment of a browser: what comes and goes between two looks. */
+export class Peak {
+  private readonly timer: ReturnType<typeof setInterval>
+  private readonly began = performance.now()
+  private most = { all: 0, at: 0, parts: '' }
+  constructor(parent: number) {
+    let next = 0, all: Process[] = []
+    this.timer = setInterval(() => {
+      const begun = performance.now()
+      if (begun < next) return
+      if (begun > this.looked) [all, this.looked] = [below(parent), begun + 5000]
+      const each = all.map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) })), sum = each.reduce((sum, { megabytes }) => sum + megabytes, 0)
+      next = performance.now() + 9 * (performance.now() - begun) // It costs the kernel some milliseconds for each gigabyte, and shall not disturb what it measures.
+      if (sum > this.most.all) this.most = { all: sum, at: (begun - this.began) / 1000, parts: each.filter(({ megabytes }) => megabytes >= 30).map(({ kind, megabytes }) => `${kind} ${megabytes.toFixed(0)}`).join(', ') }
+    }, 250)
+  }
+  private looked = 0
+  /** Since it was asked last */
+  take(): string {
+    const { all, at, parts } = this.most
+    this.most = { all: 0, at: 0, parts: '' }
+    return `${all.toFixed(0)} MB, ${at.toFixed(0)} s after the browser was asked for: ${parts}`
+  }
+  end(): void { clearInterval(this.timer) }
+}
+
 /** Milliseconds that each thread has had of a processor, by its number. */
 export function threadsOf(id: number): Map<number, { name: string; milliseconds: number }> {
   const threads = new Map<number, { name: string; milliseconds: number }>()

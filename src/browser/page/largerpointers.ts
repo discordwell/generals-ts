@@ -5,6 +5,7 @@ import { Large } from '../artform.ts'
 import { checksum } from '../checksum.ts'
 import { type FromLarger, Kind, type ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
+import { Hand } from './hand.ts'
 import type { Tools } from './larger.ts'
 
 declare const CRATE: string | null
@@ -16,19 +17,29 @@ const RGBA8 = 0x8058
 /** Twice as large, or null where that cannot be. The worker is ended with `signal`. */
 export function largerPointers(signal: AbortSignal): ((image: CursorImage) => Promise<ImageData | null>) | null {
   if (CRATE === null || LARGER === null) return null
-  const worker = new Worker(new URL(LARGER.worker, document.baseURI), { type: 'module' }), link = linkTo(worker)
-  signal.addEventListener('abort', () => worker.terminate())
-  link.send('tools', { crate: new URL(CRATE, document.baseURI).href, net: new URL(LARGER.net, document.baseURI).href, art: null } satisfies Tools)
+  const addressOf = (name: string): string => new URL(name, document.baseURI).href, { worker, net } = LARGER
   const asked: { order: ToLarger['ask']; image: CursorImage; done: (larger: ImageData | null) => void }[] = []
-  link.on<number>('missing', id => {
-    const { order, image: { width, height, rgba } } = asked[id]!, points = rgba.slice().buffer
-    link.send('make', { order, width, height, points } satisfies ToLarger['make'], [points])
+  let crate: WebAssembly.Module | null = null
+  const program = fetch(addressOf(CRATE)).then(answer => answer.arrayBuffer()).then(bytes => WebAssembly.compile(bytes)).then(module => void (crate = module)).catch(console.warn)
+  const hand = new Hand(() => {
+    const made = new Worker(addressOf(worker), { type: 'module' })
+    linkTo(made).send('tools', { crate, net: addressOf(net), art: null } satisfies Tools)
+    return made
+  }, {
+    missing: (id: number) => {
+      const { order, image: { width, height, rgba } } = asked[id]!, points = rgba.slice().buffer
+      hand.ask('make', { order, width, height, points } satisfies ToLarger['make'], [points])
+    },
+    there: ({ id, picture: { width, height, levels } }: FromLarger['there']) => asked[id]!.done(new ImageData(new Uint8ClampedArray(levels[0]!), width, height)),
+    failed: (id: number) => asked[id]!.done(null),
   })
-  link.on<FromLarger['there']>('there', ({ id, picture: { width, height, levels } }) => asked[id]!.done(new ImageData(new Uint8ClampedArray(levels[0]!), width, height)))
-  link.on<number>('failed', id => asked[id]!.done(null))
-  return image => new Promise(done => {
-    const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8, kind: Kind.POINTER }
-    asked.push({ order, image, done })
-    link.send('ask', order satisfies ToLarger['ask'])
-  })
+  signal.addEventListener('abort', () => hand.end())
+  return async image => {
+    await program
+    return new Promise(done => {
+      const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8, kind: Kind.POINTER }
+      asked.push({ order, image, done })
+      hand.ask('ask', order satisfies ToLarger['ask'])
+    })
+  }
 }

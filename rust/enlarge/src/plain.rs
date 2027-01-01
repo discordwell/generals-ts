@@ -25,25 +25,28 @@ fn cubic(t: f32) -> [f32; 4] {
 }
 
 pub fn bicubic(from: &Sheet, scale: usize, goes: Goes) -> Sheet {
-    let around = Around { sheet: from, goes };
     let mut to = Sheet::new(from.width * scale, from.height * scale, from.depth);
     for y in 0..to.height {
-        let fy = (y as f32 + 0.5) / scale as f32 - 0.5;
-        let wy = cubic(fy - fy.floor());
         for x in 0..to.width {
-            let fx = (x as f32 + 0.5) / scale as f32 - 0.5;
-            let wx = cubic(fx - fx.floor());
-            let mut sum = [0.0; 4];
-            for (j, wy) in wy.iter().enumerate() {
-                for (i, wx) in wx.iter().enumerate() {
-                    let point = around.at(fx.floor() as i32 - 1 + i as i32, fy.floor() as i32 - 1 + j as i32);
-                    sum.iter_mut().zip(point).for_each(|(sum, number)| *sum += wx * wy * number);
-                }
-            }
-            to.point_mut(x, y).copy_from_slice(&sum[..from.depth]);
+            let point = bicubic_at(from, scale, goes, x, y);
+            to.point_mut(x, y).copy_from_slice(&point[..from.depth]);
         }
     }
     to
+}
+/// One point of it, for whoever needs no more at a time
+pub fn bicubic_at(from: &Sheet, scale: usize, goes: Goes, x: usize, y: usize) -> [f32; 4] {
+    let around = Around { sheet: from, goes };
+    let [fx, fy] = [x, y].map(|at| (at as f32 + 0.5) / scale as f32 - 0.5);
+    let [wx, wy] = [fx, fy].map(|at| cubic(at - at.floor()));
+    let mut sum = [0.0; 4];
+    for (j, wy) in wy.iter().enumerate() {
+        for (i, wx) in wx.iter().enumerate() {
+            let point = around.at(fx.floor() as i32 - 1 + i as i32, fy.floor() as i32 - 1 + j as i32);
+            sum.iter_mut().zip(point).for_each(|(sum, number)| *sum += wx * wy * number);
+        }
+    }
+    sum
 }
 
 /// The mean of `by` times `by` points
@@ -87,7 +90,7 @@ pub fn along_edges(from: &Sheet, goes: Goes) -> Sheet {
         std::array::from_fn::<f32, 4, _>(|c| if c < depth { weight * along(&ways[0], c) + (1.0 - weight) * along(&ways[1], c) } else { 0.0 })
     };
     let around = Around { sheet: from, goes };
-    let mut middles = Vec::with_capacity(from.width * from.height);
+    let mut middles = Vec::with_capacity(from.width * from.height * depth);
     for y in 0..from.height as i32 {
         for x in 0..from.width as i32 {
             // Along each of the two diagonals: how much changes in the nine pairs around it
@@ -100,14 +103,15 @@ pub fn along_edges(from: &Sheet, goes: Goes) -> Sheet {
             }
             let down = std::array::from_fn(|k| around.at(x - 1 + k as i32, y - 1 + k as i32));
             let up = std::array::from_fn(|k| around.at(x + 2 - k as i32, y - 1 + k as i32));
-            middles.push(blend(sums, [down, up]));
+            middles.extend_from_slice(&blend(sums, [down, up])[..depth]);
         }
     }
-    for (i, middle) in middles.iter().enumerate() {
-        to.point_mut(2 * (i % from.width) + 1, 2 * (i / from.width) + 1).copy_from_slice(&middle[..depth]);
+    for (i, middle) in middles.chunks_exact(depth).enumerate() {
+        to.point_mut(2 * (i % from.width) + 1, 2 * (i / from.width) + 1).copy_from_slice(middle);
     }
+    drop(middles);
     let around = Around { sheet: &to, goes };
-    let mut rest = Vec::with_capacity(2 * from.width * from.height);
+    let mut rest = Vec::with_capacity(2 * from.width * from.height * depth);
     for y in 0..height as i32 {
         for x in ((y + 1) % 2..width as i32).step_by(2) {
             // Across and down, on the points that are there
@@ -123,12 +127,14 @@ pub fn along_edges(from: &Sheet, goes: Goes) -> Sheet {
             }
             let across = std::array::from_fn(|k| around.at(x - 3 + 2 * k as i32, y));
             let down = std::array::from_fn(|k| around.at(x, y - 3 + 2 * k as i32));
-            rest.push((x, y, blend(sums, [across, down])));
+            rest.extend_from_slice(&blend(sums, [across, down])[..depth]);
         }
     }
-    for (x, y, point) in rest {
-        to.point_mut(x as usize, y as usize).copy_from_slice(&point[..depth]);
+    for (i, point) in rest.chunks_exact(depth).enumerate() {
+        let (x, y) = (i % from.width, i / from.width);
+        to.point_mut(2 * x + (y + 1) % 2, y).copy_from_slice(point);
     }
+    drop(rest);
     // The first point of a pair lies where the one of before lay: half a point is made up for.
     shift(&to, goes)
 }

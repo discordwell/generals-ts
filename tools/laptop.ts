@@ -7,13 +7,15 @@
 //   --slots LIST        as for tools/play.ts
 //   --match ADDRESS,TICKET    no game on a map, but a match that another machine plays and this page only shows (docs/hosted.md). It is measured after each of --seconds 60,300. --many: it has more than eight players
 //   --armies 64         in place of both a match of so many, as its address begins it (src/rust/match), and no menu
-//   --seconds 60        so long each game goes before it is measured, and --over 15: for so long
+//   --seconds 60        so long each game goes before it is measured, or 60,120,600 for more than one look, and --over 15: for so long
 //   --settings original for the graphics of 2003, --size 1366x768, --rust 1, --enhance 213    as for tools/play.ts
 //   --card NAME         the name of the card that the page shall take it for: an Intel UHD Graphics 620 if nothing is said
 //   --minutes 10        each game goes on as fast as it can until so many minutes of it have passed, and is measured then once more, with the camera where the most are fighting
 //   --profile           behind --minutes also which functions of the engine's worker take the most time, and what its longest halts were
 //   --limit 2500        for a test: more megabytes than these, with what the card holds, fewer than 28 frames of the logic or fewer than 30 pictures a second is a NO, and the program ends with 1
-//   --heap NAME         at the end of each game also what the memory of this worker is taken by: worker or picture
+//   --heap NAME         at the end of each game also what the memory of these workers is taken by: worker,picture
+//   --dump              with each line also what Chromium's own count says of each process (laptop/inside.ts): whose the memory is, also what no heap shows
+//   --empty             before it what this browser takes for an empty page
 //   --slow              two slow processors: each thread gets so much of one of this machine's as makes it one of a laptop's, by how fast this one is now (laptop/speed.ts, laptop/slowcores.ts; Linux, with sudo). Without it one
 //                       sees only what each thread needs
 //   --takes 10          so many milliseconds the card takes for a picture: with 10 the better light neither goes nor comes, and the page keeps what it guesses for such a card
@@ -27,7 +29,7 @@
 import { writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
-import type { CDPSession } from 'playwright'
+import { type CDPSession, chromium } from 'playwright'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import type { startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
@@ -35,7 +37,8 @@ import { lookAtFight } from './armies.ts'
 import { type CardCount, describeLook, KINDS } from './cardcount.ts'
 import type { IdleCard, PictureCounts } from './idlecard.ts'
 import { Snapshot } from './laptop/heap.ts'
-import { below, megabytesOf, threadsOf } from './laptop/processes.ts'
+import { mapsOf, partsOf, treeOf } from './laptop/inside.ts'
+import { below, megabytesOf, Peak, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
 import { partOfLaptop, speedNow } from './laptop/speed.ts'
 import { describeProfile, matchOf, openGame } from './play.ts'
@@ -52,7 +55,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
-    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, slow: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
+    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, dump: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false }, slow: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/laptop.ts FOLDER [options], see the head of this file')
@@ -63,6 +66,16 @@ const CORES = 2
 const part = values.slow ? partOfLaptop() : 1
 // An object, since a variable that only the function below fills is null for ever by the compiler's reckoning.
 const machine: { slow: SlowCores | null } = { slow: null }
+const sum = (list: { megabytes: number }[]): string => list.reduce((sum, { megabytes }) => sum + megabytes, 0).toFixed(0)
+if (values.empty) {
+  const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] }), empty = await browser.newPage({ viewport: { width: width!, height: height! } })
+  await empty.goto('about:blank')
+  await sleep(3000)
+  const all = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
+  console.log(`an empty page: ${sum(all)} MB: ${all.map(({ kind, megabytes }) => `${kind} ${megabytes.toFixed(0)}`).join(', ')}`)
+  await browser.close()
+}
+const peak = new Peak(process.pid)
 const game = await openGame(folder, {
   width, height, rust: values.match || values.rust === '0' ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance, ...(values.armies && { asked: { armies: values.armies, seed: '1' } }),
   onBrowser: async () => void (machine.slow = values.slow ? new SlowCores(CORES, part, () => below(process.pid).map(({ id }) => id)) : null),
@@ -103,35 +116,50 @@ async function showHalts(seconds: number): Promise<void> {
 }
 
 interface Target { name: string; ask<T>(method: string, params?: object): Promise<T>; hear: (event: string, data: any) => void }
+/** What was asked of a worker that has gone meanwhile, as those go that have nothing more to do */
+class Gone extends Error {}
 /** The browser's debugger for each worker, and for those that workers have started. */
 async function withTargets<T>(work: (targets: Target[], session: CDPSession) => Promise<T>): Promise<T> {
-  const session: CDPSession = await page.context().newCDPSession(page), waiting = new Map<number, (answer: any) => void>(), targets: Target[] = []
+  const session: CDPSession = await page.context().newCDPSession(page), targets: Target[] = []
   let last = 0
+  interface Way { hear(message: string): void; end(): void }
   /** What a worker's own worker says comes inside of a letter of his. */
-  const attach = async (send: (message: string) => unknown, name: string): Promise<(message: string) => void> => {
-    const inside = new Map<string, (message: string) => void>()
+  const attach = (send: (message: string) => unknown, name: string): Way => {
+    const inside = new Map<string, Way>(), waiting = new Map<number, { resolve(answer: any): void; reject(error: Error): void }>()
+    let isGone = false
     const target: Target = {
       name, hear: () => {},
-      ask: (method, params = {}) => new Promise(resolve => {
-        waiting.set(++last, resolve)
+      ask: (method, params = {}) => new Promise((resolve, reject) => {
+        if (isGone) return reject(new Gone(name))
+        waiting.set(++last, { resolve, reject })
         send(JSON.stringify({ id: last, method, params }))
       }),
     }
     targets.push(target)
-    void target.ask('Target.setAutoAttach', AUTO)
-    return message => {
-      const { id, result, method, params } = JSON.parse(message) as { id?: number; result?: unknown; method?: string; params?: any }
-      if (method === 'Target.attachedToTarget') void attach(message => target.ask('Target.sendMessageToTarget', { sessionId: params.sessionId, message }), nameIn(params.targetInfo.url)).then(hear => inside.set(params.sessionId, hear))
-      else if (method === 'Target.receivedMessageFromTarget') inside.get(params.sessionId)?.(params.message)
-      else if (method) target.hear(method, params)
-      else if (id !== undefined) waiting.get(id)?.(result)
+    target.ask('Target.setAutoAttach', AUTO).catch(() => {})
+    return {
+      hear(message) {
+        const { id, result, method, params } = JSON.parse(message) as { id?: number; result?: unknown; method?: string; params?: any }
+        if (method === 'Target.attachedToTarget') inside.set(params.sessionId, attach(message => target.ask('Target.sendMessageToTarget', { sessionId: params.sessionId, message }).catch(() => {}), nameIn(params.targetInfo.url)))
+        else if (method === 'Target.receivedMessageFromTarget') inside.get(params.sessionId)?.hear(params.message)
+        else if (method === 'Target.detachedFromTarget') inside.get(params.sessionId)?.end()
+        else if (method) target.hear(method, params)
+        else if (id !== undefined) waiting.get(id)?.resolve(result)
+      },
+      end() {
+        isGone = true
+        targets.splice(targets.indexOf(target), 1)
+        for (const { reject } of waiting.values()) reject(new Gone(name))
+        for (const way of inside.values()) way.end()
+      },
     }
   }
-  const hears = new Map<string, (message: string) => void>()
+  const ways = new Map<string, Way>()
   session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => {
-    if (targetInfo.type === 'worker') void attach(message => session.send('Target.sendMessageToTarget', { sessionId, message }), nameIn(targetInfo.url)).then(hear => hears.set(sessionId, hear))
+    if (targetInfo.type === 'worker') ways.set(sessionId, attach(message => session.send('Target.sendMessageToTarget', { sessionId, message }).catch(() => {}), nameIn(targetInfo.url)))
   })
-  session.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => hears.get(sessionId)?.(message))
+  session.on('Target.receivedMessageFromTarget', ({ sessionId, message }) => ways.get(sessionId)?.hear(message))
+  session.on('Target.detachedFromTarget', ({ sessionId }) => ways.get(sessionId)?.end())
   await session.send('Target.setAutoAttach', AUTO)
   await sleep(1000)
   try {
@@ -151,13 +179,13 @@ async function programsOf({ ask }: Pick<Target, 'ask'>): Promise<number> {
   return result.value / 1e6
 }
 
-async function showHeap(name: string): Promise<void> {
-  await withTargets(async targets => {
+async function showHeap(names: string): Promise<void> {
+  for (const name of names.split(',')) await withTargets(async targets => {
     const target = targets.find(it => it.name === name)!, snapshot = new Snapshot()
     target.hear = (event, data) => { if (event === 'HeapProfiler.addHeapSnapshotChunk') snapshot.hear((data as { chunk: string }).chunk) }
     await target.ask('HeapProfiler.takeHeapSnapshot')
-    const { all, classes, ways, buffers } = snapshot.sum(5, 60), size = (bytes: number): string => (bytes / 1e6).toFixed(1).padStart(7)
-    console.log(`\n-- the memory of ${name}: ${size(all)} MB\nby class\n${classes.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nby the way to it\n${ways.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}\nthe largest\n${buffers.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}`)
+    const { all, classes, ways, holders, buffers } = snapshot.sum(5, 60), size = (bytes: number): string => (bytes / 1e6).toFixed(1).padStart(7)
+    console.log(`\n-- the memory of ${name}: ${size(all)} MB\nby class\n${classes.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nbuffers, lists and numbers by who has them\n${holders.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nby the way to it\n${ways.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}\nthe largest\n${buffers.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}`)
   })
 }
 
@@ -169,8 +197,12 @@ async function heaps(isCollected: boolean): Promise<Taken[]> {
     const all: Taken[] = []
     const take = (name: string, { usedSize, totalSize, backingStorageSize = 0 }: Heap, programs: number): void => void all.push({ name, objects: usedSize / 1e6, taken: totalSize / 1e6, buffers: backingStorageSize / 1e6, programs })
     for (const { name, ask } of targets.filter(({ name }) => name !== HELPER)) {
-      if (isCollected) await ask('HeapProfiler.collectGarbage')
-      take(name, await ask<Heap>('Runtime.getHeapUsage'), await programsOf({ ask }))
+      try {
+        if (isCollected) await ask('HeapProfiler.collectGarbage')
+        take(name, await ask<Heap>('Runtime.getHeapUsage'), await programsOf({ ask }))
+      } catch (error) {
+        if (!(error instanceof Gone)) throw error
+      }
     }
     if (isCollected) await session.send('HeapProfiler.collectGarbage')
     take('page', await session.send('Runtime.getHeapUsage') as Heap, 0)
@@ -199,23 +231,41 @@ async function measure(stage: string): Promise<void> {
     times.set(key, (times.get(key) ?? 0) + spent)
   }
   const live = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
-  const objects = await game.ask(() => Engine.G.TheGameLogic?.getObjectCount() ?? 0), heap = await heaps(false)
+  const highest = peak.take(), objects = await game.ask(() => Engine.G.TheGameLogic?.getObjectCount() ?? 0), heap = await heaps(false)
   const settled = await heaps(true)
   await sleep(1500)
   const rested = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
   const ofCard = (key: keyof PictureCounts): number => middle(pictures.map(it => it[key]))
   const result = { stage, speed, objects, frames: frames / span, pictures: pictures.length / span, times: Object.fromEntries([...times].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])), live, rested, heap, settled, held, logic: { middle: middle(logic), most: Math.max(0, ...logic) }, draws: ofCard('draws'), triangles: ofCard('triangles'), calls: ofCard('calls'), kilobytes: ofCard('kilobytes'), uploads: ofCard('uploadKilobytes') }
   all.push(result)
-  const sum = (list: { megabytes: number }[]): string => list.reduce((sum, { megabytes }) => sum + megabytes, 0).toFixed(0)
   console.log(`\n== ${stage}: ${objects} things, ${(frames / span).toFixed(1)} frames and ${(pictures.length / span).toFixed(1)} pictures a second; a processor here has ${speed.toFixed(2)} of the speed of a quiet one`)
   console.log(`memory ${sum(live)} MB, after a garbage collection ${sum(rested)}: ${live.map(({ kind, megabytes }, i) => `${kind} ${megabytes.toFixed(0)} (${rested[i]?.megabytes.toFixed(0)})`).join(', ')}`)
-  for (const [i, { name, objects, taken, buffers, programs }] of heap.entries()) console.log(`  ${name.padEnd(12)} objects ${objects.toFixed(0)} of ${taken.toFixed(0)} MB, buffers ${buffers.toFixed(0)}, WebAssembly ${programs.toFixed(0)}; after a garbage collection ${settled[i]?.objects.toFixed(0)} of ${settled[i]?.taken.toFixed(0)}, ${settled[i]?.buffers.toFixed(0)}`)
+  // A worker may have come or gone in between.
+  const left = [...settled]
+  for (const { name, objects, taken, buffers, programs } of heap) {
+    const at = left.findIndex(it => it.name === name && it.programs >= programs), then = at < 0 ? null : left.splice(at, 1)[0]
+    console.log(`  ${name.padEnd(12)} objects ${objects.toFixed(0)} of ${taken.toFixed(0)} MB, buffers ${buffers.toFixed(0)}, WebAssembly ${programs.toFixed(0)}; after a garbage collection ${then ? `${then.objects.toFixed(0)} of ${then.taken.toFixed(0)}, ${then.buffers.toFixed(0)}` : 'it is gone'}`)
+  }
+  console.log(`  at most since the last look ${highest}`)
+  if (values.dump) await showInside()
   console.log(`a frame of the logic: ${middle(logic).toFixed(1)} ms in the middle, ${Math.max(0, ...logic).toFixed(0)} at most`)
   console.log(`the card holds ${(look.bytes / 1e6).toFixed(0)} MB (${Object.entries(held).filter(([, bytes]) => bytes >= 1e6).map(([kind, bytes]) => `${kind} ${(bytes / 1e6).toFixed(0)}`).join(', ')}) with the graphics ${(await screen.evaluate(() => (self as unknown as { player: { enhance: number } }).player.enhance)).toString(16).padStart(3, '0')}; a picture has ${result.draws} draws, ${result.triangles.toFixed(0)} triangles, ${result.calls} calls, ${result.kilobytes.toFixed(0)} KB of buffers, ${result.uploads.toFixed(0)} KB of textures`)
   if (values.makers) await screen.evaluate(() => void (self as unknown as { player: { crate: { drawing: { crate: { weigh?(): void } } | null } | null } }).player.crate?.drawing?.crate.weigh?.())
   if (values.makers) console.log(describeLook(look))
   check(stage, Number(sum(rested)) + look.bytes / 1e6, frames / span, pictures.length / span)
   console.log(`milliseconds of the processor a second:\n${Object.entries(result.times).map(([name, ms]) => `  ${ms.toFixed(1).padStart(7)} ${name}`).join('\n')}`)
+}
+
+/** Megabytes by what Chromium counts and by what Linux maps, of the processes that have much. */
+async function showInside(): Promise<void> {
+  const inside = await partsOf(page.context().browser()!, false), size = (bytes: number): string => (bytes / 1e6).toFixed(0).padStart(6)
+  for (const { id, kind } of below(process.pid)) {
+    if (megabytesOf(id) < 30) continue
+    console.log(`  -- ${kind}, by its maps: MB of its own, with others in part, on the disk of this machine, how many`)
+    for (const { name, private: own, shared, swapped, count } of mapsOf(id).filter(it => it.private + it.shared + it.swapped > 2e6).slice(0, 14)) console.log(`  ${size(own)}${size(shared)}${size(swapped)}${String(count).padStart(6)} ${name}`)
+    const parts = inside.get(id)?.parts
+    if (parts) console.log(`  -- ${kind}, by its own count\n${treeOf(parts, 4, 3e6).map(([way, bytes]) => `  ${size(bytes)} ${way}`).join('\n')}`)
+  }
 }
 
 /** The least of frames of the logic and of pictures a second with which one plays well on such a laptop. */
@@ -268,8 +318,11 @@ async function measureGames(): Promise<void> {
   await measure(values.armies ? `${values.armies} armies, begin` : 'menu')
   /** What is measured of each game, from its beginning on */
   const follow = async (what: string): Promise<void> => {
-    await sleep(Number(values.seconds) * 1000)
-    await measure(`${what}, after ${values.seconds} s`)
+    const from = performance.now()
+    for (const second of values.seconds.split(',').map(Number)) {
+      await sleep(Math.max(0, from + second * 1000 - performance.now()))
+      await measure(`${what}, after ${second} s`)
+    }
     if (values.minutes) {
       await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = false))
       await game.until(1800 * Number(values.minutes))
@@ -306,6 +359,7 @@ async function measureGames(): Promise<void> {
 try {
   await (values.match ? measureMatch() : measureGames())
 } finally {
+  peak.end()
   if (values.out) writeFileSync(values.out, JSON.stringify(all, null, 1))
   machine.slow?.end()
   await game.close()

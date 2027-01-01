@@ -3,11 +3,16 @@
 use std::cell::RefCell;
 
 use enlarge::make::{Kind, Picture};
-use enlarge::net::Net;
+use enlarge::net::{Net, Sheet};
+use enlarge::pieces::Making;
 
 use crate::{PAGE, Page};
 
-thread_local! { static NET: RefCell<Option<Net>> = const { RefCell::new(None) }; }
+thread_local! {
+    static NET: RefCell<Option<Net>> = const { RefCell::new(None) };
+    /// The picture that is being made larger. It has a room of its own, since others are packed while the graphics card is at it.
+    static MAKING: RefCell<Option<Making>> = const { RefCell::new(None) };
+}
 
 /// The block is a file of `Net::read`, filled up to whole words.
 #[unsafe(no_mangle)]
@@ -23,41 +28,56 @@ fn picture(words: &[u32], width: usize, height: usize) -> Picture {
     Picture { width, height, points: words.iter().map(|word| word.to_le_bytes()).collect() }
 }
 
-/// The block has the picture, four bytes for each point. Behind it there is what the net has to make larger, one or two pictures of this size: how many
+/// Begins with the picture in the block, four bytes for each point: `scale` times as large, 2 or 4. `most`: points along a side of what is done at once. `kind`: the number of a `Kind`. How many pieces the net has to
+/// make larger, each by `see_piece` and `take_piece`, or by `draw_piece`
 #[unsafe(no_mangle)]
-pub extern "C" fn net_sees(width: usize, height: usize) -> usize {
-    PAGE.with_borrow_mut(|Page { block, .. }| {
-        let sheets = picture(block, width, height).sheets(GOES);
-        *block = sheets.iter().flat_map(|sheet| Picture::of(sheet).points).map(u32::from_le_bytes).collect();
-        sheets.len()
-    })
+pub extern "C" fn begin_larger(width: usize, height: usize, scale: usize, kind: u32, most: usize) -> usize {
+    let source = PAGE.with_borrow(|Page { block, .. }| picture(block, width, height));
+    let reach = NET.with_borrow(|net| net.as_ref().map_or(0, Net::reach));
+    let making = Making::new(source, scale, GOES, Kind::of(kind), most, reach);
+    let count = making.count();
+    MAKING.set(Some(making));
+    count
 }
 
-/// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, and all smaller ones of
-/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller. `kind`: the number of a `Kind`
+/// Behind it the block has this piece. Its width, its height from the bit 14 on, and from the bit 28 on whether it goes on with its other side: 1 across, 2 down
 #[unsafe(no_mangle)]
-pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32, kind: u32) -> usize {
+pub extern "C" fn see_piece(number: usize) -> u32 {
+    let Some((Sheet { width, height, .. }, goes, words)) = MAKING.with_borrow(|making| {
+        let (sheet, goes) = making.as_ref()?.seen(number);
+        let words = Picture::of(&sheet).points.into_iter().map(u32::from_le_bytes).collect();
+        Some((sheet, goes, words))
+    }) else {
+        return 0;
+    };
+    PAGE.with_borrow_mut(|page| page.block = words);
+    width as u32 | (height as u32) << 14 | (goes[0] as u32) << 28 | (goes[1] as u32) << 29
+}
+
+/// The block has what the net has made of this piece, `by` times as large.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_piece(number: usize, by: usize) {
+    PAGE.with_borrow(|Page { block, .. }| MAKING.with_borrow_mut(|making| making.iter_mut().for_each(|making| making.take(number, block, by))));
+}
+
+/// The net makes this piece larger here, without a graphics card.
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_piece(number: usize) {
+    NET.with_borrow(|net| MAKING.with_borrow_mut(|making| net.iter().zip(making).for_each(|(net, making)| net.draw(making, number, 1))));
+}
+
+/// When all pieces are there the block gets the larger picture and all smaller ones of it: how many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller
+#[unsafe(no_mangle)]
+pub extern "C" fn end_larger(form: u32) -> usize {
+    let Some(making) = MAKING.take() else { return 0 };
     PAGE.with_borrow_mut(|Page { block, .. }| {
-        let (own, rest) = block.split_at(width * height);
-        let larger = rest.chunks_exact(width * height * by * by).map(|words| picture(words, by * width, by * height).colours()).collect();
-        *block = packed(picture(own, width, height).finish(larger, scale, GOES, Kind::of(kind)), form);
+        *block = Vec::new();
+        *block = packed(making.done(), form);
         block.len()
     })
 }
 
-/// The same without a graphics card: the net runs here.
-#[unsafe(no_mangle)]
-pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32, kind: u32) -> usize {
-    PAGE.with_borrow_mut(|Page { block, .. }| {
-        NET.with_borrow(|net| {
-            let Some(net) = net else { return 0 };
-            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1, Kind::of(kind)), form);
-            block.len()
-        })
-    })
-}
-
-/// The same for a picture that is large already
+/// Packs the picture in the block, which is large already.
 #[unsafe(no_mangle)]
 pub extern "C" fn pack_picture(width: usize, height: usize, form: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {

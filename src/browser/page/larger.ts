@@ -10,8 +10,8 @@ import { checksum } from '../checksum.ts'
 import type { FromArt, ToArt } from './art.ts'
 import { GpuNet } from './net.ts'
 
-/** The crates as WebAssembly, what the net has learned, and the way to the set, or null when there is none for this page. */
-export interface Tools { crate: string; net: string; art: MessagePort | null }
+/** The crates as WebAssembly, where what the net has learned is, and the way to the set, or null when there is none for this page. */
+export interface Tools { crate: WebAssembly.Module | null; net: string; art: MessagePort | null }
 
 /** The functions of rust/drawpage/src/larger.rs */
 interface Exports {
@@ -19,9 +19,11 @@ interface Exports {
   _initialize?(): void
   room(words: number): number
   set_net(): number
-  net_sees(width: number, height: number): number
-  finish_larger(width: number, height: number, scale: number, by: number, form: number, kind: Kind): number
-  make_larger(width: number, height: number, scale: number, form: number, kind: Kind): number
+  begin_larger(width: number, height: number, scale: number, kind: Kind, most: number): number
+  see_piece(number: number): number
+  take_piece(number: number, by: number): void
+  draw_piece(number: number): void
+  end_larger(form: number): number
   pack_picture(width: number, height: number, form: number): number
   simplify_own(): number
 }
@@ -57,7 +59,10 @@ link.on<ToLarger['simplify']>('simplify', ({ id, words }) => void (program ??= s
   put(crate, new Uint8Array(words))
   const less = taken(crate, crate.simplify_own())
   send('simpler', { id, words: less.buffer }, [less.buffer])
-}).catch(error => console.warn('A model is not simplified here:', error)))
+}).catch(error => {
+  console.warn('A model is not simplified here:', error)
+  send('simpler', { id, words: new ArrayBuffer(0) })
+}))
 link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {
@@ -101,44 +106,51 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
 
 async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
   // Who only packs one needs no net.
-  const crate = await (program ??= start()), card = order.scale > 1 ? await (learned ??= learn(crate)) : null, form = formOf(order.format)
+  const crate = await (program ??= start()), card = order.scale > 1 && order.kind !== Kind.BODY ? await (learned ??= learn(crate)) : null, form = formOf(order.format)
   if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null
   if (kept) return hand(order.id, kept)
   const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
-  let words = 0
-  if (scale === 1) {
-    put(crate, own.points)
-    words = crate.pack_picture(width, height, form)
-  } else if (cuts.length > 0) {
-    const { sheet, places } = apart(own, cuts), large = taken(crate, await enlarge(crate, card, sheet, scale, RGBA, order.kind))
-    put(crate, together({ width: scale * sheet.width, height: scale * sheet.height, points: large }, places, cuts, scale, width, height).points)
-    words = crate.pack_picture(scale * width, scale * height, form)
+  const pack = (points: Uint8Array): Uint8Array<ArrayBuffer> => {
+    put(crate, points)
+    return taken(crate, crate.pack_picture(scale * width, scale * height, form))
+  }
+  let bytes: Uint8Array<ArrayBuffer>
+  if (scale === 1) bytes = pack(own.points)
+  else if (cuts.length > 0) {
+    const { sheet, places } = apart(own, cuts), large = await enlarge(crate, card, sheet, scale, RGBA, order.kind)
+    bytes = pack(together({ width: scale * sheet.width, height: scale * sheet.height, points: large }, places, cuts, scale, width, height).points)
   } else if (isLayer(order.colour)) {
-    const mark = takeMark(own.points), large = taken(crate, await enlarge(crate, card, own, scale, RGBA, order.kind))
+    const mark = takeMark(own.points), large = await enlarge(crate, card, own, scale, RGBA, order.kind)
     putMark(large, mark, width, height, scale)
-    put(crate, large)
-    words = crate.pack_picture(scale * width, scale * height, form)
-  } else words = await enlarge(crate, card, own, scale, form, order.kind)
-  if (words === 0) throw new Error(`${width} by ${height}`)
-  const picture = { width: scale * width, height: scale * height, format: order.format, bytes: taken(crate, words) }
+    bytes = pack(large)
+  } else bytes = await enlarge(crate, card, own, scale, form, order.kind)
+  if (bytes.length === 0) throw new Error(`${width} by ${height}`)
+  const picture = { width: scale * width, height: scale * height, format: order.format, bytes }
   if (scale > 1) await write(order, picture)
   hand(order.id, picture)
 }
 
-/** Leaves the larger one in the crate's block: how many words, or 0. */
-async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, kind: Kind): Promise<number> {
+/** Points along a side of what the net makes at once: it has up to seven tables with 48 numbers for each of them. On the processor these are twice as long, and stay in the crate's memory. */
+const PIECE = { card: 384, processor: 256 }
+/** The larger one, or nothing. Between two pieces the crate does what others ask of it. */
+async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, kind: Kind): Promise<Uint8Array<ArrayBuffer>> {
+  const isOnCard = card !== null && !card.isLost
   put(crate, points)
-  if (card && !card.isLost && kind !== Kind.BODY) {
-    const size = width * height, all: Uint8Array[] = [points]
-    const count = crate.net_sees(width, height), at = crate.room(count * size)
-    const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
-    for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
-    put(crate, ...all)
-    return crate.finish_larger(width, height, scale, card.scale, form, kind)
+  const count = crate.begin_larger(width, height, scale, kind, isOnCard ? PIECE.card : PIECE.processor)
+  for (let number = 0; number < count; number++) {
+    if (isOnCard) {
+      const size = crate.see_piece(number), wide = size & 0x3fff, high = size >> 14 & 0x3fff
+      const large = await card.run(taken(crate, wide * high), wide, high, size >> 28)
+      put(crate, large)
+      crate.take_piece(number, card.scale)
+    } else {
+      crate.draw_piece(number)
+      await new Promise(resolve => setTimeout(resolve))
+    }
   }
-  return crate.make_larger(width, height, scale, form, kind)
+  return taken(crate, crate.end_larger(form))
 }
 
 /** All levels behind each other */
@@ -161,13 +173,9 @@ function put({ memory, room }: Exports, ...parts: Uint8Array[]): void {
   }
 }
 
-const fetched = async (address: string): Promise<ArrayBuffer> => {
-  const answer = await fetch(address)
-  if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
-  return answer.arrayBuffer()
-}
 async function start(): Promise<Exports> {
-  const module = await WebAssembly.compile(await fetched(tools.crate))
+  const module = tools.crate
+  if (!module) throw new Error('The crate that draws is not there.')
   // It draws nothing here, and asks for nothing of the system.
   const imports: Record<string, Record<string, () => number>> = {}
   for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) if (kind === 'function') (imports[from] ??= {})[name] = () => 0
@@ -175,9 +183,11 @@ async function start(): Promise<Exports> {
   made._initialize?.()
   return made
 }
-/** Only whoever makes one needs the net. On the graphics card, or null: then the crate has it. */
+/** Only whoever makes one needs the net, and nobody for a body. On the graphics card, or null: then the crate has it. */
 async function learn(crate: Exports): Promise<GpuNet | null> {
-  const net = await fetched(tools.net)
+  const answer = await fetch(tools.net)
+  if (!answer.ok) throw new Error(`${tools.net}: ${answer.status}`)
+  const net = await answer.arrayBuffer()
   put(crate, new Uint8Array(net))
   if (!crate.set_net()) throw new Error('This is no net.')
   return GpuNet.open(net)

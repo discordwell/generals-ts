@@ -83,7 +83,13 @@ function readerOf({ path, source, size }: GameFile): Read {
 
 /** To ask the program on this machine takes as long as to get a megabyte from it. So the files that it has found come in blocks as large as that, and the last ones that were used stay. */
 const BLOCK = 1 << 20
-const BLOCKS = 32
+/** While a map loads, and then, when it is a sound here and a picture there */
+const BLOCKS = { loading: 32, playing: 4 }
+let most = BLOCKS.loading
+function keepBlocks(count: number): void {
+  most = count
+  while (blocks.size > most) blocks.delete(blocks.keys().next().value!)
+}
 /** By the number of the file and the place in it. */
 const blocks = new Map<string, Uint8Array>()
 /** Which ones the engine has asked for, until it is ready. */
@@ -124,7 +130,7 @@ function readBlocks(read: Read, file: GameFile): Read {
     }
     blocks.delete(name)
     blocks.set(name, block) // Behind all others.
-    if (blocks.size > BLOCKS) blocks.delete(blocks.keys().next().value!)
+    if (blocks.size > most) blocks.delete(blocks.keys().next().value!)
     return block
   }
   return (offset, buffer) => {
@@ -257,12 +263,14 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
       expected = readAll(pieces)
     },
     begin(what) {
+      keepBlocks(BLOCKS.loading)
       // One that nobody has loaded yet needs much of what the last one did: windows, water, smoke.
       again = readAll(piecesOf(notes[what] ?? Object.values(notes).at(-1)))
       now = []
       loaded = what
     },
     end() {
+      keepBlocks(BLOCKS.playing)
       if (loaded === null) return
       // What it did not have to read since an earlier game has left it there is for the next visit.
       const before = piecesOf(notes[loaded])

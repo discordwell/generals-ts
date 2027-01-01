@@ -1,11 +1,11 @@
 //! From a picture of the game to a larger one: what the net gets to see, and what is made of its answer.
 
 use crate::bc7;
-use crate::net::{Goes, Net, Sheet};
+use crate::net::{Goes, Sheet};
 use crate::plain;
-use crate::soft;
 
 /// Red, green, blue and how much hides what is behind, from the upper left corner on
+#[derive(Clone)]
 pub struct Picture {
     pub width: usize,
     pub height: usize,
@@ -31,15 +31,8 @@ impl Kind {
         [Kind::Pointer, Kind::Ground, Kind::Thing, Kind::Body, Kind::Window].get(number as usize).copied().unwrap_or(Kind::Thing)
     }
 }
-/// So much of the ground's grain comes back.
-const GRAIN: f32 = 0.6;
-/// So much more than in the player's picture may brightness go up and down on a thing: soft.rs. rust/artset/src/ways.rs has the same for the set.
-const HARSHNESS: f32 = 1.15;
-/// So much of the plain way comes into windows.
-const PLAIN: f32 = 0.65;
-
 /// Below this nobody sees the colour.
-const UNSEEN: u8 = 16;
+pub(crate) const UNSEEN: u8 = 16;
 
 impl Picture {
     fn sheet(&self, depth: usize, number: impl Fn(&[u8; 4], usize) -> u8) -> Sheet {
@@ -110,45 +103,11 @@ impl Picture {
         sheet
     }
 
-    /// The picture `scale` times as large, 2 or 4, out of what the net has made of `sheets`, 4 times as large each. Of a body nobody asks it.
-    pub fn finish(&self, larger: Vec<Sheet>, scale: usize, goes: Goes, kind: Kind) -> Picture {
-        let sheets = self.sheets(goes);
-        if kind == Kind::Body {
-            return self.whole(sheets.iter().map(|small| plain::bicubic(small, scale, goes)), scale, goes);
+    /// How much hides what is behind, `scale` times as large; nothing where all of it does
+    pub(crate) fn larger_cover(&self, scale: usize, goes: Goes) -> Option<Vec<u8>> {
+        if self.points.iter().all(|point| point[3] == 255) {
+            return None;
         }
-        let larger = larger.into_iter().zip(&sheets).map(|(large, small)| {
-            let large = keep_mean(large, small, goes, if kind == Kind::Ground { GRAIN } else { 0.0 });
-            let large = if large.width > scale * self.width { plain::smaller(&large, large.width / (scale * self.width)) } else { large };
-            match kind {
-                // Screens and lamps are painted point by point: a net makes pebbles of them.
-                Kind::Thing => soft::soften(small, large, goes, if soft::is_dotted(small) { 1.0 } else { HARSHNESS }),
-                Kind::Window => soft::mix(small, large, goes, PLAIN),
-                _ => large,
-            }
-        });
-        self.whole(larger, scale, goes)
-    }
-
-    /// Out of the colours, and with holes those without them, each as large as it shall be
-    fn whole(&self, mut larger: impl Iterator<Item = Sheet>, scale: usize, goes: Goes) -> Picture {
-        let plain = larger.next().unwrap();
-        let filled = larger.next();
-        let cover = self.points.iter().any(|point| point[3] != 255).then(|| self.larger_cover(scale, goes));
-        let mut points = Vec::with_capacity(plain.width * plain.height);
-        for y in 0..plain.height {
-            for x in 0..plain.width {
-                let cover = cover.as_ref().map_or(255, |cover| byte(cover.point(x, y)[0]));
-                // Whoever draws the picture without looking at the holes finds in them what was there.
-                let from =
-                    if self.points[y / scale * self.width + x / scale][3] < UNSEEN && cover < UNSEEN { &plain } else { filled.as_ref().unwrap_or(&plain) };
-                let [r, g, b] = from.point(x, y) else { unreachable!() };
-                points.push([byte(*r), byte(*g), byte(*b), cover]);
-            }
-        }
-        Picture { width: plain.width, height: plain.height, points }
-    }
-
-    fn larger_cover(&self, scale: usize, goes: Goes) -> Sheet {
         let mut cover = self.sheet(1, |point, _| point[3]);
         // Leaves and fences have nearly nothing between seen and unseen: their edges stay as narrow as they were. A beam that is faint all over is none of these.
         let [between, seen] = [8..224, 224..256].map(|part| self.points.iter().filter(|point| part.contains(&(point[3] as u32))).count());
@@ -164,7 +123,7 @@ impl Picture {
                 }
             }
         }
-        cover
+        Some((0..cover.width * cover.height).map(|i| byte(cover.point(i % cover.width, i / cover.width)[0])).collect())
     }
 
     /// Each half as large as the one before, down to a single point. A colour is made of four points across and four down, of which the outer ones count against it: so a level keeps a tenth more of what is fine than with
@@ -222,49 +181,12 @@ impl Picture {
         }
         bytes
     }
-
-    pub fn enlarge(&self, net: &Net, scale: usize, goes: Goes, threads: usize, kind: Kind) -> Picture {
-        let sheets = if kind == Kind::Body { Vec::new() } else { self.sheets(goes) };
-        self.finish(sheets.iter().map(|sheet| net.run(sheet, goes, threads)).collect(), scale, goes, kind)
-    }
 }
 
 fn place(at: i32, size: i32, goes: bool) -> Option<i32> {
     if goes { Some(at.rem_euclid(size)) } else { (0..size).contains(&at).then_some(at) }
 }
 
-fn byte(number: f32) -> u8 {
+pub(crate) fn byte(number: f32) -> u8 {
     (number * 255.0 + 0.5) as u8
-}
-
-/// A net shifts colours a little. What a few points have in the mean has to be as before, and no point may leave the colours around it by much. Single points may differ: there lie the squares of the old packing.
-fn keep_mean(mut large: Sheet, small: &Sheet, goes: Goes, grain: f32) -> Sheet {
-    let scale = large.width / small.width;
-    let mean = plain::smaller(&large, scale);
-    let mut off = Sheet::new(small.width, small.height, small.depth);
-    for y in 0..small.height {
-        for x in 0..small.width {
-            for ((to, was), is) in off.point_mut(x, y).iter_mut().zip(small.point(x, y)).zip(mean.point(x, y)) {
-                *to = was - is;
-            }
-        }
-    }
-    let mut even = plain::blur(&off, goes);
-    for y in 0..small.height {
-        for x in 0..small.width {
-            even.point_mut(x, y).iter_mut().zip(off.point(x, y)).for_each(|(even, own)| *even += grain * (own - *even));
-        }
-    }
-    let off = plain::bicubic(&even, scale, goes);
-    let [least, most] = plain::limits(small, goes);
-    for y in 0..large.height {
-        for x in 0..large.width {
-            let (least, most) = (least.point(x / scale, y / scale), most.point(x / scale, y / scale));
-            for (c, number) in large.point_mut(x, y).iter_mut().enumerate() {
-                let more = 0.008 + 0.2 * (most[c] - least[c]); // What is plain stays plain.
-                *number = (*number + off.point(x, y)[c]).clamp((least[c] - more).max(0.0), (most[c] + more).min(1.0));
-            }
-        }
-    }
-    large
 }

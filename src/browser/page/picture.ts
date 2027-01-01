@@ -72,7 +72,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       if (isLost) graphics.lost()
       player.isHeld = true
       engine.send('lost', isLost)
-    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, () => chosen.art, () => isLittle))
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, crate, () => chosen.art, () => isLittle))
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)
