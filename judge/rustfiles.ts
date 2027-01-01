@@ -486,7 +486,7 @@ function only(kind: string, bytes: Uint8Array): void {
 }
 
 const rust = (...words: string[]): string =>
-  execFileSync('rust/x', [options.wasm ? 'node' : 'run', 'judge-files', ...words], { encoding: 'latin1', maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, ZEROHOUR: folders[0], GENERALS: folders[1] } })
+  execFileSync('rust/x', [options.wasm ? 'node' : 'run', 'judge-files', ...words], { encoding: 'utf8', maxBuffer: 2 ** 31 - 1, stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, MODS: 'yes', ZEROHOUR: folders[0], GENERALS: folders[1] } })
 
 // ---- what is asked for
 
@@ -558,7 +558,12 @@ if (options.show !== undefined) {
       file.close()
     } else {
       file.close()
-      bytes = readFile(name)!
+      const whole = readFile(name)
+      if (!whole) { // Its archive breaks off: only who reads it piece by piece gets what is there.
+        compare('closed', name, String(info.sizeLow))
+        continue
+      }
+      bytes = whole
     }
     const content = new Sink()
     content.length(size)
