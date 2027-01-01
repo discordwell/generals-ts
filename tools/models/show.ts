@@ -49,8 +49,8 @@ const textOf = (bytes: Uint8Array): Bytes => {
 }
 
 /** Puts an even ground at the height 0 into the depth of each picture, for the shadows to lie on, and nobody sees it. Without one the shadow of each part hangs in the air, as far below it as the top of the model is above the
- * ground: a wheel's lies beside that of the plate over it. The crate clears pictures of its own, so the ground comes with the clearing. Out: who is told how one looks at it. */
-function layGround(gl: WebGL2RenderingContext): (view: Float32Array) => void {
+ * ground: a wheel's lies beside that of the plate over it. The crate clears pictures of its own, so the ground comes with the clearing. Out: who is told how one looks at it, or null: there is none. */
+function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => void {
   const program = gl.createProgram(), nothing = gl.createVertexArray(), clear = gl.clear.bind(gl)
   const add = (kind: number, text: string): void => {
     const shader = gl.createShader(kind)!
@@ -66,10 +66,10 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array) => void {
   add(gl.FRAGMENT_SHADER, 'void main() {}')
   gl.linkProgram(program)
   const rows = gl.getUniformLocation(program, 'rows')
-  let camera = new Float32Array(16)
+  let camera: Float32Array | null = null
   gl.clear = bits => {
     clear(bits)
-    if (!(bits & gl.DEPTH_BUFFER_BIT)) return
+    if (!camera || !(bits & gl.DEPTH_BUFFER_BIT)) return
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
     gl.useProgram(program)
     gl.uniform4fv(rows, camera)
@@ -84,7 +84,7 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array) => void {
     gl.colorMask(true, true, true, true)
     gl.bindVertexArray(null)
   }
-  return view => { camera = view.slice(0, 16) }
+  return view => { camera = view && view.slice(0, 16) }
 }
 
 async function show({ wasm, model, animations, skins, weather, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
@@ -122,19 +122,25 @@ async function show({ wasm, model, animations, skins, weather, file, men, wish, 
     drawing.setEnhance(enhance)
     for (const frame of frames) drawing.takeFrame(wordsOf(frame))
     const pixels = new Uint8Array(4 * size * size)
-    look(new Float32Array(bytesOf(view).buffer))
-    // What takes long to make comes picture by picture.
-    for (let i = 0; i < (x + y === 0 ? 20 : 3); i++) {
+    const draw = (): void => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.clearColor(...background, 1)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
       drawing.draw(new Float32Array(bytesOf(view).buffer))
     }
+    look(new Float32Array(bytesOf(view).buffer))
+    // What takes long to make comes picture by picture.
+    for (let i = 0; i < (x + y === 0 ? 20 : 3); i++) draw()
+    paper.drawImage(canvas, x * size, y * size + HEAD)
+    // Once more for counting: the shadow on the ground is no part of the model.
+    look(null)
+    drawing.setShadows('none')
+    draw()
+    drawing.setShadows('volumes')
     const error = gl.getError()
     if (error) said.push(`WebGL says ${error} (${isOurs ? 'ours' : 'theirs'})`)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
-    paper.drawImage(canvas, x * size, y * size + HEAD)
     if (x === 0) write(names[y]!, 6, y * size + HEAD + 18)
     const points = new Uint8Array(3 * size * size)
     let covered = 0
