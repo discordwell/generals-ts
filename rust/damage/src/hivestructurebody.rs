@@ -19,9 +19,7 @@
 //! Translated to Rust and changed: HiveStructureBody.cpp: gives certain damage types to its slaves or riders. If there are none, the structure takes the damage.
 
 use crate::*;
-use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
 use object::*;
 
 fields! {
@@ -45,7 +43,7 @@ impl HiveStructureBody {
             let pos = *w[shooter].getPosition();
             let inside = match (SpawnBehavior_getClosestSlave(w, obj, &pos), w[obj].m_contain) {
                 (None, None) => None,
-                (None, Some(contain)) => Some(Self::getClosestRider(w, contain, &pos)),
+                (None, Some(contain)) => Some(ContainModuleInterface::getClosestRider(w, contain, &pos)),
                 (slaves, _) => slaves,
             };
             match inside {
@@ -58,15 +56,5 @@ impl HiveStructureBody {
         }
         // Nothing to propagate (either different damage type or no slaves), so damage me instead!
         ActiveBody::attemptDamage(w, obj, this.up(), damageInfo)
-    }
-    fn getClosestRider(w: &W, contain: Idx<OpenContain>, pos: &Coord3D) -> Option<Obj> {
-        let mut closest: Option<(Obj, Real)> = None;
-        for &rider in &w[contain].m_containList {
-            let distance = getDistanceSquaredToPos(w, rider, pos, DistanceCalculationType::FROM_CENTER_2D);
-            if closest.is_none_or(|(_, best)| best > distance) {
-                closest = Some((rider, distance))
-            }
-        }
-        closest.map(|it| it.0)
     }
 }

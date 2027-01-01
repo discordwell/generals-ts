@@ -1,7 +1,6 @@
 //! What several kinds of containers do in the same way.
 
 use crate::opencontain::owner;
-use crate::soon::*;
 use ai::*;
 use damage::*;
 use enums::*;
@@ -91,7 +90,7 @@ pub fn putOut(w: &mut Now, me: Obj, rider: Obj, exitBone: &AsciiString, orientLi
         let child = w.mine(child);
         let mass = PhysicsBehavior::getMass(&w, child);
         PhysicsBehavior::applyMotiveForce(&mut w, child, &Coord3D { x: velocity.x * mass, y: velocity.y * mass, z: velocity.z * mass });
-        setPitchRate(&mut w[child], pitchRate)
+        w[child].setPitchRate(pitchRate)
     }
 }
 /// Whether the object could stand or drive at the place of the container: for who comes out of something that does not fly

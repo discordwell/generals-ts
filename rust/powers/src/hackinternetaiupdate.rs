@@ -78,6 +78,11 @@ static MACHINE: Machine<AIUpdateInterface> =
 
 impl HackInternetAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            if let Some(states) = w[own::<Self>(this)].m_states {
+                w[states].m_class = aiMachine::HACK_INTERNET
+            }
+        }),
         update: Some(|w, this| Self::update(w, this.cast())),
         ai: Some(&AIInterface {
             getMachine: |_, _| &MACHINE,

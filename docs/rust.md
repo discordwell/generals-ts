@@ -183,7 +183,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **What flies:** open: carriers, deliveries, the gunship, the wave, and the picture of the ropes on which soldiers come down. Who has lost his airfield looks for the nearest one that has a place. The original asks several of them, and keeps a place in each that it has asked.
 - **Computer players:** what one remembers is a row (`AIPlayer`, in a skirmish `AISkirmishPlayer`, in `object/src/aiplayer.rs`), what it wants to build stands in `Player::m_pBuildList`. Its turn is in PLAYERS, and everything is a deed: a computer gives the same orders as a player, and pays. Scripts call it by the names of `Player.cpp`. Faults of the original that only make it play worse stay, and say so where they are. Open: the pro rules (`computer/src/forbidden.rs`). A scout drone flies to where its master has asked for a way and not to the last point of it, which only the master knows.
 - **Ways:** found and made shorter as in the original. Open: in Optimized, two who choose the same place to go to (not to shoot from) at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
-- **Contacts:** a parachute does not hear that it has landed, and nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
+- **Contacts:** nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Being inside:** the barrel and the flash at a window, and how a parachute sways, are seen by nobody yet. A bike does not take over the selection of whoever gets on it.
@@ -415,6 +415,8 @@ through a gap 426 are there after 6,000 frames and half of them after 1,840; in 
 `node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 
 `node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is
+
+In a saved battle hardly anybody sits inside of something. `node judge/rustinside.ts <Zero Hour>` makes a game with things of every class that holds others, people in them and an enemy before each, and hands it to `rustframes.ts`.
 `rust/x run saves frames FILE ...`. A recording can be saved for it too (`node judge/port.ts <Zero Hour> <recording.rep> --save 100 --to <folder>`).
 
 `node judge/rustblocks.ts <Zero Hour> 6000.sav` lets both load the file and save it again, and compares the teams and the players field by field; with `--last 6030` after some frames. `rust/x run saves again FILE ...` says whether each file comes out byte for byte as it went in, and

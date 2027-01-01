@@ -242,7 +242,7 @@ impl ActiveBody {
                 if let Some(contain) = w[obj].m_contain.filter(|it| canBeCleared(w, *it)) {
                     // garrisonable buildings subvert the normal process here. Who dies may leave the list at once, so it is gone over as it was.
                     let mut numKilled = 0;
-                    for thingToKill in w[contain].m_containList.clone() {
+                    for thingToKill in ContainModuleInterface::getContainedItemsList(w, contain) {
                         if numKilled < killsToMake && !w[thingToKill].isEffectivelyDead() {
                             if let Some(damager) = damager {
                                 Object::scoreTheKill(w, damager, thingToKill)
@@ -370,6 +370,9 @@ impl ActiveBody {
         if damageInfo.out.m_actualDamageDealt > 0.0 {
             seen::hit(w, obj, damageInfo)
         }
+        Self::showDamageFX(w, obj, this, damageInfo)
+    }
+    fn showDamageFX(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &DamageInfo) {
         if w[this].m_curDamageFX.is_none() {
             return;
         }
@@ -410,9 +413,12 @@ impl ActiveBody {
         damageInfo.out.m_actualDamageClipped = 0.0;
         let amount = Self::adjustDamage(w, this, damageInfo.in_.m_damageType, damageInfo.in_.m_amount);
         // sanity check the damage value -- can't apply negative healing
-        if amount <= 0.0 {
-            return;
+        if amount > 0.0 {
+            Self::heal(w, obj, this, damageInfo, amount)
         }
+        Self::showDamageFX(w, obj, this, damageInfo)
+    }
+    fn heal(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &mut DamageInfo, amount: Real) {
         let oldState = w[this].m_curDamageState;
         // do the damage simplistic damage ADDITION
         Self::internalChangeHealth(w, obj, this, amount);
@@ -421,8 +427,13 @@ impl ActiveBody {
         damageInfo.out.m_actualDamageDealt = amount;
         damageInfo.out.m_actualDamageClipped = w[this].m_prevHealth - w[this].m_currentHealth;
         let now = w.getFrame();
+        let isRepaired = w.isOptimized();
         let body = &mut w[this];
-        (body.m_lastDamageInfo, body.m_lastDamageCleared, body.m_lastDamageTimestamp, body.m_lastHealingTimestamp) = (*damageInfo, false, now, now);
+        (body.m_lastDamageInfo, body.m_lastDamageCleared, body.m_lastHealingTimestamp) = (*damageInfo, false, now);
+        // A closed fault: who is healed while he is shot at stays hidden.
+        if !isRepaired {
+            body.m_lastDamageTimestamp = now
+        }
 
         // if our health has gone UP then do run the damage module callback
         if w[this].m_currentHealth > w[this].m_prevHealth {
@@ -454,8 +465,13 @@ impl ActiveBody {
             } else {
                 Object_clearDisabled(w, obj, DisabledType::DISABLED_SUBDUED);
             }
-            if w[obj].m_contain.is_some() {
-                notYet("OpenContain.orderAllPassengersToIdle")
+            if let Some(contain) = w[obj].m_contain {
+                if isNowSubdued {
+                    ContainModuleInterface::orderAllPassengersToIdle(w, contain, CommandSourceType::CMD_FROM_AI)
+                } else if Object::isKindOf(w, obj, KindOfType::KINDOF_FS_INTERNET_CENTER) {
+                    // Any unit inside an internet center is a hacker! Order them to start hacking again.
+                    ContainModuleInterface::orderAllPassengersToHackInternet(w, contain, CommandSourceType::CMD_FROM_AI)
+                }
             }
         } else if isNowSubdued && let Some((module, pui)) = Object::getProjectileUpdateInterface(w, obj) {
             // There is no coming back from being jammed, and projectiles can't even heal, but this makes it clear.
@@ -518,7 +534,7 @@ impl ActiveBody {
 
 /// Of a house: whether what clears houses finds somebody in it
 fn canBeCleared(w: &W, contain: Idx<OpenContain>) -> bool {
-    w[contain].getContainCount() > 0
+    ContainModuleInterface::getContainCount(w, contain) > 0
         && ContainModuleInterface::isGarrisonable(w, contain)
         && !ContainModuleInterface::isImmuneToClearBuildingAttacks(w, contain)
 }

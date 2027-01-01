@@ -108,7 +108,7 @@ pub fn canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: Comman
             });
     }
     // A hijacker, a saboteur, a bomber who takes a car: one that does something by touching it
-    if crate::soon::wouldLikeToCollideWith(w, obj, objectToEnter) {
+    if Object::wouldLikeToCollideWith(w, obj, objectToEnter, CrateKind::ANY) {
         return true;
     }
     let Some(contain) = it.m_contain else { return false };

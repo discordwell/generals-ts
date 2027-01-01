@@ -40,7 +40,7 @@ impl SpyVisionSpecialPower {
                 let mut duration = data.m_baseDurationInFrames;
                 if let Some(contain) = w[me].m_contain {
                     // for every captured unit we get a bonus, and cap at the max
-                    let prisoners = w[contain].m_containList.len() as u32;
+                    let prisoners = ContainModuleInterface::getContainCount(w, contain);
                     duration = duration.wrapping_add(prisoners.wrapping_mul(data.m_bonusDurationPerCapturedInFrames)).min(data.m_maxDurationInFrames)
                 }
                 if let Some(update) = Object::findModule::<SpyVisionUpdate>(w, me) {

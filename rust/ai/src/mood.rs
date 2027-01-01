@@ -279,7 +279,9 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         if wants(AI_IGNORE_INSIGNIFICANT_BUILDINGS)
             && Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE)
             && !Object::isFactionStructure(w, it)
-            && him.m_contain.is_some_and(|contain| !ContainModuleInterface::isGarrisonable(w, contain) || w[contain].getContainCount() == 0)
+            && him
+                .m_contain
+                .is_some_and(|contain| !ContainModuleInterface::isGarrisonable(w, contain) || ContainModuleInterface::getContainCount(w, contain) == 0)
         {
             return false;
         }
@@ -302,7 +304,10 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         }
         // check for garrisoned buildings/vehicles & see if a higher priority unit is inside.
         if let Some(contain) = w[theEnemy].m_contain {
-            curPriority = w[contain].m_containList.iter().map(|it| AttackPriorityInfo_getPriority(w, info, *it)).fold(curPriority, i32::max)
+            curPriority = ContainModuleInterface::getContainedItemsList(w, contain)
+                .iter()
+                .map(|it| AttackPriorityInfo_getPriority(w, info, *it))
+                .fold(curPriority, i32::max)
         }
         let modifier = REAL_TO_INT(distSqr.sqrt() / rules(w).TheAIData.m_attackPriorityDistanceModifier);
         let modPriority = (curPriority - modifier).max(1);
@@ -329,11 +334,11 @@ pub fn isStealthedAndUndetected(w: &W, me: Obj, it: Obj) -> bool {
     }
     // This handles neutral containers that hold stealth units: units would acquire the building Jarmen Kell occupied even though it was not stealth detected.
     him.m_contain.is_some_and(|contain| {
-        let (holds, mine) = (&w[contain], myPlayer.unwrap_or(0));
+        let (hidden, mine) = (w[contain].m_stealthUnitsContained, myPlayer.unwrap_or(0));
         // Check if it's stealthed! Check if the first object inside is detected (if one is detected, all are detected). Finally check the relationship!
-        !holds.m_containList.is_empty()
-            && holds.m_stealthUnitsContained == holds.getContainCount()
-            && !isDetected(holds.m_containList[0])
+        hidden > 0
+            && hidden == ContainModuleInterface::getContainCount(w, contain)
+            && ContainModuleInterface::getContainedItemsList(w, contain).first().is_some_and(|first| !isDetected(*first))
             && ContainModuleInterface::getApparentControllingPlayer(w, contain, mine).is_some_and(isEnemy)
     })
 }

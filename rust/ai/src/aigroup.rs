@@ -329,7 +329,7 @@ pub fn groupScatter(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {
 
 /// Everybody inside of `it`, for a building that is garrisoned.
 fn inside(w: &W, it: Obj) -> Vec<Obj> {
-    w[it].m_contain.map_or(Vec::new(), |contain| w[contain].m_containList.clone())
+    w[it].m_contain.map_or(Vec::new(), |contain| ContainModuleInterface::getContainedItemsList(w, contain))
 }
 
 pub fn groupIdle(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {

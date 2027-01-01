@@ -111,6 +111,21 @@ virtuals! {
 }
 
 impl ContainModuleInterface {
+    pub fn orderAllPassengersToIdle(w: &mut Now, this: Idx<OpenContain>, commandSource: CommandSourceType) {
+        Self::orderAll(w, this, AICommandType::AICMD_IDLE, commandSource, |_, _| true)
+    }
+    pub fn orderAllPassengersToHackInternet(w: &mut Now, this: Idx<OpenContain>, commandSource: CommandSourceType) {
+        Self::orderAll(w, this, AICommandType::AICMD_HACK_INTERNET, commandSource, |w, rider| Object::isKindOf(w, rider, KindOfType::KINDOF_MONEY_HACKER))
+    }
+    fn orderAll(w: &mut Now, this: Idx<OpenContain>, order: AICommandType, commandSource: CommandSourceType, whom: fn(&W, Obj) -> bool) {
+        for rider in Self::getContainedItemsList(w, this) {
+            if let Some(ai) = w[rider].m_ai.filter(|_| whom(w, rider)) {
+                let mut w = w.be(rider);
+                let ai = w.mine(ai);
+                AIInterface::aiDoCommand(&mut w, ai, &AICommandParms::new(order, commandSource))
+            }
+        }
+    }
     /// hasObjectsWantingToEnterOrExit
     pub fn hasObjectsWantingToEnterOrExit(w: &W, this: Idx<OpenContain>) -> bool {
         !w[this].m_objectEnterExitInfo.is_empty()

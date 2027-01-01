@@ -157,7 +157,7 @@ impl CaveContain {
             let Some(caveModule) = Object::findModule::<CaveContain>(w, currentCave) else { continue };
             w[caveModule].m_originalTeam = if setOriginalTeams { w[currentCave].m_team } else { None };
             // Now do the actual switch for this one.
-            defect(w, currentCave, newTeam)
+            Object_defect(w, currentCave, newTeam, 0)
         }
     }
 }

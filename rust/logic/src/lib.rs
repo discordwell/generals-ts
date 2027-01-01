@@ -91,7 +91,6 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(TerrainLogic::field(FIELD));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
-    w.put(contain::CaveSystem::default());
     w.put(GameLogic::default());
     w.put(paths::Pathfinder::default());
     w.put(large::Large::default());

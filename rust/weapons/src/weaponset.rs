@@ -348,7 +348,9 @@ impl Object {
             return true;
         }
         // for weaponless transports.  This will make me think I can, but I will check if I literally can by looking at passenger weapons in CanAttack.
-        if me.m_contain.is_some_and(|contain| w[contain].getContainCount() > 0 && ContainModuleInterface::isPassengerAllowedToFire(w, contain, Some(this))) {
+        if me.m_contain.is_some_and(|contain| {
+            ContainModuleInterface::getContainCount(w, contain) > 0 && ContainModuleInterface::isPassengerAllowedToFire(w, contain, Some(this))
+        }) {
             return true;
         }
         // if we have AI and a weapon, assume we know how to use it
@@ -514,8 +516,10 @@ impl Object {
             }
         }
         // Do a check to see if we have an occupied container (garrisoned building, transport that allows passengers to fire). Loop through each member and if just one of them can attack the specific target, then we are good to go!
-        if let Some(contain) = source.m_contain.filter(|it| w[*it].getContainCount() > 0 && ContainModuleInterface::isPassengerAllowedToFire(w, *it, None)) {
-            for member in w[contain].m_containList.iter().filter(|it| Object::isAbleToAttack(w, **it)) {
+        if let Some(contain) =
+            source.m_contain.filter(|it| ContainModuleInterface::getContainCount(w, *it) > 0 && ContainModuleInterface::isPassengerAllowedToFire(w, *it, None))
+        {
+            for member in ContainModuleInterface::getContainedItemsList(w, contain).iter().filter(|it| Object::isAbleToAttack(w, **it)) {
                 let result = Self::getAbleToUseWeaponAgainstTarget(w, *member, attackType, target, commandSource, None);
                 if isPossible(result) {
                     return result;

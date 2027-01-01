@@ -1498,7 +1498,7 @@ impl AIUpdateInterface {
         AIStateMachine::setState(w, this, AIStateType::AI_IDLE);
         w[this].m_lastCommandSource = cmdSource;
         if let Some(contain) = w[me].m_contain {
-            for rider in w[contain].m_containList.clone() {
+            for rider in ContainModuleInterface::getContainedItemsList(w, contain) {
                 tellAI(w, rider, move |w, ai| Self::aiIdle(w, ai, cmdSource))
             }
         }

@@ -2,17 +2,13 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod field;
+
 use economy::SupplyTruckAIUpdate;
 use enums::*;
-use math::basetype::{Coord3D, Region3D};
+use field::*;
+use math::basetype::Coord3D;
 use object::*;
-use partition::PartitionManager;
-use std::sync::Arc;
-use threads::Threads;
-use world::{Order, World};
-
-const FAST: Order = Order::Fast(1);
-const GAMES: [(Order, u32, usize); 3] = [(Order::Exact, 30, 1), (FAST, 30, 3), (FAST, 60, 8)];
 
 const THINGS: &str = "
 Locomotor Rotor
@@ -43,6 +39,7 @@ Locomotor Feet
 End
 Object Ship
   KindOf = VEHICLE AIRCRAFT TRANSPORT HARVESTER
+  VisionRange = 100
   Geometry = CYLINDER
   GeometryMajorRadius = 15
   GeometryHeight = 10
@@ -120,54 +117,8 @@ Object Center
 End
 ";
 
-struct Field {
-    w: World,
-    steps: i32,
-}
-fn field((order, steps, threads): (Order, u32, usize)) -> Field {
-    let mut rules = Rules::default();
-    (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox) = (-0.07, 100);
-    INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
-    rules.resolveAllNames();
-    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
-    let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
-    w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(2000.0, 1.0) }, 40.0, order == Order::Exact));
-    let list = w.the_mut::<PlayerList>();
-    list.setPlayerRelationship(1, 1, Relationship::ALLIES);
-    list.setPlayerRelationship(0, 1, Relationship::NEUTRAL);
-    list.setPlayerRelationship(1, 0, Relationship::NEUTRAL);
-    Field { w, steps: steps as i32 }
-}
-impl Field {
-    fn put(&mut self, name: &[u8], player: i32, x: Real, y: Real) -> Obj {
-        let rules = self.w.rules::<Rules>();
-        let kind = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name).unwrap());
-        let team = self.w[self.w.the::<PlayerList>().getNthPlayer(player as u8)].m_defaultTeam;
-        self.w.now_nobody(|w| {
-            let it = TheThingFactory_newObject(w, kind, team);
-            setPosition(&mut w.be(it), &Coord3D { x, y, z: 0.0 });
-            for module in w[it].m_behaviors.clone().iter().copied() {
-                if let Some(onBuildComplete) = moduleClass(w, module).onBuildComplete {
-                    onBuildComplete(w, module)
-                }
-            }
-            it
-        })
-    }
-    #[track_caller]
-    fn until(&mut self, seconds: i32, what: &str, is: impl Fn(&World) -> bool) {
-        for _ in 0..seconds * self.steps {
-            if is(&self.w) {
-                return;
-            }
-            logic::update(&mut self.w)
-        }
-        let all = self.w.all::<Object>().filter_map(|it| Some((*self.w[it].getPosition(), self.w[self.w[it].m_ai?].getCurrentStateID())));
-        panic!("not in {seconds} seconds: {what}. {:?}", all.collect::<Vec<_>>())
-    }
-}
-fn inside(w: &World, ship: Obj) -> usize {
-    w[w[ship].m_contain.unwrap()].m_containList.len()
+fn inside(w: &W, ship: Obj) -> u32 {
+    ContainModuleInterface::getContainCount(w, w[ship].m_contain.unwrap())
 }
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 
@@ -175,7 +126,7 @@ const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 #[test]
 fn it_lands_for_whoever_gets_in() {
     for game in GAMES {
-        let mut f = field(game);
+        let mut f = field(game, THINGS);
         let ship = f.put(b"Ship", 1, 300.0, 300.0);
         let men = [0.0, 20.0, 40.0].map(|y| f.put(b"Man", 1, 400.0, 300.0 + y));
         f.until(10, "up", |w| w[ship].getPosition().z > 70.0);
@@ -200,7 +151,7 @@ fn it_lands_for_whoever_gets_in() {
 #[test]
 fn it_fetches_supplies_when_it_has_come_out() {
     for game in GAMES {
-        let mut f = field(game);
+        let mut f = field(game, THINGS);
         let (center, _) = (f.put(b"Center", 1, 300.0, 300.0), f.put(b"Store", 0, 700.0, 300.0));
         let ship = f.put(b"Ship", 1, 300.0, 300.0);
         let player = f.w.the::<PlayerList>().getNthPlayer(1);

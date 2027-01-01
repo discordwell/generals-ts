@@ -1,0 +1,142 @@
+//! Who gets into something that is made up here, and out of it again.
+
+#![allow(clippy::unwrap_used)]
+
+mod field;
+
+use enums::*;
+use field::*;
+use object::*;
+
+const THINGS: &str = "
+GameData
+  MaxTunnelCapacity = 4
+End
+Locomotor Feet
+  Surfaces = GROUND
+  Speed = 40
+  Acceleration = 100
+  Braking = 100
+  TurnRate = 500
+  Appearance = TWO_LEGS
+  ZAxisBehavior = NO_Z_MOTIVE_FORCE
+  StickToGround = Yes
+End
+Object Man
+  KindOf = INFANTRY SELECTABLE
+  VisionRange = 100
+  TransportSlotCount = 1
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Truck
+  KindOf = VEHICLE TRANSPORT SELECTABLE
+  VisionRange = 100
+  Geometry = BOX
+  GeometryMajorRadius = 12
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = TransportContain ModuleTag_03
+    Slots = 2
+    AllowInsideKindOf = INFANTRY
+    ExitDelay = 200
+  End
+  Behavior = AIUpdateInterface ModuleTag_04
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Tunnel
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 100
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 10
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+  End
+  Behavior = TunnelContain ModuleTag_02
+    TimeForFullHeal = 2000
+  End
+End
+";
+const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
+
+fn inside(w: &W, house: Obj) -> u32 {
+    ContainModuleInterface::getContainCount(w, w[house].m_contain.unwrap())
+}
+impl Field {
+    fn inside(&mut self, house: Obj) -> u32 {
+        self.w.ask(|w| inside(w, house))
+    }
+}
+fn enter(f: &mut Field, who: &[Obj], house: Obj) {
+    // A player gives no orders about what he does not see yet.
+    logic::update(&mut f.w);
+    f.w.now(house, |w| AIGroup_groupEnter(w, who, house, PLAYER))
+}
+fn evacuate(f: &mut Field, house: Obj) {
+    f.w.now(house, |w| AIGroup_groupEvacuate(w, &[house], PLAYER))
+}
+
+/// Two places and three men who come at the same moment from three sides: two are in, one stands before it, and none is counted twice.
+#[test]
+fn no_more_get_in_than_there_are_places() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let truck = f.put(b"Truck", 1, 300.0, 300.0);
+        let men = [(340.0, 300.0), (260.0, 300.0), (300.0, 340.0)].map(|(x, y)| f.put(b"Man", 1, x, y));
+        enter(&mut f, &men, truck);
+        f.until(10, "two are in", |w| inside(w, truck) == 2);
+        f.until(5, "the third has given up", |w| men.iter().all(|man| w[*man].m_containedBy.is_some() || w[w[*man].m_ai.unwrap()].getCurrentStateID() == 0));
+        let isIn = men.map(|man| f.w[man].m_containedBy == Some(truck));
+        assert_eq!((f.inside(truck), isIn.iter().filter(|isIn| **isIn).count()), (2, 2), "{game:?}");
+        for man in men {
+            assert_eq!(f.w[man].isDisabledByType(DisabledType::DISABLED_HELD), f.w[man].m_containedBy.is_some(), "{game:?}")
+        }
+
+        evacuate(&mut f, truck);
+        f.until(5, "all out", |w| inside(w, truck) == 0);
+        assert!(men.iter().all(|man| f.w[*man].m_containedBy.is_none() && !f.w[*man].isDisabledByType(DisabledType::DISABLED_HELD)), "{game:?}")
+    }
+}
+
+/// All tunnels of a player are one: who goes in here gets well and comes out there, and when one of them falls nobody inside is harmed.
+#[test]
+fn tunnels_of_a_player_are_one() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let (here, there, theirs) = (f.put(b"Tunnel", 1, 300.0, 300.0), f.put(b"Tunnel", 1, 900.0, 300.0), f.put(b"Tunnel", 0, 600.0, 600.0));
+        let man = f.put(b"Man", 1, 340.0, 300.0);
+        let body = f.w.ask(|w| Object::getActiveBody(w, man)).unwrap();
+        f.w[body].m_currentHealth = 10.0;
+        enter(&mut f, &[man], here);
+        f.until(10, "he is in", |w| inside(w, here) == 1);
+        assert_eq!((f.inside(there), f.inside(theirs)), (1, 0), "{game:?}");
+        f.until(5, "he is well", |w| w[body].m_currentHealth == 100.0);
+
+        f.w.now(here, |w| Object_kill(w, here));
+        (0..10).for_each(|_| logic::update(&mut f.w));
+        assert_eq!(f.inside(there), 1, "{game:?}");
+        evacuate(&mut f, there);
+        f.until(5, "he is out", |w| inside(w, there) == 0);
+        let at = f.w[man].getPosition();
+        assert!((at.x - 900.0).abs() < 60.0 && !f.w[man].isEffectivelyDead(), "{game:?}: {at:?}")
+    }
+}

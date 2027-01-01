@@ -48,9 +48,9 @@ impl Team {
         let full: Vec<Obj> = w[this].m_members.iter().rev().copied().filter(|obj| isStanding(w, *obj)).collect();
         for obj in full {
             if let Some(contain) = w[obj].m_contain
-                && !w[contain].m_containList.is_empty()
+                && ContainModuleInterface::getContainCount(w, contain) > 0
             {
-                notYet("Team.evacuateTeam: removeAllContained")
+                ContainModuleInterface::removeAllContained(w, contain, false)
             }
         }
     }

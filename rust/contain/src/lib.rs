@@ -32,7 +32,6 @@ pub use overlordcontain::*;
 pub use parachutecontain::*;
 pub use railedtransportcontain::*;
 pub use riderchangecontain::*;
-pub use soon::CaveSystem;
 pub(crate) use soon::*;
 pub use transportcontain::*;
 pub use tunnelcontain::*;

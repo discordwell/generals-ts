@@ -271,7 +271,7 @@ fn readAreas(xfer: &mut dyn Xfer) -> Result<Vec<u8>> {
 }
 
 /// The words of an Error stay as long as the program, so who it was goes to the console.
-fn whose(w: &mut World, object: Obj, error: Error) -> Error {
+pub(crate) fn whose(w: &mut World, object: Obj, error: Error) -> Error {
     let name = w.now(object, |w| shown(&Object::getTemplate(w, object).m_nameString));
     eprintln!("object {} of the kind {name}: {}", w.number(object), error.0);
     error

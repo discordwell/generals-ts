@@ -1,0 +1,61 @@
+//! A field for tests that write their things as the files have them.
+
+use enums::*;
+use math::basetype::{Coord3D, Region3D};
+use object::*;
+use partition::PartitionManager;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+
+pub const FAST: Order = Order::Fast(1);
+/// The order of the original, and ours on several threads with 30 and 60 steps
+pub const GAMES: [(Order, u32, usize); 3] = [(Order::Exact, 30, 1), (FAST, 30, 3), (FAST, 60, 8)];
+
+/// A flat field with two players, whose things a test writes as the files have them
+pub struct Field {
+    pub w: World,
+    pub steps: i32,
+}
+pub fn field((order, steps, threads): (Order, u32, usize), things: &str) -> Field {
+    let mut rules = Rules::default();
+    (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox) = (-0.07, 100);
+    INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    rules.resolveAllNames();
+    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
+    let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
+    w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(2000.0, 1.0) }, 40.0, order == Order::Exact));
+    let list = w.the_mut::<PlayerList>();
+    list.setPlayerRelationship(1, 1, Relationship::ALLIES);
+    list.setPlayerRelationship(0, 1, Relationship::NEUTRAL);
+    list.setPlayerRelationship(1, 0, Relationship::NEUTRAL);
+    Field { w, steps: steps as i32 }
+}
+impl Field {
+    pub fn put(&mut self, name: &[u8], player: i32, x: Real, y: Real) -> Obj {
+        let rules = self.w.rules::<Rules>();
+        let kind = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name).unwrap());
+        let team = self.w[self.w.the::<PlayerList>().getNthPlayer(player as u8)].m_defaultTeam;
+        self.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, kind, team);
+            setPosition(&mut w.be(it), &Coord3D { x, y, z: 0.0 });
+            for module in w[it].m_behaviors.clone().iter().copied() {
+                if let Some(onBuildComplete) = moduleClass(w, module).onBuildComplete {
+                    onBuildComplete(w, module)
+                }
+            }
+            it
+        })
+    }
+    #[track_caller]
+    pub fn until(&mut self, seconds: i32, what: &str, is: impl Fn(&W) -> bool) {
+        for _ in 0..seconds * self.steps {
+            if self.w.ask(&is) {
+                return;
+            }
+            logic::update(&mut self.w)
+        }
+        let all = self.w.all::<Object>().filter_map(|it| Some((*self.w[it].getPosition(), self.w[self.w[it].m_ai?].getCurrentStateID())));
+        panic!("not in {seconds} seconds: {what}. {:?}", all.collect::<Vec<_>>())
+    }
+}

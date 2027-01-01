@@ -23,7 +23,6 @@
 
 use crate::soon::*;
 use ai::*;
-use bitflags::DisabledMaskType;
 use damage::isDieApplicable;
 use enums::*;
 use math::basetype::{Coord3D, PI, RTS};
@@ -69,7 +68,6 @@ impl OpenContain {
         onCollide: Some(|w, this, other, _, _| OpenContain::onCollide(w, this.cast(), other)),
         contain: Some(&Self::CONTAIN),
         exit: Some(&Self::EXIT),
-        disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         ..ModuleClass::of::<OpenContain>()
     };
     pub const CONTAIN: Contain = Contain {
@@ -574,11 +572,6 @@ impl OpenContain {
                     AIUpdateInterface::aiExit(w, ai, Some(me), commandSource)
                 }
             })
-        }
-    }
-    pub fn orderAllPassengersToIdle(w: &mut Now, this: Idx<OpenContain>, commandSource: CommandSourceType) {
-        for rider in Contain::getContainedItemsList(w, this) {
-            order(w, rider, |w, ai| AIUpdateInterface::aiIdle(w, ai, commandSource))
         }
     }
     /// Cool game stuff got added to the system calls since this layer didn't exist, so this regains that functionality

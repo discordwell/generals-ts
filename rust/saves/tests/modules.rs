@@ -58,6 +58,26 @@ fn every_class_of_modules_is_the_same_after_loading() {
     }
 }
 
+/// A hacker at his work, or a jet that lands: each state of the machine that an AI has of its own goes into a saved game and out of it again. That of the hackers was forgotten once, and no game with one of them at work could be read.
+#[test]
+fn every_state_of_an_ai_can_be_saved() {
+    for module in TheModuleFactory.iter().filter(|it| it.moduleType == ModuleType::MODULETYPE_BEHAVIOR) {
+        let (mut w, object, _) = with(module, "", Order::Exact);
+        let states = w.ask(|w| w[object].m_ai.map_or(&[][..], |ai| AIInterface::getMachine(w, ai).states));
+        for state in states.iter().filter(|state| state.id >= 1000) {
+            let (mut w, object, rules) = with(module, "", Order::Exact);
+            let ai = w[object].m_ai.unwrap();
+            w[ai].m_stateMachine.m_currentState = state.id;
+            let bytes = saved(&mut w, object, &rules);
+            let (mut w, object, rules) = with(module, "", Order::Exact);
+            let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+            let result = w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names }));
+            let ai = w[object].m_ai.unwrap();
+            assert_eq!((result, w[ai].getCurrentStateID()), (Ok(()), state.id), "{}", module.name)
+        }
+    }
+}
+
 /// Its turrets were gone once after two changes had been merged, and a saved game with a tank in it could not be read any more.
 #[test]
 fn a_unit_has_the_turrets_that_its_data_name() {

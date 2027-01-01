@@ -49,8 +49,7 @@ fn isHidden(w: &W, it: Obj) -> bool {
 }
 /// How many are in there whom one can see
 fn visiblyContained(w: &W, contain: Idx<OpenContain>) -> i32 {
-    let contain = &w[contain];
-    contain.m_containList.len() as i32 - contain.m_stealthUnitsContained as i32
+    ContainModuleInterface::getContainCount(w, contain) as i32 - w[contain].m_stealthUnitsContained as i32
 }
 fn isReady(w: &W, obj: Obj, kind: T) -> bool {
     Object::hasSpecialPower(w, obj, kind)

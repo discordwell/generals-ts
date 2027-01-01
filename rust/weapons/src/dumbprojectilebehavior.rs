@@ -299,7 +299,7 @@ pub fn dieDetonated(w: &mut Now, obj: Obj) {
 /// What flies into a house can kill so many in it instead of bursting: whether it has.
 pub fn killsGarrison(w: &mut Now, launcher: Option<Obj>, house: Obj, most: i32, kinds: KindOfMaskType, kindsNot: KindOfMaskType, fx: FXListRef) -> bool {
     let Some(contain) = w[house].m_contain.filter(|_| most > 0) else { return false };
-    if w[contain].getContainCount() == 0
+    if ContainModuleInterface::getContainCount(w, contain) == 0
         || !ContainModuleInterface::isGarrisonable(w, contain)
         || ContainModuleInterface::isImmuneToClearBuildingAttacks(w, contain)
     {
@@ -307,7 +307,7 @@ pub fn killsGarrison(w: &mut Now, launcher: Option<Obj>, house: Obj, most: i32, 
     }
     // garrisonable buildings subvert the normal process here. The list is gone over as it was, since the dead leave it.
     let mut numKilled = 0;
-    for thingToKill in w[contain].m_containList.clone() {
+    for thingToKill in ContainModuleInterface::getContainedItemsList(w, contain) {
         if numKilled < most && !w[thingToKill].isEffectivelyDead() && Object::getTemplate(w, thingToKill).m_kindof.testSetAndClear(kinds, kindsNot) {
             if let Some(launcher) = launcher {
                 Object_scoreTheKill(w, launcher, thingToKill)

@@ -18,7 +18,6 @@
 
 //! Translated to Rust and changed: TunnelTracker.cpp and CaveSystem.cpp: who sits in the tunnels of a player, which are one, or in all caves of one number.
 
-use crate::*;
 use enums::*;
 use object::*;
 
@@ -33,13 +32,13 @@ impl Tunnels {
     pub fn get<'a>(self, w: &'a W) -> Option<&'a TunnelTracker> {
         match self {
             Tunnels::OfPlayer(player) => Some(&w[player].m_tunnelSystem),
-            Tunnels::OfCaves(index) => caves(w).get(usize::try_from(index).ok()?)?.as_ref(),
+            Tunnels::OfCaves(index) => w.the::<GameLogic>().m_tunnelTrackerVector.get(usize::try_from(index).ok()?),
         }
     }
     pub fn get_mut<'a>(self, w: &'a mut Now) -> Option<&'a mut TunnelTracker> {
         match self {
             Tunnels::OfPlayer(player) => Some(&mut w[player].m_tunnelSystem),
-            Tunnels::OfCaves(index) => caves_mut(w).get_mut(usize::try_from(index).ok()?)?.as_mut(),
+            Tunnels::OfCaves(index) => w.the_mut::<GameLogic>().m_tunnelTrackerVector.get_mut(usize::try_from(index).ok()?),
         }
     }
 
@@ -132,5 +131,15 @@ impl Tunnels {
             && !has(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
             && !has(ObjectStatusTypes::OBJECT_STATUS_DISGUISED);
         (!isHidden && !w[target].isEffectivelyDead()).then_some(target)
+    }
+}
+
+/// All Caves are born with a default index, which could be new
+pub fn registerNewCave(w: &mut Now, theIndex: i32) {
+    const MOST: usize = 1 << 16;
+    let Some(index) = usize::try_from(theIndex).ok().filter(|index| *index < MOST) else { return };
+    let all = &mut w.the_mut::<GameLogic>().m_tunnelTrackerVector;
+    if all.len() <= index {
+        all.resize_with(index + 1, TunnelTracker::default)
     }
 }

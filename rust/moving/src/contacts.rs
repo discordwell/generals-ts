@@ -83,14 +83,15 @@ impl PhysicsBehavior {
         Self::collide(w, this, other, loc, normal)
     }
 
-    fn collide(w: &mut W, this: Mine<PhysicsBehavior>, other: Option<Obj>, _loc: &Coord3D, _normal: &Coord3D) {
+    fn collide(w: &mut W, this: Mine<PhysicsBehavior>, other: Option<Obj>, loc: &Coord3D, normal: &Coord3D) {
         let me = w.me();
         let container = w[me].m_containedBy;
         // Note that other == null means "collide with ground"
         let Some(other) = other else {
-            if container.is_some() {
+            if let Some(container) = container {
                 // if we are in a container, tell the container we collided with the ground. (handy for parachutes.)
-                notYet("a parachute hears that it has landed")
+                let (loc, normal) = (*loc, *normal);
+                w.then(rank::CONTAIN, container, move |w| landed(w, container, &loc, &normal))
             }
             return;
         };
@@ -291,5 +292,20 @@ impl PhysicsBehavior {
             crush(w, other, HUGE_DAMAGE_AMOUNT)
         }
         true
+    }
+}
+
+/// Object::onCollide with the ground, for whom somebody hangs on: each of its modules hears it.
+fn landed(w: &mut Now, container: Obj, loc: &Coord3D, normal: &Coord3D) {
+    for &module in w[container].m_behaviors.clone().iter() {
+        // One of them may have been its end.
+        if w[container].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS) {
+            return;
+        }
+        if let Some(onCollide) = moduleClass(w, module).onCollide {
+            let mut w = w.be(container);
+            let module = w.mine(module);
+            onCollide(&mut w, module, None, loc, normal)
+        }
     }
 }

@@ -137,8 +137,8 @@ impl BuildAssistant {
         if let Some(production) = ProductionUpdate::of(w, obj) {
             ProductionUpdate::cancelAndRefundAllProduction(w, production)
         }
-        if w[obj].m_contain.is_some() {
-            notYet("ContainModuleInterface.onSelling")
+        if let Some(contain) = w[obj].m_contain {
+            ContainModuleInterface::onSelling(w, contain)
         }
         AIUpdateInterface_aiIdle(w, obj, CommandSourceType::CMD_FROM_AI);
         if let Some(pp) = Object::getParkingPlaceBehaviorInterface(w, obj) {

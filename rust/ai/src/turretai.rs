@@ -179,7 +179,7 @@ fn turnTowardsAngle(w: &mut W, this: Turret, desiredAngle: Real, rateModifier: R
     w[this].m_angle = angle;
     // Object::reactToTurretChange: whoever rides on it turns with it.
     if angle != origAngle && w[me].m_contain.is_some() {
-        notYet("OpenContain.containReactToTransformChange")
+        Object_containReactToTransformChange(w, me)
     }
     (angle - desiredAngle).abs() <= relThresh
 }

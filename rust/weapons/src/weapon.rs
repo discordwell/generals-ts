@@ -518,13 +518,15 @@ fn estimateWeaponTemplateDamage(w: &W, t: &WeaponTemplate, source: Obj, victim: 
     if !RTS::GENERALS()
         && is(KindOfType::KINDOF_STRUCTURE)
         && t.m_damageType == DamageType::DAMAGE_SNIPER
-        && contain.is_some_and(|it| w[it].getContainCount() == 0)
+        && contain.is_some_and(|it| ContainModuleInterface::getContainCount(w, it) == 0)
     {
         return 0.0;
     }
     if (t.m_damageType == DamageType::DAMAGE_SURRENDER || t.m_allowAttackGarrisonedBldgs)
         && contain.is_some_and(|it| {
-            w[it].getContainCount() > 0 && ContainModuleInterface::isGarrisonable(w, it) && !ContainModuleInterface::isImmuneToClearBuildingAttacks(w, it)
+            ContainModuleInterface::getContainCount(w, it) > 0
+                && ContainModuleInterface::isGarrisonable(w, it)
+                && !ContainModuleInterface::isImmuneToClearBuildingAttacks(w, it)
         })
     {
         return 1.0;
