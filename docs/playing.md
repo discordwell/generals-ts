@@ -74,6 +74,8 @@ The newest version, some hours or a day ahead of the download:
 2. In a copy of this repository: `pnpm install`, then `pnpm start`.
 3. Open http://localhost:8000/.
 
+When it says that it is without the engine in Rust, its ready build is some minutes behind. `git fetch`, then `git checkout built` takes the newest state that has one.
+
 With the folder of the game behind it, `pnpm start 8000 "FOLDER"` also hands out the game's files, to your own browser and to nobody else. Then open the address that it prints: only that one has the right to the files. The plain address asks for the folder.
 
 MULTIPLAYER, NETWORK in the game's menu then makes a room for other windows on the same machine.

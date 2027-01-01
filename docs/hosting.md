@@ -42,12 +42,12 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 
 | What a guest sees | What helps |
 |---|---|
-| The page does not open, and he is somewhere else | "Link in this house" works only there. Press T, and send him the new link |
-| The page does not open, and he is in the same house | The firewall of the host's computer keeps him out. On Windows: Windows Security, Firewall & network protection, Allow an app through firewall, Node.js. Or press T, which needs none of that |
+| The page does not open for somebody who lives elsewhere | "Link in this house" works only in the house. Press T, and send the new link |
+| The page does not open for somebody in the same house | The firewall of the host's computer lets nobody in. On Windows: Windows Security, Firewall & network protection, Allow an app through firewall, Node.js. Or press T, which needs none of that |
 | The page does not open by a link of T | A new address is known everywhere only after some seconds: try again in a minute. When T was pressed again, or the computer was started again, there is a new link |
 | "This room is gone. Ask for a new link." | The program was ended with Q and started again, or the host has given the room another link. Send the one that the window shows now |
-| The browser warns that the page is not secure | The links of the house and of R begin with `http`. He can go on, or you press T: that link begins with `https` |
-| He is in the room, and the host cannot start | The chat of the room says who is the reason, and what he has to do |
+| The browser warns that the page is not secure | The links of the house and of R begin with `http`. So names and chat can be read on the way, and none of the game's files go over it. Guests can go on all the same, or you press T: that link begins with `https` |
+| All are in the room, and the host cannot start | The chat of the room says whose page or game is another one, and what to do about it |
 
 ## What the host can do while it runs
 
