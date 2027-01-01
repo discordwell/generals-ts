@@ -385,7 +385,7 @@ fn program(pixel: &str, traits: u32, is_heat: bool, is_test: bool) -> Program {
     let own =
         |source: &str, head: &str, lines: &str| source.replace("OWN_HEAD", head).replace("OWN_LINES", lines).replace("OWN_END", enhance_effects::PIXEL_END);
     let vertex = own(VERTEX, enhance_effects::VERTEX_HEAD, enhance_effects::VERTEX);
-    shader::build(Traits(traits), &word(&vertex), &word(&own(pixel, enhance_effects::PIXEL_HEAD, &enhance_effects::pixel())))
+    shader::build(Traits(traits), &word(&vertex), &word(&own(pixel, &enhance_effects::pixel_head(), enhance_effects::PIXEL)))
 }
 
 /// How the quads of a run are drawn. In this order, but for what covers and what multiplies: those are among each other from the back to the front.

@@ -140,8 +140,8 @@ impl Brush {
         for at in 0..self.size * self.size {
             let strong = wind * where_waves.points[at];
             let wave = waves.points[at] * strong + 0.14 * small.points[at] * wind * (1.0 - 0.6 * strong);
-            sheet.height.points[at] = 0.6 * wide.points[at] + 0.09 * dust.points[at] + 0.26 * wave;
-            sheet.value.points[at] = 0.15 * grain.points[at] + 0.13 * dust.points[at] + 0.10 * wide.points[at] + 0.26 * wave;
+            sheet.height.points[at] = 0.6 * wide.points[at] + 0.09 * dust.points[at] + 0.21 * wave;
+            sheet.value.points[at] = 0.15 * grain.points[at] + 0.13 * dust.points[at] + 0.10 * wide.points[at] + 0.20 * wave;
             sheet.tone.points[at] = 0.3 * dust.points[at] - 0.3 * wide.points[at];
         }
         let flats = self.clouds(5, 4, 0.6, 18);

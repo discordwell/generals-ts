@@ -25,7 +25,7 @@ const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
 
 /// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter.
-const GRAIN: f32 = 0.8;
+const GRAIN: f32 = 0.72;
 
 /// One of the map's tiles, as the page has seen it
 #[repr(C)]

@@ -95,7 +95,8 @@ fn heaps(folder: &str) -> std::io::Result<()> {
                 let under = *point;
                 *point = if is_fire {
                     let colour: [f32; 3] = [0.9, 1.9, 4.0].map(|power| 0.9 * much.powf(power));
-                    std::array::from_fn(|k| (colour[k] + under[k] * (1.0 - 0.55 * colour[0].min(1.0))).min(1.0))
+                    let hides = 0.55 * to_side * (1.0 - paint::field::smooth(0.15, 0.7, much));
+                    std::array::from_fn(|k| (colour[k] + under[k] * (1.0 - hides)).min(1.0))
                 } else {
                     let (a, b) = (2.0 * to_side - 1.0, 2.0 * up - 1.0);
                     let (a, b) = (a * cosine - b * sine, a * sine + b * cosine);

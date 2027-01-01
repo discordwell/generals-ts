@@ -13,7 +13,7 @@ pub const KINDS: [Kind; 4] = [Kind::Smoke, Kind::Dust, Kind::Fire, Kind::Earth];
 /// So many of each, so that no two beside each other are the same
 pub const VARIANTS: usize = 4;
 
-/// Four bytes for each point: how much of it there is (or how hot it is), where its surface looks to the side and up, with 128 straight ahead, and how bright it is beside the others
+/// Four bytes for each point: how much of it there is, where its surface looks to the side and up, with 128 straight ahead, and how bright it is beside the others. Of fire: how hot it is, and how much it hides
 pub type Points = Vec<[u8; 4]>;
 
 /// Noise in space that repeats after each step of 1: 48 points on a side
@@ -79,7 +79,7 @@ impl Space {
 pub fn puff(kind: Kind, variant: usize, size: usize) -> Points {
     let seed = 1000 + 50 * kind as u32 + 7 * variant as u32;
     match kind {
-        Kind::Smoke => body(seed, size, Body { radius: 0.46, lumps: 0.46, fine: 0.16, dense: 5.0, sharp: 2.4, is_hot: false }),
+        Kind::Smoke => body(seed, size, Body { radius: 0.46, lumps: 0.46, fine: 0.10, dense: 5.0, sharp: 2.2, is_hot: false }),
         Kind::Dust => body(seed, size, Body { radius: 0.40, lumps: 0.50, fine: 0.30, dense: 3.2, sharp: 2.2, is_hot: false }),
         Kind::Fire => body(seed, size, Body { radius: 0.54, lumps: 0.46, fine: 0.20, dense: 14.0, sharp: 6.0, is_hot: true }),
         Kind::Earth => earth(seed, size),
@@ -155,7 +155,7 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
         }
     }
     // Where there is nothing the surface goes on as it stood.
-    let soft = depth.blurred(size / if is_hot { 128 } else { 50 });
+    let soft = depth.blurred(size / 30);
     let around = soft.blurred(size / 24);
     let strong = size as f32 * 0.5 * 0.5;
     (0..size * size)
@@ -165,8 +165,10 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
             let (to_side, up) = (slope(soft.at(x - 1, y), soft.at(x + 1, y)), slope(soft.at(x, y - 1), soft.at(x, y + 1)));
             let long = (to_side * to_side + up * up + 1.0).sqrt();
             let bright = 0.5 + 1.6 * (soft.points[at] - around.points[at]);
-            let much = if is_hot { heat.points[at] } else { cover.points[at] };
-            [much, 0.5 + 0.5 * to_side / long, 0.5 + 0.5 * up / long, bright].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
+            if is_hot {
+                return [heat.points[at], cover.points[at], 0.0, 0.0].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8);
+            }
+            [cover.points[at], 0.5 + 0.5 * to_side / long, 0.5 + 0.5 * up / long, bright].map(|k| (k * 255.0 + 0.5).clamp(0.0, 255.0) as u8)
         })
         .collect()
 }

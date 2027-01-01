@@ -8,15 +8,15 @@ use paint::puff::{KINDS, Kind, VARIANTS};
 use crate::effects::{ALPHA, ALPHA_TEST, Puff};
 use crate::gl;
 
-/// Bits of `Quad::look`: it is one of ours, and which of the variants
+/// Bits of `Quad::look`: it is one of ours, which of the variants, and by how many quarters it is turned
 pub const OWN: u32 = 1 << 26;
 const VARIANT: u32 = 27;
 
 /// As many pictures as the shader has room for
 const MOST: usize = 128;
 const UNIT: u32 = 9;
-/// How much of what is behind it the brightest fire hides
-const HIDES: &str = ".34";
+/// How much of what is behind it a fold of fire hides
+const HIDES: &str = ".55";
 /// Brightnesses of a point
 const STEPS: usize = 256;
 
@@ -97,7 +97,8 @@ impl Puffs {
         if !is_ours || (puff.way == ALPHA) != (self.rows[2 * puff.picture as usize + 1][3] > 0.0) {
             return look;
         }
-        look | OWN | ((((puff.tremble as u32).wrapping_mul(0x9e37_79b1) >> 16) % VARIANTS as u32) << VARIANT)
+        let chance = (puff.tremble as u32).wrapping_mul(0x9e37_79b1) >> 16;
+        look | OWN | (chance % (4 * VARIANTS as u32)) << VARIANT
     }
 
     pub fn is_there(&self) -> bool {
@@ -130,6 +131,7 @@ uniform vec4 ours[2 * 128];
 flat out vec4 mine;
 flat out vec4 hue;
 flat out vec3 sunward;
+flat out vec2 quarter;
 #endif
 ";
 pub const VERTEX: &str = "
@@ -144,37 +146,41 @@ pub const VERTEX: &str = "
   }
   vec3 sun = normalize(sunPlace.xyz);
   sunward = vec3(dot(sun, normalize(fromHalf)), dot(sun, normalize(from - to)), dot(sun, normalize(eye.xyz - from)));
+  quarter = vec2[4](vec2(1., 0.), vec2(0., 1.), vec2(-1., 0.), vec2(0., -1.))[(look >> 29) & 3u];
+  sunward.xy = vec2(dot(sunward.xy, quarter), dot(sunward.xy, vec2(-quarter.y, quarter.x)));
 #endif
 ";
-pub const PIXEL_HEAD: &str = "
+const PIXEL_HEAD: &str = "
 #ifdef OWN
 flat in vec4 mine;
 flat in vec4 hue;
 flat in vec3 sunward;
+flat in vec2 quarter;
+float hides = 0.;
 uniform sampler2DArray puffs; // how much, where it looks to the side and up, how bright
 vec4 ownAt(vec2 at) {
-  vec2 to = (at - .5) * mine.y + .5;
-  vec4 p = texture(puffs, vec3(to.x, 1. - to.y, mine.x));
-  // A little brighter than the game's, since it hides some of what is behind it.
-  if (hue.w == 0.) return vec4(1.14 * pow(p.rrr, hue.rgb), 1.);
+  vec2 to = vec2(at.x - .5, .5 - at.y) * mine.y;
+  to = vec2(dot(to, quarter), dot(to, vec2(-quarter.y, quarter.x))) + .5;
+  vec4 p = texture(puffs, vec3(to, mine.x));
+  if (hue.w == 0.) {
+    // Its folds hide some of what burns behind it, so that many puffs stay a body. Where it is hot it only shines, and many together go to white.
+    hides = HIDES * p.g * (1. - smoothstep(.15, .7, p.r));
+    return vec4(1.08 * pow(p.rrr, hue.rgb), 1.);
+  }
   vec2 side = p.gb * 2. - 1.;
   float lit = .5 + .5 * dot(vec3(side, sqrt(max(0., 1. - dot(side, side)))), sunward);
   return vec4(hue.rgb * (.35 + .95 * lit) * (.72 + .56 * p.a), pow(p.r, mine.z));
 }
 #endif
 ";
-const PIXEL: &str = "
+pub const PIXEL: &str = "
 #ifdef OWN
-  float hides = 0.;
-  if (mine.x >= 0.) {
-    c = ownAt(at) * colour;
-    // Fire hides some of what burns behind it: so many puffs stay a body with folds, and do not melt into white.
-    if (hue.w == 0.) hides = HIDES * clamp(max(c.r, max(c.g, c.b)), 0., 1.);
-  }
+  if (mine.x >= 0.) c = ownAt(at) * colour;
+  hides *= max(colour.r, max(colour.g, colour.b));
 #endif
 ";
-pub fn pixel() -> String {
-    PIXEL.replace("HIDES", HIDES)
+pub fn pixel_head() -> String {
+    PIXEL_HEAD.replace("HIDES", HIDES)
 }
 /// Behind the colour of a point
 pub const PIXEL_END: &str = "
