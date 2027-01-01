@@ -223,9 +223,15 @@ async function someAreOut(browser: Browser): Promise<void> {
   }
   await first.clicks('.first button')
   first.say(`is back after ${await first.until('the first room', first.isInFirst, 60)}`)
-  // The last one of them wins there.
-  for (const guest of others.slice(0, -1)) await guest.givesUp()
+  // The last one of them wins there, but not where a machine plays: a computer leads the army of the one who has gone back, and the others leave in the middle.
+  const isHosted = beside.length > 8
+  if (!isHosted) for (const guest of others.slice(0, -1)) await guest.givesUp()
   for (const guest of others) {
+    if (isHosted) {
+      await guest.clicks('.first button')
+      guest.say(`is back after ${await guest.until('the first room', guest.isInFirst, 60)}`)
+      continue
+    }
     await guest.presses(OK, 120)
     guest.say(`goes back by himself after ${await guest.until('the first room', guest.isInFirst, 90)}`)
   }
