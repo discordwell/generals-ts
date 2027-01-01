@@ -124,6 +124,30 @@ fn a_number_key_selects_its_squad() {
     assert_eq!(selected(&w), [one])
 }
 
+/// The same one a thousand times in an order, or a squad called up again and again beside what is chosen: each order looks at all of it, and all of it is in the state.
+#[test]
+fn nobody_holds_more_than_there_is_however_often_he_chooses_it() {
+    use GameMessage_Type as T;
+    let (mut w, tanks) = scene(1, None);
+    let selected = |w: &World| w[w.the::<PlayerList>().getNthPlayer(0)].m_currentSelection.iter().map(|id| id.0 as u32).collect::<Vec<_>>();
+    let [one, other, third] = [0, 1, 2].map(|at| w.number(tanks[at]));
+    order(&mut w, 0, T::MSG_CREATE_TEAM1, &[word(other), word(one), word(other)].repeat(1000));
+    order(&mut w, 0, T::MSG_SELECT_TEAM1, &[]);
+    assert_eq!(selected(&w), [one, other]);
+    (0..1000).for_each(|_| order(&mut w, 0, T::MSG_ADD_TEAM1, &[]));
+    order(&mut w, 0, T::MSG_DO_STOP, &[]);
+    assert_eq!(selected(&w), [one, other]);
+    for _ in 0..10 {
+        order(&mut w, 0, T::MSG_CREATE_SELECTED_GROUP, &[&[word(0)][..], &[word(third), word(one)].repeat(1000)].concat())
+    }
+    order(&mut w, 0, T::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
+    assert_eq!(selected(&w), [other, third, one]);
+    (0..100).for_each(|_| logic::update(&mut w));
+    assert!([0, 1].map(|at| x(&w, tanks[at]) > 50.0) == [true, true] && x(&w, tanks[2]) == 0.0);
+    order(&mut w, 0, T::MSG_REMOVE_FROM_SELECTED_GROUP, &[word(third), word(99), word(other)].repeat(1000));
+    assert_eq!(selected(&w), [one])
+}
+
 /// The button of hackers reaches all who are selected with them, and whoever is none stops.
 #[test]
 fn who_is_no_hacker_stops_at_the_button_of_hackers() {

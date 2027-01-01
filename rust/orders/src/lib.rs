@@ -26,6 +26,7 @@ use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
 use object::*;
+use std::collections::BTreeSet;
 use world::{Order, World};
 
 type Type = GameMessage_Type;
@@ -70,11 +71,17 @@ const validNonAIKindofs: [KindOfType; 2] = [KindOfType::KINDOF_STRUCTURE, KindOf
 fn takesOrders(w: &W, it: Obj) -> bool {
     w[it].m_ai.is_some() || validNonAIKindofs.iter().any(|kind| Object::isKindOf(w, it, *kind))
 }
-/// Squad::getLiveObjects as a group: those who are there and can be selected, in the order of the list. Who stands in it twice is where he stands last.
+/// Who stands in it twice is where he stands last. The list may come from anybody, and have the same one in it ten thousand times.
+fn once(squad: impl DoubleEndedIterator<Item = ObjectID>) -> Squad {
+    let mut met = BTreeSet::new();
+    let mut all: Squad = squad.rev().filter(|id| met.insert(id.0)).collect();
+    all.reverse();
+    all
+}
+/// Squad::getLiveObjects as a group: those who are there and can be selected, in the order of the list.
 fn groupOf(w: &W, squad: &Squad) -> Vec<Obj> {
-    let all: Vec<Obj> = squad.iter().filter_map(|id| w.findObjectByID(*id)).filter(|it| Object::isSelectable(w, *it)).collect();
-    let isLast = |(at, it): (usize, &Obj)| !all[at + 1..].contains(it) && takesOrders(w, *it);
-    all.iter().enumerate().filter(|(at, it)| isLast((*at, *it))).map(|(_, it)| *it).collect()
+    let all = once(squad.iter().copied()).into_iter().filter_map(|id| w.findObjectByID(id));
+    all.filter(|it| Object::isSelectable(w, *it) && takesOrders(w, *it)).collect()
 }
 fn idsOf(w: &W, group: &[Obj]) -> Squad {
     group.iter().map(|it| w.getID(*it)).collect()
@@ -84,13 +91,18 @@ fn currentSelection(w: &mut Now, player: Idx<Player>) -> Vec<Obj> {
     let mut selection = std::mem::take(&mut w[player].m_currentSelection);
     selection.retain(|id| w.findObjectByID(*id).is_some());
     let group = groupOf(w, &selection);
+    // As in the original the same one may stand in it several times, but it does not grow with each order for ever.
+    if selection.len() > w.the::<GameLogic>().objects.len() {
+        selection = once(selection.into_iter())
+    }
     w[player].m_currentSelection = selection;
     group
 }
-/// GameLogic::deselectObject. Who cannot be selected now goes with him.
-fn deselectObject(w: &mut Now, object: Obj, player: Idx<Player>) {
+/// GameLogic::deselectObject, for all of them at once. Who cannot be selected now goes with them.
+fn deselectObjects(w: &mut Now, objects: &[Obj], player: Idx<Player>) {
+    let those: BTreeSet<u32> = objects.iter().map(|it| it.bits()).collect();
     let mut group = currentSelection(w, player);
-    group.retain(|it| *it != object);
+    group.retain(|it| !those.contains(&it.bits()));
     w[player].m_currentSelection = idsOf(w, &group)
 }
 /// Puts what others call into its slots: whoever begins a world in which people give orders calls it once.
@@ -108,7 +120,7 @@ pub fn fill() {
     });
     slots::GameLogic_deselectObject.fill(|w, object| {
         for player in w.the::<PlayerList>().m_players.clone() {
-            deselectObject(w, object, player)
+            deselectObjects(w, &[object], player)
         }
         let id = w.getID(object);
         show(&mut w.be(object), Audience::All, Seen::Deselected { who: id })
@@ -119,20 +131,14 @@ pub fn fill() {
 fn squadOrder(w: &mut Now, msg: &Message, player: Idx<Player>) -> bool {
     let number = |first: Type| usize::try_from(msg.kind.0 - first.0).ok().filter(|number| *number < NUM_HOTKEY_SQUADS);
     if let Some(at) = number(Type::MSG_CREATE_TEAM0) {
-        w[player].m_squads[at].clear();
-        for argument in &msg.arguments {
-            let id = ObjectID(argument.integer());
-            if w.findObjectByID(id).is_none() {
-                continue;
-            }
-            // first, remove it from any other hotkey squads it is in.
-            for squad in &mut w[player].m_squads {
-                if let Some(at) = squad.iter().position(|it| *it == id) {
-                    squad.remove(at);
-                }
-            }
-            w[player].m_squads[at].push(id)
+        let mut ids = once(msg.arguments.iter().map(|it| ObjectID(it.integer())));
+        ids.retain(|id| w.findObjectByID(*id).is_some());
+        // first, remove them from any other hotkey squads they are in.
+        let those: BTreeSet<i32> = ids.iter().map(|id| id.0).collect();
+        for squad in &mut w[player].m_squads {
+            squad.retain(|id| !those.contains(&id.0))
         }
+        w[player].m_squads[at] = ids
     } else if let Some((at, isNew)) = number(Type::MSG_SELECT_TEAM0).map(|at| (at, true)).or(number(Type::MSG_ADD_TEAM0).map(|at| (at, false))) {
         // Squad::getLiveObjects: whoever has gone goes from the list too.
         let mut squad = std::mem::take(&mut w[player].m_squads[at]);
@@ -246,10 +252,9 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             }
         }
         Type::MSG_REMOVE_FROM_SELECTED_GROUP => {
-            for i in 0..msg.arguments.len() {
-                if let Some(object) = find(w, i) {
-                    w.now_nobody(|w| deselectObject(w, object, this))
-                }
+            let those: Vec<Obj> = (0..msg.arguments.len()).filter_map(|i| find(w, i)).collect();
+            if !those.is_empty() {
+                w.now_nobody(|w| deselectObjects(w, &those, this))
             }
         }
         Type::MSG_DESTROY_SELECTED_GROUP => w[this].m_currentSelection.clear(),
