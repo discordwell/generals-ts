@@ -138,8 +138,10 @@ impl Start {
                     }
                     startNewGame(rules, &files, game, order, steps, threads.clone())
                 };
-                // A page lets chance choose sides, colours and places first, and then begins with what has been chosen and with the same dice anew.
-                if game.m_slot.iter().any(|slot| slot.isOccupied() && (slot.m_playerTemplate < 0 || slot.m_color < 0 || slot.m_startPos < 0)) {
+                // By Optimized a page lets chance choose sides, colours and places first, and then begins with what has been chosen and with the same dice anew. By Original it begins once.
+                if order != Order::Exact
+                    && game.m_slot.iter().any(|slot| slot.isOccupied() && (slot.m_playerTemplate < 0 || slot.m_color < 0 || slot.m_startPos < 0))
+                {
                     begin(&mut game)?;
                 }
                 let (mut world, rules) = begin(&mut game)?;

@@ -19,7 +19,7 @@
 //   --sleep 1:40+30   the computer of player 1 is asleep from second 40 on, for 30: nothing runs there, and nothing reaches it
 //   --cheat 1:40+20   player 1 sends for 20 seconds orders that nobody can give: for what is not his or that he may not have, in the name of the relay, and bytes that are no order at all
 //   --room 17         with --rust: a whole game among 2 to 8 that follows from the number, people and computers, all armies, with one or several troubles. At its end a line says how it went
-//   --referee FILE    with --rust: this program, `rust/x run line where` says it, plays along beside the relay and is right where two differ
+//   --referee FILE    with --rust: this program, `rust/x run line where` says it, plays along beside the relay and is right where two differ. It is a fault when it comes to something else than all of them: try it by both rules, with --large and without
 //   --list 1-80       only says what the rooms of these numbers are
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
@@ -655,6 +655,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       console.log(`${name}: the recording of ${who}: ${line}`)
       if (!line.endsWith('are the same')) different.push(`the recording of ${who}: ${`${line} ${said.stderr.slice(-800)}`}`)
     }
+    // He says his game when he goes, and here no room comes to its end before the players do.
+    if (values.referee && readdirSync(work).some(file => /-\d+\.json$/.test(file))) different.push('the referee has come to something else than all the players')
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
