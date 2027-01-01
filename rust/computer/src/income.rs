@@ -51,6 +51,8 @@ const FELL_HERE: Real = 2.0;
 const FADES: Real = 0.1;
 /// So many minutes one remembers where something has fallen.
 const REMEMBERS: u32 = 5;
+/// With so much money in hand it is not income that it lacks.
+const ENOUGH: u32 = 50000;
 /// It puts aside what so many cost, at most.
 const MOST_PUT_ASIDE: usize = 6;
 /// What enemies in the base are worth, in money, when nothing is put aside any more
@@ -188,7 +190,8 @@ impl AIPlayer {
         w.timed("seatHackers", |w| Self::seatHackers(w, this));
         w.timed("takeWhatPays", |w| Self::takeWhatPays(w, this, earning));
         let hasBegun = w.getFrame() >= seconds(w, 60 * earning.from as i32) as u32;
-        w[this].m_income.m_wants = if hasBegun && !w[this].m_income.m_isInDanger {
+        let isShort = w[w[this].m_player].m_money.countMoney() < ENOUGH;
+        w[this].m_income.m_wants = if hasBegun && isShort && !w[this].m_income.m_isInDanger {
             w.timed("trainHackers", |w| Self::trainHackers(w, this, earning, keeps)) + w.timed("buildEarner", |w| Self::buildEarner(w, this, earning, keeps))
         } else {
             0.0
@@ -258,7 +261,7 @@ impl AIPlayer {
     // ---- buildings
 
     /// What of this kind he plans to build: it comes next, and has not been begun.
-    fn planned(w: &Now, this: Idx<AIPlayer>, isOne: impl Fn(&W, ThingTemplateRef) -> bool) -> Vec<Coord3D> {
+    pub fn planned(w: &Now, this: Idx<AIPlayer>, isOne: impl Fn(&W, ThingTemplateRef) -> bool) -> Vec<Coord3D> {
         let list =
             w[w[this].m_player].m_pBuildList.iter().filter(|info| info.m_priorityBuild && info.isBuildable() && w.findObjectByID(info.m_objectID).is_none());
         list.filter(|info| findTemplate(w, &info.m_templateName).is_some_and(|thing| isOne(w, thing))).map(|info| info.m_location).collect()
