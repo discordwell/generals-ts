@@ -198,6 +198,8 @@ function closeWindow(): void {
 /** So many frames at 30 a second does an eighth of a circle take. */
 const TURN_FRAMES = 12
 
+const faster = (): void => changeSpeed(1), slower = (): void => changeSpeed(-1)
+
 /**
  * Keys that the original does not have: control and I the next worker without work, control and + or - the speed of the game, shift and P a pause, control and 4 or 6 of the number pad, or control, shift and an arrow,
  * an eighth of a circle around what the camera looks at, and control, shift and the arrow down the way it looked at first. Escape leaves every menu, but shuts a list that is open there first, and closes a window of the game.
@@ -206,6 +208,8 @@ export class ComfortTranslator extends GameMessageTranslator {
   /** What is left of the turn. */
   private m_turn = 0
   private m_turnPerFrame = 0
+  /** The speed of the game before the player has changed it in a scene, and the one that he has chosen. */
+  private m_hurry: { from: number; to: number } | null = null
 
   constructor() {
     super()
@@ -218,9 +222,11 @@ export class ComfortTranslator extends GameMessageTranslator {
     if (!Comfort.m_moreKeys || msg.getType() !== GameMessage_Type.MSG_RAW_KEY_DOWN || !logic.isInGame() || logic.isInShellGame() || G.TheGameClient!.getFrame() < 1) return GameMessageDisposition.KEEP_MESSAGE
     const state = msg.getArgument(1).integer
     const act = state & KEY_STATE_ALT ? null : this.actOf(msg.getArgument(0).integer & 0xff, (state & KEY_STATE_CONTROL) !== 0, (state & KEY_STATE_SHIFT) !== 0)
-    // While a script has the camera, only the pause is the player's.
-    if (act === null || (act !== pause && !G.TheInGameUI!.getInputEnabled())) return GameMessageDisposition.KEEP_MESSAGE
+    // While a script has the camera, only the pause and the speed are the player's: whoever plays a mission again need not see its scene at the pace of the first time.
+    const isHeld = !G.TheInGameUI!.getInputEnabled(), isHurry = isHeld && !logic.isGamePaused() && (act === faster || act === slower), from = this.m_hurry?.from ?? G.TheGameEngine!.getFramesPerSecondLimit()
+    if (act === null || (isHeld && !isHurry && act !== pause)) return GameMessageDisposition.KEEP_MESSAGE
     if (!(state & KEY_STATE_AUTOREPEAT)) act()
+    if (isHurry) this.m_hurry = { from, to: G.TheGameEngine!.getFramesPerSecondLimit() }
     return GameMessageDisposition.DESTROY_MESSAGE
   }
 
@@ -231,9 +237,9 @@ export class ComfortTranslator extends GameMessageTranslator {
     switch (key) {
       case K.KEY_I: return isShift ? null : () => G.TheInGameUI!.selectNextIdleWorker()
       case K.KEY_EQUAL:
-      case K.KEY_KPPLUS: return () => changeSpeed(1)
+      case K.KEY_KPPLUS: return faster
       case K.KEY_MINUS:
-      case K.KEY_KPMINUS: return () => changeSpeed(-1)
+      case K.KEY_KPMINUS: return slower
       case K.KEY_KP4: return () => this.turn(-1)
       case K.KEY_KP6: return () => this.turn(1)
       case K.KEY_LEFT: return isShift ? () => this.turn(-1) : null
@@ -256,6 +262,11 @@ export class ComfortTranslator extends GameMessageTranslator {
 
   /** With each picture. */
   update(): void {
+    if (this.m_hurry && G.TheInGameUI!.getInputEnabled()) {
+      // A script may have set another one meanwhile.
+      if (G.TheGameEngine!.getFramesPerSecondLimit() === this.m_hurry.to) G.TheGameEngine!.setFramesPerSecondLimit(this.m_hurry.from)
+      this.m_hurry = null
+    }
     if (this.m_turn === 0) return
     const step = Math.min(Math.abs(this.m_turn), this.m_turnPerFrame * G.TheFramePacer!.getCameraFpsRatio()) * Math.sign(this.m_turn)
     this.m_turn -= step
