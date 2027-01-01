@@ -1,0 +1,67 @@
+Begin: text
+"Ines: Two bands want Ostrel tonight. We are fourteen, and help is four days away. We can beat neither of them."
+END
+
+Begin: text 2
+"They come by themselves in"
+END
+
+Talk: text
+"Tomas: But they hate each other more than us. And whoever is shot at storms into the village."
+END
+
+Task: text
+"Your task: take your men up the hill, and keep them away from both camps. Then shoot at both bands from your cars and drive off, so that they meet at the market. At least 12 of the 20 people there have to live."
+END
+
+The West sees your men: text
+"The West band has seen your men, and comes for them."
+END
+
+The West wakes: text
+"The West band is awake, and storms to the market."
+END
+
+The East sees your men: text
+"The East band has seen your men, and comes for them."
+END
+
+The East wakes: text
+"The East band is awake, and storms to the market."
+END
+
+The night: text
+"It is night, and both bands come for you."
+END
+
+One is at the market: text
+"They are at the market, and the people run for the hill. Where are the others? These do not wait for more than a minute."
+END
+
+Both are there: text
+"Ines: There they are, both of them. Now get out of their way."
+END
+
+They turn on the people: text
+"Nobody is there to fight them. They turn on the people, and on you."
+END
+
+Marek calls: text
+"Marek: Enough. Keep your people off the bridge for a minute, and my men are gone."
+END
+
+The offer is taken: text
+"Marek: We will see each other again, Ines."
+END
+
+The offer is refused: text
+"Marek: Then we end it here."
+END
+
+Won: text
+"Ines: It is over. Ostrel stands, and so do we."
+END
+
+Lost: the people: text
+"Too many of the people of Ostrel are dead."
+END

@@ -202,6 +202,7 @@ test('a start has on it what was asked for, and the same wish gives the same map
     const map = startMap({ ...wish, seed }, game), things = inOrder(map.things)
     assert.equal(things.filter(({ flags }) => flags & FLAG.bridgeFrom).length, 1, `one bridge, seed ${seed}`)
     assert.equal(things.filter(({ props }) => props.originalOwner === 'teamYou').length, 8)
+    assert.ok([...map.scripts.values()].some(({ then }) => then.some(({ name }) => name === 'RADAR_FORCE_ENABLE')), 'without a base there is no radar, so a script gives one')
     assert.ok(map.scripts.size >= 4, `${map.scripts.size - 2} ambushes, seed ${seed}`)
     assert.ok(things.filter(({ name }) => /House|Shop|Garage/.test(name)).length >= 4, 'a village')
     assert.deepEqual(writeMap(startMap({ ...wish, seed }, game)), writeMap(map))

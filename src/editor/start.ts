@@ -2,11 +2,12 @@
 
 import { Chance, noise } from '../../tools/maps/shape.ts'
 import { COUNTRIES } from './countries.ts'
-import { type Change, MapDoc } from './doc.ts'
+import { say, THEN, WHEN } from './blanks.ts'
+import { type Change, inOrder, MapDoc } from './doc.ts'
 import { GroundWork } from './ground.ts'
 import type { MapData, Side, Spot, Thing } from './map.ts'
 import { newMap, type NewMap } from './newmap.ts'
-import { PATTERNS } from './patterns.ts'
+import { NEW, PATTERNS } from './patterns.ts'
 import { nameOf, playerOf, setCount } from './people.ts'
 import { river, road, type Stroke, Taken, village, waterAt, wood } from './strokes.ts'
 
@@ -55,6 +56,8 @@ export function startMap(wish: Start, game: OfGame): MapData {
   // Somebody has to be there who sees something, or all is black.
   const you = playerOf(map)
   if (you) doc.do('', setCount(map, () => doc.newId(), `team${nameOf(you)}`, game.soldierOf(you, map), 8, begins, way[2]))
+  // Without a command center there is no radar, and who begins with a handful of men would not know where anything lies.
+  if (you) doc.do('', [{ in: 'scripts', was: null, is: { ...NEW, name: 'Radar', when: [[say(WHEN, 'CONDITION_TRUE')]], then: [say(THEN, 'RADAR_FORCE_ENABLE')], id: doc.newId(), side: you.id, folder: 0, at: inOrder(map.scripts).length } }])
   const ground = { map, newId: (): number => doc.newId(), soldierOf: (who: Side): string => game.soldierOf(who, map) }
   for (let n = 0; n < wish.ambushes; n++) {
     const t = 0.38 + 0.5 * (n + 0.5) / wish.ambushes, i = Math.min(4, Math.floor(t * 5)), [a, b] = [way[i]!, way[i + 1]!], part = t * 5 - i, at: Spot = [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part], side = n % 2 ? 1 : -1

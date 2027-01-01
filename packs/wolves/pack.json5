@@ -1,0 +1,8 @@
+{
+  name: "Two Wolves", author: "examples", version: 1, for: "Zero Hour",
+  says: "Two bands want one village, and you can beat neither. Let them meet. Alone or in two.",
+  brand: {
+    title: "title.jpg",
+    colors: { mark: "#f0943c", ink: "#fbeee0", back: "#1a1624" },
+  },
+}

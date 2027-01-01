@@ -1,0 +1,20 @@
+// The missions of this campaign, and where each of them goes on.
+{
+first: "ostrel",
+missions: {
+  ostrel: {
+    name: "Two Wolves",
+    people: [1, 2],
+    armies: "each his own",
+    briefing: { text: [
+      "An evening in autumn. Ostrel has a church, a market and twenty people who would not leave.",
+      "",
+      "From the west comes Marek with his band, and in the quarry in the east sits another one that hates him. Each of them wants the village tonight, and each is stronger than you: Ines and Tomas, twelve men and two cars. Help is four days away.",
+      "",
+      "Do not fight them. Whoever is shot at storms down to the market. Shoot at both, drive off, and let them meet there. Your men are safe on the hill in the north until it is time. Whoever goes near a camp on foot is seen, and then they come for him and not for the market.",
+      "",
+      "Twelve of the twenty people have to live.",
+    ], picture: "plan.jpg" },
+  },
+},
+}
