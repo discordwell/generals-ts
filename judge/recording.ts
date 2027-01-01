@@ -95,8 +95,8 @@ export function readRecording(bytes: Uint8Array): Recording {
   return { frames, lostStep, version, built, versionNumber, program, rules, options, mode, orders }
 }
 
-/** Of a game between people: for each frame with a checksum those that the players' programs made, which are all the same unless they had lost their step. */
-export function checksumsOf(recording: Recording): Map<number, Set<number>> {
+/** Of a game between people: for each frame with a checksum the one that the players' programs made. Where they had lost their step and made different ones it ends. */
+export function checksumsOf(recording: Recording): Map<number, number> {
   const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>()
   for (const { type, player, args } of recording.orders) {
     if (type !== GameMessage_Type.MSG_LOGIC_CRC) continue
@@ -106,5 +106,6 @@ export function checksumsOf(recording: Recording): Map<number, Set<number>> {
     if (!sums.has(frame)) sums.set(frame, new Set())
     sums.get(frame)!.add((args[0]!.value as number) >>> 0)
   }
-  return sums
+  const parted = Math.min(...[...sums].filter(([, those]) => those.size > 1).map(([frame]) => frame))
+  return new Map([...sums].filter(([frame]) => frame < parted).map(([frame, [sum]]) => [frame, sum!]))
 }

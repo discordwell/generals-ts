@@ -151,6 +151,33 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'xzy', 'xzy', 'xyz')"],
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'yzx', 'xzy', 'xyz')"],
 
+  // Sums and products that stay in the order of the source, or have another one.
+  ['aigroup.ts', /fround\(fround\(offset \* (\w+Delta)\) \* (\w+)\.([xy])\)/g, 'KEEP(fround(fround(offset * $1) * $2.$3))'],
+  ['aigroup.ts', /fround\(fround\(factor \* offset\) \* endVector\.([xy])\)/g, 'KEEP(fround(fround(factor * offset) * endVector.$1))'],
+  ['aigroup.ts', /fround\(fround\(delta \* PATHFIND_CELL_SIZE_F\) \* endVector\.([xy])\)/g, 'KEEP(fround(fround(delta * endVector.$1) * PATHFIND_CELL_SIZE_F))'],
+  ['aipathfind.ts', 'fround(fround(cost * fround(cost * COST_TO_DISTANCE_FACTOR_SQR)) * pathCostMultiplier)', 'KEEP(fround(fround(fround(cost * COST_TO_DISTANCE_FACTOR_SQR) * cost) * pathCostMultiplier))'],
+  ['geometry.ts', 'fround(fround(geomCenter.y + eyc) + exs)', 'KEEP(fround(fround(geomCenter.y + exs) + eyc))'],
+  ['geometry.ts', 'fround(fround(geomCenter.x + exc) + eys)', 'KEEP(fround(fround(geomCenter.x + eys) + exc))'],
+  ['physicsupdate.ts', 'fround(fround(-mag * this.getMass()) * stiffness)', 'KEEP(fround(fround(-mag * this.getMass()) * stiffness))'],
+  ['flightdeckbehavior.ts', /fround\(fround\((rr\.\w+\.z) \+ d\.m_approachHeight\) \+ d\.m_landingDeckHeightOffset\)/g, 'KEEP(fround(fround($1 + d.m_approachHeight) + d.m_landingDeckHeightOffset))'],
+  ['railroadguideaiupdate.ts', 'fround(fround(deviationCOG * fround(-0.06)) * this.m_pullInfo.speed)', 'KEEP(fround(fround(deviationCOG * this.m_pullInfo.speed) * fround(-0.06)))'],
+  ['structuretoppleupdate.ts', /fround\(fround\((building\.getPosition\(\)!\.[xy]) \+ (\w+)\) \+ fround\((\w+) \* (\w+)\(toppleAngle\)\)\)/g, 'KEEP(fround(fround(fround(Math.$4(toppleAngle) * $3) + $1) + $2))'],
+  ['structuretoppleupdate.ts', /Math\.(Sin|Cos)\(/g, '$1('],
+  ['terrainlogic.ts', /(const bottomRight = .*|const topRight = .*)fround\(fround\(pos\.x \+ xc\) \+ ys\)/, '$1KEEP(fround(fround(pos.x + ys) + xc))'],
+  ['thingtemplate.ts', 'fround(fround(this.getBuildCost() * factionModifier) * player.getHandicap()!.getHandicap(Handicap_HandicapType.BUILDCOST, this))', 'KEEP(fround(fround(this.getBuildCost() * player.getHandicap()!.getHandicap(Handicap_HandicapType.BUILDCOST, this)) * factionModifier))'],
+  ['weapon.ts', 'Sqrt(sum3(vx, vx, vy, vy, vz, vz))', 'Sqrt(KEEP(sum3(vx, vx, vy, vy, vz, vz)))'],
+  ['neutronmissileupdate.ts', 'const vel = this.m_vel.length()', 'const vel = fround(Math.sqrt(KEEP(fround(fround(sqr(this.m_vel.x) + sqr(this.m_vel.z)) + sqr(this.m_vel.y)))))'],
+
+  // The seconds of a timer: first by the frames of a millisecond, then by 1000.
+  ['scriptengine.ts', /ConvertDurationFromMsecsToFrames\(fround\(value \* 1000\)\)/g, 'KEEP(fround(ConvertDurationFromMsecsToFrames(value) * 1000))'],
+
+  // The train's own angle stays on the stack.
+  ['railroadguideaiupdate.ts', 'stdAngleDiff(desiredAngle, obj.getTransformMatrix()!.Get_Z_Rotation())', 'stdAngleDiff(desiredAngle, Math.atan2(obj.getTransformMatrix()!.Row[4]!, obj.getTransformMatrix()!.Row[0]!))'],
+
+  // A formation of planes: dx * c + dx is dx * (c + 1).
+  ['objectcreationlist.ts', /= fround\(fround\(fround\(dx \* c\) \+ fround\(dy \* -s\)\) \+ dx\)/g, '= KEEP(fround(fround(fround(c + 1) * dx) - fround(s * dy)))'],
+  ['objectcreationlist.ts', /= fround\(fround\(fround\(dx \* s\) \+ fround\(dy \* c\)\) \+ dy\)/g, '= KEEP(fround(fround(fround(c + 1) * dy) + fround(s * dx)))'],
+
   // Lengths whose parts lie in registers.
   ['vector3.ts', '  Normalize(): void {', `  Length2InOrder(): number { return KEEP(fround(fround(fround(this.X * this.X) + fround(this.Y * this.Y)) + fround(this.Z * this.Z))) }
   NormalizeInOrder(): void {
@@ -175,6 +202,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['object.ts', 'shockWaveForce.normalize()', 'shockWaveForce.normalizeInOrder()'],
   ['toppleupdate.ts', 'this.m_toppleDirection.normalize()', 'this.m_toppleDirection.normalizeInOrder()'],
   ['scriptengine.ts', 'direction.normalize()', 'direction.normalizeInOrder()'],
+  ['geometry.ts', 'WWMath.Sqrt_double(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + sqr_double(this.m_height * 0.5))', 'Math.sqrt(KEEP(fround(fround(sqr(this.m_majorRadius) + sqr(this.m_minorRadius)) + sqr(fround(this.m_height * 0.5)))))'],
+  ['plane.ts', /(Points are not colinear.*\n +)this\.N\.Normalize\(\)/, '$1this.N.NormalizeInOrder()'],
+  ['turretai.ts', 'const dist = v.length()', 'const dist = v.lengthInOrder()'],
   ['tensileformationupdate.ts', 'this.m_inertia.length()', 'this.m_inertia.lengthInOrder()'],
   ['locomotor.ts', /(vecToGoal|curVel)\.Length2\(\)/g, '$1.Length2InOrder()'],
   ['locomotor.ts', /goalDir\.Normalize\(\)(\n +foundSolution)/, 'goalDir.NormalizeInOrder()$1'],

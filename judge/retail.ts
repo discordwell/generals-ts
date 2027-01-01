@@ -53,8 +53,8 @@ async function play(path: string, recording: Recording): Promise<Outcome> {
   for await (const line of createInterface(engine.stdout)) {
     const [, frame, sum] = /^(\d+) ([0-9a-f]+)$/.exec(line) ?? []
     const wanted = frame === undefined ? undefined : theirs.get(Number(frame))
-    if (!wanted) continue
-    if (wanted.has(parseInt(sum!, 16))) ++same
+    if (wanted === undefined) continue
+    if (wanted === parseInt(sum!, 16)) ++same
     else {
       differs ??= Number(frame)
       if (!values.on) engine.kill('SIGKILL')

@@ -55,10 +55,11 @@ unit, at 24 bits, and its last bits are others. The numbers that do not depend o
 
 | Recordings | Number | The same to the end | Checksums that are the same | Half of them are the same for at least |
 | --- | ---: | ---: | ---: | ---: |
-| From the collection for tests | 10 | 2 | 1,239 of 5,513 | 12,200 frames |
-| Of one day | 47 | 10 | 7,845 of 17,855 | 11,000 frames |
+| From the collection for tests | 10 | 2 | 2,498 of 5,513 | 18,500 frames |
+| Of one day | 47 | 20 | 12,357 of 17,841 | 20,300 frames |
 
-The longest that is the same to the end took 31 minutes, and one is a game with three computer players. What is left is the order of operations in places that are not in the list yet.
+The longest that is the same to the end took 32 minutes, and one is a game with three computer players. What is left is the order of operations in places that are not in the list yet. In seven of them the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
+One of the last bits is a whole frame: a script's timer of 20 seconds counts 600 frames in the program that was sold, and 601 in the reference and here.
 The recordings of Generals differ at the first checksum still.
 
 `node judge/retail.ts <Zero Hour> <folder of recordings> --as-sold` plays a whole folder, in another engine too with `--engine`. `judge/retail/words.ts` finds the first frame and the first number that differ, with TheSuperHackers' build for Visual C++ as a second reference
