@@ -99,7 +99,7 @@ export const LANRoomFile = {
 }
 
 /** For what the game has no text. */
-const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', version: 'This page is older than the program of the host. Load it again.' }
+const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', elsewhere: 'You are in this room from another window now.', version: 'This page is older than the program of the host. Load it again.' }
 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
 export const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const

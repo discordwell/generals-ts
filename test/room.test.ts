@@ -175,6 +175,20 @@ test('a host who starts while his map is on its way to somebody need not press a
   assert.equal(waits.starts(), 0, 'somebody was no longer ready')
 })
 
+test('whoever is no longer in a room reads why, and not that it is gone when it is not', () => {
+  const why = (closed: string): string => {
+    const { room } = roomOf(0, player(0, 'A'))
+    Object.assign(room.m_lobby, { closed })
+    room.m_currentGame.m_inProgress = true // The menu behind the game says it.
+    G.TheNetwork = null
+    room.OnClosed()
+    const { reason } = LANRoomFile
+    LANRoomFile.reason = ''
+    return reason
+  }
+  assert.deepEqual(['elsewhere', 'removed', 'no room'].map(why), ['You are in this room from another window now.', 'The host has removed you.', 'LAN:ErrorGameGone'])
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room
