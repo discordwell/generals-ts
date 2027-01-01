@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
 use crate::enhance_drive::{LEFT, Sides, sides};
-use crate::enhance_fewer::{Surface, fewer};
+use crate::enhance_fewer::{Fewer, Surface, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
 use crate::format::{Hidden, Plain, rows};
@@ -160,6 +160,8 @@ struct Own {
 
 pub struct Ours {
     known: BTreeMap<usize, Own>,
+    /// What `fewer` has made of a file, by `sum_of` its corners. It takes longest, and one file stands for several models: the game's with and without somebody who holds its bones, or a man with a flag.
+    fewer: BTreeMap<u64, Vec<Fewer>>,
     corners: Vec<Corner>,
     indices: Vec<u32>,
     is_new: bool,
@@ -167,6 +169,11 @@ pub struct Ours {
     pub array: u32,
     /// For whoever has no picture: one white point, and one that is even
     pub plain: [u32; 2],
+}
+
+/// FNV-1a by words
+fn sum_of(lists: &[&[u32]]) -> u64 {
+    lists.iter().copied().flatten().fold(0xcbf2_9ce4_8422_2325, |sum, &word| (sum ^ word as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
 fn point(colour: [u8; 4]) -> u32 {
@@ -182,6 +189,7 @@ impl Default for Ours {
     fn default() -> Ours {
         Ours {
             known: BTreeMap::new(),
+            fewer: BTreeMap::new(),
             corners: Vec::new(),
             indices: Vec::new(),
             is_new: false,
@@ -269,10 +277,12 @@ impl Ours {
             let both: u32 = (0..4).map(|k| (own.weights[a][k] as u32).min(hold(b, own.bones[a][k]))).sum();
             1.0 - both as f32 / 255.0
         };
-        let mut levels = vec![];
-        let all = (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect();
-        levels.push((all, 0.0));
-        levels.extend(fewer(&Surface { places: own.places, apart: &apart }, own.corners, &goals[1..]).into_iter().map(|level| (level.triangles, level.error)));
+        let all = Fewer { triangles: (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect(), error: 0.0 };
+        let less = self
+            .fewer
+            .entry(sum_of(&[crate::format::words(own.places), own.corners]))
+            .or_insert_with(|| fewer(&Surface { places: own.places, apart: &apart }, own.corners, &goals[1..]));
+        let levels: Vec<&Fewer> = std::iter::once(&all).chain(&*less).collect();
         let mut made = Own {
             materials: own.materials.to_vec(),
             spans: Default::default(),
@@ -295,7 +305,7 @@ impl Ours {
             .flatten()
             .copied()
             .collect();
-        for (level, (triangles, error)) in levels.into_iter().enumerate() {
+        for (level, Fewer { triangles, error }) in levels.into_iter().enumerate() {
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
             for material in own.materials {
@@ -308,12 +318,12 @@ impl Ours {
                 made.spans[level].push((start, self.indices.len() as u32 - start));
             }
             made.whole[level] = (begin, self.indices.len() as u32 - begin);
-            made.errors[level] = error;
+            made.errors[level] = *error;
 
             let begin = geometry.rims.1.len() as u32;
             geometry.rims.1.extend_from_slice(&walls);
             if model.walls.1 > 0 {
-                own.shade(&triangles, &corners, geometry);
+                own.shade(triangles, &corners, geometry);
             }
             made.walls[level] = (begin, geometry.rims.1.len() as u32 - begin);
         }

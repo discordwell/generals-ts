@@ -75,15 +75,15 @@ export function orderMen(Engine: EngineType, what: string): void {
 }
 /** A promise of the sums over all of the logic, each 500 frames, `count` of them. */
 export function sumsOf(Engine: EngineType, count: number): Promise<string> {
-  const logic = Engine.G.TheGameLogic!, { update } = logic, rust = (globalThis as unknown as { rust?: { exports: { play_sum(): number } } }).rust, sums: string[] = []
+  const logic = Engine.G.TheGameLogic!, rust = (globalThis as unknown as { rust?: { UPDATE(): void; exports: { play_sum(): number } } }).rust, runs: { UPDATE(): void } = rust ?? logic, { UPDATE } = runs, sums: string[] = []
   return new Promise(resolve => {
-    logic.update = function () {
-      update.call(logic)
+    runs.UPDATE = function () {
+      UPDATE.call(runs)
       const frame = logic.getFrame()
       if (frame % 500 !== 0 || sums.at(-1)?.startsWith(`${frame} `)) return
       sums.push(`${frame} ${((rust ? rust.exports.play_sum() : logic.getCRC(Engine.CRC_RECALC)) >>> 0).toString(16)}`)
       if (sums.length < count) return
-      logic.update = update
+      runs.UPDATE = UPDATE
       resolve(sums.join('\n'))
     }
   })
