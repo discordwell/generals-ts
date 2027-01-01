@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Change, inOrder, MapDoc } from '../src/editor/doc.ts'
-import { copy, paste, remove } from '../src/editor/deeds.ts'
+import { copy, freeName, paste, remove } from '../src/editor/deeds.ts'
+import { nameOf, newSide, playerOf } from '../src/editor/people.ts'
 import { GroundWork } from '../src/editor/ground.ts'
 import { COUNTRIES } from '../src/editor/countries.ts'
 import { FLAG, type Ground, isRoadEnd, isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
@@ -206,6 +207,14 @@ test('a start has on it what was asked for, and the same wish gives the same map
     assert.deepEqual(writeMap(startMap({ ...wish, seed }, game)), writeMap(map))
     assert.deepEqual(missing(map).map(({ says }) => says), [], 'nothing is missing: it can be won and lost')
   }
+})
+
+test('a second enemy is an enemy too', () => {
+  const { map } = fresh(), doc = new MapDoc(map)
+  doc.do('Add an enemy', newSide(map, () => doc.newId(), freeName(new Set(inOrder(map.sides).map(nameOf)), 'Enemy'), 'The others', 'FactionGLA', false))
+  const you = playerOf(map)!, other = inOrder(map.sides).at(-1)!
+  assert.deepEqual(String(you.props.playerEnemies).split(' '), ['Enemy', nameOf(other)])
+  assert.equal(other.props.playerEnemies, 'You')
 })
 
 test('a river lies below its banks, and a road goes over it on a bridge', () => {

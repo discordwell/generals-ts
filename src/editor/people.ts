@@ -33,7 +33,8 @@ export const withoutSide = (map: MapData, side: Side): Change[] => [{ in: 'sides
 export const MOST_SIDES = 15
 
 /** A new side with the group that each has, as SidesList::addPlayerByTemplate makes them. Whoever is played by a person is everybody's enemy who fights, until somebody says otherwise. */
-export function newSide(map: MapData, newId: () => number, name: string, title: string, faction: string, isHuman: boolean): Change[] {
+export function newSide(map: MapData, newId: () => number, wish: string, title: string, faction: string, isHuman: boolean): Change[] {
+  const name = wish.replaceAll(' ', '') // Friends and enemies stand in one text with a space between them.
   const others = inOrder(map.sides).filter(fights), foes = others.filter(side => isHuman || side.props.playerIsHuman === true)
   const with_ = (list: string, one: string): string => [...list.split(/\s+/).filter(name => name !== '' && name !== one), one].join(' ')
   const props: Props = { playerName: name, playerIsHuman: isHuman, playerDisplayName: { text: title }, playerFaction: faction, playerAllies: '', playerEnemies: foes.map(nameOf).join(' ') }
