@@ -17,6 +17,7 @@ math = { path = "../math" }
 members = { path = "../members" }
 object = { path = "../object" }
 rules = { path = "../rules" }
+threads = { path = "../threads" }
 weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }

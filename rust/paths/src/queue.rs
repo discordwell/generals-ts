@@ -73,10 +73,13 @@ pub fn sortQueue(w: &mut Now, units: Vec<Obj>) {
 
 /// Process some path requests in the pathfind queue.
 pub fn processPathfindQueue(w: &mut World) {
+    w.mark("between batches");
     let pf = w.the::<Pathfinder>();
     // Without a map, as in some tests, they get straight ways.
     if pf.m_isMapReady && pf.m_zoneManager.needToCalculateZones(w.frame) {
-        w.the_mut::<Pathfinder>().calculateZones();
+        let threads = w.threads.clone();
+        w.the_mut::<Pathfinder>().calculateZones(&threads);
+        w.mark("zones");
         if w.isExact() {
             return;
         }

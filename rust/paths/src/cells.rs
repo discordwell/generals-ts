@@ -94,6 +94,8 @@ fields! {
         m_hasLimits: bool, state;
         /// A bit for each 16 cells of which one is another for who wants to go there than it was when the crate `large` looked last. After loading it looks at all.
         m_changed: Vec<u64>, derived;
+        /// The same for whoever counts zones (`zones.rs`), which has its own time for it
+        m_rezoned: Vec<u64>, derived;
         /// Grid extent limits, of the ground: it begins at 0.
         m_extent: IRegion2D = NO_MAP, state;
     }
@@ -120,7 +122,7 @@ impl Cells {
         cells.add(cells.groundCount(), LAYER_GROUND);
         cells
     }
-    fn groundCount(&self) -> usize {
+    pub fn groundCount(&self) -> usize {
         ((self.m_extent.hi.x + 1) * (self.m_extent.hi.y + 1)) as usize
     }
     /// So many cells of a column of the ground, one after the other
@@ -155,6 +157,7 @@ impl Cells {
             bits.resize((all >> 5) + 2, 0)
         }
         self.m_changed.resize((all >> 10) + 1, 0);
+        self.m_rezoned.resize((all >> 10) + 1, 0);
         first as u32
     }
     pub fn len(&self) -> usize {
@@ -187,10 +190,12 @@ impl Cells {
     }
     fn touch(&mut self, cell: Cell) {
         let at = cell.at() >> 4;
-        if self.m_changed.len() <= at >> 6 {
-            self.m_changed.resize((self.len() >> 10) + 1, 0)
+        for bits in [&mut self.m_changed, &mut self.m_rezoned] {
+            if bits.len() <= at >> 6 {
+                bits.resize((self.m_type.len() >> 10) + 1, 0)
+            }
+            bits[at >> 6] |= 1 << (at & 63)
         }
-        self.m_changed[at >> 6] |= 1 << (at & 63)
     }
     #[inline(always)]
     pub fn getPinched(&self, cell: Cell) -> bool {

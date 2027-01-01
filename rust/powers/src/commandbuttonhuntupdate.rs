@@ -115,10 +115,12 @@ impl CommandButtonHuntUpdate {
                         _ => ActionManager::canConvertObjectToCarBomb(w, me, it, source),
                     }
                 };
-                let all = iterateObjectsNearToFar(w, Around::Pos(*w[me].getPosition()), data.m_scanRange, DistanceCalculationType::FROM_CENTER_2D, |it| {
-                    isInSight(w, it) && Object::getRelationship(w, me, it) == whom && may(it)
-                });
-                if let Some((victim, _)) = all.first().copied() {
+                let whose = if whom == Relationship::ENEMIES { w.the::<PlayerList>().enemiesOf(Object::getPlayerIndex(w, me).unwrap_or(0)) } else { ANYBODY };
+                let isWanted = |it: Obj| Object::getRelationship(w, me, it) == whom && isInSight(w, it) && may(it);
+                let (around, range) = (Around::Pos(*w[me].getPosition()), data.m_scanRange);
+                if let Some(victim) =
+                    getWorthiestObject(w, whose, around, range, DistanceCalculationType::FROM_CENTER_2D, |_, _| Some((1, 1)), |_| (1, 1), isWanted)
+                {
                     let order = AICommandParms::new(AICommandType::AICMD_ENTER, CommandSourceType::CMD_FROM_AI);
                     AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj: Some(victim), ..order })
                 }
@@ -150,24 +152,28 @@ impl CommandButtonHuntUpdate {
         };
         let info = w[me].m_ai.map(|ai| w[ai].m_attackInfo).filter(|info| info.is_some());
         let far = rules(w).TheAIData.m_attackPriorityDistanceModifier;
-        let (mut best, mut effectivePriority, mut actualPriority) = (None, 0, 0);
-        for (other, _) in iterateObjectsNearToFar(w, Around::Pos(*w[me].getPosition()), scanRange, DistanceCalculationType::FROM_CENTER_2D, may) {
+        let worthOf = |curPriority: i32, dist: Real| (curPriority.wrapping_sub((dist / far) as i32).max(1), curPriority);
+        // Its own size and that of the other one lie between the distance of their centres, by which they come, and the one that counts.
+        let worth = |other: Obj, _| {
             let dist = WWMath::Sqrt(getDistanceSquared(w, me, other, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D));
             let curPriority = match info {
                 Some(info) => AttackPriorityInfo_getPriority(w, info, other),
                 None => (scanRange - dist) as i32,
             };
-            if curPriority == 0 {
-                continue; // don't attack 0 priority targets.
-            }
-            let modPriority = curPriority.wrapping_sub((dist / far) as i32).max(1);
-            if modPriority > effectivePriority || modPriority == effectivePriority && curPriority > actualPriority {
-                (best, effectivePriority, actualPriority) = (Some(other), modPriority, curPriority)
-            }
-        }
-        best
+            // don't attack 0 priority targets.
+            (curPriority != 0).then(|| worthOf(curPriority, dist))
+        };
+        let most = |distSqr: Real| {
+            let dist = WWMath::Sqrt(distSqr) - LARGEST;
+            let dist = if dist > 0.0 { dist } else { 0.0 };
+            worthOf(info.map_or((scanRange - dist) as i32, |info| AttackPriorityInfo_getHighest(w, info)), dist)
+        };
+        let whose = if isCapture { ANYBODY } else { w.the::<PlayerList>().enemiesOf(Object::getPlayerIndex(w, me)?) };
+        getWorthiestObject(w, whose, Around::Pos(*w[me].getPosition()), scanRange, DistanceCalculationType::FROM_CENTER_2D, worth, most, may)
     }
 }
+/// No two things are together so large.
+const LARGEST: Real = 1000.0;
 
 /// He lives, and nobody has to find him first.
 fn isInSight(w: &W, it: Obj) -> bool {

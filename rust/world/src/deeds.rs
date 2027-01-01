@@ -2,6 +2,7 @@
 
 use crate::class::ClassInfo;
 use crate::turn::{Mode, W};
+use crate::watch::Spent;
 use crate::world::World;
 use math::unitrandom::{UnitRandom, lots, mix};
 use std::collections::BTreeMap;
@@ -65,9 +66,9 @@ pub(crate) struct Out {
     /// The module whose turn it is.
     pub current: u32,
     /// For whoever measures: how long the modules of each class have had their turns, and how many there were
-    turns: Vec<(u16, std::time::Duration, u32)>,
+    turns: Vec<(u16, Spent)>,
     /// The same for deeds, by the place in the source that has written them
-    done: BTreeMap<&'static str, (std::time::Duration, u64)>,
+    done: BTreeMap<&'static str, Spent>,
     #[cfg(debug_assertions)]
     pub told: Vec<u32>,
 }
@@ -92,15 +93,15 @@ impl Default for Out {
 impl Out {
     #[cold]
     pub fn note_turn(&mut self, class: u16, time: std::time::Duration) {
+        let once = Spent { all: time, count: 1, longest: time };
         match self.turns.iter_mut().find(|it| it.0 == class) {
-            Some(it) => (it.1, it.2) = (it.1 + time, it.2 + 1),
-            None => self.turns.push((class, time, 1)),
+            Some(it) => it.1.add(&once),
+            None => self.turns.push((class, once)),
         }
     }
     #[cold]
-    fn note_deed(&mut self, name: &'static str, time: std::time::Duration) {
-        let all = self.done.entry(name).or_default();
-        *all = (all.0 + time, all.1 + 1)
+    pub fn note_deed(&mut self, name: &'static str, time: std::time::Duration) {
+        self.done.entry(name).or_default().add(&Spent { all: time, count: 1, longest: time })
     }
     /// One of the last `mine` copies.
     #[inline(always)]
@@ -145,7 +146,7 @@ impl Out {
         const { assert!(align_of::<D>() <= align_of::<u128>()) }
         // SAFETY: `at` is where a D was written, and it is taken out once.
         unsafe fn run<D: FnOnce(&mut W)>(at: *const u128, w: &mut W) {
-            let begin = w.world().watch.is_some().then(std::time::Instant::now);
+            let begin = w.world().isWatchedDeep().then(std::time::Instant::now);
             // SAFETY: the caller says so.
             unsafe { at.cast::<D>().read()(w) }
             if let Some(begin) = begin {
@@ -205,15 +206,13 @@ impl World {
         let lots = lots(self.seed, self.frame, batch);
         if let Some(watch) = &mut self.watch {
             for out in self.outs.iter_mut().chain([&mut self.out]) {
-                for (name, (time, count)) in std::mem::take(&mut out.done) {
-                    let all = watch.sites.entry(name).or_default();
-                    *all = (all.0 + time, all.1 + count)
+                for (name, spent) in std::mem::take(&mut out.done) {
+                    watch.sites.entry(name).or_default().add(&spent)
                 }
             }
-            for (class, time, count) in self.outs.iter_mut().flat_map(|out| out.turns.drain(..)) {
+            for (class, spent) in self.outs.iter_mut().flat_map(|out| out.turns.drain(..)) {
                 let name = self.pools[class as usize].as_ref().map_or("", |pool| pool.info.name);
-                let all = watch.turns.entry(name).or_default();
-                (all.0, all.1) = (all.0 + time, all.1 + count as u64)
+                watch.turns.entry(name).or_default().add(&spent)
             }
         }
         let mut passes = [0u8; 256];

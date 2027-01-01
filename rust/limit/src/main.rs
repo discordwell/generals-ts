@@ -1,0 +1,210 @@
+//! What many computer players cost: a skirmish of them, everybody against everybody, plays by itself, and behind each of some minutes stands how long its frames took and what for. The games lie in the folders that ZEROHOUR and GENERALS say;
+//! our own maps have to lie among theirs, below Maps: judge/limit.ts sees to that.
+//!
+//!     limit [NAME=VALUE...]
+//!         computers=8 level=medium,hard             so many, one after the other easy, medium or hard as the list says
+//!         map=Meridian seed=7 cash=10000            or settings="US=1;..." as in the head of a recording
+//!         steps=60 minutes=5,10,20,30               up to the last of these minutes of the game, and a table behind each
+//!         deep=1                                    also how long the turns of each class and the deeds of each function took; the watch itself costs some of it
+//!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it
+//!         sums=1                                    the state of each part as a number, to compare
+//!
+//! THREADS in the environment says on how many threads. On one it is the processor's time that is measured, where the system tells it.
+//! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
+
+use enums::KindOfType;
+use object::{Object, PlayerList, Rules};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use threads::Threads;
+use world::{Order, Spent, World, clock};
+
+fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let Err(error) = play(&words) {
+        eprintln!("{error}");
+        std::process::exit(1)
+    }
+}
+
+fn play(words: &[String]) -> Result<(), String> {
+    let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
+    let number = |name: &str, other: u32| word(name).map_or(Ok(other), |text| text.parse::<u32>().map_err(|_| format!("{name}={text} is no number")));
+    let (steps, slow) = (number("steps", 60)?, number("slow", 12)? as usize);
+    let minutes = word("minutes").unwrap_or("5,10,20,30").split(',').map(|text| text.parse::<u32>().map_err(|_| format!("{text} is no minute")));
+    let minutes: Vec<u32> = minutes.collect::<Result<_, _>>()?;
+
+    let mut files = files::FileSystem::default();
+    let first = b"C:\\Generals\\";
+    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
+        files.mount(path, disk)
+    }
+    files.init(first);
+    let files = Arc::new(files);
+    let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+    rules.repairFiles();
+    let settings = match word("settings") {
+        Some(settings) => settings.into(),
+        None => {
+            let slots = slotsOf(&rules, number("computers", 8)? as usize, word("level").unwrap_or("medium,hard"))?;
+            let (map, seed, cash) = (word("map").unwrap_or("Meridian"), number("seed", 7)?, number("cash", 10000)?);
+            format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};")
+        }
+    };
+    let mut game = start::GameInfo::parse(&settings, &rules).ok_or_else(|| format!("these settings are not understood: {settings}"))?;
+    let begin = Instant::now();
+    let (mut w, _) = start::startNewGame(rules, &files, &mut game, Order::Fast(1), steps, Arc::new(Threads::from_environment()))?;
+    println!("{} computers, {} threads, {steps} steps a second; begun in {:.1} s", computers(&w).len(), w.threads.count(), begin.elapsed().as_secs_f64());
+
+    w.watch_it(number("deep", 0)? != 0);
+    let isAlone = w.threads.count() == 1;
+    let (mut last, mut sofar) = (0, BTreeMap::new());
+    for minute in minutes {
+        let mut frames = Vec::new();
+        while w.frame < minute * 60 * steps {
+            let (frame, begin) = (w.frame, clock(isAlone));
+            logic::update(&mut w);
+            frames.push(Frame { frame, time: clock(isAlone) - begin, stages: stagesOf(&w, &mut sofar) })
+        }
+        println!("\nMinutes {last} to {minute}: {}", standing(&mut w));
+        say(&frames, slow, steps);
+        sayDeep(&mut w, frames.len());
+        last = minute
+    }
+    let sums = w.sums();
+    if number("sums", 0)? != 0 {
+        sums.iter().for_each(|(name, sum)| println!("{sum:016x} {name}"))
+    }
+    let sum = sums.iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
+    println!("\nNot there yet: {}\n{sum:016x} is the state in frame {}", world::missing().join(", "), w.frame);
+    Ok(())
+}
+
+/// Everybody has a side of those that one can choose, one after the other, and a place by chance.
+fn slotsOf(rules: &Rules, computers: usize, levels: &str) -> Result<String, String> {
+    let sides = rules.ThePlayerTemplateStore.iter().enumerate().filter(|(_, (_, side))| !side.m_startingBuilding.is_empty());
+    let sides: Vec<usize> = sides.map(|(i, _)| i).collect();
+    let level = |level| match level {
+        "easy" => Ok("CE"),
+        "medium" => Ok("CM"),
+        "hard" => Ok("CH"),
+        _ => Err(format!("{level} is none of easy, medium and hard")),
+    };
+    let levels: Vec<&str> = levels.split(',').map(level).collect::<Result<_, _>>()?;
+    let slot = |i: usize| if i < computers { format!("{},-1,{},-1,-1:", levels[i % levels.len()], sides[i * 5 % sides.len()]) } else { "X:".into() };
+    Ok((0..start::MAX_SLOTS.max(computers)).map(slot).collect())
+}
+fn computers(w: &World) -> Vec<u8> {
+    let list = w.the::<PlayerList>();
+    (0u8..).zip(&list.m_players).filter(|(_, player)| w[**player].m_isSkirmishAI).map(|(i, _)| i).collect()
+}
+/// Who is there at the end of these minutes
+fn standing(w: &mut World) -> String {
+    let (mut units, mut buildings, mut all) = (BTreeMap::new(), BTreeMap::new(), 0);
+    w.ask(|w| {
+        for it in w.the::<object::GameLogic>().objects.iter().copied() {
+            all += 1;
+            let Some(player) = Object::getPlayerIndex(w, it).filter(|_| !w[it].isEffectivelyDead()) else { continue };
+            let is = |kind| Object::isKindOf(w, it, kind);
+            if is(KindOfType::KINDOF_STRUCTURE) {
+                *buildings.entry(player).or_insert(0) += 1
+            } else if is(KindOfType::KINDOF_INFANTRY) || is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_AIRCRAFT) {
+                *units.entry(player).or_insert(0) += 1
+            }
+        }
+    });
+    let players = computers(w);
+    let of = |counts: &BTreeMap<u8, u32>| players.iter().filter_map(|player| counts.get(player)).sum::<u32>();
+    let alive = players.iter().filter(|player| buildings.contains_key(player)).count();
+    format!("{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all; memory {} MB", of(&units), of(&buildings), memory())
+}
+/// Of the whole program, in MB
+fn memory() -> usize {
+    #[cfg(target_family = "wasm")]
+    return core::arch::wasm32::memory_size(0) >> 4;
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let text = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+        text.split(' ').nth(1).and_then(|pages| pages.parse::<usize>().ok()).unwrap_or(0) >> 8
+    }
+}
+
+/// Of a stage its time, and what of it was on one thread
+type Times = (Duration, Duration);
+struct Frame {
+    frame: u32,
+    time: Duration,
+    stages: BTreeMap<&'static str, Times>,
+}
+fn stagesOf(w: &World, sofar: &mut BTreeMap<&'static str, Times>) -> BTreeMap<&'static str, Times> {
+    let stages = w.watch.iter().flat_map(|watch| &watch.stages).filter(|stage| stage.name != "between frames");
+    let since = |stage: &world::Stage| {
+        let now = (stage.time, stage.time.saturating_sub(stage.shared));
+        let before = sofar.insert(stage.name, now).unwrap_or_default();
+        (stage.name, (now.0 - before.0, now.1.saturating_sub(before.1)))
+    };
+    stages.map(since).collect()
+}
+fn ms(time: Duration) -> f64 {
+    time.as_secs_f64() * 1e3
+}
+/// The middle one, 95 and 99 of 100, and the longest
+fn parts(mut list: Vec<f64>) -> String {
+    list.sort_by(f64::total_cmp);
+    [0.5, 0.95, 0.99, 1.0].map(|part| format!("{:9.3}", list[((part * list.len() as f64) as usize).min(list.len() - 1)])).concat()
+}
+fn say(frames: &[Frame], slow: usize, steps: u32) {
+    if frames.is_empty() {
+        return;
+    }
+    let count = frames.len() as f64;
+    let over = |most: f64| frames.iter().filter(|it| ms(it.time) > most).count();
+    println!("  ms of a step                 mean      50%      95%      99%  longest   of it on one thread");
+    println!("  {:22}{:9.3}{}", "all", frames.iter().map(|it| ms(it.time)).sum::<f64>() / count, parts(frames.iter().map(|it| ms(it.time)).collect()));
+    let mut stages: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+    for (name, (all, alone)) in frames.iter().flat_map(|it| &it.stages) {
+        let sum = stages.entry(name).or_default();
+        *sum = (sum.0 + ms(*all), sum.1 + ms(*alone))
+    }
+    let mut stages: Vec<(&str, (f64, f64))> = stages.into_iter().collect();
+    stages.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
+    for (name, (all, alone)) in stages.into_iter().filter(|(_, (all, _))| *all / count >= 0.001) {
+        let each = frames.iter().map(|it| it.stages.get(name).map_or(0.0, |times| ms(times.0))).collect();
+        println!("  {name:22}{:9.3}{}{:12.3}", all / count, parts(each), alone / count)
+    }
+    println!("  longer than 5 ms: {}, 10: {}, 16: {}, 30: {}, of {}", over(5.0), over(10.0), over(16.0), over(30.0), frames.len());
+    let mut longest: Vec<&Frame> = frames.iter().collect();
+    longest.sort_by_key(|it| std::cmp::Reverse(it.time));
+    for it in longest.into_iter().take(slow) {
+        let mut stages: Vec<_> = it.stages.iter().collect();
+        stages.sort_by_key(|(_, times)| std::cmp::Reverse(times.0));
+        let stages: Vec<String> = stages.into_iter().take(3).map(|(name, times)| format!("{name} {:.1}", ms(times.0))).collect();
+        println!("    frame {} ({:.1} s): {:.1} ms: {}", it.frame, it.frame as f64 / steps as f64, ms(it.time), stages.join(", "))
+    }
+}
+/// Of the turns and deeds of these minutes, and then they are forgotten.
+fn sayDeep(w: &mut World, count: usize) {
+    let Some(watch) = &mut w.watch else { return };
+    let count = count.max(1) as f64;
+    let list = |all: BTreeMap<&'static str, Spent>, short: fn(&str) -> String| {
+        let mut list: Vec<(&&str, &Spent)> = all.iter().filter(|(_, it)| ms(it.all) * 1e3 / count >= 0.5 || ms(it.longest) >= 1.0).collect();
+        list.sort_by_key(|(_, it)| std::cmp::Reverse(it.all));
+        for (name, it) in list.into_iter().take(60) {
+            println!("  {:60}{:10.1}{:10.2}{:10.2}", short(name), ms(it.all) * 1e3 / count, it.count as f64 / count, ms(it.longest))
+        }
+    };
+    // Of the name of a closure in a closure: the function in which it stands
+    let site = |name: &str| {
+        let inner = name.rsplit_once('<').map_or(name, |(_, inner)| inner);
+        let words: Vec<&str> = inner.split("::").filter(|word| !word.starts_with("{{")).collect();
+        words[words.len().saturating_sub(2)..].join("::")
+    };
+    let (turns, sites) = (std::mem::take(&mut watch.turns), std::mem::take(&mut watch.sites));
+    if !turns.is_empty() {
+        println!("  turns of each class on all threads together   microseconds of a step, how many, the longest in ms");
+        list(turns, |name| name.into());
+        println!("  deeds, conditions and actions of scripts");
+        list(sites, site)
+    }
+}

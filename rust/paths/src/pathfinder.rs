@@ -28,6 +28,7 @@ use math::basetype::{Coord3D, ICoord2D, IRegion2D, REAL_TO_INT, REAL_TO_INT_CEIL
 use math::real::toInt;
 use math::trig::{Cos, Sin};
 use std::collections::VecDeque;
+use threads::Threads;
 use world::One;
 
 pub const LAYERS: usize = PathfindLayerEnum::LAYER_LAST.0 as usize + 1;
@@ -311,11 +312,11 @@ impl Pathfinder {
             }
         }
         self.classifyWall(w);
-        self.calculateZones()
+        self.calculateZones(&Threads::new(1))
     }
-    pub fn calculateZones(&mut self) {
+    pub fn calculateZones(&mut self, threads: &Threads) {
         let extent = self.m_cells.m_extent;
-        self.m_zoneManager.calculateZones(&mut self.m_cells, &mut self.m_layers, &extent)
+        self.m_zoneManager.calculateZones(&mut self.m_cells, &mut self.m_layers, &extent, threads)
     }
 
     // ---- what stands on it

@@ -93,5 +93,5 @@ pub use handles::{Idx, Mine, Pointed};
 pub use slots::{Slot, missing, missingTimes, notYet};
 pub use turn::{Now, W};
 pub use updates::*;
-pub use watch::{Stage, Watch};
+pub use watch::{Spent, Stage, Watch, clock};
 pub use world::{Done, One, Order, World};

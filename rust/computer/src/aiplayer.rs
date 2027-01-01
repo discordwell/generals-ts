@@ -48,11 +48,11 @@ impl AIPlayer {
     }
     /// Perform computer-controlled player AI
     pub fn update(w: &mut Now, this: Idx<AIPlayer>) {
-        Self::doBaseBuilding(w, this); // See if it's time to build another building.
-        Self::checkReadyTeams(w, this); // See if any teams are ready to start.
-        Self::checkQueuedTeams(w, this); // See if any teams are complete.
-        Self::doTeamBuilding(w, this); // See if it's time to start another team.
-        Self::doUpgradesAndSkills(w, this); // See if it's time to build an upgrade or buy a skill.
+        w.timed("doBaseBuilding", |w| Self::doBaseBuilding(w, this)); // See if it's time to build another building.
+        w.timed("checkReadyTeams", |w| Self::checkReadyTeams(w, this)); // See if any teams are ready to start.
+        w.timed("checkQueuedTeams", |w| Self::checkQueuedTeams(w, this)); // See if any teams are complete.
+        w.timed("doTeamBuilding", |w| Self::doTeamBuilding(w, this)); // See if it's time to start another team.
+        w.timed("doUpgradesAndSkills", |w| Self::doUpgradesAndSkills(w, this)); // See if it's time to build an upgrade or buy a skill.
         Self::updateBridgeRepair(w, this) // Handle any bridge repairs.
     }
     /// Whom it is after. In a mission the scripts say it.

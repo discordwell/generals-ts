@@ -9,6 +9,8 @@ use enums::*;
 use fields::fields;
 use math::basetype::IRegion2D;
 use paths::{CELL_CLEAR, CELL_CLIFF, CELL_OBSTACLE, Cell, Cells, Pathfinder, validLocomotorSurfacesForCellType};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use threads::Threads;
 
@@ -86,21 +88,36 @@ struct Tile {
 }
 
 /// How the sheets and their tiles lie: the same as long as the map does.
-#[derive(Clone, Default, PartialEq)]
+#[derive(Default)]
 pub struct Shape {
     pub sheets: Vec<Sheet>,
     tiles: Vec<Tile>,
+    /// Tiles of a bridge, and those of the map below it
+    atBridge: Vec<bool>,
+    lies: Vec<Lie>,
+}
+/// A layer of the path finder: its first cell, where it lies on the map and how large it is
+type Lie = (PathfindLayerEnum, u32, (i32, i32), (i32, i32));
+fn liesOf(pf: &Pathfinder) -> Vec<Lie> {
+    let extent = pf.m_cells.m_extent;
+    let map = (PathfindLayerEnum::LAYER_GROUND, 0, (extent.lo.x, extent.lo.y), (extent.hi.x - extent.lo.x + 1, extent.hi.y - extent.lo.y + 1));
+    let layers = &pf.m_layers[PathfindLayerEnum::LAYER_GROUND.0 as usize + 1..PathfindLayerEnum::LAYER_LAST.0 as usize];
+    let bridges = layers.iter().filter(|layer| !layer.isUnused() && layer.m_width * layer.m_height > 0);
+    std::iter::once(map)
+        .chain(bridges.map(|layer| (layer.m_layer, layer.m_first, (layer.m_xOrigin, layer.m_yOrigin), (layer.m_width, layer.m_height))))
+        .collect()
 }
 impl Shape {
-    fn of(pf: &Pathfinder) -> Shape {
+    fn of(lies: Vec<Lie>) -> Shape {
         let mut shape = Shape::default();
-        let extent = pf.m_cells.m_extent;
-        shape.add(PathfindLayerEnum::LAYER_GROUND, 0, (extent.lo.x, extent.lo.y), (extent.hi.x - extent.lo.x + 1, extent.hi.y - extent.lo.y + 1));
-        for layer in &pf.m_layers[PathfindLayerEnum::LAYER_GROUND.0 as usize + 1..PathfindLayerEnum::LAYER_LAST.0 as usize] {
-            if !layer.isUnused() && layer.m_width * layer.m_height > 0 {
-                shape.add(layer.m_layer, layer.m_first, (layer.m_xOrigin, layer.m_yOrigin), (layer.m_width, layer.m_height))
-            }
-        }
+        lies.iter().for_each(|(layer, first, at, size)| shape.add(*layer, *first, *at, *size));
+        let map = &shape.sheets[0];
+        let isBelow = |tile: &Tile, bridge: &Sheet| {
+            let (x, y) = (tile.x + map.x, tile.y + map.y);
+            x < bridge.x + bridge.width && x + TILE > bridge.x && y < bridge.y + bridge.height && y + TILE > bridge.y
+        };
+        shape.atBridge = shape.tiles.iter().map(|tile| tile.sheet != 0 || shape.sheets[1..].iter().any(|bridge| isBelow(tile, bridge))).collect();
+        shape.lies = lies;
         shape
     }
     fn add(&mut self, layer: PathfindLayerEnum, firstCell: u32, (x, y): (i32, i32), (width, height): (i32, i32)) {
@@ -155,6 +172,11 @@ impl Shape {
                 each(sheet.firstTile + (i * sheet.tilesY + j) as u32)
             }
         }
+    }
+    /// The one before it along x and the one before it along y, if there are
+    fn tilesBefore(&self, tile: u32) -> [Option<u32>; 2] {
+        let (at, sheet) = (self.tiles[tile as usize], self.sheetOfTile(tile));
+        [(at.x > 0).then(|| tile - sheet.tilesY as u32), (at.y > 0).then(|| tile - 1)]
     }
     /// The next one along x and the next one along y, if there are
     fn nextTiles(&self, tile: u32) -> [Option<u32>; 2] {
@@ -213,25 +235,33 @@ pub struct Ground {
     changedIn: Vec<u32>,
     fields: Vec<Fields>,
     kinds: Vec<u8>,
-    // The gates of the border to the tile with the next x, and of the one with the next y
-    gatesX: Vec<Border>,
-    gatesY: Vec<Border>,
+    /// Of each tile the border to the one with the next x and the one to the next y: tile << 1 | 1 for y
+    borders: Vec<Border>,
     links: Vec<Link>,
+    hasNewLinks: bool,
 
-    // All gates. A gate has two sides, 0 and 1: a place each in two tiles.
+    // All gates. A gate has two sides, 0 and 1: a place each in two tiles. Its number is a function of the cells alone: that of its border * GATES and which one of the border's it is, so what changes in one tile leaves the numbers of all
+    // others as they are. Behind them stand those of bridges, and then what the few ragged borders have more, one after the other.
     pub gateCount: usize,
     /// gate << 1 | side
     pub gateTile: Vec<u32>,
     pub gateSlot: Vec<u8>,
-    /// How many cells wide each gate is
+    /// How many cells wide each gate is, 0 if there is none with this number
     pub gateWidth: Vec<u8>,
-    /// Gates between which a way exists have the same number.
-    gatePart: Vec<u32>,
-    /// The gates of a tile in the order of their slots, from tileFirst[tile] on
-    pub tileFirst: Vec<u32>,
-    pub tileGates: Vec<u32>,
+    /// Borders with more than GATES gates, in their order
+    ragged: Vec<u32>,
+    /// The gates of each tile in the order of their slots: ROW places for each, and the few with more have theirs in `longRows`.
+    rows: Vec<u32>,
+    rowLengths: Vec<u8>,
+    longRows: BTreeMap<u32, Vec<u32>>,
+    /// Gates between which a way exists have the same number. It is worked out when somebody asks.
+    parts: OnceLock<Vec<u32>>,
     pub memory: Memory,
+    /// Those that got new fields when it was made anew last
+    newTiles: Vec<u32>,
 }
+const GATES: usize = 3;
+const ROW: usize = 12;
 
 /// For the cells of a tile and those around it: 0 if one can go there, otherwise what a step right beside it costs more
 type Beside = [u8; ((TILE + 2 * MOST_RADIUS) * (TILE + 2 * MOST_RADIUS)) as usize];
@@ -259,17 +289,20 @@ impl Ground {
             changedIn: vec![0; tiles],
             fields: (0..tiles).map(|_| Fields::Unknown).collect(),
             kinds: vec![0; tiles],
-            gatesX: vec![Border::default(); tiles],
-            gatesY: vec![Border::default(); tiles],
+            borders: vec![Border::default(); 2 * tiles],
             links: Vec::new(),
-            gateCount: 0,
-            gateTile: Vec::new(),
-            gateSlot: Vec::new(),
-            gateWidth: Vec::new(),
-            gatePart: Vec::new(),
-            tileFirst: vec![0; tiles + 1],
-            tileGates: Vec::new(),
+            hasNewLinks: false,
+            gateCount: 2 * tiles * GATES,
+            gateTile: (0..tiles as u32).flat_map(|tile| shape.nextTiles(tile).map(|next| [[tile, next.unwrap_or(tile)]; GATES])).flatten().flatten().collect(),
+            gateSlot: vec![0; 2 * tiles * GATES * 2],
+            gateWidth: vec![0; 2 * tiles * GATES],
+            ragged: Vec::new(),
+            rows: vec![0; tiles * ROW],
+            rowLengths: vec![0; tiles],
+            longRows: BTreeMap::new(),
+            parts: OnceLock::new(),
             memory: Memory::default(),
+            newTiles: Vec::new(),
         }
     }
     #[inline(always)]
@@ -278,44 +311,39 @@ impl Ground {
     }
     #[inline(always)]
     pub fn gatesOf(&self, tile: u32) -> &[u32] {
-        &self.tileGates[self.tileFirst[tile as usize] as usize..self.tileFirst[tile as usize + 1] as usize]
+        let (first, count) = (tile as usize * ROW, self.rowLengths[tile as usize] as usize);
+        if count <= ROW { &self.rows[first..first + count] } else { &self.longRows[&tile] }
     }
-    #[inline(always)]
     pub fn partOfGate(&self, gate: u32) -> u32 {
-        self.gatePart[gate as usize]
+        self.parts.get_or_init(|| self.connectGates())[gate as usize]
     }
 
     // ---- made anew
 
-    /// Reads the cells of the path finder again where they have changed: `around` are the tiles with such cells and those beside them. `version` is what it gets if that makes a difference.
-    fn renew(&mut self, shape: &Shape, from: &Source, around: &[bool], version: u32) {
+    /// Reads the cells of the path finder again where they have changed: `around` are the tiles with such cells and those beside them, in their order. `version` is what it gets if that makes a difference.
+    fn renew(&mut self, shape: &Shape, from: &Source, around: &[u32], version: u32) {
         let mut changed = around.to_vec();
-        let mut isSame = true;
-        for (tile, changed) in changed.iter_mut().enumerate().filter(|(_, changed)| **changed) {
-            *changed = self.readCells(shape, from, tile as u32);
-            isSame &= !*changed
-        }
+        changed.retain(|tile| self.readCells(shape, from, *tile));
         // Which tiles lead onto a bridge depends on more than the cells that a mover sees.
-        if self.findLinks(shape, from.cells, &mut changed) || !isSame {
+        if self.findLinks(shape, from, around, &mut changed) || !changed.is_empty() {
             self.renewTiles(shape, &changed, version, from.known)
         }
     }
     /// The same for a crowd, out of the ground for one alone. How wide a place is depends on what is up to NARROW cells away, which is less than a tile.
-    fn renewFromBase(&mut self, shape: &Shape, base: &Ground, cells: &Cells, known: &Known) {
+    fn renewFromBase(&mut self, shape: &Shape, base: &Ground, from: &Source, around: &[u32]) {
         if self.version == base.version {
             return;
         }
-        let mut changed = vec![false; shape.tileCount()];
-        for tile in 0..shape.tileCount() {
-            if base.changedIn[tile] > self.version {
-                shape.around(tile as u32, |tile| changed[tile as usize] = true)
-            }
+        let mut changed = Vec::new();
+        for tile in around.iter().filter(|tile| base.changedIn[**tile as usize] > self.version) {
+            shape.around(*tile, |tile| changed.push(tile))
         }
-        for (tile, changed) in changed.iter_mut().enumerate().filter(|(_, changed)| **changed) {
-            *changed = self.readWidths(shape, tile as u32, base) || self.version == 0
-        }
-        self.findLinks(shape, cells, &mut changed);
-        self.renewTiles(shape, &changed, base.version, known)
+        inOrder(&mut changed);
+        let isNew = self.version == 0;
+        let near = changed.clone();
+        changed.retain(|tile| self.readWidths(shape, *tile, base) || isNew);
+        self.findLinks(shape, from, &near, &mut changed);
+        self.renewTiles(shape, &changed, base.version, from.known)
     }
 
     /// Writes `cells` for a tile. Returns false if they were like that already.
@@ -435,33 +463,135 @@ impl Ground {
         self.kinds[tile] & self.kinds[tile - 1] & self.kinds[tile + 1] & self.kinds[tile - next] & self.kinds[tile + next] & OPEN != 0
     }
 
-    fn renewTiles(&mut self, shape: &Shape, changed: &[bool], version: u32, known: &Known) {
-        let mut again = changed.to_vec();
-        for tile in 0..shape.tileCount() {
-            for (isNextY, next) in shape.nextTiles(tile as u32).into_iter().enumerate() {
-                let Some(next) = next.filter(|next| changed[tile] || changed[*next as usize]) else { continue };
-                let gates = self.findGates(shape, tile as u32, next, isNextY == 0);
-                let old = if isNextY == 0 { &mut self.gatesX[tile] } else { &mut self.gatesY[tile] };
-                if *old != gates {
-                    *old = gates;
-                    (again[tile], again[next as usize]) = (true, true)
-                }
+    /// `changed`: the tiles with other cells or other links, in their order
+    fn renewTiles(&mut self, shape: &Shape, changed: &[u32], version: u32, known: &Known) {
+        let mut borders = Vec::new();
+        for &tile in changed {
+            borders.extend([tile << 1, tile << 1 | 1]);
+            borders.extend(shape.tilesBefore(tile).into_iter().enumerate().filter_map(|(isNextY, before)| Some(before? << 1 | isNextY as u32)))
+        }
+        inOrder(&mut borders);
+        let (mut again, mut isTailNew) = (changed.to_vec(), std::mem::take(&mut self.hasNewLinks) || self.version == 0);
+        for border in borders {
+            let (tile, isNextY) = (border >> 1, border & 1);
+            let Some(next) = shape.nextTiles(tile)[isNextY as usize] else { continue };
+            let gates = self.findGates(shape, tile, next, isNextY == 0);
+            let old = std::mem::replace(&mut self.borders[border as usize], gates);
+            if old != gates {
+                isTailNew |= old.count as usize > GATES || gates.count as usize > GATES;
+                again.extend([tile, next]);
+                let widths = &mut self.gateWidth[border as usize * GATES..][..GATES];
+                widths.fill(0);
+                widths.iter_mut().zip(gates.all()).for_each(|(width, gate)| *width = gate >> 4)
             }
         }
-        self.countGates(shape);
-        for tile in (0..shape.tileCount()).filter(|tile| again[*tile]) {
-            self.fields[tile] = self.makeFields(shape, tile as u32, known)
+        inOrder(&mut again);
+        let before: Vec<Vec<u32>> = again.iter().map(|tile| self.gatesOf(*tile).to_vec()).collect();
+        if isTailNew {
+            self.renewTail(shape)
         }
-        self.connectGates();
+        again.iter().for_each(|tile| self.renewRow(shape, *tile));
+        for &tile in &again {
+            self.fields[tile as usize] = self.makeFields(shape, tile, known)
+        }
+        self.parts.take();
         self.version = version;
-        self.memory = Memory::default();
-        for tile in (0..shape.tileCount()).filter(|tile| changed[*tile]) {
-            self.changedIn[tile] = version
+        if isTailNew {
+            self.memory = Memory::default()
+        } else {
+            let mut memory = std::mem::take(&mut self.memory);
+            memory.keep(&again, before.iter().map(|gates| &gates[..]).chain(again.iter().map(|tile| self.gatesOf(*tile))));
+            self.memory = memory
+        }
+        for tile in changed {
+            self.changedIn[*tile as usize] = version
+        }
+        self.newTiles = again
+    }
+    /// The number of the first gate that does not belong to its border by its number
+    fn tail(&self) -> usize {
+        self.borders.len() * GATES
+    }
+    /// The gates of bridges, and those that ragged borders have more than others. All tiles with such gates get their rows anew.
+    fn renewTail(&mut self, shape: &Shape) {
+        let before = std::mem::take(&mut self.ragged);
+        self.ragged = (0..self.borders.len() as u32).filter(|border| self.borders[*border as usize].count as usize > GATES).collect();
+        let tail = self.tail();
+        self.gateWidth.truncate(tail);
+        self.gateTile.truncate(2 * tail);
+        for link in &self.links {
+            self.gateWidth.push(GATE_CELLS as u8);
+            self.gateTile.extend([link.tile, link.otherTile])
+        }
+        for &border in &self.ragged {
+            let next = shape.nextTiles(border >> 1)[border as usize & 1].unwrap_or_default();
+            for gate in &self.borders[border as usize].all()[GATES..] {
+                self.gateWidth.push(gate >> 4);
+                self.gateTile.extend([border >> 1, next])
+            }
+        }
+        self.gateCount = self.gateWidth.len();
+        self.gateSlot.resize(2 * self.gateCount, 0);
+        let mut tiles: Vec<u32> = self.links.iter().flat_map(|link| [link.tile, link.otherTile]).collect();
+        for border in before.iter().chain(&self.ragged) {
+            tiles.extend([Some(border >> 1), shape.nextTiles(border >> 1)[*border as usize & 1]].into_iter().flatten())
+        }
+        inOrder(&mut tiles);
+        tiles.into_iter().for_each(|tile| self.renewRow(shape, tile))
+    }
+    /// The gates of a tile, in the order that gives them their slots, and on which side of each it lies
+    fn eachGate(&self, shape: &Shape, tile: u32, mut each: impl FnMut(u32, u32, u8)) {
+        let mut ofBorder = |border: u32, side: u32, place: fn(u8) -> u8| {
+            for (i, gate) in self.borders[border as usize].all().iter().enumerate() {
+                let number = if i < GATES { border as usize * GATES + i } else { self.raggedFirst(border) + i - GATES };
+                each(number as u32, side, place(gate & 15))
+            }
+        };
+        let [beforeX, beforeY] = shape.tilesBefore(tile);
+        if let Some(before) = beforeX {
+            ofBorder(before << 1, 1, |at| at)
+        }
+        ofBorder(tile << 1, 0, |at| 15 << 4 | at);
+        if let Some(before) = beforeY {
+            ofBorder(before << 1 | 1, 1, |at| at << 4)
+        }
+        ofBorder(tile << 1 | 1, 0, |at| at << 4 | 15);
+        for (i, link) in self.links.iter().enumerate() {
+            let number = (self.tail() + i) as u32;
+            if link.tile == tile {
+                each(number, 0, link.place)
+            } else if link.otherTile == tile {
+                each(number, 1, link.otherPlace)
+            }
+        }
+    }
+    /// The number of the first gate behind GATES of a ragged border
+    fn raggedFirst(&self, border: u32) -> usize {
+        let before = self.ragged.iter().take_while(|other| **other < border);
+        self.tail() + self.links.len() + before.map(|border| self.borders[*border as usize].count as usize - GATES).sum::<usize>()
+    }
+    fn renewRow(&mut self, shape: &Shape, tile: u32) {
+        let mut row = Vec::with_capacity(ROW);
+        self.eachGate(shape, tile, |gate, side, _| row.push(gate << 1 | side));
+        for (slot, side) in row.iter_mut().enumerate() {
+            self.gateSlot[*side as usize] = slot as u8;
+            *side >>= 1
+        }
+        self.rowLengths[tile as usize] = row.len() as u8;
+        if row.len() <= ROW {
+            self.rows[tile as usize * ROW..][..row.len()].copy_from_slice(&row);
+            self.longRows.remove(&tile);
+        } else {
+            self.longRows.insert(tile, row);
         }
     }
 
-    /// Where the map's cells lead onto a bridge. Returns true if that has changed, and marks the tiles.
-    fn findLinks(&mut self, shape: &Shape, cells: &Cells, changed: &mut [bool]) -> bool {
+    /// Where the map's cells lead onto a bridge. Returns true if that has changed, and puts the tiles into `changed`. `near` are the tiles in which that can have happened.
+    fn findLinks(&mut self, shape: &Shape, from: &Source, near: &[u32], changed: &mut Vec<u32>) -> bool {
+        if near.iter().all(|tile| !shape.atBridge[*tile as usize]) {
+            return false;
+        }
+        let cells = from.cells;
         let mut all = Vec::new();
         let map = &shape.sheets[0];
         for bridge in &shape.sheets[1..] {
@@ -488,10 +618,9 @@ impl Ground {
         if all == self.links {
             return false;
         }
-        for link in self.links.iter().chain(&all) {
-            (changed[link.tile as usize], changed[link.otherTile as usize]) = (true, true)
-        }
-        self.links = all;
+        changed.extend(self.links.iter().chain(&all).flat_map(|link| [link.tile, link.otherTile]));
+        inOrder(changed);
+        (self.links, self.hasNewLinks) = (all, true);
         true
     }
     fn findGates(&self, shape: &Shape, tile: u32, other: u32, isNextX: bool) -> Border {
@@ -538,73 +667,9 @@ impl Ground {
         }
         border
     }
-    fn countGates(&mut self, shape: &Shape) {
-        let tiles = shape.tileCount();
-        let (mut firstX, mut firstY) = (vec![0u32; tiles], vec![0u32; tiles]);
-        self.gateWidth.clear();
-        for tile in 0..tiles {
-            firstX[tile] = self.gateWidth.len() as u32;
-            self.gateWidth.extend(self.gatesX[tile].all().iter().map(|gate| gate >> 4));
-            firstY[tile] = self.gateWidth.len() as u32;
-            self.gateWidth.extend(self.gatesY[tile].all().iter().map(|gate| gate >> 4))
-        }
-        let count = self.gateWidth.len() as u32;
-        self.gateCount = count as usize + self.links.len();
-        self.gateWidth.resize(self.gateCount, GATE_CELLS as u8);
-        self.gateTile = vec![0; self.gateCount * 2];
-        self.gateSlot = vec![0; self.gateCount * 2];
-        self.tileGates.clear();
-        self.tileGates.reserve(self.gateCount * 2);
-        for tile in 0..tiles {
-            let first = self.tileGates.len() as u32;
-            self.tileFirst[tile] = first;
-            let mut add = |from: u32, many: u8, side: u32| {
-                for gate in from..from + many as u32 {
-                    self.gateTile[(gate << 1 | side) as usize] = tile as u32;
-                    self.gateSlot[(gate << 1 | side) as usize] = (self.tileGates.len() as u32 - first) as u8;
-                    self.tileGates.push(gate)
-                }
-            };
-            let (at, tilesY) = (shape.tiles[tile], shape.sheetOfTile(tile as u32).tilesY as usize);
-            if at.x > 0 {
-                add(firstX[tile - tilesY], self.gatesX[tile - tilesY].count, 1)
-            }
-            add(firstX[tile], self.gatesX[tile].count, 0);
-            if at.y > 0 {
-                add(firstY[tile - 1], self.gatesY[tile - 1].count, 1)
-            }
-            add(firstY[tile], self.gatesY[tile].count, 0);
-            for (i, link) in self.links.iter().enumerate() {
-                if link.tile == tile as u32 || link.otherTile == tile as u32 {
-                    add(count + i as u32, 1, (link.tile != tile as u32) as u32)
-                }
-            }
-        }
-        self.tileFirst[tiles] = self.tileGates.len() as u32
-    }
-    /// The places of the gates of a tile, in the order in which `countGates` gives them their slots
-    fn placesOf(&self, shape: &Shape, tile: u32) -> Vec<u8> {
-        let (at, tilesY, t) = (shape.tiles[tile as usize], shape.sheetOfTile(tile).tilesY as usize, tile as usize);
-        let mut places = Vec::new();
-        if at.x > 0 {
-            places.extend(self.gatesX[t - tilesY].all().iter().map(|gate| gate & 15))
-        }
-        places.extend(self.gatesX[t].all().iter().map(|gate| 15 << 4 | gate & 15));
-        if at.y > 0 {
-            places.extend(self.gatesY[t - 1].all().iter().map(|gate| (gate & 15) << 4))
-        }
-        places.extend(self.gatesY[t].all().iter().map(|gate| (gate & 15) << 4 | 15));
-        for link in &self.links {
-            if link.tile == tile {
-                places.push(link.place)
-            } else if link.otherTile == tile {
-                places.push(link.otherPlace)
-            }
-        }
-        places
-    }
     fn makeFields(&self, shape: &Shape, tile: u32, known: &Known) -> Fields {
-        let gates = self.placesOf(shape, tile);
+        let mut gates = Vec::with_capacity(ROW);
+        self.eachGate(shape, tile, |_, _, place| gates.push(place));
         // Most tiles have nothing in them and nothing beside them, and are all the same.
         if gates.is_empty() {
             Fields::Closed
@@ -625,7 +690,7 @@ impl Ground {
         padded
     }
     /// Finds out which gates hang together.
-    fn connectGates(&mut self) {
+    fn connectGates(&self) -> Vec<u32> {
         let mut part: Vec<u32> = (0..self.gateCount as u32).collect();
         fn root(part: &mut [u32], mut gate: u32) -> u32 {
             while part[gate as usize] != gate {
@@ -635,11 +700,10 @@ impl Ground {
             gate
         }
         for (tile, fields) in self.fields.iter().enumerate() {
-            let first = self.tileFirst[tile] as usize;
+            let gates = self.gatesOf(tile as u32);
             for (slot, with) in fields.get().part.iter().enumerate().skip(1) {
                 if *with as usize != slot {
-                    let a = root(&mut part, self.tileGates[first + slot]);
-                    let b = root(&mut part, self.tileGates[first + *with as usize]);
+                    let (a, b) = (root(&mut part, gates[slot]), root(&mut part, gates[*with as usize]));
                     part[a.max(b) as usize] = a.min(b)
                 }
             }
@@ -647,10 +711,15 @@ impl Ground {
         for gate in 0..self.gateCount as u32 {
             part[gate as usize] = root(&mut part, gate)
         }
-        self.gatePart = part
+        part
     }
 }
 
+/// Each once, the lowest first
+fn inOrder(tiles: &mut Vec<u32>) {
+    tiles.sort_unstable();
+    tiles.dedup()
+}
 /// The cells of a tile with a closed border around them
 pub const PADDED: usize = TILE as usize + 2;
 pub type Padded = [u8; PADDED * PADDED];
@@ -702,8 +771,8 @@ pub struct LargeMap {
     /// Buildings of which nothing stands yet, and where they are: when something does, the ground is another one.
     sites: Vec<(ObjectID, Vec<u32>)>,
     known: Known,
-    /// How far `prepare` has come
-    prepared: usize,
+    /// What `prepare` has still to look at: the number of a ground << 1 | 1 for the one of a crowd, and a tile
+    unprepared: VecDeque<(u32, u32)>,
 }
 impl LargeMap {
     /// The ground as this kind of mover sees it, if it is there.
@@ -733,10 +802,10 @@ impl LargeMap {
         if isSame && self.shape.tileCount() > 0 && wanted.iter().all(|kind| self.find(*kind).is_some()) {
             return false;
         }
-        let shape = Shape::of(pf);
-        let isNewMap = shape != self.shape;
+        let lies = liesOf(pf);
+        let isNewMap = lies != self.shape.lies;
         if isNewMap {
-            *self = LargeMap { shape, ..Default::default() }
+            *self = LargeMap { shape: Shape::of(lies), ..Default::default() }
         }
         let tiles = self.shape.tileCount();
         let mut changed = vec![isNewMap; tiles];
@@ -763,7 +832,8 @@ impl LargeMap {
         });
         if self.inside != pf.m_logicalExtent {
             self.inside = pf.m_logicalExtent;
-            self.grounds.retain(|pair| !pair.alone.kind.isInside)
+            self.grounds.retain(|pair| !pair.alone.kind.isInside);
+            self.unprepared = (0..2 * self.grounds.len() as u32).flat_map(|ground| (0..tiles as u32).map(move |tile| (ground, tile))).collect()
         }
         let before = self.grounds.len();
         for kind in wanted {
@@ -772,38 +842,38 @@ impl LargeMap {
                 self.grounds.push(Pair { alone: new(), crowd: new() })
             }
         }
-        let hasChanged = changed.contains(&true);
-        if !hasChanged && before == self.grounds.len() {
+        let changed: Vec<u32> = (0..tiles as u32).filter(|tile| changed[*tile as usize]).collect();
+        if changed.is_empty() && before == self.grounds.len() {
             return false;
         }
-        self.prepared = 0;
         self.known.forget();
-        for tile in (0..tiles).filter(|tile| changed[*tile]) {
-            self.noteSites(cells, tile as u32, &isSite);
-            self.clear[tile] = if self.isTileClear(cells, tile as u32) { CLEAR } else { NOT_CLEAR }
+        for &tile in &changed {
+            self.noteSites(cells, tile, &isSite);
+            self.clear[tile as usize] = if self.isTileClear(cells, tile) { CLEAR } else { NOT_CLEAR }
         }
         // A wall makes the cells near it dear, in the next tile too.
-        let mut around = vec![false; tiles];
-        for tile in (0..tiles).filter(|tile| changed[*tile]) {
-            self.shape.around(tile as u32, |tile| around[tile as usize] = true)
-        }
-        for (tile, isAround) in around.iter().enumerate() {
-            if !isAround || self.clear[tile] == NOT_CLEAR {
-                continue;
-            }
+        let mut around = Vec::new();
+        changed.iter().for_each(|tile| self.shape.around(*tile, |tile| around.push(tile)));
+        inOrder(&mut around);
+        for &tile in around.iter().filter(|tile| self.clear[**tile as usize] != NOT_CLEAR).collect::<Vec<_>>() {
             let mut isClear = true;
-            self.shape.around(tile as u32, |tile| isClear &= self.clear[tile as usize] != NOT_CLEAR);
-            self.clear[tile] = if isClear { CLEAR_AROUND } else { CLEAR }
+            self.shape.around(tile, |tile| isClear &= self.clear[tile as usize] != NOT_CLEAR);
+            self.clear[tile as usize] = if isClear { CLEAR_AROUND } else { CLEAR }
         }
-        let all = vec![true; tiles];
+        let all: Vec<u32> = (0..tiles as u32).collect();
         let sites: Vec<ObjectID> = self.sites.iter().map(|(id, _)| *id).collect();
         let (shape, from) = (&self.shape, Source { cells, inside: self.inside, sites: &sites, clear: &self.clear, known: &self.known });
-        let known = &self.known;
         threads.each(&mut self.grounds[..], 1, |i, pair| {
             let Pair { alone, crowd } = &mut pair[0];
-            alone.renew(shape, &from, if i < before { &around } else { &all }, version);
-            crowd.renewFromBase(shape, alone, cells, known)
+            let around = if i < before { &around } else { &all };
+            alone.renew(shape, &from, around, version);
+            crowd.renewFromBase(shape, alone, &from, around)
         });
+        for (i, pair) in self.grounds.iter_mut().enumerate() {
+            for (ground, number) in [(&mut pair.alone, 2 * i as u32), (&mut pair.crowd, 2 * i as u32 + 1)] {
+                self.unprepared.extend(ground.newTiles.drain(..).map(|tile| (number, tile)))
+            }
+        }
         true
     }
     /// For whoever comes later and has made the same grounds anew: they get the numbers that they had.
@@ -844,23 +914,20 @@ impl LargeMap {
     }
     /// Works out what somebody will ask for, in the time that a frame leaves over: so the first order after a building does not wait for it. At most so many tiles; what comes of it is the same.
     pub fn prepare(&mut self, threads: &Threads, most: usize) {
-        let tiles = self.shape.tileCount();
-        let count = self.grounds.len() * 2 * tiles;
-        let at = |i: usize| {
-            let pair = &self.grounds[i / (2 * tiles)];
-            (if i / tiles % 2 == 0 { &pair.alone } else { &pair.crowd }, (i % tiles) as u32)
+        let of = |ground: u32| {
+            let pair = &self.grounds[ground as usize >> 1];
+            if ground & 1 == 0 { &pair.alone } else { &pair.crowd }
         };
         let mut next = Vec::new();
-        while self.prepared < count && next.len() < most {
-            let (ground, tile) = at(self.prepared);
-            if !ground.isReady(tile) {
-                next.push(self.prepared)
+        while next.len() < most
+            && let Some((ground, tile)) = self.unprepared.pop_front()
+        {
+            if !of(ground).isReady(tile) {
+                next.push((ground, tile))
             }
-            self.prepared += 1
         }
         threads.run(next.len(), |i| {
-            let (ground, tile) = at(next[i]);
-            ground.between(&self.shape, tile);
+            of(next[i].0).between(&self.shape, next[i].1);
         })
     }
     /// What may be forgotten since nobody has asked for it for a while: it is worked out again when somebody does.

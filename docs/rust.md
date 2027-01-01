@@ -170,7 +170,7 @@ Who sees together counts together: for each set of players for whom somebody loo
 `Threads` cuts a batch into pieces of 64 units, and whoever is free takes the next one. What each leaves behind lies on cache lines of its own. Turns, what somebody is told, the filling of the cells, searches and sums run on all threads; deeds run on one. The result is the same with any
 number, and tests run on one, three and eight, and with every batch from its end (`World::backwards`).
 
-**Where the time of a frame goes:** `World::watch_it` begins to measure, and `w.mark("cells")` says what the time since the last mark was for. Each batch does it by itself, for its turns and for its deeds, and a new stage gets a mark of its own. For each stage it says how much of it all threads could help with, for each class of modules how
+**Where the time of a frame goes:** `World::watch_it` begins to measure, and `w.mark("cells")` says what the time since the last mark was for. Each batch does it by itself, for its turns and for its deeds, and a new stage gets a mark of its own. `w.timed("NAME", |w| ..)` gives a part of a rule a line of its own. For each stage it says how much of it all threads could help with, for each class of modules how
 long its turns take, and for each rank how many deeds there are. `march=600` of `judge-paths` prints it. What is on one thread are the deeds (`then`) and whatever goes over all objects in a loop.
 
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
@@ -405,6 +405,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `line` | A game as a room and a recording have it: how it began and the orders of each frame, its sums, and its whole state as bytes. Its program plays such a game again without a picture ([multiplayer.md](multiplayer.md)) |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
+| `limit` | What many computer players cost, minute by minute: how long a step takes in the middle, for 95 and 99 of 100 and at worst, and for what. `node judge/limit.ts <Zero Hour> --threads 1,8 --ways native,node,page -- computers=64 minutes=5,10` plays them everywhere and says whether all came to the same |
 | `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | What the INI files say: things with the data of all their modules, weapons, armor, locomotors, sciences, upgrades, special powers, object creation lists, sides, ranks, crates, command buttons and sets, what is said to computer players, global data. `Rules::load` reads a player's folder as the game does, in some 10 ms. In Optimized `repairFiles` mends the faults in the files themselves, before the map's rules. `Overridables` has what a map changes until its game ends |

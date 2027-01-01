@@ -24,6 +24,8 @@ use crate::layer::PathfindLayer;
 use crate::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D, RTS};
+use threads::Threads;
+use xfer::State;
 
 pub const ZONE_BLOCK_SIZE: i32 = PathfindZoneManager_ZONE_BLOCK_SIZE;
 pub const UNINITIALIZED_ZONE: u32 = PathfindZoneManager_UNINITIALIZED_ZONE as u32;
@@ -169,12 +171,14 @@ fields! {
     }
 }
 impl ZoneBlock {
-    fn blockCalculateZones(&mut self, cells: &Cells, bounds: &IRegion2D) {
-        let mut minZone = cells.getZone(cells.ground(bounds.lo.x, bounds.lo.y));
+    /// `strip`: the zones of the cells from the first column of this block on
+    fn blockCalculateZones(&mut self, cells: &Cells, strip: &[u32], bounds: &IRegion2D) {
+        let zoneAt = |i: i32, j: i32| strip[((i - bounds.lo.x) * cells.column() + j) as usize];
+        let mut minZone = zoneAt(bounds.lo.x, bounds.lo.y);
         let mut maxZone = minZone;
         for i in bounds.lo.x..=bounds.hi.x {
             for j in bounds.lo.y..=bounds.hi.y {
-                let zone = cells.getZone(cells.ground(i, j));
+                let zone = zoneAt(i, j);
                 if minZone > zone {
                     minZone = zone
                 }
@@ -197,18 +201,24 @@ impl ZoneBlock {
         // Determine water/ground equivalent zones, and ground/cliff equivalent zones.
         for j in bounds.lo.y..=bounds.hi.y {
             for i in bounds.lo.x..=bounds.hi.x {
-                let cell = cells.ground(i, j);
+                let (cell, zone) = (cells.ground(i, j), zoneAt(i, j));
                 if i > bounds.lo.x {
-                    self.combine(cells, cell, cells.ground(i - 1, j))
+                    self.combine(cells, (cell, zone), (cells.ground(i - 1, j), zoneAt(i - 1, j)))
                 }
                 if j > bounds.lo.y {
-                    self.combine(cells, cell, cells.ground(i, j - 1))
+                    self.combine(cells, (cell, zone), (cells.ground(i, j - 1), zoneAt(i, j - 1)))
                 }
             }
         }
     }
-    fn combine(&mut self, cells: &Cells, cell: Cell, other: Cell) {
-        let (zone, otherZone) = (cells.getZone(cell), cells.getZone(other));
+    /// So many zones more are before it than there were.
+    fn moveOn(&mut self, by: u32) {
+        self.m_firstZone = self.m_firstZone.wrapping_add(by);
+        for zones in [&mut self.m_groundCliffZones, &mut self.m_groundWaterZones, &mut self.m_groundRubbleZones, &mut self.m_crusherZones] {
+            zones.iter_mut().for_each(|zone| *zone = zone.wrapping_add(by))
+        }
+    }
+    fn combine(&mut self, cells: &Cells, (cell, zone): (Cell, u32), (other, otherZone): (Cell, u32)) {
         if zone == otherZone {
             return;
         }
@@ -274,7 +284,76 @@ fields! {
         m_terrainZones: Vec<u32>, state;
         m_crusherZones: Vec<u32>, state;
         m_hierarchicalZones: Vec<u32>, state;
+        m_seams: Seams, state;
     }
+}
+/// What is known of each block since zones were counted last, so that the next time only those are looked at in which a cell is another one. Whoever takes over a state knows nothing and looks at all.
+#[derive(Clone, Default, Debug)]
+pub struct Seams(Vec<Seam>);
+impl State for Seams {
+    fn put(&self, _: &mut Vec<u8>) {}
+    fn take(&mut self, _: &mut &[u8]) -> xfer::Result<()> {
+        self.0.clear();
+        Ok(())
+    }
+}
+#[derive(Clone, Default, Debug)]
+struct Seam {
+    /// A cell of it leads to another layer.
+    hasConnect: bool,
+    /// Which zones lie side by side, in it and at the borders to the blocks before it, and for whom that makes them one
+    touching: Vec<Touch>,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Touch {
+    /// Counted from the first zone of its block
+    zone: u8,
+    /// Of this block, the one to the left or the one above, or the zone of a layer
+    other: u8,
+    whose: Whose,
+    /// A bit for each of `PathfindZoneManager::tables`
+    tables: u8,
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Whose {
+    Here,
+    Left,
+    Above,
+    Layer,
+}
+// The bits of `Touch::tables`
+const OF_CLIFF: u8 = 1;
+const OF_WATER: u8 = 2;
+const OF_RUBBLE: u8 = 4;
+const OF_TERRAIN: u8 = 8;
+const OF_CRUSHER: u8 = 16;
+const OF_ALL: u8 = 32;
+/// For whom two neighbours of different zones are one: what `PathfindZoneManager::combine` does in Zero Hour, which stops at the first kind that fits
+fn tablesOf(cells: &Cells, cell: Cell, other: Cell, isLeft: bool) -> u8 {
+    let (target, source) = (cells.getType(cell), cells.getType(other));
+    if target == source {
+        return OF_ALL;
+    }
+    let mut tables = 0;
+    if terrain(target, source) {
+        tables |= OF_TERRAIN
+    }
+    if crusherGround(cells, cell, other) {
+        tables |= OF_CRUSHER
+    }
+    if isLeft && tables != 0 {
+        return tables;
+    }
+    tables
+        | if waterGround(target, source) {
+            OF_WATER
+        } else if groundRubble(target, source) {
+            OF_RUBBLE
+        } else if groundCliff(target, source) {
+            OF_CLIFF
+        } else {
+            0
+        }
 }
 impl PathfindZoneManager {
     pub fn needToCalculateZones(&self, frame: u32) -> bool {
@@ -369,7 +448,135 @@ impl PathfindZoneManager {
     /// you can successfully pathfind.
     /// If you are a multiple terrain vehicle, like amphibious transport, the lookup is a little more
     /// complicated.
-    pub fn calculateZones(&mut self, cells: &mut Cells, layers: &mut [PathfindLayer], globalBounds: &IRegion2D) {
+    ///
+    /// What comes of it is the same as of `calculateAllZones`, which is how the original does it, to the last number: a block has its zones one after the other, so those of a block in which nothing has changed only move on by as many as there are
+    /// more or less before it.
+    pub fn calculateZones(&mut self, cells: &mut Cells, layers: &mut [PathfindLayer], globalBounds: &IRegion2D, threads: &Threads) {
+        if RTS::GENERALS() {
+            return self.calculateAllZones(cells, layers, globalBounds);
+        }
+        let ICoord2D { x: xCount, y: yCount } = self.m_zoneBlockExtent;
+        let (yBlocks, count) = (yCount as usize, (xCount * yCount) as usize);
+        let isKnown = self.m_seams.0.len() == count;
+        self.m_seams.0.resize_with(count, Seam::default);
+        let changed = self.takeChanged(cells, isKnown);
+
+        // Each column of blocks by itself: first those with other cells get their zones, counted from 0.
+        let mut zones = std::mem::take(&mut cells.m_zone);
+        let strip = (ZONE_BLOCK_SIZE * cells.column()) as usize;
+        let ground = cells.groundCount();
+        let (cells_, changed) = (&*cells, &changed);
+        let mut strips: Vec<_> = zones[..ground].chunks_mut(strip).zip(self.m_zoneBlocks.chunks_mut(yBlocks)).zip(self.m_seams.0.chunks_mut(yBlocks)).collect();
+        let mut counts = vec![0; count];
+        threads.each((&mut strips[..], &mut counts.chunks_mut(yBlocks).collect::<Vec<_>>()[..]), 1, |xBlock, (strips, counts)| {
+            let ((zones, blocks), seams) = &mut strips[0];
+            for (yBlock, block) in blocks.iter_mut().enumerate() {
+                if changed[xBlock * yBlocks + yBlock] {
+                    let bounds = blockBounds(xBlock as i32, yBlock as i32, globalBounds);
+                    (block.m_numZones, seams[yBlock].hasConnect) = countZones(cells_, zones, &bounds)
+                }
+                block.m_interactsWithBridge = seams[yBlock].hasConnect;
+                counts[0][yBlock] = block.m_numZones
+            }
+        });
+        // Then all know with which number they begin.
+        self.m_maxZone = 1;
+        for each in &mut counts {
+            let count = std::mem::replace(each, self.m_maxZone);
+            self.m_maxZone += count
+        }
+        let firsts = &counts;
+        threads.each(&mut strips[..], 1, |xBlock, strips| {
+            let ((zones, blocks), _) = &mut strips[0];
+            let firsts = &firsts[xBlock * yBlocks..][..yBlocks];
+            let changed = &changed[xBlock * yBlocks..][..yBlocks];
+            let moves: Vec<u32> = (0..yBlocks).map(|i| if changed[i] { firsts[i] } else { firsts[i].wrapping_sub(blocks[i].m_firstZone) }).collect();
+            moveOn(zones, &moves, cells_.column() as usize);
+            for (yBlock, block) in blocks.iter_mut().enumerate() {
+                if changed[yBlock] {
+                    block.blockCalculateZones(cells_, zones, &blockBounds(xBlock as i32, yBlock as i32, globalBounds))
+                } else if moves[yBlock] != 0 {
+                    block.moveOn(moves[yBlock])
+                }
+            }
+        });
+        // And those that have changed look at their neighbours.
+        let (zones_, blocks) = (&zones[..], &self.m_zoneBlocks);
+        let mut looks: Vec<(usize, &mut Seam)> = self.m_seams.0.iter_mut().enumerate().filter(|(at, _)| changed[*at]).collect();
+        threads.each(&mut looks[..], 16, |_, looks| {
+            for (at, seam) in looks {
+                let (xBlock, yBlock) = (*at / yBlocks, *at % yBlocks);
+                let firstOf = |whose| match whose {
+                    Whose::Left => blocks[*at - yBlocks].m_firstZone,
+                    Whose::Above => blocks[*at - 1].m_firstZone,
+                    _ => blocks[*at].m_firstZone,
+                };
+                lookAround(cells_, zones_, &blockBounds(xBlock as i32, yBlock as i32, globalBounds), firstOf, &mut seam.touching)
+            }
+        });
+        cells.m_zone = zones;
+
+        for layer in layers.iter_mut() {
+            layer.m_zone = self.m_maxZone;
+            self.m_maxZone += 1;
+            layer.cells().for_each(|cell| cells.m_zone[cell.0 as usize] = layer.m_zone);
+            if !layer.isUnused() && !layer.m_destroyed {
+                self.setBridge(layer.m_startCell);
+                self.setBridge(layer.m_endCell)
+            }
+        }
+
+        // Determine water/ground equivalent zones, and ground/cliff equivalent zones.
+        let max = self.m_maxZone;
+        let (seams, blocks) = (std::mem::take(&mut self.m_seams), std::mem::take(&mut self.m_zoneBlocks));
+        let mut tables = self.tables();
+        threads.each(&mut tables[..], 1, |table, zones| {
+            let zones = &mut *zones[0];
+            zones.clear();
+            zones.extend(0..max);
+            for (at, seam) in seams.0.iter().enumerate() {
+                for touch in seam.touching.iter().filter(|touch| touch.tables >> table & 1 != 0) {
+                    let other = match touch.whose {
+                        Whose::Here => blocks[at].m_firstZone + touch.other as u32,
+                        Whose::Left => blocks[at - yBlocks].m_firstZone + touch.other as u32,
+                        Whose::Above => blocks[at - 1].m_firstZone + touch.other as u32,
+                        Whose::Layer => layers[touch.other as usize].m_zone,
+                    };
+                    let (one, other) = (zoneOf(zones, blocks[at].m_firstZone + touch.zone as u32), zoneOf(zones, other));
+                    if one != other {
+                        combineTwoZones(zones, other, one)
+                    }
+                }
+            }
+        });
+        (self.m_seams, self.m_zoneBlocks) = (seams, blocks);
+        self.settle(threads)
+    }
+    /// Which blocks have cells that are not as they were, and those behind them, whose borders they are
+    fn takeChanged(&self, cells: &mut Cells, isKnown: bool) -> Vec<bool> {
+        let ICoord2D { x: xCount, y: yCount } = self.m_zoneBlockExtent;
+        let mut changed = vec![!isKnown; (xCount * yCount) as usize];
+        let (ground, column) = (cells.groundCount(), cells.column());
+        for (word, bits) in cells.m_rezoned.iter_mut().enumerate() {
+            let mut left = std::mem::take(bits);
+            while left != 0 {
+                let first = (word * 64 + left.trailing_zeros() as usize) << 4;
+                left &= left - 1;
+                for cell in first..(first + 16).min(ground) {
+                    let (x, y) = (cell as i32 / column / ZONE_BLOCK_SIZE, cell as i32 % column / ZONE_BLOCK_SIZE);
+                    for (x, y) in [(x, y), (x + 1, y), (x, y + 1)] {
+                        if x < xCount && y < yCount {
+                            changed[(x * yCount + y) as usize] = true
+                        }
+                    }
+                }
+            }
+        }
+        changed
+    }
+    /// As the original does it: all cells of the map, twice. In the first game there is an end to the number of zones in the middle of it.
+    pub fn calculateAllZones(&mut self, cells: &mut Cells, layers: &mut [PathfindLayer], globalBounds: &IRegion2D) {
+        self.m_seams.0.clear();
         // we start using zone 0 as a flag.
         let mut zoneEquivalency: Vec<u32> = vec![0];
         let ICoord2D { x: xCount, y: yCount } = self.m_zoneBlockExtent;
@@ -441,7 +648,9 @@ impl PathfindZoneManager {
 
         for xBlock in 0..xCount {
             for yBlock in 0..yCount {
-                self.m_zoneBlocks[(xBlock * yCount + yBlock) as usize].blockCalculateZones(cells, &blockBounds(xBlock, yBlock, globalBounds))
+                let bounds = blockBounds(xBlock, yBlock, globalBounds);
+                let strip = (bounds.lo.x * cells.column()) as usize;
+                self.m_zoneBlocks[(xBlock * yCount + yBlock) as usize].blockCalculateZones(cells, &cells.m_zone[strip..], &bounds)
             }
         }
 
@@ -469,14 +678,17 @@ impl PathfindZoneManager {
             }
         }
 
+        self.settle(&Threads::new(1))
+    }
+    fn settle(&mut self, threads: &Threads) {
         //FLATTEN HIERARCHICAL ZONES
         settleZones(&mut self.m_hierarchicalZones);
         let hierarchical = std::mem::take(&mut self.m_hierarchicalZones);
-        for zones in self.tables() {
-            if !zones.is_empty() {
-                flattenZones(zones, &hierarchical)
+        threads.each(&mut self.tables()[..], 1, |_, zones| {
+            if !zones[0].is_empty() {
+                flattenZones(zones[0], &hierarchical)
             }
-        }
+        });
         self.m_hierarchicalZones = hierarchical;
         self.m_zoneBlocks.iter_mut().for_each(|block| block.m_isUnzoned = false);
         self.m_nextFrameToCalculateZones = u32::MAX
@@ -565,6 +777,111 @@ fn blockBounds(xBlock: i32, yBlock: i32, globalBounds: &IRegion2D) -> IRegion2D 
     // The map begins at 0.
     let lo = ICoord2D { x: xBlock * ZONE_BLOCK_SIZE, y: yBlock * ZONE_BLOCK_SIZE };
     IRegion2D { lo, hi: ICoord2D { x: globalBounds.hi.x.min(lo.x + ZONE_BLOCK_SIZE - 1), y: globalBounds.hi.y.min(lo.y + ZONE_BLOCK_SIZE - 1) } }
+}
+
+/// The zones of a block, counted from 0 in the order in which the original meets them. How many there are, and whether a cell leads to another layer. `strip` has the cells from the first column of the block on.
+fn countZones(cells: &Cells, strip: &mut [u32], bounds: &IRegion2D) -> (u32, bool) {
+    let column = cells.column();
+    let at = |i: i32, j: i32| ((i - bounds.lo.x) * column + j) as usize;
+    let (mut equivalency, mut count) = ([0u32; (ZONE_BLOCK_SIZE * ZONE_BLOCK_SIZE) as usize], 0);
+    let mut hasConnect = false;
+    for j in bounds.lo.y..=bounds.hi.y {
+        for i in bounds.lo.x..=bounds.hi.x {
+            let cell = cells.ground(i, j);
+            let kind = cells.getType(cell);
+            let left = (i > bounds.lo.x && kind == cells.getType(cells.ground(i - 1, j))).then(|| strip[at(i - 1, j)]);
+            let above = (j > bounds.lo.y && kind == cells.getType(cells.ground(i, j - 1))).then(|| strip[at(i, j - 1)]);
+            strip[at(i, j)] = match left.or(above) {
+                Some(zone) => {
+                    if let Some(above) = above.filter(|above| *above != zone) {
+                        let (one, other) = (zoneOf(&mut equivalency, zone), zoneOf(&mut equivalency, above));
+                        if one != other {
+                            combineTwoZones(&mut equivalency, other, one)
+                        }
+                    }
+                    zone
+                }
+                None => {
+                    equivalency[count as usize] = count;
+                    count += 1;
+                    count - 1
+                }
+            };
+            hasConnect |= cells.getConnectLayer(cell) > LAYER_GROUND
+        }
+    }
+    if count == 1 {
+        return (1, hasConnect);
+    }
+    // Collapse the zones into a 0,1,2... sequence, removing collapsed zones.
+    let (mut collapsed, mut left) = ([0u32; (ZONE_BLOCK_SIZE * ZONE_BLOCK_SIZE) as usize], 0);
+    for i in 0..count as usize {
+        let zone = equivalency[i] as usize;
+        if zone == i {
+            collapsed[i] = left;
+            left += 1
+        } else {
+            collapsed[i] = collapsed[zone]
+        }
+    }
+    for i in bounds.lo.x..=bounds.hi.x {
+        for zone in &mut strip[at(i, bounds.lo.y)..=at(i, bounds.hi.y)] {
+            *zone = collapsed[*zone as usize]
+        }
+    }
+    (left, hasConnect)
+}
+/// Adds to the zones of a column of blocks what stands for each of them in `moves`.
+fn moveOn(strip: &mut [u32], moves: &[u32], column: usize) {
+    let mut from = 0;
+    while from < moves.len() {
+        let (by, mut end) = (moves[from], from + 1);
+        while end < moves.len() && moves[end] == by {
+            end += 1
+        }
+        if by != 0 {
+            let cells = from * ZONE_BLOCK_SIZE as usize..(end * ZONE_BLOCK_SIZE as usize).min(column);
+            for column in strip.chunks_mut(column) {
+                column[cells.clone()].iter_mut().for_each(|zone| *zone = zone.wrapping_add(by))
+            }
+        }
+        from = end
+    }
+}
+/// Of a block: which zones touch which. `firstOf` gives the first zone of this block, of the one to the left and of the one above.
+fn lookAround(cells: &Cells, zones: &[u32], bounds: &IRegion2D, firstOf: impl Fn(Whose) -> u32, touching: &mut Vec<Touch>) {
+    touching.clear();
+    let mut add = |new: Touch| match touching.iter_mut().find(|it| (it.zone, it.other, it.whose) == (new.zone, new.other, new.whose)) {
+        Some(it) => it.tables |= new.tables,
+        None => touching.push(new),
+    };
+    let here = firstOf(Whose::Here);
+    for i in bounds.lo.x..=bounds.hi.x {
+        for j in bounds.lo.y..=bounds.hi.y {
+            let cell = cells.ground(i, j);
+            let zone = zones[cell.0 as usize];
+            let connects = cells.getConnectLayer(cell);
+            if connects > LAYER_GROUND && cells.getType(cell) == CELL_CLEAR {
+                add(Touch { zone: (zone - here) as u8, other: connects, whose: Whose::Layer, tables: OF_ALL })
+            }
+            let mut beside = |other: Cell, whose: Whose, isLeft: bool| {
+                let otherZone = zones[other.0 as usize];
+                if otherZone != zone {
+                    let tables = tablesOf(cells, cell, other, isLeft);
+                    if tables != 0 {
+                        add(Touch { zone: (zone - here) as u8, other: (otherZone - firstOf(whose)) as u8, whose, tables })
+                    }
+                }
+            };
+            if i > 0 {
+                beside(cells.ground(i - 1, j), if i > bounds.lo.x { Whose::Here } else { Whose::Left }, true)
+            }
+            if j > 0 {
+                beside(cells.ground(i, j - 1), if j > bounds.lo.y { Whose::Here } else { Whose::Above }, false)
+            }
+        }
+    }
+    touching.shrink_to_fit()
 }
 
 /// Of updateZonesForModify: a cell without a zone takes that of a neighbour of the same type which had its turn before it.

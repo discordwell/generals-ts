@@ -294,28 +294,22 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         // No additional attack info, so just return the closest one.
         return getClosestObjectOf(w, enemies, Around::Thing(me), range, DISTANCE, allow).map(|it| it.0);
     }
-    let (mut bestEnemy, mut effectivePriority, mut actualPriority) = (None, 0, 0);
-    let mut all = iterateObjectsInRangeOf(w, enemies, Around::Thing(me), range, DISTANCE, allow);
-    all.sort_by(|a, b| a.1.total_cmp(&b.1));
-    for (theEnemy, distSqr) in all {
-        let mut curPriority = AttackPriorityInfo_getPriority(w, info, theEnemy);
+    let modifier = |distSqr: Real| REAL_TO_INT(distSqr.sqrt() / rules(w).TheAIData.m_attackPriorityDistanceModifier);
+    let worthOf = |priority: i32, distSqr: Real| ((priority - modifier(distSqr)).max(1), priority);
+    let worth = |theEnemy: Obj, distSqr: Real| {
+        let curPriority = AttackPriorityInfo_getPriority(w, info, theEnemy);
         if curPriority == 0 {
-            continue; // don't attack 0 priority targets.
+            return None; // don't attack 0 priority targets.
         }
         // check for garrisoned buildings/vehicles & see if a higher priority unit is inside.
-        if let Some(contain) = w[theEnemy].m_contain {
-            curPriority = ContainModuleInterface::getContainedItemsList(w, contain)
-                .iter()
-                .map(|it| AttackPriorityInfo_getPriority(w, info, *it))
-                .fold(curPriority, i32::max)
-        }
-        let modifier = REAL_TO_INT(distSqr.sqrt() / rules(w).TheAIData.m_attackPriorityDistanceModifier);
-        let modPriority = (curPriority - modifier).max(1);
-        if modPriority > effectivePriority || modPriority == effectivePriority && curPriority > actualPriority {
-            (bestEnemy, effectivePriority, actualPriority) = (Some(theEnemy), modPriority, curPriority)
-        }
-    }
-    bestEnemy
+        let inside = w[theEnemy].m_contain.map_or(curPriority, |contain| {
+            let riders = ContainModuleInterface::getContainedItemsList(w, contain);
+            riders.iter().map(|it| AttackPriorityInfo_getPriority(w, info, *it)).fold(curPriority, i32::max)
+        });
+        Some(worthOf(inside, distSqr))
+    };
+    let highest = AttackPriorityInfo_getHighest(w, info);
+    getWorthiestObject(w, enemies, Around::Thing(me), range, DISTANCE, worth, |distSqr| worthOf(highest, distSqr), allow)
 }
 
 /// PartitionFilterStealthedAndUndetected

@@ -83,6 +83,9 @@ impl AttackPriorityInfo {
     pub fn getPriority(&self, tThing: ThingTemplateRef) -> i32 {
         self.m_priorityMap.get(&(tThing.index() as u32)).copied().unwrap_or(self.m_defaultPriority)
     }
+    pub fn getHighest(&self) -> i32 {
+        self.m_priorityMap.values().copied().fold(self.m_defaultPriority, i32::max)
+    }
 }
 fields! {
     /// A list of kinds of things with a name of its own, which scripts take for one kind
@@ -544,7 +547,7 @@ impl ScriptEngine {
     fn evaluateCondition(w: &mut Now, condition: &Condition) -> bool {
         let template = conditionTemplate(condition.m_conditionType);
         match template.asks {
-            Some(asks) => asks(w, condition, &condition.m_parms),
+            Some(asks) => w.timed(template.m_internalName, |w| asks(w, condition, &condition.m_parms)),
             None => {
                 notYet(template.m_internalName);
                 false
@@ -567,7 +570,7 @@ impl ScriptEngine {
             trace.push(format!("{now}   {}", template.m_internalName))
         }
         match template.does {
-            Some(Does::Here(does)) => does(w, &action.m_parms),
+            Some(Does::Here(does)) => w.timed(template.m_internalName, |w| does(w, &action.m_parms)),
             Some(Does::Page) => showAction(w, which),
             Some(Does::Both(does)) => {
                 does(w, &action.m_parms);

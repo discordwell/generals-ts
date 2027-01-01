@@ -102,6 +102,9 @@ pub struct Columns {
     /// By their numbers
     pub members: Vec<(u32, Obj)>,
     pub hasChanged: AtomicBool,
+    /// A bit for each cell in which somebody is. Only for those the two below say something: a large map has 200,000 cells, and nobody goes over all of them in each frame.
+    taken: Vec<AtomicU64>,
+    /// Where those of a cell begin, and behind the last one
     start: Vec<AtomicU32>,
     fill: Vec<AtomicU32>,
     /// Two of 64 bits for each square: the players
@@ -134,7 +137,8 @@ impl Columns {
         let squares = |cells: i32| (cells + SQUARE - 1) / SQUARE;
         let squaresX = squares(cells.m_cellCountX);
         let owners = (0..squaresX * squares(cells.m_cellCountY) * 2).map(|_| AtomicU64::new(0)).collect();
-        Columns { start: none(cells.count() + 1), fill: none(cells.count()), owners, squaresX, hasChanged: AtomicBool::new(true), ..Default::default() }
+        let taken = (0..cells.count().div_ceil(64)).map(|_| AtomicU64::new(0)).collect();
+        Columns { taken, start: none(cells.count()), fill: none(cells.count()), owners, squaresX, hasChanged: AtomicBool::new(true), ..Default::default() }
     }
 
     pub fn enter(&mut self, number: u32, it: Obj, standing: &Standing) {
@@ -194,7 +198,9 @@ impl Columns {
         {
             column.room(count)
         }
-        self.owners.iter_mut().for_each(|owners| *owners.get_mut() = 0);
+        for bits in [&mut self.owners, &mut self.taken] {
+            bits.iter_mut().for_each(|bits| *bits.get_mut() = 0)
+        }
         let this = &*self;
         let bands = if count < PIECE { 1 } else { threads.count() };
         let band = |i: usize| {
@@ -204,13 +210,18 @@ impl Columns {
         let counts: Vec<AtomicU32> = (0..bands).map(|_| AtomicU32::default()).collect();
         threads.run(bands, |i| {
             let mine = band(i);
-            let (start, mut here) = (&this.start[mine.start as usize..mine.end as usize], 0);
-            start.iter().for_each(|n| n.store(0, Relaxed));
+            let mut here = 0;
             for i in 0..count {
                 let cell = this.nowCell.get(i);
                 if mine.contains(&cell) {
-                    let n = &start[(cell - mine.start) as usize];
-                    n.store(n.load(Relaxed) + 1, Relaxed);
+                    // For now how many there are. Two bands can share a word of the bits.
+                    let (n, taken, bit) = (&this.start[cell as usize], &this.taken[cell as usize >> 6], 1 << (cell & 63));
+                    if taken.load(Relaxed) & bit == 0 {
+                        taken.fetch_or(bit, Relaxed);
+                        n.store(1, Relaxed)
+                    } else {
+                        n.store(n.load(Relaxed) + 1, Relaxed)
+                    }
                     here += 1
                 } else if cell == NONE && mine.start == 0 {
                     entries[this.members[i].1.place()].store(NONE, Relaxed)
@@ -226,21 +237,26 @@ impl Columns {
         let firsts: Vec<u32> = counts.iter().map(first).collect();
         threads.run(bands, |i| {
             let mine = band(i);
-            let span = mine.start as usize..mine.end as usize;
-            let (start, fill) = (&this.start[span.clone()], &this.fill[span]);
             let mut at = firsts[i];
-            for (start, fill) in start.iter().zip(fill) {
-                let count = start.load(Relaxed);
-                start.store(at, Relaxed);
-                fill.store(at, Relaxed);
-                at += count
+            for word in mine.start >> 6..mine.end.div_ceil(64) {
+                let mut left = this.taken[word as usize].load(Relaxed);
+                while left != 0 {
+                    let cell = word << 6 | left.trailing_zeros();
+                    left &= left - 1;
+                    if mine.contains(&cell) {
+                        let count = this.start[cell as usize].load(Relaxed);
+                        this.start[cell as usize].store(at, Relaxed);
+                        this.fill[cell as usize].store(at, Relaxed);
+                        at += count
+                    }
+                }
             }
             for i in 0..count {
                 let cell = this.nowCell.get(i);
                 if !mine.contains(&cell) {
                     continue;
                 }
-                let fill = &fill[(cell - mine.start) as usize];
+                let fill = &this.fill[cell as usize];
                 let at = fill.load(Relaxed) as usize;
                 fill.store(at as u32 + 1, Relaxed);
                 let (number, it) = this.members[i];
@@ -258,9 +274,6 @@ impl Columns {
                 entries[it.place()].store(set << 29 | at as u32, Relaxed)
             }
         });
-        if let Some(end) = self.start.last_mut() {
-            *end.get_mut() = all
-        }
         self.count = all as usize;
         *self.hasChanged.get_mut() = false
     }
@@ -286,7 +299,17 @@ impl Columns {
     #[inline(always)]
     pub fn span(&self, cells: &Cells, (x1, x2): (i32, i32), y: i32) -> Range<usize> {
         let row = y * cells.m_cellCountX;
-        self.start[(row + x1) as usize].load(Relaxed) as usize..self.start[(row + x2) as usize + 1].load(Relaxed) as usize
+        let (first, last) = ((row + x1) as usize, (row + x2) as usize);
+        // From the first cell in which somebody is to the last one
+        let bits = |word: usize| {
+            let from = if word == first >> 6 { !0 << (first & 63) } else { !0 };
+            self.taken[word].load(Relaxed) & from & if word == last >> 6 { !0 >> (63 - (last & 63)) } else { !0 }
+        };
+        let Some(word) = (first >> 6..=last >> 6).find(|word| bits(*word) != 0) else { return 0..0 };
+        let from = word << 6 | bits(word).trailing_zeros() as usize;
+        let word = (word..=last >> 6).rev().find(|word| bits(*word) != 0).unwrap_or(word);
+        let to = (word << 6) + 63 - bits(word).leading_zeros() as usize;
+        self.start[from].load(Relaxed) as usize..self.fill[to].load(Relaxed) as usize
     }
     /// All, for whoever goes over them in their order here
     pub fn all(&self) -> Range<usize> {

@@ -401,7 +401,7 @@ pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
         let Some(module) = Idx::<UpdateModule>::of_bits(module) else { continue };
         w.out.current = module.bits();
         w.begin_random(module.class());
-        let begin = w.world().watch.is_some().then(std::time::Instant::now);
+        let begin = w.world().isWatchedDeep().then(std::time::Instant::now);
         let sleep = turn(w, Mine(module));
         if let Some(begin) = begin {
             w.out.note_turn(module.class(), begin.elapsed())

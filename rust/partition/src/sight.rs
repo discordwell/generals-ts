@@ -143,6 +143,8 @@ pub struct Sight {
     everSeen: Vec<Players>,
     /// Some cell is seen by others than before, since whoever has seen what was noted last.
     hasChanged: bool,
+    /// A bit for each of these cells, and for those of something fixed that has come or moved
+    news: Vec<u64>,
     /// A bit for each cell that is seen by others than when somebody took these bits. Empty as long as nobody does.
     changed: Vec<u64>,
     /// Somebody asks who sees each thing: then it is worked out for all at once, when all have looked.
@@ -161,12 +163,19 @@ impl Sight {
         self.hasChanged
     }
     pub fn new(cells: &Cells) -> Sight {
-        Sight { clear: vec![Players::NONE; cells.count()], explored: vec![Players::NONE; cells.count()], hasChanged: true, ..Default::default() }
+        Sight {
+            clear: vec![Players::NONE; cells.count()],
+            explored: vec![Players::NONE; cells.count()],
+            hasChanged: true,
+            news: vec![u64::MAX; cells.count().div_ceil(64)],
+            ..Default::default()
+        }
     }
     /// The cells of a thing, where they are not worked out when somebody asks
     pub fn touch(&mut self, it: Obj, cells: &[u32]) {
         self.touched[it.place()] = cells.to_vec();
-        self.hasChanged = true
+        self.hasChanged = true;
+        cells.iter().for_each(|cell| self.news[*cell as usize / 64] |= 1 << (cell % 64))
     }
     pub fn room(&mut self, count: usize) {
         self.touched.resize(count, Vec::new());
@@ -174,6 +183,7 @@ impl Sight {
     }
     fn mark(&mut self, cell: usize) {
         self.hasChanged = true;
+        self.news[cell / 64] |= 1 << (cell % 64);
         if let Some(bits) = self.changed.get_mut(cell / 64) {
             *bits |= 1 << (cell % 64)
         }
@@ -196,6 +206,8 @@ impl Sight {
     }
     /// Of something fixed: who has seen it where it stands, and remembers it. A saved game says so with what each of them remembers of it (CHUNK_GhostObject).
     pub fn everSeen(&mut self, it: Obj) -> &mut Players {
+        // Whether he knows its place is asked with the next news.
+        self.touched[it.place()].iter().for_each(|cell| self.news[*cell as usize / 64] |= 1 << (cell % 64));
         &mut self.everSeen[it.place()]
     }
     /// The cells that something fixed touches
@@ -452,10 +464,15 @@ impl PartitionManager {
     pub(crate) fn noteSeen(&mut self, fixed: &[Obj], threads: &Threads) {
         self.sight.hasChanged = false;
         let (sight, mut news) = (&self.sight, Gathered::default());
-        threads.gather(&mut news, fixed.len(), 256, |rows, news| {
+        threads.gather(&mut news, fixed.len(), 1024, |rows, news| {
             for it in &fixed[rows] {
+                // Most of a map is as it was.
+                let touched = &sight.touched[it.place()];
+                if touched.iter().all(|cell| sight.news[*cell as usize / 64] >> (cell % 64) & 1 == 0) {
+                    continue;
+                }
                 let (mut some, mut known) = (Players::NONE, Players::NONE);
-                for cell in &sight.touched[it.place()] {
+                for cell in touched {
                     (some, known) = (some | sight.clear[*cell as usize], known | sight.explored[*cell as usize])
                 }
                 let old = sight.everSeen[it.place()];
@@ -465,7 +482,8 @@ impl PartitionManager {
                 }
             }
         });
-        news.iter().for_each(|(place, seen)| self.sight.everSeen[*place] = *seen)
+        news.iter().for_each(|(place, seen)| self.sight.everSeen[*place] = *seen);
+        self.sight.news.fill(0)
     }
     pub(crate) fn endLooks(&mut self, now: u32) {
         self.processPendingUndoShroudRevealQueue(now)
@@ -665,7 +683,8 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
             sight.explored[cell].set(player, *current <= 0)
         }
     }
-    p.sight.hasChanged = true
+    p.sight.hasChanged = true;
+    p.sight.news.fill(u64::MAX)
 }
 
 /// The sets and counts of a whole state: they are sums of what stands elsewhere but for what was explored and what is seen for good.
@@ -734,6 +753,7 @@ impl State for Sight {
         // Where what is fixed stands is worked out again.
         self.touched = vec![Vec::new(); self.everSeen.len()];
         self.hasChanged = true;
+        self.news.fill(u64::MAX);
         self.changed.fill(u64::MAX);
         Ok(())
     }

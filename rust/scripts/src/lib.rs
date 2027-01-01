@@ -91,11 +91,13 @@ pub fn fill() {
     slots::ScriptEngine_getObjectsShouldReceiveDifficultyBonus.fill(|w| engine(w).m_objectsShouldReceiveDifficultyBonus);
     slots::ScriptEngine_getChooseVictimAlwaysUsesNormal.fill(|w| engine(w).m_ChooseVictimAlwaysUsesNormal);
     slots::ScriptEngine_getAttackInfo.fill(|w, name| engine(w).getAttackInfo(name));
-    slots::ScriptEngine_getAttackPriority.fill(|w, info, thing| {
+    fn attackInfo<'a>(w: &'a W, info: AttackPriorityInfoRef) -> &'a engine::AttackPriorityInfo {
         let all = &engine(w).m_attackPriorityInfo;
         let info = if info.is_some() { info.index() } else { 0 };
-        all[info.min(all.len() - 1)].getPriority(rules(w).TheThingFactory.getFinalOverride(thing))
-    });
+        &all[info.min(all.len() - 1)]
+    }
+    slots::ScriptEngine_getAttackPriority.fill(|w, info, thing| attackInfo(w, info).getPriority(rules(w).TheThingFactory.getFinalOverride(thing)));
+    slots::AttackPriorityInfo_getHighest.fill(|w, info| attackInfo(w, info).getHighest());
     slots::ScriptEngine_adjustToppleDirection.fill(|w, object, direction| {
         let name = getName(w, object);
         if let Some(it) = engine(w).m_toppleDirections.iter().find(|it| !name.is_empty() && it.0 == name) {

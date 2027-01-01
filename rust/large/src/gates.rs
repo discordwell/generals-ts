@@ -71,6 +71,20 @@ impl Memory {
         self.nearest.write().unwrap_or_else(PoisonError::into_inner).insert(key, found);
         found
     }
+    #[cfg(test)]
+    pub fn count(&self) -> usize {
+        self.ways.read().unwrap().len()
+    }
+    /// Some tiles have changed. Of `gates`, all that they had and have now, no search that is kept knows a final cost: it has not come so far, so nothing behind them can be another for it. What it says of others is what it would say if it were
+    /// made again. The goal's own tile always has gates with a final cost, unless it has none.
+    pub fn keep<'a>(&mut self, tiles: &[u32], gates: impl Iterator<Item = &'a [u32]>) {
+        let gates: Vec<u32> = gates.flatten().copied().collect();
+        self.nearest.get_mut().unwrap_or_else(PoisonError::into_inner).clear();
+        self.ways.get_mut().unwrap_or_else(PoisonError::into_inner).retain(|key, ways| {
+            let goal = (*key >> 24) as u32;
+            ways.last != ENDLESS && tiles.binary_search(&goal).is_err() && gates.iter().all(|gate| ways.cost[*gate as usize] >= ways.last)
+        })
+    }
     /// Those go first for which nobody has asked for the longest time.
     pub fn forget(&mut self, gates: usize) {
         let nearest = self.nearest.get_mut().unwrap_or_else(PoisonError::into_inner);

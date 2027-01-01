@@ -164,6 +164,8 @@ calls! {
     fn AssaultTransportAIUpdate_beginAssault(w: &mut W, designatedTarget: Option<Obj>);
     /// AttackPriorityInfo of a script: more than 0 if one of this kind may be attacked, the higher the sooner
     fn AttackPriorityInfo_getPriority(w: &W, info: AttackPriorityInfoRef, victim: Obj) -> i32 = 1;
+    /// The highest that it has for anybody
+    fn AttackPriorityInfo_getHighest(w: &W, info: AttackPriorityInfoRef) -> i32 = i32::MAX;
     fn StealthUpdate_isGrantedBySpecialPower(w: &W, this: Obj) -> bool = false;
     // what a death leaves behind
     /// Whoever attacks the one attacks the other from now on.

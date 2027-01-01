@@ -1,0 +1,18 @@
+[package]
+name = "limit"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+enums = { path = "../enums" }
+files = { path = "../files" }
+logic = { path = "../logic" }
+object = { path = "../object" }
+page = { path = "../page" }
+start = { path = "../start" }
+threads = { path = "../threads" }
+world = { path = "../world" }

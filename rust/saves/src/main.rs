@@ -196,7 +196,7 @@ fn play(files: &[String], words: &[String]) {
             let mut w = load(file, beside, &rules, Order::Fast(1), threads as usize).map_err(|error| error.0.to_string())?;
             let (from, began) = (w.frame, w.all::<object::Object>().count());
             if word("watch").is_some() {
-                w.watch_it()
+                w.watch_it(true)
             }
             while w.frame < from + seconds * steps {
                 let begin = std::time::Instant::now();

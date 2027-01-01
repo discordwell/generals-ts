@@ -14,6 +14,8 @@ mod gates;
 mod ground;
 mod group;
 mod taut;
+#[cfg(test)]
+mod tests;
 mod tile;
 mod trace;
 mod way;

@@ -179,7 +179,7 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> (u64, St
             size_of::<ActiveBody>()
         )
     }
-    w.watch_it();
+    w.watch_it(true);
     let begin = Instant::now();
     for order in &scene.orders {
         let who: Vec<Obj> = order.who.iter().filter_map(|id| w.find::<Object>(*id)).collect();
@@ -252,10 +252,10 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> (u64, St
         let deeds = watch.deeds.iter().map(|((batch, rank), (done, told))| (format!("{batch}/{rank}"), *done as f64 / count, *told as f64 / count));
         let deeds: Vec<String> = deeds.filter(|it| it.1 + it.2 >= 1.0).map(|(name, done, told)| format!("{name} {done:.0}+{told:.0}")).collect();
         println!("    deeds in a step by batch and rank, and what was told: {}", deeds.join(", "));
-        let mut turns: Vec<(&str, f64, f64)> = watch.turns.iter().map(|(name, (time, n))| (*name, of(*time), *n as f64 / count)).collect();
+        let mut turns: Vec<(&str, f64, f64)> = watch.turns.iter().map(|(name, it)| (*name, of(it.all), it.count as f64 / count)).collect();
         turns.sort_by(|a, b| b.1.total_cmp(&a.1));
         let turns: Vec<String> = turns.iter().take(16).map(|(name, time, n)| format!("{name} {time:.0} ({n:.0})")).collect();
-        let mut sites: Vec<(&str, f64, f64)> = watch.sites.iter().map(|(name, (time, n))| (*name, of(*time), *n as f64 / count)).collect();
+        let mut sites: Vec<(&str, f64, f64)> = watch.sites.iter().map(|(name, it)| (*name, of(it.all), it.count as f64 / count)).collect();
         sites.sort_by(|a, b| b.1.total_cmp(&a.1));
         // Of the name of a closure in a closure: the function in which it stands
         let site = |name: &str| {

@@ -181,3 +181,40 @@ pub fn getClosestObjectOf(
 ) -> Option<(Obj, Real)> {
     PartitionManager_closest(w, around, maxDist, dc, players, &mut allow)
 }
+
+/// Of all in range, from the nearest to the farthest, the one that is worth the most, and of equals the first one. `worth` says it, or None for whom nobody wants, and only who would be taken is asked `allow`: it may take as long as it likes, but has to depend
+/// on nothing that `worth` does. `most`: nobody who is so far away or farther is worth more (the square of the distance), so the search ends when that is not enough any more. On a large map with thousands of things that is nearly at once.
+pub fn getWorthiestObject(
+    w: &W,
+    players: u128,
+    around: Around,
+    maxDist: Real,
+    dc: DistanceCalculationType,
+    worth: impl Fn(Obj, Real) -> Option<(i32, i32)>,
+    most: impl Fn(Real) -> (i32, i32),
+    allow: impl Fn(Obj) -> bool,
+) -> Option<Obj> {
+    /// So far it looks at first, one after the other, and then everywhere
+    const RANGES: [Real; 4] = [400.0, 1200.0, 3600.0, 10800.0];
+    let (mut best, mut bestWorth, mut from) = (None, (0, 0), -1.0);
+    for range in RANGES.into_iter().filter(|range| *range < maxDist && !w.isExact()).chain([maxDist]) {
+        let mut all = iterateObjectsInRangeOf(w, players, around, range, dc, |_| true);
+        all.retain(|(_, distSqr)| *distSqr >= from);
+        all.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (it, distSqr) in all {
+            if best.is_some() && most(distSqr) <= bestWorth {
+                return best;
+            }
+            if let Some(worth) = worth(it, distSqr).filter(|worth| *worth > bestWorth)
+                && allow(it)
+            {
+                (best, bestWorth) = (Some(it), worth)
+            }
+        }
+        from = range * range;
+        if best.is_some() && most(from) <= bestWorth {
+            break;
+        }
+    }
+    best
+}
