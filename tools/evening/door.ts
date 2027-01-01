@@ -2,7 +2,7 @@
 // Where the rooms are on another machine both doors are files, and ssh leads from one to the other.
 
 import { createSocket } from 'node:dgram'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type Socket } from 'node:net'
 import { createServer as createSafe } from 'node:tls'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,7 @@ export interface DoorOptions {
   certificate?: { key: string; cert: string }
   /** Of this machine: two guests on two machines are no neighbours. */
   part: number
-  /** The file for doors of other machines, and the one with what is told to whoever asks for TOLD. */
+  /** The file for doors of other machines, and the one with what is told to whoever asks for TOLD/PART. Beside it a file says of each part that it has asked. */
   file?: string
   told?: string
 }
@@ -56,7 +56,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (file) {
     rmSync(file, { force: true })
     createServer(from => lead(from, to, first => {
-      if (!told || !String(first).startsWith(`GET ${TOLD} `)) return first
+      const [, asks] = new RegExp(`^GET ${TOLD}/(\\d+) `).exec(String(first)) ?? []
+      if (!told || asks === undefined) return first
+      writeFileSync(`${told}.${asks}`, '') // That part is there.
       const text = existsSync(told) ? readFileSync(told, 'utf8') : '{}'
       from.end(`HTTP/1.1 200 OK\r\ncontent-length: ${Buffer.byteLength(text)}\r\nconnection: close\r\n\r\n${text}`)
       return null

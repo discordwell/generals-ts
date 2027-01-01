@@ -55,6 +55,8 @@ const [part, parts] = values.part.split('/').map(Number) as [number, number]
 const matches = values.minutes.split(',').map(Number)
 /** Seconds that the host waits for those who were to come. */
 const PATIENCE = 300
+/** Milliseconds that one machine waits for the others. */
+const GATHER = 30 * 60_000
 /** And seconds of a match beyond its time, until it is clear that it does not end. */
 const BEYOND = 240
 const GUESTS_PORT = 8000, ROOMS_PORT = 8300
@@ -166,7 +168,7 @@ async function run(): Promise<void> {
       renameSync(`${told}.new`, told)
     }
     const hear = (): Promise<Told> => new Promise(done => {
-      const asked = request({ socketPath: socket, path: TOLD, timeout: 5000 }, answer => {
+      const asked = request({ socketPath: socket, path: `${TOLD}/${part}`, timeout: 5000 }, answer => {
         let text = ''
         answer.setEncoding('utf8').on('data', piece => (text += piece)).on('end', () => done(JSON.parse(text || '{}') as Told))
       })
@@ -208,11 +210,17 @@ async function run(): Promise<void> {
       })
     }
     if (isHost) {
+      // Machines come free one after the other. Nobody gets the link before all of them are there.
+      const others = Array.from({ length: parts - 1 }, (_, i) => i + 1)
+      for (const end = Date.now() + GATHER; !others.every(one => existsSync(`${told}.${one}`)); await sleep(1000)) if (Date.now() > end) throw new Error(`only these parts have come: 0, ${others.filter(one => existsSync(`${told}.${one}`)).join(', ')}`)
+      if (others.length > 0) say('all machines are there')
       come(0, hostsLink || ownLink(0, link))
       tell({ link })
     }
-    const longest = Date.now() + 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
+    const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
+    const came = Date.now()
     for (let sentAt = 0; ; await sleep(1000)) {
+      const longest = sentAt === 0 ? came + GATHER : sentAt + length
       const now = isHost ? JSON.parse(readFileSync(told, 'utf8')) as Told : await hear()
       if (now.isOver) break
       if (isHost && (Date.now() > overAt || Date.now() > longest)) {
