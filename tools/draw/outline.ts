@@ -1,12 +1,13 @@
 // How quickly a player finds a unit and knows it, in numbers: once with the original's graphics and once with the better ones (docs/better-graphics.md). Every unit that can be built, each model once, stands on the ground of a map, seen
 // from as far as one plays, in the real game.
 //
-//   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--out .audit/outline]
+//   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--out .audit/outline]
 //
 // For each unit:
 //   outline   how far the colours on both sides of its outline lie from each other (CIE 1976, 2.3 is what one just sees), on average
+//   within    the same without the points of the edge itself, which clean edges mix with the ground: the eye does that too from so far away
 //   lost      the part of the outline where that is less than 8
-//   over      outline, divided by the unrest of the ground around it: a unit is found by what differs from it more than the ground does from itself
+//   over      within, divided by the unrest of the ground around it: a unit is found by what differs from it more than the ground does from itself
 //   nearest   how far its picture lies from that of the unit that looks most like it
 //   size      points of the picture that it covers: no unit may get larger
 
@@ -21,7 +22,7 @@ import { drawBeside, openGame } from '../play.ts'
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/outline' },
+    map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, art: { type: 'string' }, out: { type: 'string', default: '.audit/outline' },
   },
 })
 if (!folder || !values.map) throw new Error('usage: node tools/draw/outline.ts FOLDER --map NAME')
@@ -35,7 +36,7 @@ interface Spot { name: string; x: number; y: number; radius: number }
 type EngineType = typeof import('../../src/engine/all.ts')
 /** The next units in rows on a level place, and nobody else near it, each model once. Runs in the engine's worker, which keeps them as `shown`. The number of the kind that is next, or 0 when there is none. */
 function place(Engine: EngineType, first: number, count: number, columns: number): number {
-  const { Coord3D, G, KindOfType: K, Region3D } = Engine
+  const { Coord3D, G, KindOfType: K, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes, Region3D } = Engine
   const here = globalThis as unknown as { shown?: import('../../src/engine/all.ts').Object[]; level?: { x: number; y: number }; seen?: Set<string> }
   const kinds = []
   for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
@@ -77,6 +78,7 @@ function place(Engine: EngineType, first: number, count: number, columns: number
     seen.add(model)
     object.setPosition(at(x + (i % columns - (columns - 1) / 2) * 58, y + 100 - Math.floor(i / columns) * 62))
     object.setOrientation(-1)
+    object.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_NO_ATTACK)) // Or they win the game.
     shown.push(object)
   }
   logic.m_isInUpdate = false
@@ -148,7 +150,7 @@ function maskOf(lab: Float32Array, empty: Float32Array, spots: Spot[]): { owner:
   return { owner, boxes, sizes }
 }
 
-interface Numbers { outline: number; lost: number; over: number }
+interface Numbers { outline: number; within: number; lost: number; over: number }
 const REACH = Math.round(2 * ratio)
 /** `owner`: whose each point is, 0 is the ground */
 function measure(lab: Float32Array, owner: Uint16Array, who: number, box: Box): Numbers {
@@ -163,14 +165,16 @@ function measure(lab: Float32Array, owner: Uint16Array, who: number, box: Box): 
     }
     return count > 0 ? sum.map(value => value / count) : null
   }
-  let [sum, lost, points] = [0, 0, 0]
+  const isIts = (at: number): boolean => owner[at] === who, isInner = (at: number): boolean => [at, at - 1, at + 1, at - width, at + width].every(isIts)
+  let [sum, sumWithin, lost, points] = [0, 0, 0, 0]
   for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
     const at = y * width + x
-    if (owner[at] !== who || [at - 1, at + 1, at - width, at + width].every(next => owner[next] === who)) continue
-    const inside = mean(x, y, REACH, at => owner[at] === who), outside = mean(x, y, REACH + 1, (at, distance) => owner[at] === 0 && distance > 1.4)
+    if (!isIts(at) || isInner(at)) continue
+    const inside = mean(x, y, REACH, isIts), outside = mean(x, y, REACH + 1, (at, distance) => owner[at] === 0 && distance > 1.4)
     if (!inside || !outside) continue
     const difference = apart(inside, outside)
     sum += difference
+    sumWithin += apart(mean(x, y, REACH + 1, isInner) ?? inside, outside)
     if (difference < 8) lost++
     points++
   }
@@ -183,7 +187,7 @@ function measure(lab: Float32Array, owner: Uint16Array, who: number, box: Box): 
   }
   const middle = [0, 1, 2].map(k => around.reduce((sum, spot) => sum + spot[k]!, 0) / around.length)
   const unrest = around.reduce((sum, spot) => sum + apart(spot, middle), 0) / around.length
-  return { outline: sum / points, lost: lost / points, over: sum / points / (unrest + 2) }
+  return { outline: sum / points, within: sumWithin / points, lost: lost / points, over: sumWithin / points / (unrest + 2) }
 }
 
 /** A unit as it lies on grey, its middle in the middle, blurred a little. */
@@ -220,33 +224,33 @@ const names = ['original', 'upscaled'] as const
 interface Unit { name: string; numbers: [Numbers, Numbers]; nearest: [number, number]; cuts: [Cut, Cut]; sizes: [number, number] }
 
 for (const map of values.map) {
-  const game = await openGame(folder, { width, height, ratio, draw: 'new', enhance: enhance.toString(16).padStart(3, '0'), settings: BEST, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
+  const game = await openGame(folder, { width, height, ratio, draw: 'new', art: values.art, enhance: enhance.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
   const units: Unit[] = []
   try {
     await game.until(5)
     const screen = game.screen()!
     const run = <T>(act: (Engine: EngineType, ...words: never[]) => T, ...words: unknown[]): Promise<T> => game.evaluate<T>(`(${act})(Engine${words.map(word => `, ${JSON.stringify(word)}`).join('')})`)
-    const shoot = async (numbers: number[]): Promise<{ width: number; height: number; rgb: Uint8Array }> => {
+    const shoot = async (numbers: number[], seconds = 0): Promise<{ width: number; height: number; rgb: Uint8Array }> => {
       await screen.evaluate(async () => {
         const { player } = self as unknown as { player: import('../../src/browser/d3d8play.ts').Player }
         for (let tapes = 0, last = player.tape; tapes < 4; await new Promise(done => setTimeout(done, 10))) if (player.tape !== last) (last = player.tape, tapes++)
       })
-      return readPng(Buffer.from((await screen.evaluate(drawBeside, { numbers, seconds: 40 })).png, 'base64'))
+      return readPng(Buffer.from((await screen.evaluate(drawBeside, { numbers, seconds })).png, 'base64'))
     }
     for (let first = 0, number = 0; number === 0 || first > 0; number++) {
+      await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)') // No longer than that, or one of the players loses meanwhile.
       first = await run(place, first, COLUMNS * ROWS, COLUMNS)
       await game.until((await game.frame()) + 25)
       await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true)')
       const spots = await run(look)
       await run(show, true, false)
       const forms = [0, enhance & 0xff0] // Without the light, which also falls on the ground beside it
-      const plain = await shoot(forms)
+      const plain = await shoot(forms, 60)
       await run(show, false, false)
       const empty = await shoot(forms)
       await run(show, true, true)
       const both = await shoot([0, enhance])
-      await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)')
-      writeFileSync(join(values.out, `${map}-${number}.png`), Buffer.from((await screen.evaluate(drawBeside, { numbers: [0, enhance], seconds: 40 })).png, 'base64'))
+      writeFileSync(join(values.out, `${map}-${number}.png`), Buffer.from((await screen.evaluate(drawBeside, { numbers: [0, enhance], seconds: 0 })).png, 'base64'))
 
       const labs = [labOf(part(both, 0)), labOf(part(both, 1))] as const
       const masks = [maskOf(labOf(part(plain, 0)), labOf(part(empty, 0)), spots), maskOf(labOf(part(plain, 1)), labOf(part(empty, 1)), spots)] as const
@@ -261,7 +265,7 @@ for (const map of values.map) {
   }
   for (const unit of units) unit.nearest = [0, 1].map(k => Math.min(...units.filter(other => other !== unit && farApart(other.cuts[0], unit.cuts[0]) > 3).map(other => farApart(other.cuts[k as 0 | 1], unit.cuts[k as 0 | 1])))) as [number, number]
   console.log(`${map}: ${units.length} units, the middle one. ${names.join(' / ')}`)
-  const rows = { outline: (unit: Unit, k: 0 | 1) => unit.numbers[k].outline, over: (unit: Unit, k: 0 | 1) => unit.numbers[k].over, lost: (unit: Unit, k: 0 | 1) => 1 - unit.numbers[k].lost, nearest: (unit: Unit, k: 0 | 1) => unit.nearest[k], size: (unit: Unit, k: 0 | 1) => unit.sizes[k] }
+  const rows = { outline: (unit: Unit, k: 0 | 1) => unit.numbers[k].outline, within: (unit: Unit, k: 0 | 1) => unit.numbers[k].within, over: (unit: Unit, k: 0 | 1) => unit.numbers[k].over, lost: (unit: Unit, k: 0 | 1) => 1 - unit.numbers[k].lost, nearest: (unit: Unit, k: 0 | 1) => unit.nearest[k], size: (unit: Unit, k: 0 | 1) => unit.sizes[k] }
   for (const [name, of] of Object.entries(rows)) {
     const changes = units.map(unit => ({ name: unit.name, before: of(unit, 0), after: of(unit, 1), change: of(unit, 1) / of(unit, 0) - 1 })).sort((a, b) => a.change - b.change)
     if (name === 'size') changes.reverse()

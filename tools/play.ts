@@ -282,10 +282,15 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   const waiting = (): number => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0), most = Math.max(...numbers)
   if (most > 0) {
     choose(most)
-    for (let drawn = 0, end = performance.now() + 1000 * seconds; drawn < 10 || (waiting() > 0 && performance.now() < end); drawn++) {
+    for (let drawn = 0, end = performance.now() + 1000 * seconds; drawn < 4 || (waiting() > 0 && performance.now() < end); drawn++) {
       player.enhance = most
       player.draw(1)
-      await new Promise(resolve => setTimeout(resolve, 50))
+      // A picture sends the card only a little of the larger ones, and a card that is none shows one or two in a second.
+      for (let i = 0; i < 20; i++) {
+        const { larger } = player
+        if (larger?.hasWork) (player.device as import('../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger.hasWork; i++) larger.work() })
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
     }
   }
   const left = waiting()
