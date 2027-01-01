@@ -311,3 +311,22 @@ test('among more than eight the host alone has a pause, twice and no longer than
   assert.equal(isPaused(), false)
   assert.ok(company.isSame())
 })
+
+test('from five players on nobody stands for more than two seconds, however many others are in trouble straight behind each other', () => {
+  for (const troubles of [2, 3, 4]) {
+    const company = new Company(8)
+    company.begin(15)
+    const { world } = company
+    for (let i = 0; i < troubles; ++i) world.at(world.now + 1600 * i, () => i % 2 === 0 ? company.kill(7 - i) : company.reload(7 - i))
+    let frame = company.frames()[0]!, since = world.now, longest = 0
+    for (const end = world.now + 20_000; world.now < end;) {
+      company.wait(0.02)
+      const ran = company.frames()[0]!
+      if (ran !== frame) since = world.now
+      frame = ran
+      longest = Math.max(longest, world.now - since)
+    }
+    assert.ok(longest > 1000 && longest < 2000, `${troubles} in trouble: ${longest} ms`)
+    assert.ok(company.room.seats.slice(0, 4).every(({ isLetGo }) => !isLetGo))
+  }
+})

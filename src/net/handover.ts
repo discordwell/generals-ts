@@ -213,7 +213,10 @@ export class Handover {
     }
     if (isWhole && state.sum !== null && !state.isKept) {
       state.isKept = true
-      if (giver || state.isOfReferee) this.game.saves.keep({ frame, at: state.at, sum: state.sum, size })
+      if (giver || state.isOfReferee) {
+        this.game.saves.keep({ frame, at: state.at, sum: state.sum, size })
+        this.game.isChanged = true // Else the room is not written down, and a relay that starts again throws away a state of which the room says nothing.
+      }
     }
     for (const flow of this.flows.values()) if (flow.state === state) state.usedAt = now
     // Those who see the game later need it later.

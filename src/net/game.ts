@@ -15,6 +15,8 @@ import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
 const GONE = 1000
 /** After so many milliseconds without any player a game is over, if somebody is in the room who may want another one. */
 const ABANDONED = 30_000
+/** From so many players on the others have a time for each standstill, and not for each person: whatever comes straight behind it has only what is left. Among fewer a longer wait for each of them is fairer than a computer. */
+const CROWD = 5
 /** The others can go on without somebody before his time is up: after this part of it. A line that stumbles is no reason. */
 const SOONER = { each: 1 / 2, inAll: 1 / 3 }
 /** While the map loads other times hold, in milliseconds: the least for somebody without a connection, whose page may be on its way, and for one who is there, and when the others can go on without him. */
@@ -149,6 +151,8 @@ export class Game {
   /** What those may see who see it so many frames later. */
   private readonly views = new Map<number, View>()
   isChanged = false
+  /** So many milliseconds the clock has stood for somebody, less those for which it has run since. */
+  private stood = 0
   private isPaused = false
   /** The game goes on with 30 steps a second and not with 60, as the last word of that in the stream says. */
   isHalved = false
@@ -332,6 +336,9 @@ export class Game {
     if (this.players.length === 0 || (isSomebodyHere && this.players.every(player => !player.connection && now - player.goneAt > ABANDONED))) return this.end()
     for (const player of this.players) this.look(player, now)
     this.pause(now)
+    const isStanding = this.held !== null && !this.isPaused && this.phase === 'playing'
+    if (this.returning.size > 0) this.stood = 0 // The relay itself has ended: that is another thing.
+    else this.stood = Math.max(0, this.stood + (isStanding ? passed : -passed))
     // One after the other: when the time of several runs out at once, the last of them may be needed.
     for (const player of this.players) {
       this.count(player, passed, now)
@@ -452,6 +459,7 @@ export class Game {
       if (!isSpared) player.waited.add(passed, isLoading || isReturning)
     }
     let left = isReturning ? Math.max(each, RETURNS) - player.waited.once : Math.min(each - player.waited.once, inAll - player.waited.inAll)
+    if (this.began.length >= CROWD && !this.isFinal && !isReturning) left = Math.min(left, each - this.stood)
     if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited.once
     if (isLoading && !connection) left = Math.min(left, Math.max(this.from > 0 ? GONE_TOO : LOADING.gone, each) - (now - player.goneAt))
     seat.left = Math.max(isAlone ? 1 : 0, Math.ceil(left))

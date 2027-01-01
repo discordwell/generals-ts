@@ -395,3 +395,15 @@ test('a minute whose state was lost on its way has another one soon, and until t
   company.wait(100)
   assert.ok(company.isSame() && company.room.back! > later)
 })
+
+test('a state that has come whole is still there when the relay ends right behind it', () => {
+  const company = new Company(4, { size: 1 << 20 })
+  company.begin()
+  while (company.frames()[0]! < 3600 + 300) company.wait(0.1)
+  const states = (): string[] => [...company.service.files.keys()].filter(name => name.includes('-')).map(name => name.split('-').at(-1)!)
+  assert.deepEqual(states(), ['1800', '3600'])
+  company.service.end()
+  company.wait(3)
+  company.service.start()
+  assert.deepEqual(states(), ['1800', '3600'])
+})

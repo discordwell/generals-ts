@@ -27,6 +27,8 @@ export class Company {
     this.service = new Service(this.world)
     for (let i = 0; i < players; ++i) {
       this.come()
+      // Over a bad line the first one may not have heard yet which room he has made, and the next one would make his own.
+      for (let times = 0; times < 20 && !this.host.room; ++times) this.wait(1)
       if (i === 0 && players > USUAL_SLOTS) this.tell({ kind: 'slots', count: players })
     }
     const { watch, wait } = options
