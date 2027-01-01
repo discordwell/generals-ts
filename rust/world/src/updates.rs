@@ -401,10 +401,10 @@ pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
         let Some(module) = Idx::<UpdateModule>::of_bits(module) else { continue };
         w.out.current = module.bits();
         w.begin_random(module.class());
-        let begin = w.world().isWatchedDeep().then(std::time::Instant::now);
+        let begin = w.world().watched();
         let sleep = turn(w, Mine(module));
-        if let Some(begin) = begin {
-            w.out.note_turn(module.class(), begin.elapsed())
+        if let (Some(begin), Some(end)) = (begin, w.world().watched()) {
+            w.out.note_turn(module.class(), end - begin)
         }
         w.out.current = NOT_THERE;
         let priority = w[Mine(module)].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });

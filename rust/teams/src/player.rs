@@ -40,9 +40,11 @@ impl Player {
         }
     }
     pub fn updateTeamStates(w: &mut Now, this: Idx<Player>) {
+        let me = w[this].m_playerIndex;
+        // A computer player has some hundred kinds of teams, and of most of them there is none.
         for proto in w[this].m_playerTeamPrototypes.clone() {
             // A script may have given it to somebody else meanwhile.
-            if w[this].m_playerTeamPrototypes.contains(&proto) {
+            if !w[proto].m_teamInstances.is_empty() && w[proto].m_owningPlayer == me {
                 TeamPrototype::updateState(w, proto)
             }
         }

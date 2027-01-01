@@ -64,8 +64,8 @@ const COSTS: usize = 0x10000;
 // one has left there is too high for every cost.
 const LINE_SPAN: i32 = 0x20000;
 pub const LINE_BLOCKED: i32 = LINE_SPAN - 1;
-/// No search knows this cell.
-const NOT_ON_LINE: i32 = i32::MAX;
+/// No search knows this cell. It is higher than all others, which are below 0: so the memory of a large map that no search of this thread has come to is never touched, and takes no room.
+const NOT_ON_LINE: i32 = 0;
 /// Then the numbers of the searches begin again.
 const LAST_SEARCH: u32 = 0x3ffe;
 
@@ -146,7 +146,7 @@ impl Field {
     }
     /// The numbers in m_onLine that belong to this search begin here.
     pub fn lineBase(&self) -> i32 {
-        (LAST_SEARCH + 1 - self.m_search) as i32 * LINE_SPAN
+        (LAST_SEARCH + 1 - self.m_search) as i32 * LINE_SPAN - i32::MAX
     }
     pub fn forgetLine(&mut self, cell: Cell) {
         self.m_onLine[cell.0 as usize] = NOT_ON_LINE
@@ -154,6 +154,12 @@ impl Field {
     /// cleanOpenAndClosedLists: what the search has looked at counts for the frame.
     pub fn end(&mut self) {
         self.m_cumulativeCellsAllocated += self.m_openCount + self.m_closedCount;
+        (self.m_openCount, self.m_closedCount) = (0, 0)
+    }
+
+    /// What a search leaves behind that has given up early: in the original the next one goes on with it. Here the next one on this thread is another one with each number of threads, so it must not hear of it.
+    pub fn forgetTheLast(&mut self) {
+        self.m_isTunneling = false;
         (self.m_openCount, self.m_closedCount) = (0, 0)
     }
 

@@ -204,7 +204,8 @@ fn armies_meet_where_the_map_says_so_for_their_start() {
     w[player].m_mpStartIndex = 11;
     w.the_mut::<ScriptEngine>().m_currentPlayer = Some(player);
     let mut meets = |zones: &[&str]| {
-        w.the_mut::<TerrainLogic>().m_triggers = zones.iter().map(|name| PolygonTrigger { m_triggerName: (*name).into(), ..Default::default() }).collect();
+        let areas = zones.iter().map(|name| PolygonTrigger { m_triggerName: (*name).into(), ..Default::default() }).collect();
+        w.the_mut::<TerrainLogic>().setTriggers(areas);
         w.now(Obj::default(), |w| ScriptEngine::qualifiedAreaName(w, &"CombatZone".into())).unwrap()
     };
     assert_eq!(meets(&["CombatZone"]), "CombatZone");

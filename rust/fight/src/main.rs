@@ -43,7 +43,7 @@ fn main() {
                     *best = best.min(t.elapsed().as_secs_f64() * 1000.0)
                 }
                 to = counters.read();
-                (sum, bytes) = (checksum(&w), w.bytes())
+                (sum, bytes) = (checksum(&w), w.room().iter().map(|it| it.1).sum())
             }
             let mean = best.iter().sum::<f64>() / frames as f64;
             best.sort_by(f64::total_cmp);

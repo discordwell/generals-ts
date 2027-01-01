@@ -30,8 +30,9 @@ use math::tri::Point_In_Triangle_2D;
 use math::trig::{Cos, Sin, Sqrt};
 use math::vector3::Vector3;
 use object::*;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use text::NameKeyGenerator;
+use text::{AsciiString, NameKeyGenerator};
 use world::{One, World};
 use xfer::State;
 
@@ -73,6 +74,8 @@ pub struct TerrainLogic {
     /// Which of them lie where, all of them and the water alone
     areas: Areas,
     waters: Areas,
+    /// Scripts call them by their names, several times for each computer player in each of their turns.
+    byName: BTreeMap<AsciiString, usize>,
     m_waterToUpdate: Vec<DynamicWaterEntry>,
     /// What else the file has: where the things of the map stand, its sides and teams
     pub objects: Vec<MapObject>,
@@ -176,9 +179,15 @@ impl TerrainLogic {
         let (least, most) = self.m_map.m_data.iter().fold((255, 0), |(least, most), z| (least.min(*z), most.max(*z)));
         (self.m_mapMinZ, self.m_mapMaxZ) = (least as Real * MAP_HEIGHT_SCALE, most as Real * MAP_HEIGHT_SCALE)
     }
+    pub fn setTriggers(&mut self, triggers: Vec<PolygonTrigger>) {
+        self.m_triggers = triggers;
+        self.index()
+    }
     fn index(&mut self) {
         self.areas = Areas::new(&self.m_triggers, |_| true);
-        self.waters = Areas::new(&self.m_triggers, |it| it.m_isWaterArea)
+        self.waters = Areas::new(&self.m_triggers, |it| it.m_isWaterArea);
+        // Of several with the same name the first one counts.
+        self.byName = self.m_triggers.iter().enumerate().rev().map(|(at, it)| (it.m_triggerName.clone(), at)).collect()
     }
 
     // ---- how far it goes
@@ -341,7 +350,7 @@ impl TerrainLogic {
     }
     /// Given a name, return the associated trigger area
     pub fn getTriggerAreaByName(&self, name: &[u8]) -> Option<PolygonTriggerRef> {
-        self.m_triggers.iter().position(|it| *it.m_triggerName == *name).map(PolygonTriggerRef::new)
+        self.byName.get(name).copied().map(PolygonTriggerRef::new)
     }
     /// getWaterHandle: the area of water with the highest water at the location
     pub fn getWaterHandle(&self, x: Real, y: Real) -> Option<usize> {

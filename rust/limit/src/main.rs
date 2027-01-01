@@ -6,7 +6,7 @@
 //!         map=Meridian seed=7 cash=10000            or settings="US=1;..." as in the head of a recording
 //!         steps=60 minutes=5,10,20,30               up to the last of these minutes of the game, and a table behind each
 //!         deep=1                                    also how long the turns of each class and the deeds of each function took; the watch itself costs some of it
-//!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it
+//!         slow=12                                   the longest frames by name: when, how long, and the three stages that took most of it; with deep=1 the six classes and functions too
 //!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
 //!         order=exact                               by the rules Original, with no more than eight
@@ -72,6 +72,7 @@ fn play(words: &[String]) -> Result<(), String> {
     println!("{} computers, {} threads, {steps} steps a second; begun in {:.1} s", computers(&w).len(), w.threads.count(), begin.elapsed().as_secs_f64());
 
     w.watch_it(number("deep", 0)? != 0);
+    let (mut turns, mut sites) = (Done::new(), Done::new());
     let isAlone = w.threads.count() == 1;
     let sums = number("sums", 0)?;
     let (mut last, mut sofar) = (0, BTreeMap::new());
@@ -85,13 +86,21 @@ fn play(words: &[String]) -> Result<(), String> {
                 let all: Vec<String> = w.sums().iter().filter(|(_, sum)| *sum != 0).map(|(name, sum)| format!("{name} {:08x}", *sum as u32)).collect();
                 println!("sums {}: {}", w.frame, all.join(", "))
             }
-            frames.push(Frame { frame, time, stages: stagesOf(&w, &mut sofar) })
+            let mut what = Vec::new();
+            if let Some(watch) = &mut w.watch {
+                for (all, more) in [(&mut turns, std::mem::take(&mut watch.turns)), (&mut sites, std::mem::take(&mut watch.sites))] {
+                    what.extend(more.iter().map(|(name, it)| (*name, it.all)));
+                    more.iter().for_each(|(name, it)| all.entry(name).or_default().add(it))
+                }
+            }
+            what.sort_by_key(|it| std::cmp::Reverse(it.1));
+            what.truncate(6);
+            frames.push(Frame { frame, time, stages: stagesOf(&w, &mut sofar), what })
         }
         println!("\nMinutes {last} to {minute}: {}", standing(&mut w));
-        let room: Vec<String> = w.the::<large::Large>().room().iter().map(|(what, bytes)| format!("{what} {}", bytes >> 20)).collect();
-        println!("  memory {} MB: rows {}, {}", memory(), w.bytes() >> 20, room.join(", "));
+        sayMemory(&w);
         say(&frames, slow, steps);
-        sayDeep(&mut w, frames.len());
+        sayDeep(std::mem::take(&mut turns), std::mem::take(&mut sites), frames.len());
         last = minute
     }
     let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
@@ -179,6 +188,14 @@ fn standing(w: &mut World) -> String {
     let alive = players.iter().filter(|player| buildings.contains_key(player)).count();
     format!("{alive} computers have a building, {} units and {} buildings are theirs, {all} things in all", of(&units), of(&buildings))
 }
+fn sayMemory(w: &World) {
+    let mut rows = w.room();
+    rows.sort_by_key(|(_, bytes, _)| std::cmp::Reverse(*bytes));
+    let all = rows.iter().map(|it| it.1).sum::<usize>() >> 20;
+    let most: Vec<String> = rows.iter().take(6).map(|(name, bytes, size)| format!("{name} {} (each {size} bytes)", bytes >> 20)).collect();
+    let room: Vec<String> = w.the::<large::Large>().room().iter().map(|(what, bytes)| format!("{what} {}", bytes >> 20)).collect();
+    println!("  memory {} MB: rows {all}, most of it {}; {}", memory(), most.join(", "), room.join(", "))
+}
 /// Of the whole program, in MB
 fn memory() -> usize {
     #[cfg(target_family = "wasm")]
@@ -196,7 +213,10 @@ struct Frame {
     frame: u32,
     time: Duration,
     stages: BTreeMap<&'static str, Times>,
+    /// With deep=1 what took most of it: turns of a class, deeds and what else has a name
+    what: Vec<(&'static str, Duration)>,
 }
+type Done = BTreeMap<&'static str, Spent>;
 fn stagesOf(w: &World, sofar: &mut BTreeMap<&'static str, Times>) -> BTreeMap<&'static str, Times> {
     let stages = w.watch.iter().flat_map(|watch| &watch.stages).filter(|stage| stage.name != "between frames");
     let since = |stage: &world::Stage| {
@@ -243,27 +263,29 @@ fn say(frames: &[Frame], slow: usize, steps: u32) {
         let mut stages: Vec<_> = it.stages.iter().collect();
         stages.sort_by_key(|(_, times)| std::cmp::Reverse(times.0));
         let stages: Vec<String> = stages.into_iter().take(3).map(|(name, times)| format!("{name} {:.1}", ms(times.0))).collect();
-        println!("    frame {} ({:.1} s): {:.1} ms: {}", it.frame, it.frame as f64 / steps as f64, ms(it.time), stages.join(", "))
+        let what: Vec<String> = it.what.iter().map(|(name, time)| format!("{} {:.1}", site(name), ms(*time))).collect();
+        println!("    frame {} ({:.1} s): {:.1} ms: {}", it.frame, it.frame as f64 / steps as f64, ms(it.time), stages.join(", "));
+        if !what.is_empty() {
+            println!("        {}", what.join(", "))
+        }
     }
 }
-/// Of the turns and deeds of these minutes, and then they are forgotten.
-fn sayDeep(w: &mut World, count: usize) {
-    let Some(watch) = &mut w.watch else { return };
+/// Of the name of a closure in a closure: the function in which it stands
+fn site(name: &str) -> String {
+    let inner = name.rsplit_once('<').map_or(name, |(_, inner)| inner);
+    let words: Vec<&str> = inner.split("::").filter(|word| !word.starts_with("{{")).collect();
+    words[words.len().saturating_sub(2)..].join("::")
+}
+/// Of the turns and deeds of these minutes
+fn sayDeep(turns: Done, sites: Done, count: usize) {
     let count = count.max(1) as f64;
-    let list = |all: BTreeMap<&'static str, Spent>, short: fn(&str) -> String| {
+    let list = |all: Done, short: fn(&str) -> String| {
         let mut list: Vec<(&&str, &Spent)> = all.iter().filter(|(_, it)| ms(it.all) * 1e3 / count >= 0.5 || ms(it.longest) >= 1.0).collect();
         list.sort_by_key(|(_, it)| std::cmp::Reverse(it.all));
         for (name, it) in list.into_iter().take(60) {
             println!("  {:60}{:10.1}{:10.2}{:10.2}", short(name), ms(it.all) * 1e3 / count, it.count as f64 / count, ms(it.longest))
         }
     };
-    // Of the name of a closure in a closure: the function in which it stands
-    let site = |name: &str| {
-        let inner = name.rsplit_once('<').map_or(name, |(_, inner)| inner);
-        let words: Vec<&str> = inner.split("::").filter(|word| !word.starts_with("{{")).collect();
-        words[words.len().saturating_sub(2)..].join("::")
-    };
-    let (turns, sites) = (std::mem::take(&mut watch.turns), std::mem::take(&mut watch.sites));
     if !turns.is_empty() {
         println!("  turns of each class on all threads together   microseconds of a step, how many, the longest in ms");
         list(turns, |name| name.into());

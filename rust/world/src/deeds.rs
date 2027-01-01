@@ -146,11 +146,11 @@ impl Out {
         const { assert!(align_of::<D>() <= align_of::<u128>()) }
         // SAFETY: `at` is where a D was written, and it is taken out once.
         unsafe fn run<D: FnOnce(&mut W)>(at: *const u128, w: &mut W) {
-            let begin = w.world().isWatchedDeep().then(std::time::Instant::now);
+            let begin = w.world().watched();
             // SAFETY: the caller says so.
             unsafe { at.cast::<D>().read()(w) }
-            if let Some(begin) = begin {
-                w.out.note_deed(std::any::type_name::<D>(), begin.elapsed())
+            if let (Some(begin), Some(end)) = (begin, w.world().watched()) {
+                w.out.note_deed(std::any::type_name::<D>(), end - begin)
             }
         }
         let at = self.values.len();

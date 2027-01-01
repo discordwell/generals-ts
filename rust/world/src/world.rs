@@ -54,6 +54,8 @@ pub struct World {
     pub(crate) ones: Vec<Option<Entry>>,
     /// What the files say. It does not change while there is a world.
     pub(crate) rules: Arc<dyn Any + Send + Sync>,
+    /// What type they are. Every rule asks for them, and `downcast_ref` would ask by way of a virtual function.
+    rulesKind: TypeId,
     pub(crate) order: Order,
     pub frame: u32,
     pub(crate) seed: u32,
@@ -101,6 +103,7 @@ impl World {
             table: Box::new([Raw::NONE; CLASSES]),
             pools: (0..CLASSES).map(|_| None).collect(),
             ones: Vec::new(),
+            rulesKind: (*rules).type_id(),
             rules,
             order,
             frame: 0,
@@ -143,8 +146,11 @@ impl World {
         self.random.words[0] ^= by
     }
     /// What the files say.
+    #[inline(always)]
     pub fn rules<R: 'static>(&self) -> &R {
-        self.rules.downcast_ref().expect("the world was made with other rules")
+        assert!(self.rulesKind == TypeId::of::<R>(), "the world was made with other rules");
+        // SAFETY: they are an R, as has just been asked, and stay the same as long as the world lives.
+        unsafe { &*(&raw const *self.rules).cast::<R>() }
     }
     #[inline(always)]
     pub fn isExact(&self) -> bool {
@@ -210,9 +216,9 @@ impl World {
         let owners = self.pools[T::NUMBER as usize].as_ref().map_or(&[][..], |pool| &pool.owners);
         owners.iter().enumerate().filter(|(_, owner)| **owner != 0).map(|(place, _)| Idx::new(T::NUMBER, place))
     }
-    /// Memory of all rows, in bytes.
-    pub fn bytes(&self) -> usize {
-        self.pools.iter().flatten().map(Pool::bytes).sum()
+    /// Memory of the rows of each class, in bytes, and how large one is, without what it holds elsewhere
+    pub fn room(&self) -> Vec<(&'static str, usize, usize)> {
+        self.pools.iter().flatten().map(|pool| (pool.info.name, pool.bytes(), pool.info.size)).collect()
     }
 
     #[inline(always)]

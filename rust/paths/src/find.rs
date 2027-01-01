@@ -36,9 +36,8 @@ fn apart(a: ICoord2D, b: &PathfindCellInfo) -> Real {
 pub fn search<R>(w: &W, who: &Who, ignore: ObjectID, does: impl FnOnce(&mut Search) -> R) -> R {
     let pf = w.the::<Pathfinder>();
     withField(|f| {
-        // In the original a search that has given up early leaves this behind for the next one. Here the next one on this thread is another one with each number of threads.
         if !w.isExact() {
-            f.m_isTunneling = false
+            f.forgetTheLast()
         }
         does(&mut Search { s: Seeker { w, pf, who, ignore }, f, start: ICoord2D::default(), goal: None })
     })
@@ -620,18 +619,29 @@ fn pathInRegion(path: &Path, bounds: &Region2D) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use math::basetype::IRegion2D;
     use std::sync::Arc;
     use threads::Threads;
     use world::{Order, World};
 
-    /// Two machines with one thread and with eight had other ways from then on: a search that had given up let the next one on its thread go through walls.
+    /// Two machines with one thread and with eight had other ways from then on: a search that had given up let the next one on its thread go through walls. And the cells that it had looked at counted for the next one, so that fewer got their ways in that frame.
     #[test]
     fn a_search_does_not_hear_how_the_one_before_it_ended() {
         let mut w = World::new(Order::Fast(1), 1, Arc::new(()), Arc::new(Threads::new(1)));
         w.put(Pathfinder::default());
         w.ask(|w| {
-            search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| search.f.m_isTunneling = true);
-            assert!(!search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| search.f.m_isTunneling))
+            let cells = Cells::new(false, IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 9, y: 9 } });
+            search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| {
+                search.f.begin(&cells);
+                let info = search.f.allocateInfo(&cells, cells.ground(1, 1), 1, 1);
+                search.f.open(info.unwrap_or(0));
+                search.f.m_isTunneling = true
+            });
+            assert!(!search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| {
+                let isTunneling = search.f.m_isTunneling;
+                search.end(isTunneling)
+            }));
+            assert_eq!(takeCellsExamined(), 0)
         })
     }
 }

@@ -46,7 +46,7 @@ pub struct Spent {
     pub longest: Duration,
 }
 impl Spent {
-    pub(crate) fn add(&mut self, more: &Spent) {
+    pub fn add(&mut self, more: &Spent) {
         self.all += more.all;
         self.count += more.count;
         self.longest = self.longest.max(more.longest)
@@ -80,9 +80,10 @@ impl World {
             sites: BTreeMap::new(),
         }))
     }
+    /// What the clock says, where each turn and each deed is measured
     #[inline(always)]
-    pub(crate) fn isWatchedDeep(&self) -> bool {
-        self.watch.as_ref().is_some_and(|watch| watch.isDeep)
+    pub(crate) fn watched(&self) -> Option<Duration> {
+        self.watch.as_ref().filter(|watch| watch.isDeep).map(|_| clock(self.threads.count() == 1))
     }
     /// What has been done since the last mark was this.
     #[inline(always)]
@@ -97,7 +98,7 @@ impl World {
         let Some(watch) = &mut self.watch else { return };
         let (time, shared) = (now - watch.last, Duration::from_nanos(all - watch.shared));
         (watch.last, watch.shared) = (now, all);
-        match watch.stages.iter_mut().find(|stage| std::ptr::eq(stage.name, name)) {
+        match watch.stages.iter_mut().find(|stage| stage.name == name) {
             Some(stage) => {
                 stage.time += time;
                 stage.shared += shared
@@ -111,24 +112,22 @@ impl W<'_> {
     /// A part of a rule that somebody wants to see by a name of its own, where each turn is measured
     #[inline]
     pub fn timed<R>(&mut self, name: &'static str, does: impl FnOnce(&mut Self) -> R) -> R {
-        if !self.world().isWatchedDeep() {
-            return does(self);
-        }
-        let begin = Instant::now();
+        let begin = self.world().watched();
         let result = does(self);
-        self.out.note_deed(name, begin.elapsed());
+        if let (Some(begin), Some(end)) = (begin, self.world().watched()) {
+            self.out.note_deed(name, end - begin)
+        }
         result
     }
 }
 impl Now<'_> {
     #[inline]
     pub fn timed<R>(&mut self, name: &'static str, does: impl FnOnce(&mut Self) -> R) -> R {
-        if !self.0.world().isWatchedDeep() {
-            return does(self);
-        }
-        let begin = Instant::now();
+        let begin = self.0.world().watched();
         let result = does(self);
-        self.0.out.note_deed(name, begin.elapsed());
+        if let (Some(begin), Some(end)) = (begin, self.0.world().watched()) {
+            self.0.out.note_deed(name, end - begin)
+        }
         result
     }
 }

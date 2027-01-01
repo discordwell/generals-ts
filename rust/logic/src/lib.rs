@@ -223,6 +223,7 @@ fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     }
     // Whoever has taken the state of another machine makes the ground of large battles anew. It is the one that the other has, since that was made to fit the cells at the end of the last step, and nothing has changed them yet.
     Large_beforeWays(w);
+    w.mark("the ground");
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
     for part in head {
@@ -266,6 +267,7 @@ fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     }
     w.mark("disabled");
     Large_beforeWays(w);
+    w.mark("the ground");
     w.next_frame();
     settleTruce(w);
     true

@@ -466,7 +466,7 @@ impl ScriptEngine {
         }
 
         // Reset the entered/exited flag in teams, so the next update sets them correctly.  Also, execute any team created scripts.
-        PlayerList::updateTeamStates(w);
+        w.timed("updateTeamStates", PlayerList::updateTeamStates);
         // Clear the UI Interaction flags.
         w.the_mut::<ScriptEngine>().m_uiInteractions.clear();
         // update all sequential stuff.
@@ -475,10 +475,15 @@ impl ScriptEngine {
 
     /// Execute a list of scripts
     fn executeScripts(w: &mut Now, all: &Scripts, scripts: std::ops::Range<ScriptRef>) {
-        for script in scripts {
+        // Sixty-four computer players have tens of thousands of them, and most have done what they do, or are not looked at in this turn. Two lists say so, and nobody has to go to the script itself.
+        let now = w.getFrame();
+        let isDue = |w: &Now, at: &usize| engine(w).m_isActive[*at] && now >= engine(w).m_frameToEvaluateAt[*at];
+        let mut next = scripts.start as usize;
+        while let Some(at) = (next..scripts.end as usize).find(|at| isDue(w, at)) {
+            next = at + 1;
             // Don't execute subroutines, except when called by other scripts.
-            if !all.scripts[script as usize].m_isSubroutine {
-                Self::executeScript(w, all, script)
+            if !all.scripts[at].m_isSubroutine {
+                Self::executeScript(w, all, at as ScriptRef)
             }
         }
     }

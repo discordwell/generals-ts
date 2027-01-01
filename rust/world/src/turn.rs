@@ -162,8 +162,7 @@ impl<'a> W<'a> {
     #[inline(always)]
     pub fn rules<R: 'static>(&self) -> &'a R {
         // SAFETY: the world holds the rules as long as it lives, does not change them, and lives longer than 'a.
-        let rules = unsafe { &(*self.world).rules };
-        rules.downcast_ref().expect("the world was made with other rules")
+        unsafe { (*self.world).rules() }
     }
 
     // ---- chance

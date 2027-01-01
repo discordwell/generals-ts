@@ -233,7 +233,7 @@ pub fn fill() {
         if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
             return Some(way);
         }
-        let path = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to));
+        let path = w.timed("findPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to)));
         // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
         if path.is_none() && w.isOptimized() { object::Large_findPath(w, set, from, to, 0.0).flatten() } else { path }
     });
@@ -254,7 +254,7 @@ pub fn fill() {
             *to = way.m_nodes.last()?.m_pos;
             return Some(way);
         }
-        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findClosestPath(from, to, blocked, pathCostMultiplier))
+        w.timed("findClosestPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.findClosestPath(from, to, blocked, pathCostMultiplier)))
     });
     Pathfinder_patchPath.fill(|w, set, blocked, ignore| {
         let ai = w[w.me()].m_ai.map(|ai| w.mine(ai))?;
@@ -270,7 +270,7 @@ pub fn fill() {
                 return way;
             }
         }
-        find::search(w, &me(w).with(&w[set]), ignore, |search| search.patchPath(&w[original], blocked))
+        w.timed("patchPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.patchPath(&w[original], blocked)))
     });
     Pathfinder_findAttackPath.fill(|w, set, from, victim, victimPos, weapon, ignore| {
         if !isReady(w) {
@@ -280,13 +280,13 @@ pub fn fill() {
             let part = if far > range { (far - range) / far } else { 0.0 };
             return straight(w, &Coord3D { x: from.x + way.x * part, y: from.y + way.y * part, z: victimPos.z });
         }
-        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findAttackPath(from, victim, victimPos, weapon))
+        w.timed("findAttackPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.findAttackPath(from, victim, victimPos, weapon)))
     });
     Pathfinder_findSafePath.fill(|w, set, _, repulsorPos1, repulsorPos2, repulsorRadius| {
         if !isReady(w) {
             return None;
         }
-        find::search(w, &me(w).with(&w[set]), ignored(w), |search| search.findSafePath(repulsorPos1, repulsorPos2, repulsorRadius))
+        w.timed("findSafePath", |w| find::search(w, &me(w).with(&w[set]), ignored(w), |search| search.findSafePath(repulsorPos1, repulsorPos2, repulsorRadius)))
     });
     Pathfinder_getAircraftPath.fill(|w, to| if isReady(w) { Some(aircraft::getAircraftPath(w, to)) } else { straight(w, to) });
     Pathfinder_getMoveAwayFromPath.fill(|w, other, pathToAvoid, _, pathToAvoid2| {
