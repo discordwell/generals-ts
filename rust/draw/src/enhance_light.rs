@@ -592,7 +592,7 @@ const WHOLE: &str = "void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1
 /// For whoever draws into the world and asks how far away what is there already lies
 pub const FAR_AT: &str = "
 uniform sampler2D facts;
-float farAt(vec2 at) { return dot(texelFetch(facts, ivec2(at), 0).zw, vec2(255. / 256., 255. / 65536.)) * 4096.; }
+float farAt(vec2 at) { return dot(texelFetch(facts, ivec2(at), 0).zwy, vec3(255. / 256., 255. / 65536., 255. / 16777216.)) * 4096.; }
 ";
 
 const HEAD: &str = "#version 300 es
@@ -603,6 +603,8 @@ layout(location=0) out vec4 pixel;
 const float FAR = 4096.; // What lies beyond it is neither in a soft shadow nor close to anything.
 /// The distance in the last two numbers of a texel
 float far(vec4 fact) { return dot(fact.zw, vec2(255. / 256., 255. / 65536.)) * FAR; }
+/// The same of `FACTS`, whose second number goes on where these two end: else a puff near the eye has stripes where it goes into the ground.
+float finely(vec4 fact) { return dot(fact.zwy, vec3(255. / 256., 255. / 65536., 255. / 16777216.)) * FAR; }
 vec2 apart(float distance) { float k = clamp(distance / FAR, 0., .99998) * 256.; return vec2(floor(k), floor(fract(k) * 256.)) / 255.; }
 ";
 
@@ -645,7 +647,8 @@ const SHOW_GLOW: &str = "void main() {
 
 const FACTS: &str = "void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  pixel = vec4(texelFetch(first, at, 0).a, 1., apart(numbers.x / (numbers.y - texelFetch(second, at, 0).r)));
+  float distance = numbers.x / (numbers.y - texelFetch(second, at, 0).r), k = clamp(distance / FAR, 0., .99998) * 65536.;
+  pixel = vec4(texelFetch(first, at, 0).a, floor(fract(k) * 256.) / 255., apart(distance));
 }";
 
 /// How much of the sky over a point others take away: from points around it, whose number and turn is another one in each of 4 by 4 points, which SMOOTH takes together
@@ -654,13 +657,13 @@ vec3 spot(ivec2 at, float distance) { return vec3(((vec2(at) + .5 - more.xy) / m
 void main() {
   ivec2 middle = ivec2(gl_FragCoord.xy), most = textureSize(first, 0) - 1, at = min(2 * middle, most);
   vec4 fact = texelFetch(first, at, 0);
-  float distance = far(fact);
+  float distance = finely(fact);
   pixel = vec4(1., 1., fact.zw);
   if (distance > .9 * FAR) return;
   vec3 here = spot(at, distance);
   // The side of the neighbour that lies closer, so that no edge gets the slope of what is behind it
-  vec3 left = here - spot(at - ivec2(2, 0), far(texelFetch(first, max(at - ivec2(2, 0), 0), 0))), right = spot(at + ivec2(2, 0), far(texelFetch(first, min(at + ivec2(2, 0), most), 0))) - here;
-  vec3 below = here - spot(at - ivec2(0, 2), far(texelFetch(first, max(at - ivec2(0, 2), 0), 0))), above = spot(at + ivec2(0, 2), far(texelFetch(first, min(at + ivec2(0, 2), most), 0))) - here;
+  vec3 left = here - spot(at - ivec2(2, 0), finely(texelFetch(first, max(at - ivec2(2, 0), 0), 0))), right = spot(at + ivec2(2, 0), finely(texelFetch(first, min(at + ivec2(2, 0), most), 0))) - here;
+  vec3 below = here - spot(at - ivec2(0, 2), finely(texelFetch(first, max(at - ivec2(0, 2), 0), 0))), above = spot(at + ivec2(0, 2), finely(texelFetch(first, min(at + ivec2(0, 2), most), 0))) - here;
   vec3 normal = normalize(cross(abs(left.z) < abs(right.z) ? left : right, abs(below.z) < abs(above.z) ? below : above));
   if (dot(normal, here) > 0.) normal = -normal;
   float reach = min(2. * numbers.z * numbers.w / distance, 120.), sum = 0., close = 0.;
@@ -671,7 +674,7 @@ void main() {
     float part = (float(i) + fract(turn * 7.)) / 12., angle = 6.2831853 * (turn + float(i) * .618034);
     ivec2 there = at + ivec2(vec2(cos(angle), sin(angle)) * reach * (.03 + .97 * part * part));
     if (any(lessThan(there, ivec2(0))) || any(greaterThan(there, most))) continue;
-    vec3 way = spot(there, far(texelFetch(first, there, 0))) - here;
+    vec3 way = spot(there, finely(texelFetch(first, there, 0))) - here;
     float square = dot(way, way), part2 = max(0., dot(way, normal) - .002 * distance) / sqrt(square + .3);
     sum += part2 * max(0., 1. - square / (numbers.z * numbers.z));
     close += part2 * max(0., 1. - square / 25.);

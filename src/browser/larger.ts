@@ -176,7 +176,8 @@ export class Larger {
   /** How much too soft this one is still to be seen, in parts of a level (BLURS). 0: as it is. */
   blurOf(texture: WebGLTexture): number {
     const one = this.rising.size > 0 ? this.rising.get(texture) : undefined
-    return one ? Math.max(0, Math.ceil(BLURS * one.levels * (1 - (this.now - one.since) / RISE))) : 0
+    // It may have come since the last picture, whose time `now` is. No softer than the game's own, or a tank is one plain colour for a moment.
+    return one ? Math.ceil(BLURS * one.levels * (1 - Math.min(1, Math.max(0, (this.now - one.since) / RISE)))) : 0
   }
 
   /** The ground: each square is made for itself, since it goes on at its edges with its other side. What is seen from far away stays as it is. */
