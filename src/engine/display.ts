@@ -164,9 +164,6 @@ export abstract class Display extends SubsystemInterface {
   }
   /** The same picture again between two frames of the logic, for FramePacer. */
   drawBetween(): void {}
-
-  /** Not in the C++: a picture that nobody sees, for the card, once `prepare` has made all ready for it. What comes back says how much of it is done, from 0 to 1. Null: whoever draws here would have to wait for it, and nothing was done. */
-  rehearse(prepare: () => void): (() => number) | null { return null }
   abstract setTimeOfDay(tod: TimeOfDay): void
   abstract createLightPulse(pos: Coord3D | null, color: RGBColor | null, innerRadius: number, attenuationWidth: number, increaseFrameTime: number, decayFrameTime: number): void
   abstract drawLine(startX: number, startY: number, endX: number, endY: number, lineWidth: number, lineColor: number): void

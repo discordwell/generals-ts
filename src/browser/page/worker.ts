@@ -219,15 +219,11 @@ async function meetPainter(port: MessagePort): Promise<Card | null> {
 }
 /** Whether the worker that draws has pictures enough that nobody has seen yet. */
 let isPainterBehind = (): boolean => false
-/** So many milliseconds may still be read ahead until a picture of the game was shown. What is read goes to the worker that draws, and while that one takes it in nobody sees a picture. */
-let mayRead = Infinity
 let shown = 0
-/** Nobody shall see the picture that the engine draws now. */
-let isRehearsal = false
 /** What the picture shows that is done now. */
 function timeOfPicture(): PictureTime {
   const pacer = G.TheFramePacer, isInRoom = G.TheNetwork?.isInGame() ?? false
-  return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isRehearsal, isCameraTold: engine !== null && pacer!.movesCamera() }
+  return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
 async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, armies = null, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
@@ -288,27 +284,9 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures, every }) => {
       shown = pictures
-      if (engine && !G.TheGameLogic!.isLoadingMap()) mayRead = STEP / 2
       if (G.TheFramePacer) G.TheFramePacer.m_shownFPS = 1000 / every
     })
     isPainterBehind = () => drawn - shown > WAITING
-    let rehearsed = 0
-    way.on<ToEngine['rehearsed']>('rehearsed', part => {
-      rehearsed = part
-      if (part === 1) mayRead = Infinity // Until the others have loaded the map too
-    })
-    D3D8.Rehearse = draw => {
-      const before = drawn
-      rehearsed = mayRead = 0
-      isRehearsal = true
-      try {
-        draw()
-      } finally {
-        isRehearsal = false
-      }
-      // Without a card there is no picture.
-      return () => (drawn === before ? 1 : rehearsed)
-    }
     const readers: Parameters<NonNullable<typeof D3D8.ReadScreen>>[0][] = []
     D3D8.ReadScreen = hear => {
       readers.push(hear)
@@ -516,7 +494,7 @@ function tellRoom(): void {
   const isBeside = room?.main != null
   const now: InRoom = {
     code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
-    watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
+    watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, hasPlace: room != null && room.me < SLOTS, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines && (!asksPass || room.values.get(PASS) === '1') || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, isSlow: isPlaying && room !== null && room !== undefined && G.TheLAN!.isSlow(), without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
@@ -836,10 +814,8 @@ function ownRound(): void {
       many?.step()
       running.moveCamera()
     }
-    let isReading = mayRead <= 0
-    for (let from = performance.now(); engine && mayRead > 0 && from < now + STEP / 2 && (isReading = readAhead());) {
-      mayRead += from - (from = performance.now())
-    }
+    let isReading = false
+    while (engine && (isReading = readAhead()) && performance.now() < now + STEP / 2);
     garbage.look(isReading)
     const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()

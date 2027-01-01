@@ -146,8 +146,6 @@ export interface PictureTime {
   heard: Time
   /** Nothing is on its way in it, and it is shown as soon as it is there: a film, or the picture while a map loads. */
   isAtOnce: boolean
-  /** Nobody shall see it: the card gets what the first picture of a game needs, while the loading screen stands. */
-  isRehearsal?: boolean
   /** Is each move of the camera told by a letter of its own? Else it goes with the tapes, as in a scene that a script directs, or behind somebody whom it follows. */
   isCameraTold: boolean
 }
@@ -205,8 +203,6 @@ export interface ToEngine {
   returned: { words: ArrayBuffer; pieces: ArrayBuffer[] }
   /** The newest tape was shown for the first time, and with those before it that makes so many since the start. As long as more than WAITING have not been shown the engine draws none, and the logic goes on. */
   shown: { pictures: number; /** From one picture to the next, in the mean of the last second. */ every: number }
-  /** So much is done of a picture that nobody shall see, from 0 to 1. */
-  rehearsed: number
   /** The crate has stopped with this error. From now on all has to be on the tape. */
   broken: string
   /** As it lies in a surface of D3DFMT_A8R8G8B8, one row close behind the other. */

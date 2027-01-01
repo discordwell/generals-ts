@@ -37,7 +37,6 @@ import type { Ref } from '../engine/ref.ts'
 import { type PixelShader, pixelShader, type VertexShader, vertexShader } from './d3d8asm.ts'
 import { Card, CubeTexture, depthFormat, type GL, isTextureFormat, IndexBuffer, PlaneTexture, Stream, Surface, type Texture, VertexArray, VertexBuffer, VolumeTexture } from './d3d8resources.ts'
 import { BLURS } from './larger.ts'
-import { hearOfProgram } from './newprograms.ts'
 import {
   AIR, ALPHAFUNC_SHIFT, AMBIENT_SHIFT, COUNT_SHIFT, DIFFUSE, DIFFUSE_SHIFT, DIRECTIONAL_SHIFT, EMISSIVE_SHIFT, fixedPixel, fixedStages, fixedVertex, FLAT, FOG, FOGTABLE_SHIFT,
   FOGVERTEX_SHIFT, GENERATE_SHIFT, KEY, LIGHTING, LIGHT_VECTORS, LOCALVIEWER, LODBIAS, NORMAL, NORMALIZE, POINTS, POINTSCALE, POINT_SHIFT, POSITION, PROJECTED, PSIZE, RANGEFOG,
@@ -444,7 +443,6 @@ export class Device implements IDirect3DDevice8 {
     this.vertexStream.name = this.indexStream.name = null
     this.programs.clear()
     this.halves.clear()
-    this.coming.clear()
     this.samplers.clear()
     this.layouts.clear()
     this.program = this.layout = this.boundArray = this.gamma = null
@@ -1042,7 +1040,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   DrawPrimitive(PrimitiveType: number, StartVertex: number, PrimitiveCount: number): HRESULT {
     const { buffer } = this.streams[0]!
     if (!PrimitiveCount || !buffer) return D3D_OK
-    if (this.onlyPrograms) return this.expect(PrimitiveType)
     this.prepare(PrimitiveType)
     const count = vertices(PrimitiveType, PrimitiveCount)
     if (this.outlined(PrimitiveType)) this.outline(PrimitiveType, PrimitiveCount, null, 0)
@@ -1056,7 +1053,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   DrawIndexedPrimitive(PrimitiveType: number, _minIndex: number, _NumVertices: number, startIndex: number, primCount: number): HRESULT {
     const { gl, indices } = this, { buffer } = this.streams[0]!
     if (!primCount || !indices || !buffer) return D3D_OK
-    if (this.onlyPrograms) return this.expect(PrimitiveType)
     this.prepare(PrimitiveType)
     const count = vertices(PrimitiveType, primCount), wide = indices.bytes === 4, numbers = wide ? indices.memory.u32 : indices.memory.u16
     let most = 0
@@ -1080,7 +1076,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   DrawPrimitiveUP(PrimitiveType: number, PrimitiveCount: number, pVertexStreamZeroData: D3DPOINTER, VertexStreamZeroStride: number): HRESULT {
     if (!PrimitiveCount) return D3D_OK
     this.given(VertexStreamZeroStride)
-    if (this.onlyPrograms) return this.expect(PrimitiveType)
     this.prepare(PrimitiveType)
     const count = vertices(PrimitiveType, PrimitiveCount)
     this.vertexStream.put(pVertexStreamZeroData.u8, pVertexStreamZeroData.offset, count * VertexStreamZeroStride)
@@ -1216,33 +1211,14 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     if (this.unit !== i) this.gl.activeTexture(this.gl.TEXTURE0 + (this.unit = i))
   }
 
-  /** What would draw has its program built beside this thread, and draws nothing: for a picture that comes soon. */
-  onlyPrograms = false
-  private expect(type: number): HRESULT {
-    this.asPoints(type)
-    this.choose()
-    this.program = null
-    this.dirty |= DIRTY_KEY
-    return D3D_OK
-  }
-  private readonly coming = new Map<string, WebGLProgram>()
-  private parallel: KHR_parallel_shader_compile | null = null
-  /** How many of them are still being built, as far as the browser tells. */
-  get programsToCome(): number {
-    const { gl } = this
-    this.parallel ??= gl.getExtension('KHR_parallel_shader_compile')
-    return this.parallel ? [...this.coming.values()].filter(program => !gl.getProgramParameter(program, this.parallel!.COMPLETION_STATUS_KHR)).length : 0
-  }
-
-  private asPoints(type: number): void {
-    const points = type === D3DPT_POINTLIST || (type >= D3DPT_TRIANGLELIST && this.rs[D3DRS_FILLMODE] === D3DFILL_POINT)
-    if (points === this.pointsNow) return
-    this.pointsNow = points
-    this.dirty |= DIRTY_KEY
-  }
   /** Brings WebGL to where the states are. */
   private prepare(type: number): void {
-    this.asPoints(type)
+    const { gl } = this
+    const points = type === D3DPT_POINTLIST || (type >= D3DPT_TRIANGLELIST && this.rs[D3DRS_FILLMODE] === D3DFILL_POINT)
+    if (points !== this.pointsNow) {
+      this.pointsNow = points
+      this.dirty |= DIRTY_KEY
+    }
     if (this.dirty & DIRTY_KEY) {
       if (this.dirty & DIRTY_TARGET) this.bindTarget()
       this.choose()
@@ -1538,32 +1514,23 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     }
     if (program) {
       if (program !== this.program) gl.useProgram(program.program)
-    } else {
-      const key = this.key.slice(), sources = this.sourcesOf(key)
-      if (this.onlyPrograms) {
-        const name = sources.vertex + sources.fragment
-        if (!this.coming.has(name)) this.coming.set(name, this.build(sources.vertex, sources.fragment))
-        return
-      }
-      list.push((program = this.compile(key, sources)))
-    }
+    } else list.push((program = this.compile()))
     this.program = program
   }
 
-  private sourcesOf(key: Int32Array): { vertex: string; fragment: string; textures: number } {
-    const { shader, pixel } = this
+  private compile(): Program {
+    const { gl, shader, pixel } = this
+    const key = this.key.slice()
     const { textures, coords } = pixel ? { textures: pixel.shader.textures, coords: key[KEY.PIXEL]! & SPRITE ? 0 : pixel.shader.coords } : fixedStages(key)
-    return { vertex: shader.vertex ? shader.vertex.source(coords, key[KEY.VERTEX]!) : fixedVertex(key, coords), fragment: pixel ? pixel.shader.source(key) : fixedPixel(key), textures }
-  }
-  private compile(key: Int32Array, { vertex, fragment, textures }: { vertex: string; fragment: string; textures: number }): Program {
-    const { gl } = this, program = this.link(vertex, fragment)
+    const vertex = shader.vertex ? shader.vertex.source(coords, key[KEY.VERTEX]!) : fixedVertex(key, coords)
+    const program = this.link(vertex, pixel ? pixel.shader.source(key) : fixedPixel(key))
     gl.useProgram(program)
     this.counts.programs++
     return new Program(gl, key, program, textures)
   }
 
-  /** It goes on beside this thread until somebody asks for it. The halves are kept: many programs share one. */
-  private build(vertex: string, fragment: string): WebGLProgram {
+  /** The halves are kept: many programs share one. */
+  private link(vertex: string, fragment: string): WebGLProgram {
     const { gl } = this
     const half = (type: number, source: string): WebGLShader => {
       let shader = this.halves.get(source)
@@ -1574,17 +1541,12 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
       }
       return shader
     }
-    hearOfProgram(vertex, fragment)
     const program = gl.createProgram()
-    for (const part of [half(gl.VERTEX_SHADER, vertex), half(gl.FRAGMENT_SHADER, fragment)]) gl.attachShader(program, part)
+    const parts = [half(gl.VERTEX_SHADER, vertex), half(gl.FRAGMENT_SHADER, fragment)]
+    for (const part of parts) gl.attachShader(program, part)
     gl.linkProgram(program)
-    return program
-  }
-  private link(vertex: string, fragment: string): WebGLProgram {
-    const { gl, coming } = this, program = coming.get(vertex + fragment) ?? this.build(vertex, fragment)
-    coming.delete(vertex + fragment)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error(`Direct3D: ${gl.getProgramInfoLog(program)}\n${[vertex, fragment].map(part => gl.getShaderInfoLog(this.halves.get(part)!)).join('\n')}\n${vertex}\n${fragment}`)
+      throw new Error(`Direct3D: ${gl.getProgramInfoLog(program)}\n${parts.map(p => gl.getShaderInfoLog(p)).join('\n')}\n${vertex}\n${fragment}`)
     }
     return program
   }

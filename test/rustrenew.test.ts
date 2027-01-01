@@ -10,7 +10,7 @@ const programOf = (megabytes: number) => {
 /** What `renew` does for an engine that has this program, when `meanwhile` happens while the new one is made. */
 async function renew(old: ReturnType<typeof programOf>, meanwhile = {}): Promise<{ old: typeof old; fresh: typeof old; has: typeof old }> {
   let made = 0
-  const fresh = programOf(34), logic = { program: old, exports: old.exports, isPlaying: false, prepared: null, make: async () => (made++, Object.assign(logic, meanwhile), fresh) }
+  const fresh = programOf(34), logic = { program: old, exports: old.exports, isPlaying: false, preparedFor: null, make: async () => (made++, Object.assign(logic, meanwhile), fresh) }
   const { renew } = RustLogic.prototype as unknown as { renew(this: object): Promise<void> }
   // It is asked in every round.
   await Promise.all([renew.call(logic), renew.call(logic)])
@@ -24,7 +24,7 @@ test('behind a game on a large map the engine in Rust gives its memory back, but
   assert.ok(large.has === large.fresh && large.fresh.hasBegun && large.old.hasEnded)
   const small = await renew(programOf(134))
   assert.ok(small.has === small.old && !small.old.hasEnded)
-  for (const meanwhile of [{ isPlaying: true }, { prepared: { network: null } }]) {
+  for (const meanwhile of [{ isPlaying: true }, { preparedFor: {} }]) {
     const late = await renew(programOf(638), meanwhile)
     assert.ok(late.has === late.old && !late.old.hasEnded && late.fresh.hasEnded)
   }

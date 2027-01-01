@@ -574,7 +574,6 @@ impl Scene {
         if let Some(trees) = &mut self.trees {
             trees.prepare(is_sampled);
         }
-        self.effects.prepare();
         if enhance.pictures >= 2 {
             self.tracks.prepare();
         }

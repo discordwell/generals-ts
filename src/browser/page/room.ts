@@ -193,6 +193,8 @@ export interface InRoom {
   wait: Waiting | null
   players: number
   isHost: boolean
+  /** He has an army, or will have one. */
+  hasPlace: boolean
   /** By these names the host waits for people before he can start. */
   notReady: readonly string[]
   /** He can end the match for all. */
@@ -355,7 +357,7 @@ function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolea
 }
 
 /** For whoever streams the match: an address for his streaming program, which shows who leads and where the armies are, without the game (docs/streaming.md), and how late. */
-function streamChoice(link: Link, canvas: HTMLElement): { element: HTMLElement; show(is: boolean, code: string, watch: number | null): void } {
+function streamChoice(link: Link, canvas: HTMLElement): { element: HTMLElement; show(is: boolean, code: string, least: number): void } {
   const element = document.createElement('div'), late = document.createElement('select')
   late.title = late.ariaLabel = 'Stream window'
   late.append(...[0, 60, LATE, 300, 600].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))))
@@ -385,13 +387,12 @@ function streamChoice(link: Link, canvas: HTMLElement): { element: HTMLElement; 
   element.append('Stream window', late, copy)
   return {
     element,
-    show(is, now, watch) {
+    show(is, now, least) {
       if (now !== code) isThere = false
       code = now
       element.hidden = !is
-      // It is never earlier than for those who watch.
-      for (const option of late.options) option.disabled = Number(option.value) < (watch ?? LATE)
-      if (late.selectedOptions[0]?.disabled) late.value = String(watch ?? LATE)
+      for (const option of late.options) option.hidden = option.disabled = Number(option.value) < least
+      if (Number(late.value) < least) late.value = String(least)
     },
   }
 }
@@ -569,7 +570,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -605,7 +606,8 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (now.isPlaying && now.isDown) without.before(back.element)
     else (now.isPlaying ? menu : plate).append(back.element)
     // Only where a machine plays there is somebody who knows all of it and can tell it.
-    streaming.show(now.isHost && !now.isBeside && now.isHosted === true, now.code, now.watch)
+    // It shows the whole map: whoever plays himself gets it late, and nobody sooner than those who watch. The relay sees to it.
+    streaming.show(now.isHost && !now.isBeside && now.isHosted === true, now.code, Math.max(now.watch ?? LATE, now.hasPlace ? LATE : 0))
     if (streaming.element.parentElement !== (now.isPlaying ? menu : plate)) (now.isPlaying ? menu : plate).append(streaming.element)
     lookingOn.hidden = !now.canLookOn
     late.value = String(now.isLate)

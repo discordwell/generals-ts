@@ -485,10 +485,6 @@ export const D3D8 = {
    * `places` are those of pictures that are drawn each by itself: left, top, right and bottom in parts of the whole.
    */
   Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number, places?: readonly (readonly number[])[]) => void) | null,
-  /**
-   * Where another worker draws: what `draw` draws is no picture that anybody sees. The card has all that it needs for it afterwards. What comes back says how much of that is done, from 0 to 1. Null: nobody draws beside the engine.
-   */
-  Rehearse: null as ((draw: () => void) => () => number) | null,
   /** The picture on the screen, for whoever has no card to read it from: it comes later. As a locked surface of D3DFMT_A8R8G8B8. */
   ReadScreen: null as ((hear: (picture: D3DLOCKED_RECT, width: number, height: number) => void) => void) | null,
   /** The same for a texture that is put together of files. Each has a square in it, from `x` and `y` on, and around that four points of its other side. A file is null where its square is not all of its picture. */

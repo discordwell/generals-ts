@@ -65,7 +65,7 @@ function settingsOf(game: GameInfo): string {
   }
 }
 
-/** A skirmish or a game against others that has just begun, or whose loading screen still stands, Rust begins by itself, and the recording of one too. All other games go over as they stand. */
+/** A skirmish or a game against others that has just begun, or waits for the others, Rust begins by itself, and the recording of one too. All other games go over as they stand. */
 export const beginsThere = (logic: GameLogic): boolean => (logic.getFrame() === 1 || logic.m_isWaitingForOthers) && G.TheGameInfo !== null && (
   logic.isInSkirmishGame() ? G.TheGameInfo === G.TheSkirmishGameInfo : logic.isInMultiplayerGame() || logic.isInReplayGame() && G.TheRecorder!.getGameMode() !== GAME_SINGLE_PLAYER
 )

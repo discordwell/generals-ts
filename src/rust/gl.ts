@@ -1,7 +1,5 @@
 // WebGL 2 for the crate draw: the functions that rust/draw/src/gl.rs asks for, by their names there. Objects are numbers, 0 is none.
 
-import { hearOfProgram } from '../browser/newprograms.ts'
-
 /** `memory` is asked anew each time, since it moves when it grows. Whoever has an object of his own for the crate puts it into `objects`, and its place there is its number. `onBound` hears of each texture that is bound. */
 export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory, objects: unknown[] = [null], onBound: (texture: WebGLTexture | null) => void = () => {}): Record<string, (...words: number[]) => number | void> {
   const add = (object: unknown): number => objects.push(object) - 1
@@ -181,9 +179,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     draw_elements_instanced: (mode, count, kind, offset, instances) => (settle(), gl.drawElementsInstanced(mode!, count!, kind!, offset!, instances!)),
     make_program: (vertex, vertexLength, pixel, pixelLength) => {
       parallel ??= gl.getExtension('KHR_parallel_shader_compile') // Without it the browser builds when it is asked for the result.
-      const made = gl.createProgram()!, sources = [text(vertex!, vertexLength!), text(pixel!, pixelLength!)] as const
-      hearOfProgram(...sources)
-      const shaders = [build(gl.VERTEX_SHADER, sources[0]), build(gl.FRAGMENT_SHADER, sources[1])]
+      const made = gl.createProgram()!
+      const shaders = [build(gl.VERTEX_SHADER, text(vertex!, vertexLength!)), build(gl.FRAGMENT_SHADER, text(pixel!, pixelLength!))]
       for (const shader of shaders) gl.attachShader(made, shader)
       gl.linkProgram(made)
       building.set(made, { shaders, told: [] })

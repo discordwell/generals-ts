@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 27
+export const PROTOCOL = 28
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -263,7 +263,7 @@ export const upLetter = message({
   hide: { id: uint },
   /** He is out of this match, or only watches it, and wants to play another one beside it. The answer is 'aside'. */
   aside: {},
-  /** An address for the window of his stream, and so many seconds later than it happens it shows the match, by the host. It is at least as late as for those who watch. The answer is 'stream'. */
+  /** An address for the window of his stream, and so many seconds later than it happens it shows the match, by the host. It is never earlier than for those who watch, nor than three minutes when he plays himself. The answer is 'stream'. */
   stream: { late: seconds },
   /** He has come in the middle of the match, and wants to know which armies of computers he could take. The answer is 'armies'. */
   armies: {},

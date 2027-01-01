@@ -320,31 +320,52 @@ test('whoever comes in the middle of a match of the machine gets the army of a c
   assert.deepEqual([late.room!.phase, late.room!.me], ['room', 3])
 })
 
-test('the host alone gets an address for the window of a stream, and it is never earlier than for those who watch, also after the relay has started again', () => {
-  const company = new Company(2), machines = new Trial(), { service } = company
+test('the host alone gets an address for the window of a stream. It shows the whole map: so it is three minutes late for whoever plays himself, and never earlier than for those who watch, also after the relay has started again', () => {
+  const company = new Company(3), machines = new Trial(), { service } = company
   const meet = (): void => { for (const { room } of service.relay!['rooms'].values()) Object.assign(room, { machines }) }
   meet()
   const windows = (): [string, number, string | null][] => [...service.relay!.streamed].map(([key, { late, match }]) => [key, late, match])
+  const late = (): number => windows()[0]![1], sit = (from: number, to: number, who = 0): void => {
+    company.tell({ kind: 'move', from, to }, who)
+    company.wait(1)
+  }
   company.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
   company.tell({ kind: 'set', place: GAME, name: 'map', value: 'maps\\x\\x.map' })
-  company.tell({ kind: 'watch', seconds: 60 })
   company.tell({ kind: 'stream', late: 0 }, 1)
   company.wait(1)
   assert.deepEqual([company.robots[1]!.client.streamWindow, windows()], [null, []])
+  // All may watch live, and he asks for the same.
+  company.tell({ kind: 'watch', seconds: 0 })
   company.tell({ kind: 'stream', late: 0 })
   company.wait(1)
-  const { key, late } = company.host.streamWindow!
+  const { key } = company.host.streamWindow!
   assert.match(key, /^[0-9a-f]{32}$/)
-  assert.equal(late, 60)
+  assert.equal(company.host.streamWindow!.late, 180, 'he plays')
   company.tell({ kind: 'stream', late: 300 })
   company.wait(1)
   assert.deepEqual(company.host.streamWindow, { key, late: 300 }, 'the address stays the same one')
-  // Where nobody may watch whoever plays could read his own map from the stream.
   company.tell({ kind: 'stream', late: 0 })
+  sit(0, SLOTS)
+  assert.equal(late(), 0, 'he only watches')
+  company.tell({ kind: 'watch', seconds: 60 })
+  company.wait(1)
+  assert.equal(late(), 60, 'and is no better off than others who watch')
   company.tell({ kind: 'watch', seconds: null })
   company.wait(1)
-  assert.deepEqual(windows(), [[key, 180, null]])
-  company.begin()
+  assert.equal(late(), 180, 'nobody else may watch')
+  company.tell({ kind: 'watch', seconds: 0 })
+  company.wait(1)
+  // He gives the room to somebody who watches, and plays himself: he knows the address still.
+  sit(1, SLOTS + 1, 1)
+  company.tell({ kind: 'host', id: company.room.seats.find(({ place }) => place === SLOTS + 1)!.id })
+  company.wait(1)
+  assert.equal(late(), 0)
+  sit(SLOTS, 0)
+  assert.equal(late(), 180)
+  for (const { client } of company.robots) client.ready()
+  company.wait(1)
+  company.tell({ kind: 'start', isWithout: false }, 1)
+  company.wait(5)
   const code = company.room.code
   assert.deepEqual(windows(), [[key, 180, `${code}-1`]])
   assert.deepEqual([service.relay!.isStreamOf(code, key), service.relay!.isStreamOf(code, '0'.repeat(32)), service.relay!.isStreamOf('nowhere', key)], [true, false, false])

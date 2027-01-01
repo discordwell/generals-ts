@@ -9,8 +9,6 @@ In 2003 a map took half a minute, and nobody minded. In a browser a game should 
 | The player looks at the menu | The map that stands chosen there for half a second is unpacked, and the models of what stands on it and of what the sides begin with and can build are read. He chooses another one: that is dropped, and the next begins. In a room everybody does so, and behind the film of a mission its map | `chooseMap`, `readBefore` in `readahead.ts` |
 | He clicks | The game as in the original, `GameLogic.startNewGame`: map, sides, scripts, who sees what, ground for path finding, objects, first buildings. The loading screen is drawn up to seven times a second, and its bar goes by the time that a step takes and not by its number | `gamelogic.ts` |
 | The camera stands | The textures of what is around it | `readInSight` |
-| The map is there | The first picture of the game is drawn where nobody sees it, and beside that the engine in Rust begins the same game | `rehearse` in `gamelogic.ts`, `RustLogic.prepare` |
-| The card is ready | In a room the others hear now that this player has loaded the map. Then the loading screen goes | `isRehearsed` in `gamelogic.ts` |
 | The game runs | In what a frame leaves over: textures of everything else, the nearest first; what the players can build; how all of it looks when it is hit, in ruins, half built; the ground of large battles for each kind of vehicle, and the ways through it | `readAhead` |
 | The game is over | What was loaded stays for the next one, until it is 200 MB of textures | `W3DDisplay.doSmartAssetPurgeAndPreload` |
 
@@ -25,31 +23,6 @@ Nothing of this can change a game: a model, a texture or a way says the same whe
 - **Textures are read when they are first drawn.** The original reads them with the first model that has them.
 - **A model's other states wait.** The original works out the bones of all states of a kind of object when the first one is made, and reads all their models for that. `ModelConditionInfo.settle` does it when somebody asks for the state, with the size of that first one, so the numbers are the same.
 - **Cells of the ground are numbers.** A map of 1,800 by 1,800 cells has three million of them. An object for a cell is made when somebody asks for it. Water, cliffs, heights, zones and who sees what go over flat arrays once, where the C++ asks for each cell and each corner anew.
-
-## The first picture that somebody sees
-
-A graphics card takes seconds for the first picture of a game: 24 programs have to be built, and it takes longest for the first thing that it draws with each of them; 300 textures come with it. Until January 1, 2027 that picture was shown as soon as the map was there, or the last one of the loading screen stood for so long. Nothing moved, and no click was heard.
-Now it is rehearsed.
-
-- **The engine draws it once behind the loading screen** (`GameLogic.rehearse`, `W3DDisplay.rehearse`): the world as the player will see it, from his camera, with the control bar. It goes to the worker that draws as a tape that says `isRehearsal`.
-- **That worker plays it bit by bit** (`Player.rehearse`, `rehearseOn` in `src/browser/d3d8play.ts`). First it only has all programs built, which a browser does beside the thread that asks. Then it draws: one bit ends with the first program that the card has never drawn with, or after 8 ms, and the next one begins when the card is done with it. The
-  whole tape is gone through each time, so that all states are right, and only what belongs to the bit is drawn. Between two bits comes a picture of the loading screen, whose bar goes on with the bits.
-- **Meanwhile the engine in Rust begins,** which takes half a second and more. The player's rules, which it reads for each game, come from the disk with one question (`RustLogic.reading`).
-- **Then the game begins,** in a room when all others are as far. So no second of the match has gone by before somebody can see it, and nobody waits for a card of somebody else after the start.
-- **When no program is new,** as in the next game on the same page, there is nothing to rehearse, and only the textures go over.
-- What is read ahead behind it goes to the same worker, and while that one takes it in there is no picture. So as much is read as 8 ms give for each picture that was shown (`mayRead` in `worker.ts`).
-
-A saved game that is loaded, a recording and a mission come this way too, but for the first: `GameState.loadGame` reads on behind the map at once.
-
-`node tools/firstpictures.ts FOLDER --rust 1 --again --limit 500` holds a clock to all of it: when each picture came, which gaps there were until ten seconds into the game, and what each worker did in them. `--room 2` does so for two pages in a room, `--card` with this machine's graphics card. A processor that draws in the place of a card, on a worker that had nothing else to do
-(1366 by 768, two players on Tournament Desert, seconds from the click):
-
-| | First picture of the game | An order given then is carried out | The last picture of the loading screen stands | Longest gap in the ten seconds behind |
-|---|---:|---:|---:|---:|
-| Rust, first game: before, now | 4.5 to 5.8, **3.5** | 4.6 to 5.8, **3.6** | 3.2 to 4.4, **0.5** | 0.3 to 0.4, **0.2** |
-| Rust, once more | 2.5 to 3.3, **2.0** | 2.6 to 3.3, **2.0** | 1.6 to 2.1, **0.3** | 0.3, **0.2** |
-| TypeScript, first game | 3.4, **3.0 to 3.6** | 3.5, **3.1 to 3.6** | 1.9, **0.4 to 0.5** | 0.2 to 0.4, **0.2** |
-| TypeScript, once more | 1.4, **1.3 to 1.6** | 1.5, **1.4 to 1.7** | 0.4, **0.2** | 0.2 to 0.3, **0.2** |
 
 ## What it costs
 

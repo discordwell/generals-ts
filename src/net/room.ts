@@ -92,8 +92,10 @@ const numbered = (place: number): string => `Player ${place + 1}`
 
 /** After so many milliseconds a page that was on its way to a room beside this one has not come there. */
 const ON_ITS_WAY = 60_000
-/** Seconds by which the window of a stream is behind at least where nobody may watch the match */
-const UNWATCHED = 180
+/** Seconds by which the window of a stream is behind at least when whoever has its address plays himself, or nobody may watch the match */
+const BLIND = 180
+/** So many of those who have been told its address are remembered. */
+const TOLD = 50
 
 /** So many files of the host, a map, a balance set and a pack. */
 const FILES = 3
@@ -231,8 +233,8 @@ export class RelayRoom {
   /** Who says at the start page that he was playing in this match */
   private claims = new Claims()
   private allMachines: Machines | null = null
-  /** The word that opens the window of a stream, and how late the host wants it. Null: he has asked for none. */
-  private stream: { key: Uint8Array; late: number } | null = null
+  /** The word that opens the window of a stream, how late the host wants it, and who has been told the word: with "Make host" it may be several. Null: nobody has asked for one. */
+  private stream: { key: Uint8Array; late: number; told: string[] } | null = null
   /** So many games have begun here. */
   games: number
   private isChanged = false
@@ -1018,7 +1020,7 @@ export class RelayRoom {
       case 'armies': return this.tellArmies(member)
       case 'stream':
         if (!this.machines || !this.mayRule(member, now)) return
-        this.stream = { key: this.stream?.key ?? this.random(16), late: letter.late }
+        this.stream = { key: this.stream?.key ?? this.random(16), late: letter.late, told: [...new Set([...this.stream?.told ?? [], member.token])].slice(-TOLD) }
         member.tell({ kind: 'stream', key: this.stream.key, late: this.streamed!.late })
         break
       case 'take':
@@ -1458,9 +1460,12 @@ export class RelayRoom {
     return true
   }
   private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
-  /** The word in hexadecimal digits, and what its window shows. Whoever plays must not read his own map from it: where nobody may watch it is late all the same. */
+  /** The word in hexadecimal digits, and what its window shows. It shows the whole map: so when one of those who know the word has an army himself it is late, whatever he has asked for, and it is where nobody may watch. */
   get streamed(): (Streamed & { key: string }) | null {
-    return this.stream && { key: toHex(this.stream.key), match: this.played?.name ?? null, late: Math.max(this.stream.late, this.watch ?? UNWATCHED) }
+    const { stream, watch } = this
+    if (!stream) return null
+    const isPlaying = this.members.some(({ token, seat }) => seat.place < SLOTS && stream.told.includes(token))
+    return { key: toHex(stream.key), match: this.played?.name ?? null, late: Math.max(stream.late, watch ?? BLIND, isPlaying ? BLIND : 0) }
   }
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
   /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */

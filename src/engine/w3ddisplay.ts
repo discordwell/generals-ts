@@ -432,16 +432,6 @@ export class W3DDisplay extends Display {
     } while (freezeTime && !TheTacticalView.isCameraMovementFinished())
   }
 
-  override rehearse(prepare: () => void): (() => number) | null {
-    const data = G.TheWritableGlobalData!
-    return D3D8.Rehearse?.(() => {
-      prepare()
-      data.m_loadScreenRender = false
-      this.draw()
-      data.m_loadScreenRender = true
-    }) ?? null
-  }
-
   override drawBetween(): void {
     this.updateAverageFPS()
     if (DX8Wrapper.D3DDevice?.TestCooperativeLevel() !== D3D_OK) return

@@ -33,10 +33,10 @@ Only where a machine plays the match (Anti-maphack), and only for the host: **Mo
 
 - **It shows** the line, the list and the whole map from above: who holds what land, armies as trails, who attacks whom, where somebody dies and where superweapons strike. It is transparent wherever nothing stands, also at the edges of the map.
 - **One part alone:** `?show=map`, `?show=list` or `?show=line` before the `#` of the address, for one source each, where one wants them. `?show=map,line` has both.
-- **How late** the host says beside the button: live, or 1, 3, 5 or 10 minutes. It is never earlier than for those who watch, and where nobody may watch at least three minutes: so nobody reads his own map from the stream. The window says it beside the clock.
-- **Whoever has the address sees the whole map.** Nobody but the host is given it. The room has one address, which a new link for the room does not change.
+- **How late** the host says beside the button: live, or 1, 3, 5 or 10 minutes, and never earlier than for those who watch. It shows the whole map, so **for a host who plays himself it is at least three minutes late**, and so it is where nobody may watch. Live is only for who does not play. The window says how late it is beside the clock.
+- **Whoever has the address sees the whole map.** Nobody but the host is given it, and without the word at its end, 32 letters that nobody can guess, it shows nothing. The room has one address, which a new link for the room does not change.
 
-**Read from two metres** on a screen of 24 inches with 1080 lines: all letters of the window are 25 to 50 lines high, and those of the line over the picture 21 to 25.
+**From two metres** at a screen of 24 inches with 1080 lines two points of it are as wide as the finest that a good eye can tell apart. So the window was looked at in half its size: every number and name can be read, the word "kills" above its column is the smallest. The letters of the window are set in 23 to 54 points, those of the line over the picture in 21 and 25, and those of its list in 17: that one is for whoever sits before the screen.
 
 ### How it comes there
 

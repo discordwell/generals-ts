@@ -94,25 +94,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     engineBehind = Math.min(engineBehind, performance.now() - tape.sent)
     turns.add(tape)
     isSettled = false
-    // The engine waits for it, also while the page is hidden and nobody wants a picture.
-    if (tape.time?.isRehearsal) takeTapes()
   })
-  /** When the loading screen may be drawn again, while a picture is rehearsed beside it: a processor that draws takes as long for it as for a bit of the other one. */
-  let nextLoading = 0
-  const LOADING_SHARE = 3, LONGEST_LOADING = 250
-  /** As soon as the card has done one bit of it the next one begins. The loading screen is drawn between two. */
-  const rehearse = (): void => {
-    if (player.programsToCome > 0) return void setTimeout(rehearse, 5)
-    const done = player.rehearseOn(), { gl } = player.d3d, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
-    gl.flush()
-    const look = (): void => {
-      if (fence && !gl.isContextLost() && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return void setTimeout(look, 2)
-      gl.deleteSync(fence)
-      engine.send('rehearsed', done satisfies ToEngine['rehearsed'])
-      if (done < 1) rehearse()
-    }
-    setTimeout(look, 0)
-  }
   engine.on<Look>('look', look => {
     engineBehind = Math.min(engineBehind, performance.now() - look.sent)
     camera.hear(look)
@@ -126,13 +108,6 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   const takeTapes = (): void => {
     for (let tape = turns.next(); tape; tape = turns.next()) {
       const begun = performance.now()
-      if (tape.time?.isRehearsal) {
-        Object.assign(player, graphics.next(tried ?? chosen, begun))
-        player.rehearse(tape, isAsked)
-        taken++
-        rehearse()
-        continue
-      }
       player.take(tape)
       keep(times.takes, performance.now() - begun)
       keep(times.megabytes, (tape.bytes + 4 * tape.count) / 1e6)
@@ -156,7 +131,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
-    if (!isDue || !isAsked || player.isRehearsing && now < nextLoading) {
+    if (!isDue || !isAsked) {
       graphics.rest()
       if (!isAsked) shown(every)
     } else if (++ticks % every === 0) {
@@ -164,9 +139,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       graphics.draw(() => player.draw(turns.phase, sight), every * step)
       isSettled = turns.isSettled && camera.isSettled
-      const took = performance.now() - now
-      nextLoading = now + took + Math.min(LOADING_SHARE * took, LONGEST_LOADING)
-      keep(times.pictures, took)
+      keep(times.pictures, performance.now() - now)
       keep(times.draws, player.counts.draws)
       drawn++
       shown(every)
