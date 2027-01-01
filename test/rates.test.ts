@@ -1,0 +1,56 @@
+// A game in a room may go on with 30 steps a second in place of 60 (rust/xfer/src/rate.rs): then every number of the state that counts steps, or is so much in a step, has to become another one. Whoever gives a class such a field writes it
+// into the table there, and this test names those that look like one and stand neither there nor here.
+
+import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const rust = fileURLToPath(new URL('../rust', import.meta.url))
+const LOOKS_LIKE_ONE = /frame|time|until|delay|countdown|timer|since|when|began|expir|deadline|life|sleep|speed|[^e]vel$|velocity|accel|rate$|spin$|lift|braking|lag$|wait|inertia/i
+/** They look like one and are none, each with its reason. */
+const NONE: Record<string, string> = {
+  'AIMoveAndTightenState.m_okToRepathTimes': 'how many times',
+  'BridgeScaffoldBehavior.m_lateralSpeed BridgeScaffoldBehavior.m_verticalSpeed': 'nobody asks for them',
+  'DeliverPayloadData.m_visibleItemsDroppedPerInterval': 'how many',
+  'DynamicShroudClearingRangeUpdate.m_visionChangePerInterval': 'an interval is as long as before',
+  'HelicopterSlowDeathBehavior.m_forwardSpeed': 'for a frame of the original, as the rule asks for it',
+  'InCrowd.aimSpeed': 'for a frame of the original, and so are all speeds of a crowd',
+  'Handed.frame': 'of the page, at the start',
+  'Locomotor.m_brakingFactor': 'a part',
+  'Member.since': 'what has become of somebody, as bits',
+  'MinefieldBehavior.m_virtualMinesRemaining SpawnBehavior.m_initialBurstCountdown SpawnBehavior.m_oneShotCountdown': 'how many are left',
+  'Path.m_cpopCountdown': 'how many questions are left',
+  'Pathfinder.m_pathsPerFrame': 'it is made larger in the next step when it is too small',
+  'Player.m_specialPowerReadyTimerList Player.m_squads': 'a list',
+  'QueueProductionExitUpdate.m_creationClearDistance': 'a way',
+  'ScriptEngine.m_closeWindowTimer ScriptEngine.m_curFadeFrame ScriptEngine.m_endGameTimer ScriptEngine.m_fadeFramesDecrease ScriptEngine.m_fadeFramesHold ScriptEngine.m_fadeFramesIncrease SequentialScript.m_framesToWait SequentialScript.m_timesToLoop': 'scripts have 30 turns a second with 60 steps too',
+  'SlowDeathBehavior.m_acceleratedTimeScale': 'a part',
+  'StealthUpdate.m_pulsePhaseRate': 'for a frame of the original, as the rule asks for it',
+  'StructureToppleUpdate.m_delayBurstLocation WeaponDelayedDamageInfo.m_delayDamagePos': 'a place',
+  'TeamTemplateInfo.m_initialIdleFrames': 'in frames of the original, as the map says it',
+  'UpdateModule.m_nextCallFrameAndPhase': 'NextCall in world/src/updates.rs does it by itself',
+}
+
+interface Field { class: string; name: string; type: string }
+/** All fields of `fields!` that are in the state */
+function fields(): Field[] {
+  const all: Field[] = []
+  const files = readdirSync(rust, { recursive: true, encoding: 'utf8' }).filter(file => /^[^/]+\/src\/.*\.rs$/.test(file) && !/^(fields|fight)\//.test(file)) // The small fight is a world of its own.
+  for (const file of files) {
+    const text = readFileSync(`${rust}/${file}`, 'utf8').replace(/^\s*\/\/.*$/gm, '')
+    for (const [, name, body] of text.matchAll(/\n    (?:pub(?:\(crate\))? )?struct (\w+)[^{;]*\{\n(.*?)\n    \}/gs)) {
+      for (const [, field, type, how] of body!.matchAll(/^ {8}(\w+)\s*:\s*(.*?),\s*(save|state|derived)\b[^;]*;/gms)) if (how !== 'derived') all.push({ class: name!, name: field!, type: type!.replace(/\s*=.*/s, '') })
+    }
+  }
+  return all
+}
+const isNumber = ({ type }: Field): boolean => !/bool|String|ID\b|Ref\b|Idx<|Flags|Type\b|State|Level|Mask/.test(type) && /\b(u16|u32|i32|f32|Real|Coord3D|Vec<)/.test(type)
+
+test('each field of the state that counts steps of the game is in the table of rust/xfer/src/rate.rs', () => {
+  const table = new Map([...readFileSync(`${rust}/xfer/src/rate.rs`, 'utf8').split('#[cfg(test)]')[0]!.matchAll(/\(\s*"(\w+)",\s*"([\w ]+)",?\s*\)/g)].flatMap(([, name, words]) => words!.split(' ').map(word => [`${name}.${word}`, true])))
+  const none = new Set(Object.keys(NONE).flatMap(names => names.split(' '))), all = fields(), known = new Set(all.map(field => `${field.class}.${field.name}`))
+  assert.ok(all.length > 1500 && table.size > 200, `${all.length} fields, ${table.size} in the table`)
+  assert.deepEqual([...table.keys()].filter(name => !known.has(name)), [], 'in the table, and there is no such field')
+  assert.deepEqual(all.filter(field => LOOKS_LIKE_ONE.test(field.name) && isNumber(field)).map(field => `${field.class}.${field.name}`).filter(name => !table.has(name) && !none.has(name)), [], 'does it count steps?')
+})

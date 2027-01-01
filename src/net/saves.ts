@@ -1,7 +1,7 @@
 // The last minutes of a game, so that it can go on from one of them when something has gone wrong with it: a fault that ends the engines of all at the same frame, or an evening on which the relay, the host's page and half of the others end at once.
 // docs/multiplayer.md, "Going back", says how.
 
-import { joined, list, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import { flag, joined, list, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 import { FRAMES_PER_SECOND, MOST, SLOTS } from './protocol.ts'
 import type { Shelf } from './shelf.ts'
 
@@ -22,6 +22,8 @@ export const mark = record({
   end: uint,
   /** Those who were out of the game for good, and those whom the others did not wait for. */
   isOut: slots, isLetGo: slots,
+  /** The game had 30 steps a second then, and not 60. */
+  isHalved: flag,
 })
 export type Mark = ValueOf<typeof mark>
 /** What an engine has given, and what more than half of them have said to be right. */
@@ -60,7 +62,7 @@ export class Memory implements Shelf {
 }
 
 /** Of a game that begins: so long is the first block of its stream, which is the room. */
-export const beginning = (end: number): { marks: Mark[]; states: SavedState[] } => ({ marks: [{ frame: 0, end, isOut: [], isLetGo: [] }], states: [] })
+export const beginning = (end: number): { marks: Mark[]; states: SavedState[] } => ({ marks: [{ frame: 0, end, isOut: [], isLetGo: [], isHalved: false }], states: [] })
 
 export class Saves {
   readonly marks: Mark[]

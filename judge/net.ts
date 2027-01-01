@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
+import { isOfPlayer } from '../src/net/line.ts'
 import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
 import { Company } from './company.ts'
 import { dice, line, type LineKind, type Machine, Narrow, Robot, Service, World } from './lines.ts'
@@ -173,6 +174,11 @@ function anything(seed: number, hasCrashes: boolean): { scene: Scene; time: numb
     if (is(0.5)) robots[index]!.client.leave()
     else robots[index]!.client.quit()
   }])
+  // The machine of somebody is too slow for 60 steps a second, and then it is not.
+  for (const index of [...players.keys()].filter(() => is(0.3))) {
+    let bears = true
+    for (let at = from(17 * SECOND, quiet); at < quiet; at += from(1, 60) * SECOND) events.push([at, ({ robots }) => gone.has(index) || robots[index]!.client.bears(bears = !bears)])
+  }
   // Whoever closes his page while his line is broken is only gone for the relay.
   if (leaving.length > 0 || is(0.5)) for (let at = 25 * SECOND; at < time - 20 * SECOND; at += 5 * SECOND) events.push([at, scenery => {
     const held = scenery.robots.find((_, index) => !gone.has(index))?.client.room?.held
@@ -189,13 +195,16 @@ function anything(seed: number, hasCrashes: boolean): { scene: Scene; time: numb
 }
 /** What the relay has written into the frames makes no sense, or the others have waited for longer than the room allows. */
 function wrongWaits(robots: Robot[], gone: Set<number>, { players, crashes = [], wait = usualWaiting(players.filter(({ isWatching }) => !isWatching).length) }: Scene): string {
-  for (const { changes } of robots) {
+  for (const robot of robots) {
+    const changes = robot.changes.filter(isOfPlayer), steps = robot.changes.filter(change => !isOfPlayer(change)).map(({ change }) => change)
+    // A relay that has started again may have forgotten its last word.
+    if (crashes.length === 0 && steps.some((change, at) => change !== (at % 2 === 0 ? 'steps30' : 'steps60'))) return steps.join(' ')
     for (let slot = 0; slot < SLOTS; ++slot) {
       const row = changes.filter(change => change.slot === slot).map(({ change }) => change).join(' ')
       if (!/^((computer|stands) back ?)*((computer|stands)|((stands )?(left|lost|allies))|computer left)?$/.test(row)) return `${slot}: ${row}`
     }
   }
-  const lastOf = (index: number): string => robots[index]!.changes.findLast(({ slot }) => slot === robots[index]!.client.slot)?.change ?? ''
+  const lastOf = (index: number): string => robots[index]!.changes.filter(isOfPlayer).findLast(({ slot }) => slot === robots[index]!.client.slot)?.change ?? ''
   const isOut = (index: number): boolean => /left|lost|allies/.test(lastOf(index))
   // The last minute is quiet, so whoever has a quick machine is back.
   const missing = players.findIndex(({ machine, isWatching }, index) => !isWatching && !gone.has(index) && machine!.frame! < 12 && /computer|stands/.test(lastOf(index)))

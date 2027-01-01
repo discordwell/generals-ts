@@ -481,4 +481,7 @@ impl State for PartitionManager {
         }
         Ok(())
     }
+    fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        self.sight.retime(xfer::Unit::Nothing, to)
+    }
 }

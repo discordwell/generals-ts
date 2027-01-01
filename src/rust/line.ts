@@ -100,7 +100,15 @@ export class Together {
     logic.m_frame = frame
   }
 
-  /** The head of the rows behind a frame (`Play::tell` in rust/engine/src/play.rs), from its third word on. */
+  /** The others are some frames farther, and the relay's clock may go slower for it (SLOW in src/net/game.ts). Not that of whoever comes back and has far to go. */
+  get isLate(): boolean {
+    const network = G.TheNetwork
+    return network !== null && !network.isCatchingUp() && network.getTime() - network.getLastFrame() > 5
+  }
+  /** Whether this machine bears 60 steps a second: the relay lets all go on with 30 if somebody's does not. */
+  bears(isFull: boolean): void { (G.TheNetwork!.m_line as Partial<States>).bears?.(isFull) }
+
+  /** The head of the rows behind a frame (`Play::tell` in rust/engine/src/play.rs), from its fourth word on. */
   hear(words: Words): void {
     const how = words.int, step = words.int, sums = Array.from({ length: words.int }, () => ({ frame: words.int, sum: words.int >>> 0 })), last = sums.at(-1)
     if (last) this.sum = last.sum

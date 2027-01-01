@@ -9,12 +9,20 @@ export interface FrameOrder {
  * What the relay writes into the frames beside orders, so that it happens in the same frame for everybody: a player has left, or has been gone or too slow for as long as the room allows. Then he has lost, or his allies
  * get what he has, or a computer player plays for him, or his army stands still. After these two he may be back.
  */
-export const CHANGES = ['left', 'lost', 'allies', 'computer', 'stands', 'back'] as const
+const OF_PLAYERS = ['left', 'lost', 'allies', 'computer', 'stands', 'back'] as const
+/** And what happens to the game: from this frame on it has so many steps a second, since the machine of the one in this slot cannot do more, or can again. */
+const OF_THE_GAME = ['steps30', 'steps60'] as const
+export const CHANGES = [...OF_PLAYERS, ...OF_THE_GAME] as const
+export interface PlayerChange {
+  slot: number
+  change: (typeof OF_PLAYERS)[number]
+}
 export interface FrameChange {
   slot: number
   change: (typeof CHANGES)[number]
 }
 export type FrameEntry = FrameOrder | FrameChange
+export const isOfPlayer = (entry: FrameChange): entry is PlayerChange => entry.change !== 'steps30' && entry.change !== 'steps60'
 
 export type LineEvent =
   /** Slot -1: from somebody who watches. */
@@ -32,7 +40,7 @@ export type LineEvent =
   | { kind: 'closed'; reason: string }
 
 /**
- * For an engine that can give all of its state as bytes and go on from that of another one, so that nobody has to play a long game again who comes late or has parted from the others (handover.ts). A line that is opened with `hasStates`
+ * For an engine that can give all of its state as bytes and go on from that of another one, so that nobody has to play a long game again who comes late or has parted from the others (handover.ts), and that can go on with half of its steps. A line that is opened with `hasStates`
  * has this beside Line, and its engine asks for both behind each frame.
  */
 export interface States {
@@ -45,6 +53,8 @@ export interface States {
   took(sum: number): void
   /** After 'differs': this machine has worked out the last seconds again, and these are its sums behind those frames now. So whoever had a fault is back, and nobody needs a state. */
   again(sums: readonly { frame: number; sum: number }[]): void
+  /** Whether this machine bears the 60 steps a second that the game has, or can have again. Else it goes on with 30 for all. */
+  bears(isFull: boolean): void
   /** It has done so, and it is still out of step: it needs the state of another one. When nobody is in the majority, and all say so, the others get that of whoever sits in the first slot. */
   stuck(frame: number): void
 }

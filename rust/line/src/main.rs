@@ -22,9 +22,12 @@
 //!     line flip GAME [players=2] [flips=100] [seed=1]
 //!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
 //!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
-//!     line wild 1-40 [rate=30] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [keep=FOLDER]
+//!     line wild 1-40 [rate=30] [rates=701] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [keep=FOLDER]
 //!                                         games of people who press whatever is there, each from its number, on three machines: one thread, four from the end of every batch, and one that every so many steps goes on from
-//!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game, and with all=yes every game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops
+//!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game, and with all=yes every game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops.
+//!                                         A fourth of them, or all with `rates`, goes on with the other number of frames a second each time after so many steps
+//!     line late GAME [every=600]          plays it with frames that begin with a high number, lets a copy go on with 30 in place of 60 a second now and then, and names whatever has such a number still: it stands in no list
+//!                                         of xfer/src/rate.rs
 //!     line where                          where this program lies
 //!
 //! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -33,6 +36,7 @@
 //!     steps=900                           not further than this. A battle has 9000 without it
 //!     rules=original                      of a battle: in the original's order, with rate=30 as the original plays it
 //!     rate=30                             of a battle: frames a second, 60 without it. A step is what the line to others has 30 times a second, so one or two of them
+//!     rates=900:30,1800:60                in this step the game goes on with so many frames a second
 //!     units=1000                          of a battle: so many units beside what the map has
 //!     changes=take:2@900:1,back:2@9000    behind so many steps a computer takes the place of the player with this number (how hard: 0, 1, 2), or gives it back
 //!     keep=FILE                           what is needed to play it again
@@ -52,6 +56,11 @@ struct Words(Vec<String>);
 impl Words {
     fn get(&self, name: &str) -> Option<&str> {
         self.0.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+    }
+    /// The environment says it where the program runs in other ways too: `rust/x same`.
+    fn threads(&self) -> usize {
+        let other = std::env::var("THREADS").ok().and_then(|text| text.parse().ok()).unwrap_or(1);
+        self.number("threads", other) as usize
     }
     fn number(&self, name: &str, other: u32) -> u32 {
         self.get(name).map_or(other, |text| text.parse().unwrap_or_else(|_| panic!("{name}={text} is no number")))
@@ -102,10 +111,29 @@ fn history(words: &Words) -> History {
         }
         history.orders[at].1.extend(bytes)
     }
+    for change in words.get("rates").unwrap_or_default().split(',').filter(|it| !it.is_empty()) {
+        let (at, to) =
+            change.split_once(':').and_then(|(at, to)| Some((at.parse().ok()?, to.parse().ok()?))).unwrap_or_else(|| panic!("rates={change} is no STEP:30"));
+        giveAt(&mut history, at, rateOrder(to))
+    }
     history
 }
+/// From this step on so many frames a second
+fn rateOrder(steps: u32) -> Vec<u8> {
+    [line::MSG_STEPS.0 as u32, 0, 1, steps, 0, 0, 0].map(u32::to_le_bytes).concat()
+}
+/// One more order in this step, before all others
+fn giveAt(history: &mut History, step: u32, mut bytes: Vec<u8>) {
+    match history.orders.binary_search_by_key(&step, |(at, _)| *at) {
+        Ok(at) => {
+            bytes.append(&mut history.orders[at].1);
+            history.orders[at].1 = bytes
+        }
+        Err(at) => history.orders.insert(at, (step, bytes)),
+    }
+}
 fn begin(history: &History, words: &Words) -> Game {
-    let mut game = Game::begin(&page::folders(), history.began.clone(), words.number("threads", 1) as usize).unwrap_or_else(|error| panic!("{error}"));
+    let mut game = Game::begin(&page::folders(), history.began.clone(), words.threads()).unwrap_or_else(|error| panic!("{error}"));
     game.world.backwards = words.get("backwards").is_some();
     game
 }
@@ -356,8 +384,48 @@ fn save(history: &History, words: &Words) -> bool {
     wrong == 0
 }
 
+fn late(history: &History, words: &Words) -> bool {
+    const LATE: u32 = 0x1f53_a000;
+    let every = words.number("every", 600);
+    let (mut game, mut copy) = (begin(history, words), begin(history, words));
+    let mut found = std::collections::BTreeMap::new();
+    for (step, orders) in orders(history) {
+        // Frame 0 stands for none.
+        if step == 1 {
+            game.world.goOnLater(LATE)
+        }
+        game.frame(orders);
+        if step % every != every - 1 {
+            continue;
+        }
+        copy.take(&game.state()).unwrap_or_else(|error| panic!("{}", error.0));
+        copy.frame(&rateOrder(30));
+        let high = LATE..game.world.frame + 20_000;
+        copy.world.eachField(|class, field, bytes| {
+            let number = |four: &[u8]| four.first_chunk().map_or(0, |it| u32::from_le_bytes(*it));
+            let isHigh = |it: &u32| high.contains(it);
+            // What has no names may have it anywhere.
+            let one = if field.is_empty() { bytes.windows(4).map(number).find(isHigh) } else { bytes.rchunks_exact(4).map(number).find(isHigh) };
+            if let Some(number) = one {
+                let name: String = field.split(['[', ']']).step_by(2).collect();
+                found.entry(format!("{class}: {name}")).or_insert((step, number - LATE));
+            }
+        })
+    }
+    println!("{} things behind frame {}", units(&game), game.world.frame - LATE);
+    found.iter().for_each(|(name, (step, frame))| println!("  {name}, in step {step}: {frame}"));
+    found.is_empty()
+}
+
 fn weigh(history: &History, words: &Words) -> bool {
     let Some(mut game) = play(history, words) else { return false };
+    let was = game.state();
+    for steps in [30, 60, 30] {
+        let begins = Instant::now();
+        game.frame(&rateOrder(steps));
+        println!("a step in which the game goes on with {steps} a second: {:.2} ms", milliseconds(begins))
+    }
+    game.take(&was).unwrap_or_else(|error| panic!("{}", error.0));
     let mut parts = game.world.weigh();
     parts.sort_by_key(|part| std::cmp::Reverse(part.2));
     println!("{} bytes of {} things:", parts.iter().map(|part| part.2).sum::<usize>(), units(&game));
@@ -399,6 +467,7 @@ fn main() {
         }
         ["flip", _, ..] => flip::flip(&history(&words), &words),
         ["wild", _, ..] => wild::wild(&words),
+        ["late", _, ..] => late(&history(&words), &words),
         ["look", _, ..] => look(&history(&words), &words),
         ["scripts", _, ..] => scripts(&history(&words), &words),
         ["time", _, ..] => time::time(&history(&words), &words),
@@ -413,7 +482,9 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | save | time | hundred | scripts | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
+            println!(
+                "line again | hand | save | late | time | hundred | scripts | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B"
+            );
             false
         }
     };

@@ -33,7 +33,7 @@
 //   --back 90,150     so many seconds after the start the host lets the game go on from a minute before, and again. At the end all have to be the same
 //   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
-//   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for
+//   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for. With --rust that is so with 60 steps a second, and with 30 it is half: from 20 on all go on with 30
 //   --tired 1:40+60   from second 40 on each frame takes player 1 at least 80 milliseconds, for 60 seconds
 //   --wait 30/180/computer   how long everybody waits for somebody each time and in the whole game, and what happens then: THEN in src/net/protocol.ts. Without it the usual
 //   --teams           those with even numbers against the others

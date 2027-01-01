@@ -4,8 +4,10 @@ use crate::class::ClassInfo;
 use crate::pools::Pool;
 use crate::updates::Updates;
 use crate::world::World;
-use std::sync::Mutex;
-use xfer::{Error, Names, Result, State};
+use math::unitrandom::mix;
+use std::any::Any;
+use std::sync::{Arc, Mutex};
+use xfer::{Error, Names, Result, Retime, State, Unit};
 
 impl State for Updates {
     fn put(&self, to: &mut Vec<u8>) {
@@ -21,6 +23,10 @@ impl State for Updates {
         }
         self.of.take(from)?;
         self.wake.take(from)
+    }
+    fn retime(&mut self, _: Unit, to: Retime) {
+        self.of.retime(Unit::At, to);
+        self.wake.retime(Unit::At, to)
     }
 }
 
@@ -100,6 +106,30 @@ impl World {
             }
         }
         self.ones.iter_mut().flatten().try_for_each(|entry| (entry.take)(&mut *entry.one, &mut part(from)?))
+    }
+    /// Between two frames: from now on the game has so many steps a second, and all that is in it lasts as long as before and is as fast (xfer/src/rate.rs). `rules` are the same ones, read for it.
+    pub fn goOnWith(&mut self, steps: u32, rules: Arc<dyn Any + Send + Sync>) {
+        assert!(!self.isExact(), "the original's order has the original's 30 steps");
+        let to = Retime::new(self.steps, steps, self.frame);
+        self.readFor(steps, rules);
+        // The numbers of frames that have been come once more, and nobody shall draw the same as then.
+        self.seed = mix(self.seed ^ steps);
+        self.retime(to)
+    }
+    /// For a test: the frames go on with a number so much higher, and the game stays the same but for what it draws.
+    pub fn goOnLater(&mut self, by: u32) {
+        self.retime(Retime::later(by, self.frame))
+    }
+    fn retime(&mut self, to: Retime) {
+        self.frame = to.at(self.frame);
+        self.updates.retime(Unit::Nothing, to);
+        for pool in self.pools.iter_mut().flatten() {
+            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+                // SAFETY: a row of the class is there, and nobody else has a reference to it.
+                unsafe { (pool.info.retime)(pool.at(place), to) }
+            }
+        }
+        self.ones.iter_mut().flatten().for_each(|entry| (entry.retime)(&mut *entry.one, to))
     }
     /// A world that is to take a state has to know its classes.
     pub fn knows(&mut self, classes: &[&'static ClassInfo]) {
@@ -184,6 +214,28 @@ impl World {
             all.push((entry.name, 1, bytes.len()))
         }
         all
+    }
+
+    /// For a test: each field of the state, with the class and the bytes. Not of what is too large to be looked at like that.
+    pub fn eachField(&self, mut does: impl FnMut(&str, String, &[u8])) {
+        for pool in self.pools.iter().flatten() {
+            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+                let (mut bytes, mut names) = (Vec::new(), Names::default());
+                // SAFETY: a row of the class is there.
+                unsafe { (pool.info.show)(pool.at(place), &mut bytes, &mut names) };
+                names.each(&bytes, |name, bytes| does(pool.info.name, name, bytes))
+            }
+        }
+        for entry in self.ones.iter().flatten() {
+            let (mut bytes, mut names) = (Vec::new(), Names::default());
+            (entry.put)(&*entry.one, &mut bytes);
+            if bytes.len() < 1 << 20 {
+                bytes.clear();
+                (entry.show)(&*entry.one, &mut bytes, &mut names);
+                does(entry.name, String::new(), &bytes);
+                names.each(&bytes, |name, bytes| does(entry.name, name, bytes))
+            }
+        }
     }
 
     /// For a test: some bit of the state is another from now on, as if the memory of this machine had a fault. Which one follows from the number. What it was, or nothing where it could not be.

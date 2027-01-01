@@ -30,8 +30,10 @@ export const keptRoom = record({
   isPaused: flag,
   /** The codes that it had before. */
   before: list(text(MOST.name), 0xFF),
+  /** The game has 30 steps a second in place of 60. */
+  isHalved: flag,
   members: list(record({
-    place: upTo(PLACES - 1), token: text(TOKEN), isOwner: flag, hasLeft: flag,
+    place: upTo(PLACES - 1), token: text(TOKEN), isOwner: flag, hasLeft: flag, bearsFull: flag,
     /** Is one of those who play this game, and has not lost it by being gone. What the others have lost by him, in milliseconds. */
     isPlaying: flag, lost: uint, waited: uint,
     /** Whom he does not hear: these, or nobody at all. */

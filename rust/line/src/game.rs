@@ -6,6 +6,7 @@
 //! **Healing.** When the words of a step differ, more than half of the machines are right. Whoever is not among them, and everybody where nobody has the most, plays the last seconds again from a copy of his own: a bit that has
 //! flipped does not flip again. Where that does not help he takes the state of somebody else. Meanwhile the others play on.
 
+use crate::rate::{MSG_STEPS, RulesByRate, goOnWith};
 use crate::{Start, recording};
 use enums::GameMessage_Type;
 use fields::fields;
@@ -28,12 +29,12 @@ const SHARES: u32 = 6 * WORDS;
 const COPIES: u32 = 300;
 /// So late somebody may say that he differs: the slowest has to have sent his word.
 const LATE: u32 = 300;
-/// Bytes before the world in a state: the step, how many have gone on, and what has come together for the next word
-const HEAD: usize = 16;
+/// Bytes before the world in a state: the step, how many have gone on, what has come together for the next word, and how many steps a second the world has
+const HEAD: usize = 20;
 /// So long a step may take longer while the last seconds are played again.
 const ROUND: Duration = Duration::from_millis(50);
 
-/// The page and the line to the others have 30 steps a second, and their clocks count them. A game with 60 frames of its own has two in each.
+/// The page and the line to the others have 30 steps a second, and their clocks count them. A world with 60 frames a second has two in each: here a step is one of the line, so that nothing is another when the world changes (rate.rs).
 pub fn stepsInFrame(w: &World) -> u32 {
     w.steps() / 30
 }
@@ -111,7 +112,9 @@ fn messageOf(one: &[u8]) -> Message {
 
 pub struct Game {
     pub world: World,
+    /// As they are now
     pub rules: Arc<Rules>,
+    allRules: RulesByRate,
     history: History,
     /// So many frames of a game that begins here the page has had already, with all that is seen and heard in them.
     first: u32,
@@ -155,6 +158,7 @@ impl Game {
         let history = History { began, ..Default::default() };
         Ok(Game {
             world,
+            allRules: RulesByRate::new(folders, rules.clone()),
             rules,
             history,
             first,
@@ -198,6 +202,11 @@ impl Game {
     fn play(&mut self, orders: &[u8]) -> Option<u32> {
         for one in eachOf(orders) {
             let message = messageOf(one);
+            if message.kind == MSG_STEPS {
+                let steps = message.arguments.first().map_or(0, |it| it.0[0]);
+                self.goOnWith(steps);
+                continue;
+            }
             // What the scripts wait for they hear before their turn, also while the time stands still.
             if orders::isAnswer(&message) { orders::dispatch(&mut self.world, &message) } else { self.waiting.extend(one) }
         }
@@ -214,6 +223,20 @@ impl Game {
             let sum = std::mem::take(&mut self.sum).rotate_left(7) ^ self.sum_of_what_is_seen();
             (sum ^ sum >> 32) as u32
         })
+    }
+    /// While the map loads nobody minds a tenth of a second. Without it the rules for the other number of steps are read when they are needed first, and the game stands still for as long.
+    pub fn readRulesForBothRates(&mut self) {
+        if !self.world.isExact() {
+            [30, 60].into_iter().for_each(|steps| drop(self.allRules.of(&self.history.began, steps)))
+        }
+    }
+    /// Nothing happens when it has as many already, or goes by the original's rules.
+    fn goOnWith(&mut self, steps: u32) {
+        if (steps != 30 && steps != 60) || steps == self.world.steps() || self.world.isExact() {
+            return;
+        }
+        self.rules = self.allRules.of(&self.history.began, steps);
+        goOnWith(&mut self.world, self.rules.clone())
     }
     /// Places, health and money
     fn sum_of_what_is_seen(&self) -> u64 {
@@ -250,6 +273,7 @@ impl Game {
     pub fn state(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         ((self.step, self.went), self.sum).put(&mut bytes);
+        self.world.steps().put(&mut bytes);
         self.world.put_state(&mut bytes);
         self.waiting.put(&mut bytes);
         bytes
@@ -262,6 +286,15 @@ impl Game {
         self.step.take(&mut state)?;
         self.went.take(&mut state)?;
         self.sum.take(&mut state)?;
+        let mut steps = 0u32;
+        steps.take(&mut state)?;
+        if steps != self.world.steps() {
+            if (steps != 30 && steps != 60) || self.world.isExact() {
+                return Err(Error("STATE_STEPS"));
+            }
+            self.rules = self.allRules.of(&self.history.began, steps);
+            self.world.readFor(steps, self.rules.clone())
+        }
         self.world.take_state(&mut state)?;
         self.waiting.take(&mut state)?;
         if state.is_empty() { Ok(()) } else { Err(Error("STATE_LONGER")) }

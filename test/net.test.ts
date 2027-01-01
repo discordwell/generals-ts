@@ -333,6 +333,25 @@ test('the others can go on without a machine that is too slow, and it counts aga
   assert.equal(table.room().seats[2]!.isLetGo, false)
 })
 
+test('when the machine of one is too slow for 60 steps a second all go on with 30 from the same frame on, without a wait, until it can do more or is gone', () => {
+  const table = new Table(3)
+  table.start()
+  const before = table.frame()
+  table.robots[2]!.client.bears(false)
+  table.wait(1)
+  table.robots[1]!.client.bears(false)
+  table.wait(1)
+  table.robots[2]!.client.bears(true)
+  table.wait(1)
+  assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['2 steps30']))
+  assert.equal(new Set(table.robots.map(({ changes }) => changes[0]!.frame)).size, 1)
+  table.robots[1]!.client.leave()
+  table.wait(1)
+  assert.ok(table.frame() - before >= 118, `${table.frame() - before} frames in four seconds`)
+  assert.deepEqual(changesOf(table.robots[0]!), ['2 steps30', '1 left', '0 steps60'])
+  assert.deepEqual([table.room().slow, table.room().held], [[], null])
+})
+
 /** The line of a player is cut, and he comes back on another page after so many seconds, or stays away. */
 function away(table: Table, who: number, seconds: number): void {
   table.robots[who]!.isStopped = true

@@ -184,6 +184,8 @@ export const upLetter = message({
   sum: { game: uint, frame: uint, sum: word },
   /** The sums of this frame are not the same for all, and after working it out again this player's is as before. */
   stuck: { game: uint, frame: uint },
+  /** Whether this player's machine bears 60 steps a second: see Game.choose. */
+  bears: { game: uint, isFull: flag },
   /** To these slots and WATCHERS, or with null to all. */
   chat: { to: orNull<readonly number[]>(list(upTo(WATCHERS), SLOTS + 1)), text: text(MOST.chat) },
   rename: { name },

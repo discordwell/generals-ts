@@ -12,7 +12,7 @@ use std::any::{Any, TypeId};
 use std::ops::{Index, IndexMut};
 use std::sync::Arc;
 use threads::Threads;
-use xfer::{Names, Runs, State};
+use xfer::{Names, Retime, Runs, State, Unit};
 
 /// In which order those have their effect who have it in one frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,6 +45,7 @@ pub(crate) struct Entry {
     pub put_share: fn(&(dyn Any + Send + Sync), usize, usize, &mut Vec<u8>),
     pub show: fn(&(dyn Any + Send + Sync), &mut Vec<u8>, &mut Names),
     pub take: fn(&mut (dyn Any + Send + Sync), &mut &[u8]) -> xfer::Result<()>,
+    pub retime: fn(&mut (dyn Any + Send + Sync), Retime),
 }
 
 pub struct World {
@@ -52,7 +53,7 @@ pub struct World {
     pub(crate) table: Box<[Raw; CLASSES]>,
     pub(crate) pools: Vec<Option<Pool>>,
     pub(crate) ones: Vec<Option<Entry>>,
-    /// What the files say. It does not change while there is a world.
+    /// What the files say. It does not change while there is a world, but for how many steps a second the numbers are.
     pub(crate) rules: Arc<dyn Any + Send + Sync>,
     /// What type they are. Every rule asks for them, and `downcast_ref` would ask by way of a virtual function.
     rulesKind: TypeId,
@@ -80,7 +81,7 @@ pub struct World {
     /// The same when the last step of the game was over: `step`
     pub(crate) counted: u16,
     pub threads: Arc<Threads>,
-    /// How often in a second there is a frame: 30, the original's, or 60. It stays the same as long as the world does, and the rules were read for it.
+    /// How often in a second there is a frame: 30, the original's, or 60. The rules were read for it: see `goOnWith`.
     pub(crate) steps: u32,
     /// For a test: every batch from its end.
     pub backwards: bool,
@@ -144,6 +145,12 @@ impl World {
     pub fn stir(&mut self, by: u32) {
         self.seed ^= by;
         self.random.words[0] ^= by
+    }
+    /// For a state that comes from a game with so many steps a second: what is here now is of no use any more. `rules` are the same ones, read for it.
+    pub fn readFor(&mut self, steps: u32, rules: Arc<dyn Any + Send + Sync>) {
+        assert!((*rules).type_id() == self.rulesKind, "other rules than the world was made with");
+        self.setSteps(steps);
+        self.rules = rules
     }
     /// What the files say.
     #[inline(always)]
@@ -317,6 +324,7 @@ impl World {
             put_share: |one, share, of, to| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).put_share(share, of, to),
             show: |one, to, names| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).show(to, names),
             take: |one, from| one.downcast_mut::<T>().unwrap_or_else(|| nobody::<T>()).take(from),
+            retime: |one, to| one.downcast_mut::<T>().unwrap_or_else(|| nobody::<T>()).retime(Unit::Nothing, to),
         })
     }
     /// For a function of something that is there once and needs the world beside it. Meanwhile it is not in the world.

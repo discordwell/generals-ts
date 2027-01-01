@@ -23,10 +23,12 @@
 
 mod kinds;
 mod pointer;
+mod rate;
 mod saved;
 mod state;
 pub use kinds::*;
 pub use pointer::*;
+pub use rate::{Retime, Unit, unitOf};
 pub use saved::*;
 pub use state::*;
 

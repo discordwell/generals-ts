@@ -31,7 +31,8 @@ pub fn reads(folders: &[Arc<dyn Disk>; 2]) -> Result<(), String> {
 impl Play {
     /// `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
     pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool) -> Play {
-        let game = Game::begin(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
+        let mut game = Game::begin(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
+        game.readRulesForBothRates();
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
@@ -57,14 +58,14 @@ impl Play {
         let isStill = self.game.frame(orders);
         self.tell(isStill)
     }
-    /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how
+    /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how many steps a second it has, how
     /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, and what the others have to hear: how many words, and of each behind how many steps, and the word.
     fn tell(&mut self, isStill: bool) {
         let isHealing = self.game.is_healing();
         let (how, step) = self.game.healed().map_or((0, 0), |(how, step)| (how as u32 + 1, step));
         let said = self.game.said();
         self.rows.clear();
-        self.rows.extend([if isHealing { 2 } else { isStill as u32 }, self.game.went(), how, step, said.len() as u32]);
+        self.rows.extend([if isHealing { 2 } else { isStill as u32 }, self.game.went(), self.game.world.steps(), how, step, said.len() as u32]);
         self.rows.extend(said.into_iter().flat_map(|(step, word)| [step, word]));
         if !isHealing {
             self.twins.write(&mut self.game.world, &mut self.rows)

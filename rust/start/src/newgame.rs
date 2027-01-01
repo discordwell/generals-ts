@@ -41,19 +41,8 @@ use world::{Idx, Now, Order, World};
 /// Why a game cannot begin
 pub type Error = String;
 
-/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on, `steps` 30 or 60 in a second. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
-pub fn startNewGame(
-    mut rules: Rules,
-    files: &FileSystem,
-    game: &mut GameInfo,
-    order: Order,
-    steps: u32,
-    threads: Arc<Threads>,
-) -> std::result::Result<(World, Arc<Rules>), Error> {
-    let isOptimized = order != Order::Exact;
-    if !isOptimized && game.m_slot.len() > MAX_SLOTS {
-        return Err("more than eight play by the rules Optimized alone".into());
-    }
+/// The rules of the files with what the map of this game changes and then its file of balance, and the folder of the map. They are still to be finished for so many steps a second.
+pub fn rulesOnMap(mut rules: Rules, files: &FileSystem, game: &GameInfo) -> std::result::Result<(Rules, Vec<u8>), Error> {
     // before loading the map, load the map.ini file in the same directory.
     let folder = mapFolder(files, &game.m_map).ok_or_else(|| format!("there is no map {}", text::shown(&game.m_map)))?;
     for name in ["map.ini", "solo.ini"] {
@@ -64,6 +53,23 @@ pub fn startNewGame(
     if !game.m_balance.is_empty() {
         Changes::read(&game.m_balance).and_then(|changes| rules.change(&changes.all)).map_err(|error| error.to_string())?
     }
+    Ok((rules, folder))
+}
+
+/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on, `steps` 30 or 60 in a second. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
+pub fn startNewGame(
+    rules: Rules,
+    files: &FileSystem,
+    game: &mut GameInfo,
+    order: Order,
+    steps: u32,
+    threads: Arc<Threads>,
+) -> std::result::Result<(World, Arc<Rules>), Error> {
+    let isOptimized = order != Order::Exact;
+    if !isOptimized && game.m_slot.len() > MAX_SLOTS {
+        return Err("more than eight play by the rules Optimized alone".into());
+    }
+    let (rules, folder) = rulesOnMap(rules, files, game)?;
     let proRules = ProRules::read(&text::shown(&game.m_proRules), &rules).ok_or("rules that this program does not know")?;
     let bytes = files.readFile(&[&folder[..], b"\\", folder.rsplit(|c| *c == b'\\').next().unwrap_or(b""), b".map"].concat());
     let bytes = files::decompressData(bytes.ok_or("the map has no file")?).ok_or("the map is broken")?;

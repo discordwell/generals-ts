@@ -71,6 +71,10 @@ impl State for Large {
         self.kinds.take(from)?;
         self.wanted.take(from)
     }
+    fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        self.flows.retime(xfer::Unit::Nothing, to);
+        self.forgetWaits()
+    }
 }
 
 impl Large {

@@ -51,7 +51,7 @@ export interface PlayerOptions {
   detail?: string
   /** So many times as long as here takes each frame of the logic, */
   slower: number
-  /** and at least so many milliseconds, */
+  /** and at least so many milliseconds, with `rust` half of them when the game has 30 steps a second, */
   least: number
   /** and so many from one second of the game to another. */
   tired?: { from: number; until: number; least: number }
@@ -321,6 +321,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let phase = 0
   let thought = 0
   const logic = G.TheGameLogic!, elsewhere = (G.TheGameEngine?.m_logicElsewhere ?? null) as RustLogic | null
+  if (elsewhere) elsewhere.least = least // It has to know how long it takes.
   const speak = (): void => {
     if (slot < 0 || !isWithOthers) return
     phase = dice.between(0, PERIOD) // Nobody clicks at the moment in which a frame has run.
@@ -358,7 +359,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       line.ran(frame + 1, null)
     }
     const took = performance.now() - begun
-    const rest = Math.max(took * (slower - 1), (isTired() ? tired!.least : least) - took)
+    const rest = Math.max(took * (slower - 1), (isTired() ? tired!.least : elsewhere ? 0 : least) - took)
     for (const until = performance.now() + rest; performance.now() < until;);
     times.push(took + Math.max(0, rest))
     frame = network ? logic.getFrame() : frame + 1

@@ -27,5 +27,6 @@ scripts = { path = "../scripts" }
 start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }
+weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }

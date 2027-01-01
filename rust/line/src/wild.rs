@@ -1,6 +1,6 @@
 //! People who press whatever is there, what makes sense and what does not, in games that follow from a number, without a picture and as fast as they go. What stops such a game, or lets two machines go apart, would do so in a room.
 
-use crate::{Words, show};
+use crate::{Words, rateOrder, show};
 use economy::{BuildAssistant, buttonsOf};
 use enums::*;
 use files::FileSystem;
@@ -559,6 +559,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let (text, slots) = settingsOf(seed, maps, words);
     let rate = words.number("rate", if seed % 4 == 3 { 30 } else { 60 });
     let (steps, every, pace) = (words.number("steps", 9000), words.number("every", 97), words.number("pace", 15) as usize);
+    let rates = words.number("rates", if seed % 4 == 2 { 701 } else { u32::MAX });
     let began = Start::Settings {
         text: text.clone(),
         units: words.number("units", [0, 0, 300][seed as usize % 3]),
@@ -591,7 +592,11 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             if step % every == 0 {
                 third.take(&first.state()).unwrap_or_else(|error| panic!("the state: {}", error.0))
             }
-            let orders = orders(&mut first.world, dice, &people, &mut away, pace);
+            let mut orders = orders(&mut first.world, dice, &people, &mut away, pace);
+            // The machine of somebody is too slow, and then it is not.
+            if step % rates == rates - 1 {
+                orders.splice(0..0, rateOrder(90 - first.world.steps()));
+            }
             {
                 let mut history = history.borrow_mut();
                 history.steps = step + 1;

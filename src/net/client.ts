@@ -329,6 +329,9 @@ export class Client implements Line, States {
     this.owesConfirm = true
     if (sum !== null) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
   }
+  bears(isFull: boolean): void {
+    this.tell({ kind: 'bears', game: this.game, isFull })
+  }
   asks(frame: number): 'sum' | 'state' | null {
     const place = this.asked.get(frame)
     return place === undefined ? null : place === this.room?.me ? 'state' : 'sum'

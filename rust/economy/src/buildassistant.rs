@@ -56,6 +56,10 @@ impl xfer::State for BuildAssistant {
         self.m_sellList.take(from)?;
         self.m_begun.take(from)
     }
+    fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        self.m_sellList.retime(xfer::Unit::At, to);
+        self.m_begun.retime(xfer::Unit::At, to)
+    }
 }
 
 impl BuildAssistant {

@@ -40,6 +40,7 @@
 //! - It also writes `impl State`, the whole state for whoever has parted or comes late, and for the sums: all that is marked `save` or `state`. `state` is what changes in a game and stands in no saved game of
 //!   the original. What can be worked out again is `derived`, and its comment says from what. One of the three words stands at each field, or it does not compile.
 //! - `state` in the place of `version 2` is for a class that the original does not save at all.
+//! - A field that counts steps of the game, or is so much in a step, stands in the table of `xfer/src/rate.rs` too: a game in a room may go on with 30 steps a second in place of 60.
 //! - Without either nothing is saved, as for what an INI file says, or the class writes `impl Snapshot` and `impl State` by hand.
 //!
 //! `in Rules` also writes `impl Rated`: all numbers turned from 30 frames a second into the steps of a game, by what the functions of the table read (crate `ini`, rate.rs).
@@ -261,6 +262,14 @@ macro_rules! state {
                 $( <$base as $crate::xfer::State>::take(&mut self.base, from)?; )?
                 $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::take(&mut self.$field, from)?); )*
                 Ok(())
+            }
+            #[allow(unused_variables)]
+            fn retime(&mut self, _: $crate::xfer::Unit, to: $crate::xfer::Retime) {
+                $( <$base as $crate::xfer::State>::retime(&mut self.base, $crate::xfer::Unit::Nothing, to); )?
+                $( $crate::one!([$($word)*] $class $field, {
+                    const UNIT: $crate::xfer::Unit = $crate::xfer::unitOf(stringify!($class), stringify!($field));
+                    $crate::xfer::State::retime(&mut self.$field, UNIT, to)
+                }); )*
             }
         }
     };

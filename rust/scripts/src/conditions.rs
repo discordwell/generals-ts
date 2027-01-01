@@ -732,7 +732,7 @@ pub(crate) fn evaluateNamedHasFreeContainerSlots(w: &mut Now, _: &Condition, p: 
 /// The first look only notes how many are in it.
 pub(crate) fn evaluateUnitHasEmptied(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let Some(unit) = unitOf(w, &p[0]) else { return false };
-    let now = (w.getFrame(), w[unit].m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain)));
+    let now = (w[unit].m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain)), w.getFrame());
     let (id, turn) = (w.getID(unit), frames(w, 1));
     let all = &mut w.the_mut::<ScriptEngine>().m_transportStatuses;
     let Some(before) = all.iter_mut().find(|it| it.0 == id) else {
@@ -740,7 +740,7 @@ pub(crate) fn evaluateUnitHasEmptied(w: &mut Now, _: &Condition, p: &[Parameter]
         return false;
     };
     // don't actually update the info on this round, because we want to make sure that multiple calls to this in the same frame actually work.
-    if before.1.0 + turn == now.0 && before.1.1 > 0 && now.1 == 0 {
+    if before.1.1 + turn == now.1 && before.1.0 > 0 && now.0 == 0 {
         return true;
     }
     before.1 = now;

@@ -9,6 +9,7 @@
 #   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
 #   rust/x page CRATE [WORDS...]       the same in a browser without a window
 #   rust/x arm CRATE [WORDS...]        as the program of an ARM of 64 bits, by qemu-aarch64 (QEMU says where it is, in Ubuntu's package qemu-user): many times slower, and the numbers have to be the same
+#   rust/x same CRATE [WORDS...]       whether the first word that it says is the same natively, in Node and in Chromium, on 1 and THREADS threads, 5 if nobody says it. ARM=1: that too. BROWSERS='chromium firefox webkit'
 #   rust/x all                         what has to go through before it lands
 #   rust/x cargo WORDS...              cargo itself
 #
@@ -99,6 +100,12 @@ check() {
   local each missing
   missing=$(for each in */Cargo.toml; do grep -q '^\[lints\]' "$each" || echo "$each"; done)
   [ -z "$missing" ] || { echo "has to say [lints] workspace = true: $missing" >&2; return 1; }
+  # A new field that counts steps of the game has to say so.
+  ! command -v node > /dev/null || missing=$(node "$root/test/rates.test.ts" 2>&1) || {
+    grep -E "^ *\+ +'" <<< "$missing" | sort -u >&2
+    echo "Do these count steps of the game, or are they so much in a step? Then they belong into the table of rust/xfer/src/rate.rs, else into NONE in test/rates.test.ts." >&2
+    return 1
+  }
   fix
   sorts "$@"
   local kinds=(--bins) bad=0
@@ -146,14 +153,17 @@ wasm() {
   done
 }
 
-# Is the result of a program the same in all ways?
+# Is the result of a program, which is the first word that it says, the same in all ways?
 same() {
-  local first='' now way pages=('page 1' 'page 5')
-  [ -e "$root/node_modules/playwright" ] || pages=()
-  for way in 'run 1' 'run 5' 'node 1' 'node 5' ${pages[@]+"${pages[@]}"}; do
-    now=$(THREADS=${way#* } "$root/rust/x" "${way% *}" "$@" | cut -d' ' -f1)
-    [ "${first:=$now}" = "$now" ] || { echo "$1 gives $first at first, and $now with $way" >&2; return 1; }
-  done
+  local first='' now where threads browser many=${THREADS:-5}
+  while read -r where threads browser; do
+    now=$(THREADS=$threads BROWSER=$browser "$root/rust/x" "$where" "$@" < /dev/null | cut -d' ' -f1)
+    echo "$now: $where${browser:+ $browser}, $threads threads"
+    [ "${first:=$now}" = "$now" ] && [ -n "$now" ] || { echo "$1 gives $first at first, and then ${now:-nothing}" >&2; return 1; }
+  done < <(
+    printf '%s\n' 'run 1' "run $many" ${ARM:+'arm 1'} 'node 1' "node $many"
+    [ ! -e "$root/node_modules/playwright" ] || for browser in ${BROWSERS:-chromium}; do printf "page %s $browser\n" 1 "$many"; done
+  )
 }
 
 [ -n "${FAST:-}" ] && profile=fast || profile=release
@@ -167,6 +177,7 @@ case $command in
     exec 7>&-
     cd "$here" && exec "$program" "$@"
     ;;
+  same) exec 7>&-; same "$@" ;;
   wasm) wasm "$1" wasip1 wasip1-threads ;;
   node | page)
     [ "${THREADS:-1}" = 1 ] && kind=wasip1 || kind=wasip1-threads

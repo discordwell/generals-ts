@@ -169,18 +169,18 @@ export class RelayRoom {
   }
 
   /** What Shelf has kept stands again. All who were there are gone for now. `isWhole`: nothing of it can be missing. */
-  static again({ room, isUsualWait, isStanding, isPaused, before, members, sentAway, pending, began, marks, states, from, reached, played }: KeptRoom, stream: Uint8Array,
+  static again({ room, isUsualWait, isStanding, isPaused, isHalved, before, members, sentAway, pending, began, marks, states, from, reached, played }: KeptRoom, stream: Uint8Array,
     { random, now, shelf, isWhole, renew, machines }: { random: (size: number) => Uint8Array; now: number; shelf: Shelf; isWhole: boolean; renew: RoomOptions['renew']; machines: Machines | null }): RelayRoom {
     const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding, renew, machines })
     Object.assign(own, { before, slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, isLocked: room.isLocked, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed, reached })
     for (const [name, value] of room.values) own.values.set(name, value)
     own.sentAway.push(...sentAway.map(token => ({ token, address: '' })))
     const players: Member[] = []
-    for (const { place, token, isOwner, hasLeft, isPlaying, lost, waited, hearsNobody } of members) {
+    for (const { place, token, isOwner, hasLeft, isPlaying, bearsFull, lost, waited, hearsNobody } of members) {
       const seat = room.seats.find(seat => seat.place === place)
       if (!seat) throw new Malformed('seat')
       const member = new Member(token, null, seat, now)
-      Object.assign(member, { isOwner, hasLeft, hearsNobody })
+      Object.assign(member, { isOwner, hasLeft, bearsFull, hearsNobody })
       member.lost.inAll = lost
       member.waited.inAll = waited
       own.members.push(member)
@@ -197,7 +197,7 @@ export class RelayRoom {
     }
     const setup = fromBytes(roomField, blocksOf(stream).next().value!.block)
     // One whose bytes the shelf no longer has whole is found out when somebody needs it.
-    own.game = new Game(setup, players, { stream, isPaused, pending, isWhole, from, saves: new Saves(shelf, `${setup.code}-${setup.game}`, { marks, states }) })
+    own.game = new Game(setup, players, { stream, isPaused, isHalved, pending, isWhole, from, saves: new Saves(shelf, `${setup.code}-${setup.game}`, { marks, states }) })
     own.game.phase = room.phase === 'room' ? 'over' : room.phase
     return own
   }
@@ -475,6 +475,9 @@ export class RelayRoom {
         this.handover?.forget(member)
         break
       }
+      case 'bears':
+        if (letter.game === game?.number && isPlaying) member.bearsFull = letter.isFull
+        return
       case 'took':
         if (letter.game !== member.game?.number || this.handover?.took(member, letter, now)) break
         // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has.
@@ -699,7 +702,7 @@ export class RelayRoom {
     this.reached = Math.max(this.reached, old.closed)
     this.handover = null
     this.forgetFiles()
-    this.game = new Game(setup, players, { stream, isPaused: false, pending, isWhole: true, from: frame, saves: old.saves.until(mark, `${this.code}-${setup.game}`, first.length - from) })
+    this.game = new Game(setup, players, { stream, isPaused: false, isHalved: mark.isHalved, pending, isWhole: true, from: frame, saves: old.saves.until(mark, `${this.code}-${setup.game}`, first.length - from) })
     for (const member of this.members) {
       // Whoever has come since then looks on, if the host lets anybody.
       if (!sitting.has(member) && member.seat.place < SLOTS) {
@@ -859,10 +862,10 @@ export class RelayRoom {
     const room = this.view(0), { game } = this
     return {
       room: { ...room, held: null, slow: [], seats: room.seats.map(seat => ({ ...seat, isHere: false, loaded: seat.loaded === 100 ? 100 : 0, left: 0, without: [], delay: 0 })) },
-      isUsualWait: this.wait === null, isStanding: this.isStanding, isPaused: game?.isPausedNow ?? false, before: this.before,
+      isUsualWait: this.wait === null, isStanding: this.isStanding, isPaused: game?.isPausedNow ?? false, isHalved: game?.isHalved ?? false, before: this.before,
       members: this.members.map(member => {
-        const { seat, token, isOwner, hasLeft, lost, waited, hearsNobody } = member
-        return { hearsNobody, muted: [...member.muted].filter(other => this.members.includes(other)).map(({ id }) => id), place: seat.place, token, isOwner, hasLeft, isPlaying: game?.players.includes(member) ?? false, lost: Math.floor(lost.inAll), waited: Math.floor(waited.inAll) }
+        const { seat, token, isOwner, hasLeft, bearsFull, lost, waited, hearsNobody } = member
+        return { hearsNobody, muted: [...member.muted].filter(other => this.members.includes(other)).map(({ id }) => id), place: seat.place, token, isOwner, hasLeft, bearsFull, isPlaying: game?.players.includes(member) ?? false, lost: Math.floor(lost.inAll), waited: Math.floor(waited.inAll) }
       }),
       sentAway: this.sentAway.map(({ token }) => token), pending: game?.pending ?? [],
       began: [...this.began].map(([token, place]) => ({ token, place })), marks: game?.saves.marks ?? [], states: game?.saves.states ?? [], from: game?.from ?? 0, reached: this.reached,

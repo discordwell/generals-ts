@@ -20,7 +20,7 @@
 //!
 //! It holds more than a saved game: all that `fields!` marks `save` or `state`. It has no versions, since both sides are the same program, and nothing in it depends on the machine, a thread or an address.
 
-use crate::{Error, Result};
+use crate::{Error, Result, Retime, Unit};
 use math::basetype::*;
 use math::matrix3d::Matrix3D;
 use math::randomvalue::Seed;
@@ -50,6 +50,14 @@ impl Names {
     }
     fn elements<'a, T: State + 'a>(&mut self, all: impl Iterator<Item = &'a T>, to: &mut Vec<u8>) {
         all.enumerate().for_each(|(at, it)| self.inside(to.len(), Name::At(at), |names| it.show(to, names)))
+    }
+    /// For a test: each field with its name and its bytes, `bytes` being those of all
+    pub fn each(&self, bytes: &[u8], mut does: impl FnMut(String, &[u8])) {
+        let mut starts: Vec<usize> = self.all.iter().map(|(start, ..)| *start).collect();
+        starts.dedup();
+        for (i, from) in starts.iter().enumerate() {
+            does(self.of(*from).0, &bytes[*from..starts.get(i + 1).copied().unwrap_or(bytes.len())])
+        }
     }
     /// The one in which this byte lies, from the outside in: `m_states[3].m_goal`, and where it begins.
     pub fn of(&self, byte: usize) -> (String, usize) {
@@ -100,6 +108,9 @@ pub trait State {
     {
         all.iter_mut().try_for_each(|it| it.take(from))
     }
+    /// The game goes on with another number of steps a second: rate.rs. `unit`: what its class says of this number. A class that `fields!` has written knows those of its fields, and one that writes `State` by hand hands it on to those that
+    /// count steps.
+    fn retime(&mut self, _unit: Unit, _to: Retime) {}
 }
 
 /// A sum of bytes. That of a part of the state is the sum of those of its things, each with its number among its bytes, added up with `wrapping_add`: then it does not matter who comes first.
@@ -129,7 +140,7 @@ fn length(from: &mut &[u8]) -> Result<usize> {
 /// A number, as its bytes.
 #[macro_export]
 macro_rules! state_as_number {
-    ($($t:ty),* $(,)?) => {$(
+    ($($t:ty $(: $retime:expr)?),* $(,)?) => {$(
         impl $crate::State for $t {
             fn put(&self, to: &mut Vec<u8>) {
                 let start = to.len();
@@ -153,10 +164,23 @@ macro_rules! state_as_number {
                 all.iter_mut().zip(taken.chunks_exact(<$t as $crate::Plain>::SIZE)).for_each(|(it, bytes)| *it = $crate::Plain::ofBytes(bytes));
                 Ok(())
             }
+            $(
+                fn retime(&mut self, unit: $crate::Unit, to: $crate::Retime) {
+                    let retime: fn($crate::Retime, $crate::Unit, $t) -> $t = $retime;
+                    *self = retime(to, unit, *self)
+                }
+            )?
         }
     )*};
 }
-state_as_number!(u8, i8, u16, i16, u32, i32, u64, i64, f32, bool);
+state_as_number!(u8, i8, i16, u64, i64, bool);
+state_as_number! {
+    u32: |to, unit, it| to.number(unit, it),
+    // Below 0 it stands for something else.
+    i32: |to, unit, it| if it > 0 { to.number(unit, it as u32) as i32 } else { it },
+    u16: |to, unit, it| if it < u16::MAX { to.number(unit, it as u32).min(u16::MAX as u32 - 1) as u16 } else { it },
+    f32: |to, unit, it| to.real(unit, it),
+}
 
 /// A struct with these fields.
 macro_rules! state_of_fields {
@@ -168,6 +192,9 @@ macro_rules! state_of_fields {
             fn take(&mut self, from: &mut &[u8]) -> Result<()> {
                 $(self.$field.take(from)?;)*
                 Ok(())
+            }
+            fn retime(&mut self, unit: Unit, to: Retime) {
+                $(self.$field.retime(unit, to);)*
             }
         }
     )*};
@@ -186,6 +213,9 @@ impl<T: State, const N: usize> State for [T; N] {
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.iter_mut().try_for_each(|it| it.take(from))
+    }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.iter_mut().for_each(|it| it.retime(unit, to))
     }
 }
 /// Which elements of so many are in a share
@@ -210,6 +240,9 @@ impl<T: State + Default> State for Vec<T> {
         self.clear();
         self.resize_with(length, T::default);
         T::take_all(self, from)
+    }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.iter_mut().for_each(|it| it.retime(unit, to))
     }
 }
 /// A long list in which neighbours are mostly the same, such as what stands on each cell of a map. Its bytes say each value once, and how many have it: a large map has some hundred megabytes of cells, and they become one or two.
@@ -303,6 +336,9 @@ impl<T: State + Default> State for VecDeque<T> {
         self.resize_with(length, T::default);
         self.iter_mut().try_for_each(|it| it.take(from))
     }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.iter_mut().for_each(|it| it.retime(unit, to))
+    }
 }
 impl<K: State + Default + Ord, V: State + Default> State for BTreeMap<K, V> {
     fn put(&self, to: &mut Vec<u8>) {
@@ -322,6 +358,9 @@ impl<K: State + Default + Ord, V: State + Default> State for BTreeMap<K, V> {
         }
         Ok(())
     }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.values_mut().for_each(|it| it.retime(unit, to))
+    }
 }
 impl<T: State + Default> State for Option<T> {
     fn put(&self, to: &mut Vec<u8>) {
@@ -338,6 +377,9 @@ impl<T: State + Default> State for Option<T> {
         *self = isSome.then(T::default);
         self.iter_mut().try_for_each(|it| it.take(from))
     }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.iter_mut().for_each(|it| it.retime(unit, to))
+    }
 }
 impl<T: State + ?Sized> State for Box<T> {
     fn put(&self, to: &mut Vec<u8>) {
@@ -349,6 +391,9 @@ impl<T: State + ?Sized> State for Box<T> {
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         (**self).take(from)
     }
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        (**self).retime(unit, to)
+    }
 }
 impl<A: State, B: State> State for (A, B) {
     fn put(&self, to: &mut Vec<u8>) {
@@ -358,6 +403,10 @@ impl<A: State, B: State> State for (A, B) {
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.0.take(from)?;
         self.1.take(from)
+    }
+    /// Of a pair the second says when, and the first who or what.
+    fn retime(&mut self, unit: Unit, to: Retime) {
+        self.1.retime(unit, to)
     }
 }
 impl State for AsciiString {

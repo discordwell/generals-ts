@@ -7,4 +7,4 @@ mod newgame;
 mod sideslist;
 pub use changes::changesOf;
 pub use gameinfo::*;
-pub use newgame::startNewGame;
+pub use newgame::{rulesOnMap, startNewGame};

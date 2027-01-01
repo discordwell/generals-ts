@@ -126,6 +126,8 @@ export class Member {
   slowed = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
+  /** His machine bears 60 steps a second, as far as he has said. */
+  bearsFull = true
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
   /** It was for his slow machine, and the others bear with it: until he is back the clock goes a little slower for him, as long as nobody feels it. */

@@ -20,14 +20,18 @@ pub struct Field {
 pub fn field(game: (Order, u32, usize), things: &str) -> Field {
     fieldOf(2000.0, game, things)
 }
-pub fn fieldOf(size: Real, (order, steps, threads): (Order, u32, usize), things: &str) -> Field {
+/// What these things say, for a game of so many steps a second
+pub fn rulesOf(things: &str, steps: u32) -> Arc<Rules> {
     let mut rules = Rules::default();
     (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox, rules.TheGlobalData.m_partitionCellSize) = (-0.07, 100, 40.0);
     INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
     WeaponStore::postProcessLoad(&mut rules);
     ObjectCreationListStore::postProcessLoad(&mut rules);
-    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
+    Arc::new(rules.finish(steps))
+}
+pub fn fieldOf(size: Real, (order, steps, threads): (Order, u32, usize), things: &str) -> Field {
+    let mut w = logic::begin(order, 7, rulesOf(things, steps), 3, Arc::new(Threads::new(threads)));
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: corner(0.0, 0.0), hi: corner(size, 1.0) }));
     let list = w.the_mut::<PlayerList>();

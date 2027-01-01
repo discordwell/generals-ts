@@ -208,7 +208,7 @@ fields! {
         m_acquiredSciences: Vec<Vec<ScienceType>>, state;
         m_toppleDirections: Vec<(AsciiString, Coord3D)>, state;
         m_namedReveals: Vec<NamedReveal>, state;
-        /// ScriptConditionsFile.s_transportStatuses: of each that a script has asked for, when it did so last and how many were in it then
+        /// ScriptConditionsFile.s_transportStatuses: of each that a script has asked for, how many were in it then, and when that was
         m_transportStatuses: Vec<(ObjectID, (u32, u32))>, state;
         /// How long the speeches and sounds are for which scripts wait, in milliseconds. In a room 0: they do not end at the same time everywhere.
         m_audioLengths: BTreeMap<AsciiString, f32>, state;

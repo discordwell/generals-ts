@@ -829,4 +829,7 @@ impl State for Sight {
         self.changed.fill(u64::MAX);
         Ok(())
     }
+    fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        self.m_pendingUndoShroudReveals.iter_mut().for_each(|it| it.m_data.retime(xfer::Unit::At, to))
+    }
 }

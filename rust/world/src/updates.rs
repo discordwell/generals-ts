@@ -25,7 +25,7 @@ use crate::turn::W;
 use crate::world::{Done, World};
 use fields::fields;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use xfer::{Snapshot, State, Xfer};
+use xfer::{Retime, Snapshot, State, Unit, Xfer};
 
 /// UpdateSleepTime: for how many frames a module sleeps. 1, UPDATE_SLEEP_NONE, is the next frame.
 pub type SleepTime = u32;
@@ -85,6 +85,10 @@ impl State for NextCall {
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.0.get_mut().take(from)
+    }
+    fn retime(&mut self, _: Unit, to: Retime) {
+        let all = self.0.get_mut();
+        *all = priority(to.at(*all >> 2), *all as u8 & 3)
     }
 }
 impl Snapshot for UpdateModule {

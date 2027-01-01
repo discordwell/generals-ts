@@ -10,7 +10,7 @@ use object::*;
 use orders::Message;
 use players::VictoryConditions;
 use scripts::{Begin, ScriptEngine};
-use start::{GameInfo, startNewGame};
+use start::{GameInfo, rulesOnMap, startNewGame};
 use std::result::Result;
 use std::sync::Arc;
 use threads::Threads;
@@ -93,8 +93,7 @@ impl Start {
         match self {
             Start::Handed(bytes) => {
                 let mut handed = Handed::read(bytes);
-                let map = (!handed.mapFiles.is_empty()).then(|| handed.mapFiles.split_off(1));
-                let files = filesOf(folders, map.map(|files| (&handed.mapFiles[0].0[..], Shelf(files))));
+                let files = handed.files(folders);
                 let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
                 rules.repairFiles(handed.repairs);
                 let order = if handed.repairs != 0 { Order::Fast(1) } else { Order::Exact };
@@ -126,14 +125,57 @@ impl Start {
     }
 }
 
-/// A game that stands at the page already
-fn goOn(mut rules: Rules, handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
-    for text in handed.rulesOfMap {
+impl Start {
+    /// The rules of this game once more, for so many steps a second: the same as `world` makes them. The game goes by Optimized, since that of the original has 30 steps and keeps them.
+    pub(crate) fn rules(&self, folders: &[Arc<dyn Disk>; 2], steps: u32) -> Result<Arc<Rules>, String> {
+        let load = |files: &Arc<FileSystem>| Rules::load(files).map_err(|error| error.to_string());
+        let gameOf = |settings: &str, rules: &Rules| GameInfo::parse(settings, rules).ok_or("these settings are not understood");
+        let rules = match self {
+            Start::Settings { text, .. } => {
+                let files = filesOf(folders, None);
+                let mut rules = load(&files)?;
+                let game = gameOf(text, &rules)?;
+                rules.repairFiles(game.repairs());
+                rulesOnMap(rules, &files, &game)?.0
+            }
+            Start::Handed(bytes) => {
+                let mut handed = Handed::read(bytes);
+                let files = handed.files(folders);
+                let mut rules = load(&files)?;
+                rules.repairFiles(handed.repairs);
+                if handed.settings.is_empty() {
+                    readRulesOfMap(&mut rules, &mut handed)?;
+                    rules
+                } else {
+                    let game = gameOf(&text::shown(&handed.settings), &rules)?;
+                    rulesOnMap(rules, &files, &game)?.0
+                }
+            }
+        };
+        Ok(Arc::new(rules.finish(steps)))
+    }
+}
+impl Handed {
+    /// The player's folders, and the map's files if it has brought them
+    fn files(&mut self, folders: &[Arc<dyn Disk>; 2]) -> Arc<FileSystem> {
+        let map = (!self.mapFiles.is_empty()).then(|| self.mapFiles.split_off(1));
+        filesOf(folders, map.map(|files| (&self.mapFiles[0].0[..], Shelf(files))))
+    }
+}
+/// Of a game that stands at the page already: what its map changes, and the file of balance that it is played with
+fn readRulesOfMap(rules: &mut Rules, handed: &mut Handed) -> Result<(), String> {
+    for text in std::mem::take(&mut handed.rulesOfMap) {
         rules.loadMapText(b"map.ini", text).map_err(|error| error.to_string())?
     }
     if let Some(list) = saves::SavedGame::read(&handed.game).and_then(|game| game.balance()).map_err(|error| error.0)? {
         Changes::read(&list).and_then(|changes| rules.change(&changes.all)).map_err(|error| error.to_string())?
     }
+    Ok(())
+}
+
+/// A game that stands at the page already
+fn goOn(mut rules: Rules, mut handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
+    readRulesOfMap(&mut rules, &mut handed)?;
     let rules = Arc::new(rules.finish(handed.steps as u32));
     let prepare = |w: &mut World| w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
     let mut world = saves::loadOn(&handed.game, rules.clone(), order, handed.seed, threads, prepare)

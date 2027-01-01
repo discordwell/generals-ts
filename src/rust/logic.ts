@@ -6,9 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile, TCounter,
-  type ThingTemplate, VeterancyLevel, type WeaponSlotType,
-  type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
+  TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
@@ -27,6 +26,7 @@ import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { closeWindows, seeSmall, shimmer } from './small.ts'
+import { Bearing } from './steps.ts'
 import { forgetGame } from './thisgame.ts'
 import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, Words } from './words.ts'
@@ -146,6 +146,11 @@ export class RustLogic {
   readonly kept = new Kept()
   /** Of the game that runs, a second: 30 or 60. The frames here are always 30. */
   steps = 30
+  /** Whether this machine bears them, and what it has to say of that */
+  private bearing = new Bearing()
+  private says: boolean | null = null
+  /** For a test: a frame with 60 steps a second takes so many milliseconds at least, and one with 30 half of them. */
+  least = 0
   /** The file of a game that Rust has saved and that is just loaded. It goes on from there, and no frame runs here. */
   private loaded: Uint8Array | null = null
 
@@ -348,16 +353,30 @@ export class RustLogic {
     this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
     this.beganAt = logic.getFrame()
     this.together = new Together(this.healer, this.beganAt)
+    this.bearing = new Bearing()
+    this.says = null
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
   }
 
   private readonly orders = new Bytes()
-  /** GameLogic::update, with Rust in the place of all that has turns. */
   private update(logic: GameLogic): void {
+    const begun = performance.now(), { steps } = this
+    this.updateNow(logic)
+    for (const until = begun + this.least * steps / 60; performance.now() < until;);
+    if (this.frame === -1 || this.isHealing || Pro.repairs === 0) return // By Original it has 30 and keeps them.
+    const bears = this.bearing.saw(performance.now() - begun, steps, this.together!.isLate)
+    if (bears === null) return
+    if (G.TheNetwork) this.together!.bears(bears)
+    else if (G.TheRecorder!.getMode() !== RecorderModeType.RECORDERMODETYPE_PLAYBACK) this.says = bears
+  }
+  /** GameLogic::update, with Rust in the place of all that has turns. */
+  private updateNow(logic: GameLogic): void {
     logic.m_isInUpdate = true
     G.TheGameClient!.setFrame(logic.getFrame())
     this.countDown()
     G.TheTerrainLogic!.UPDATE()
+    if (this.says !== null) G.TheCommandList!.appendMessage(messageOfSteps({ change: this.says ? 'steps60' : 'steps30' }))
+    this.says = null
     this.together!.record(logic)
 
     const orders = this.orders.empty()
@@ -407,6 +426,7 @@ export class RustLogic {
   private readAll(words: Words, logic: GameLogic): boolean {
     const how = words.int
     logic.m_frame = this.frame = this.beganAt + words.int
+    this.steps = words.int
     this.together!.isHealing = how === HEALS
     this.together!.hear(words)
     if (how !== HEALS) onlyByRust(logic, () => {

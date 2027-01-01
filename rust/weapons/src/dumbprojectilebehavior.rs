@@ -160,6 +160,34 @@ impl DumbProjectileBehavior {
         true
     }
 
+    /// Behind World::goOnWith: what flies has its way as a list of places, one for each step. They are others now, on the same way, and the next one is as far on as it is in time.
+    pub fn goOnWith(w: &mut world::World, steps: u32) {
+        for this in w.all::<Self>().collect::<Vec<_>>() {
+            w[this] = std::mem::take(&mut w[this]).inOtherSteps(if steps == 30 { 2.0 } else { 0.5 })
+        }
+    }
+    /// `more`: so many of the old steps one of the new ones has.
+    fn inOtherSteps(mut self, more: Real) -> Self {
+        let was = std::mem::take(&mut self.m_flightPath);
+        let count = self.m_flightPathSegments.max(0) as usize;
+        if was.len() < 2 || count < 2 {
+            self.m_flightPath = was;
+            return self;
+        }
+        let (last, lastNow) = ((was.len() - 1) as Real, (count - 1) as Real);
+        let place = |i: usize| {
+            let at = i as Real * last / lastNow;
+            let before = (at as usize).min(was.len() - 2);
+            let (a, b, part) = (was[before], was[before + 1], at - before as Real);
+            Coord3D { x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part, z: a.z + (b.z - a.z) * part }
+        };
+        self.m_flightPath = (0..count).map(place).collect();
+        // Where it is now is one before the step that comes.
+        let next = (self.m_currentFlightPathStep - 1) as Real + more;
+        self.m_currentFlightPathStep = toInt((next * lastNow / last + 0.5).floor()).clamp(0, count as i32);
+        self
+    }
+
     fn handleCollision(w: &mut Now, this: Idx<Self>, other: Option<Obj>) -> bool {
         let Some(projectile) = w.owner::<_, Object>(this) else { return true };
         let d = data::<DumbProjectileBehaviorModuleData>(w, this);

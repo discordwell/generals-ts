@@ -28,7 +28,7 @@ import {
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
-import type { FrameChange, LineEvent } from '../net/line.ts'
+import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
@@ -840,7 +840,7 @@ export class LANRoom {
   }
 
   /** The relay has written it into this frame. That somebody has lost the game itself says. */
-  private OnChange({ slot, change }: FrameChange): void {
+  private OnChange({ slot, change }: PlayerChange): void {
     const isMine = slot === G.TheNetwork!.getLocalPlayerID()
     const name = this.m_currentGame.getConstSlot(slot)!.getName()
     if (isMine) this.m_without = change === 'computer' || change === 'stands' ? change : null

@@ -21,7 +21,7 @@
 // The original's ConnectionManager sends the orders of each player to all others, for a frame that lies ahead. Here a relay puts them into frames, and Line (src/net/line.ts) hands these over:
 // docs/multiplayer.md. What is left of the class is what the engine asks it, under the names of the C++.
 
-import type { FrameChange, FrameEntry, Line, LineEvent } from '../net/line.ts'
+import { type FrameChange, type FrameEntry, isOfPlayer, type Line, type LineEvent, type PlayerChange } from '../net/line.ts'
 import {
   Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
 } from './all.ts'
@@ -81,7 +81,7 @@ export class Network extends SubsystemInterface {
   /** In each round, also when no frame is due. */
   onRound: (() => void) | null = null
   /** In the frame in which it happens. */
-  onChange: ((change: FrameChange) => void) | null = null
+  onChange: ((change: PlayerChange) => void) | null = null
 
   constructor(line: Line, game: GameInfo, localSlot: number) {
     super()
@@ -196,6 +196,12 @@ export class Network extends SubsystemInterface {
   /** Put the commands of a frame onto TheCommandList. They come in the same order for everybody, and what is no order is dropped by everybody. */
   private RelayCommandsToCommandList(entries: readonly FrameEntry[]): void {
     for (const entry of entries) {
+      if ('change' in entry && !isOfPlayer(entry)) {
+        const msg = messageOfSteps(entry)
+        G.TheCommandList!.appendMessage(msg)
+        this.m_relayed.add(msg)
+        continue
+      }
       const player = this.playerOf(entry.slot)
       if (!player) continue
       let msg: GameMessage | null
@@ -297,8 +303,17 @@ export class Network extends SubsystemInterface {
   }
 }
 
+/** An order that no player can give, beside those of takeover.ts: from this frame on the game has so many steps a second. Only the engine in Rust knows it. One integer: 30 or 60. */
+export const MSG_STEPS = 1802 as GameMessage_Type
+export function messageOfSteps({ change }: Pick<FrameChange, 'change'>): GameMessage {
+  const msg = new GameMessage(MSG_STEPS)
+  msg.appendIntegerArgument(change === 'steps30' ? 30 : 60)
+  msg.friend_setPlayerIndex(0)
+  return msg
+}
+
 /** What becomes of the army of somebody who has left, is gone for too long, or is back. Null: nothing. */
-function messageOfChange(change: FrameChange['change']): GameMessage | null {
+function messageOfChange(change: PlayerChange['change']): GameMessage | null {
   if (change === 'stands') return null
   const msg = new GameMessage(change === 'computer' ? MSG_TAKE_OVER : change === 'back' ? MSG_HAND_BACK : GameMessage_Type.MSG_SELF_DESTRUCT)
   if (change === 'computer') msg.appendIntegerArgument(GameDifficulty.DIFFICULTY_NORMAL)

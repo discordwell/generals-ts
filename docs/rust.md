@@ -142,6 +142,9 @@ exactly; `World::sums` is a sum for each class, which says where two machines ha
 
 Whoever saves a game, or looks at it between two steps, goes on like all the others of his room: an `xfer` writes into the game only while it loads (`rust/x run line save GAME` holds a game that is saved all the time against one that is not).
 
+**A running game can change how many steps a second it has,** 60 or 30 (`World::goOnWith`, `rust/line/src/rate.rs`): a room does it when one machine is too slow. The rules are read anew for the other number, and whatever in the state counts steps, or is so much in a step, is turned over in place. Which fields that are says one table,
+`rust/xfer/src/rate.rs`, by class and name: whoever gives a class such a field writes it in there. `test/rates.test.ts` names fields that look like one and stand nowhere, and `line late` plays a battle whose frames begin with a high number and finds whatever still has such a number after the change.
+
 ### Sixty-four players
 
 There are two numbers and no third: `MOST_PLAYERS` (128: 64 who play, the neutral one, the map's own, who watches) is what a set of players can hold, and the length of `PlayerList::m_players` is how many this game has. A list for each player is as long as that and not longer, so a game of two costs
@@ -264,6 +267,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 | `rust/x node CRATE [WORDS...]` | The same program as WebAssembly in Node |
 | `rust/x page CRATE [WORDS...]` | The same in a worker of a page, in Chromium or with `BROWSER=firefox` or `webkit` |
 | `rust/x wasm CRATE` | Only builds it, into `build/rust`: once for one thread, once for several |
+| `rust/x same CRATE WORDS...` | Whether a program says the same everywhere ("The same bits everywhere") |
 | `rust/x all` | What has to go through before a change lands |
 
 What is built lies below `~/.cache/generals-rust` (or `ENGINE_HOME`), a folder for each branch, and beside them a store in which `rust/tools/cache.rs` finds by its contents what any branch or copy of the repository has built before.
@@ -296,7 +300,8 @@ for and nobody has written yet stands in the upper right corner of the page.
 - **A skirmish and a game against others begin in both.** The one in TypeScript has the map's first frame, for the picture. Then `src/rust/handed.ts` hands over what the slots say, and `rust/line/src/game.rs` begins the same game by itself (`rust/start`). Every other game goes over as it stands: a saved game of this moment, and what no such file says
   (`src/rust/beside.ts`). In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
 - **So does a mission** (`src/rust/mission.ts`), with the random numbers of the other engine, and goes on in the original's order like every game by the rules Original. A saved game would not say in which order everybody has his turn, and with another order no old winning orders win.
-- **30 or 60 steps a second:** the page has 30 frames a second, and its clocks count them. A skirmish or a room by the rules Optimized has two steps in each of them (`line::stepsInFrame`), and `rust/engine/src/twins.rs` turns every number of a frame over. A game that goes over as it stands keeps 30. A saved game says how many it has in a block
+- **30 or 60 steps a second:** the page has 30 frames a second, and its clocks count them. A skirmish or a room by the rules Optimized has two steps in each of them (`line::stepsInFrame`), and `rust/engine/src/twins.rs` turns every number of a frame over. A game that goes over as it stands keeps 30. When the logic takes more than 20 of the 33 milliseconds of a frame the game goes on with 30
+  (`src/rust/steps.ts`), and with 60 again when it has been easy for a while: alone by an order to oneself, in a room by the relay's word for all ([multiplayer.md](multiplayer.md)). That order, MSG_STEPS, stands in recordings. A saved game says how many it has in a block
   of its own, CHUNK_RustSteps.
 - **Behind its first frame this engine says all that is there.** What stands at the page with the same number and of the same kind stays, and everything else goes.
 - **Its objects are twins from then on:** the control bar and the pointer ask them, but none of them has a turn. In each frame the orders of the players go over (`rust/orders` is GameLogicDispatch.cpp), and what comes back is set on the twins.
@@ -353,6 +358,9 @@ waits for its build when he builds the page. The rules of the game are no part o
 
 `rust/x check` refuses what gives another result on another machine: sines and powers of the standard library, `min` and `max` of floats, a fused multiply-add, the chance order of `HashMap`. `rust/clippy.toml` has the list and says what
 stands there instead. A crate in which that does no harm allows it at its top. A result must not hang on the number of threads either: the crate `threads` cuts the work into the same parts however many there are.
+
+`rust/x same CRATE WORDS...` runs a program everywhere and compares the first word that it says: natively, in Node and in browsers, on one thread and on several, and with `ARM=1` for ARM too, in qemu. A whole match, in which the number of steps a second changes twice, is
+`ARM=1 BROWSERS='chromium firefox webkit' THREADS=8 rust/x same line again 'US=1;M=07maps/twilight flame;MC=0;MS=0;SD=5;C=100;SR=0;SC=20000;O=N;S=CH,-1,-1,-1,-1:CH,-1,-1,-1,-1:CM,-1,-1,-1,-1:CM,-1,-1,-1,-1:X:X:X:X:;' steps=27000 change=6000:30,12000:60`.
 
 ## Arithmetic
 

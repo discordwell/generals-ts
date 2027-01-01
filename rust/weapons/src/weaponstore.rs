@@ -68,6 +68,10 @@ impl State for WeaponStoreState {
         self.m_historicDamage.take(from)?;
         self.m_weaponDDI.take(from)
     }
+    fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        self.m_historicDamage.iter_mut().flatten().for_each(|(when, _)| when.retime(xfer::Unit::At, to));
+        self.m_weaponDDI.retime(xfer::Unit::Nothing, to)
+    }
 }
 impl WeaponStoreState {
     fn historic(&mut self, weapon: WeaponTemplateRef) -> &mut Vec<(u32, Coord3D)> {

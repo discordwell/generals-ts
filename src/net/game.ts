@@ -1,7 +1,7 @@
 // One game of a room: the relay's clock, the frames that it closes, and for whom it stands still.
 
 import { joined, Malformed, toBytes } from './bytes.ts'
-import type { FrameChange, FrameEntry } from './line.ts'
+import { type FrameChange, type FrameEntry, isOfPlayer } from './line.ts'
 import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
@@ -58,6 +58,7 @@ const SUMS = 20
 export interface Past {
   stream: Uint8Array
   isPaused: boolean
+  isHalved: boolean
   /** What happens to players in the next frame. */
   pending: FrameChange[]
   /** No frame that anybody got can be missing. Whoever says that he has more has made it up. */
@@ -125,6 +126,8 @@ export class Game {
   private readonly views = new Map<number, View>()
   isChanged = false
   private isPaused = false
+  /** The game goes on with 30 steps a second and not with 60, as the last word of that in the stream says. */
+  isHalved = false
   /** When the pause ends, whoever still wants it. */
   private resumesAt: number = Infinity
   private beganAt: number | null = null
@@ -160,9 +163,10 @@ export class Game {
       this.append(past.stream)
       this.closed -= 1 // The first block is the room.
       this.isPaused = past.isPaused
+      this.isHalved = past.isHalved
       for (const change of past.pending) this.add(change)
     } else {
-      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false })
+      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, bearsFull: true })
       this.pack = new Pack(this.slots)
       this.stream.block(toBytes(room, setup))
     }
@@ -192,10 +196,15 @@ export class Game {
     for (const change of changes) this.know(change)
     return true
   }
-  private know({ slot, change }: FrameChange): void {
+  private know(entry: FrameChange): void {
+    const { slot, change } = entry
     // It may have been kept as what was still to come.
     const waits = this.open.findIndex(entry => 'change' in entry && entry.slot === slot && entry.change === change)
     if (waits >= 0) this.openSize -= sizeOf(this.open.splice(waits, 1)[0]!)
+    if (!isOfPlayer(entry)) {
+      this.isHalved = change === 'steps30'
+      return
+    }
     const player = this.players.find(({ seat }) => seat.place === slot)
     if (!player) return
     player.seat.isLetGo = change === 'computer' || change === 'stands'
@@ -271,12 +280,23 @@ export class Game {
       return
     }
     if (this.phase !== 'playing') return
+    this.choose()
     this.hold(passed)
     // For a state one frame comes also while the clock stands still: mostly somebody is waited for who needs it.
     if (!this.held || this.asked !== null) this.close(now, time)
   }
   ask(place: number): void {
     this.asked = place
+  }
+  /**
+   * With how many steps a second the game goes on. A machine that is too slow for 60 says so before it falls behind (src/rust/steps.ts): then all have 30, which nobody sees but in how finely things move, and nobody waits for it. An
+   * engine that has only 30 never says anything.
+   */
+  private choose(): void {
+    const slow = this.players.find(({ bearsFull, seat, connection }) => !bearsFull && (connection !== null || !seat.isLetGo))
+    if ((slow !== undefined) === this.isHalved) return
+    this.isHalved = !this.isHalved
+    this.add({ slot: (slow ?? this.players[0]!).seat.place, change: slow ? 'steps30' : 'steps60' })
   }
   private end(): void {
     this.phase = 'over'
@@ -472,7 +492,7 @@ export class Game {
     if (entries.some(entry => 'change' in entry)) this.isChanged = true
     if (isSaved) {
       const playing = this.players.map(({ seat }) => seat.place)
-      this.saves.mark({ frame: this.closed, end: this.stream.length, isOut: this.began.filter(slot => !playing.includes(slot)), isLetGo: slotsOf(this.players.filter(({ seat }) => seat.isLetGo)) })
+      this.saves.mark({ frame: this.closed, end: this.stream.length, isOut: this.began.filter(slot => !playing.includes(slot)), isLetGo: slotsOf(this.players.filter(({ seat }) => seat.isLetGo)), isHalved: this.isHalved })
       this.isChanged = true
     }
     for (const { slot } of entries) this.given[slot] = this.closed
