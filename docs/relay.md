@@ -4,21 +4,24 @@ A relay hands out the page and holds the rooms in which players meet ([Playing a
 
 For an evening at home there is [something smaller](hosting.md), and for one with sixty-four players [one command for all four machines](evening.md). This one runs all year.
 
-It needs Linux or macOS, git, and Node 24 or later. Two processors and 4 GB bear about 200 rooms of eight players. In a clone of this repository:
+It needs Linux or macOS, git, and Node 24 or later. In a clone of this repository:
 
 ```
-node tools/relay.ts 8080              builds the page, and hands it out with the rooms on port 8080. Until it is ready it answers "Starting"
+node tools/relay.ts 8080              hands out the page with the rooms on port 8080. Until it is ready it answers "Starting"
 node tools/relay.ts install 8080      the same as a service of systemd for this user, without root: it starts with the machine and again after a fault
-node tools/relay.ts update            gets the newest version, builds it and tries it, and hands it out from then on
+node tools/relay.ts update            gets the newest version whose page is built, tries it, and hands it out from then on
 ```
 
+- **Where the page is built.** Not on your machine, as a rule. The branch `built` is the newest commit in which a game has begun in a test, and `stable` the last one with which whole evenings were played. For both a worker builds the page and tries it, for `stable` at once and for `built` each half hour, and what the
+  commit does not have itself lies on the branch `page-built`, some 8 MB ([tools/relay/ready.ts](../tools/relay/ready.ts)). `update`, or `update stable`, takes the newest of them, looks whether each file has the checksum that it had where it was built, and has two invented players try it once more.
+  Call it each hour, by cron or a timer, and you have the newest version within an hour and a half: where there is no newer one it says so and does nothing. `update COMMIT` goes to any version, also back.
+- **Where nobody has built it** it is built here: with `update COMMIT` for any other commit, and always in a copy of this repository with changes of your own. That takes a minute and a half of a processor and 800 MB for the time, and the packages of the repository.
 - **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`. Without that all guests count as one address, whose limits they share. The log and `/health` say so as soon as the first ones have come: "Everybody comes from one address."
 - **A referee** plays along in games with the engine in Rust when `--referee=8200` says at which port of this machine it is: [multiplayer.md](multiplayer.md#the-engine-in-rust).
 - **ONLINE** in the game's menu shows the rooms here whose hosts want to be found. With `--no-list` there is no list, and only a link leads into a room.
 - **An update ends no game.** Each version runs from `build/relay/COMMIT` in processes of its own, one for each processor. The link of a room begins with the sign of its version, so whoever follows it gets the program
   that the others have. Whoever opens the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version changes nothing when
-  it does not build, does not start, or when two invented players behind its own `tools/relay.ts` do not get the same in a game of five seconds, and the log says why. `update COMMIT` goes to any version, also back. When `tools/relay.ts` or `door.ts` has
-  changed the service starts again as soon as there is no room.
+  it does not build, does not start, or when two invented players behind its own `tools/relay.ts` do not get the same in a game of five seconds, and the log says why. When `tools/relay.ts` or `door.ts` has changed the service starts again as soon as there is no room.
 - **After a crash**, of a process, of all of it or of the machine, the service starts again within seconds, and the games that were running go on at the same frame. Each has a file in `build/relay/COMMIT/build/rooms` as long as it runs, with the names of its players and no address, which only this user can read.
   An older version comes back for its own games. Rooms between two games stand again too, for an hour. Beside each game lie the states of its last five minutes, when its engine can give them. Games with which a process ends three times as soon as it has started are given up, and files of more than a day are deleted.
 - **A second relay** goes on with the rooms when the machine of the first one dies. Both run the same version, each on a machine of its own, and have the same file with 32 letters or more that nobody can guess:

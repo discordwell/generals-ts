@@ -52,7 +52,7 @@ const git = (words: string[], input?: Uint8Array | string): Buffer | null => {
   const { status, stdout } = spawnSync('git', ['-C', root, ...words], { maxBuffer: 1 << 28, timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: dirname(resolve(root)) }, ...(input !== undefined && { input }) })
   return status === 0 ? stdout : null
 }
-const must = (words: string[], input?: Uint8Array | string): string => {
+export const must = (words: string[], input?: Uint8Array | string): string => {
   const said = git(words, input)
   if (said === null) throw new Error(`git ${words[0]} has failed`)
   return said.toString().trim()
@@ -101,7 +101,7 @@ function ofStable(crate: Crate, number: string): Buffer[] | null {
   const files = CRATES[crate].files.map(name => git(['show', `origin/${STABLE}:${commit}/${name}`]))
   return files.every(file => file !== null) && numberAt(crate, commit!) === number ? files : null
 }
-const fetchBranch = (from: string, ...branches: string[]): void =>
+export const fetchBranch = (from: string, ...branches: string[]): void =>
   void git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', from, ...branches.map(branch => `+refs/heads/${branch}:refs/remotes/origin/${branch}`)])
 
 /** So long after a commit of main its build is there, or none comes. */
@@ -141,8 +141,8 @@ const listed = (crate: Crate): Listed[] => JSON.parse(git(['show', `origin/${CRA
 /** Whoever builds without FAST=1 has the folders of his machine in it. */
 const isForAll = (file: Buffer): boolean => !/\/(home|Users)\/|\.debug_info/.test(file.toString('latin1'))
 
-const keep = (content: Uint8Array | string): string => must(['hash-object', '-w', '--stdin'], content)
-const folderOf = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
+export const keep = (content: Uint8Array | string): string => must(['hash-object', '-w', '--stdin'], content)
+export const folderOf = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
 /** What rust/x wasm has written here for this number, to be handed out. */
 function ownForAll(crate: Crate, number: string): Buffer[] | null {
   const here = own(crate, number)
@@ -150,9 +150,9 @@ function ownForAll(crate: Crate, number: string): Buffer[] | null {
   return here
 }
 const linesOf = (crate: Crate, files: Buffer[]): string[] => files.map((file, at) => `100644 blob ${keep(file)}\t${CRATES[crate].files[at]}`)
-const tipOf = (branch: string): string => git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? ''
+export const tipOf = (branch: string): string => git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? ''
 /** These folders are all that the branch has from now on. It is one commit without a parent, so the repository does not grow with each. */
-function put(branch: string, tip: string, commit: string, about: string, folders: [name: string, tree: string][], list: unknown): void {
+export function put(branch: string, tip: string, commit: string, about: string, folders: [name: string, tree: string][], list: unknown): void {
   const made = must(['commit-tree', folderOf([
     ...folders.map(([name, tree]) => `040000 tree ${tree}\t${name}`),
     `100644 blob ${keep(`${JSON.stringify(list, null, 1)}\n`)}\tlist.json`, `100644 blob ${keep(`${about}\nLICENSE.md and NOTICES.md hold for all.\n`)}\tREADME.md`,

@@ -36,7 +36,7 @@ async function start(context: TestContext, options: Partial<ServerOptions>, seco
   const dist = mkdtempSync(join(tmpdir(), 'dist-')), lines = new Set<Socket>()
   for (const [name, content] of Object.entries(FILES)) writeFileSync(join(dist, name), content)
   const { server } = relayServer(new Page(dist, 'go', '', '', second), { sign: 'go', isProxied: false, hasList: false, ...options })
-  rmSync(dist, { recursive: true })
+  context.after(() => rmSync(dist, { recursive: true }))
   server.on('connection', line => lines.add(line))
   await new Promise<void>(resolve => server.listen(port, resolve))
   const kill = (): void => {

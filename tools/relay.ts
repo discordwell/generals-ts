@@ -1,7 +1,8 @@
 // The relay for games against each other, and the page that plays them, on one port. docs/relay.md says how to run one.
 //
-//   node tools/relay.ts [PORT] [options]            builds what is checked out here and hands it out (port 8080)
-//   node tools/relay.ts update [COMMIT]             gets the newest version (or this one) and builds and tries it beside the running one. Then new rooms are on it, and the old ones go on
+//   node tools/relay.ts [PORT] [options]            hands out what is checked out here (port 8080)
+//   node tools/relay.ts update [BRANCH]             gets the newest version on this branch (built) whose page is built already (relay/ready.ts), and tries it beside the running one. Then new rooms are on it, and the old ones go on
+//   node tools/relay.ts update COMMIT               the same with just this version. Its page is built here when nobody else has
 //   node tools/relay.ts install [PORT] [options]    the first, as a service of this user that systemd starts with the machine and after each fault
 //   node tools/relay.ts look                        how the one that runs here stands, with its rooms and the people in them, as JSON
 //
@@ -24,6 +25,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Told } from '../src/net/listing.ts'
 import { Door, tell } from './relay/door.ts'
+import { readyPages } from './relay/ready.ts'
 import type { RoomsSeen } from './relay/rooms.ts'
 import { hasRooms } from './relay/shelf.ts'
 
@@ -136,17 +138,29 @@ function leftIn(folder: string): string[] {
   return existsSync(rooms) ? readdirSync(rooms).filter(sign => /^[a-z0-9]{2}$/.test(sign) && hasRooms(roomsOf(folder, sign))) : []
 }
 
-/** A folder with this commit, built and tried. */
+/** Whether somebody else has built the page of this version, and it knows how to take it. */
+function isReady(commit: string): boolean {
+  try {
+    return existsSync(join(folderOf(commit), 'tools/relay/ready.ts')) && (readyPages() ?? []).some(ready => ready.commit === commit)
+  } catch (error) {
+    log(`it is not known which pages are built already: ${reason(error)}`)
+    return false
+  }
+}
+/** A folder with this commit, with its page, and tried. */
 async function make(commit: string): Promise<void> {
   const folder = folderOf(commit)
   const made = join(folder, 'build/made')
   if (existsSync(made)) return
   drop(commit)
   git('worktree', 'add', '--detach', folder, commit)
-  const pnpm = spawnSync('pnpm', ['--version'], { cwd: folder, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } }).status === 0 ? ['pnpm'] : ['npx', '--yes', 'pnpm@10.34.5']
   try {
-    await run(folder, ...pnpm, 'install', '--frozen-lockfile')
-    await run(folder, process.execPath, 'tools/relay/version.ts', 'build')
+    if (isReady(commit)) await run(folder, process.execPath, 'tools/relay/ready.ts', 'take', commit)
+    else {
+      const pnpm = spawnSync('pnpm', ['--version'], { cwd: folder, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: '0' } }).status === 0 ? ['pnpm'] : ['npx', '--yes', 'pnpm@10.34.5']
+      await run(folder, ...pnpm, 'install', '--frozen-lockfile')
+      await run(folder, process.execPath, 'tools/relay/version.ts', 'build')
+    }
     await run(folder, process.execPath, 'tools/relay/version.ts', 'try')
     rmSync(roomsOf(folder), { recursive: true, force: true })
   } catch (error) {
@@ -556,9 +570,19 @@ async function serve(port: number, options: readonly string[]): Promise<void> {
   setInterval(() => front.look(), 5 * SECOND)
 }
 
-async function update(wanted?: string): Promise<void> {
-  if (!wanted) git('fetch', 'origin', 'main')
-  const commit = git('rev-parse', `${wanted ?? 'FETCH_HEAD'}^{commit}`)
+/** The newest commit of this branch whose page is there. Where nobody builds pages, as in a copy of the repository, its newest commit. Null: it is the one that is here. */
+function newestOn(branch: string): string | null {
+  git('fetch', '--quiet', 'origin', branch)
+  const tip = git('rev-parse', 'FETCH_HEAD'), ready = readyPages(), here = git('rev-parse', 'HEAD')
+  if (!ready) return tip
+  const isThere = new Set(ready.map(({ commit }) => commit)), commits = git('rev-list', '--max-count=5000', tip).split('\n')
+  const newest = commits.findIndex(commit => isThere.has(commit)), own = commits.indexOf(here)
+  if (newest < 0) throw new Error(`no page of ${branch} is built yet`)
+  return own >= 0 && own <= newest ? null : commits[newest]!
+}
+async function update(wanted = 'built'): Promise<void> {
+  const commit = /^[0-9a-f]{7,40}$/.test(wanted) ? git('rev-parse', `${wanted}^{commit}`) : newestOn(wanted)
+  if (commit === null) return console.log('There is no newer version.')
   const said = await make(commit).then(() => knock(commit)).catch((error: unknown) => {
     log(`version ${commit.slice(0, 8)} is not taken: ${reason(error)}`)
     process.exit(1)
@@ -605,7 +629,7 @@ if (process.argv[1] === import.meta.filename) {
     else if (command === LOOK) console.log((await tell(root, LOOK)) ?? 'No relay runs here.')
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --second=ADDRESS and --first=ADDRESS')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [BRANCH or COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --second=ADDRESS and --first=ADDRESS')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

@@ -34,6 +34,8 @@ interface Report {
   /** Milliseconds from an order to the frame in which it counts, and from one packet of a player to the next. */
   delays: number[]
   gaps: number[]
+  /** The longest gap in each minute. */
+  longest: number[]
   /** Bytes and packets, without the heads of WebSocket, TLS and TCP. */
   up: { bytes: number; packets: number }
   down: { bytes: number; packets: number }
@@ -122,10 +124,10 @@ function order(): Uint8Array {
 
 async function play(): Promise<Report> {
   const line = await findLine()
-  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0, back: null, end: null }
+  const report: Report = { delays: [], gaps: [], longest: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0, back: null, end: null }
   const state = randomBytes(Number(values.states) * 2 ** 20)
   let took = 0
-  let isMeasuring = false
+  let isMeasuring = false, began = 0
 
   const counted: Connect = events => {
     let last = 0
@@ -140,7 +142,11 @@ async function play(): Promise<Report> {
         if (isMeasuring) {
           report.down.bytes += bytes.length
           report.down.packets += 1
-          if (last > 0) report.gaps.push(time - last)
+          if (last > 0) {
+            const minute = Math.floor((time - began) / 60_000)
+            report.gaps.push(time - last)
+            report.longest[minute] = Math.max(report.longest[minute] ?? 0, time - last)
+          }
         }
         last = time
         events.packet(bytes)
@@ -228,6 +234,7 @@ async function play(): Promise<Report> {
   }))
   await pause(3000)
   isMeasuring = true
+  began = now()
   await pause(seconds * 1000 / (values.back ? 2 : 1))
   if (values.back) {
     isMeasuring = false
@@ -282,6 +289,7 @@ else {
   console.log(`${rooms} rooms of ${players}, ${seconds} s, ${orders} orders a second. Milliseconds: middle / 95 of 100 / 99 of 100 / longest`)
   console.log(`from an order to its frame: ${parts(all('delays'))}`)
   console.log(`from packet to packet:      ${parts(gaps)}, over 100 ms ${(gaps.filter(gap => gap > 100).length / (rooms * players * seconds / 60)).toFixed(2)} times a minute for a player`)
+  if (seconds >= 120) console.log(`the longest in each minute: ${Array.from({ length: Math.ceil(seconds / 60) }, (_, minute) => Math.round(Math.max(...reports.map(({ longest }) => longest[minute] ?? 0)))).join(' ')}`)
   console.log(`a player up:   ${each('up')}`)
   console.log(`a player down: ${each('down')}`)
   for (const { back } of reports) if (back) console.log(`the host went back: all played again after ${back.seconds.toFixed(1)} s, ${back.took} of them from the state`)
