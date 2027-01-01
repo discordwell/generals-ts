@@ -22,6 +22,7 @@ if (!game) throw new Error('usage: node judge/levels.ts <folder of Zero Hour> --
 const count = Number(values.count), steps = Number(values.steps), [one, other] = values.levels as unknown as [string, string]
 const folder = withOurMaps(game), first = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: existsSync(first) ? first : '' }
 const wanted = Number(values.maps), maps = wanted ? rulesOf(game, false).maps.filter(map => map.players === count).slice(0, wanted).map(map => map.name) : values.maps.split(',')
+if (!maps.length) throw new Error(`the game has no map for ${count}: name some, as --maps Meridian,Whitehorn (maps/ has ours)`)
 const program = execFileSync(resolve(import.meta.dirname, '../rust/x'), ['run', 'start', 'where'], { env, encoding: 'utf8' }).trim()
 const sides = values.sides.split(','), against = values.against.split(',')
 
@@ -34,7 +35,7 @@ async function play({ map, side, number }: typeof battles[number]): Promise<Batt
   const isSwapped = number % 2 === 1, his = count === 2 ? against[(number >> 1) % against.length]! : against.join(','), pair = <T>(a: T, b: T): T[] => isSwapped ? [b, a] : [a, b]
   // Everybody against everybody: the sides go round too, each level having the same ones.
   const who = count === 2 ? pair(side, his) : Array.from({ length: count }, (_, i) => against[(i >> 1) % against.length]!)
-  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair(one, other).join('')}`, `sides=${who.join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${Number(values.seed) + (number >> 1)}`, `cash=${values.cash}`, `steps=${steps}`, `last=${Number(values.minutes) * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no']
+  const words = ['everybody', `count=${count}`, `map=${map}`, `levels=${pair(one, other).join('')}`, `sides=${who.join(',')}`, ...count === 2 ? ['places=0,1'] : [], `seed=${Number(values.seed) + (number >> 1)}`, `cash=${values.cash}`, `steps=${steps}`, `last=${Number(values.minutes) * 60 * steps}`, `every=${60 * steps}`, 'long=yes', 'sums=no', ...values.to ? ['deaths=yes'] : []]
   const name = `${map.replaceAll(' ', '-')}-${side}-${number}`
   const text = await promisify(execFile)(program, words, { env, maxBuffer: 1 << 28 }).then(({ stdout }) => stdout, (error: { stdout?: string; stderr?: string }) => `${error.stdout ?? ''}\n${error.stderr ?? String(error)}`)
   if (values.to) { mkdirSync(values.to, { recursive: true }); writeFileSync(join(values.to, `${name}.txt`), `${words.join(' ')}\n${text}`) }

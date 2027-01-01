@@ -6,7 +6,7 @@ import { type Room, SLOTS, slotsIn } from '../../net/protocol.ts'
 import { usualMatch } from '../../rust/match/asked.ts'
 import type { Link } from '../link.ts'
 
-export type Level = 'easy' | 'medium' | 'hard'
+export type Level = 'easy' | 'medium' | 'hard' | 'brutal'
 export interface Row {
   /** From 0 on */
   place: number

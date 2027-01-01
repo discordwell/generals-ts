@@ -143,7 +143,7 @@ export const LOGICFRAMES_PER_SECOND = 30
 export const MSEC_PER_SECOND = 1000
 export const MAX_PLAYER_COUNT = 16
 export const MAX_GLOBAL_GENERAL_TYPES = 9
-export const GameDifficulty = { DIFFICULTY_EASY: 0, DIFFICULTY_NORMAL: 1, DIFFICULTY_HARD: 2, DIFFICULTY_COUNT: 3 } as const
+export const GameDifficulty = { DIFFICULTY_EASY: 0, DIFFICULTY_NORMAL: 1, DIFFICULTY_HARD: 2, DIFFICULTY_COUNT: 3, DIFFICULTY_BRUTAL: 3 } as const
 export type GameDifficulty = (typeof GameDifficulty)[keyof typeof GameDifficulty]
 export const PlayerType = { PLAYER_HUMAN: 0, PLAYER_COMPUTER: 1, PLAYERTYPE_COUNT: 2 } as const
 export type PlayerType = (typeof PlayerType)[keyof typeof PlayerType]
@@ -2100,7 +2100,7 @@ export type FirewallHelperClass_tFirewallBehaviorType = (typeof FirewallHelperCl
 export { FirewallHelperClass_tFirewallBehaviorType as FirewallHelperClass_FirewallBehaviorType }
 
 // GameEngine/Include/GameNetwork/GameInfo.h
-export const SlotState = { SLOT_OPEN: 0, SLOT_CLOSED: 1, SLOT_EASY_AI: 2, SLOT_MED_AI: 3, SLOT_BRUTAL_AI: 4, SLOT_PLAYER: 5 } as const
+export const SlotState = { SLOT_OPEN: 0, SLOT_CLOSED: 1, SLOT_EASY_AI: 2, SLOT_MED_AI: 3, SLOT_BRUTAL_AI: 4, SLOT_PLAYER: 5, SLOT_HARDEST_AI: 6 } as const
 export type SlotState = (typeof SlotState)[keyof typeof SlotState]
 export const PLAYERTEMPLATE_RANDOM = -1
 export const PLAYERTEMPLATE_OBSERVER = -2

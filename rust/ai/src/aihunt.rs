@@ -364,7 +364,7 @@ pub(crate) mod attackSquad {
                 getClosestObject(w, Around::Thing(me), FARTHEST, DistanceCalculationType::FROM_CENTER_2D, isOne).map(|it| it.0)
             }
             // everyone picks the same unit
-            GameDifficulty::DIFFICULTY_HARD => liveObjects(w, this).first().copied(),
+            GameDifficulty::DIFFICULTY_HARD | GameDifficulty::DIFFICULTY_BRUTAL => liveObjects(w, this).first().copied(),
             _ => None,
         }
     }

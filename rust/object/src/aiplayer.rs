@@ -379,6 +379,8 @@ fields! {
         m_frameToCheckEnemy: u32, state;
         m_currentEnemy: Option<Idx<Player>>, state;
         m_war: War, state;
+        /// Only the fourth level has it.
+        m_brutal: Brutal, state;
     }
 }
 class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, open, is AIPlayer);

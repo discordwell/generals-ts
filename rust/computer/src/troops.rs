@@ -1,0 +1,574 @@
+//! Not in the original: how a computer player of the level Brutal leads its soldiers. They gather in front of the base until they are stronger than what is known to stand on their way, and set out together; the first wait for the last. Who meets a
+//! stronger one comes home, and who has won goes on to the next building. What is badly hurt and dear goes home to be repaired. One soldier goes out to look.
+
+use crate::brutal::{costOf, within};
+use crate::known::isKnownAs;
+use crate::worth::{fighter, isSoldierKind};
+use crate::*;
+use math::trig::Sqrt;
+use members::members;
+use text::AsciiString;
+
+/// Who stands so near to each other fights together.
+const TOGETHER: Real = 350.0;
+/// Who has been seen so many seconds ago is still there.
+const STILL_THERE: i32 = 8;
+
+pub(crate) fn within2D(a: &Coord3D, b: &Coord3D, far: Real) -> bool {
+    distSqr(a, b) < far * far
+}
+pub(crate) fn healthOf(w: &W, obj: Obj) -> Real {
+    Object::getActiveBody(w, obj).map_or(1.0, |body| w[body].m_currentHealth / w[body].m_maxHealth)
+}
+/// What a soldier counts in a fight: who is hurt still shoots.
+fn mightOf(w: &W, obj: Obj) -> Real {
+    costOf(w, obj) * (0.3 + 0.7 * healthOf(w, obj))
+}
+fn attackMove(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
+    if !soldiers.is_empty() {
+        AIGroup_groupAttackMoveToPosition(w, soldiers, to, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+    }
+}
+fn goTo(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
+    if !soldiers.is_empty() {
+        AIGroup_groupMoveToPosition(w, soldiers, to, false, CommandSourceType::CMD_FROM_AI)
+    }
+}
+
+#[members(Leads)]
+impl AISkirmishPlayer {
+    /// Who fights on the ground and goes where he is told. Not who sits in a house or a transport, and nobody's slave
+    pub(crate) fn soldiers(w: &W, player: Idx<Player>) -> Vec<Obj> {
+        let isOne = |obj: &Obj| {
+            isSoldierKind(Object::getTemplate(w, *obj))
+                && w[*obj].m_ai.is_some()
+                && !w[*obj].isEffectivelyDead()
+                && w[*obj].m_containedBy.is_none()
+                && !Object::isKindOf(w, *obj, KindOfType::KINDOF_AIRCRAFT)
+                && SlavedUpdate_getSlaverID(w, *obj) == ObjectID::INVALID_ID
+        };
+        Player::objects(w, player).filter(isOne).collect()
+    }
+    /// What is known to fight around there: soldiers whom it has just seen, and guns that do not go away
+    pub(crate) fn mightAround(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D, far: Real) -> Real {
+        let (now, long) = (w.getFrame(), seconds(w, STILL_THERE) as u32);
+        let might = |it: &Sighting| {
+            let cost = rules(w).thing(it.m_thing).m_buildCost as Real * (0.3 + 0.7 * it.m_health);
+            if !within2D(&it.m_pos, at, far) {
+                0.0
+            } else if isKnownAs(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) {
+                cost * 1.5
+            } else if isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now {
+                cost
+            } else {
+                0.0
+            }
+        };
+        w[this].m_brutal.m_known.iter().map(might).sum()
+    }
+    /// Where enemies come from: the nearest building of theirs that it knows, or the nearest place at which one may begin
+    pub(crate) fn nearestEnemy(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D) -> Option<Coord3D> {
+        let brutal = &w[this].m_brutal;
+        let buildings = brutal.m_known.iter().filter(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE)).map(|it| it.m_pos);
+        let nearest = |all: &mut dyn Iterator<Item = Coord3D>| {
+            all.fold(None::<Coord3D>, |best, at| if best.is_none_or(|best| distSqr(&at, from) < distSqr(&best, from)) { Some(at) } else { best })
+        };
+        nearest(&mut buildings.into_iter())
+            .or_else(|| nearest(&mut brutal.m_unseenPlaces.iter().copied()))
+            .or_else(|| nearest(&mut Self::placesOfOthers(w, this).into_iter()))
+    }
+    /// In front of the base
+    pub(crate) fn frontOf(w: &W, this: Idx<AISkirmishPlayer>) -> Coord3D {
+        let (base, radius) = (w[this].m_baseCenter, within(w[this].m_baseRadius, 150.0, 400.0));
+        let Some(there) = Self::nearestEnemy(w, this, &base) else { return base };
+        let far = Sqrt(distSqr(&there, &base));
+        let share = if far > radius { ways::RALLY() * radius / far } else { 1.0 };
+        Coord3D { x: base.x + (there.x - base.x) * share, y: base.y + (there.y - base.y) * share, z: 0.0 }
+    }
+
+    pub(crate) fn leadTroops(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (player, now) = (w[this].m_player, w.getFrame());
+        let front = Self::frontOf(w, this);
+        let all = Self::soldiers(w, player);
+        let mut troops = std::mem::take(&mut w[this].m_brutal.m_troops);
+        for troop in &mut troops {
+            troop.m_soldiers.retain(|id| w.findObjectByID(*id).is_some_and(|it| all.contains(&it)))
+        }
+        troops.retain(|troop| !troop.m_soldiers.is_empty());
+        w[this].m_brutal.m_troops = troops;
+        Self::mend(w, this, &all);
+        let isBusy = |w: &Now, it: Obj| {
+            let (id, brutal) = (w.getID(it), &w[this].m_brutal);
+            id == brutal.m_scout
+                || brutal.m_captures.iter().any(|(who, _)| *who == id)
+                || brutal.m_patients.contains(&id)
+                || brutal.m_troops.iter().any(|troop| troop.m_soldiers.contains(&id))
+        };
+        let reserve: Vec<Obj> = all.iter().copied().filter(|it| !isBusy(w, *it)).collect();
+        // Among more than eight war.rs leads the soldiers of every computer. Two who lead them would send them to and fro.
+        let isLedByWar = isManyPlayers(w);
+        if !isLedByWar && !Self::defend(w, this, &reserve) {
+            // Who comes out of a factory goes to the front and waits there.
+            let late: Vec<Obj> = reserve.iter().copied().filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &front, 200.0)).collect();
+            attackMove(w, &late, &front);
+            Self::beginAttack(w, this, &reserve);
+            Self::raid(w, this, &reserve)
+        }
+        for i in 0..w[this].m_brutal.m_troops.len() {
+            Self::leadOne(w, this, i, &front)
+        }
+        // At home again they are soldiers like all others.
+        let isBack = |w: &Now, troop: &Troop| {
+            let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+            troop.m_isComingHome && within2D(&middleOf(w, &soldiers), &front, 300.0)
+        };
+        let troops = std::mem::take(&mut w[this].m_brutal.m_troops);
+        w[this].m_brutal.m_troops = troops.into_iter().filter(|troop| !isBack(w, troop)).collect();
+        Self::scout(w, this, &reserve, now);
+        Self::capture(w, this, &reserve);
+        Self::man(w, this, &reserve)
+    }
+    /// Soldiers who shoot far go into what was built for that.
+    fn man(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
+        let player = w[this].m_player;
+        let isOne = |it: &Obj| {
+            Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE)
+                && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+                && w[*it]
+                    .m_contain
+                    .is_some_and(|contain| ContainModuleInterface::isGarrisonable(w, contain) && ContainModuleInterface::getContainCount(w, contain) < 5)
+        };
+        let Some(bunker) = Player::objects(w, player).find(isOne) else { return };
+        let at = *w[bunker].getPosition();
+        let isShooter = |it: &&Obj| {
+            let thing = Object::getTemplate(w, **it);
+            thing.isKindOf(KindOfType::KINDOF_INFANTRY)
+                && !thing.isKindOf(KindOfType::KINDOF_NO_GARRISON)
+                && fighter(w, w[**it].m_template).reach() > 140.0
+                && isIdle(w, **it)
+        };
+        let nearest = reserve
+            .iter()
+            .filter(isShooter)
+            .map(|it| (distSqr(w[*it].getPosition(), &at), *it))
+            .fold(None::<(Real, Obj)>, |best, it| if best.is_none_or(|best| it.0 < best.0) { Some(it) } else { best });
+        if let Some((_, soldier)) = nearest {
+            AIGroup_groupEnter(w, &[soldier], bunker, CommandSourceType::CMD_FROM_AI)
+        }
+    }
+
+    /// A soldier who can takes the nearest building that belongs to nobody and makes money. First his general has to learn how.
+    fn capture(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
+        const CAPTURE: SpecialPowerType = SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
+        let (player, base) = (w[this].m_player, w[this].m_baseCenter);
+        let captures = std::mem::take(&mut w[this].m_brutal.m_captures);
+        let isAtWork = |(who, _): &(ObjectID, ObjectID)| w.findObjectByID(*who).is_some_and(|it| !w[it].isEffectivelyDead() && !isIdle(w, it));
+        let captures: Vec<(ObjectID, ObjectID)> = captures.into_iter().filter(isAtWork).collect();
+        w[this].m_brutal.m_captures = captures;
+        w[this].m_brutal.m_learns = AsciiString::new();
+        w[this].m_brutal.m_needsCapturer = false;
+        if w[this].m_brutal.m_captures.len() >= 2 {
+            return;
+        }
+        let makesMoney = |it: Obj| {
+            let all = &Object::getTemplate(w, it).m_behaviorModuleInfo;
+            all.iter().any(|module| rules(w).moduleDatas.find::<AutoDepositUpdateModuleData>(module.data).is_some())
+        };
+        let isOne = |it: &Obj| {
+            let at = w[*it].getPosition();
+            Object::isKindOf(w, *it, KindOfType::KINDOF_TECH_BUILDING)
+                && Object::isKindOf(w, *it, KindOfType::KINDOF_CAPTURABLE)
+                && Self::seemsNobodys(w, this, *it)
+                && makesMoney(*it)
+                && !w[this].m_brutal.m_captures.iter().any(|(_, what)| *what == w.getID(*it))
+                && Self::mightAround(w, this, at, 400.0) == 0.0
+                && Self::nearestEnemy(w, this, at).is_none_or(|enemy| distSqr(&enemy, at) * ways::OIL() > distSqr(&base, at))
+        };
+        let Some(target) = allObjects(w).filter(isOne).fold(None::<Obj>, |best, it| {
+            if best.is_none_or(|best| distSqr(w[it].getPosition(), &base) < distSqr(w[best].getPosition(), &base)) { Some(it) } else { best }
+        }) else {
+            return;
+        };
+        let can = |w: &Now, it: Obj| w[it].m_specialPowerBits.test(CAPTURE) && w[it].m_containedBy.is_none() && !w[it].isEffectivelyDead();
+        let Some(&soldier) = reserve.iter().find(|it| can(w, **it)) else {
+            let hasOne = Player::objects(w, player).any(|it| can(w, it));
+            w[this].m_brutal.m_needsCapturer = !hasOne;
+            return;
+        };
+        // What he has to have learned
+        let mut power = None;
+        for module in &Object::getTemplate(w, soldier).m_behaviorModuleInfo {
+            let datas = &rules(w).moduleDatas;
+            if let Some(data) =
+                datas.find::<UnpauseSpecialPowerUpgradeModuleData>(module.data).filter(|data| rules(w).specialPower(data.m_specialPower).m_type == CAPTURE)
+            {
+                let missing = data
+                    .m_upgradeMuxData
+                    .m_activationUpgradeNames
+                    .iter()
+                    .find(|name| findUpgrade(w, name).is_some_and(|(_, upgrade)| !w[player].hasUpgradeComplete(upgrade.m_upgradeMask)));
+                if let Some(missing) = missing.cloned() {
+                    w[this].m_brutal.m_learns = missing;
+                    return;
+                }
+                power = Some(data.m_specialPower)
+            }
+        }
+        let Some(power) = power else { return };
+        let (id, ids) = (rules(w).specialPower(power).m_id, (w.getID(soldier), w.getID(target)));
+        if !SpecialPowerModule_isReady(w, soldier, power) {
+            return;
+        }
+        w[this].m_brutal.m_captures.push(ids);
+        AIGroup_groupDoSpecialPowerAtObject(w, &[soldier], id, target, 0)
+    }
+
+    /// Somebody has been seen near one of its buildings: all who are at home go there, if they are not too few. False: nobody is there.
+    fn defend(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) -> bool {
+        let (player, now, long) = (w[this].m_player, w.getFrame(), seconds(w, STILL_THERE) as u32);
+        let buildings: Vec<Coord3D> =
+            Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).map(|it| *w[it].getPosition()).collect();
+        let isThreat =
+            |it: &&Sighting| isSoldierKind(rules(w).thing(it.m_thing)) && it.m_frame + long > now && buildings.iter().any(|at| within2D(at, &it.m_pos, 400.0));
+        let base = w[this].m_baseCenter;
+        let nearest = w[this]
+            .m_brutal
+            .m_known
+            .iter()
+            .filter(isThreat)
+            .map(|it| it.m_pos)
+            .fold(None::<Coord3D>, |best, at| if best.is_none_or(|best| distSqr(&at, &base) < distSqr(&best, &base)) { Some(at) } else { best });
+        let Some(there) = nearest else { return false };
+        let (theirs, ours) = (Self::mightAround(w, this, &there, 500.0), reserve.iter().map(|it| mightOf(w, *it)).sum::<Real>());
+        // An army that is out comes back when those at home are too few and it has not much farther than to where it goes.
+        if theirs > ours * 1.2 && theirs > 1500.0 {
+            for i in 0..w[this].m_brutal.m_troops.len() {
+                let soldiers: Vec<Obj> = w[this].m_brutal.m_troops[i].m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+                let at = middleOf(w, &soldiers);
+                let troop = &mut w[this].m_brutal.m_troops[i];
+                if !troop.m_isComingHome && distSqr(&at, &there) < distSqr(&at, &troop.m_goal) {
+                    (troop.m_isComingHome, troop.m_isGathering) = (true, false);
+                    attackMove(w, &soldiers, &there)
+                }
+            }
+        }
+        // They fight beside a gun of their own, unless there are so many of them that they need none.
+        let isGun =
+            |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BASE_DEFENSE) && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+        let gun = Player::objects(w, player)
+            .filter(isGun)
+            .map(|it| *w[it].getPosition())
+            .fold(None::<Coord3D>, |best, at| if best.is_none_or(|best| distSqr(&at, &there) < distSqr(&best, &there)) { Some(at) } else { best });
+        let place = if ours > theirs * ways::BOLD() || gun.is_some_and(|gun| within2D(&gun, &there, 250.0)) {
+            there
+        } else {
+            gun.filter(|gun| within2D(gun, &there, 800.0)).unwrap_or(base)
+        };
+        let late: Vec<Obj> = reserve.iter().copied().filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &place, 120.0)).collect();
+        attackMove(w, &late, &place);
+        true
+    }
+
+    /// Those who are at home set out when they are strong enough, or have waited long.
+    fn beginAttack(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
+        let (now, front) = (w.getFrame(), Self::frontOf(w, this));
+        let ready: Vec<Obj> = reserve.iter().copied().filter(|it| within2D(w[*it].getPosition(), &front, 400.0)).collect();
+        let ours: Real = ready.iter().map(|it| mightOf(w, *it)).sum();
+        let ids: Vec<ObjectID> = ready.iter().map(|it| w.getID(*it)).collect();
+        // More for those who are out already
+        let out = w[this].m_brutal.m_troops.iter().find(|troop| !troop.m_isComingHome && !troop.m_isOnItsWay && !troop.m_isRaid).map(|troop| troop.m_goal);
+        if let Some(goal) = out {
+            if ours > ways::SMALLEST_ATTACK() * 0.4 {
+                attackMove(w, &ready, &goal);
+                w[this].m_brutal.m_troops.push(Troop { m_soldiers: ids, m_goal: goal, m_isOnItsWay: true, m_since: now, ..Default::default() })
+            }
+            return;
+        }
+        let Some((goal, target)) = Self::weakSpot(w, this, &front) else { return };
+        // All their soldiers whom it knows, wherever they are, and the guns that stand there
+        let soldiers: Real = w[this]
+            .m_brutal
+            .m_known
+            .iter()
+            .filter(|it| isSoldierKind(rules(w).thing(it.m_thing)))
+            .map(|it| rules(w).thing(it.m_thing).m_buildCost as Real)
+            .sum();
+        let guns = w[this].m_brutal.m_known.iter().filter(|it| isKnownAs(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) && within2D(&it.m_pos, &goal, 500.0));
+        let theirs = soldiers + 1.5 * guns.map(|it| rules(w).thing(it.m_thing).m_buildCost as Real).sum::<Real>();
+        let hasWaited = now > w[this].m_brutal.m_lastAttack + seconds(w, (60.0 * ways::PATIENCE()) as i32) as u32;
+        // Who is beaten and hides is looked for by however many there are.
+        if !Self::isLost(w, this) && (ours < ways::SMALLEST_ATTACK() || ours < theirs * ways::CAUTION() && !hasWaited) {
+            return;
+        }
+        attackMove(w, &ready, &goal);
+        let brutal = &mut w[this].m_brutal;
+        brutal.m_lastAttack = now;
+        brutal.m_troops.push(Troop { m_soldiers: ids, m_goal: goal, m_target: target, m_since: now, ..Default::default() })
+    }
+    /// A few go for what lies outside and is guarded by nobody: oil, supplies, whatever makes money.
+    fn raid(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
+        let (now, base) = (w.getFrame(), w[this].m_baseCenter);
+        if now < seconds(w, (60.0 * ways::RAIDS_FROM()) as i32) as u32
+            || w[this].m_brutal.m_troops.iter().filter(|troop| troop.m_isRaid).count() as Real >= ways::RAIDS()
+        {
+            return;
+        }
+        let makesMoney = |it: &Sighting| {
+            let all = &rules(w).thing(it.m_thing).m_behaviorModuleInfo;
+            isKnownAs(w, it, KindOfType::KINDOF_CASH_GENERATOR)
+                || all.iter().any(|module| rules(w).moduleDatas.find::<AutoDepositUpdateModuleData>(module.data).is_some())
+        };
+        let isPrey = |it: &&Sighting| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE) && Self::mightAround(w, this, &it.m_pos, 450.0) == 0.0;
+        let worth = |it: &Sighting| if makesMoney(it) { 3.0 } else { 1.0 } / (800.0 + Sqrt(distSqr(&it.m_pos, &base)));
+        let target = w[this]
+            .m_brutal
+            .m_known
+            .iter()
+            .filter(isPrey)
+            .map(|it| (worth(it), it))
+            .fold(None::<(Real, &Sighting)>, |best, it| if best.as_ref().is_none_or(|best| it.0 > best.0) { Some(it) } else { best });
+        let Some((goal, id)) = target.map(|(_, it)| (it.m_pos, it.m_id)) else { return };
+        let mut soldiers: Vec<Obj> = reserve.iter().copied().filter(|it| isIdle(w, *it) && fighter(w, w[*it].m_template).reach() > 90.0).collect();
+        // Who is fast goes first, and no more than it takes.
+        soldiers.sort_by_key(|it| (!Object::isKindOf(w, *it, KindOfType::KINDOF_VEHICLE), distSqr(w[*it].getPosition(), &goal) as i64, w.getID(*it)));
+        let all: Real = soldiers.iter().map(|it| mightOf(w, *it)).sum();
+        let mut wanted = ways::RAID();
+        if all < wanted * 2.0 {
+            return;
+        }
+        soldiers.retain(|it| {
+            let goes = wanted > 0.0;
+            wanted -= mightOf(w, *it);
+            goes
+        });
+        attackMove(w, &soldiers, &goal);
+        let m_soldiers = soldiers.iter().map(|it| w.getID(*it)).collect();
+        w[this].m_brutal.m_troops.push(Troop { m_soldiers, m_goal: goal, m_target: id, m_isRaid: true, m_since: now, ..Default::default() })
+    }
+    /// What hurts an enemy most where the fewest guns stand, and is not too far away. When it knows no building, a place that it has not seen yet
+    fn weakSpot(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D) -> Option<(Coord3D, ObjectID)> {
+        use KindOfType as K;
+        const DEAR: [(K, Real); 8] = [
+            (K::KINDOF_FS_WARFACTORY, 3000.0),
+            (K::KINDOF_FS_SUPPLY_CENTER, 3000.0),
+            (K::KINDOF_FS_SUPERWEAPON, 4000.0),
+            (K::KINDOF_COMMANDCENTER, 2500.0),
+            (K::KINDOF_FS_BARRACKS, 2000.0),
+            (K::KINDOF_FS_POWER, 1800.0),
+            (K::KINDOF_FS_AIRFIELD, 2000.0),
+            (K::KINDOF_CASH_GENERATOR, 2000.0),
+        ];
+        let mut best = None::<(Coord3D, ObjectID, Real)>;
+        for it in w[this].m_brutal.m_known.iter().filter(|it| isKnownAs(w, it, K::KINDOF_STRUCTURE)) {
+            let dear = DEAR.iter().filter(|(kind, _)| isKnownAs(w, it, *kind)).fold(600.0, |most: Real, (_, dear)| if *dear > most { *dear } else { most });
+            let score = dear / (ways::FEAR() + Self::mightAround(w, this, &it.m_pos, 400.0)) / (ways::NEAR() + Sqrt(distSqr(&it.m_pos, from)));
+            if best.is_none_or(|(_, _, most)| score > most) {
+                best = Some((it.m_pos, it.m_id, score))
+            }
+        }
+        best.map(|(at, id, _)| (at, id)).or_else(|| Self::nearestEnemy(w, this, from).map(|at| (at, ObjectID::INVALID_ID)))
+    }
+
+    /// It knows no building of an enemy, and has seen every place at which one may begin: whoever is left stands somewhere else.
+    fn isLost(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
+        let brutal = &w[this].m_brutal;
+        brutal.m_unseenPlaces.is_empty() && !brutal.m_known.iter().any(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE))
+    }
+    /// Each who has nothing to do looks at the nearest piece of the map at which nobody has looked yet. Nobody else goes there: who cannot get there, or falls on the way, holds up nobody.
+    fn searchMap(w: &mut Now, this: Idx<AISkirmishPlayer>, soldiers: &[Obj]) {
+        for &it in soldiers {
+            if !isIdle(w, it) {
+                continue;
+            }
+            let at = *w[it].getPosition();
+            let pieces = &mut w[this].m_brutal.m_unsearched;
+            let nearest = (0..pieces.len()).min_by(|a, b| distSqr(&pieces[*a], &at).total_cmp(&distSqr(&pieces[*b], &at)));
+            let Some(nearest) = nearest else { return };
+            let there = pieces.remove(nearest);
+            attackMove(w, &[it], &there)
+        }
+    }
+
+    /// One troop's next second
+    fn leadOne(w: &mut Now, this: Idx<AISkirmishPlayer>, i: usize, front: &Coord3D) {
+        let mut troop = w[this].m_brutal.m_troops[i].clone();
+        let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+        if soldiers.is_empty() {
+            return;
+        }
+        let at = middleOf(w, &soldiers);
+        let (ours, theirs) = (soldiers.iter().map(|it| mightOf(w, *it)).sum::<Real>(), Self::mightAround(w, this, &at, TOGETHER * 1.3));
+        if troop.m_isComingHome {
+            let idle: Vec<Obj> = soldiers.iter().copied().filter(|it| isIdle(w, *it)).collect();
+            goTo(w, &idle, front);
+            return;
+        }
+        // Another troop that fights beside it counts too.
+        let friends: Real = (0..w[this].m_brutal.m_troops.len())
+            .filter(|j| *j != i)
+            .map(|j| {
+                let others: Vec<Obj> = w[this].m_brutal.m_troops[j].m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+                others.iter().filter(|it| within2D(w[**it].getPosition(), &at, TOGETHER * 1.3)).map(|it| mightOf(w, *it)).sum::<Real>()
+            })
+            .sum();
+        if theirs > if troop.m_isRaid { 300.0 } else { 1000.0 } && ours + friends < theirs * if troop.m_isRaid { 1.2 } else { ways::COURAGE() } {
+            troop.m_isComingHome = true;
+            goTo(w, &soldiers, front);
+            w[this].m_brutal.m_troops[i] = troop;
+            return;
+        }
+        if troop.m_isOnItsWay {
+            // Has it found the one that it follows? Then it is one with it.
+            let first = (0..w[this].m_brutal.m_troops.len()).find(|j| {
+                let troop = &w[this].m_brutal.m_troops[*j];
+                !troop.m_isOnItsWay && !troop.m_isComingHome && !troop.m_isRaid
+            });
+            let Some(j) = first else {
+                troop.m_isOnItsWay = false;
+                w[this].m_brutal.m_troops[i] = troop;
+                return;
+            };
+            let others: Vec<Obj> = w[this].m_brutal.m_troops[j].m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+            let there = middleOf(w, &others);
+            if within2D(&there, &at, TOGETHER) {
+                w[this].m_brutal.m_troops[j].m_soldiers.append(&mut troop.m_soldiers);
+                w[this].m_brutal.m_troops[i].m_soldiers.clear();
+                return;
+            }
+            let idle: Vec<Obj> = soldiers.iter().copied().filter(|it| isIdle(w, *it)).collect();
+            if !within2D(&troop.m_goal, &there, TOGETHER) && theirs < 300.0 {
+                troop.m_goal = there;
+                attackMove(w, &soldiers, &there)
+            } else {
+                attackMove(w, &idle, &there)
+            }
+            w[this].m_brutal.m_troops[i] = troop;
+            return;
+        }
+        // The goal is reached when it has been seen that nobody stands there any more.
+        let isGone = match troop.m_target {
+            ObjectID::INVALID_ID => {
+                within2D(&at, &troop.m_goal, 250.0) || w[this].m_brutal.m_known.iter().any(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE))
+            }
+            target => w[this].m_brutal.m_known.binary_search_by_key(&target, |it| it.m_id).is_err(),
+        };
+        if Self::isLost(w, this) && !troop.m_isRaid {
+            (troop.m_target, troop.m_isGathering) = (ObjectID::INVALID_ID, false);
+            w[this].m_brutal.m_troops[i] = troop;
+            return Self::searchMap(w, this, &soldiers);
+        }
+        if isGone {
+            match Self::weakSpot(w, this, &at).filter(|_| !troop.m_isRaid) {
+                Some((goal, target)) => {
+                    (troop.m_goal, troop.m_target) = (goal, target);
+                    attackMove(w, &soldiers, &goal)
+                }
+                None => troop.m_isComingHome = true,
+            }
+            w[this].m_brutal.m_troops[i] = troop;
+            return;
+        }
+        // On the way the first wait for the last, as long as nobody shoots at them.
+        let far = |w: &Now, it: &Obj| Sqrt(distSqr(w[*it].getPosition(), &at));
+        let spread = soldiers.iter().map(|it| far(w, it)).sum::<Real>() / soldiers.len() as Real;
+        let isQuiet = theirs < 200.0;
+        if isQuiet && spread > TOGETHER * 0.8 && !troop.m_isGathering {
+            troop.m_isGathering = true;
+            goTo(w, &soldiers, &at)
+        } else if troop.m_isGathering && (!isQuiet || spread < TOGETHER * 0.45 || soldiers.iter().all(|it| isIdle(w, *it))) {
+            troop.m_isGathering = false;
+            attackMove(w, &soldiers, &troop.m_goal)
+        } else if !troop.m_isGathering {
+            // Who has nothing to do goes on, and at the goal shoots at it.
+            let idle: Vec<Obj> = soldiers.iter().copied().filter(|it| isIdle(w, *it)).collect();
+            let (near, distant): (Vec<Obj>, Vec<Obj>) = idle.into_iter().partition(|it| within2D(w[*it].getPosition(), &troop.m_goal, 300.0));
+            attackMove(w, &distant, &troop.m_goal);
+            if let Some(target) = w.findObjectByID(troop.m_target).filter(|it| !w[*it].isEffectivelyDead())
+                && !near.is_empty()
+            {
+                AIGroup_groupAttackObject(w, &near, target, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+            }
+        }
+        w[this].m_brutal.m_troops[i] = troop
+    }
+
+    // ---- who is hurt
+
+    /// Who is badly hurt goes where he is made whole again, and comes back: vehicles where there is a place to repair them, soldiers into a barracks that is near.
+    fn mend(w: &mut Now, this: Idx<AISkirmishPlayer>, soldiers: &[Obj]) {
+        let player = w[this].m_player;
+        let isWhole = |w: &Now, id: ObjectID| w.findObjectByID(id).is_none_or(|it| w[it].isEffectivelyDead() || healthOf(w, it) > 0.95);
+        let patients = std::mem::take(&mut w[this].m_brutal.m_patients);
+        w[this].m_brutal.m_patients = patients.into_iter().filter(|id| !isWhole(w, *id)).collect();
+        let places = |w: &Now, kind: KindOfType| -> Vec<Obj> {
+            let isOne = |it: &Obj| {
+                Object::isKindOf(w, *it, kind) && !hasStatus(w, *it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && !w[*it].isEffectivelyDead()
+            };
+            Player::objects(w, player).filter(isOne).collect()
+        };
+        let (pads, beds) = (places(w, KindOfType::KINDOF_REPAIR_PAD), places(w, KindOfType::KINDOF_HEAL_PAD));
+        for &it in soldiers {
+            let isVehicle = Object::isKindOf(w, it, KindOfType::KINDOF_VEHICLE);
+            let id = w.getID(it);
+            let isPatient = w[this].m_brutal.m_patients.contains(&id);
+            if !isPatient && healthOf(w, it) > if isVehicle { ways::HURT() } else { ways::HURT_MEN() } || isPatient && !isIdle(w, it) {
+                continue;
+            }
+            let at = *w[it].getPosition();
+            let place = if isVehicle { &pads } else { &beds }.iter().copied().fold(None::<Obj>, |best, place| {
+                if best.is_none_or(|best| distSqr(w[place].getPosition(), &at) < distSqr(w[best].getPosition(), &at)) { Some(place) } else { best }
+            });
+            let Some(place) = place.filter(|place| isVehicle || within2D(w[*place].getPosition(), &at, 500.0)) else {
+                w[this].m_brutal.m_patients.retain(|other| *other != id);
+                continue;
+            };
+            if isVehicle {
+                AIGroup_groupGetRepaired(w, &[it], place, CommandSourceType::CMD_FROM_AI)
+            } else {
+                AIGroup_groupGetHealed(w, &[it], place, CommandSourceType::CMD_FROM_AI)
+            }
+            if !isPatient {
+                let brutal = &mut w[this].m_brutal;
+                brutal.m_patients.push(id);
+                brutal.m_troops.iter_mut().for_each(|troop| troop.m_soldiers.retain(|it| *it != id))
+            }
+        }
+    }
+
+    // ---- who looks
+
+    /// One soldier goes and looks: where somebody may begin, or where it has known a building longest.
+    fn scout(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj], now: u32) {
+        let scout = w.findObjectByID(w[this].m_brutal.m_scout).filter(|it| !w[*it].isEffectivelyDead());
+        let oldest = w[this]
+            .m_brutal
+            .m_known
+            .iter()
+            .filter(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE))
+            .min_by_key(|it| (it.m_frame, it.m_id))
+            .map(|it| (it.m_pos, it.m_frame));
+        let every = seconds(w, 90) as u32;
+        let goal = match w[this].m_brutal.m_unseenPlaces.first() {
+            Some(place) => Some(*place),
+            None => oldest.filter(|(_, frame)| frame + every < now).map(|(at, _)| at),
+        };
+        match (scout, goal) {
+            (Some(scout), Some(goal)) => {
+                if isIdle(w, scout) {
+                    goTo(w, &[scout], &goal)
+                }
+            }
+            // It has seen all that there is to be seen.
+            (Some(_), None) => w[this].m_brutal.m_scout = ObjectID::INVALID_ID,
+            (None, Some(goal)) if w[this].m_brutal.m_lastScouted + every < now || w[this].m_brutal.m_lastScouted == 0 => {
+                // The cheapest one will do.
+                if let Some(&it) = reserve.iter().min_by_key(|it| (costOf(w, **it) as i32, w.getID(**it))) {
+                    let id = w.getID(it);
+                    (w[this].m_brutal.m_scout, w[this].m_brutal.m_lastScouted) = (id, now);
+                    goTo(w, &[it], &goal)
+                }
+            }
+            _ => w[this].m_brutal.m_scout = scout.map_or(ObjectID::INVALID_ID, |it| w.getID(it)),
+        }
+    }
+}

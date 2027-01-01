@@ -1,0 +1,134 @@
+//! Not in the original: the numbers by which a computer player of the level Brutal plays, in one place. They are out of some thousand battles against Hard on five maps for two, with each of the three sides (judge/levels.ts). Minutes and
+//! seconds are those of the game, whatever number of steps a second it has; what is in money is by what things cost.
+
+macro_rules! ways {
+    ($($(#[$doc:meta])* $name:ident = $number:expr;)*) => {
+        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { $number })*
+    };
+}
+ways! {
+    /// Above 0: it says who shoots at whom.
+    AIM = 1.0;
+    /// What a soldier who flies counts for when it chooses whom to train
+    AIRCRAFT = 0.4;
+    /// Minutes until it wants an airfield
+    AIRFIELD = 20.0;
+    /// With less at home than so many times what an enemy has there, all money goes into soldiers.
+    ALARM = 2.6;
+    /// The share of its money for soldiers and guns
+    ARMY = 2.0;
+    /// So much more with each minute
+    ARMY_LATER = 0.5;
+    /// Minutes until it wants a second barracks, when the first is always at work
+    BARRACKS = 0.3;
+    /// The share for factories and what lets them train more
+    BASE = 0.3;
+    /// It meets whoever comes in the open when it has so many times what he has, and beside its guns otherwise.
+    BOLD = 0.7;
+    /// It attacks with so many times what it knows of an enemy. Hard's teams come one by one, so whoever presses on meets them one by one.
+    CAUTION = 0.01;
+    /// The most supply centers
+    CENTERS = 4.0;
+    /// The most of them in the first minutes
+    CENTERS_EARLY = 2.0;
+    /// Who is out comes home with less than so many times what stands against him.
+    COURAGE = 0.1;
+    /// Minutes in which the first share for income holds
+    EARLY = 3.6;
+    /// A kind of enemy for whom it has so many times enough counts half as much when it chooses whom to train.
+    ENOUGH = 1.1;
+    /// The most factories for vehicles
+    FACTORIES = 2.0;
+    /// Minutes until it wants a second one
+    FACTORY = 3.0;
+    /// It takes supplies that are so many times as far from it as from an enemy.
+    FAR_FIELD = 1.3;
+    /// When it chooses what to attack: how little guns there frighten it, in money
+    FEAR = 1500.0;
+    /// Minutes until the first factory for vehicles
+    FIRST_FACTORY = 1.5;
+    /// What a flame thrower on wheels achieves against what its numbers say
+    FLAMES = 0.5;
+    /// Who builds or gathers flees from an enemy who is so near.
+    FLEE = 250.0;
+    /// It buys an upgrade that is worth so many times its price to its soldiers.
+    GAIN = 2.0;
+    /// What a kind of enemy has taken from it counts so many times when it chooses whom to train.
+    GRIEF = 1.0;
+    /// Guns for each minute after GUARDS_FROM
+    GUARDS = 0.5;
+    /// Minutes until the first gun
+    GUARDS_FROM = 6.0;
+    /// The most who earn without going anywhere
+    HACKERS = 8.0;
+    /// Minutes until the first of them
+    HACKERS_FROM = 5.0;
+    /// A vehicle with less than this share of its health is repaired.
+    HURT = 0.75;
+    /// The same for soldiers on foot, if a place for it is near
+    HURT_MEN = 0.5;
+    /// The share for what brings more money
+    INCOME = 3.0;
+    /// The same in the first minutes. Who gathers comes before all shares.
+    INCOME_EARLY = 1.0;
+    /// The share for factories as long as it has fewer soldiers than is wise
+    LOW_BASE = 0.2;
+    /// The share for income then
+    LOW_INCOME = 0.8;
+    /// The most of each building that makes money by itself
+    MARKETS = 3.0;
+    /// Soldiers that it has for each gun before it builds the next
+    MEN_FOR_A_GUN = 1.0;
+    /// Minutes until it wants more than the first supply centers
+    MORE_CENTERS = 4.0;
+    /// The most guns
+    MOST_GUARDS = 4.0;
+    /// Seconds in which what somebody has taken from it fades
+    MOURNS = 150.0;
+    /// When it chooses what to attack: how little the way counts
+    NEAR = 1000.0;
+    /// It captures what is so many times farther from it than from an enemy, squared.
+    OIL = 2.0;
+    /// It captures when so many gather.
+    OIL_FROM = 1.0;
+    /// What one who dies of his own shot achieves against what his numbers say
+    ONCE = 0.06;
+    /// Minutes after which it attacks whatever he has
+    PATIENCE = 4.0;
+    /// What goes out for what nobody guards, in money
+    RAID = 1500.0;
+    /// The most of such at a time
+    RAIDS = 0.0;
+    /// Minutes until the first
+    RAIDS_FROM = 3.0;
+    /// Where its soldiers wait: this share of the way to the edge of its base
+    RALLY = 0.5;
+    /// What a vehicle that fires fast achieves against what its numbers say
+    RAPID = 3.0;
+    /// A vehicle counts for so many, where it can be repaired.
+    REPAIR = 1.0;
+    /// Where its guns stand: this share of the way to the edge of its base
+    RING = 0.25;
+    /// Minutes until the second supply center
+    SECOND = 0.5;
+    /// What it counts that somebody is good against buildings
+    SIEGE = 0.1;
+    /// The smallest army that sets out, in money
+    SMALLEST_ATTACK = 3000.0;
+    /// What it will spend on soldiers in the next minutes, when it reckons what an upgrade is worth
+    SOON = 8000.0;
+    /// Minutes until it wants a superweapon
+    SUPERWEAPONS = 8.0;
+    /// Minutes until it wants what lets it train better ones
+    TECH = 6.0;
+    /// What a tower that heals those around it counts for beside a gun
+    TOWER = 9.0;
+    /// So many more gather at each supply center than with Hard.
+    TRUCKS = 1.0;
+    /// Minutes until it buys upgrades of which it cannot say what they are good for
+    UPGRADES = 6.0;
+    /// Soldiers that it is wise to have for each minute after WISE_FROM, in money
+    WISE = 1800.0;
+    /// Until this minute nobody comes, and it buys nothing but what earns.
+    WISE_FROM = 1.3;
+}

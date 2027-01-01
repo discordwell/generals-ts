@@ -909,6 +909,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           switch (slot.getState()) {
             case SlotState.SLOT_EASY_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_EASY); break
             case SlotState.SLOT_MED_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_NORMAL); break
+            case SlotState.SLOT_HARDEST_AI: // Only the engine in Rust has it (brutal.ts).
             case SlotState.SLOT_BRUTAL_AI: d.setInt(TheKey_skirmishDifficulty.key(), GameDifficulty.DIFFICULTY_HARD); break
             default: break // no setting.
           }

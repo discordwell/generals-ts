@@ -1,6 +1,7 @@
 // What somebody reads who is out of a large match: when it was, what his army has done, and two buttons. He plays another match beside this one, with the others who are out, or watches. In such a room beside the first one: when it begins,
 // and when the first one is over (docs/multiplayer.md, "Beside a large match").
 
+import { BRUTAL } from '../../engine/large.ts'
 import type { Beside, Offer, Out, Spare } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
@@ -71,7 +72,7 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   panel.append(title, score, buttons)
   const again = button('', play)
   const side = make('div', 'aside'), words = make('span'), spare = make('label'), computers = make('select'), home = button('Go back', returns)
-  for (const [value, text] of [['', 'None'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const) computers.append(new Option(text, value))
+  for (const [value, text] of [['', 'None'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['brutal', BRUTAL]] as const) computers.append(new Option(text, value))
   computers.addEventListener('change', () => {
     link.send('spare', computers.value as Spare)
     back()

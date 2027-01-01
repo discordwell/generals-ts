@@ -26,3 +26,14 @@ export const isSameEngine = (a: string, b: string): boolean => a.split('.')[0] =
  * Whether the game that runs is a large battle. It is set when a game starts, before the map loads, and again off at the end of GameEngine::reset: what depends on it is made while the map loads, and not in a constructor or in reset.
  */
 export const Large = { on: false }
+
+/**
+ * The fourth level of computer players, above Hard (docs/brutal.md). The engine in Rust has it, by the rules Optimized; anywhere else it plays like Hard, and whoever chooses it reads so.
+ * The name was asked for on 2027-01-01, and so was its place behind Hard.
+ */
+export const BRUTAL = 'Brutal'
+/** Why it is not itself here, or '' */
+export function whyNoBrutal(rules: number): string {
+  if (PlayedBy.engine === '') return 'Brutal is a computer player of the engine in Rust. This page plays the one in TypeScript, and there Brutal plays like Hard. You choose the engine in the settings of the start page.'
+  return rules === RULES_LARGE_BATTLES ? '' : 'Brutal needs the rules Optimized. By the rules Original it plays like Hard.'
+}

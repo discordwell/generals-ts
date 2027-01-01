@@ -53,7 +53,7 @@ const NO_ANSWER = 15_000
 
 const chatSystemColor = GameMakeColor(255, 255, 255, 255)
 
-const levels: ReadonlyMap<string | undefined, SlotState> = new Map([['easy', SlotState.SLOT_EASY_AI], ['medium', SlotState.SLOT_MED_AI], ['hard', SlotState.SLOT_BRUTAL_AI]])
+const levels: ReadonlyMap<string | undefined, SlotState> = new Map([['easy', SlotState.SLOT_EASY_AI], ['medium', SlotState.SLOT_MED_AI], ['hard', SlotState.SLOT_BRUTAL_AI], ['brutal', SlotState.SLOT_HARDEST_AI]])
 
 function stateOf({ kind, values }: Seat): SlotState {
   if (kind === 'player') return SlotState.SLOT_PLAYER
@@ -246,8 +246,8 @@ export interface Beside {
 }
 /** The value of a room beside another one that says it. */
 const SPARE = 'computers'
-export type Spare = '' | 'easy' | 'medium' | 'hard'
-const spareOf = ({ values }: Room): Spare => (['easy', 'medium', 'hard'] as const).find(level => level === values.get(SPARE)) ?? ''
+export type Spare = '' | 'easy' | 'medium' | 'hard' | 'brutal'
+const spareOf = ({ values }: Room): Spare => (['easy', 'medium', 'hard', 'brutal'] as const).find(level => level === values.get(SPARE)) ?? ''
 /** Milliseconds from one look at the map of such a room to the next: what was asked for has come until then. */
 const FITS = 1000
 

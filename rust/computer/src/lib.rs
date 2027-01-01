@@ -21,28 +21,43 @@
 //! A computer player gives the same orders as a player and uses the same functions: it builds with its dozers, pays, and trains in its buildings. It has its turn in PLAYERS, behind the turns of all things, one player after
 //! the other, so everything here has the whole world (`w: &mut Now`). What it wants to build stands in `Player::m_pBuildList`, which teams it can make in `Player::m_playerTeamPrototypes`, and the scripts of its side say when.
 
+mod aiming;
 mod aiplayer;
 mod aiskirmishplayer;
 mod base;
+mod brutal;
 mod growth;
 mod income;
+mod known;
 mod playerai;
 mod search;
+mod sites;
 mod standin;
+mod strikes;
 mod superweapon;
 mod supplies;
+mod troops;
 mod war;
+mod ways;
+mod worth;
+pub use aiming::*;
 pub use aiplayer::*;
 pub use aiskirmishplayer::*;
 pub use base::*;
+pub use brutal::*;
 pub use growth::*;
 pub use income::*;
+pub use known::*;
 pub use playerai::*;
 pub use search::*;
+pub use sites::*;
 pub use standin::*;
+pub use strikes::*;
 pub use superweapon::*;
 pub use supplies::*;
+pub use troops::*;
 pub use war::*;
+use worth::*;
 
 use ai::AIUpdateInterfaceMembers as _;
 use enums::*;

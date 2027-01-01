@@ -55,6 +55,13 @@ impl AIPlayer {
     }
     /// Perform computer-controlled player AI
     pub fn update(w: &mut Now, this: Idx<AIPlayer>) {
+        // Not in the C++: the fourth level thinks for itself, and uses of all this what it needs.
+        if let Some(brutal) = w.down::<AIPlayer, AISkirmishPlayer>(this).filter(|_| AISkirmishPlayer::isBrutal(w, this)) {
+            Self::checkReadyTeams(w, this);
+            Self::checkQueuedTeams(w, this);
+            Self::queueUnitsOfBrutal(w, this);
+            return AISkirmishPlayer::playBrutal(w, brutal);
+        }
         let standIn = w.down::<_, StandInPlayer>(this);
         if let Some(this) = standIn {
             if StandInPlayer::holds(w, this) {
@@ -370,9 +377,23 @@ impl AIPlayer {
             w[this].m_teamDelay = again
         }
     }
+    /// Dozers and trucks go the way of the other levels.
+    fn queueUnitsOfBrutal(w: &mut Now, this: Idx<AIPlayer>) {
+        w[this].m_teamDelay -= 1;
+        if w[this].m_teamDelay < 1 {
+            Self::queueUnits(w, this);
+            w[this].m_teamDelay = seconds(w, 1)
+        }
+    }
     /// Check the team build list, & queue up units at any idle factories.
     pub fn queueUnits(w: &mut Now, this: Idx<AIPlayer>) {
-        Self::queueSupplyTruck(w, this);
+        // Brutal says itself when it is the turn of a truck.
+        if w[this].m_difficulty == GameDifficulty::DIFFICULTY_BRUTAL {
+            Self::forgetWhoHasCome(w, this);
+            Self::lookAfterGatherers(w, this)
+        } else {
+            Self::queueSupplyTruck(w, this)
+        }
         let player = w[this].m_player;
         let maxDist = rules(w).TheAIData.m_maxRecruitDistance;
         // For each member of the current team to build, try to find a faction building to build it.

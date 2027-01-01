@@ -107,7 +107,7 @@ pub fn startNewGame(
             .prepareForMP_or_Skirmish(&ground, isOptimized && game.repairs() >= 4, || scripts("SkirmishScripts.scb"))
             .map_err(|_| "the scripts of skirmishes are broken")?;
     }
-    sides.addPlayers(game, &rules, isSkirmish);
+    sides.addPlayers(game, &rules, isSkirmish, isOptimized);
     events::addArmy(&mut sides, game, &rules);
     sides.validateSides();
 

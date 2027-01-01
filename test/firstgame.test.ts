@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   Dict, G, GadgetGameMessage, GameMakeColor, GameMessage, GameMessage_Type, GameTextManager, type GameWindow, InitSkirmishGameGadgets, KEY_STATE_DOWN, MapCache, MappableKeyType, MetaEventTranslator, MetaMap, Object as GameObject, RTS, SkirmishBattleHonors, SlotState, W3DRadar, WaterTransparencySetting,
-  GameInfoToAsciiString, Money, ParseAsciiStringToGameInfo, RULES_LARGE_BATTLES, SkirmishGameInfo, populateMapListboxNoReset,
+  BRUTAL, GameInfoToAsciiString, Money, ParseAsciiStringToGameInfo, PlayedBy, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, populateMapListboxNoReset, whyNoBrutal,
 } from '../src/engine/all.ts'
 
 RTS.GENERALS = true
@@ -116,5 +116,26 @@ test('a game says the rules that its players have agreed on, and one that nobody
   assert.equal(read.getProRules(), 'noSuperweapons,silos1,hackers4')
   for (const wrong of ['aRuleOfTomorrow', 'hackers', 'hackers0', 'hackers100', 'noSuperweapons1', 'silos3', 'hackers4,']) {
     assert.ok(!ParseAsciiStringToGameInfo(new SkirmishGameInfo(), settings.replace(/P[^:]*:/, `P${wrong}:`)), wrong)
+  }
+})
+
+test('Brutal stands in the settings of a game by its own letter, and where the engine in TypeScript plays one reads that it is not there', () => {
+  const game = new SkirmishGameInfo()
+  game.setMap('maps\\small\\small.map')
+  game.getSlot(0)!.setState(SlotState.SLOT_PLAYER, 'Player')
+  game.getSlot(1)!.setState(SlotState.SLOT_HARDEST_AI)
+  game.getSlot(2)!.setState(SlotState.SLOT_BRUTAL_AI)
+  const settings = GameInfoToAsciiString(game), read = new SkirmishGameInfo()
+  assert.match(settings, /:CB,[^:]*:CH,/)
+  assert.ok(ParseAsciiStringToGameInfo(read, settings))
+  assert.deepEqual([1, 2].map(i => [read.getSlot(i)!.getState(), read.getSlot(i)!.isAI(), read.getSlot(i)!.isOccupied()]), [[SlotState.SLOT_HARDEST_AI, true, true], [SlotState.SLOT_BRUTAL_AI, true, true]])
+  assert.equal(read.getSlot(1)!.getName(), BRUTAL)
+  assert.match(whyNoBrutal(RULES_LARGE_BATTLES), /plays like Hard/)
+  PlayedBy.engine = 'rust1.0'
+  try {
+    assert.equal(whyNoBrutal(RULES_LARGE_BATTLES), '')
+    assert.match(whyNoBrutal(RULES_ORIGINAL), /needs the rules Optimized/)
+  } finally {
+    PlayedBy.engine = ''
   }
 })

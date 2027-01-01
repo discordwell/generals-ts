@@ -328,7 +328,7 @@ impl SidesList {
     }
 
     /// Those who play in the slots of a game, and always somebody who watches.
-    pub fn addPlayers(&mut self, game: &GameInfo, rules: &Rules, isSkirmish: bool) {
+    pub fn addPlayers(&mut self, game: &GameInfo, rules: &Rules, isSkirmish: bool, hasBrutal: bool) {
         let nameOf = |i: usize| AsciiString::from(&format!("player{i}")[..]);
         let sides: Vec<&PlayerTemplate> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| side).collect();
         self.m_digits = (game.m_slot.len() - 1).to_string().len();
@@ -358,6 +358,9 @@ impl SidesList {
                     SlotState::SLOT_EASY_AI => Some(GameDifficulty::DIFFICULTY_EASY),
                     SlotState::SLOT_MED_AI => Some(GameDifficulty::DIFFICULTY_NORMAL),
                     SlotState::SLOT_BRUTAL_AI => Some(GameDifficulty::DIFFICULTY_HARD),
+                    // The original has three levels, and by its rules the fourth is its third.
+                    SlotState::SLOT_HARDEST_AI if hasBrutal => Some(GameDifficulty::DIFFICULTY_BRUTAL),
+                    SlotState::SLOT_HARDEST_AI => Some(GameDifficulty::DIFFICULTY_HARD),
                     _ => None,
                 },
                 ..Default::default()

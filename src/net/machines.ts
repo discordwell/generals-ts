@@ -81,7 +81,7 @@ export const fromMachine = message({
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
 
-const LEVELS: ReadonlyMap<string | undefined, string> = new Map([['easy', 'E'], ['medium', 'M'], ['hard', 'H']])
+const LEVELS: ReadonlyMap<string | undefined, string> = new Map([['easy', 'E'], ['medium', 'M'], ['hard', 'H'], ['brutal', 'B']])
 /** A list of changes as src/engine/changes.ts writes it, and nothing that could be a slot or another setting */
 const SET = /^B\d+\*[\x20-\x39\x3c-\x7e]*$/
 /** Nothing that would end a slot or the line. */

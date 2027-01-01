@@ -13,7 +13,7 @@
 //!         maps=FOLDER      maps of one's own
 //!
 //!     door play map=NAME [NAME=VALUE...]   whole matches, as many side by side as there are processors, and a line for each: who won, when and why, and what it took
-//!         players=example,easy   who plays: example, net, idle behind the door, 'plan:center=1 barracks=1 factory=2@3 wave=12' (docs/macro.md), or 'run:PROGRAM WORDS' for one of your own (docs/players.md); easy, medium, hard are the game's own computers
+//!         players=example,easy   who plays: example, net, idle behind the door, 'plan:center=1 barracks=1 factory=2@3 wave=12' (docs/macro.md), or 'run:PROGRAM WORDS' for one of your own (docs/players.md); easy, medium, hard are the game's own computers, and brutal is ours (docs/brutal.md)
 //!         sides=2,3        their armies, as numbers of the rules: 2 America, 3 China, 4 the GLA
 //!         seed=1 matches=8 each match has the next seed, and the players change places with every second one
 //!         jobs=8           so many at a time

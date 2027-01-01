@@ -221,6 +221,11 @@ function selectEntry(comboBox: GameWindow | null | undefined, data: number): voi
   }
 }
 
+/** The line of a box whose number is this one. Brutal stands behind Hard in it, and its number does not. */
+function lineOf(combo: GameWindow | null, state: number): number {
+  for (let line = 0, count = GadgetComboBoxGetLength(combo); line < count; line++) if (GadgetComboBoxGetItemData(combo, line) === state) return line
+  return state
+}
 /** The slot list displaying function */
 export function UpdateSlotList(
   myGame: GameInfo, comboPlayer: GameWindows, comboColor: GameWindows, comboPlayerTemplate: GameWindows, comboTeam: GameWindows, buttonAccept: GameWindows | null,
@@ -261,7 +266,7 @@ export function UpdateSlotList(
         else GadgetButtonSetEnabledColor(accept, slot.isAccepted() ? acceptTrueColor : acceptFalseColor)
       }
     } else {
-      GadgetComboBoxSetSelectedPos(combo, slot.getState(), true)
+      GadgetComboBoxSetSelectedPos(combo, lineOf(combo, slot.getState()), true)
       accept?.winHide(true)
     }
     if (!myGame.amIHost()) combo?.winEnable(false)

@@ -21,6 +21,7 @@
 // Left out: the second isSlotLocalAlly(game, slot), which nobody calls. Added: the rules of the game (large.ts, prorules.ts).
 
 import {
+  BRUTAL,
   Clock, FirewallHelperClass_tFirewallBehaviorType, G, GetAssetUsageFromMap, GetReadmeFromMap, GetSoloINIFromMap, GetStrFileFromMap, MAX_PACKET_SIZE, MAX_SLOTS, ROWS, Money,
   MultiByteToWideCharSingleLine, PLAYERTEMPLATE_MIN, PLAYERTEMPLATE_OBSERVER, PLAYERTEMPLATE_RANDOM, type Ref, SlotState, type Snapshot, WideCharStringToMultiByte, type Xfer, XferMode, atoi,
   compareNoCase, format, nextToken, ref, refTo, strtoul, translate_AsciiString, RTS, RULES_COUNT, RULES_ORIGINAL, readChanges, readProRules, REPAIRS, repairsOf, USUAL_REACH, withinReach,
@@ -129,7 +130,7 @@ export class GameSlot {
 
   /** Set the slot's state (human, AI, open, etc) */
   setState(state: SlotState, name = '', IP = 0): void {
-    if (!(this.isAI() && (state === SlotState.SLOT_EASY_AI || state === SlotState.SLOT_MED_AI || state === SlotState.SLOT_BRUTAL_AI))) {
+    if (!(this.isAI() && (state === SlotState.SLOT_EASY_AI || state === SlotState.SLOT_MED_AI || state === SlotState.SLOT_BRUTAL_AI || state === SlotState.SLOT_HARDEST_AI))) {
       this.m_color = -1
       this.m_startPos = -1
       this.m_playerTemplate = -1
@@ -155,6 +156,9 @@ export class GameSlot {
           break
         case SlotState.SLOT_BRUTAL_AI:
           this.m_name = G.TheGameText!.fetch('GUI:HardAI')
+          break
+        case SlotState.SLOT_HARDEST_AI:
+          this.m_name = BRUTAL
           break
         case SlotState.SLOT_CLOSED:
         default:
@@ -236,12 +240,12 @@ export class GameSlot {
 
   /** Is this slot occupied (by a human or an AI)? */
   isOccupied(): boolean {
-    return this.m_state === SlotState.SLOT_PLAYER || this.m_state === SlotState.SLOT_EASY_AI || this.m_state === SlotState.SLOT_MED_AI || this.m_state === SlotState.SLOT_BRUTAL_AI
+    return this.m_state === SlotState.SLOT_PLAYER || this.isAI()
   }
 
   /** Is this slot occupied by an AI? */
   isAI(): boolean {
-    return this.m_state === SlotState.SLOT_EASY_AI || this.m_state === SlotState.SLOT_MED_AI || this.m_state === SlotState.SLOT_BRUTAL_AI
+    return this.m_state === SlotState.SLOT_EASY_AI || this.m_state === SlotState.SLOT_MED_AI || this.m_state === SlotState.SLOT_BRUTAL_AI || this.m_state === SlotState.SLOT_HARDEST_AI
   }
 
   /** Does this slot contain the given user? */
@@ -739,6 +743,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
       let c: string
       if (slot.getState() === SlotState.SLOT_EASY_AI) c = 'E'
       else if (slot.getState() === SlotState.SLOT_MED_AI) c = 'M'
+      else if (slot.getState() === SlotState.SLOT_HARDEST_AI) c = 'B'
       else c = 'H'
       str = format('C%c,%d,%d,%d,%d:', c,
         slot.getColor(), slot.getPlayerTemplate(),
@@ -1021,6 +1026,9 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
                 break
               case 'H':
                 slot.setState(SlotState.SLOT_BRUTAL_AI)
+                break
+              case 'B':
+                slot.setState(SlotState.SLOT_HARDEST_AI)
                 break
               default:
                 optionsOk = false

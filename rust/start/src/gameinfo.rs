@@ -61,7 +61,7 @@ impl GameSlot {
         self.m_state == SlotState::SLOT_PLAYER
     }
     pub fn isAI(&self) -> bool {
-        [SlotState::SLOT_EASY_AI, SlotState::SLOT_MED_AI, SlotState::SLOT_BRUTAL_AI].contains(&self.m_state)
+        [SlotState::SLOT_EASY_AI, SlotState::SLOT_MED_AI, SlotState::SLOT_BRUTAL_AI, SlotState::SLOT_HARDEST_AI].contains(&self.m_state)
     }
     pub fn isOccupied(&self) -> bool {
         self.isHuman() || self.isAI()
@@ -239,6 +239,7 @@ impl GameInfo {
                 [b'C', b'E', ..] => SlotState::SLOT_EASY_AI,
                 [b'C', b'M', ..] => SlotState::SLOT_MED_AI,
                 [b'C', b'H', ..] => SlotState::SLOT_BRUTAL_AI,
+                [b'C', b'B', ..] => SlotState::SLOT_HARDEST_AI,
                 [b'O', ..] => SlotState::SLOT_OPEN,
                 [b'X', ..] => SlotState::SLOT_CLOSED,
                 _ => return None,

@@ -22,6 +22,7 @@
 // Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
 
 import {
+  BRUTAL, whyNoBrutal, GadgetComboBoxSetItemData, MessageBoxOk,
   type _EntryData, AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
   GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
   GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntryMark, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
@@ -309,11 +310,14 @@ function handlePlayerSelection(index: number): void {
   const myGame = G.TheLAN!.GetMyGame()
   const pos = ref(-1)
   GadgetComboBoxGetSelectedPos(file.comboBoxPlayer[index]!, pos)
-  if (pos.value < 0 || pos.value === myGame.getSlot(index)!.getState()) return
-  if (pos.value === SlotState.SLOT_PLAYER && !myGame.getSlot(index)!.isOccupied()) return G.TheLAN!.RequestSlot(index)
+  const state = (pos.value < 0 ? null : GadgetComboBoxGetItemData(file.comboBoxPlayer[index]!, pos.value)) as SlotState | null
+  if (state === null || state === myGame.getSlot(index)!.getState()) return
+  if (state === SlotState.SLOT_PLAYER && !myGame.getSlot(index)!.isOccupied()) return G.TheLAN!.RequestSlot(index)
   if (!myGame.amIHost()) return lanUpdateSlotList()
-  if (pos.value === SlotState.SLOT_PLAYER) return
-  G.TheLAN!.RequestSlotState(index, pos.value as SlotState)
+  if (state === SlotState.SLOT_PLAYER) return
+  G.TheLAN!.RequestSlotState(index, state)
+  const why = whyNoBrutal(myGame.getRules())
+  if (state === SlotState.SLOT_HARDEST_AI && why) MessageBoxOk(BRUTAL, why, null)
 }
 
 export function lanUpdateSlotList(): void {
@@ -480,9 +484,16 @@ function layOutControls(): void {
       }
       editBox.winClearStatus(WIN_STATUS_NO_INPUT)
     } else {
-      for (const label of ['GUI:Open', 'GUI:Closed', 'GUI:EasyAI', 'GUI:MediumAI', 'GUI:HardAI']) GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)
+      const lines: [string, SlotState][] = [
+        [TheGameText.fetch('GUI:Open'), SlotState.SLOT_OPEN], [TheGameText.fetch('GUI:Closed'), SlotState.SLOT_CLOSED], [TheGameText.fetch('GUI:EasyAI'), SlotState.SLOT_EASY_AI],
+        [TheGameText.fetch('GUI:MediumAI'), SlotState.SLOT_MED_AI], [TheGameText.fetch('GUI:HardAI'), SlotState.SLOT_BRUTAL_AI], [BRUTAL, SlotState.SLOT_HARDEST_AI],
+      ]
       // Who is not the host, or watches, can go into an open slot.
-      if (!amIHost || localSlot < 0) GadgetComboBoxAddEntry(combo, file.myName, white)
+      if (!amIHost || localSlot < 0) lines.push([file.myName, SlotState.SLOT_PLAYER])
+      lines.forEach(([label, state], line) => {
+        GadgetComboBoxAddEntry(combo, label, white)
+        GadgetComboBoxSetItemData(combo, line, state)
+      })
       GadgetComboBoxSetSelectedPos(combo, 0)
       editBox.winSetStatus(WIN_STATUS_NO_INPUT)
     }

@@ -63,6 +63,7 @@ impl Table<'_> {
                 "easy" => format!("CE,-1,{side},-1,-1"),
                 "medium" => format!("CM,-1,{side},-1,-1"),
                 "hard" => format!("CH,-1,{side},-1,-1"),
+                "brutal" => format!("CB,-1,{side},-1,-1"),
                 _ => format!("HP{i},1,0,TT,-1,{side},-1,-1,1"),
             }
         };

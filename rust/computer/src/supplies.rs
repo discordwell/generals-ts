@@ -132,7 +132,7 @@ impl AIPlayer {
     }
     /// Not in the C++. The first gatherer comes with the supply center, and an order waits for him. When he has come out before it was written down it waits for ever, and as long as it waits no other one is ordered: a base of one whole game
     /// had two gatherers in place of twelve. So one that waits for a factory which makes nobody goes after half a minute.
-    fn forgetWhoHasCome(w: &mut Now, this: Idx<AIPlayer>) {
+    pub(crate) fn forgetWhoHasCome(w: &mut Now, this: Idx<AIPlayer>) {
         let now = w.getFrame();
         let isVain = |team: &TeamInQueue| {
             let order = team.m_workOrders.iter().find(|order| order.m_isResourceGatherer && order.m_numCompleted < order.m_numRequired);
@@ -143,6 +143,53 @@ impl AIPlayer {
         if let Some(at) = w[this].m_teamBuildQueue.iter().position(isVain) {
             let vain = w[this].m_teamBuildQueue.remove(at);
             Self::drop(w, vain)
+        }
+    }
+    /// Not in the C++, for Brutal: each who gathers belongs to one of its supply centers that still have something to fetch, and goes to the one that has the fewest when his own is gone or empty. How many each wants and has is counted
+    /// anew each time.
+    pub fn lookAfterGatherers(w: &mut Now, this: Idx<AIPlayer>) {
+        let player = w[this].m_player;
+        let hasSupplies = |center: Obj| {
+            let isFull = |source| cashIn(w, source).is_some_and(|cash| cash > 0) && getRelationship(w, player, source) != Relationship::ENEMIES;
+            findCloseBy(w, center, KindOfType::KINDOF_SUPPLY_SOURCE, isFull).is_some()
+        };
+        let centers: Vec<(usize, Obj)> = (0..w[player].m_pBuildList.len())
+            .filter_map(|i| Some((i, w.findObjectByID(w[player].m_pBuildList[i].m_objectID).filter(|it| SupplyCenterDockUpdate::of(w, *it).is_some())?)))
+            .filter(|(_, center)| !hasStatus(w, *center, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && hasSupplies(*center))
+            .collect();
+        let side = rules(w).TheAIData.m_sideInfo.iter().find(|it| it.m_side == w[player].m_side);
+        let wanted = side.map_or(3, |side| side.m_hard) + ways::TRUCKS() as i32;
+        for info in &mut w[player].m_pBuildList {
+            (info.m_isSupplyBuilding, info.m_desiredGatherers, info.m_currentGatherers) = (false, 0, 0)
+        }
+        for (i, _) in &centers {
+            let info = &mut w[player].m_pBuildList[*i];
+            (info.m_isSupplyBuilding, info.m_desiredGatherers) = (true, wanted)
+        }
+        let mut loose = Vec::new();
+        for (obj, truck) in trucksOf(w, player) {
+            // A worker who builds is no gatherer.
+            if Object::isKindOf(w, obj, KindOfType::KINDOF_DOZER) && !isGathering(w, truck) {
+                continue;
+            }
+            let his = SupplyTruckInterface::getPreferredDockID(w, truck);
+            match centers.iter().find(|(_, center)| w.getID(*center) == his) {
+                Some((i, _)) => w[player].m_pBuildList[*i].m_currentGatherers += 1,
+                None => loose.push(obj),
+            }
+        }
+        for truck in loose {
+            let Some(&(i, center)) = centers.iter().min_by_key(|(i, _)| (w[player].m_pBuildList[*i].m_currentGatherers, *i)) else { return };
+            w[player].m_pBuildList[i].m_currentGatherers += 1;
+            sendTo(w, truck, center)
+        }
+    }
+    /// One more who gathers, where he can be trained now
+    pub fn queueGatherer(w: &mut Now, this: Idx<AIPlayer>) {
+        if let Some((thing, _)) = Self::findMaker(w, this, KindOfType::KINDOF_HARVESTER, false) {
+            let order = WorkOrder { m_thing: thing, m_required: true, m_isResourceGatherer: true, ..Default::default() };
+            Self::queueOne(w, this, order);
+            Self::startTraining(w, this, 0, 0)
         }
     }
     /// See how many harvesters we have servicing this supply src, as long as there are supplies near it.
@@ -378,7 +425,7 @@ pub(crate) fn isLegal(w: &W, player: Idx<Player>, thing: ThingTemplateRef, pos: 
     BuildAssistant::isLocationLegalToBuild(w, pos, thing, angle, options, None, Some(player)) == LegalBuildCode::LBC_OK
 }
 /// So far from `at` in the direction of `there`
-fn towards(at: &Coord3D, there: &Coord3D, radius: Real) -> Coord3D {
+pub(crate) fn towards(at: &Coord3D, there: &Coord3D, radius: Real) -> Coord3D {
     let mut offset = math::basetype::Coord2D::new(at.x - there.x, at.y - there.y);
     offset.normalize();
     Coord3D { x: at.x - offset.x * radius, y: at.y - offset.y * radius, z: at.z }

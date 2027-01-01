@@ -83,6 +83,7 @@ impl TeamPrototype {
             GameDifficulty::DIFFICULTY_EASY => script.m_easy,
             GameDifficulty::DIFFICULTY_NORMAL => script.m_normal,
             GameDifficulty::DIFFICULTY_HARD => script.m_hard,
+            GameDifficulty::DIFFICULTY_BRUTAL => false,
             _ => true,
         });
         w[this].m_hasProductionConditionScript = isForHim;

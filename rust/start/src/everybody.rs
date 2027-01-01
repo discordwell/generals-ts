@@ -1,10 +1,10 @@
 //! Many computers on one map, everybody against everybody, until one is left: how they stand, minute by minute, and what a frame costs.
 
 use crate::{numberIn, sumOf, wordIn};
-use computer::PlayerPlayerAI;
-use enums::KindOfType;
+use computer::{AISkirmishPlayerPlaysBrutal, PlayerPlayerAI};
+use enums::{KindOfType, ObjectID};
 use losses::{Count, Losses};
-use object::{Object, Player, PlayerList, Players};
+use object::{AIPlayer, AISkirmishPlayer, Object, Player, PlayerList, Players, Turn};
 use paths::Pathfinder;
 use players::{PlayerMembers, VictoryConditions};
 use std::collections::BTreeMap;
@@ -33,6 +33,8 @@ struct Stand {
     player: u8,
     units: usize,
     buildings: usize,
+    /// What all of it has cost
+    worth: i32,
 }
 fn stands(w: &mut World) -> Vec<Stand> {
     let all = w.the::<PlayerList>().m_players.clone();
@@ -40,7 +42,8 @@ fn stands(w: &mut World) -> Vec<Stand> {
         w.now(player, |w| {
             let things: Vec<_> = Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()).collect();
             let buildings = things.iter().filter(|it| Object::isKindOf(w, **it, KindOfType::KINDOF_STRUCTURE)).count();
-            Stand { player: i as u8, units: things.len() - buildings, buildings }
+            let worth = things.iter().map(|it| i32::from(Object::getTemplate(w, *it).m_buildCost)).sum();
+            Stand { player: i as u8, units: things.len() - buildings, buildings, worth }
         })
     };
     all.into_iter().enumerate().map(stand).collect()
@@ -71,6 +74,22 @@ fn countBy(how: &str) -> Count {
     let numbers: Vec<f32> = how.split(',').filter_map(|it| it.parse().ok()).collect();
     if let [reach, just, lately] = numbers[..] { Count::with(reach, just, lately) } else { Count::default() }
 }
+/// Whose, what, where, and who has shot at him last
+type There = (u8, String, f32, f32, String, f32);
+/// Of all of one kind that a player has had: what they have taken from others, what was taken from them, and what all of them have cost, in money
+type Account = BTreeMap<(u8, String), [f32; 3]>;
+/// What one kind has taken from another one
+type Pairs = BTreeMap<(String, String), f32>;
+/// `by`: "NAME of PLAYER", as `There` has it
+fn take(account: &mut Account, pairs: &mut Pairs, by: &str, from: (u8, String), worth: f32) {
+    if let Some((name, player)) = by.rsplit_once(" of ").and_then(|(name, player)| Some((name, player.parse().ok()?)))
+        && player != from.0
+    {
+        *pairs.entry((name.into(), from.1.clone())).or_default() += worth;
+        account.entry((player, name.into())).or_default()[0] += worth;
+        account.entry(from).or_default()[1] += worth
+    }
+}
 /// So many frames lie between two sums of the whole state.
 const SUMS: u32 = 1000;
 
@@ -96,6 +115,10 @@ pub struct Watch {
     flip: u32,
     computers: Players,
     wasAlive: Players,
+    /// Everybody of the frame before, if each death is said
+    there: Option<BTreeMap<ObjectID, There>>,
+    account: Account,
+    pairs: Pairs,
 }
 impl Watch {
     pub fn new(words: &[String], w: &World) -> Result<Watch, String> {
@@ -117,6 +140,9 @@ impl Watch {
             flip: numberIn(words, "flip", u32::MAX)?,
             computers,
             wasAlive: computers,
+            there: wordIn(words, "deaths").map(|_| BTreeMap::new()),
+            account: BTreeMap::new(),
+            pairs: BTreeMap::new(),
         })
     }
     fn minutes(w: &World) -> f64 {
@@ -153,6 +179,7 @@ impl Watch {
         if self.saysSums && w.frame.is_multiple_of(SUMS) {
             println!("sum {} {:016x}", w.frame, sumOf(w))
         }
+        self.deaths(w);
         let victory = w.the::<VictoryConditions>();
         let alive = Players(victory.m_players.0 & !victory.m_isDefeated.0);
         for player in self.wasAlive.iter().filter(|player| !alive.has(*player)) {
@@ -160,6 +187,39 @@ impl Watch {
         }
         self.wasAlive = alive;
         w.the::<VictoryConditions>().m_singleAllianceRemaining
+    }
+    /// Who has gone since the frame before, where he was, and by whose shot
+    fn deaths(&mut self, w: &mut World) {
+        let Some(there) = &mut self.there else { return };
+        let mut now = BTreeMap::new();
+        for index in self.computers.iter() {
+            let player = w.the::<PlayerList>().getNthPlayer(index);
+            w.now(player, |w| {
+                for it in Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()) {
+                    let nameOf = |it| text::shown(&Object::getTemplate(w, it).m_nameString).to_string();
+                    let Some(body) = Object::getActiveBody(w, it) else { continue };
+                    let killer = w.findObjectByID(w[body].m_lastDamageInfo.in_.m_sourceID);
+                    // Whoever has shot at him last may have gone before him.
+                    let by = killer.map(|it| format!("{} of {}", nameOf(it), Object::getPlayerIndex(w, it).unwrap_or(0)));
+                    let by = by.or_else(|| there.get(&w.getID(it)).map(|it: &There| it.4.clone())).unwrap_or_else(|| "?".into());
+                    let (at, cost) = (w[it].getPosition(), f32::from(Object::getTemplate(w, it).m_buildCost));
+                    // What is left of what it has cost, by its health
+                    let left = cost * w[body].m_currentHealth / w[body].m_maxHealth;
+                    match there.get(&w.getID(it)) {
+                        Some(before) if before.5 > left => take(&mut self.account, &mut self.pairs, &by, (index, nameOf(it)), before.5 - left),
+                        None => self.account.entry((index, nameOf(it))).or_default()[2] += cost,
+                        _ => {}
+                    }
+                    now.insert(w.getID(it), (index, nameOf(it), at.x, at.y, by, left));
+                }
+            })
+        }
+        let minutes = Self::minutes(w);
+        for (_, (index, name, x, y, by, left)) in there.iter().filter(|(id, _)| !now.contains_key(id)) {
+            take(&mut self.account, &mut self.pairs, by, (*index, name.clone()), *left);
+            println!("{minutes:.2} min: {name} of {index} dies at {x:.0} {y:.0} by {by}")
+        }
+        *there = now
     }
     /// A line for all, and with `long` one for each
     pub fn report(&mut self, w: &mut World) {
@@ -199,7 +259,7 @@ impl Watch {
                     w.now(player, |w| (Player::getCurrentEnemy(w, player).map(|enemy| w[enemy].m_playerIndex), Player::getAiBaseCenter(w, player)));
                 let (base, row) = (base.unwrap_or_default(), &w[player]);
                 println!(
-                    "    {} {} at {:.0} {:.0}: {} units, {} buildings, {} dollars, against {}, built {} and {}, lost {} and {}",
+                    "    {} {} at {:.0} {:.0}: {} units, {} buildings, {} dollars, against {}, built {} and {}, lost {} and {}, earned {}, worth {}",
                     self.number(stand.player),
                     text::shown(&row.m_side),
                     base.x,
@@ -211,8 +271,17 @@ impl Watch {
                     row.m_scoreKeeper.m_totalUnitsBuilt,
                     row.m_scoreKeeper.m_totalBuildingsBuilt,
                     row.m_scoreKeeper.m_totalUnitsLost,
-                    row.m_scoreKeeper.m_totalBuildingsLost
-                )
+                    row.m_scoreKeeper.m_totalBuildingsLost,
+                    row.m_scoreKeeper.m_totalMoneyEarned,
+                    stand.worth
+                );
+                let says = w.now(player, |w| {
+                    let ai = w[player].m_ai?;
+                    w.down::<AIPlayer, AISkirmishPlayer>(ai).map(|ai| AISkirmishPlayer::says(w, ai))
+                });
+                if let Some(says) = says {
+                    println!("        {says}")
+                }
             }
         }
     }
@@ -226,6 +295,12 @@ impl Watch {
     pub fn end(&self, w: &World) {
         for line in self.losses.iter().flat_map(Losses::lines) {
             println!("LOSSES {line}")
+        }
+        for ((player, name), [taken, lost, cost]) in self.account.iter().filter(|(_, it)| it[2] > 0.0) {
+            println!("ACCOUNT {player} {name} took {taken:.0} lost {lost:.0} of {cost:.0}")
+        }
+        for ((one, other), taken) in self.pairs.iter().filter(|(_, taken)| **taken >= 50.0) {
+            println!("PAIR {one} {other} {taken:.0}")
         }
         let who = match self.wasAlive.iter().collect::<Vec<_>>()[..] {
             [one] => format!("{} ({}) has won", self.number(one), text::shown(&w[w.the::<PlayerList>().getNthPlayer(one)].m_side)),

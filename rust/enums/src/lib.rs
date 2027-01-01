@@ -166,7 +166,7 @@ pub const MSEC_PER_SECOND: i32 = 1000;
 pub const MAX_PLAYER_COUNT: i32 = 16;
 pub const MAX_GLOBAL_GENERAL_TYPES: i32 = 9;
 enumeration!(GameDifficulty {
-    DIFFICULTY_EASY = 0, DIFFICULTY_NORMAL = 1, DIFFICULTY_HARD = 2, DIFFICULTY_COUNT = 3,
+    DIFFICULTY_EASY = 0, DIFFICULTY_NORMAL = 1, DIFFICULTY_HARD = 2, DIFFICULTY_COUNT = 3, DIFFICULTY_BRUTAL = 3,
 });
 enumeration!(PlayerType {
     PLAYER_HUMAN = 0, PLAYER_COMPUTER = 1, PLAYERTYPE_COUNT = 2,
@@ -2428,7 +2428,7 @@ pub type FirewallHelperClass_FirewallBehaviorType = FirewallHelperClass_tFirewal
 
 // GameEngine/Include/GameNetwork/GameInfo.h
 enumeration!(SlotState {
-    SLOT_OPEN = 0, SLOT_CLOSED = 1, SLOT_EASY_AI = 2, SLOT_MED_AI = 3, SLOT_BRUTAL_AI = 4, SLOT_PLAYER = 5,
+    SLOT_OPEN = 0, SLOT_CLOSED = 1, SLOT_EASY_AI = 2, SLOT_MED_AI = 3, SLOT_BRUTAL_AI = 4, SLOT_PLAYER = 5, SLOT_HARDEST_AI = 6,
 });
 pub const PLAYERTEMPLATE_RANDOM: i32 = -1;
 pub const PLAYERTEMPLATE_OBSERVER: i32 = -2;

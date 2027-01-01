@@ -21,6 +21,7 @@
 // Nobody asks for a CD: CheckForCDAtGameStart and what belongs to it are left out, as in the reference.
 
 import {
+  BRUTAL, whyNoBrutal,
   BATTLE_HONOR_AIR_WING, BATTLE_HONOR_APOCALYPSE, BATTLE_HONOR_BATTLE_TANK, BATTLE_HONOR_BLITZ10, BATTLE_HONOR_BLITZ5, BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA,
   BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_DOMINATION, BATTLE_HONOR_ENDURANCE, BATTLE_HONOR_OFFICERSCLUB, BATTLE_HONOR_STREAK, BATTLE_HONOR_ULTIMATE,
   BattleHonorTooltip, Clock, type Coord3D, EnableSlotListUpdates, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GadgetButtonSetText, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked,
@@ -369,7 +370,10 @@ function handlePlayerSelection(index: number): void {
   const combo = file.comboBoxPlayer[index]!
   const title = GadgetComboBoxGetText(combo)
   const playerType = selectedData(combo)
+  const isNew = G.TheSkirmishGameInfo?.getSlot(index)?.getState() !== playerType
   G.TheSkirmishGameInfo?.getSlot(index)?.setState(playerType as SlotState, title)
+  const why = whyNoBrutal(G.TheSkirmishGameInfo?.getRules() ?? 0)
+  if (playerType === SlotState.SLOT_HARDEST_AI && isNew && why) MessageBoxOk(BRUTAL, why, null)
 }
 
 function handleColorSelection(index: number): void {
@@ -489,6 +493,8 @@ export function InitSkirmishGameGadgets(): void {
         GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)
         GadgetComboBoxSetItemData(combo, line, state)
       })
+      GadgetComboBoxAddEntry(combo, BRUTAL, white)
+      GadgetComboBoxSetItemData(combo, states.length, SlotState.SLOT_HARDEST_AI)
       GadgetComboBoxSetSelectedPos(combo, 0)
     }
 

@@ -2,7 +2,7 @@
 //! our own maps have to lie among theirs, below Maps: judge/limit.ts sees to that.
 //!
 //!     limit [NAME=VALUE...]
-//!         computers=8 level=medium,hard             so many, one after the other easy, medium or hard as the list says
+//!         computers=8 level=medium,hard             so many, one after the other easy, medium, hard or brutal as the list says
 //!         map=Meridian seed=7 cash=10000            or settings="US=1;..." as in the head of a recording
 //!         steps=60 minutes=5,10,20,30               up to the last of these minutes of the game, and a table behind each
 //!         deep=1                                    also how long the turns of each class and the deeds of each function took; the watch itself costs some of it
@@ -197,7 +197,8 @@ fn slotsOf(computers: usize, levels: &str) -> Result<String, String> {
         "easy" => Ok("CE"),
         "medium" => Ok("CM"),
         "hard" => Ok("CH"),
-        _ => Err(format!("{level} is none of easy, medium and hard")),
+        "brutal" => Ok("CB"),
+        _ => Err(format!("{level} is none of easy, medium, hard and brutal")),
     };
     let levels: Vec<&str> = levels.split(',').map(level).collect::<Result<_, _>>()?;
     let slot = |i: usize| if i < computers { format!("{},-1,-1,-1,-1:", levels[i % levels.len()]) } else { "X:".into() };

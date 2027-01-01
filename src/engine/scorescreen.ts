@@ -587,7 +587,7 @@ function updateSkirmishBattleHonors(stats: SkirmishBattleHonors): void {
     if (!slot.isAI() || isSlotLocalAlly(slot)) continue
     if (slot.getState() === SlotState.SLOT_EASY_AI) ++numEasy
     if (slot.getState() === SlotState.SLOT_MED_AI) ++numMedium
-    if (slot.getState() === SlotState.SLOT_BRUTAL_AI) ++numBrutal
+    if (slot.getState() === SlotState.SLOT_BRUTAL_AI || slot.getState() === SlotState.SLOT_HARDEST_AI) ++numBrutal
   }
   const setMedal = (difficulty: SlotState, num: number): void => {
     const map = TheGameInfo.getMap()
@@ -609,7 +609,7 @@ function updateChallengeMedals(medals: number): number {
     if (!slot.isAI()) continue
     // can't get challenge medals with AI helpers
     if (isSlotLocalAlly(slot)) return medals
-    if (slot.getState() === SlotState.SLOT_BRUTAL_AI) ++numBrutals
+    if (slot.getState() === SlotState.SLOT_BRUTAL_AI || slot.getState() === SlotState.SLOT_HARDEST_AI) ++numBrutals
   }
 
   return numBrutals ? medals | (1 << (Math.min(numBrutals, ROWS - 1) - 1)) : medals

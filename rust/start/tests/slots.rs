@@ -1,5 +1,6 @@
 //! Who plays where: the line of settings, and what it leaves to chance.
 
+use enums::SlotState;
 use math::randomvalue::RandomValue;
 use object::*;
 use start::{GameInfo, MAX_SLOTS, lockedSides};
@@ -131,4 +132,12 @@ fn without_any_side_or_colour_nobody_has_one_and_the_drawing_ends() {
     assert!(!game.haveSidesAndColors(&Rules::default()));
     game.populateRandomSideAndColor(&rules(), &[], &mut random);
     assert!(game.haveSidesAndColors(&rules()))
+}
+/// The fourth level has a letter of its own, and is a computer like the others.
+#[test]
+fn brutal_is_a_computer_too() {
+    let game = game("CB,-1,-1,-1,-1:CH,-1,-1,-1,-1:X:X:X:X:X:X").unwrap();
+    assert_eq!(game.m_slot[0].m_state, SlotState::SLOT_HARDEST_AI);
+    assert_eq!(game.m_slot[1].m_state, SlotState::SLOT_BRUTAL_AI);
+    assert!(game.m_slot[0].isAI() && game.m_slot[0].isOccupied())
 }

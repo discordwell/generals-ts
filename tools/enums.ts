@@ -51,6 +51,9 @@ const IN_CPP: Record<string, string[]> = {
 const ANY_NUMBER = ['ObjectID', 'DrawableID', 'FormationID', 'NameKeyType', 'Dict_DictPairKeyType', 'ScienceType', 'ParticleSystemID', 'ProductionID', 'WaypointID', 'PathfindLayerEnum',
   'UpdateSleepTime', 'StateReturnType']
 
+/** Ours, which no header has: a fourth level of computer players. SLOT_BRUTAL_AI is the original's name for the third one, Hard. */
+const OURS: Record<string, [name: string, value: number][]> = { GameDifficulty: [['DIFFICULTY_BRUTAL', 3]], SlotState: [['SLOT_HARDEST_AI', 6]] }
+
 /** What Visual C++ 6 accepts and clang does not. Only --prove needs it, since a program with errors does not run. */
 const FOR_CLANG: [file: string, from: string | RegExp, to: string][] = [
   ['GameEngine/Include/Common/GameCommon.h', /OBJCLASS::dlink_/g, '&OBJCLASS::dlink_'],
@@ -236,7 +239,7 @@ function typescript(items: Item[]): string {
     if (item.list) {
       out.push(wrap(`export const ${name} = [`, item.list.map(e => (e === null || typeof e === 'string' ? quote(e) : `{ name: ${quote(e.name)}, value: ${e.value} }`)), '] as const'))
     } else if (item.name) {
-      out.push(wrap(`export const ${name} = { `, item.values!.map(([n, v]) => `${n}: ${v}`), ' } as const'), `export type ${name} = ${ANY_NUMBER.includes(name) ? 'number' : `(typeof ${name})[keyof typeof ${name}]`}`)
+      out.push(wrap(`export const ${name} = { `, [...item.values!, ...OURS[name] ?? []].map(([n, v]) => `${n}: ${v}`), ' } as const'), `export type ${name} = ${ANY_NUMBER.includes(name) ? 'number' : `(typeof ${name})[keyof typeof ${name}]`}`)
       if (item.alias) out.push(`export { ${name} as ${namesOf(item)[1]} }`)
     } else out.push(...item.values!.map(([n, v]) => `export const ${[...item.scope, n].join('_')} = ${v}`))
   }
