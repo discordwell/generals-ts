@@ -12,12 +12,22 @@ const ABOUT: Record<string, string> = {
 const show = ({ here, there, unit }: Difference): string => `${[here, there].map(n => (Number.isNaN(n) ? 'nothing' : `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`)).join(' here, there ')}`
 const part = (same: number, all: number): string => (all === 0 ? '-' : same === all ? 'all' : `${Math.floor((1000 * same) / all) / 10} of 100`)
 
-export function tell({ same, byChance, differences, about, missing }: Comparison): void {
+export function tell({ same, byChance, differences, about, missing }: Comparison, isShort = false): void {
   const all = same + differences.length, red = process.stdout.isTTY ? (text: string): string => `\x1b[31m${text}\x1b[0m` : (text: string): string => text
   console.log(`${same} of ${all} numbers are the same (${byChance} of them differ from game to game, and agree within that)${missing.length ? `, and ${missing.length} small games are missing` : ''}`)
+  if (isShort) {
+    // Each kind of number once: how often it is missing, too much or another one, and where it is worst.
+    const clusters = new Map<string, { count: number; worst: Difference }>()
+    for (const difference of differences) {
+      const { about, what, here, there } = difference, key = `${about.padEnd(9)} ${what.slice(what.lastIndexOf(': ') + 1).trim().padEnd(30)} ${Number.isNaN(there) ? 'missing' : Number.isNaN(here) ? 'too much' : 'another'}`, one = clusters.get(key)
+      if (one) one.count++
+      else clusters.set(key, { count: 1, worst: difference })
+    }
+    for (const [key, { count, worst }] of [...clusters].sort((a, b) => b[1].count - a[1].count)) console.log(`${String(count).padStart(6)} ${key} ${worst.title}: ${worst.what}: ${show(worst)}`)
+  }
   // First each thing once, with its worst, so that no long list of one hides the next.
   const seen = new Set<string>()
-  for (const difference of differences) {
+  if (!isShort) for (const difference of differences) {
     const key = `${difference.about} ${difference.kind} ${difference.what}`
     if (seen.has(key)) continue
     seen.add(key)

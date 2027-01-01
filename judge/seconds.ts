@@ -12,6 +12,7 @@
  * --list          only says what there is: things by number and name
  * --log           with --unit: also all that happened. --scenes: and what the engine was asked
  * --brief         without upgrades, scrap, and the ranks between none and the highest
+ * --short         with --compare and --rust: each kind of number that differs once, how often, and where it is worst
  * --at-once 4     so many processes side by side, with --to
  * --engine "PROGRAM WORDS"   another engine than the one in TypeScript, a program that answers scenes (judge/seconds/program.ts), with --rate 60 and --rules optimized
  * --fault "weapon NAME m_clipReloadTime 1.05"    a mistake on purpose, to see that it is found: a number of a weapon, a thing or a power times so much. Only in the engine in TypeScript
@@ -36,11 +37,11 @@ import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, rust: { type: 'string' }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
-  tell(compare(readMeasured(here), readMeasured(there)))
+  tell(compare(readMeasured(here), readMeasured(there)), values.short)
   process.exit()
 }
 const isBrief = (how: string): boolean => !/, (Upgrade|scrap|veteran|elite)|^(Upgrade|veteran|elite)/.test(how)
@@ -151,7 +152,7 @@ if (values.rust && !values.to) {
   play(packed)
   const there = measuredNow()
   if (lacks.size) console.log(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
-  tell(compare(here, there))
+  tell(compare(here, there), values.short)
   process.exit()
 }
 if (values.rust) {
