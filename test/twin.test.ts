@@ -86,7 +86,7 @@ async function play(context: TestContext, relays: Running[], count: number): Pro
   await until('all there', () => players.every(({ client }) => client.room))
   for (const { client } of players.slice(1)) client.ready()
   await until('all ready', () => host.room!.seats.slice(1, count).every(({ isReady }) => isReady))
-  host.tell({ kind: 'start' })
+  host.tell({ kind: 'start', isWithout: false })
   await until('a game', () => players.every(({ client }) => client.setup))
   for (const { client } of players) client.loaded(100)
   await until('two seconds', () => players.every(({ client }) => client.progress.ran > 60))

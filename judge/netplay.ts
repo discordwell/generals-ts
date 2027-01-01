@@ -257,7 +257,7 @@ class RelayedGame implements Pick<OwnLine, 'say' | 'frames' | 'sums'> {
       for (const client of this.clients.values()) if (client.room!.seats[client.room!.me]?.isReady === false) client.ready()
       return host.room!.seats.every(({ kind, isReady, place }) => kind !== 'player' || isReady || place === 0)
     })
-    host.tell({ kind: 'start' })
+    host.tell({ kind: 'start', isWithout: false })
     this.wait(() => [...this.clients.values()].every(({ setup }) => setup !== null))
   }
   private get others(): number { return slots.filter(([kind], slot) => slot > 0 && kind!.startsWith('H')).length }

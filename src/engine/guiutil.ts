@@ -20,7 +20,7 @@
 
 import {
   G, GadgetButtonSetEnabledColor, GadgetComboBoxAddEntry, GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetEditBox, GadgetComboBoxGetText, GadgetComboBoxHideList, GadgetComboBoxReset,
-  GadgetComboBoxSetItemData, GadgetComboBoxSetSelectedPos, GadgetComboBoxSetText, type GameInfo, GameMakeColor, type GameWindow, MAX_SLOTS, type Money, NAMEKEY, PLAYERTEMPLATE_OBSERVER,
+  GadgetComboBoxSetItemData, GadgetComboBoxSetSelectedPos, GadgetComboBoxSetText, type GameInfo, GameMakeColor, type GameWindow, MAX_SLOTS, type Money, NAMEKEY, PLAYERTEMPLATE_OBSERVER, ROWS,
   PLAYERTEMPLATE_RANDOM, WIN_STATUS_ENABLED, WIN_STATUS_IMAGE, WouldMapTransfer, format,
 } from './all.ts'
 
@@ -170,7 +170,7 @@ export function PopulatePlayerTemplateComboBox(comboBox: number, comboArray: Gam
 
 export function PopulateTeamComboBox(comboBox: number, comboArray: GameWindows, myGame: GameInfo, isObserver = false): void {
   const TheGameText = G.TheGameText!
-  const numTeams = MAX_SLOTS / 2
+  const numTeams = ROWS / 2
 
   const combo = comboArray[comboBox]!
   GadgetComboBoxReset(combo)

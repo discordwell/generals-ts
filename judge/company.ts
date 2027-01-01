@@ -73,7 +73,7 @@ export class Company {
   begin(seconds = 5): void {
     for (const { client } of this.robots) client.ready()
     this.wait(1)
-    this.tell({ kind: 'start' })
+    this.tell({ kind: 'start', isWithout: false })
     this.wait(seconds)
   }
   wait(seconds: number): void {

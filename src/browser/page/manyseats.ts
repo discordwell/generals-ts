@@ -1,0 +1,145 @@
+// A room for more than eight, in the worker of the engine: what the page's list of it says (manyroom.ts), and what is chosen there. Up to eight the game's own window has all of that.
+
+import { canStartWith, chooseMapForMany, G, LANPreferences, MAX_SLOTS, PLAYERTEMPLATE_RANDOM, roomForMany, ROWS, StartPressed, toLower } from '../../engine/all.ts'
+import { dealt } from '../../net/dealt.ts'
+import { type Room, SLOTS, slotsIn } from '../../net/protocol.ts'
+import { usualMatch } from '../../rust/match/asked.ts'
+import type { Link } from '../link.ts'
+
+export type Level = 'easy' | 'medium' | 'hard'
+export interface Row {
+  /** From 0 on */
+  place: number
+  kind: 'open' | 'closed' | 'player' | 'computer'
+  name: string
+  /** 0xrrggbb, or null as long as the host's page has not dealt them out */
+  color: number | null
+  /** The number of his army among those of Choices, -1 for one by chance */
+  army: number
+  level: string
+  team: number
+  isReady: boolean
+  isHost: boolean
+  /** Has a connection. */
+  isHere: boolean
+}
+export interface Seats {
+  rows: Row[]
+  /** Of those who watch */
+  watching: string[]
+  me: number
+  isHost: boolean
+  /** Nobody plays now, so there is something to choose. */
+  isOpen: boolean
+  /** The name of the map, and how many it has room for */
+  map: string
+  starts: number
+  /** Whoever has never chosen a name is asked for it. */
+  asksName: boolean
+}
+/** To the page. Null: no room for so many is open. Another letter has where it is. */
+export type ToManyRoom = Seats | null
+/** In parts of the picture, from 0 to 1. Null: something else lies there. */
+export type Box = { left: number; top: number; right: number; bottom: number } | null
+/** What one can choose from, said once. */
+export type Armies = [number: number, name: string][]
+
+/** From the page */
+export type Wish =
+  | { kind: 'name'; name: string } | { kind: 'army'; army: number }
+  /** To an open slot, or null: to those who watch */
+  | { kind: 'sit'; place: number | null }
+  | { kind: 'count'; count: number } | { kind: 'map' } | { kind: 'fill'; level: Level | null } | { kind: 'slot'; place: number; becomes: 'open' | 'closed' | Level }
+  | { kind: 'start without' }
+
+/** As the game's own list of them has them, one of each side. */
+function armies(): Armies {
+  const store = G.ThePlayerTemplateStore!, game = G.TheLAN!.GetMyGame(), seen = new Set<string>(), all: Armies = [[PLAYERTEMPLATE_RANDOM, G.TheGameText!.fetch('GUI:Random')]]
+  for (let i = 0; i < store.getPlayerTemplateCount(); ++i) {
+    const side = store.getNthPlayerTemplate(i)!.getSide()
+    if (!canStartWith(game, i) || seen.has(side)) continue
+    seen.add(side)
+    all.push([i, G.TheGameText!.fetch(`SIDE:${side}`)])
+  }
+  return all
+}
+
+export class ManySeats {
+  private readonly link: Link
+  private room: Room | null = null
+  private box = ''
+  private hasArmies = false
+  private hasAsked = false
+
+  constructor(link: Link) {
+    this.link = link
+    link.on<Wish>('many room', wish => this.hear(wish))
+  }
+
+  /** In each round */
+  tell(): void {
+    const lan = G.TheLAN, isMany = MAX_SLOTS > ROWS && (lan?.isMany() ?? false)
+    this.place(lan && MAX_SLOTS > ROWS ? roomForMany(isMany) : null, isMany)
+    const room = isMany ? lan!.getRoom() : null
+    if (room === this.room) return
+    this.room = room
+    if (room && !this.hasArmies) this.link.send('many armies', armies())
+    this.hasArmies ||= room !== null
+    this.link.send('many seats', room && this.seatsOf(room))
+  }
+  /** Another box lies over the room, such as one with a question, when it is the only one that hears. */
+  private place(corners: ReturnType<typeof roomForMany>, isMany: boolean): void {
+    const isFree = corners !== null && isMany && G.TheWindowManager!.m_modalHead === null
+    const width = G.TheDisplay!.getWidth(), height = G.TheDisplay!.getHeight()
+    const box: Box = isFree ? { left: corners.left / width, top: corners.top / height, right: corners.right / width, bottom: corners.bottom / height } : null
+    const text = JSON.stringify(box)
+    if (text === this.box) return
+    this.box = text
+    this.link.send('many box', box)
+  }
+  private seatsOf(room: Room): Seats {
+    const { seats, values, host, me, phase } = room, deal = dealt(slotsIn(room), values), settings = G.TheMultiplayerSettings!
+    const map = G.TheMapCache!.findMap(G.TheLAN!.GetMyGame().getMap())
+    const asksName = !this.hasAsked && new LANPreferences().get('UserName') === undefined
+    this.hasAsked = true
+    return {
+      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
+      rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, values }) => {
+        const { color, team } = deal!(place)
+        return {
+          place, kind, name, color: color < 0 ? null : (settings.getColor(color)?.getColor() ?? 0) & 0xffffff, army: Number(values.get('side') ?? PLAYERTEMPLATE_RANDOM), level: values.get('level') ?? 'easy', team, isReady, isHost: place === host, isHere,
+        }
+      }),
+    }
+  }
+
+  private hear(wish: Wish): void {
+    const lan = G.TheLAN, room = lan?.getRoom()
+    if (!lan || !room || room.phase !== 'room') return
+    switch (wish.kind) {
+      case 'name': return lan.RequestNameChange(wish.name)
+      case 'army': return room.me < SLOTS ? lan.RequestChoice(room.me, 'side', wish.army) : undefined
+      case 'sit': return wish.place === null ? lan.RequestWatch() : lan.RequestSlot(wish.place)
+      case 'count': return this.resize(wish.count)
+      case 'map': return chooseMapForMany()
+      case 'fill': return wish.level ? lan.RequestFill('computer', wish.level) : lan.RequestFill('open')
+      case 'slot': return this.change(room, wish.place, wish.becomes)
+      case 'start without': return StartPressed(true)
+    }
+  }
+  private change({ seats }: Room, place: number, becomes: 'open' | 'closed' | Level): void {
+    const isComputer = becomes !== 'open' && becomes !== 'closed', tell = G.TheLAN!.m_lobby.tell.bind(G.TheLAN!.m_lobby)
+    if (seats[place]!.kind !== (isComputer ? 'computer' : becomes)) tell({ kind: 'slot', slot: place, becomes: isComputer ? 'computer' : becomes })
+    if (isComputer) tell({ kind: 'set', place, name: 'level', value: becomes })
+  }
+  /** Where the map has no room for so many it is one of ours that has. */
+  private resize(count: number): void {
+    const lan = G.TheLAN!, maps = G.TheMapCache!
+    let map = lan.GetMyGame().getMap()
+    if ((maps.findMap(map)?.m_numStarts ?? 0) < count) {
+      const { map: name } = usualMatch(count)
+      map = toLower(`${maps.getMapDir()}\\${name}\\${name}.${maps.getMapExtension()}`)
+    }
+    lan.RequestMap(map, count)
+  }
+}

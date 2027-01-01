@@ -28,7 +28,7 @@ class Evening {
     }
     for (const { client } of this.robots) client.ready()
     this.wait(1)
-    this.robots[0]!.client.tell({ kind: 'start' })
+    this.robots[0]!.client.tell({ kind: 'start', isWithout: false })
     this.wait(5)
   }
   page(who: number): Client {

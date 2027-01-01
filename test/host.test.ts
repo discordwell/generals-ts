@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
-import { PLACES, SLOTS, TOURNAMENT, USUAL_SLOTS } from '../src/net/protocol.ts'
+import { SLOTS, TOURNAMENT, USUAL_SLOTS, WATCHING } from '../src/net/protocol.ts'
 
 const names = (company: Company, who = 0): string[] => company.robots[who]!.client.room!.seats.filter(({ kind }) => kind === 'player').map(({ name }) => name)
 
@@ -239,7 +239,7 @@ test('a room is there for ten minutes when whoever has made it is gone without a
   company.wait(90)
   while (company.robots.at(-1)!.client.closed === null) company.come({ code })
   assert.equal(company.robots.at(-1)!.client.closed, 'full')
-  assert.equal(company.robots.length, 1 + USUAL_SLOTS + PLACES - SLOTS) // He himself, all who have got in, and the one who has not.
+  assert.equal(company.robots.length, 1 + USUAL_SLOTS + WATCHING) // He himself, all who have got in, and the one who has not.
   company.reload(0, { code })
   company.wait(2)
   assert.deepEqual([company.robots[0]!.client.closed, company.robots[1]!.client.room!.host], [null, company.room.me])

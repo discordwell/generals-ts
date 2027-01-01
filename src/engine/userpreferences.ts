@@ -450,4 +450,8 @@ export class LANPreferences extends GameOptionsPreferences {
   setWatchDelay(seconds: number | null): void {
     this.set('WatchDelay', seconds === null ? 'off' : String(seconds))
   }
+
+  /** So many can play in a room of this player, or as many as the map has starts: Infinity. */
+  getPreferredSeats(): number { return this.getInt('Seats', 0) || Infinity }
+  setPreferredSeats(most: number): void { this.set('Seats', most === Infinity ? '' : String(most)) }
 }

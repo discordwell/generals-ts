@@ -1,12 +1,14 @@
 // What the page has to do with a room at the relay: its link, and who this player is there. The room itself is the engine's (src/engine/room.ts), and its line runs in the worker.
 
 import { proSetsOf } from '../../packs/pro.ts'
-import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
+import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, USUAL_SLOTS, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
 import type { Gone } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import { COUNTS } from './manyroom.ts'
+import type { Wish } from './manyseats.ts'
 import { watchPeople } from './people.ts'
 import type { Rules } from './rules.ts'
 import { hold, isHeld } from './held.ts'
@@ -72,6 +74,11 @@ export function takeLastRoom(): void {
 /** Whether this tab was in the room of the link when it was last here. */
 export const wasInRoom = (): boolean => codeOfLink() !== '' && ofTab.get('room') === codeOfLink()
 
+/** In ofBrowser: the last room for more than eight. */
+const MANY = 'room for many'
+/** Whether the room of the link was one when this browser was last there. */
+export const wasForMany = (): boolean => codeOfLink() !== '' && ofBrowser.get(MANY) === codeOfLink()
+
 const SEATS = 'seats'
 /** So many rooms are remembered. */
 const KEPT = 20
@@ -132,6 +139,10 @@ export interface InRoom {
   isListed: boolean | null
   /** Whether a machine works the game out and tells each what he can see. Null: it does not, and there is none that could. */
   isHosted: boolean | null
+  /** More than eight can play. */
+  isMany: boolean
+  /** He is the host, and only eight can play: he can have more. */
+  canHaveMany: boolean
   /** For whom the game stands still. */
   gone: readonly Gone[]
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
@@ -342,6 +353,15 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('watch', cup.checked ? LATE : 0)
     canvas.focus()
   })
+  // In a room for more it stands in the list (manyroom.ts).
+  const count = document.createElement('select'), counts = document.createElement('div')
+  count.append(...COUNTS.map(it => new Option(String(it), String(it))))
+  count.title = count.ariaLabel = 'Players'
+  counts.append('Players', count)
+  count.addEventListener('change', () => {
+    link.send('many room', { kind: 'count', count: Number(count.value) } satisfies Wish)
+    canvas.focus()
+  })
   const people = watchPeople(link, canvas)
   const back = sureButton(() => {
     link.send('back')
@@ -378,13 +398,13 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   hide.hidden = true
-  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = true
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = true
   plate.prepend(tournament)
-  plate.append(wait.element, watching, hide)
+  plate.append(counts, wait.element, watching, hide)
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, slow, without, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -412,6 +432,8 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = now.code === '' || now.isPlaying
     if (now.isPlaying) menu.prepend(people.element)
     else copy.after(people.element)
+    counts.hidden = !now.canHaveMany
+    count.value = String(USUAL_SLOTS)
     back.element.hidden = now.back === null
     back.name(`Back to ${now.back}`)
     // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
@@ -434,6 +456,8 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     gone.show(now.gone)
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
+    if (now.isMany) ofBrowser.set(MANY, now.code)
+    else if (now.code !== '' && ofBrowser.get(MANY) === now.code) ofBrowser.set(MANY, null)
     if (now.code === code) return
     setLink(now.code, now.code !== '' && isGenerals ? '#generals' : '')
     ofTab.set('room', now.code)

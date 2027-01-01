@@ -4,10 +4,10 @@
 // frame with its entries, packed (pack.ts; an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
 // twice or late, and after a new connection both go on where they were. When the relay has started again it knows nothing of the two streams of letters ('anew'), and they begin anew; that of the frames goes on ('stands').
 
-import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 17
+export const PROTOCOL = 18
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -15,8 +15,10 @@ export const NEAR = 45
 /** The most that can play in one game. A room has as many slots as its host says, from place 0 on, and at first the original's eight. */
 export const SLOTS = 64
 export const USUAL_SLOTS = 8
-/** From SLOTS on sit those who watch. */
-export const PLACES = SLOTS + 24
+/** From SLOTS on sit those who watch, and only so many may come for that. */
+export const WATCHING = 24
+/** The others are for those without whom a game has begun, since they were not ready. At least the host plays. */
+export const PLACES = SLOTS + WATCHING + SLOTS - 1
 /** Stands for all who watch in the list of those to whom something is said. */
 export const WATCHERS = SLOTS
 
@@ -41,8 +43,11 @@ export const MOST = {
 export type Values = Map<string, string>
 /** Of these only one slot may have the same. */
 export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
+/** The game's values with which its host's page deals out colors and teams in a room for more than eight (dealt.ts): numbers with commas between them, one for each place of the map. */
+export const COLORS = 'colors'
+export const TEAMS = 'teams'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
-export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online'])
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
@@ -137,6 +142,15 @@ const values: Field<Values> = (() => {
   }
 })()
 const place = upTo(PLACES - 1)
+/** Always one byte, so that a letter for one is soon one for another: roomFor. */
+const me: Field<number> = {
+  write: (to, value) => to.byte(value),
+  read(from) {
+    const value = from.byte()
+    if (value >= PLACES) throw new Malformed('place')
+    return value
+  },
+}
 const slot = upTo(SLOTS - 1)
 const slots: Field<readonly number[]> = list(slot, SLOTS)
 const percent = upTo(100)
@@ -159,8 +173,8 @@ const head = {
   host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, back: orNull(uint), changes: uint, values,
 }
 export const roomHead = record(head)
-export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me: place })
-const changed = { head: orNull(roomHead), gone: list(place, PLACES), who: list(seatWho, PLACES), states: list(seatState, PLACES), me: place }
+export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me })
+const changed = { head: orNull(roomHead), gone: list(place, PLACES), who: list(seatWho, PLACES), states: list(seatState, PLACES), me }
 /** What has changed in a room: its head, whose place is empty, what other seats are and how they are. */
 export type Changed = RecordOf<typeof changed>
 
@@ -197,10 +211,12 @@ export const upLetter = message({
   watch: { seconds: orNull(seconds) },
   /** To an open slot, or to a place from 8 on to watch. A computer player is moved by the host. */
   move: { from: place, to: place },
-  /** How many can play, by the host. No fewer than up to the last one who sits there. */
+  /** How many can play, by the host. Whoever sits behind them moves to a free one before, and where there is none there are so many more. */
   slots: { count: upTo(SLOTS) },
   /** What an empty slot is, or a computer's, by the host. */
   slot: { slot, becomes: oneOf('open', 'closed', 'computer') },
+  /** The same of all in which nobody sits, and how strong the computers are. */
+  fill: { becomes: oneOf('open', 'closed', 'computer'), level: text(20) },
   /** Sends somebody away, by the host, also out of a running game. For good: neither he nor his address comes in again. The second time it is for good anyway. */
   remove: { id: uint, isForGood: flag },
   /** Nobody new comes in, by the host. Whoever has a place here comes back to it. */
@@ -215,8 +231,8 @@ export const upLetter = message({
   late: { game: uint, seconds },
   /** Counts only for what he has seen: `changes` is that of his room. */
   ready: { is: flag, changes: uint },
-  /** By the host, when all players are ready. */
-  start: {},
+  /** By the host, when all players are ready. Or without those who are not: they watch this game, and have a slot again behind it. */
+  start: { isWithout: flag },
   /** Out of the running game for good. He stays in the room. */
   leave: { game: uint },
   /** The clock stands still when all players ask for it, and goes on when all have taken it back, or half a minute after the first one. */

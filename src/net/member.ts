@@ -127,6 +127,8 @@ export class Member {
   isLeftBehind = false
   /** Has left the game by himself, and wants nothing more of it. */
   hasLeft = false
+  /** A game has begun without him, since he was not ready. He sat at this place, and has it again behind that game. */
+  sitsOut: number | null = null
   /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */
   lost = new Toll()
   waited = new Toll()

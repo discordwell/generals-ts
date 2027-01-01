@@ -175,6 +175,10 @@ export class Relay {
   entryOf(code: string): Entry {
     return this.rooms.get(code)?.room.entry ?? (this.standing.has(code) || this.beside?.knows(code) ? 'open' : 'none')
   }
+  /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
+  slotsOf(code: string): number {
+    return this.rooms.get(code)?.room.slotCount ?? USUAL_SLOTS
+  }
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {
     const code = this.newCode()

@@ -95,7 +95,7 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   world.runTo(12 * SECOND)
   for (const { client } of robots.slice(1)) client.ready()
   world.runTo(16 * SECOND)
-  host.tell({ kind: 'start' })
+  host.tell({ kind: 'start', isWithout: false })
   for (const [at, happens] of scene.events ?? []) world.at(at, () => happens(scenery))
   world.runTo(time)
   // The rest comes in.
@@ -278,7 +278,7 @@ function crowd(players: number, wait: Waiting, times: number, longest: number, s
   world.runTo(world.now + 3 * SECOND)
   for (const { client } of robots.slice(1)) client.ready()
   world.runTo(world.now + 2 * SECOND)
-  robots[0]!.client.tell({ kind: 'start' })
+  robots[0]!.client.tell({ kind: 'start', isWithout: false })
   world.runTo(end)
   const taken = Math.max(...robots.map(({ changes }) => changes.filter(({ change }) => change === 'computer').length))
   const frame = difference(robots)
@@ -388,7 +388,7 @@ function nonsense(world: World, game: number): UpLetter {
     { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: is ? null : [number(SLOTS), number(SLOTS)], text: 'x'.repeat(number(1000)) },
     { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)) }, { kind: 'watch', seconds: number(3600) },
     { kind: 'wait', wait: { each: number(3600), inAll: number(3600), then: THEN[number(3)]! } },
-    { kind: 'move', from: number(PLACES - 1), to: number(PLACES - 1) }, { kind: 'slots', count: number(12) }, { kind: 'slot', slot: number(8), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', id: number(5), isForGood: is }, { kind: 'mute', id: number(5), is }, { kind: 'late', game, seconds: number(200) }, { kind: 'lock', is }, { kind: 'renew' }, { kind: 'back', game, frame: number(3) * 1800 }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
+    { kind: 'move', from: number(PLACES - 1), to: number(PLACES - 1) }, { kind: 'slots', count: number(12) }, { kind: 'slot', slot: number(8), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', id: number(5), isForGood: is }, { kind: 'mute', id: number(5), is }, { kind: 'late', game, seconds: number(200) }, { kind: 'lock', is }, { kind: 'renew' }, { kind: 'back', game, frame: number(3) * 1800 }, { kind: 'ready', is, changes: number(5) }, { kind: 'start', isWithout: false }, { kind: 'leave', game },
     { kind: 'pause', is }, { kind: 'without', slot: number(8), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
     { kind: 'rest', game, at: number(50_000), bytes: world.bytes(number(2000)) },
   ]

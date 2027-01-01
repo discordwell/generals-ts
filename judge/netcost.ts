@@ -65,7 +65,7 @@ function costOf(players: number, people: Given[][], aMinute: number, minutes: nu
   }
   for (const { client } of robots) client.ready()
   world.runTo(world.now + SECOND)
-  robots[0]!.client.tell({ kind: 'start' })
+  robots[0]!.client.tell({ kind: 'start', isWithout: false })
   world.runTo(world.now + 10 * SECOND)
 
   const begin = world.now, end = begin + minutes * 60 * SECOND

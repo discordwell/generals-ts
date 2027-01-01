@@ -43,6 +43,8 @@ export const LANGameOptionsMenuFile = {
   s_isIniting: false,
   /** With this map the host has pressed the button while it was still on its way to somebody. */
   s_startsWithMap: '',
+  /** And without those who are not ready. */
+  s_startsWithout: false,
   /** What the player writes over his name in his own line. Null: he is somewhere else with the keys. */
   written: null as string | null,
 
@@ -83,6 +85,8 @@ export const LANGameOptionsMenuFile = {
   localSlot: -1,
   hostSlot: -1,
   myName: '',
+  /** The rows of this menu are hidden, since the page has a longer list. */
+  isForMany: false,
   /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
   isAI: new Array<boolean>(ROWS).fill(false),
 }
@@ -141,18 +145,21 @@ function playerTooltip(window: GameWindow): void {
 
 /** The original says that a map goes over at game start. Here it goes at once, and the game that the host has asked for begins when all have it, if nothing else has changed. */
 export function startWhenMapIsThere(): void {
-  const wanted = file.s_startsWithMap
+  const wanted = file.s_startsWithMap, isWithout = file.s_startsWithout
   if (wanted === '') return
-  const game = G.TheLAN!.GetMyGame(), people = Array.from({ length: MAX_SLOTS }, (_, i) => game.getSlot(i)!).filter(slot => slot.isHuman())
+  const game = G.TheLAN!.GetMyGame(), people = Array.from({ length: MAX_SLOTS }, (_, i) => game.getSlot(i)!).filter(slot => slot.isHuman() && (!isWithout || slot.isAccepted()))
   const isOff = !game.amIHost() || game.getMap() !== wanted || !people.every(slot => slot.isAccepted())
   if (!isOff && !people.every(slot => slot.hasMap())) return
   file.s_startsWithMap = ''
-  if (!isOff) StartPressed()
+  if (!isOff) StartPressed(isWithout)
 }
 
-export function StartPressed(): void {
+/** `isWithout`: those who are not ready watch this game. */
+export function StartPressed(isWithout = false): void {
   file.s_startsWithMap = ''
+  file.s_startsWithout = isWithout
   const TheLAN = G.TheLAN!
+  TheLAN.m_isWithout = isWithout
   const TheGameText = G.TheGameText!
   const myGame = TheLAN.GetMyGame()
   const { m_netMinPlayers } = G.TheWritableGlobalData!
@@ -193,6 +200,7 @@ export function StartPressed(): void {
   for (let i = 0; i < MAX_SLOTS; i++) {
     const slot = myGame.getSlot(i)!
     if (!slot.isHuman()) continue
+    if (isWithout && !slot.isAccepted()) continue
     if (!slot.isAccepted()) isReady = false
     if (!slot.hasMap()) {
       TheLAN.say(format(TheGameText.fetch(md.m_isOfficial ? 'GUI:PlayerNoMap' : 'GUI:PlayerNoMapWillTransfer'), slot.getName(), md.m_displayName))
@@ -205,6 +213,7 @@ export function StartPressed(): void {
   }
 
   if (isReady) {
+    TheLAN.m_isWithout = isWithout || TheLAN.isMany()
     const seconds = G.TheMultiplayerSettings!.getStartCountdownTimerSeconds()
     if (seconds) TheLAN.RequestGameStartTimer(seconds)
     else TheLAN.RequestGameStart()
@@ -312,6 +321,35 @@ export function lanUpdateSlotList(): void {
   updateMapStartSpots(myGame, file.buttonMapStartPosition)
   if (!G.TheLAN!.isOpen()) disableControls()
   else for (let i = 0; i < ROWS; ++i) if (i === file.localSlot || (!myGame.amIHost() && myGame.getSlot(i)!.getState() === SlotState.SLOT_OPEN)) file.comboBoxPlayer[i]!.winEnable(true)
+}
+
+/** What lies where the page has its list in a room for more than eight (src/browser/page/manyroom.ts). */
+const ROWS_OF_EIGHT = ['StaticTextTitle', 'StaticTextPlayers', 'StaticTextColor', 'StaticTextFaction', 'StaticTextTeam', 'StaticTextMapPreview', 'MapWindow', 'TextEntryMapDisplay', 'ButtonSelectMap']
+/** Shows or hides them, and says where they are: from the upper left corner to the lower right one, in points of the picture. Null: the menu is not there, or something lies over it. */
+export function roomForMany(isMany: boolean): { left: number; top: number; right: number; bottom: number } | null {
+  const parent = file.parentLanGameOptions
+  if (!parent || file.mapSelectLayout) return null
+  const rows = [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept].flat()
+  const all = [...ROWS_OF_EIGHT.map(name => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(`LanGameOptionsMenu.wnd:${name}`))), ...rows].filter(window => window !== null)
+  // Whoever comes back from the choice of a map shows them again, and so does a menu that fades in.
+  if (isMany) for (const window of all) if (!window.winIsHidden()) window.winHide(true)
+  if (!isMany && file.isForMany) {
+    for (const window of all) window.winHide(false)
+    lanUpdateSlotList() // Which of the marks of who is ready are seen it knows.
+  }
+  file.isForMany = isMany
+  const corner = new ICoord2D(), size = new ICoord2D(), box = { left: Infinity, top: Infinity, right: 0, bottom: 0 }
+  for (const window of all) {
+    window.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
+    window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
+    Object.assign(box, { left: Math.min(box.left, corner.x), top: Math.min(box.top, corner.y), right: Math.max(box.right, corner.x + size.x), bottom: Math.max(box.bottom, corner.y + size.y) })
+  }
+  return G.TheShell!.top()?.m_update === LanGameOptionsMenuUpdate && !file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished() ? box : null
+}
+/** As if the button for it had been pressed. */
+export function chooseMapForMany(): void {
+  const { parentLanGameOptions, buttonSelectMap, buttonSelectMapID } = file
+  if (parentLanGameOptions) G.TheWindowManager!.winSendSystemMsg(parentLanGameOptions, GadgetGameMessage.GBM_SELECTED, buttonSelectMap, buttonSelectMapID)
 }
 
 /** While the others play. */
@@ -446,7 +484,7 @@ function setPreferredGame(): void {
   G.TheLAN!.RequestGameSetting('reach', pref.getReach())
   G.TheLAN!.RequestWaiting(pref.getWaiting())
   G.TheLAN!.RequestWatchDelay(pref.getWatchDelay())
-  G.TheLAN!.RequestMap(pref.getPreferredMap())
+  G.TheLAN!.RequestMap(pref.getPreferredMap(), pref.getPreferredSeats())
   if (G.TheLAN!.m_isMadeOnline) G.TheLAN!.RequestListing(true)
 }
 
@@ -465,6 +503,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
 
   file.s_isIniting = true
   file.s_startsWithMap = ''
+  file.isForMany = false
   file.LANbuttonPushed = false
   file.LANisShuttingDown = false
 

@@ -89,6 +89,6 @@ test('whoever has the link of a room is told before he loads anything whether he
   assert.equal(relay.entryOf(code), 'open')
   const alone = new Guest(relay, '', 'alone', 'house 99')
   const other = relay.list.at(-1)!.code
-  alone.tell({ kind: 'start' })
+  alone.tell({ kind: 'start', isWithout: false })
   assert.equal(relay.entryOf(other), 'late')
 })

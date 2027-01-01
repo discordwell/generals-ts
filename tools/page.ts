@@ -22,7 +22,7 @@ import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { shareFiles } from './host/files.ts'
 import { namedMachines } from './relay/machines.ts'
 import { Rooms } from './relay/rooms.ts'
-import { ALONE, HAS_MACHINES } from './relay/server.ts'
+import { ALONE, ENTRY, HAS_MACHINES } from './relay/server.ts'
 import { built } from './rust/built.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -144,6 +144,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
     }
+    if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', `${rooms.relay.entryOf(path.split('/')[2]!)} ${rooms.relay.slotsOf(path.split('/')[2]!)}`)
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {

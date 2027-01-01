@@ -27,7 +27,7 @@ class Evening {
     this.wait(1)
     for (const { client } of this.robots) client.ready()
     this.wait(1)
-    host.tell({ kind: 'start' })
+    host.tell({ kind: 'start', isWithout: false })
     this.wait(5)
   }
   page(token: Uint8Array, kind: Partial<LineKind> = {}): Client {

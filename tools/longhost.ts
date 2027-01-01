@@ -143,7 +143,7 @@ async function play(number: number): Promise<void> {
         })
         if (!isReady) break
         const last = host.room!.game
-        host.tell({ kind: 'start' })
+        host.tell({ kind: 'start', isWithout: false })
         if (!await until('game', () => all.every(({ setup }) => setup !== null && setup.game !== last))) break
         for (const one of all) {
           one.loaded(100)

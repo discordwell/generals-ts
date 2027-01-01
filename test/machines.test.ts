@@ -78,7 +78,7 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   const start = (): void => {
     for (const { client } of robots) client.ready()
     wait(1)
-    host.client.tell({ kind: 'start' })
+    host.client.tell({ kind: 'start', isWithout: false })
     wait(1)
   }
   host.client.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })

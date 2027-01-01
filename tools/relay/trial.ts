@@ -43,7 +43,7 @@ export async function tryPage(address: string, dist: string): Promise<void> {
   await until('second player', () => guest.room !== null)
   guest.ready()
   await until('readiness', () => host.room!.seats[1]!.isReady)
-  host.tell({ kind: 'start' })
+  host.tell({ kind: 'start', isWithout: false })
   await until('game', () => players.every(player => player.setup !== null))
   for (const player of players) player.loaded(100)
   // Each writes down what the frames bring, and says a checksum of it.

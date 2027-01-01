@@ -217,7 +217,7 @@ async function play(): Promise<Report> {
       }
       return host.room!.seats.filter(seat => seat.isReady).length === guests.length
     })
-    host.tell({ kind: 'start' })
+    host.tell({ kind: 'start', isWithout: false })
     await until('game', () => [host, ...guests].every(client => client.setup !== null))
   }))
   await pause(3000)

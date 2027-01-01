@@ -40,7 +40,7 @@ class Table {
   start(): void {
     for (const { client } of this.robots) client.ready()
     this.wait(1)
-    this.robots[0]!.client.tell({ kind: 'start' })
+    this.robots[0]!.client.tell({ kind: 'start', isWithout: false })
     this.wait(5)
   }
   room(who = 0): NonNullable<Client['room']> {
@@ -95,7 +95,7 @@ test('ready stays ready when somebody else comes, goes or chooses, and falls whe
 
 test('nobody starts before all are ready, and all begin the same game', () => {
   const table = new Table(2)
-  table.robots[0]!.client.tell({ kind: 'start' })
+  table.robots[0]!.client.tell({ kind: 'start', isWithout: false })
   table.wait(1)
   assert.equal(table.room().phase, 'room')
   table.start()
@@ -296,7 +296,7 @@ test('a player who goes away while the map loads does not keep the others from p
   const table = new Table(2)
   for (const { client } of table.robots) client.ready()
   table.wait(1)
-  table.robots[0]!.client.tell({ kind: 'start' })
+  table.robots[0]!.client.tell({ kind: 'start', isWithout: false })
   table.wait(1)
   table.robots[1]!.isStopped = true
   table.robots[1]!.client['line']!.close()
@@ -795,7 +795,7 @@ test('what one player says, and does not hear, takes no more of the memory than 
   }
   assert.ok(room!.members[0]!.letters.waiting < 70_000)
 
-  host.tell(200_000, { kind: 'start' }, { kind: 'loaded', game: 1, percent: 100 })
+  host.tell(200_000, { kind: 'start', isWithout: false }, { kind: 'loaded', game: 1, percent: 100 })
   for (let now = 200_000, frame = 0; now < 400_000; now += 33) {
     relay.step(now)
     for (const { closed } = room!['game']!; frame < closed;) host.tell(now, { kind: 'sum', game: 1, frame: ++frame, sum: 0 })
@@ -834,7 +834,7 @@ test('the room of an evening goes on counting its games after everybody has gone
   const code = relay.stand()
   for (const game of [1, 2]) {
     const player = new Stranger(relay, code, game)
-    player.tell(0, { kind: 'start' })
+    player.tell(0, { kind: 'start', isWithout: false })
     assert.equal(relay.list[0]!.game, game)
     relay.closed(player['connection'], 0)
     relay.step(game * 3600_000)
@@ -972,7 +972,7 @@ test('where the host wants nobody to watch only he does', () => {
   guest!.tell({ kind: 'move', from: 1, to: SLOTS + 2 })
   guest!.ready()
   table.wait(1)
-  host!.tell({ kind: 'start' })
+  host!.tell({ kind: 'start', isWithout: false })
   table.wait(6)
   assert.deepEqual([host!.room!.phase, guest!.slot, table.join().client.closed], ['playing', 1, 'full'])
   assert.ok(host!.progress.ran > 0)
@@ -1092,7 +1092,7 @@ test("what holds up a player's own thread is no uneven line, though what came me
     busyUntil = world.now + time
   }
   for (let i = 0; i < 60 * 40; ++i) {
-    if (i === 60) client.tell({ kind: 'start' })
+    if (i === 60) client.tell({ kind: 'start', isWithout: false })
     if (i === 120) client.loaded(100)
     const isStill = i > 300 && i % 180 === 0
     world.runTo(Math.max(world.now + 1000 / 60, busyUntil))

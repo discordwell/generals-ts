@@ -19,9 +19,12 @@ const isShown = words.get('rust') === 'show' && RUST !== null && lackingForRust(
 /** Whether this browser can take the engine in Rust, and this page has it. */
 export const canTakeRust = RUST !== null && lackingForRust() === ''
 
-/** The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. `count`: for a match of so many armies. */
-export function engineWorker(count = armiesIn(words)): Worker {
-  const asked = askedFor(words), isRust = (count !== null || (asked ?? chosenEngine()) === 'rust') && canTakeRust
+/**
+ * The engine in TypeScript plays wherever the one in Rust cannot, and nobody is asked. ?rust&threads=4: on so many threads, for whoever measures. `count`: for a match of so many armies. `isForMany`: for a room of more than eight, which
+ * only the one in Rust plays.
+ */
+export function engineWorker(count = armiesIn(words), isForMany = false): Worker {
+  const asked = askedFor(words), isRust = (count !== null || isForMany || (asked ?? chosenEngine()) === 'rust') && canTakeRust
   if (asked === 'rust' && !isRust) console.warn(`The engine in TypeScript plays: ${RUST ? `this browser has no ${lackingForRust()}` : 'this page was built without the one in Rust'}.`)
   const script = new URL(isShown ? RUST!.rust : WORKER, document.baseURI)
   if (isRust) {
@@ -32,8 +35,8 @@ export function engineWorker(count = armiesIn(words)): Worker {
     if (armies !== null) script.searchParams.set('armies', armies)
     if (threads !== null) script.searchParams.set('threads', threads)
   }
-  // ?many: it has room for 64 players (many.ts), for a match that another machine plays (src/guest).
-  if (words.has('many')) script.searchParams.set('many', '')
+  // It has room for 64 players (many.ts). ?many: for a match that another machine plays (src/guest), in tests.
+  if (isForMany || words.has('many')) script.searchParams.set('many', '')
   return new Worker(script, { type: 'module' })
 }
 

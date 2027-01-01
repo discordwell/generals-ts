@@ -275,7 +275,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       askedAt = performance.now()
       const there = room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS)
       if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.ready()
-      else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
+      else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start', isWithout: false })
     }
     await breathe(5)
   }
@@ -449,7 +449,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         askedAt = now
         const there = room.seats.filter(({ kind, isHere, place }) => kind === 'player' && isHere && place < SLOTS)
         if (room.me !== room.host) line.ready()
-        else if (there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
+        else if (there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start', isWithout: false })
       }
       await breathe(5)
       continue

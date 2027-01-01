@@ -26,7 +26,7 @@ import {
   GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxAddEntryText, GadgetListBoxGetBottomVisibleEntry, GadgetListBoxGetColumnWidth,
   GadgetListBoxGetNumColumns, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected_GameWindow_Int_Int,
   GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D, INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4,
-  K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, Region2D, Region3D, SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition,
+  K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, ROWS, Region2D, Region3D, SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition,
   TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, startsWithNoCase, toInt, toLower, translate_AsciiString,
   RTS, UnicodeStringToQuotedPrintable,
 } from './all.ts'
@@ -274,6 +274,8 @@ export class MapMetaData {
   m_nameLookupTag: string = ''
   readonly m_extent = new Region3D()
   m_numPlayers: number = 0
+  /** Not in the C++: how many starts it has, also where the engine has room for fewer players (many.ts). */
+  m_numStarts: number = 0
   m_isMultiplayer: boolean = false
 
   m_isOfficial: boolean = false
@@ -323,7 +325,7 @@ export class MapCache extends Map<string, MapMetaData> {
         text += format('  isOfficial = %s\n', md.m_isOfficial ? 'yes' : 'no')
 
         text += format('  isMultiplayer = %s\n', md.m_isMultiplayer ? 'yes' : 'no')
-        text += format('  numPlayers = %d\n', md.m_numPlayers)
+        text += format('  numPlayers = %d\n', Math.max(md.m_numPlayers, md.m_numStarts))
 
         text += format('  extentMin = X:%2.2f Y:%2.2f Z:%2.2f\n', md.m_extent.lo.x, md.m_extent.lo.y, md.m_extent.lo.z)
         text += format('  extentMax = X:%2.2f Y:%2.2f Z:%2.2f\n', md.m_extent.hi.x, md.m_extent.hi.y, md.m_extent.hi.z)
@@ -447,7 +449,9 @@ export class MapCache extends Map<string, MapMetaData> {
 
     if (it) {
       // Found the map in our cache.  Check to see if it has changed.
-      if (it.m_filesize === filesize && it.m_CRC !== 0) {
+      // A page with room for eight has written down no more starts than that.
+      const lacksStarts = it.m_numPlayers > ROWS && !it.m_waypoints.get(`Player_${ROWS + 1}_Start`)?.length()
+      if (it.m_filesize === filesize && it.m_CRC !== 0 && !lacksStarts) {
         if (RTS.GENERALS) return false
         // Force a lookup so that we don't display the English localization in all builds.
         if (it.m_nameLookupTag === '') {
@@ -457,7 +461,7 @@ export class MapCache extends Map<string, MapMetaData> {
           // official maps with name tags. The tag of a map with texts of its own is MISSING here, since its map.str is not loaded.
           it.m_displayName = G.TheGameText!.fetch(it.m_nameLookupTag)
         }
-        if (it.m_numPlayers >= 2) it.m_displayName += format(' (%d)', it.m_numPlayers)
+        if (it.m_numPlayers >= 2) it.m_displayName += format(' (%d)', it.m_numStarts)
         return false // OK, it checks out.
       }
     }
@@ -480,6 +484,7 @@ export class MapCache extends Map<string, MapMetaData> {
     md.m_isOfficial = isOfficial
     md.m_waypoints.update()
     md.m_numPlayers = md.m_waypoints.m_numStartSpots
+    while (MapUtilFile.m_waypoints?.has(`Player_${md.m_numStarts + 1}_Start`)) ++md.m_numStarts
     md.m_isMultiplayer = md.m_numPlayers >= 2
     md.m_timestamp.m_highTimeStamp = fileInfo.timestampHigh >>> 0
     md.m_timestamp.m_lowTimeStamp = fileInfo.timestampLow >>> 0
@@ -498,7 +503,7 @@ export class MapCache extends Map<string, MapMetaData> {
       G.TheGameText!.initMapStringFile(stringFileName)
       md.m_displayName = G.TheGameText!.fetch(munkee)
     }
-    if (md.m_numPlayers >= 2) md.m_displayName += format(' (%d)', md.m_numPlayers)
+    if (md.m_numPlayers >= 2) md.m_displayName += format(' (%d)', md.m_numStarts)
     G.TheGameText!.reset()
 
     getExtent(md.m_extent)

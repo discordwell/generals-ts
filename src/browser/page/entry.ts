@@ -1,6 +1,7 @@
 // Whether somebody gets into the room of his link, asked before anything is loaded. Hundreds may have the link of an evening, and most come too late: each of them would load the game, choose a folder and read only then that the room is
 // full, and all of it over the line of whoever hosts.
 
+import { USUAL_SLOTS } from '../../net/protocol.ts'
 import type { Entry } from '../../net/room.ts'
 import { codeOfLink, forgetLastRoom, hasSeat, lastRoom } from './room.ts'
 
@@ -19,6 +20,8 @@ export class Door {
   line = ''
   /** Nobody new gets in. */
   isShut = false
+  /** More than eight can play there, and the engine has to have room for them from its beginning. */
+  isForMany = false
   /** Without a link: there is a room that this player has not left (lastRoom). */
   canGoBack = false
   /** The first answer has not come yet. */
@@ -42,9 +45,10 @@ export class Door {
     const [last = ''] = this.isWanted() && codeOfLink() === '' ? (await lastRoom()).split('#') : []
     if (!this.isStrange && last === '') return this.hear('open')
     const code = codeOfLink() || last
-    const answer = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')
+    const [answer = '', slots] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
     this.isAsking = false
     if (!this.isWanted()) return
+    this.isForMany = Number(slots) > USUAL_SLOTS
     if (last === '') return this.hear(answer in WORDS ? answer as Entry : 'open', true)
     if (answer === 'none') forgetLastRoom()
     this.canGoBack = answer in WORDS && answer !== 'none'

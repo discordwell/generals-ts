@@ -3,6 +3,7 @@
 // The relay knows nothing of the game. It hands on what the room has agreed on as the line of settings that stands in the head of a recording too, and gives each who sits there a ticket.
 
 import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
+import { type Deal, dealt, numberIn as number } from './dealt.ts'
 import { MOST, type Room, type Seat, SLOTS } from './protocol.ts'
 
 /** The place of somebody who only watches. */
@@ -51,14 +52,14 @@ export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
 
 const LEVELS: Readonly<Record<string, string>> = { easy: 'E', medium: 'M', hard: 'H' }
-const number = (value: string | undefined, other: number): number => (/^-?\d{1,9}$/.test(value ?? '') ? Number(value) : other)
 /** A list of changes as src/engine/changes.ts writes it, and nothing that could be a slot or another setting */
 const SET = /^B\d+\*[\x20-\x39\x3c-\x7e]*$/
 /** Nothing that would end a slot or the line. */
 const plain = (value: string): string => value.replace(/[:;\x00-\x1f]/g, '')
 
-function slotOf({ kind, place, values }: Seat): string {
-  const choices = `${number(values.get('color'), -1)},${number(values.get('side'), -1)},${number(values.get('start'), -1)},${number(values.get('team'), -1)}`
+function slotOf({ kind, place, values }: Seat, deal: Deal | null): string {
+  const { color, start, team } = deal?.(place) ?? { color: number(values.get('color'), -1), start: number(values.get('start'), -1), team: number(values.get('team'), -1) }
+  const choices = `${color},${number(values.get('side'), -1)},${start},${team}`
   if (kind === 'player') return `HP${place + 1},0,0,TT,${choices},1:`
   return kind === 'computer' ? `C${LEVELS[values.get('level') ?? ''] ?? 'E'},${choices}:` : 'X:'
 }
@@ -67,7 +68,8 @@ export const isOwnMap = (path: string): boolean => /^userdata[\\/]/i.test(path)
 /** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. `set`: the list of its balance set (docs/balance.md), as the host has sent it. */
 export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number, set = ''): string {
   const map = plain(values.get('map') ?? '').replaceAll('\\', '/').replace(/\/[^/]*\.map$/i, '')
-  const slots = seats.filter(({ place }) => place < SLOTS).map(slotOf)
+  const sitting = seats.filter(({ place }) => place < SLOTS), deal = dealt(sitting.length, values)
+  const slots = sitting.map(seat => slotOf(seat, deal))
   while (slots.length < 8) slots.push('X:')
   const more = [['R', values.get('rules') ?? '0'], ['P', values.get('pro') ?? ''], ['Z', values.get('reach') ?? '']].filter(([, value]) => value !== '' && value !== '0').map(([name, value]) => `${name}${plain(value!)}:`)
   return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')}${SET.test(set) ? `${set}:` : ''};`

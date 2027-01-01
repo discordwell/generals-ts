@@ -10,7 +10,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, slotsIn, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, slotsIn, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import { HEAD } from './streams.ts'
@@ -40,7 +40,7 @@ const AWAY = 10_000
 const SEAT_VALUES = 1000
 const GAME_VALUES = 16000
 /** What a letter costs beside its bytes: more, when all others get something for it. So nobody can give more than 60 orders a second for long. */
-const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, want: 4000, order: 700 }
+const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, fill: 16_000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, want: 4000, order: 700 }
 /** Each byte of an order goes to everybody. Where more than so many are in the room it costs so many times more, so that one who gives as much as he can never takes more than some 3 Mbit a second of a host's line. People give less than a kilobyte. */
 const HEARERS = 8
 /** What somebody who is not the host chooses, and whether he is ready, goes to all: some at once, and then four a second. */
@@ -164,7 +164,7 @@ export class RelayRoom {
   private listedAt: number = -1
   private readonly files = new Map<string, File>()
   /** The host has begun a match, and the map that the machine needs for it is on its way. */
-  private startsWithMap = false
+  private startsWithMap: { isWithout: boolean } | null = null
   /** The one of which the host sends pieces now */
   private sent: File | null = null
   /** Where this room is kept while a game runs, so that it stands again when this program has ended. */
@@ -268,6 +268,7 @@ export class RelayRoom {
     }
   }
 
+  get slotCount(): number { return this.slots.length }
   get entry(): Entry {
     if (this.isLocked) return 'locked'
     const isBefore = this.phase === 'room'
@@ -392,9 +393,9 @@ export class RelayRoom {
   }
   /** The last place is kept for whoever has made the room: when hundreds have the link his own may be gone before he is back. */
   private watchersPlace(): number | null {
-    return this.watch === null ? null : this.emptyPlace(PLACES - 1)
+    return this.watch === null ? null : this.emptyPlace(SLOTS + WATCHING - 1)
   }
-  private emptyPlace(end = PLACES): number | null {
+  private emptyPlace(end = SLOTS + WATCHING): number | null {
     for (let place = SLOTS; place < end; ++place) if (this.isFree(place)) return place
     return null
   }
@@ -585,12 +586,17 @@ export class RelayRoom {
         this.wait = letter.wait
         return this.changeSetup()
       case 'move': return this.move(member, letter.from, letter.to)
-      case 'slots': {
-        const count = Math.max(letter.count, this.slots.findLastIndex(({ kind }) => kind === 'player' || kind === 'computer') + 1, 1)
-        if (!isHost || phase !== 'room' || count === this.slots.length) return
-        this.slots = Array.from({ length: count }, (_, place) => this.slots[place] ?? emptySeat(place))
+      case 'slots':
+        if (!isHost || phase !== 'room' || letter.count === 0) return
+        this.resize(letter.count)
         break
-      }
+      case 'fill':
+        if (!isHost || phase !== 'room') return
+        for (const { place, kind } of this.slots) {
+          if (kind !== letter.becomes && kind !== 'player') this.slots[place] = { ...emptySeat(place), kind: letter.becomes }
+          if (kind !== 'player' && letter.becomes === 'computer') this.slots[place]!.values.set('level', letter.level)
+        }
+        break
       case 'slot':
         if (!isHost || phase !== 'room' || (this.slots[letter.slot]?.kind ?? 'player') === 'player') return
         this.slots[letter.slot] = { ...emptySeat(letter.slot), kind: letter.becomes }
@@ -615,7 +621,7 @@ export class RelayRoom {
         if (this.mayRule(member, now) && letter.game === game?.number && letter.frame === this.back) this.goBack(letter.frame, now)
         return
       case 'start':
-        if (isHost && phase === 'room') this.start(member)
+        if (isHost && phase === 'room') this.start(member, letter.isWithout)
         return
       case 'want':
         member.wants = { name: letter.name, next: -1 }
@@ -636,7 +642,7 @@ export class RelayRoom {
         this.sent.have += letter.bytes.length
         this.sent.pieces.push(letter.bytes)
         this.sent.usedAt = now
-        if (this.startsWithMap && this.hasMap) this.start(member)
+        if (this.startsWithMap && this.hasMap) this.start(member, this.startsWithMap.isWithout)
         return
       case 'rest':
         if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes)
@@ -676,14 +682,9 @@ export class RelayRoom {
   }
   private move(member: Member, from: number, to: number): void {
     const isHost = member.seat.place === this.host
-    if (this.phase !== 'room' || !this.isFree(to) || (to >= SLOTS && this.watch === null && !isHost)) return
-    if (from === member.seat.place) {
-      this.sit(member, to)
-      member.seat.isReady = false
-      // While he only watched another one may have chosen the same.
-      for (const name of SOLE) if (to < SLOTS && this.hasAnother(member.seat, name, member.seat.values.get(name) || '-')) member.seat.values.delete(name)
-      if (isHost) this.host = to
-    } else {
+    if (this.phase !== 'room' || !this.isFree(to) || to >= SLOTS + WATCHING || (to >= SLOTS && this.watch === null && !isHost)) return
+    if (from === member.seat.place) this.reseat(member, to)
+    else {
       const seat = this.slots[from]
       if (!isHost || seat?.kind !== 'computer' || to >= SLOTS) return
       this.slots[from] = emptySeat(from)
@@ -691,10 +692,40 @@ export class RelayRoom {
     }
     this.isChanged = true
   }
+  private reseat(member: Member, to: number): void {
+    const isHost = member.seat.place === this.host
+    this.sit(member, to)
+    member.seat.isReady = false
+    member.sitsOut = null
+    // While he only watched another one may have chosen the same.
+    for (const name of SOLE) if (to < SLOTS && this.hasAnother(member.seat, name, member.seat.values.get(name) || '-')) member.seat.values.delete(name)
+    if (isHost) this.host = to
+  }
+  private resize(count: number): void {
+    const behind = this.members.filter(({ seat }) => seat.place >= count && seat.place < SLOTS).sort((a, b) => a.seat.place - b.seat.place)
+    for (const member of behind) {
+      const before = this.slots.slice(0, count), to = before.find(({ kind }) => kind === 'open') ?? before.find(({ kind }) => kind !== 'player')
+      if (to) this.reseat(member, to.place)
+    }
+    const end = Math.max(count, this.slots.findLastIndex(({ kind }) => kind === 'player') + 1)
+    this.slots = Array.from({ length: end }, (_, place) => this.slots[place] ?? emptySeat(place))
+  }
+  /** Whoever was left out is there, but where nobody may watch he does not either. */
+  private sees({ sitsOut }: Member): boolean { return sitsOut === null || this.watch !== null }
+  /** The next game would begin without them too if they had to look for a place themselves. */
+  private seatThoseLeftOut(): void {
+    for (const member of this.members) {
+      const { sitsOut } = member
+      if (sitsOut === null) continue
+      const to = [sitsOut, ...this.slots.keys()].find(place => this.isFree(place))
+      if (to !== undefined) this.reseat(member, to)
+      member.sitsOut = null
+    }
+  }
   /** Something has changed that concerns everybody, such as the map or a rule: all have to look again whether they are ready. Who else comes, goes or chooses an army is no reason for that: among many somebody always does. */
   private changeSetup(): void {
     ++this.changes
-    this.startsWithMap = false
+    this.startsWithMap = null
     if (this.phase === 'room') for (const { seat } of this.members) seat.isReady = false
     this.isChanged = true
   }
@@ -722,12 +753,20 @@ export class RelayRoom {
     for (const [name, file] of this.files) if (!this.isNeeded(name) || file.have < file.size) this.files.delete(name)
     this.sent = null
   }
-  private start(host: Member): void {
-    const players = this.members.filter(({ seat }) => seat.place < SLOTS)
-    if (players.length === 0 || players.some(player => player !== host && !(player.seat.isReady && player.connection))) return
+  /** `isWithout`: those who are not ready watch this one. */
+  private start(host: Member, isWithout = false): void {
+    const sitting = this.members.filter(({ seat }) => seat.place < SLOTS)
+    const late = sitting.filter(player => player !== host && !(player.seat.isReady && player.connection))
+    if (sitting.length === 0 || (late.length > 0 && !isWithout)) return
     // It begins as soon as the machine can have the map.
-    this.startsWithMap = !this.hasMap
+    this.startsWithMap = this.hasMap ? null : { isWithout }
     if (this.startsWithMap) return this.need(this.nameOfMap())
+    for (const member of late) {
+      const { place } = member.seat
+      this.reseat(member, this.emptyPlace(PLACES)!)
+      member.sitsOut = place
+    }
+    const players = sitting.filter(player => !late.includes(player))
     const [a, b, c, d] = this.random(4) as Uint8Array & [number, number, number, number]
     this.seed = (a | b << 8 | c << 16 | d << 24) >>> 0
     this.forgetFiles()
@@ -744,7 +783,7 @@ export class RelayRoom {
     const setup: Room = { ...this.view(0), values, phase: 'loading', game: ++this.games, back: null }
     this.game = new Game(setup, players, null, this.shelf ?? undefined)
     // Who still watches the end of the game before comes to this one when he has seen it.
-    for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.game)
+    for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.sees(member) ? this.game : null)
     this.isChanged = true
   }
 
@@ -811,7 +850,7 @@ export class RelayRoom {
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
   /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */
   private haveItPlayed(players: Member[]): void {
-    const { slots, values, machines, members } = this
+    const { slots, values, machines } = this, members = this.members.filter(member => this.sees(member))
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
     const seats: Ticketed[] = members.map(({ token, seat }) => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name }))
     const hasBegun = machines?.begin({
@@ -821,6 +860,7 @@ export class RelayRoom {
     })
     if (!hasBegun) {
       for (const member of members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: '', ticket: new Uint8Array(16) })
+      this.seatThoseLeftOut()
       return this.changeSetup()
     }
     this.games = game
@@ -836,6 +876,7 @@ export class RelayRoom {
   }
   /** Whoever comes later watches. */
   private giveTicket(member: Member): void {
+    if (!this.sees(member)) return
     const { name, tickets } = this.played!
     let ticket = tickets.get(member.token)
     if (!ticket) {
@@ -850,6 +891,7 @@ export class RelayRoom {
     if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
     if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
     this.played = null
+    this.seatThoseLeftOut()
     this.changeSetup()
   }
 
@@ -1033,7 +1075,10 @@ export class RelayRoom {
       game.tick(now, this.next, this.members.some(member => member.connection))
       if (game.isChanged) this.isChanged = true
       game.isChanged = false
-      if (this.phase === 'room') this.changeSetup()
+      if (this.phase === 'room') {
+        this.seatThoseLeftOut()
+        this.changeSetup()
+      }
     }
     if (this.played) this.lookAtMatch(now)
     this.lookForHost(now)

@@ -156,6 +156,24 @@ To try another program with, in a room of eight slots: an order of slot 0 with t
 - **Chat** goes to all or to allies. What an observer or somebody who has lost says is not heard by those who still play, as in the original.
 - When the states differ the page says "Out of sync" and has the button for a fault file. The file has all orders of the game, so `tools/fault.ts` plays it again, and says at which object this machine has gone another way.
 
+## A room for more than eight
+
+A room has the eight slots of the original until its host says another number (`slots`, 64 at most: `SLOTS` in `src/net/protocol.ts`), by a map with more starts or by "Players" under "More". Beside them 24 may watch. Up to eight nothing is
+another than before.
+
+- **The link stays the ordinary one.** The lists of the engine are as long as they are from its beginning (`src/engine/many.ts`), so a page is made for eight or for 64. The start page asks the relay, `/SIGN/room/CODE`, and hears with the word
+  for whether somebody gets in how many can play there. When a room grows while people are in it each page begins its engine anew by itself, in some five seconds, and comes back to its seat by its token (`onOtherSize` in `src/engine/room.ts`).
+- **Who can play:** the engine in Rust alone has room for so many, and only the rules Optimized. Somebody whose browser cannot run it is named to the host and cannot be ready. Where a machine plays for all ([hosted.md](hosted.md)) his page
+  only shows the match, and he can.
+- **The list** is the page's own (`src/browser/page/manyroom.ts`) and lies over the eight rows of the game's window. Everybody stays at the place of his number, so nothing moves when somebody comes or goes. Money, chat and the two buttons are
+  the game's.
+- **Nobody chooses a color or a place** among 64. Slot 12 has the twelfth start of the map, and the host's page says which color belongs to each start, neighbours as unlike as can be (`colourEach` in `src/engine/manycolours.ts`): the value
+  `colors`, a number for each start. Every page and the machine that plays for all read it in the same way (`src/net/dealt.ts`).
+- **Free slots** are filled with computers by one letter, `fill`, and emptied again.
+- **Start without them:** the letter `start` can say that it begins without those who are not ready. They watch this game and have their slots back behind it, so they play the next one. Where the host lets nobody watch they do not see it. Who
+  comes in the five seconds before a start watches too, or so many would never begin.
+- **When the host makes it smaller** whoever sits behind its new end moves to a free slot, or takes that of a computer. Nobody is sent away: where no slot is free the room stays so much larger.
+
 ## What it costs
 
 What everybody does is small, and all of it goes to everybody. `node judge/netcost.ts <folder with recordings> --write` counts it: the real relay and the real clients play in invented time, over three WebSockets each, and give the orders
@@ -192,7 +210,7 @@ So a home line that carries 5 Mbit a second upwards, which was too thin from 50 
 The page tells the relay how quickly it came from there itself (its largest file has a megabyte and more), and the most of what those from outside have said is what the host's line carries. When that is too little for a room with all its
 open places the host's window says so, and for how many it is enough. Whoever sits in the same house does not count.
 
-A room has the eight slots of the original until its host says another number. The relay and the clients take up to 64 (`SLOTS` in `src/net/protocol.ts`), and beside them 24 who watch. The engine in TypeScript has places for eight.
+Above eight a room is another one in some things: [A room for more than eight](#a-room-for-more-than-eight).
 
 ## What it cannot prevent
 

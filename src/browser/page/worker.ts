@@ -3,7 +3,7 @@
 import './many.ts'
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
   lookAtPlayer, timeOfFrame, signOf,
@@ -45,6 +45,7 @@ import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
+import { ManySeats } from './manyseats.ts'
 import type { People } from './people.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
@@ -315,6 +316,13 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       void settled().then(() => link.send('without mods', code))
     }
   }
+  LANRoomFile.onOtherSize = (code, isForMany) => void settled().then(() => link.send('other size', { code, isForMany }))
+  // A match of many has a list beside the picture here too.
+  LANRoomFile.onBegin = game => {
+    many?.end()
+    const people = Array.from({ length: MAX_SLOTS }, (_, i) => game.getConstSlot(i)!), count = people.findLastIndex(slot => slot.isOccupied()) + 1, { m_logicElsewhere } = engine!
+    many = count > ROWS && m_logicElsewhere instanceof RustLogic ? Match.beside(count, new Map(people.flatMap((slot, i) => (slot.isHuman() ? [[i, slot.getName()] as const] : []))), link, m_logicElsewhere) : null
+  }
   // Without the map behind the menu, which somebody who comes to a room does not see.
   if (rooms?.code) words = [...words, '-quickstart']
 
@@ -419,6 +427,7 @@ function openLines(rooms: Rooms): void {
   LANRoomFile.endMatch = () => guest?.end()
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
+const manySeats = new ManySeats(link)
 let hasMachines = false
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
@@ -435,6 +444,7 @@ function tellRoom(): void {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
     isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
+    isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany(),
     gone: isPlaying && room ? G.TheLAN!.getGone() : [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
@@ -445,6 +455,7 @@ function tellRoom(): void {
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
   hasToldDifference = G.TheNetwork?.sawCRCMismatch() ?? false
   tellPeople()
+  manySeats.tell()
   const text = JSON.stringify(now)
   if (text === told) return
   told = text

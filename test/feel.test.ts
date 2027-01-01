@@ -37,7 +37,7 @@ test('over a line an order costs hardly more than the way there and back, the ga
       }
     }
     pass(3)
-    client.tell({ kind: 'start' })
+    client.tell({ kind: 'start', isWithout: false })
     pass(2)
     client.loaded(100)
     pass(3)

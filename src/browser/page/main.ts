@@ -22,13 +22,14 @@ import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchPutAway } from './putaway.ts'
-import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
 import { damageLine, KEPT_ELSEWHERE } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
+import { watchManyRoom } from './manyroom.ts'
 import type { Canvas } from './picture.ts'
 import type { Trial, Tried } from './trial.ts'
 import type { Battle } from './verdicts.ts'
@@ -195,22 +196,24 @@ function sizeOfPicture(): { width: number; height: number } {
 }
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
-function prepare(armies?: string): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
-  const worker = engineWorker(armies)
+/** `isForMany`: for a room of more than eight (src/browser/page/many.ts). */
+function prepare(armies?: string, isForMany = false): { worker: Worker; link: Link; error: Promise<ErrorEvent>; isForMany: boolean } {
+  const worker = engineWorker(armies, isForMany)
   const link = linkTo(worker)
   link.on<keyof typeof UNABLE>('unable', why => {
     canDraw = false
     unable = why
     show()
   })
-  return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
+  return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })), isForMany }
 }
 let prepared: ReturnType<typeof prepare> | null = null
 /** For a room into which nobody gets nothing is read. */
 function prepareForRoom(): void {
-  if (!door.isShut) return void (prepared ??= prepare())
+  const isForMany = door.isForMany || wasForMany()
+  if (!door.isShut && prepared?.isForMany === isForMany) return
   prepared?.worker.terminate()
-  prepared = null
+  prepared = door.isShut ? null : prepare(undefined, isForMany)
 }
 if (!door.isAsking) prepareForRoom()
 
@@ -279,7 +282,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   toStage(true)
   const progress = element('progress')
 
-  const { worker, link, error } = prepared ??= prepare()
+  const { worker, link, error } = prepared ??= prepare(undefined, wasForMany())
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
@@ -308,6 +311,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   corner.className = 'beside'
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
+  watchManyRoom(link, canvas, ended.signal)
   const fold = foldAway(corner)
   const rules = watchRules(link, canvas, corner, fold), room = watchRoom(link, canvas, corner, fold, rules, start.isGenerals ?? false)
   // The lists of the engine are as long as they are from its beginning, so a match of many takes a worker of its own.
@@ -332,7 +336,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     clock.end()
     corner.remove()
     worker.terminate()
-    prepared = prepare()
+    prepared = prepare(undefined, error !== null && wasForMany())
     miles.close()
     if (!isAgain) toStage(false)
     const wasInside = room.end(error !== null)
@@ -423,6 +427,13 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     missing.dataset.all = known.join(', ')
   })
   link.on('quit', () => end(null))
+  // The room has become larger or smaller than what the engine was made for. His place there is his as long as he has his token.
+  link.on<{ code: string; isForMany: boolean }>('other size', ({ code, isForMany }) => {
+    end(null, true)
+    prepared?.worker.terminate()
+    prepared = prepare(undefined, isForMany)
+    play({ ...more, rooms: { ...more.rooms!, code, fell: null } })
+  })
   link.on<string>('without mods', code => {
     ofTab.set(PLAIN_ROOM, code)
     end(null, true)
