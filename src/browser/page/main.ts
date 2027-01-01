@@ -16,7 +16,7 @@ import { Finder } from './find.ts'
 import { type Games, inShort, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
 import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
-import { ofBrowser } from './kept.ts'
+import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
@@ -167,6 +167,7 @@ function toStage(is: boolean): void {
   element('stage').hidden = !is
   if (!is) standLogo() // It would build itself up anew.
   element('progress').hidden = false
+  element('progress').textContent = 'Loading'
   if (!is && document.fullscreenElement) void document.exitFullscreen()
 }
 
@@ -193,6 +194,9 @@ const check = isCheck ? bindCheck(element('note'), {
   leaveModsOut: () => ofBrowser.set(WITH_MODS, null),
 }) : null
 
+/** The code of the room in which not all have this player's mod. */
+const PLAIN_ROOM = 'without mods'
+
 function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void = () => {}): void {
   const { zeroHour, generals } = games
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
@@ -203,7 +207,8 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods(), unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
+  const isPlainRoom = withMods() && codeOfLink() !== '' && ofTab.get(PLAIN_ROOM) === codeOfLink()
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -232,7 +237,8 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   let input: Input | null = null
   let hasEnded = false
   const ended = new AbortController()
-  const end = (error: { message: string; details: string } | null): void => {
+  /** `isAgain`: another game begins at once in its place. */
+  const end = (error: { message: string; details: string } | null, isAgain = false): void => {
     hasEnded = true
     applySettings = () => {}
     ended.abort()
@@ -242,7 +248,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     worker.terminate()
     prepared = prepare()
     miles.close()
-    toStage(false)
+    if (!isAgain) toStage(false)
     room.end()
     show()
     // A game that does not get beyond its files says more by them than by its error.
@@ -278,6 +284,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     tried({ ...result, pictures: pictures * 1000 / (performance.now() - since) })
     end(null)
   })
+  link.on<{ read: number; all: number }>('new maps', ({ read, all }) => void (progress.textContent = `Reading your maps: ${read} of ${all}`))
   link.on('picture', showPicture)
   brush?.on('picture', showPicture)
   link.on<NotKept>('not kept', ({ name, content }) => {
@@ -319,6 +326,11 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     missing.dataset.all = known.join(', ')
   })
   link.on('quit', () => end(null))
+  link.on<string>('without mods', code => {
+    ofTab.set(PLAIN_ROOM, code)
+    end(null, true)
+    play({ ...more, withMods: false, isPlainRoom: true, rooms: { ...more.rooms!, code } })
+  })
   link.on<Failure>('failed', ({ message, stack, file }) => end({ message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
 
   if (DEVELOPMENT) {

@@ -71,6 +71,10 @@ export const LANRoomFile = {
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
   showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; leave(): void }) => void) | null,
+  /** Somebody in this room has other files than this player. */
+  onOtherFiles: null as ((code: string) => void) | null,
+  /** What this player alone has to know when he comes in. */
+  note: '',
   /** The recording of a game against others lies there, and these have won, if that is known. */
   recorded: null as ((path: string, winners: string[]) => void) | null,
 }
@@ -596,6 +600,9 @@ export class LANRoom {
       this.ResetGameStartTimer()
       LANEnableStartButton(true) // Also when the relay did not begin, since somebody was no longer ready.
     }
+    const files = this.mySeat()!.values.get('files'), { onOtherFiles } = LANRoomFile
+    if (onOtherFiles && phase === 'room' && files && seats.some(({ kind, values }) => kind === 'player' && values.has('files') && values.get('files') !== files)) onOtherFiles(this.m_room!.code)
+    if (!old && LANRoomFile.note !== '') this.say(LANRoomFile.note)
     if (old) {
       for (const seat of seats) {
         const before = old.seats.find(({ place }) => place === seat.place)

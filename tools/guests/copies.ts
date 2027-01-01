@@ -55,7 +55,15 @@ async function look(page: Page, name: string, shape: Shape): Promise<Seen> {
   const end = await page.waitForFunction(`!document.querySelector('#start').hidden && 'stopped' || document.querySelector('#progress').hidden && 'plays'`, null, { timeout: 400_000 }).then(handle => handle.jsonValue(), () => 'nothing for long')
   if (end !== 'plays') return { said: `${said} [${end}: ${await page.locator('#note').innerText()}]`, files: null, faults: [...faults, String(await page.evaluate('window.failure ?? ""')).split('\n')[0]!] }
   const files = await page.evaluate(`ask('(async () => { while (!Engine.G.TheWritableGlobalData?.m_iniCRC) await new Promise(done => setTimeout(done, 200)); return Engine.ownFiles() })()')`) as string
-  await page.waitForTimeout(10_000)
+  // Past the films, and then a window with many words in it.
+  for (let i = 0; i < 60 && !(await page.evaluate(`ask('Engine.G.TheShell.isShellActive() && !Engine.G.TheDisplay.isMoviePlaying() && Engine.G.TheShell.top() !== null')`)); i++) {
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(1000)
+  }
+  await page.evaluate(`ask('void Engine.G.TheShell.push("Menus/SkirmishGameOptionsMenu.wnd")')`)
+  // The window slides in, slowly on a machine that has much to do.
+  await page.waitForFunction(`ask('!!Engine.SkirmishGameOptionsMenuFile?.parentSkirmishGameOptions && Engine.G.TheTransitionHandler.isFinished()')`, null, { timeout: 60_000, polling: 1000 }).catch(() => {})
+  await page.waitForTimeout(4000)
   await page.screenshot({ path: join(pictures, `${name.replaceAll(/[^a-z]+/gi, '-')}.png`) })
   return { said, files, faults }
 }

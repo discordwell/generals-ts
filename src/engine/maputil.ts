@@ -103,6 +103,8 @@ export const MapUtilFile = {
 
   /** Not in the C++: the maps that come with this program (tools/maps.ts), by the names of their folders. Each has a MapCache.ini of its own beside it. */
   m_ownMaps: [] as string[],
+  /** Not in the C++: somebody reads hundreds of new maps, which takes minutes, and wants to hear how far it has come. */
+  onNewMap: (_read: number, _all: number): void => {},
 }
 
 export const isOwnMap = (path: string): boolean => MapUtilFile.m_ownMaps.some(name => startsWithNoCase(path, `Maps\\${name}\\`))
@@ -405,7 +407,7 @@ export class MapCache extends Map<string, MapMetaData> {
 
     G.TheFileSystem!.getFileListInDirectory(`${mapDir}\\`, `*.${this.getMapExtension()}`, filenameList, true)
 
-    for (const iter of filenameList) {
+    for (const [i, iter] of filenameList.entries()) {
       const fileInfo = new FileInfo()
       const tempfilename = toLower(iter)
 
@@ -422,7 +424,9 @@ export class MapCache extends Map<string, MapMetaData> {
       // the reference asks for the name as the file has it, for a disk that tells upper from lower case
       if (G.TheFileSystem!.getFileInfo(iter, fileInfo)) {
         this.m_seen.set(tempfilename, true)
-        if (this.addMap(mapDir, iter, fileInfo, m_buildMapCache)) parsedAMap = true
+        if (!this.addMap(mapDir, iter, fileInfo, m_buildMapCache)) continue
+        parsedAMap = true
+        MapUtilFile.onNewMap(i + 1, filenameList.length)
       }
     }
 

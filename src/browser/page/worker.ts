@@ -2,7 +2,7 @@
 
 import * as Engine from '../../engine/all.ts'
 import {
-  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
+  Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
@@ -32,8 +32,8 @@ import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
-import type { GameFile } from './folders.ts'
-import { opened } from './mods.ts'
+import { type GameFile, inShort } from './folders.ts'
+import { nameOfMod, opened } from './mods.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
@@ -53,6 +53,8 @@ export interface Start {
   generals: GameFile[]
   /** Also with those that have other rules. */
   withMods?: boolean
+  /** He wants them, and not all in his room have the same. */
+  isPlainRoom?: boolean
   width: number
   height: number
   /** Of the command line, such as -noshellmap. */
@@ -175,9 +177,9 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, trial, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
-  const [{ files: zeroHour, language }, { files: generals, language: ofGenerals }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
+  const [{ files: zeroHour, language, mods }, { files: generals, language: ofGenerals, mods: ofFirst }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
   if (trial) Object.assign(kept, { storage: null, onLost: () => {} } satisfies Partial<KeptFiles>) // It leaves nothing behind, and the recording of the player's last game stays.
@@ -261,8 +263,23 @@ async function start({ isGenerals = false, withMods = false, width, height, word
   } else installDirect3D({ canvas, present, lost, desktop: { Width: width, Height: height } })
 
   startMiles(link)
+  let told = 0
+  MapUtilFile.onNewMap = (read, all) => {
+    if (performance.now() - told < 250) return
+    told = performance.now()
+    link.send('new maps', { read, all })
+  }
 
   if (rooms) openLines(rooms)
+  const names = [...new Set([...mods, ...ofFirst].map(nameOfMod))]
+  LANRoomFile.note = isPlainRoom ? `Without your mod, since not everybody here has it: ${inShort(names)}.` : ''
+  // 2027-01-01: asked for: in a room a mod stands only when all have the same.
+  if (withMods && names.length > 0) {
+    LANRoomFile.onOtherFiles = code => {
+      LANRoomFile.onOtherFiles = null
+      void settled().then(() => link.send('without mods', code))
+    }
+  }
   // Without the map behind the menu, which somebody who comes to a room does not see.
   if (rooms?.code) words = [...words, '-quickstart']
 

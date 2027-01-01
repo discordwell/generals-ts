@@ -35,8 +35,9 @@ if not %errorlevel%==0 pause
 exit /b
 
 :failed
+if exist node.zip del node.zip
 echo.
-echo  That did not work. Install Node.js from https://nodejs.org, then start this again.
+echo  That did not work. Is there room on this disk? If so, install Node.js from https://nodejs.org, then start this again.
 pause
 exit /b 1
 

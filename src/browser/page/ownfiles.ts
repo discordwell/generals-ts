@@ -209,11 +209,22 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
   const counts = { Save: 0, Replays: 0, Maps: 0 }
   const records = new Map<string, { isGenerals: boolean; sureness: number; path: string; source: Blob }>()
   const folderOf = ({ path }: { path: string }): string => path.slice(0, path.lastIndexOf('/') + 1)
-  for (const folder of new Set(files.map(folderOf))) {
-    const inside = files.filter(file => folderOf(file) === folder)
+  // A pack of maps has thousands of folders.
+  const folders = new Map<string, typeof files>()
+  for (const file of files) {
+    const inside = folders.get(folderOf(file))
+    if (inside) inside.push(file)
+    else folders.set(folderOf(file), [file])
+  }
+  const found = new Map<string, Promise<boolean | null>>()
+  const isOfFirst = (folder: string): Promise<boolean | null> => {
+    if (!found.has(folder)) found.set(folder, isOfGenerals(folder, files))
+    return found.get(folder)!
+  }
+  for (const [folder, inside] of folders) {
     const isNamed = [GENERALS, ZERO_HOUR].some(name => folder.includes(`${name}/`))
-    const found = isNamed ? folder.includes(`${GENERALS}/`) : await isOfGenerals(folder.replace(/(^|\/)Maps\/([^/]*\/)?$/i, '$1'), files)
-    const isGenerals = found ?? false
+    const is = isNamed ? folder.includes(`${GENERALS}/`) : await isOfFirst(folder.replace(/(^|\/)Maps\/([^/]*\/)?$/i, '$1'))
+    const isGenerals = is ?? false
     const names = inside.map(({ path }) => path.slice(folder.length))
     // A map lies in a folder of its own name. Where it does not, what else is there belongs to it, or to several of them by the name.
     const maps = names.filter(name => endingOf(name) === '.map' && isOfMap(name)).map(name => name.slice(0, -4))
@@ -223,7 +234,7 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
       const ending = endingOf(name)
       const record = recordName(name)
       if (record) {
-        const sureness = isNamed ? 2 : found === null ? 0 : 1
+        const sureness = isNamed ? 2 : is === null ? 0 : 1
         const path = `${DOCUMENTS}${isGenerals ? GENERALS : ZERO_HOUR}\\${record}`
         if (!(await isRecordFile(source))) refused.push(name)
         else if (sureness > (records.get(path)?.sureness ?? -1)) records.set(path, { isGenerals, sureness, path, source }) // A copy that lies elsewhere does not take the place of the game's own.

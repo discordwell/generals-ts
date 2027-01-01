@@ -195,6 +195,6 @@ export const SHAPES: Record<string, Shape> = {
   'half an archive of pictures': { says: /^Damaged: TexturesZH\.big\./, make: copy => cut(disc(copy), 'TexturesZH.big', 0.5) },
   'half an archive of models': { says: /^Damaged: W3DZH\.big\./, make: copy => cut(disc(copy), 'W3DZH.big', 0.5) },
   'empty rules': { says: /^Damaged: INIZH\.big\./, isStopped: true, make: copy => cut(disc(copy), 'INIZH.big', 0) },
-  'without texts': { says: /^Missing: the texts, as in EnglishZH\.big\./, make: copy => void disc(copy).change(path => (/^(w3d)?english(zh)?\.big$/i.test(leafOf(path)) ? null : path)) },
+  'without texts': { says: /^Missing: the texts, as in EnglishZH\.big\./, isStopped: true, make: copy => void disc(copy).change(path => (/^(w3d)?english(zh)?\.big$/i.test(leafOf(path)) ? null : path)) },
   'without sounds and speech': { make: copy => void disc(copy).change(path => (/^(audio|speech)/i.test(leafOf(path)) ? null : path)) },
 }

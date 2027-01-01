@@ -57,10 +57,38 @@ It reads names and sizes, follows no link, and writes down where the games are i
 
 Tried: on Linux with the real games in Chromium and Firefox, invented folders for every place above (`test/findgames.test.ts`), and the usual ones on real Windows and Macs.
 
-### A copy that is not as it should be
+### Copies of the game, as people have them
 
-The page says in one line what is lacking and what to do, and lets whoever wants play all the same: an archive is missing, empty or only half there, which its own head says; only the archives were copied, without the folder `Data`; the texts are not there; Zero Hour lies there without Generals; the disk does not give a file; or the folder is a disc, in which the game is packed (`src/browser/page/whole.ts`).
-In a room all need the same rules. Where somebody's differ the room says whose, and the host cannot start before he has left or put it right: a mod that changes rules, a version without the patch, or a folder without `Data/Scripts`. The language does not matter, and neither do mods that only bring texts, pictures or sounds. `node tools/guests/copies.ts FOLDER` makes such copies of a real one and says what comes of each.
+Whoever plays needs not do anything to his copy. What is not as it should be the page says in one line under the buttons, with what to do, and lets whoever wants play all the same.
+
+| Copy | Plays | What the page says | In a room with a plain copy |
+|---|---|---|---|
+| Steam, with both games, with Zero Hour alone, or in the parts that its console fetches | yes | | yes |
+| The EA app, The First Decade, the discs with the last patch | yes | | yes |
+| Names of files in capitals or small letters, folders in other alphabets, a copy on a Mac from Windows with its `._` files | yes | | yes |
+| German, French, Spanish, Italian, Korean, Chinese, Brazilian, Polish, and the Russian and Arabic that players have made; two languages beside each other | yes, in the language that is not English | | yes |
+| Hotkeys, a wider control bar, other pictures, sounds or texts | yes, with them | | yes |
+| A camera mod, or any archive or file with other rules or models | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
+| Another game on top, with units of its own | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
+| Old archives that are kept in a folder inside | yes, without them | Without your mod: NAME. [Use it] | yes |
+| Zero Hour without its last patch | yes | | no: NAME has a mod or an old version. He needs the plain Zero Hour 1.04. |
+| The first game without its last patch | yes | | yes |
+| Zero Hour without Generals | no | Zero Hour needs Generals too. Install it, or choose the folder in which both lie. | |
+| Generals alone | its missions and skirmishes | Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour. | |
+| The archives alone, without the folder `Data` | yes, but computer players do nothing | Missing: the folder Data. Copy the whole folder of the game, not its archives alone. | no, as above |
+| An archive that is half there or empty | as far as it goes | Damaged: NAME. Install the game again, or let Steam check its files. | |
+| No texts | no | Missing: the texts, as in EnglishZH.big. Install the game again, or let Steam check its files. | |
+| No sounds or speech | yes, silently | | yes |
+| A file that the disk does not give, as in OneDrive when it is only in the cloud | no | Cannot read NAME. If the folder is in OneDrive or iCloud, set it to stay on this computer. | |
+| A disc, or a folder with its archives for the installer | no | That is a disc, and the game is packed in it. Install it first, then choose its folder. | |
+
+What an archive is its contents say and not its name, and so does the language (`src/browser/page/mods.ts`, `whole.ts`). A room compares the rules, the scripts of computer players, the buttons, and the models that are not the game's own (`src/engine/roomfiles.ts`). It says whose differ from the host's before the game, and the host cannot start until that is put right. Whoever plays with a mod and meets somebody without it starts again without it by himself, and comes back to his place within some seconds.
+
+Maps, saved games and recordings of the old program come along when the folder `Command and Conquer Generals Zero Hour Data` in the documents is dropped onto the page, also when it has thousands of files. Hundreds of new maps are read once, at the next start, which says how far it has come.
+
+A slow disk only takes longer: at 8 MB a second the first picture came after 6 seconds, the battle behind the menu after 78, and for the next minute nothing stood still for more than 0.4 seconds. A disk without room keeps nobody from playing or hosting, only the fetching of Node.js needs 200 MB, and the window says so.
+
+Each line was tried on Linux with a real English copy that was made into the others: `node tools/guests/copies.ts FOLDER` makes them, by links, chooses each on the page and compares. `--game` lets a robot play a whole game with each, and `tools/guests/pair.ts` puts two of them into one room.
 
 ## Are you ready?
 
