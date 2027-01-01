@@ -18,7 +18,7 @@
 //   --profile NAME      also NAME-engine.cpuprofile and NAME-screen.cpuprofile, and the functions of each gap
 //   --out FILE          all numbers, for a program
 //
-// A picture is counted when the page has it. "The first order" is one that is given as soon as the first picture of the game is seen: the time until the logic has carried it out.
+// A picture is counted when the page has it. As soon as the first one of the game is seen the player's builder is sent away, and it is told when he moves.
 
 import { writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
@@ -71,8 +71,9 @@ try {
     const skirmish: Skirmish = { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: values.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES }
     if (room) await makeReady(games, skirmish, Number(values.chosen))
     else await games[0]!.ask(async ({ skirmish, seconds }) => {
-      const logic = Engine.G.TheGameLogic!
-      if (logic.isInGame() && !logic.isInShellGame()) logic.clearGameData(false)
+      const { G, GameMessage_Type } = Engine, logic = G.TheGameLogic!
+      if (logic.isInGame() && !logic.isInShellGame()) G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA)
+      while (logic.isInGame() && !logic.isInShellGame()) await new Promise(done => setTimeout(done, 30))
       for (const until = performance.now() + 1000 * seconds; performance.now() < until;) {
         const info = chooseSkirmish(skirmish)
         Engine.chooseMap(info.getMap(), info)

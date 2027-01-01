@@ -474,8 +474,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_isWaitingForOthers: boolean = false
   /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
   m_onlyShows: boolean = false
-  /** What else takes time at the start of a game: the loading screen still stands, and nobody waits for the first frame yet. */
-  onMapLoaded: (() => void) | null = null
+  /** What else takes time at the start of a game: the loading screen still stands, and nobody waits for the first frame yet. What comes back says whether it is done. */
+  onMapLoaded: (() => (() => boolean) | void) | null = null
   m_background: WindowLayout | null = null
   /** All of the objects in the world. */
   m_objList: Object | null = null
@@ -604,7 +604,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_controlBarOverrides.clear()
 
     this.m_isWaitingForOthers = false
-    this.m_rehearsal = null
+    this.m_rehearsal = this.m_beginsElsewhere = null
     this.m_gamePaused = false
     this.m_inputEnabledMemory = true
     this.m_mouseVisibleMemory = true
@@ -1409,10 +1409,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.m_isWaitingForOthers = G.TheNetwork !== null || this.m_rehearsal !== null
     if (!isBegun) {
       this.updateLoadProgress(LOAD_PROGRESS_POST_REHEARSAL)
-      this.onMapLoaded?.()
+      this.m_beginsElsewhere = this.onMapLoaded?.() ?? null
       this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE)
     }
-    if (this.m_rehearsal) return
+    if (this.m_rehearsal || this.m_beginsElsewhere) return
     this.updateLoadProgress(LOAD_PROGRESS_END)
     if (G.TheNetwork) G.TheNetwork.loadProgressComplete()
     else this.finishNewGame(loadingSaveGame)
@@ -1421,13 +1421,18 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** How much is done of the picture that rehearse() has drawn. */
   private m_rehearsal: (() => number) | null = null
   private m_rehearsedAt = 0
+  /** Whether the engine is ready that has the frames of this game in the place of this one (onMapLoaded). */
+  private m_beginsElsewhere: (() => boolean) | null = null
   /**
    * Not in the C++: the first picture of the game takes a graphics card seconds, in which it gets its textures and programs, and while it is seen already nothing moves and no order is heard. So it is drawn once behind the loading screen, which goes on meanwhile. Nobody else waits for this player then either.
    */
   private rehearse(): (() => number) | null {
     const screen = this.m_loadScreen?.m_loadScreen ?? null, player = G.ThePlayerList!.getLocalPlayer()!
     this.m_rehearsedAt = Clock.timeGetTime()
+    let begins: Drawable | null = null
     const rehearsal = G.TheDisplay!.rehearse(() => {
+      // Where another machine plays, all that a player begins with comes with its letters. So that the card gets it now something like it stands there as long.
+      if (this.m_onlyShows) begins = this.likeWhatHeBeginsWith(player)
       screen?.winHide(true)
       G.TheControlBar!.setControlBarSchemeByPlayer(player)
       ShowControlBar()
@@ -1435,18 +1440,31 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       G.TheGameClient!.updateDrawables(player.getPlayerIndex(), true) // What of them the player sees
     })
     if (!rehearsal) return null
+    if (begins) G.TheGameClient!.destroyDrawable(begins)
     HideControlBar()
     screen?.winHide(false)
     screen?.winBringToTop()
     return rehearsal
   }
-  /** Whether the card is ready. However long it says nothing, the game begins. */
-  private isRehearsed(): boolean {
-    if (!this.m_rehearsal) return true
-    const done = this.m_rehearsal()
-    this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE + (LOAD_PROGRESS_CARD_READY - LOAD_PROGRESS_POST_OTHER_ENGINE) * done)
-    if (done < 1 && Clock.timeGetTime() - this.m_rehearsedAt < LONGEST_REHEARSAL) return false
-    this.m_rehearsal = null
+  /** Only the building, as it stands below the pointer when somebody places one: vehicles ask for their object. */
+  private likeWhatHeBeginsWith(player: Player): Drawable | null {
+    const name = player.getPlayerTemplate()?.getStartingBuilding() ?? '', template = name === '' ? null : G.TheThingFactory!.findTemplate(name)
+    if (!template) return null
+    const draw = G.TheThingFactory!.newDrawable(template), at = new Coord3D()
+    G.TheTacticalView!.getPosition(at)
+    at.z = G.TheTerrainLogic!.getGroundHeight(at.x, at.y)
+    draw.setPosition(at)
+    draw.setIndicatorColor(player.getPlayerColor())
+    return draw
+  }
+  /** Whether the card is ready, and the engine that has the frames. However long the card says nothing, the game begins. */
+  private isReady(): boolean {
+    const { m_rehearsal, m_beginsElsewhere } = this
+    if (!m_rehearsal && !m_beginsElsewhere) return true
+    const isLate = Clock.timeGetTime() - this.m_rehearsedAt > LONGEST_REHEARSAL, drawn = isLate ? 1 : m_rehearsal?.() ?? 1, hasBegun = m_beginsElsewhere?.() ?? true, part = m_beginsElsewhere ? (drawn + Number(hasBegun)) / 2 : drawn
+    this.updateLoadProgress(LOAD_PROGRESS_POST_OTHER_ENGINE + (LOAD_PROGRESS_CARD_READY - LOAD_PROGRESS_POST_OTHER_ENGINE) * part)
+    if (part < 1) return false
+    this.m_rehearsal = this.m_beginsElsewhere = null
     this.updateLoadProgress(LOAD_PROGRESS_END)
     G.TheNetwork?.loadProgressComplete()
     return true
@@ -1926,9 +1944,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       this.m_mapLoadedIn = Clock.timeGetTime() - begun
     }
     if (this.m_isWaitingForOthers) {
-      const isRehearsed = this.isRehearsed()
-      if (G.TheNetwork && isRehearsed) this.updateLoadProgress(101) // keep greater then 100
-      if (G.TheNetwork && !G.TheNetwork.isProgressComplete() || !isRehearsed) return
+      const isReady = this.isReady()
+      if (G.TheNetwork && isReady) this.updateLoadProgress(101) // keep greater then 100
+      if (G.TheNetwork && !G.TheNetwork.isProgressComplete() || !isReady) return
       this.m_isWaitingForOthers = false
       this.finishNewGame(false)
     }

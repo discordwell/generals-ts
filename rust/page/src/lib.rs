@@ -22,6 +22,8 @@ unsafe extern "C" {
     fn list_folder(folder: u32, path: *const u8, path_size: usize) -> usize;
     fn take(into: *mut u8);
     fn read_file(folder: u32, path: *const u8, path_size: usize, offset: f64, into: *mut u8, size: usize) -> usize;
+    /// A line for each piece of its files that is read next: offset, size, path. They come from the disk with one question.
+    fn expect(folder: u32, pieces: *const u8, size: usize);
     fn clock() -> f64;
 }
 
@@ -64,6 +66,48 @@ pub fn folders() -> [Arc<dyn Disk>; 2] {
     FOLDERS.get_or_init(|| ["ZEROHOUR", "GENERALS"].map(open)).clone()
 }
 
+/// What is read anew for each game, the player's rules, `act` reads: the first time it is noted which pieces of files they are, and from then on they come with one question, also on another thread. One after the other they take a second.
+#[cfg(not(target_family = "wasm"))]
+pub fn rereading<T>(act: impl FnOnce() -> T) -> T {
+    act()
+}
+#[cfg(target_family = "wasm")]
+pub fn rereading<T>(act: impl FnOnce() -> T) -> T {
+    let (isKnown, lists) = {
+        let mut noted = NOTED.lock().expect("nobody fails with it in hand");
+        noted.goesOn = noted.pieces.is_empty();
+        (
+            !noted.goesOn,
+            [0, 1].map(|folder| {
+                noted.pieces.iter().filter(|it| it.0 == folder).map(|(_, path, from, to)| format!("{from}\t{}\t{path}\n", to - from)).collect::<String>()
+            }),
+        )
+    };
+    let tell = |lists: [&str; 2]| {
+        for (folder, pieces) in lists.into_iter().enumerate() {
+            // SAFETY: the page only reads.
+            unsafe { expect(folder as u32, pieces.as_ptr(), pieces.len()) }
+        }
+    };
+    if isKnown {
+        tell([&lists[0], &lists[1]])
+    }
+    let done = act();
+    if isKnown {
+        tell(["", ""])
+    }
+    NOTED.lock().expect("nobody fails with it in hand").goesOn = false;
+    done
+}
+#[cfg(target_family = "wasm")]
+struct Noted {
+    goesOn: bool,
+    /// Folder, path, from where and to where
+    pieces: Vec<(u32, String, u64, u64)>,
+}
+#[cfg(target_family = "wasm")]
+static NOTED: std::sync::Mutex<Noted> = std::sync::Mutex::new(Noted { goesOn: false, pieces: Vec::new() });
+
 #[cfg(target_family = "wasm")]
 struct PlayersFolder(u32);
 
@@ -85,6 +129,15 @@ impl Disk for PlayersFolder {
     }
 
     fn read(&self, path: &str, offset: u64, buffer: &mut [u8]) -> usize {
+        let mut noted = NOTED.lock().expect("nobody fails with it in hand");
+        if noted.goesOn {
+            let to = offset + buffer.len() as u64;
+            match noted.pieces.last_mut() {
+                Some((folder, last, _, end)) if *folder == self.0 && *last == path && *end == offset => *end = to,
+                _ => noted.pieces.push((self.0, path.into(), offset, to)),
+            }
+        }
+        drop(noted);
         // SAFETY: the page writes no more than the size of the buffer.
         unsafe { read_file(self.0, path.as_ptr(), path.len(), offset as f64, buffer.as_mut_ptr(), buffer.len()) }
     }

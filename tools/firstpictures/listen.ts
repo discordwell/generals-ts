@@ -8,7 +8,7 @@ export type Deed = [what: string, from: number, took: number, number: number]
 export interface EngineTold {
   clickedAt: number
   deeds: Deed[]
-  /** When the order was given, and when the logic had carried it out. 0: not yet. */
+  /** When the order was given, and when the unit had begun to move. 0: not yet. */
   orderedAt: number
   obeyedAt: number
 }
@@ -54,16 +54,20 @@ export function listenToEngine(): Heard {
     }
   }
   const frame = (): number => logic.getFrame()
-  const isOrdered = (): boolean => orderedAt > 0 && obeyedAt === 0 && G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_DO_MOVETO)
-  const elsewhere = engine.m_logicElsewhere as { UPDATE(): void; prepare?(): void } | null, runs = elsewhere ?? logic, update = runs.UPDATE
-  runs.UPDATE = function () {
-    const from = now(), isIt = isOrdered()
-    update.call(this)
-    if (isIt) obeyedAt = now()
+  /** The builder who was sent away, and how he stood then */
+  let unit = 0, stood: number[] = []
+  const standsNow = (): number[] => [...logic.findObjectByID(unit)?.getTransformMatrix().Row ?? stood]
+  const elsewhere = engine.m_logicElsewhere as { UPDATE(...words: unknown[]): void; prepare?(): void } | null, runs = (elsewhere ?? logic) as { UPDATE(...words: unknown[]): void }, update = runs.UPDATE
+  runs.UPDATE = function (...words: unknown[]) {
+    const from = now()
+    update.apply(this, words)
     deeds.push(['logic', from, now() - from, frame()])
   }
   if (elsewhere?.prepare) time(elsewhere, 'prepare', 'Rust begins', frame)
-  time(engine, 'update', 'round', frame)
+  time(engine, 'update', 'round', () => {
+    if (orderedAt > 0 && obeyedAt === 0 && standsNow().some((it, i) => it !== stood[i])) obeyedAt = now()
+    return frame()
+  })
   time(display, 'draw', 'picture', () => (logic.isLoadingMap() ? -1 : frame()))
   time(G.TheAudio!, 'UPDATE', 'sound', frame)
   const { updateLoadProgress } = logic
@@ -84,6 +88,8 @@ export function listenToEngine(): Heard {
     choose.appendBooleanArgument(true)
     choose.appendObjectIDArgument(who.getID())
     G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_MOVETO)!.appendLocationArgument(at)
+    unit = who.getID()
+    stood = standsNow()
     orderedAt = now()
   }
   return {
@@ -206,7 +212,7 @@ export function describe({ engine, drawn, rehearsed, shown }: { engine: EngineTo
     slow: behind.filter(({ ms }) => ms > 250).length, lost: behind.filter(({ ms }) => ms > 250).reduce((sum, { ms }) => sum + ms, 0),
   }
   const lines = [
-    `  map loaded after ${s(numbers.loaded)} s, first picture of the game after ${s(numbers.first)}, the tenth after ${s(numbers.tenth)}; an order given at ${s(numbers.ordered)} is carried out at ${s(numbers.obeyed)}`,
+    `  map loaded after ${s(numbers.loaded)} s, first picture of the game after ${s(numbers.first)}, the tenth after ${s(numbers.tenth)}; whom one sends away at ${s(numbers.ordered)} moves at ${s(numbers.obeyed)}`,
     `  longest time without a picture: while it loads ${s(numbers.loading)}, from the last one of the loading screen to the first of the game ${s(fade)}, in the ${seconds} s behind that ${s(numbers.longest)} (${numbers.slow} longer than 0.25, ${s(numbers.lost)} s together)`,
   ]
   if (rehearsed.length > 1) {

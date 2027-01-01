@@ -4,7 +4,7 @@
 // The same holds for whatever else begins or changes a game, such as a saved one that is loaded: whenever the frame is not the one that Rust has left, what stands here is handed over anew.
 
 import type { GameFile } from '../browser/page/folders.ts'
-import { type FilesFolder, filesFolder } from '../browser/disk.ts'
+import { filesFolder } from '../browser/disk.ts'
 import {
   type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
   type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
@@ -42,6 +42,8 @@ export interface Exports {
   room(size: number): number
   play_reads(): number
   play_begin(threads: number, areForMany: boolean, isApart: boolean): void
+  play_begun(): number
+  play_names(): void
   play_sit(player: number): void
   play_frame(isTold: boolean): void
   // Not there when the words are made of letters (src/guest): a host sends nobody more than he sees, and no thing stands there whose place could be made anew.
@@ -156,7 +158,7 @@ export class RustLogic {
   private readRules(): void {
     let isRead = 0
     try {
-      this.reading(() => this.call(() => { isRead = this.exports.play_reads() }))
+      this.call(() => { isRead = this.exports.play_reads() })
     } finally {
       if (!isRead) nameEngine(null)
     }
@@ -168,12 +170,11 @@ export class RustLogic {
       ;(isError ? console.error : console.log)(line)
       if (isError && complaints.push(line) > 20) complaints.shift()
     }
-    const folders = share.map(files => filesFolder(files))
     const make = async (): Promise<Program> => {
       const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
       try {
         return await load(module, { words: ['engine'], print }, helpers, {
-          share, onSaid: letter => logic.hears(letter as Letter), onFailed: error => logic.fails(error), functions: memory => pageFunctions(folders, memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+          share, onSaid: letter => logic.hears(letter as Letter), onFailed: error => logic.fails(error), functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
         })
       } catch (error) {
         for (const helper of helpers) helper.end()
@@ -182,19 +183,7 @@ export class RustLogic {
     }
     const logic: RustLogic = new RustLogic(await make(), built.build, count, complaints, tellMissing, isAuto, isThreaded(module))
     logic.make = make
-    logic.folders = folders
     return logic
-  }
-
-  private folders: FilesFolder[] = []
-  /** What the program reads meanwhile is mostly what it has read the last time, the player's rules, and comes from the disk together then. */
-  private reading(act: () => void): void {
-    for (const folder of this.folders) folder.begin!('rules')
-    try {
-      act()
-    } finally {
-      for (const folder of this.folders) folder.end!()
-    }
   }
 
   /** Makes the program once more. Null: whoever began it can make no other one, or it is being made. */
@@ -284,6 +273,7 @@ export class RustLogic {
       if (!this.onUnable || isOnlyOurs || isNetworkGame()) throw error
       this.onUnable(error)
       this.hasGivenUp = true
+      this.prepared = null
       this.loaded = null
       this.frame = -1
       seeThroughRust(false)
@@ -456,9 +446,16 @@ export class RustLogic {
     logic.onMapLoaded = () => {
       if (!logic.m_isWaitingForOthers || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
       this.steps = stepsOf(logic)
-      if (G.TheNetwork) this.prepare(logic)
-      else this.orGiveUp(() => this.prepare(logic, this.mission))
-      if (!this.hasGivenUp) this.prepared = { network: G.TheNetwork }
+      const orGiveUp = (act: () => void): void => (G.TheNetwork ? act() : this.orGiveUp(act))
+      orGiveUp(() => {
+        this.prepare(logic, this.mission)
+        this.prepared = { network: G.TheNetwork }
+      })
+      return () => {
+        let hasBegun = false
+        if (!this.hasGivenUp) orGiveUp(() => this.run(() => { hasBegun = this.exports.play_begun() !== 0 }))
+        return hasBegun || this.hasGivenUp
+      }
     }
     // The client shows some counters of the scripts, and only Rust has them.
     const scripts = G.TheScriptEngine!, { getCounter } = scripts
@@ -528,9 +525,9 @@ export class RustLogic {
   protected handed(logic: GameLogic, mission: ((to: Bytes) => void) | null): Uint8Array { return handedOver(logic, this.steps, this.loaded, mission) }
   /** Of a mission whose map is loaded: what stood here before that. */
   private mission: ((to: Bytes) => void) | null = null
-  /** A game that Rust has begun already, and the line over which it comes, if there is one. */
+  /** A game that Rust begins or has begun already, and the line over which it comes, if there is one. */
   private prepared: { network: Network | null } | null = null
-  /** What takes long: rules, map and all that stands there. It is done while the loading screen still stands, and whoever says in a room that he has loaded the map has done this too. */
+  /** What takes long: rules, map and all that stands there. It is done while the loading screen still stands, where there are threads on one of its own, and whoever says in a room that he has loaded the map has done this too. */
   private prepare(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     this.end()
     const handed = this.handed(logic, mission)
@@ -538,8 +535,11 @@ export class RustLogic {
     this.put(handed)
     this.loaded = null
     this.isFirst = true
-    let names!: Words
-    this.reading(() => { names = this.call(() => this.exports.play_begin(this.threads, this.areForMany, this.isApart)) })
+    this.run(() => this.exports.play_begin(this.threads, this.areForMany, this.isApart))
+  }
+  /** What things and orders are called by there */
+  private learnNames(): void {
+    const names = this.call(() => this.exports.play_names())
     this.numbers.clear()
     /** Names with the numbers that orders to Rust call them by. */
     const numbered = (letter: string): string[] => Array.from({ length: names.int }, () => {
@@ -556,6 +556,7 @@ export class RustLogic {
   private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     if (this.prepared?.network !== G.TheNetwork) this.prepare(logic, mission)
     this.prepared = null
+    this.learnNames()
     this.frame = logic.getFrame()
     seeThroughRust(true)
     leavePlayersToRust(true)

@@ -20,6 +20,13 @@ export function pageFunctions(disks: DiskFolder[], memory: () => WebAssembly.Mem
       },
       take: into => new Uint8Array(memory().buffer).set(list, into),
       clock: () => performance.timeOrigin + performance.now(),
+      expect(folder, pieces, size) {
+        const all = text(pieces!, size!).split('\n').slice(0, -1).map(line => {
+          const [offset, size, ...path] = line.split('\t')
+          return { path: path.join('\t'), offset: Number(offset), size: Number(size) }
+        })
+        disks[folder!]?.expect?.(all)
+      },
       read_file: (folder, path, pathSize, offset, into, size) => disks[folder!]!.read(text(path!, pathSize!), offset!, new Uint8Array(memory().buffer, into, size)),
     },
   }

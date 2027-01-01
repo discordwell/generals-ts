@@ -28,10 +28,11 @@ PARTS = {
     "wasm": (("wasm:",), ("rust", "src/rust", "tools", "judge")),
     "states": (("same", "states"), ("rust", "src/rust", "tools", "judge")),
     "memory": (("memory:",), ("rust", "src", "tools/laptop.ts", "tools/laptop", "tools/play.ts", "tools/page.ts", "tools/watch/memory.sh", "models")),
+    "first": (("first:",), ("rust", "src", "tools/firstpictures.ts", "tools/firstpictures", "tools/play.ts", "tools/page.ts", "tools/watch/first.sh")),
     "play": (("build", "thin:", "robot", "room", "guest"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),
 }
 # What takes long and seldom breaks has its turn no more often than so, in minutes.
-EVERY = {"states": 15, "memory": 300}
+EVERY = {"states": 15, "first": 120, "memory": 300}
 
 
 def say(kind, **what):

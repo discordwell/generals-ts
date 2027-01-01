@@ -52,16 +52,26 @@ extern "C" fn picture(now: f64, step: f64) -> bool {
 /// What is wrong with the rules stands among the errors.
 #[unsafe(no_mangle)]
 extern "C" fn play_reads() -> bool {
-    engine::reads(&page::folders()).map_err(|error| eprintln!("{error}")).is_ok()
+    page::rereading(|| engine::reads(&page::folders())).map_err(|error| eprintln!("{error}")).is_ok()
 }
 
-/// In the room: what the page hands over of the map that it has started. Afterwards the names of the weapons are in the rows. `isApart`: the rules get a thread of their own, if there is one.
+/// In the room: what the page hands over of the map that it has started. `isApart`: the rules get a thread of their own, if there is one, and the page goes on meanwhile. Nothing else may be called until `play_begun` has said yes, or `play_names` was called.
 #[unsafe(no_mangle)]
 extern "C" fn play_begin(threads: usize, areForMany: bool, isApart: bool) {
     CALLED.with_borrow_mut(|called| {
         called.play = None;
         called.play = Some(Desk::begin(std::mem::take(&mut called.room), threads, areForMany, isApart))
     });
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn play_begun() -> bool {
+    play(|desk, _| desk.has_begun())
+}
+/// Into the rows: by which names and numbers the page calls templates, weapons and the rest. Waits until the game has begun.
+#[unsafe(no_mangle)]
+extern "C" fn play_names() {
+    play(|desk, _| desk.names())
 }
 
 fn play<T>(act: impl FnOnce(&mut Desk, &[u8]) -> T) -> T {

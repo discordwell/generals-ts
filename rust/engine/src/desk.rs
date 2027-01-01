@@ -195,6 +195,8 @@ fn spawn(table: &Table) -> Option<Place> {
 pub struct Desk {
     rules: Place,
     table: Table,
+    /// The names, as soon as the game has begun
+    begun: Arc<Mutex<Option<Vec<u32>>>>,
     /// The rules go by their own clock now.
     isFree: bool,
     lent: Lent,
@@ -210,13 +212,14 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// See `Play::begin`. `isApart`: the rules get a thread of their own, if there is one for them.
+    /// See `Play::begin`. `isApart`: the rules get a thread of their own, if there is one for them, and this returns at once.
     pub fn begin(handed: Vec<u8>, threads: usize, areForMany: bool, isApart: bool) -> Desk {
         let table = Table::default();
         let rules = if isApart { spawn(&table) } else { None }.unwrap_or_else(|| Place::Here(Box::default()));
         let mut desk = Desk {
             rules,
             table,
+            begun: Arc::default(),
             isFree: false,
             lent: Lent::default(),
             lentSince: Vec::new(),
@@ -227,8 +230,27 @@ impl Desk {
             bytes: Vec::new(),
             toldIn: 0.0,
         };
-        desk.rows = desk.ask(move |rules| rules.play.insert(Play::begin(&page::folders(), handed, threads, areForMany)).take_rows());
+        let begun = desk.begun.clone();
+        desk.tell(move |rules| {
+            let play = page::rereading(|| Play::begin(&page::folders(), handed, threads, areForMany));
+            let names = rules.play.insert(play).take_rows();
+            *begun.lock().expect("nobody fails with it in hand") = Some(names)
+        });
         desk
+    }
+    pub fn has_begun(&self) -> bool {
+        let has = self.begun.lock().expect("nobody fails with it in hand").is_some();
+        if !has {
+            yield_now() // Whoever yields hears of a thread that has failed: see `ask`.
+        }
+        has
+    }
+    /// Into the rows
+    pub fn names(&mut self) {
+        while !self.has_begun() {
+            sleep(Duration::from_millis(1))
+        }
+        self.rows = self.begun.lock().expect("nobody fails with it in hand").take().unwrap_or_default()
     }
 
     fn tell(&mut self, order: impl FnOnce(&mut Rules) + Send + 'static) {

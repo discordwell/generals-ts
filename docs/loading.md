@@ -10,7 +10,7 @@ In 2003 a map took half a minute, and nobody minded. In a browser a game should 
 | He clicks | The game as in the original, `GameLogic.startNewGame`: map, sides, scripts, who sees what, ground for path finding, objects, first buildings. The loading screen is drawn up to seven times a second, and its bar goes by the time that a step takes and not by its number | `gamelogic.ts` |
 | The camera stands | The textures of what is around it | `readInSight` |
 | The map is there | The first picture of the game is drawn where nobody sees it, and beside that the engine in Rust begins the same game | `rehearse` in `gamelogic.ts`, `RustLogic.prepare` |
-| The card is ready | In a room the others hear now that this player has loaded the map. Then the loading screen goes | `isRehearsed` in `gamelogic.ts` |
+| The card is ready, and the other engine | In a room the others hear now that this player has loaded the map. Then the loading screen goes | `isReady` in `gamelogic.ts` |
 | The game runs | In what a frame leaves over: textures of everything else, the nearest first; what the players can build; how all of it looks when it is hit, in ruins, half built; the ground of large battles for each kind of vehicle, and the ways through it | `readAhead` |
 | The game is over | What was loaded stays for the next one, until it is 200 MB of textures | `W3DDisplay.doSmartAssetPurgeAndPreload` |
 
@@ -34,7 +34,7 @@ Now it is rehearsed.
 - **The engine draws it once behind the loading screen** (`GameLogic.rehearse`, `W3DDisplay.rehearse`): the world as the player will see it, from his camera, with the control bar. It goes to the worker that draws as a tape that says `isRehearsal`.
 - **That worker plays it bit by bit** (`Player.rehearse`, `rehearseOn` in `src/browser/d3d8play.ts`). First it only has all programs built, which a browser does beside the thread that asks. Then it draws: one bit ends with the first program that the card has never drawn with, or after 8 ms, and the next one begins when the card is done with it. The
   whole tape is gone through each time, so that all states are right, and only what belongs to the bit is drawn. Between two bits comes a picture of the loading screen, whose bar goes on with the bits.
-- **Meanwhile the engine in Rust begins,** which takes half a second and more. The player's rules, which it reads for each game, come from the disk with one question (`RustLogic.reading`).
+- **Meanwhile the engine in Rust begins,** which takes half a second and more, where there are threads on one of its own, so that the bar goes on. The player's rules, which it reads for each game, come from the disk with one question (`rereading` in `rust/page/src/lib.rs`).
 - **Then the game begins,** in a room when all others are as far. So no second of the match has gone by before somebody can see it, and nobody waits for a card of somebody else after the start.
 - **When no program is new,** as in the next game on the same page, there is nothing to rehearse, and only the textures go over.
 - What is read ahead behind it goes to the same worker, and while that one takes it in there is no picture. So as much is read as 8 ms give for each picture that was shown (`mayRead` in `worker.ts`).
