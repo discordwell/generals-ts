@@ -283,7 +283,8 @@ G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
 if (values.beside) {
   writeFileSync(values.beside, written(BESIDE))
-  G.TheWritableGlobalData!.m_clientRetaliationModeEnabled = false // No saved game has it, and the Rust engine has nobody here who orders it anew.
+  // No saved game has it, and the Rust engine has nobody here who orders it anew. A mission from its beginning has that order in its history.
+  if (!values.start.startsWith('mission ')) G.TheWritableGlobalData!.m_clientRetaliationModeEnabled = false
 }
 if (values.upgrades) {
   const lines: string[] = []
