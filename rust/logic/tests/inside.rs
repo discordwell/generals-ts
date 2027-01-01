@@ -330,6 +330,30 @@ fn tunnels_of_a_player_are_one() {
     }
 }
 
+/// The door by which he wants out has fallen in the same step, after he had chosen it: he still sits in the other tunnel and comes out there. If not he would stand outside and stay in the list of those who are inside.
+#[test]
+fn nobody_comes_out_of_a_tunnel_that_has_just_fallen() {
+    type Leaves = fn(&mut Now, Obj, Obj);
+    let ways: [Leaves; 2] = [Object_exitInAHurry, |w, tunnel, man| _ = Object_exitViaDoor(w, tunnel, man, false)];
+    for (game, leaves) in GAMES[1..].iter().flat_map(|game| ways.map(|leaves| (game, leaves))) {
+        let mut f = field(*game, THINGS);
+        let (here, there, man) = (f.put(b"Tunnel", 1, 300.0, 300.0), f.put(b"Tunnel", 1, 900.0, 300.0), f.put(b"Man", 1, 340.0, 300.0));
+        enter(&mut f, &[man], here);
+        f.until(10, "he is in", |w| inside(w, here) == 1);
+        f.w.now(there, |w| {
+            Object_kill(w, there);
+            leaves(w, there, man)
+        });
+        assert_eq!((f.inside(here), f.w[man].m_containedBy), (1, Some(here)), "{game:?}");
+        (0..10).for_each(|_| logic::update(&mut f.w));
+        assert_eq!((f.inside(here), f.w[man].m_containedBy), (1, Some(here)), "{game:?}");
+        f.w.now(here, |w| leaves(w, here, man));
+        assert_eq!((f.inside(here), f.w[man].m_containedBy), (0, None), "{game:?}");
+        let at = f.w[man].getPosition();
+        assert!((at.x - 300.0).abs() < 60.0, "{game:?}: {at:?}")
+    }
+}
+
 const BUS: &str = "
 Object Bus
   KindOf = VEHICLE TRANSPORT

@@ -522,6 +522,11 @@ impl OpenContain {
         Self::leave(w, this, exitObj, true)
     }
     fn leave(w: &mut Now, this: Idx<OpenContain>, exitObj: Obj, isInAHurry: bool) {
+        // In the fast order whoever chose this tunnel to come out by saw it standing, and it may have fallen since in the same batch: then he still sits in the others, and has to choose again.
+        // Set down at its door he would have stayed in their list, also when he was gone, and a game with somebody in it who is not there can be saved and not loaded.
+        if w.isOptimized() && Contain::isTunnelContain(w, this) && !Contain::getContainedItemsList(w, this).contains(&exitObj) {
+            return;
+        }
         Contain::removeFromContain(w, this, exitObj, false);
         Self::openDoor(w, this);
         let me = owner(w, this);
