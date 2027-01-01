@@ -266,7 +266,7 @@ export class Viewer {
     for (const at of strangers) {
       // Nobody gets a name of which he may still think that it is somebody else's.
       while (this.byName[name] || this.ending.has(name)) name++
-      const known: Known = { id: world.id[at]!, name, at, sent: null, sentFrame: -1, sentLetter: -1, since: -1, memory: null, cells: null, isBuilding: (world.marks[at]! & M.BUILDING) !== 0 }
+      const known: Known = { id: world.id[at]!, name, at, sent: null, sentFrame: world.frame, sentLetter: -1, since: -1, memory: null, cells: null, isBuilding: (world.marks[at]! & M.BUILDING) !== 0 }
       this.byName[name] = known
       this.byId.set(known.id, known)
       met.push(known)
@@ -296,8 +296,8 @@ export class Viewer {
       const holder = world.holder[known.at]!
       rowOf(world, known.at, this.player, holder >= 0 ? 1 + (this.byId.get(world.id[holder]!)?.name ?? -1) : 0, this.row)
       // Of a lost row nobody knows whether he has it, so it is told again in any case.
-      const frames = frame - known.sentFrame, want = known.sent === null || isLost ? FRESH * (3 - zoneOf(this.row, view)) : wantOf(this.row, known.sent, frames, view)
-      if (want >= 1) wanted.push({ want: want < FRESH ? Math.min(SETTLES, want * NEARER[zoneOf(this.row, view)]! * waits(frames)) : want, listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })
+      const frames = frame - known.sentFrame, isNew = known.sent === null || isLost, want = isNew ? newsOf(this.row, frames, view) : wantOf(this.row, known.sent!, frames, view)
+      if (want >= 1) wanted.push({ want: isNew ? want : Math.min(SETTLES, want * NEARER[zoneOf(this.row, view)]! * waits(frames)), listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })
     }
     let runs = 0
     for (let i = 0; i < letter.cells.length; i += 2) if (letter.cells[i] !== letter.cells[i - 2]! + 1) runs++
@@ -448,14 +448,21 @@ function stepOf(length: number, steps: readonly number[]): number {
 
 /** How much he wants what is new to him, and a building that he only remembers and does not look at: that comes between things that move. What he has already never counts more than SETTLES. */
 const FRESH = 1e5, IN_VIEW = 1e4, PAST = 3, SETTLES = 9e3
+/** What is new outside of his view, and when it is a shell, debris or somebody dead: in a war of sixty-four there are more of these in each moment than a letter has room for, and whoever he looks at would wait for them all. */
+const NEW_THERE = 5, SHOT_THERE = 1
 /** What he remembers does not count more for ever, since in a long match there is much of it for whoever comes back. */
 const LONG = 300
 /** When not everything has room: how much more it counts in his view and near it. What he looks at is right first, however much goes on elsewhere. */
-const NEARER = [4, 2, 1]
+const NEARER = [20, 3, 1]
 /** And how much more when nothing has been said of it for so many frames. Or what has changed a little and stays so, as a building that is finished, would wait for ever behind those that move. */
 const waits = (frames: number): number => 1 + Math.max(0, frames) / 30
 /** Whoever is farther from his place than so many times what may be off is no worse than that. Or there would always be somebody who is worse than whoever waits. */
 const FAR = 10
+/** How much he wants what he does not have, or of which nobody knows whether he has it, when he could have had it for so many frames. */
+function newsOf(row: Int32Array, frames: number, view: View): number {
+  const zone = zoneOf(row, view)
+  return zone === 0 ? FRESH : Math.min(SETTLES, (row[F.MARKS]! & (M.SHOT | M.DEAD) ? SHOT_THERE : NEW_THERE) * NEARER[zone]! * waits(frames))
+}
 /** 0: in his view, 1: near it, 2: elsewhere */
 function zoneOf(row: Int32Array, view: View): 0 | 1 | 2 {
   const far = Math.max(Math.abs(row[F.X]! / PLACE - view.x) / view.across, Math.abs(row[F.Y]! / PLACE - view.y) / view.up)

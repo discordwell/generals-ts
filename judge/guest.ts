@@ -1,7 +1,7 @@
 /**
  * The page of a guest without a page: src/guest over a real host (rust/host) in Node, over a line as bad as one likes. Somebody who watches reads the same match beside him, and what the guest's twins are is held against what he is told.
  *
- *   node judge/guest.ts <folder of Zero Hour, with Generals in ZH_Generals> [--computers 3] [--map "Tournament Desert"] [--level M] [--seconds 120] [--line 150/2] [--program FILE] [--seed 3]
+ *   node judge/guest.ts <folder of Zero Hour, with Generals in ZH_Generals> [--computers 3] [--map "Tournament Continent"] [--level M] [--seconds 120] [--line 150/2] [--program FILE] [--seed 3]
  *
  * --line 150/2   milliseconds there and back, and of 100 packets so many lost: what comes behind a lost one on the same of the three lines waits for it, as with TCP
  * --many         for a match of more than eight: room for 64
@@ -29,7 +29,7 @@ import { mountMaps } from './maps.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, threads: { type: 'string', default: '2' }, many: { type: 'boolean', default: false },
+  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Continent' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, threads: { type: 'string', default: '2' }, many: { type: 'boolean', default: false },
 } })
 if (!given) throw new Error('usage: node judge/guest.ts <folder of Zero Hour> [--computers 3] [--line 150/2], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), game = resolve(given), folder = withOurMaps(given), env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1', THREADS: values.threads }
@@ -110,7 +110,7 @@ const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
 const CELLS = 60, UNDERWAY = 60
 /** Frames: what was told since then is news. And so much later it is decided who could not be seen. */
-const FRESH = 90, LATER = 60
+const FRESH = 90, LATER = 150
 /** What was wrong with whom, by the names of their kinds. */
 const whom = new Map<string, number>()
 const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
@@ -129,13 +129,17 @@ function drawsNothing(look: number): boolean {
   return is
 }
 const light = [0, 0, 0]
-let hasToldLeak = false
+/** Of so many it says all that could say why. */
+const TOLD = 5
+let told = 0
 const looked: { frame: number; x: number; y: number; range: number }[] = [], opened: typeof looked = []
 /** Whom nobody can see as far as is known, and who was told how: that a superweapon stands may come a moment later than what it shows. */
 const suspects: { frame: number; x: number; y: number; judge: (isByRule: boolean) => void }[] = []
 function witness(): void {
   const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
-  if (Math.abs(all.frame - frame) > 12 || guest.letters!.player === WATCHER || !me.isPlayerActive()) return
+  // Whoever is beaten sees the whole map from that moment on, before he is told that he watches now.
+  if (guest.letters!.player === WATCHER || !me.isPlayerActive() || G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(me)) return void (suspects.length = 0)
+  if (Math.abs(all.frame - frame) > 12) return
   // Where somebody has looked stays open for a while after he has gone.
   for (const list of [looked, opened]) while (list.length > 0 && list[0]!.frame < frame - G.TheWritableGlobalData!.m_unlookPersistDuration - 30) list.shift()
   for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
@@ -170,18 +174,19 @@ function witness(): void {
         counts.hidden++
         light[cell]!++
         if (isLeak) counts.leaked++
+        if (isLeak && told < TOLD) console.log(`A LEAK: ${about}`), told++
         if (counts.old.length < MOST_KEPT) counts.old.push(age)
         wrong(isLeak ? 'LEAK, told now and true' : `nobody can see, ${age > FRESH ? 'told long ago' : 'told now'}, ${isTrue ? 'is there' : 'is not there'}`, other, x, y)
       }
       suspects.push({ frame, x, y, judge: count })
+      let about = ''
       const cell = cells[Math.floor(y / size) * wide + Math.floor(x / size)]!
-      if (isLeak && !hasToldLeak) {
-        hasToldLeak = true
+      if (isLeak && told < TOLD) {
         // All that could say why: does the host light this place for him, what has he himself, how far is it, and how do the two stand to each other.
         const his = G.ThePlayerList!.getNthPlayer(other.row[F.OWNER]!)!, mine: string[] = []
         for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me) mine.push(`${it.getTemplate()!.getName()} ${Math.hypot(it.getPosition()!.x - x, it.getPosition()!.y - y).toFixed(0)} away, sees ${it.getShroudClearingRange().toFixed(0)}`)
         const around = [...all.shown.values()].filter(it => Math.hypot(at(it, 0) - x, at(it, 1) - y) < 400 && it.row[F.MARKS]! & M.BUILDING && it.row[F.OWNER] !== 1).map(it => `${guest.twins.lists?.things.get(it.row[F.LOOK]!)?.getName()} of ${it.row[F.OWNER]} built ${it.row[F.BUILT]} marks ${it.row[F.MARKS]} ${Math.hypot(at(it, 0) - x, at(it, 1) - y).toFixed(0)} away`)
-        console.log(`THE FIRST WHO LOOKS LIKE A LEAK (a superweapon may explain it yet), host's frame ${frame}: ${guest.twins.lists?.things.get(other.row[F.LOOK]!)?.getName()} of ${other.row[F.OWNER]} at ${x.toFixed(0)}, ${y.toFixed(0)}; the cell is ${cell} for him (2: he looks there); I am ${index}, ${me.getSide()}, he is ${his.getSide()}, he is to me ${me.getRelationship(his.getDefaultTeam())}, I to him ${his.getRelationship(me.getDefaultTeam())} (0 enemies, 1 neutral, 2 allies)\n  MINE: ${mine.join('; ')}\n  BUILDINGS WITHIN 400: ${around.join('; ')}`)
+        about = `host's frame ${frame}: ${guest.twins.lists?.things.get(other.row[F.LOOK]!)?.getName()} of ${other.row[F.OWNER]} at ${x.toFixed(0)}, ${y.toFixed(0)}; the cell is ${cell} for him (2: he looks there); I am ${index}, ${me.getSide()}, he is ${his.getSide()}, he is to me ${me.getRelationship(his.getDefaultTeam())}, I to him ${his.getRelationship(me.getDefaultTeam())} (0 enemies, 1 neutral, 2 allies)\n  MINE: ${mine.join('; ')}\n  BUILDINGS WITHIN 400: ${around.join('; ')}\n  HE HAS LOOKED NEAR THERE: ${looked.filter(eye => Math.hypot(eye.x - x, eye.y - y) < 1000).slice(-3).map(eye => `in frame ${eye.frame} at ${eye.x.toFixed(0)}, ${eye.y.toFixed(0)} for ${eye.range.toFixed(0)}`).join('; ')}`
       }
     }
   }
@@ -334,6 +339,6 @@ console.log(`of the ${counts.hidden} the host says that he never saw the place: 
 console.log(`of the ${counts.hidden}: ${counts.leaked} were told him a moment ago and are true; the others were told ${part(counts.old, 0.5)} frames before, 5 of 100 less than ${part(counts.old, 0.05)}`)
 for (const isWitness of [true, false]) for (const [name, count] of [...whom].filter(([name]) => name.startsWith('nowhere') !== isWitness).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
 tellPace()
-const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.drawless === 0 && counts.unseen <= 0.05 * counts.lit
+const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.drawless === 0 && guest.strangers === 0 && counts.unseen <= 0.05 * counts.lit
 console.log(isGood ? 'yes' : 'NO')
 process.exit(isGood ? 0 : 1)

@@ -181,12 +181,16 @@ export class GuestMatch {
   }
 
   private hasCompared = false
+  /** So many players have another number here than with the host: a fault, or more of them than the map has places for. */
+  strangers = 0
   /** Both engines make the same list of players out of the same map and settings, and the letters count on it. */
   private compare(): void {
     this.hasCompared = true
     for (const { slot, index } of this.players) {
       const here = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))?.getPlayerIndex()
-      if (here !== index) console.error(`The player in slot ${slot} has the number ${index} with the host and ${here} here.`)
+      if (here === index) continue
+      this.strangers++
+      console.error(`The player in slot ${slot} has the number ${index} with the host and ${here} here.`)
     }
   }
 

@@ -545,7 +545,7 @@ impl Viewer {
             self.byRow[*at as usize] = name;
             let isBuilding = it.marks & M::BUILDING != 0;
             let cells = if isBuilding { world.cellsOf(it).to_vec() } else { Vec::new() };
-            self.known[name as usize] = Some(Known { at: Some(*at), isBuilding, cells, ..Known::new(it.id, name) })
+            self.known[name as usize] = Some(Known { at: Some(*at), sentFrame: world.frame, isBuilding, cells, ..Known::new(it.id, name) })
         }
         strangers
     }
@@ -601,11 +601,11 @@ impl Viewer {
             let row = rowOf(world, at as usize, self.player, holder);
             // Of a lost row nobody knows whether he has it, so it is told again in any case.
             let want = match known.sent.as_ref().filter(|_| !isLost) {
-                // Of many who come at once, as behind a page that was loaded anew, those first where he looks.
-                None => NEW * (3 - zoneOf(&row, view)) as f64,
+                None => newsOf(&row, frame - known.sentFrame, view),
                 Some(sent) => wantOf(&row, sent, frame - known.sentFrame, view),
             };
-            let goesFirst = if want < NEW { smaller(SETTLES, want * NEARER[zoneOf(&row, view)] * waits(frame - known.sentFrame)) } else { want };
+            let goesFirst =
+                if isLost || known.sent.is_none() { want } else { smaller(SETTLES, want * NEARER[zoneOf(&row, view)] * waits(frame - known.sentFrame)) };
             if want >= 1.0 {
                 let versions = self.memory.versions.get_mut(known.name as usize);
                 let has = versions.and_then(|versions| confirmed(versions, &head)).and_then(|it| it.there());
@@ -889,19 +889,27 @@ fn stepOf(length: usize, steps: &[usize]) -> usize {
 /// How much he wants what is new to him, and a building that he only remembers and does not look at: that comes between things that move.
 const NEW: f64 = 1e5;
 const IN_VIEW: f64 = 1e4;
+/// The same outside of his view, and when it is a shell, debris or somebody dead: in a war of sixty-four there are more of these in each moment than a letter has room for, and whoever he looks at would wait for them all.
+const NEW_THERE: f64 = 5.0;
+const SHOT_THERE: f64 = 1.0;
 const PAST: f64 = 3.0;
 /// That one does not count more for ever, since in a long match there are many of them for whoever comes back.
 const LONG: i32 = 300;
 /// What he has already never counts more than this.
 const SETTLES: f64 = 9e3;
 /// When not everything has room: how much more it counts in his view and near it. What he looks at is right first, however much goes on elsewhere.
-const NEARER: [f64; 3] = [4.0, 2.0, 1.0];
+const NEARER: [f64; 3] = [20.0, 3.0, 1.0];
 /// And how much more when nothing has been said of it for so many frames. Or what has changed a little and stays so, as a building that is finished, would wait for ever behind those that move.
 fn waits(frames: i32) -> f64 {
     1.0 + frames.max(0) as f64 / 30.0
 }
 /// Whoever is farther from his place than so many times what may be off is no worse than that. Or there would always be somebody who is worse than whoever waits.
 const FAR: f64 = 10.0;
+/// How much he wants what he does not have, or of which nobody knows whether he has it, when he could have had it for so many frames.
+fn newsOf(row: &Row, frames: i32, view: &View) -> f64 {
+    let (zone, isShot) = (zoneOf(row, view), row[F::MARKS] & (M::SHOT | M::DEAD) as i32 != 0);
+    if zone == 0 { NEW } else { smaller(SETTLES, if isShot { SHOT_THERE } else { NEW_THERE } * NEARER[zone] * waits(frames)) }
+}
 /// 0: in his view, 1: near it, 2: elsewhere
 fn zoneOf(row: &Row, view: &View) -> usize {
     let place = PLACE as f64;

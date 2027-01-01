@@ -202,6 +202,30 @@ test('That a building is finished is told within seconds, however many move', ()
   assert.equal([...guest.shown.values()].find(({ row }) => row[F.MARKS]! & M.BUILDING)!.row[F.BUILT], 101)
 })
 
+// In a war of sixty-four more shells come and go than a letter has room for, and whoever watched saw the units before his eyes where they had been minutes ago.
+test('Whoever is in his view is told of at once, however much that is new comes and goes elsewhere, and what stays there is told within seconds', () => {
+  const MANY = 1200, world = crowd(MANY), viewer = new Viewer(0), guest = new Guest(world.across, 100, 0)
+  Object.assign(world, { x: world.x.map((x, i) => (i === 1 ? 1800 : 2700 + x / 4)) })
+  world.y[1] = 1800
+  for (let n = 0; n < 400; n++) {
+    world.frame++
+    world.health[1] = n % 20 < 10 ? 1 : 0.5
+    for (let i = 2; i < world.count; i++) {
+      const isShot = i < 1000
+      world.marks[i] = isShot ? M.SHOT : 0
+      // A shell flies for a third of a second. The others come one after the other and stay.
+      world.id[i] = isShot ? 10_000 + i + MANY * Math.floor((n + i % 10) / 10) : i
+    }
+    world.see()
+    viewer.look(world)
+    guest.read(viewer.letter(world, NEAR))
+    viewer.confirm(...guest.confirmation())
+    const his = [...guest.shown.values()].find(({ row }) => row[F.X] === 1800 * PLACE && row[F.Y] === 1800 * PLACE)
+    if (n > 5) assert.equal(his!.row[F.HEALTH], Math.ceil(world.health[1]! * 32), `frame ${n}`)
+  }
+  assert.equal([...guest.shown.values()].filter(({ row }) => !(row[F.MARKS]! & M.SHOT)).length, world.count - 998)
+})
+
 // His page showed a pile of supplies empty as soon as he looked away, and full when he had loaded his page again.
 test('What he has seen of a pile of supplies stays so when he looks away, also when no letter had room for it then, and when his letters begin anew', () => {
   for (const isCrowded of [false, true]) {
