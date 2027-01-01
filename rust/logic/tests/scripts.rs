@@ -20,7 +20,9 @@ fn script(name: &str, conditions: Vec<Condition>, actions: Vec<ScriptAction>) ->
     Script { m_scriptName: name.into(), m_condition: vec![conditions], m_action: actions, ..Default::default() }
 }
 fn with(order: Order, steps: u32, scripts: Vec<Script>, groups: Vec<ScriptGroup>) -> World {
-    let mut w = logic::begin(order, 1, Arc::new(Rules::default().finish(steps)), 2, Arc::new(Threads::new(1)));
+    let mut rules = Rules::default();
+    rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Thing"), Default::default(), false);
+    let mut w = logic::begin(order, 1, Arc::new(rules.finish(steps)), 2, Arc::new(Threads::new(1)));
     let list = ScriptList { m_firstScript: scripts, m_firstGroup: groups };
     w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
     w
@@ -125,4 +127,28 @@ fn the_scripts_of_a_side_are_made_for_each_of_its_players() {
     let names: Vec<&str> = it.m_condition[0].iter().map(|it| std::str::from_utf8(&it.m_parms[0].m_string).unwrap()).collect();
     assert_eq!((&it.m_scriptName, names), (&"attack3".into(), vec!["ready3", "player2", "Other", THIS_TEAM]));
     assert_eq!(it.m_action[0].m_parms[0].m_string, "ready3")
+}
+
+/// A mission that creates somebody with a name speaks of him later, and the page has to know who that is: the camera follows him.
+#[test]
+fn the_page_hears_who_has_which_name_and_whom_a_script_means() {
+    use Parameter_ParameterType as P;
+    for (order, steps) in GAMES {
+        let show = action(ScriptAction_ScriptActionType::CAMERA_FOLLOW_NAMED, vec![parameter(P::UNIT, 0, 0.0, "hero"), parameter(P::BOOLEAN, 0, 0.0, "")]);
+        let mut w = with(order, steps, vec![script("show", always(), vec![show])], vec![]);
+        let thing = w.rules::<Rules>().TheThingFactory.iter().next().unwrap().0;
+        let [hero, other] = [(); 2].map(|_| w.now(Obj::default(), |w| logic::construct(w, thing, None, Default::default())));
+        for it in [hero, other] {
+            let more = w[it].m_more.unwrap();
+            w[more].m_name = "hero".into();
+            w.now(it, |w| ScriptEngine_addObjectToCache(w, it))
+        }
+        (0..steps / 30).for_each(|_| logic::update(&mut w));
+        let id = w.ask(|w| w.getID(hero));
+        let all: Vec<&Seen> = w.the::<Shown>().0.iter().map(|(_, seen)| seen).collect();
+        let named: Vec<ObjectID> = all.iter().filter_map(|seen| if let Seen::Named { who, .. } = seen { Some(*who) } else { None }).collect();
+        assert_eq!(named, [id], "the first one keeps the name");
+        let players: Vec<i32> = all.iter().filter_map(|seen| if let Seen::Script { whom, .. } = seen { Some(whom.player) } else { None }).collect();
+        assert_eq!(players, [1], "the script of player 1 was shown once")
+    }
 }

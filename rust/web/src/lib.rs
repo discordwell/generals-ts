@@ -64,6 +64,12 @@ extern "C" fn play_frame() {
     CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").frame(room))
 }
 
+/// How a counter of the scripts stands, whose name is in the room: a mission shows some.
+#[unsafe(no_mangle)]
+extern "C" fn play_counter() -> i32 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.counter(&called.room)))
+}
+
 /// For a test: all things there are, in the place of the rows.
 #[unsafe(no_mangle)]
 extern "C" fn play_look() {

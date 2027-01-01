@@ -640,8 +640,11 @@ impl ScriptEngine {
         let all = &mut w.the_mut::<ScriptEngine>().m_namedObjects;
         match all.iter_mut().find(|it| it.0 == name || it.1 == Some(newObject)) {
             Some(it) if it.0 == name => it.1 = it.1.or(Some(newObject)),
-            Some(it) => it.0 = name,
-            None => all.push((name, Some(newObject))),
+            Some(it) => it.0 = name.clone(),
+            None => all.push((name.clone(), Some(newObject))),
+        }
+        if engine(w).getUnitNamed(&name) == Some(newObject) {
+            Self::tellName(w, newObject, &name)
         }
     }
     /// Looks for existing cached object with same name and replaces that object point with the supplied one.
@@ -659,6 +662,7 @@ impl ScriptEngine {
         }
         let more = w[newObject].m_more.unwrap();
         w[more].m_name = unitName.clone();
+        Self::tellName(w, newObject, unitName);
         let it = w.the_mut::<ScriptEngine>().m_namedObjects.iter_mut().find(|it| it.0 == *unitName);
         if let Some(it) = it {
             let old = it.1.replace(newObject);
@@ -668,6 +672,10 @@ impl ScriptEngine {
                 w[newObject].m_indicatorColor = color
             }
         }
+    }
+    fn tellName(w: &mut Now, object: Obj, name: &AsciiString) {
+        let seen = Seen::Named { who: w.getID(object), name: name.clone() };
+        w.the_mut::<Shown>().0.push((Audience::All, seen))
     }
     pub fn notifyOfObjectDestruction(w: &mut Now, deadObject: Obj) {
         let named = !getName(w, deadObject).is_empty();

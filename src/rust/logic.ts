@@ -34,6 +34,7 @@ interface Exports {
   play_begin(threads: number): void
   play_frame(): void
   play_look(): void
+  play_counter(): number
   play_save(): number
   play_sum(): number
   play_sums(): void
@@ -45,7 +46,7 @@ interface Exports {
 }
 
 /** `kind` there. */
-const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, DONE = 40
+const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, NAMED = 20, DONE = 40
 
 /** Those that change nothing in the world, or only what the windows of this client ask for. They count here too. */
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
@@ -160,6 +161,15 @@ export class RustLogic {
   private hasHooks = false
   private hook(): void {
     this.hasHooks = true
+    // The client shows some counters of the scripts, and only Rust has them.
+    const scripts = G.TheScriptEngine!, { getCounter } = scripts
+    scripts.getCounter = name => {
+      const counter = getCounter.call(scripts, name)
+      if (this.frame === -1 || !counter) return counter
+      this.put(Uint8Array.from(name, letter => letter.charCodeAt(0)))
+      counter.value = this.exports.play_counter()
+      return counter
+    }
     const state = G.TheGameState!, { loadGame, xferSaveData } = state
     state.loadGame = game => {
       this.frame = -1
@@ -329,7 +339,11 @@ export class RustLogic {
         break
       }
       case SCRIPT: {
-        this.scripts.do(words.int, words.int !== 0, words.int)
+        this.scripts.do(words.int, words.int !== 0, words.int, words.int, words.int, words.int, words.int)
+        break
+      }
+      case NAMED: {
+        this.scripts.name(words.int, words.text)
         break
       }
       case MISSING: {

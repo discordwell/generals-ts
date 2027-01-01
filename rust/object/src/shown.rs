@@ -99,7 +99,18 @@ pub enum Seen {
     /// Parts of the model of a thing that are seen from now on, and others that are not, whatever its animations say
     SubObjects { who: ObjectID, show: Vec<AsciiString>, hide: Vec<AsciiString> },
     /// An action of a script that only the page can do, or that it does too: camera, films, sounds, texts. Which one, by its place among all scripts of the game
-    Script { script: u32, isFalse: bool, place: u16 },
+    Script { script: u32, isFalse: bool, place: u16, whom: Whom },
+    /// Scripts call this thing by this name from now on.
+    Named { who: ObjectID, name: AsciiString },
+}
+
+/// Whom a script means by <This Team>, <This Object> and <This Player>: numbers of teams and of an object, or 0, and the place of a player, or -1
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Whom {
+    pub callingTeam: u32,
+    pub conditionTeam: u32,
+    pub object: ObjectID,
+    pub player: i32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

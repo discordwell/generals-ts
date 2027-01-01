@@ -29,7 +29,7 @@ use enums::*;
 use object::*;
 use players::VictoryConditions;
 use text::AsciiString;
-use world::{Now, W};
+use world::{Idx, Now, W};
 
 /// Which action: of this script, among its actions or its false ones
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,7 +47,15 @@ pub(crate) fn showAction(w: &mut Now, ActionRef { script, isFalse, place }: Acti
         (it.m_cameraMoves, it.m_freezeForCamera) = (true, false)
     }
     it.m_freezeForCamera |= action.m_actionType == ScriptAction_ScriptActionType::CAMERA_MOD_FREEZE_TIME;
-    w.the_mut::<Shown>().0.push((Audience::All, Seen::Script { script, isFalse, place }))
+    let it = engine(w);
+    let number = |team: Option<Idx<Team>>| team.map_or(0, |team| w[team].m_id);
+    let whom = Whom {
+        callingTeam: number(it.m_callingTeam),
+        conditionTeam: number(it.m_conditionTeam),
+        object: it.m_callingObject.map_or(ObjectID::INVALID_ID, |object| w.getID(object)),
+        player: it.m_currentPlayer.map_or(-1, |player| w[player].m_playerIndex as i32),
+    };
+    w.the_mut::<Shown>().0.push((Audience::All, Seen::Script { script, isFalse, place, whom }))
 }
 fn movesCamera(action: ScriptAction_ScriptActionType) -> bool {
     use ScriptAction_ScriptActionType as T;

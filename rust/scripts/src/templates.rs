@@ -342,8 +342,8 @@ table! {
     PLAYER_TRANSFER_OWNERSHIP_PLAYER(SIDE, SIDE) => Here(doPlayerTransferAssetsToPlayer);
     NAMED_TRANSFER_OWNERSHIP_PLAYER(UNIT, SIDE) => Here(doNamedTransferAssetsToPlayer);
     PLAYER_EXCLUDE_FROM_SCORE_SCREEN(SIDE) => Both(excludePlayerFromScoreScreen);
-    ENABLE_SCORING() => Page;
-    DISABLE_SCORING() => Page;
+    ENABLE_SCORING() => Both(enableScoring);
+    DISABLE_SCORING() => Both(disableScoring);
     PLAYER_RELATES_PLAYER(SIDE, SIDE, RELATION) => Both(updatePlayerRelationTowardPlayer);
     RADAR_CREATE_EVENT(COORD3D, RADAR_EVENT_TYPE) => Page;
     OBJECT_CREATE_RADAR_EVENT(UNIT, RADAR_EVENT_TYPE) => Page;

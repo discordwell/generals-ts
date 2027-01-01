@@ -34,6 +34,7 @@ use enums::*;
 use ground::TerrainLogic;
 use math::basetype::Coord3D;
 use math::real::toInt;
+use math::vector3::Vector3;
 use object::*;
 use players::*;
 use teams::*;
@@ -720,8 +721,28 @@ pub(crate) fn doTeamSetUnmanned(w: &mut Now, p: &[Parameter]) {
 fn setBoobytrapped(w: &mut Now, thing: &Parameter, obj: Obj) {
     if let Some(thing) = findTemplate(w, thing.getString()) {
         let team = w[obj].m_team;
-        TheThingFactory_newObject(w, thing, team);
-        notYet("StickyBombUpdate.initStickyBomb")
+        let trap = TheThingFactory_newObject(w, thing, team);
+        if let Some(update) = Object::findModule::<powers::StickyBombUpdate>(w, trap) {
+            // The charge gets positioned randomly on the outside of the perimeter of the victim.
+            let shape = w[obj].m_geometryInfo.clone();
+            let at = randomOffsetOnPerimeter(&mut w.be(obj), &shape);
+            let v = w[obj].m_transform * Vector3 { X: at.x, Y: at.y, Z: at.z };
+            powers::StickyBombUpdate::initStickyBomb(w, update, Some(obj), None, Some(&Coord3D { x: v.X, y: v.Y, z: v.Z }))
+        }
+    }
+}
+/// GeometryInfo::makeRandomOffsetOnPerimeter: of whatever is round its middle
+fn randomOffsetOnPerimeter(w: &mut W, shape: &GeometryInfo) -> Coord3D {
+    if shape.m_type != GeometryType::GEOMETRY_BOX {
+        return Coord3D::default();
+    }
+    let (major, minor) = (shape.m_majorRadius, shape.m_minorRadius);
+    if w.real(0.0, 1.0) < 0.5 {
+        let x = w.real(-major, major);
+        Coord3D { x, y: if w.real(0.0, 1.0) < 0.5 { -minor } else { minor }, z: 0.0 }
+    } else {
+        let y = w.real(-minor, minor);
+        Coord3D { x: if w.real(0.0, 1.0) < 0.5 { -major } else { major }, y, z: 0.0 }
     }
 }
 pub(crate) fn doTeamSetBoobytrapped(w: &mut Now, p: &[Parameter]) {
@@ -1096,11 +1117,10 @@ pub(crate) fn doCreateReinforcements(w: &mut Now, p: &[Parameter]) {
     let ground = |w: &W, pos: &mut Coord3D| pos.z = w.the::<TerrainLogic>().getGroundHeight(pos.x, pos.y);
     let mut transport = transportTemplate.map(|template| make(w, template, &origin));
     let first = transport;
+    //Our tranport has a deliverPayload update module. This means it'll do airborned drops.
     let drops = transport.and_then(|transport| Object::findModule::<air::DeliverPayloadAIUpdate>(w, transport));
-    if drops.is_some() {
-        //Our tranport has a deliverPayload update module. This means it'll do airborned drops.
-        notYet("DeliverPayloadAIUpdate.deliverPayloadViaModuleData")
-    }
+    //Check to see if we are packaging our units
+    let package = drops.and_then(|plane| findTemplate(w, &data::<DeliverPayloadAIUpdateModuleData>(w, plane).m_putInContainerName));
 
     //Now create the units that make up the team.
     for kind in &info.m_unitsInfo {
@@ -1133,20 +1153,29 @@ pub(crate) fn doCreateReinforcements(w: &mut Now, p: &[Parameter]) {
     let isTransport = |w: &W, obj: Obj| first.is_some_and(|first| w[first].m_template == w[obj].m_template);
     if let Some(mut contain) = transport.and_then(|transport| w[transport].m_contain) {
         let mut transportCount = 1;
-        for obj in all(w, team) {
+        for mut obj in all(w, team) {
             if isTransport(w, obj) || w[obj].m_containedBy.is_some() || !ContainModuleInterface::isValidContainerFor(w, contain, obj, false) {
                 continue;
             }
+            let mut pos = origin;
+            pos.x += transportCount as Real * w[transport.unwrap()].m_geometryInfo.getMajorRadius();
+            ground(w, &mut pos);
             //Now that we know it fits in the transport, check to see if it's full. If it is, then we'll create a new transport.
             if !ContainModuleInterface::isValidContainerFor(w, contain, obj, true) {
-                let mut pos = origin;
-                pos.x += transportCount as Real * w[transport.unwrap()].m_geometryInfo.getMajorRadius();
-                ground(w, &mut pos);
                 let another = make(w, transportTemplate.unwrap(), &pos);
                 transport = Some(another);
                 transportCount += 1;
                 let Some(its) = w[another].m_contain else { return };
                 contain = its
+            }
+            //If our unit is going to be put in another container (such as infantry being contained by a parachute) do so now.
+            if let Some(package) = package {
+                let container = TheThingFactory_newObject(w, package, Some(team));
+                stand(w, container, &pos);
+                if let Some(inside) = w[container].m_contain.filter(|it| ContainModuleInterface::isValidContainerFor(w, *it, obj, true)) {
+                    ContainModuleInterface::addToContain(w, inside, obj);
+                    obj = container
+                }
             }
             ContainModuleInterface::addToContain(w, contain, obj)
         }
@@ -1161,6 +1190,13 @@ pub(crate) fn doCreateReinforcements(w: &mut Now, p: &[Parameter]) {
     }
     for obj in all(w, team) {
         if isTransport(w, obj) {
+            // The original sends off the first one for each of them.
+            if let Some(plane) = drops {
+                let mut w = w.be(first.unwrap_or(obj));
+                let plane = w.mine(plane);
+                air::DeliverPayloadAIUpdate::deliverPayloadViaModuleData(&mut w, plane, &destination);
+                continue;
+            }
             let cmd = if info.m_transportsExit {
                 AICommandType::AICMD_MOVE_TO_POSITION_AND_EVACUATE_AND_EXIT
             } else {
@@ -1456,6 +1492,12 @@ pub(crate) fn doEnableOrDisableObjectDifficultyBonuses(w: &mut Now, p: &[Paramet
         setReceivingDifficultyBonus(w, obj, p[0].getBool())
     }
     w.the_mut::<ScriptEngine>().m_objectsShouldReceiveDifficultyBonus = p[0].getBool()
+}
+pub(crate) fn enableScoring(w: &mut Now, _: &[Parameter]) {
+    w.the_mut::<GameLogic>().m_isScoringEnabled = true
+}
+pub(crate) fn disableScoring(w: &mut Now, _: &[Parameter]) {
+    w.the_mut::<GameLogic>().m_isScoringEnabled = false
 }
 pub(crate) fn doModifyBuildableStatus(w: &mut Now, p: &[Parameter]) {
     if findTemplate(w, p[0].getString()).is_some() {

@@ -32,6 +32,10 @@ impl Play {
         self.twins.write(&mut self.game.world, &mut self.rows)
     }
 
+    /// How a counter of the scripts stands
+    pub fn counter(&self, name: &[u8]) -> i32 {
+        self.game.world.the::<scripts::ScriptEngine>().getCounter(name).map_or(0, |it| it.value)
+    }
     /// What the page reads: see twins.rs.
     pub fn rows(&self) -> &[u32] {
         &self.rows

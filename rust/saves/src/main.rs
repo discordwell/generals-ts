@@ -26,17 +26,28 @@ use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
 
-fn theRules() -> Arc<Rules> {
-    Arc::new(rulesOfFiles())
-}
-fn rulesOfFiles() -> Rules {
+/// Those of the files, for a game of Optimized with their repairs, and for a saved game also those of its map: missions have many of their own.
+fn theRules(game: Option<&str>, isOptimized: bool) -> Rules {
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }
     files.init(first);
-    Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}"))
+    let files = Arc::new(files);
+    let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
+    if isOptimized {
+        rules.repairFiles()
+    }
+    let map = game.and_then(|file| SavedGame::read(&std::fs::read(file).ok()?).ok()?.mapName().ok()?);
+    if let Some(at) = map.as_ref().and_then(|map| map.iter().rposition(|byte| *byte == b'\\')) {
+        for name in ["map.ini", "solo.ini"] {
+            if let Some(text) = files.readFile(&[&map.as_ref().unwrap()[..=at], name.as_bytes()].concat()) {
+                rules.loadMapText(name.as_bytes(), text).unwrap_or_else(|error| panic!("{error}"))
+            }
+        }
+    }
+    rules
 }
 fn load(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
     let read = |file: &str| std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
@@ -48,7 +59,7 @@ fn load(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, thre
 }
 
 fn again(files: &[String]) {
-    let rules = theRules();
+    let rules = Arc::new(theRules(None, false));
     let mut good = 0;
     for file in files {
         let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
@@ -71,7 +82,7 @@ fn again(files: &[String]) {
 }
 
 fn things() {
-    let rules = theRules();
+    let rules = Arc::new(theRules(None, false));
     for order in [Order::Exact, Order::Fast(1)] {
         let mut w = logic::begin(order, 1, rules.clone(), 2, Arc::new(Threads::new(1)));
         let team = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
@@ -92,7 +103,7 @@ fn things() {
 fn frames(file: &str, words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
-    let rules = theRules();
+    let rules = Arc::new(theRules(Some(file), false));
     let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
     // The constructors here have drawn some of them already.
     for _ in w.random.draws..word("draws").map_or(Ok(0), number)? {
@@ -134,7 +145,7 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
 fn turns(file: &str, words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let read = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string).map_err(|error| error.to_string());
-    let rules = theRules();
+    let rules = Arc::new(theRules(Some(file), false));
     let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
     let holes = Holes::new(w.the::<ModuleClasses>(), word("turns").unwrap_or("all"), word("parts").unwrap_or("all"), word("holes").unwrap_or(""))?;
     w.put(holes);
@@ -177,9 +188,7 @@ fn play(files: &[String], words: &[String]) {
     let (steps, seconds, threads) = (word("steps").unwrap_or(30), word("seconds").unwrap_or(180), word("threads").unwrap_or(1));
     std::panic::set_hook(Box::new(|info| eprintln!("  {info}\n{}", whereOf(&std::backtrace::Backtrace::force_capture().to_string()))));
     for file in files {
-        let mut rules = Arc::into_inner(theRules()).expect("nobody else has them yet");
-        rules.repairFiles();
-        let rules = Arc::new(rules.finish(steps));
+        let rules = Arc::new(theRules(Some(file), true).finish(steps));
         let beside = file.replace(".sav", ".beside");
         let beside = std::path::Path::new(&beside).exists().then_some(&beside[..]);
         let (mut frame, mut slowest, begin) = (0, std::time::Duration::ZERO, std::time::Instant::now());
@@ -252,11 +261,8 @@ fn main() {
             let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
             let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
             let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
-            let mut rules = rulesOfFiles();
-            if order != Order::Exact {
-                rules.repairFiles()
-            }
-            match load(file, word("beside"), &Arc::new(rules.finish(number("steps", 30))), order, number("threads", 1) as usize) {
+            let rules = Arc::new(theRules(Some(file), order != Order::Exact).finish(number("steps", 30)));
+            match load(file, word("beside"), &rules, order, number("threads", 1) as usize) {
                 Ok(w) => battle::battle(w, number("last", 54000), number("every", 1800), word("long").is_some(), word("scripts")),
                 Err(error) => {
                     eprintln!("{}", error.0);

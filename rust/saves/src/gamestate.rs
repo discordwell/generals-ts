@@ -74,6 +74,16 @@ impl SavedGame {
     pub fn isLargeBattle(&self) -> bool {
         self.block(b"CHUNK_Rules").is_some_and(|data| data.get(1) == Some(&1))
     }
+    /// The map as the game found it: its path among the game's files
+    pub fn mapName(&self) -> Result<Option<AsciiString>> {
+        let Some(block) = self.block(b"CHUNK_GameStateMap") else { return Ok(None) };
+        let mut xfer = XferLoad::new(block);
+        xferVersion(&mut xfer, 2)?;
+        let mut name = AsciiString::default();
+        xfer.xferAsciiString(&mut name)?;
+        xfer.xferAsciiString(&mut name)?;
+        Ok(Some(name))
+    }
     /// The ground of the game: the map's file lies in the block of GameStateMap. What the game has dug lies with the picture of the terrain, which a game without one does not save.
     pub fn ground(&self, rules: &Rules, isExact: bool) -> Result<Option<TerrainLogic>> {
         let Some(block) = self.block(b"CHUNK_GameStateMap") else { return Ok(None) };

@@ -434,6 +434,7 @@ mod kind {
     pub const ANIMATION: u32 = 14;
     pub const FLASH: u32 = 15;
     pub const SCRIPT: u32 = 16;
+    pub const NAMED: u32 = 20;
     pub const UPLINK: u32 = 17;
     pub const RADAR: u32 = 18;
     // src/rust/dying.ts
@@ -665,9 +666,14 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
                 names.iter().for_each(|name| text(to, name))
             }
         }
-        Seen::Script { script, isFalse, place } => {
+        Seen::Script { script, isFalse, place, whom } => {
             begin(to, kind::SCRIPT);
-            to.extend([*script, *isFalse as u32, *place as u32])
+            to.extend([*script, *isFalse as u32, *place as u32, whom.callingTeam, whom.conditionTeam, whom.object.0 as u32, whom.player as u32])
+        }
+        Seen::Named { who, name } => {
+            begin(to, kind::NAMED);
+            to.push(who.0 as u32);
+            text(to, name)
         }
     }
 }

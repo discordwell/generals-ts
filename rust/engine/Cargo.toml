@@ -29,6 +29,7 @@ page = { path = "../page" }
 powers = { path = "../powers" }
 rules = { path = "../rules" }
 saves = { path = "../saves" }
+scripts = { path = "../scripts" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }

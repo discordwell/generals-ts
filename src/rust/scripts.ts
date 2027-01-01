@@ -1,4 +1,4 @@
-import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, isNetworkGame } from '../engine/all.ts'
+import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, isNetworkGame, type ObjectID } from '../engine/all.ts'
 import { Bytes } from './words.ts'
 
 /** What hangs on a chain of the C++ */
@@ -89,14 +89,28 @@ export class PageOfScripts {
   /** An action has sent the camera somewhere, and nobody has been told yet that it is there. */
   private isCameraOnItsWay = false
 
-  /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script. */
-  do(number: number, isFalse: boolean, place: number): void {
+  /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script, and whom it means by <This Team>, <This Object> and <This Player>. */
+  do(number: number, isFalse: boolean, place: number, callingTeam: number, conditionTeam: number, object: number, player: number): void {
+    const scripts = G.TheScriptEngine!, team = (id: number) => (id === 0 ? null : G.TheTeamFactory!.findTeamByID(id))
+    scripts.m_callingTeam = team(callingTeam)
+    scripts.m_conditionTeam = team(conditionTeam)
+    scripts.m_callingObject = G.TheGameLogic!.findObjectByID(object as ObjectID)
+    scripts.m_currentPlayer = player < 0 ? null : G.ThePlayerList!.getNthPlayer(player)
     const script = (this.all ??= allScripts())[number]!
     const action = chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]!, next = action.getNext()
     action.setNextAction(null)
-    G.TheScriptEngine!.executeActions(action)
+    scripts.executeActions(action)
     action.setNextAction(next)
+    scripts.m_callingTeam = scripts.m_conditionTeam = scripts.m_callingObject = scripts.m_currentPlayer = null
     this.isCameraOnItsWay ||= CAMERA.has(action.getActionType())
+  }
+
+  /** Scripts call this thing so from now on: `Seen::Named`. */
+  name(id: number, name: string): void {
+    const thing = G.TheGameLogic!.findObjectByID(id as ObjectID)
+    if (!thing) return
+    G.TheScriptEngine!.transferObjectName(name, thing)
+    G.TheScriptEngine!.addObjectToCache(thing)
   }
 
   /** Each with its number and its words, four for an argument. */
