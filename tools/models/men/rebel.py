@@ -5,6 +5,7 @@ from weapons import kalashnikov
 REPLACES, CARRIES = 'uirgrd_skn, uirgrd_f_skn', 'rifle'
 CHOICES = {'a': ('head', 'a full beard', 'the scarf over his face', 'young, a short beard'), 'b': ('shirt', 'sleeves down', 'sleeves rolled up')}
 
+# The owner, 2027-01-01: the army's colour a little stronger from the usual camera than on the game's man.
 def make():
     m = Man(cloth=(rgb(74, 70, 72), rgb(94, 88, 86), rgb(58, 55, 58)), web=rgb(104, 74, 48), vest=rgb(122, 92, 62), canvas=rgb(140, 120, 84), leather=rgb(112, 82, 56), lace=rgb(90, 72, 54), sole=rgb(58, 48, 40), skin=rgb(190, 138, 98), hair=rgb(66, 52, 42), wood=rgb(152, 100, 58), scarf=(rgb(178, 168, 142), rgb(200, 192, 168), rgb(96, 88, 78)))
     L = m.look; dark = (rgb(104, 84, 60), rgb(122, 100, 74), rgb(86, 68, 48))
@@ -25,5 +26,9 @@ def make():
     m.only = 'a:3'; m.scarf('scarf3', army=True); m.head('head3', skull=True, beard=.95, jaw=.94)
     m.only = 'b:1'; m.sleeves(army=False, loose=1.12, name='sleeve1')
     m.only = 'b:2'; m.sleeves(until=3.95, army=False, loose=1.12, name='sleeve2'); m.forearms(3.6)
+    for name in ('sleeve1', 'sleeve2'):          # a strip of cloth bound round each upper arm
+        sleeve = m.part(name); old = sleeve.paint
+        def bound(c, old=old): old(c); on = band(2.25, 2.95, c.y + .10 * np.sin(c.v * 2 * np.pi), .03); c.H *= 1 - .5 * on; c.lay(on, ARMY, .9, .03, team=True)
+        sleeve.paint = bound
     m.only = None; kalashnikov(m); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

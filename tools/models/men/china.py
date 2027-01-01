@@ -5,11 +5,11 @@ GREEN = (rgb(110, 138, 60), rgb(134, 158, 78), rgb(90, 116, 50))
 COLOURS = dict(cloth=GREEN, canvas=rgb(122, 100, 72), vest=rgb(150, 132, 92), web=rgb(108, 86, 58), leather=rgb(78, 84, 84), lace=rgb(120, 124, 118), sole=rgb(50, 50, 48), skin=rgb(218, 168, 124), hair=rgb(58, 52, 50), wood=rgb(158, 100, 58))
 FACES = dict(beard=.1, jaw=.92, mood=-.2), dict(beard=.15, jaw=1.14, mood=.1), dict(beard=.5, jaw=1.0, mood=-.4)
 
-def tunic(m, to=6.75):
+def tunic(m, to=6.75, hem=None):
     def front(c):          # buttons, breast pockets
         on = (c.x > 0) * (c.u > c.row(7)); [c.lay(on * (1 - step(.05, .08, np.hypot(c.y, c.z - z))), rgb(190, 170, 110), .6, .03) for z in (9.5, 10.1, 10.7, 11.3)]
         d = np.maximum(np.abs(np.abs(c.y) - .62) - .32, np.abs(c.z - 10.95) - .30); c.lay(on * (1 - step(-.02, .02, d)), GREEN[0] * .94, rise=.03)
-    m.trunk(vest=False, over=front); m.skirt(to=to, flare=1.08); trunk = m.part('trunk'); old = trunk.paint
+    m.trunk(vest=False, over=front); m.skirt(to=to, flare=1.08, hem=hem); trunk = m.part('trunk'); old = trunk.paint
     def collar(c): old(c); c.lay(c.rows(15, 18, .004) * (c.x > .1) * band(.10, .48, np.abs(c.y), .03), ARMY, .9, .02, team=True)
     trunk.paint = collar
 def armband(m, a=2.35, b=3.15):
