@@ -446,14 +446,15 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
   const kinds = new Set<string>()
   const first = Number(process.env.SEED ?? 1), last = first + Number(process.env.SEEDS ?? 15)
   for (let seed = first; seed < last; ++seed) {
-    const company = new Company(4, { size: seed % 2 * 20_000 }, seed), relay = company.service.relay!, { random } = company.world
+    const company = new Company(4, { size: seed % 2 * 20_000 }, seed), { service, world: { random } } = company
     // Where a machine plays the match of some rooms it may say anything too.
     const machines: Machines = {
       areThere: true, begin: () => random() < 0.9, stateOf: () => (random() < 0.3 ? null : { seconds: 100, isOver: random() < 0.02, back: random() < 0.5 ? 60 : 0, isRefused: random() < 0.02 }),
       seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
     }
     for (const robot of company.robots) robot.ordersInMinute = 0 // They count their orders, and here each of them has changed his page.
-    if (seed % 3 === 0) for (const { room } of relay['rooms'].values()) Object.assign(room, { machines })
+    const isPlayed = (): void => { if (seed % 3 === 0) for (const { room } of service.relay!['rooms'].values()) Object.assign(room, { machines }) }
+    isPlayed()
     company.begin(3)
     for (let round = 0; round < 60; ++round) {
       for (const robot of company.robots) {
@@ -468,13 +469,20 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
       }
       company.wait(random() * 2)
       // Whoever was sent away or has left is another one.
-      for (const [who, { client }] of company.robots.entries()) if (client.closed && random() < 0.5) company.reload(who, { code: [...relay['rooms'].keys()][0] ?? '', address: `${seed} ${round} ${who}` })
-      if (relay['rooms'].size === 0) break
-      const [room] = [...relay['rooms'].values()]
+      for (const [who, { client }] of company.robots.entries()) if (client.closed && random() < 0.5) company.reload(who, { code: [...service.relay!['rooms'].keys()][0] ?? '', address: `${seed} ${round} ${who}` })
+      // The program ends now and then, sometimes by a power cut.
+      if (random() < 0.04) {
+        service.end(random() < 0.5 ? 0 : Math.floor(random() * 1500))
+        company.wait(random() * 2)
+        service.start()
+        isPlayed()
+      }
+      if (service.relay!['rooms'].size === 0) break
+      const [room] = [...service.relay!['rooms'].values()]
       if (random() < 0.1) for (const { client } of company.robots) client.ready()
       if (room && random() < 0.1) company.robots[Math.floor(random() * 4)]!.client.tell({ kind: 'start', isWithout: true })
     }
-    games += [...relay['rooms'].values()].reduce((sum, { room }) => sum + room.games, 0)
+    games += [...service.relay!['rooms'].values()].reduce((sum, { room }) => sum + room.games, 0)
     assert.deepEqual(faults.mock.calls.map(({ arguments: [what] }) => String((what as Error).stack ?? what).split('\n').slice(0, 4).join(' ')), [], `seed ${seed}`)
   }
   assert.ok(games > 20 && kinds.size >= 30, `${games} games, ${kinds.size} kinds of letters`)
