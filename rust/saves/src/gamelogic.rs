@@ -138,6 +138,10 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
     }
     // in the order of the original's list
     let list: Vec<Obj> = heads.iter().filter_map(|head| w.find(head.id)).collect();
+    if !w.isExact() {
+        // Who had died at the end of the frame, of a shot that arrived late, goes at the end of the next one. The original forgets him, and he lies there for ever.
+        list.iter().filter(|it| w[**it].isDestroyed()).copied().collect::<Vec<_>>().into_iter().for_each(|it| w.now(it, |w| w.go()))
+    }
     w.now_nobody(|w| {
         let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
         w.restoreTurns(&turns)

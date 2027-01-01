@@ -8,7 +8,7 @@ use damage::*;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
-use players::PlayerMembers;
+use players::*;
 use powers::*;
 use std::sync::Arc;
 use threads::Threads;
@@ -422,5 +422,27 @@ fn spies_see_who_comes_later() {
         assert_eq!(seenBy(&g.w, later), way.0 == FAST, "{way:?}");
         g.seconds(4.0);
         assert_eq!([first, later].map(|it| seenBy(&g.w, it)), [false; 2], "{way:?}")
+    }
+}
+
+/// Mines go when somebody shoots them, and when their player is beaten: they alone, and neither whoever shoots nor anybody else. Once the thing went that lay where that player lies among the players, and later its modules had two owners.
+#[test]
+fn mines_take_nobody_with_them() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        m.thing("soldier", &SOLDIER, vec![]);
+        let m_detonationWeapon = m.weapon("burst", 0.0, 10.0);
+        let mine = m.module::<MinefieldBehavior>(MinefieldBehaviorModuleData { m_detonationWeapon, m_numVirtualMines: 2, ..Default::default() });
+        m.thing("mine", &[KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_MINE], vec![mine]);
+        let mut g = m.begin(way);
+        let others = [0.0, 20.0, 40.0, 60.0, 80.0].map(|y| g.put("soldier", 1, -300.0, y));
+        let mines = [0.0, 60.0].map(|y| g.put("mine", 2, 300.0, y));
+        let numbers = mines.map(|it| g.w.number(it));
+        g.w.now(others[0], |w| Object_kill(w, mines[0]));
+        let beaten = g.w.the::<PlayerList>().getNthPlayer(2);
+        g.w.now(beaten, |w| Player::killPlayer(w, beaten));
+        g.seconds(0.2);
+        assert!(g.w.isThere(beaten) && others.iter().all(|it| g.w.isThere(*it) && !g.w[*it].isDestroyed()), "{way:?}");
+        assert!(numbers.iter().all(|it| g.w.find::<Object>(*it).is_none()), "{way:?}")
     }
 }

@@ -159,7 +159,10 @@ pub trait Turn {
 impl Turn for W<'_> {
     #[inline(always)]
     fn me(&self) -> Mine<Object> {
-        self.whose()
+        let me = self.whose::<Object>();
+        // Of a player it would be whoever lies where he lies.
+        debug_assert!(me.idx().class() == classes::OBJECT, "it is the turn of {} {}, and of no thing", me.idx().class(), me.idx().place());
+        me
     }
     #[inline(always)]
     fn findObjectByID(&self, id: ObjectID) -> Option<Obj> {

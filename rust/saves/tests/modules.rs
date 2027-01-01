@@ -189,3 +189,24 @@ fn whoever_saves_a_game_plays_the_same_one_as_the_others() {
     assert_eq!(after[0].0, after[1].0);
     after[0].1.iter().zip(&after[1].1).for_each(|(one, other)| assert_eq!(one, other))
 }
+
+/// Somebody dies of a shot that arrives at the end of a frame, and then the game is saved: in the loaded one he goes in the next frame, as he would have here.
+#[test]
+fn who_has_just_died_goes_from_a_loaded_game_too() {
+    let body = TheModuleFactory.iter().find(|it| it.name == "ActiveBody").unwrap();
+    let (mut w, _, rules) = with(body, "", Order::Fast(1));
+    let template = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Thing").unwrap());
+    let it = w.now_nobody(|w| TheThingFactory_newObject(w, template, None));
+    let number = w.number(it);
+    w.now(it, |w| TheGameLogic_destroyObject(w, it));
+    let game = saves::SavedGame { blocks: vec![("CHUNK_GameLogic".into(), vec![0])] };
+    let kept = saves::Kept { game, ..saves::Kept::ofNewGame(&w) };
+    w.put(kept);
+    let bytes = saves::save(&mut w, rules.clone()).unwrap();
+    let mut again = saves::load(&bytes, rules, Order::Fast(1), 7, Arc::new(Threads::new(1))).unwrap();
+    for w in [&mut w, &mut again] {
+        assert!(w.find::<Object>(number).is_some());
+        logic::update(w);
+        assert!(w.find::<Object>(number).is_none())
+    }
+}

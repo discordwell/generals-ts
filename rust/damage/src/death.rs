@@ -53,7 +53,7 @@ impl Object {
         let mut i = 0;
         while let Some(&module) = w[this].m_behaviors.get(i) {
             let class = moduleClass(w, module);
-            ask(w, module, &class);
+            ask(&mut w.be(this), module, &class);
             i += 1
         }
     }

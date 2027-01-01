@@ -105,7 +105,7 @@ impl Object {
         ScoreKeeper::addObjectCaptured(w, player, this);
         for module in w[this].m_behaviors.clone().iter().copied() {
             if let Some(onCapture) = moduleClass(w, module).onCapture {
-                onCapture(w, module, oldOwner, newOwner)
+                onCapture(&mut w.be(this), module, oldOwner, newOwner)
             }
         }
         // We have to undo our look for the old team and redo it for the new.

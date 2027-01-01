@@ -105,7 +105,7 @@ impl SlowDeathBehavior {
             if roll <= 0 {
                 // of whatever class it is
                 if let Some(beginSlowDeath) = moduleClass(w, it.up()).beginSlowDeath {
-                    beginSlowDeath(w, it.up(), damageInfo)
+                    beginSlowDeath(&mut w.be(obj), it.up(), damageInfo)
                 }
                 return;
             }

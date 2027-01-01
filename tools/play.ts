@@ -34,6 +34,7 @@
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
 //   both NAME         the same moment as in the original and, on the right, with the better graphics that --enhance says, or with those a player gets
+//   both NAME 000 | both NAME 000,213,324 10    the same with what one wants to see, and no more than 10 seconds for the larger pictures. Where a processor draws, `shot` is some moments behind, and this is not
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   fight             the camera to where the most units of two enemies are near each other
 //   pace SECONDS      how fast the game goes meanwhile, how many pictures it shows and how many units are on them. pace SECONDS fight: the camera stays in the thick of it, wherever the fight goes
@@ -502,9 +503,10 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'both': {
-      const { png, waiting } = await screen!.evaluate(drawBeside, { numbers: [0, enhance], seconds: 120 })
-      console.log(`${rest}: 000 | ${enhance.toString(16).padStart(3, '0')}${waiting > 0 ? `, and ${waiting} larger pictures are not there yet` : ''}`)
-      return writeFileSync(join(out, `${rest}.png`), Buffer.from(png, 'base64'))
+      const [name, which, seconds = '120'] = rest!.split(' '), numbers = which?.split(',').map(enhanceFrom) ?? [0, enhance]
+      const { png, waiting } = await screen!.evaluate(drawBeside, { numbers, seconds: Number(seconds) })
+      console.log(`${name}: ${numbers.map(number => number.toString(16).padStart(3, '0')).join(' | ')}${waiting > 0 ? `, and ${waiting} larger pictures are not there yet` : ''}`)
+      return writeFileSync(join(out, `${name}.png`), Buffer.from(png, 'base64'))
     }
     case 'state': return console.log(await game.state())
     case 'times': {

@@ -545,7 +545,7 @@ impl ProductionUpdate {
 pub fn onBuildComplete(w: &mut Now, object: Obj) {
     for module in w[object].m_behaviors.clone().iter().copied() {
         if let Some(onBuildComplete) = moduleClass(w, module).onBuildComplete {
-            onBuildComplete(w, module)
+            onBuildComplete(&mut w.be(object), module)
         }
     }
 }

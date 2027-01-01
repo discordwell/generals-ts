@@ -657,3 +657,25 @@ fn another_end_by_an_upgrade() {
         }
     }
 }
+
+/// A script gives a building away, and nobody has his turn then: its radar goes from one player to the other all the same.
+#[test]
+fn a_radar_goes_with_its_building() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let upgrade =
+            UpgradeTemplate { m_name: "radar".into(), m_type: UpgradeType::UPGRADE_TYPE_OBJECT, m_upgradeMask: UpgradeMaskType::bit(5), ..Default::default() };
+        let upgrade = m.rules.TheUpgradeCenter.put(m.rules.TheNameKeyGenerator.nameToKey(b"radar"), upgrade, false);
+        let by = UpgradeMuxData { m_activationUpgradeNames: vec!["radar".into()], ..Default::default() };
+        let radar = vec![m.module::<RadarUpgrade>(RadarUpgradeModuleData { base: UpgradeModuleData { m_upgradeMuxData: by, ..Default::default() }, ..Default::default() })];
+        m.thing("station", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], radar);
+        let mut g = m.begin(way);
+        let it = g.put("station", 1, 0.0, 0.0);
+        g.w.now(it, |w| Object::giveUpgrade(w, it, upgrade));
+        let radars = |w: &World| [1, 2].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_radarCount);
+        assert_eq!(radars(&g.w), [1, 0], "{way:?}");
+        let other = g.w[g.w.the::<PlayerList>().getNthPlayer(2)].m_defaultTeam;
+        g.w.now_nobody(|w| Object_setTeam(w, it, other));
+        assert_eq!(radars(&g.w), [0, 1], "{way:?}")
+    }
+}
