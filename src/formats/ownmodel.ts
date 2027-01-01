@@ -305,9 +305,10 @@ function layOnMen({ bones }: OwnModel, { bones: men }: Men, scale: number): Laid
   } }
 }
 
-/** Ours laid on theirs, as the crate takes it (`Words::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. `men`: the skeleton and the movements of our men, for one of them. */
-export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null): Uint32Array {
-  const { meshes, without, keep, carries } = own, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
+/** Ours laid on theirs, as the crate takes it (`Words::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. `men`: the skeleton and the movements of our men, for one of them.
+ * `isOfPack`: whoever made it need not know how the game's models are made. What hangs on no bone stands on the root, and when the file does not say what it leaves out it is all that is solid. */
+export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null, isOfPack = false): Uint32Array {
+  const { meshes, keep, carries } = own, without = isOfPack && own.without.length === 0 && !carries ? ['solid'] : own.without, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
   // The shadow comes behind all that is seen.
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
   if (carries && !men) throw new Error('The movements of our men are not there.')
@@ -335,7 +336,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen
     if (isPart) leave(part)
     else if (!isShadow(own)) parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
-    const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : isShadow(own) ? 0 : -1
+    const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : isShadow(own) || isOfPack ? 0 : -1
     if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
     for (let i = 0; i < 3 * count; i++) numbers[places + 3 * first + i] = own.places[i]! * scale
     numbers.set(own.normals, normals + 3 * first)

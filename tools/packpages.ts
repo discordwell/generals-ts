@@ -1,15 +1,15 @@
 // The game of a pack (docs/packs.md) as people come to it, in the page: its start page, the way of its file into the browser, its rules in the skirmish menu, its pictures, voices and models in the game, and a room of two in which the guest has
 // nothing of it before. Says yes or NO to each thing that it looks at, and leaves pictures.
 //
-//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,mine,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
+//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,github,mine,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
 
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { chromium, firefox, webkit } from 'playwright'
+import { chromium, firefox, type Page, webkit } from 'playwright'
 import { packFile } from '../src/packs/pack.ts'
 import { filesOf } from './pack.ts'
-import { serve } from './page.ts'
+import { packFiles, serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -68,6 +68,59 @@ async function start(name: string, width: number, height: number, hasGame: boole
     check(/ [KM]B, from /.test(note ?? '') && !asked.some(url => url.endsWith('.zip')), `${name}: what it weighs is said before it comes: "${note}"`)
     if (hasGame) check(await it.locator('#play').textContent() === 'Play' && !(await it.locator('#first').isVisible()), `${name}: one button, "Play"`)
     check(await it.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: nothing is wider than the window`)
+  } finally {
+    await browser.close()
+  }
+}
+
+/** From the repository of an author, which this browser takes for GitHub's: what it asks there, what it does with a file that is not the one that was promised, and a second visit without any line. */
+async function github(): Promise<void> {
+  const files = new Map([...packFiles(values.packs)].filter(([name]) => name.startsWith(`pack-${values.pack}-`)).map(([name, bytes]) => [name.slice(`pack-${values.pack}-`.length), Buffer.from(bytes)]))
+  const browser = await { chromium, firefox, webkit }[values.browser as 'chromium'].launch()
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } }), asked: { file: string; referer: string }[] = []
+    let isOpen = true, isOther = false
+    await context.route('https://raw.githubusercontent.com/**', route => {
+      const url = new URL(route.request().url()), file = url.pathname.replace('/some-body/wizard.wars/HEAD/', '')
+      asked.push({ file, referer: route.request().headers().referer ?? '' })
+      const bytes = files.get(file)
+      if (!isOpen) return route.abort()
+      if (!bytes) return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } })
+      return route.fulfill({ body: isOther && file.endsWith('.zip') ? Buffer.concat([bytes.subarray(0, -1), Buffer.of(1)]) : bytes, headers: { 'access-control-allow-origin': '*' } })
+    })
+    const visit = async (pack: string): Promise<Page> => {
+      const it = await context.newPage()
+      await it.goto(`${address}?pack=${pack}#${ticket}`)
+      return it
+    }
+    const nowhere = await visit('some-body/nothing')
+    await until('word about a pack that is not there', async () => /There is no pack at some-body\/nothing/.test(await nowhere.locator('#note').textContent() ?? ''), 20)
+    check(true, `an address without a pack says so: "${await nowhere.locator('#note').textContent()}"`)
+    await nowhere.close()
+
+    const it = await visit('some-body/wizard.wars')
+    await it.locator('#start.brand img.title').waitFor()
+    check(/^\d.* MB, from github\.com\/some-body\/wizard\.wars$/.test(await it.locator('#note').textContent() ?? ''), `what it weighs, and from where: "${await it.locator('#note').textContent()}"`)
+    check(await it.locator('.made a').getAttribute('href') === 'https://github.com/some-body/wizard.wars', 'at the foot its name leads to its author')
+    isOther = true
+    await it.locator('#play').click()
+    await until('word about a file that is another one', async () => /did not come/.test(await it.locator('#note').textContent() ?? ''), 30)
+    check(await it.locator('#start').isVisible(), `a file with another sum is not played: "${await it.locator('#note').textContent()}"`)
+    isOther = false
+    await it.locator('#play').click()
+    await until('game', async () => (await it.locator('#stage').isVisible()) && (await it.locator('#progress').isHidden()), 120)
+    check(asked.every(({ referer }) => referer === ''), `it is asked for ${asked.length} files, and never hears from which page: ${[...new Set(asked.map(({ file }) => file))].join(', ')}`)
+    await it.close({ runBeforeUnload: false })
+
+    const before = asked.length
+    isOpen = false
+    const again = await visit('some-body/wizard.wars')
+    await again.locator('#start.brand').waitFor()
+    await sleep(500)
+    check(!/MB/.test(await again.locator('#note').textContent() ?? ''), 'the next time it is here already, also when GitHub does not answer')
+    await again.locator('#play').click()
+    await until('game', async () => (await again.locator('#stage').isVisible()) && (await again.locator('#progress').isHidden()), 120)
+    check(!asked.slice(before).some(({ file }) => file.endsWith('.zip')), 'and is played without any line')
   } finally {
     await browser.close()
   }
@@ -217,6 +270,16 @@ async function room(): Promise<void> {
     })), 20)
     check(true, 'and it stays in his browser')
     console.log(`    ${JSON.stringify(await play(guest))}`)
+    // A third one looks for a room.
+    await host.ask(() => Engine.G.TheLAN!.RequestListing(true))
+    const third = await openGame(folder, { link: `${address}#${ticket}`, rust: '0', browser: values.browser as 'chromium', line: `${address.replace(/^http/, 'ws')}line`, words: ['-nologo', '-noshellmap'], settings: {}, onMessage: () => {} })
+    games.push(third)
+    for (const name of ['MainMenu.wnd:ButtonMultiplayer', 'MainMenu.wnd:ButtonOnline']) await press(third, name)
+    await until('list of rooms', () => third.ask(() => [...Engine.WOLLobbyMenuFile.shown?.values() ?? []].length > 0), 30)
+    await sleep(2500)
+    await shot(2, 'list')
+    check(await third.ask(() => [...Engine.WOLLobbyMenuFile.shown!.values()][0]!.values.get('pack') !== ''), 'in the list of open rooms it is the room of a pack')
+    await games.pop()!.close()
     await guest.ask(() => Engine.G.TheLAN!.RequestAccept())
     await sleep(1000)
     await host.ask(() => Engine.G.TheLAN!.RequestGameStart())
@@ -238,7 +301,7 @@ for (const [name, play] of Object.entries({
     await start('empty', 1440, 900, false)
     await start('phone', 390, 760, false)
   },
-  mine, skirmish, room,
+  github, mine, skirmish, room,
 })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play().catch((error: unknown) => {

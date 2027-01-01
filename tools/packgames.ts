@@ -59,6 +59,17 @@ const begin = (game: Game, seed: number): Promise<unknown> => game.evaluate(`voi
   for (const word of words) typeof word === 'number' ? message.appendIntegerArgument(word | 0) : typeof word === 'boolean' ? message.appendBooleanArgument(word)
     : word instanceof Engine.Coord3D ? message.appendLocationArgument(word) : 'real' in word ? message.appendRealArgument(Math.fround(word.real)) : message.appendObjectIDArgument(word.id)
 }, ${Number(values.skill)}, ${seed}))`)
+/** How often each voice of the pack is played, by the thing and what it does: what a player would hear */
+const listen = (game: Game): Promise<void> => game.ask(() => {
+  const heard: Record<string, number> = {}, audio = Engine.G.TheAudio!, play = audio.addAudioEvent.bind(audio)
+  Object.assign(self, { heard })
+  audio.addAudioEvent = event => {
+    const [, name] = /^PACK \w+ (?:Pack_)?(.+)$/.exec(event?.getEventName() ?? '') ?? [], handle = play(event)
+    if (name !== undefined) heard[name] = (heard[name] ?? 0) + 1
+    return handle
+  }
+})
+const heardBy = (game: Game): Promise<string> => game.ask(() => JSON.stringify((self as unknown as { heard: object }).heard))
 interface Stand { frame: number; isOver: boolean; hasWon: boolean; text: string }
 const look = (game: Game): Promise<Stand> => game.ask(() => {
   const { G } = Engine, logic = G.TheGameLogic!, me = G.ThePlayerList!.getLocalPlayer()!
@@ -79,6 +90,7 @@ const time = (frame: number): string => `${Math.floor(frame / 1800)}:${String(Ma
 /** Everybody plays until somebody has won, or the minutes are over. */
 async function play(name: string, games: readonly Game[]): Promise<void> {
   for (const [i, game] of games.entries()) await begin(game, i + 1)
+  for (const game of games) await listen(game)
   const last = Number(values.minutes) * 1800, every = Number(values.every) * 30
   let next = 150, stands: Stand[] = []
   for (;;) {
@@ -93,6 +105,7 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
     await sleep(400 / Math.max(0.2, Number(values.skill)))
   }
   check(stands.some(({ isOver }) => isOver), `${name}: it ends by itself at ${time(stands[0]!.frame)}: ${stands.map(({ hasWon }, i) => `${i + 1} has ${hasWon ? 'won' : 'not won'}`).join(', ')}`)
+  for (const [i, game] of games.entries()) console.log(`${i + 1} has heard of the pack: ${await heardBy(game).catch(String)}`)
   await sleep(4000)
   if (!values['idle-card']) for (const [i, game] of games.entries()) await game.page.screenshot({ path: join(values.out, `${name}-${i + 1}-end.png`) })
 }

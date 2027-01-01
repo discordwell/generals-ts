@@ -53,6 +53,15 @@ test('a house takes the place of all that is solid, whatever its name, and its s
   assert.deepEqual([rest.slice(3 + 4, 3 + 6), rest.slice(3 + 17 + 4, 3 + 17 + 6)], [[1, 1], [8, 1]])
 })
 
+// The snowball of the pack "Snow Hill" was refused: whoever makes one ball in Blender has no bones.
+test('one mesh without any bone is the whole thing when a pack brings it, and of our own it is a mistake', () => {
+  const ball = readOwnModel(file())
+  for (const mesh of ball.meshes) Object.assign(mesh, { name: 'ball', links: null, weights: null, bone: -1 })
+  const shell: Theirs = { scale: 1, bones: [theirs.bones[0]!], parts: [{ name: 'MISSILE', bone: 0, isSkin: false, isSeen: true, isSolid: true, size: 9 }, { name: 'FLARE', bone: 0, isSkin: false, isSeen: true, isSolid: false, size: 3 }] }
+  assert.equal(fitOwnModel(ball, shell, [], null, true)[3], 0b01, 'the missile goes, and what shines on it stays')
+  assert.throws(() => fitOwnModel(ball, shell, []), /hangs on no bone/)
+})
+
 test('a part and a bone are found whose names end in a tab in the game\'s file', () => {
   const tab = <Named extends { name: string }>(named: Named): Named => ({ ...named, name: `${named.name}\t` }), tabs = { ...theirs, bones: theirs.bones.map(tab), parts: theirs.parts.map(tab) }
   assert.deepEqual(fitOwnModel(readOwnModel(file()), tabs, []), fitOwnModel(readOwnModel(file()), theirs, []))

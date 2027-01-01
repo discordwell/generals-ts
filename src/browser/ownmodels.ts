@@ -75,7 +75,7 @@ export class OwnModels {
       ready.isAlways ||= wish.isAlways ?? false
       try {
         if (!one.words) {
-          one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men)
+          one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
           if (beside) {
             this.waiting++
             beside.simplify(one.words, less => {
