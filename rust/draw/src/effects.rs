@@ -14,7 +14,7 @@ use crate::format::{Plain, rows};
 use crate::gl;
 use crate::ground::Ground;
 use crate::particle::{Particle, Particles};
-use crate::pose::{Vector, add, dot};
+use crate::pose::{Vector, add, cross, dot};
 use crate::scene::{Item, View, cover};
 use crate::shader::{self, GLOWS, OWN, Program, Traits};
 use crate::store::Skin;
@@ -98,7 +98,7 @@ pub struct Joint {
     pub flow: f32,
     pub picture: u16,
     pub way: u8,
-    /// `BEGINS`
+    /// `BEGINS`, `BOX`
     pub marks: u8,
     pub spare: u32,
 }
@@ -144,6 +144,8 @@ pub const DEEP: u8 = 2;
 pub const BAND: u8 = 4;
 /// The first point of a band
 pub const BEGINS: u8 = 1;
+/// The whole band is a box of this width and no band: a rope, or what a bullet draws behind it. (`Line3DClass`)
+pub const BOX: u8 = 2;
 
 /// `OPTIMUM_VOLUME_PARTICLE_DEPTH`
 const DEPTH: usize = 6;
@@ -857,12 +859,17 @@ fn heat(sight: &mut Sight, puff: &Puff) {
 fn strip(sight: &mut Sight, band: &[Joint], points: &mut Vec<Point>, bands: &mut Bands) {
     let left = sight.view.phase - 1.0;
     let eye = sight.view.eye;
+    let is_box = band[0].marks & BOX != 0;
     points.clear();
     points.extend(band.iter().map(|joint| Point {
         place: minus(add(joint.place, times(joint.step, left)), eye),
         radius: 0.5 * joint.width,
         along: joint.along + joint.flow * left,
     }));
+    if let ([from, to], true) = (&mut points[..], is_box) {
+        let broad = breadth(from.place, to.place);
+        (from.radius, to.radius) = (from.radius * broad, to.radius * broad);
+    }
     let (way, look) = sight.look(band[0].picture, band[0].way);
     bands.lay(points, sight.view.right, |Strip { from, to, along, colours }| {
         let [(from, from_half), (to, to_half)] = [from, to].map(|[left, right]| (add(times(add(left, right), 0.5), eye), times(minus(right, left), 0.5)));
@@ -870,9 +877,20 @@ fn strip(sight: &mut Sight, band: &[Joint], points: &mut Vec<Point>, bands: &mut
         let reach = [minus(to, from), from_half, to_half].map(|way| dot(way, way).sqrt());
         if sight.has(middle, 0.5 * reach[0] + reach[1] + reach[2]) {
             let colours = colours.map(|number| band[number].colour);
-            sight.push(way, sight.depth(middle), Quad { from, to, from_half, to_half, along, colours, look });
+            // Boxes have a level of their own (`Set_Sort_Level`), and come before all that is sorted.
+            let depth = if is_box { f32::INFINITY } else { sight.depth(middle) };
+            sight.push(way, depth, Quad { from, to, from_half, to_half, along, colours, look });
         }
     });
+}
+
+/// How much broader than one of its sides a box from here to there is seen, of which two sides stand upright (`Obj_Look_At`). Both ends as the eye sees them
+fn breadth(from: Vector, to: Vector) -> f32 {
+    let along = unit(minus(to, from));
+    let level = unit([-along[1], along[0], 0.0]);
+    let level = if level == [0.0; 3] { [0.0, 1.0, 0.0] } else { level };
+    let across = unit(cross(times(add(from, to), 0.5), along));
+    dot(level, across).abs() + dot(cross(along, level), across).abs()
 }
 
 #[cfg(test)]
@@ -970,6 +988,15 @@ mod tests {
         // Each edge is one away from the line, so its corner is a little farther.
         let length = dot(first.to_half, first.to_half).sqrt();
         assert!((length - 1.0 / (std::f32::consts::PI / 8.0).cos()).abs() < 1e-3, "{length}");
+    }
+
+    #[test]
+    fn a_box_is_as_broad_as_its_sides_that_are_seen() {
+        let broad = |eye: Vector| breadth(minus([-5.0, 0.0, 0.0], eye), minus([5.0, 0.0, 0.0], eye));
+        assert!((broad([0.0, 0.0, 100.0]) - 1.0).abs() < 1e-4);
+        assert!((broad([0.0, 100.0, 100.0]) - std::f32::consts::SQRT_2).abs() < 1e-4);
+        // One that hangs down
+        assert!((breadth([-100.0, 0.0, 5.0], [-100.0, 0.0, -5.0]) - 1.0).abs() < 1e-4);
     }
 
     /// How long it takes say the words --nocapture.

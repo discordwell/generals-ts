@@ -10,14 +10,14 @@ const MAGIC = 0x62757201
 const ROW = 12, BORN_HEAD = 16
 const BORN = BORN_HEAD + ParticleRows.ROW
 const NEVER = 0xffffffff
-const { ADDITIVE, ALPHA, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
+const { ADDITIVE, ALPHA, ALPHA_TEST, MULTIPLY } = ParticleSystemInfo_ParticleShaderType
 const HEAT = 5
 // Marks of a Puff
 const FLAT = 1, DEEP = 2
 /** Mark of a Born that is a point of a band */
 const BAND = 4
-/** Mark of a Joint */
-const BEGINS = 1
+// Marks of a Joint
+const BEGINS = 1, BOX = 2
 /** Of a system, as in w3dparticlesys.ts */
 const MOST_PARTICLES = 512
 /** A line that goes farther in one frame was put there and did not move. A tracer flies. */
@@ -273,7 +273,8 @@ export class EffectRows {
     if (line instanceof Line3DClass) {
       const { X, Y, Z, W } = line.Color
       ends[3] = line.Length
-      this.band(line, ends, 2, line.Width, colourOf(X, Y, Z, W), ALPHA << 16, 0, 0, 0)
+      // One that nobody sees through is solid, and hides what is behind it.
+      this.band(line, ends, 2, line.Width, colourOf(X, Y, Z, W), ((W < 1 ? ALPHA : ALPHA_TEST) << 16) | (BOX << 24), 0, 0, 0)
       return true
     }
     const { LineRenderer: renderer } = line, tile = tileOf(renderer), way = wayOf(renderer.Shader), texture = renderer.Texture

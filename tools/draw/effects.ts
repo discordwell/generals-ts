@@ -93,7 +93,7 @@ async function compare(data: EffectsOrder): Promise<void> {
   const display = G.TheDisplay as unknown as { DRAW?: () => void }
   const templates = [...manager.m_templateMap.values()], lists = [...G.TheFXListStore!.m_fxmap.values()]
   const beams: Engine.ThingTemplate[] = []
-  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) if (hasModule(thing.getClientUpdateModuleInfo(), 'LaserUpdate')) beams.push(thing)
+  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) if (hasModule(thing.getClientUpdateModuleInfo(), 'LaserUpdate') || hasModule(thing.getDrawModuleInfo(), 'W3DTracerDraw')) beams.push(thing)
   const only = data.only.length > 0 ? data.only : { systems: templates, lists, beams }[data.kind].map((_, i) => i)
   for (const number of only) {
     for (const system of [...manager.getAllParticleSystems()]) system.destroy()
@@ -101,7 +101,14 @@ async function compare(data: EffectsOrder): Promise<void> {
     if (beam) {
       const [from, to] = [-60, 60].map(way => new Engine.Coord3D(middle.x + way, middle.y + way / 3, middle.z + 5 + way / 6)) as [Engine.Coord3D, Engine.Coord3D]
       beam.setPosition(from)
-      ;(beam.findClientUpdateModule(Engine.NAMEKEY('LaserUpdate')) as Engine.LaserUpdate).initLaser(null, null, from, to, '', 0)
+      const laser = beam.findClientUpdateModule(Engine.NAMEKEY('LaserUpdate')) as Engine.LaserUpdate | null
+      if (laser) laser.initLaser(null, null, from, to, '', 0)
+      else { // What a bullet draws behind it
+        const lies = new Engine.Matrix3D(true)
+        lies.Obj_Look_At(new Vector3(from.x, from.y, from.z), new Vector3(to.x, to.y, to.z), 0)
+        beam.setTransformMatrix(lies)
+        for (const module of beam.getDrawModules()) (module as unknown as Engine.W3DTracerDraw).setTracerParms?.(0, 60, 4, { red: 1, green: 0.9, blue: 0.4 } as Engine.RGBColor, number % 2 ? 1 : 0.6)
+      }
     } else if (data.kind === 'lists') Engine.FXList.doFXPos(lists[number]!, middle, new Engine.Matrix3D(true), 600, middle)
     else manager.createParticleSystem(templates[number]!)?.setPosition(middle)
     if (!beam) display.DRAW = () => manager.update() // Only the last round of each is wanted.
@@ -112,6 +119,8 @@ async function compare(data: EffectsOrder): Promise<void> {
       const lines = new Set<Engine.RenderObjClass>()
       if (beam) {
         for (const module of beam.getDrawModules()) {
+          const tracer = (module as unknown as Engine.W3DTracerDraw).m_theTracer
+          if (tracer) lines.add(tracer)
           for (const line of (module as Engine.W3DLaserDraw).m_line3D ?? []) if (line && !line.Is_Hidden()) lines.add(line)
         }
         for (const line of lines) if (!rows.line(line as Engine.SegmentedLineClass)) console.log(`${number} is not for the crate`)
