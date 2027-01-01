@@ -16,6 +16,7 @@ pub fn faults(w: &mut World, owners: &mut Owners) -> Vec<String> {
     const COMPARED: [&str; 3] = ["m_lockedWeaponOnEnter", "m_victimTeam", "m_victimInitialTeam"];
     let dangling = w.dangling().into_iter().filter(|(.., field)| !COMPARED.iter().any(|it| field.ends_with(it)));
     let mut all: Vec<String> = dangling.map(|(part, whose, field)| format!("{part}.{field} of {} points to nobody", named(w, whose))).collect();
+    all.extend(partition::looksOfNobody(w).into_iter().map(|(player, what, count)| format!("player {player}: a {what} of nobody in {count} cells")));
     w.now_nobody(|w| {
         let objects = w.the::<GameLogic>().objects.clone();
         let mut executed = Executed::new();

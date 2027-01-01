@@ -41,7 +41,7 @@ pub use cells::Cells;
 pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
 pub use findposition::{findPositionAround, tryPosition};
 pub use remembered::Remembered;
-pub use sight::{Sight, handlePartitionCellMaintenance, xferPartition};
+pub use sight::{Sight, handlePartitionCellMaintenance, looksOfNobody, xferPartition};
 pub use slots::fill;
 pub use values::setActiveBoundary;
 

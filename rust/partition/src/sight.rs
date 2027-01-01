@@ -948,6 +948,36 @@ fn xferRuns(levels: &mut [[i16; 2]], xfer: &mut dyn Xfer) -> xfer::Result<()> {
     }
     Ok(())
 }
+/// For a test: at how many cells more or fewer look for a player, or shroud them, than there are things that do. A look that nobody takes away leaves a hole in the fog for ever.
+pub fn looksOfNobody(w: &World) -> Vec<(u8, &'static str, usize)> {
+    let p = w.the::<PartitionManager>();
+    let mut all = PartitionManager { cells: p.cells.clone(), sight: Sight::new(&p.cells), ..Default::default() };
+    for more in w.all::<ObjectMore>().map(|more| &w[more]) {
+        for look in [more.m_partitionLastLook, more.m_partitionRevealAllLastLook] {
+            if look.m_howFar != 0.0 {
+                all.doShroudReveal(&look.m_where, look.m_howFar, look.m_forWhom)
+            }
+        }
+        let shroud = more.m_partitionLastShroud;
+        if shroud.m_howFar != 0.0 {
+            all.doShroudCover(&shroud.m_where, shroud.m_howFar, shroud.m_forWhom)
+        }
+    }
+    p.sight.m_pendingUndoShroudReveals.iter().for_each(|look| all.doShroudReveal(&look.m_where, look.m_howFar, look.m_forWhom));
+    let mut found = Vec::new();
+    for player in 0..w.the::<PlayerList>().getPlayerCount() as u8 {
+        for (what, [kept, counted]) in [("look", [&p.sight.lookers, &all.sight.lookers]), ("shroud", [&p.sight.shrouders, &all.sight.shrouders])] {
+            // Whoever sees the whole map for good has one more everywhere.
+            let more = |cell: usize| kept.countFor(player, cell) - counted.countFor(player, cell);
+            let everywhere = (0..p.cells.count()).map(more).min().unwrap_or(0).max(0);
+            let count = (0..p.cells.count()).filter(|cell| more(*cell) != everywhere).count();
+            if count > 0 {
+                found.push((player, what, count))
+            }
+        }
+    }
+    found
+}
 /// What stands in the file is the sum of what all do. Who does what stands with the things, and what is left over somebody sees for good: the whole map, or places that a script has shown him.
 fn adopt(w: &mut World, levels: &[Vec<[i16; 2]>]) {
     let more: Vec<Idx<ObjectMore>> = w.all().collect();
