@@ -63,6 +63,10 @@ export interface Look {
   money: number
   /** Everything that has come in since the game began. */
   earned: number
+  /** Units of ours that came out of a door or were lost, and those of others that we have destroyed. */
+  trained: number
+  lost: number
+  killed: number
   power: number
   rank: number
   sciencePoints: number
@@ -229,13 +233,13 @@ export function makeEyes() {
       if (isInGame) G.TheTacticalView!.getPosition(place)
       const seen: Look = {
         frame: logic.getFrame(), isInGame, isShell: logic.isInShellGame(), isPaused: logic.isGamePaused(), isLoading: logic.isLoadingMap?.() ?? false, hasWon: isInGame && (G.TheVictoryConditions?.isLocalAlliedVictory() ?? false), hasLost: isInGame && (G.TheVictoryConditions?.isLocalDefeat() ?? false),
-        money: 0, earned: 0, power: 0, rank: 0, sciencePoints: 0, hasRadar: false, hasIdleWorker: false, camera: { x: place.x, y: place.y, zoom: G.TheTacticalView?.getZoom() ?? 0, angle: G.TheTacticalView?.getAngle() ?? 0 },
+        money: 0, earned: 0, trained: 0, lost: 0, killed: 0, power: 0, rank: 0, sciencePoints: 0, hasRadar: false, hasIdleWorker: false, camera: { x: place.x, y: place.y, zoom: G.TheTacticalView?.getZoom() ?? 0, angle: G.TheTacticalView?.getAngle() ?? 0 },
         pendingPlace: G.TheInGameUI!.getPendingPlaceType()?.getName() ?? '', pendingCommand: commandNames.get(G.TheInGameUI!.getGUICommand()?.getCommandType() ?? -1) ?? '', mine: [], enemies: [], buttons: [],
       }
       const player = G.ThePlayerList!.getLocalPlayer()
       if (!isInGame || !player) return seen
       Object.assign(seen, {
-        money: player.getMoney().countMoney(), earned: player.getScoreKeeper().getTotalMoneyEarned(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
+        money: player.getMoney().countMoney(), earned: player.getScoreKeeper().getTotalMoneyEarned(), trained: player.getScoreKeeper().getTotalUnitsBuilt(), lost: player.getScoreKeeper().getTotalUnitsLost(), killed: player.getScoreKeeper().getTotalUnitsDestroyed(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
         hasIdleWorker: eyes.window('ControlBar.wnd:ButtonIdleWorker')?.isEnabled ?? false,
       })
       for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {

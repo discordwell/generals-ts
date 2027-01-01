@@ -461,7 +461,9 @@ class Robot {
     const builder = seen.mine.find(({ isSelected, role }) => isSelected && role === 'dozer')
     if (!builder) return false
     const buttons = seen.buttons.filter(({ row, command, isEnabled }) => row === 'bar' && command === 'DOZER_CONSTRUCT' && isEnabled)
-    const isFree = ({ thing, cost }: Button): boolean => !this.isRefused(thing) && cost <= seen.money
+    // Without a supply center there is never any money again.
+    const center = seen.mine.some(({ role }) => role === 'supply') ? 0 : Math.max(0, ...seen.buttons.filter(({ command, role }) => command === 'DOZER_CONSTRUCT' && role === 'supply').map(({ cost }) => cost))
+    const isFree = ({ thing, cost, role }: Button): boolean => !this.isRefused(thing) && cost <= seen.money - (role === 'power' || role === 'supply' ? 0 : center)
     const plans = this.plans(seen)
     const first = seen.buttons.find(({ command, role }) => command === 'DOZER_CONSTRUCT' && role === plans[0])
     this.saving = first && first.cost > seen.money && ['power', 'supply', 'barracks', 'factory'].includes(first.role) ? first.cost : 0
@@ -539,7 +541,7 @@ class Robot {
     const count = (role: Role): number => now.mine.filter(thing => thing.role === role).length
     const makers = now.mine.filter(({ isBuilding, isReady, queue, role, id }) => isBuilding && isReady && queue < 2 && ['center', 'supply', 'barracks', 'factory', 'airfield'].includes(role) && !this.isRefused(`train ${id}`))
     const maker = oneOf(makers)
-    if (!maker) return false
+    if (!maker || (count('supply') === 0 && now.money < 4000)) return false
     this.refuse(`train ${maker.id}`, 250)
     if (!(await this.select(maker))) return false
     let seen = await this.look()
@@ -728,7 +730,7 @@ class Robot {
           const what = isBuilding && !isReady ? `unfinished ${role}` : role
           list.set(what, (list.get(what) ?? 0) + 1)
         }
-        this.say(`money ${now.money}, earned ${now.earned}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
+        this.say(`money ${now.money}, earned ${now.earned}, trained ${now.trained}, lost ${now.lost}, killed ${now.killed}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
         if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
         await this.checkTexts()
         if (!halfway && now.frame > 5000) {
