@@ -3,6 +3,7 @@
 use crate::{numberIn, sumOf, wordIn};
 use computer::PlayerPlayerAI;
 use enums::KindOfType;
+use losses::{Count, Losses};
 use object::{Object, Player, PlayerList, Players};
 use paths::Pathfinder;
 use players::{PlayerMembers, VictoryConditions};
@@ -61,6 +62,11 @@ fn memory() -> usize {
     line.and_then(|line| line.split_whitespace().next()?.parse::<usize>().ok()).unwrap_or(0) / 1024
 }
 
+/// `losses=yes`, or how far, how lately and how long ago counts, as in `losses=400,15,180`
+fn countBy(how: &str) -> Count {
+    let numbers: Vec<f32> = how.split(',').filter_map(|it| it.parse().ok()).collect();
+    if let [reach, just, lately] = numbers[..] { Count::with(reach, just, lately) } else { Count::default() }
+}
 /// So many frames lie between two sums of the whole state.
 const SUMS: u32 = 1000;
 
@@ -78,6 +84,7 @@ pub struct Watch {
     out: Option<String>,
     isLong: bool,
     hasSizes: bool,
+    losses: Option<Losses>,
     /// From the fourth minute on somebody is beaten each so many seconds, without a fight: for whoever looks for what goes wrong then
     beat: u32,
     /// In this frame one bit of the state turns over: whoever compares two runs has to find it.
@@ -99,6 +106,7 @@ impl Watch {
             out: wordIn(words, "things").map(Into::into),
             isLong: wordIn(words, "long").is_some(),
             hasSizes: wordIn(words, "sizes").is_some(),
+            losses: wordIn(words, "losses").map(|how| Losses::new(computers, countBy(how))),
             beat: numberIn(words, "beat", 0)?,
             flip: numberIn(words, "flip", u32::MAX)?,
             computers,
@@ -124,6 +132,9 @@ impl Watch {
                 self.worst = (self.second, Self::minutes(w), stands(w).iter().filter(|it| self.wasAlive.has(it.player)).map(|it| it.units).sum())
             }
             self.second = 0.0
+        }
+        if let Some(losses) = &mut self.losses {
+            losses.frame(w)
         }
         if self.beat > 0 && w.frame > 240 * w.steps() && w.frame.is_multiple_of(self.beat * w.steps()) {
             let all: Vec<u8> = self.wasAlive.iter().collect();
@@ -207,6 +218,9 @@ impl Watch {
     }
     /// The line of the whole match, which judge/sixtyfour.ts reads
     pub fn end(&self, w: &World) {
+        for line in self.losses.iter().flat_map(Losses::lines) {
+            println!("LOSSES {line}")
+        }
         let who = match self.wasAlive.iter().collect::<Vec<_>>()[..] {
             [one] => format!("{} ({}) has won", self.number(one), text::shown(&w[w.the::<PlayerList>().getNthPlayer(one)].m_side)),
             ref some => format!("nobody has won, {} are alive", some.len()),

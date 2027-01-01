@@ -1,0 +1,73 @@
+#![allow(clippy::disallowed_methods, reason = "a test on one machine")]
+//! Before a number of this crate is trusted: an army that goes man by man and one that goes together have to come out far apart.
+
+use losses::{By, Count, Kind, Stand};
+
+/// Twenty soldiers of player 0 at 100 each, and as many of player 1 who stand at 3000. Each soldier of player 0 sets out when `leaves` says, goes 30 in a second, and falls `lives` seconds after he has come within 200 of the others. The ones who wait stand at 0.
+fn war(leaves: impl Fn(u32) -> f32, lives: impl Fn(u32) -> f32) -> Count {
+    let mut count = Count::default();
+    let placeAt = |i: u32, time: f32| (30.0 * (time - leaves(i))).clamp(0.0, 2800.0);
+    let fallsAt = |i: u32| leaves(i) + 2800.0 / 30.0 + lives(i);
+    for second in 0..2000 {
+        let time = second as f32;
+        let falls: Vec<(u32, By)> = (0..20).filter(|i| fallsAt(*i) <= time && fallsAt(*i) > time - 1.0).map(|i| (i, By::Player(1))).collect();
+        let mine = (0..20).filter(|i| fallsAt(*i) > time).map(|i| Stand {
+            id: i,
+            owner: 0,
+            kind: Kind::Soldier,
+            cost: 100.0,
+            x: placeAt(i, time),
+            y: 0.0,
+            isHome: false,
+        });
+        let his = (20..40).map(|id| Stand { id, owner: 1, kind: Kind::Soldier, cost: 100.0, x: 3000.0, y: 0.0, isHome: true });
+        count.second(time, &falls, mine.chain(his))
+    }
+    assert_eq!(count.tallies[&0].lost[0], 2000.0);
+    assert_eq!(count.tallies[&1].taken[0], 2000.0);
+    count
+}
+
+#[test]
+fn who_goes_man_by_man_falls_alone() {
+    // One each twenty seconds, and each is dead when the next one comes.
+    let it = war(|i| 20.0 * i as f32, |_| 10.0).tallies[&0].clone();
+    assert!(it.strays() > 0.9, "{it:?}");
+    assert!(it.leftOver <= 100.0 && it.outmatched > 1900.0, "{it:?}")
+}
+#[test]
+fn who_goes_together_does_not() {
+    // They fall one each two seconds.
+    let it = war(|_| 60.0, |i| 2.0 * i as f32).tallies[&0].clone();
+    assert!(it.strays() < 0.1, "{it:?}");
+    // The first ones are not outmatched, and the last ones are.
+    assert!(it.outmatched > 0.0 && it.outmatched < 1500.0, "{it:?}")
+}
+/// The same army in a fight of six minutes: the last ones have not come alone, they have not gone home.
+#[test]
+fn who_stays_when_most_have_fallen_is_left_over() {
+    let it = war(|_| 60.0, |i| 18.0 * i as f32).tallies[&0].clone();
+    assert!(it.alone == 0.0 && it.leftOver > 0.0, "{it:?}");
+}
+/// Man by man out of a factory, and there is never an army at home
+#[test]
+fn an_army_that_is_never_there_is_no_excuse() {
+    let mut count = Count::default();
+    for second in 0..1800u32 {
+        let (time, every) = (second as f32, 30);
+        // Each comes out at 0, walks for eighty seconds and falls.
+        let living = (0..60).filter(|i| i * every <= second && second < i * every + 80);
+        let falls: Vec<(u32, By)> = (0..60).filter(|i| i * every + 80 == second).map(|i| (i, By::Player(1))).collect();
+        let stands: Vec<Stand> =
+            living.map(|id| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, x: (second - id * every) as f32 * 30.0, y: 0.0, isHome: false }).collect();
+        count.second(time, &falls, stands)
+    }
+    let it = &count.tallies[&0];
+    assert!(it.strays() > 0.9, "{it:?}")
+}
+/// Half of them stand at home: then it is half an army that goes, and it goes together.
+#[test]
+fn guards_at_home_do_not_make_strays_of_an_army() {
+    let it = war(|i| if i < 10 { 60.0 } else { 1000.0 + 60.0 }, |i| 3.0 * (i % 10) as f32).tallies[&0].clone();
+    assert!(it.strays() < 0.1, "{it:?}")
+}

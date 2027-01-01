@@ -16,6 +16,7 @@
 //!
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
 //!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it).
+//!                          losses=yes says at the end what each has lost and taken in money, and how much of his army fell alone (rust/losses).
 //!                          sizes=yes says each time which parts of the state are the largest.
 //!                          lasting=yes: whoever has lost everything with which one builds begins anew, so the war goes on for as long as `last` says.
 //!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.

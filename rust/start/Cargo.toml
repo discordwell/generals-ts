@@ -18,6 +18,7 @@ fields = { path = "../fields" }
 files = { path = "../files" }
 formats = { path = "../formats" }
 ground = { path = "../ground" }
+losses = { path = "../losses" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

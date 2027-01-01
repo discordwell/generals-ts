@@ -1,0 +1,13 @@
+[package]
+name = "losses"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+enums = { path = "../enums" }
+object = { path = "../object" }
+world = { path = "../world" }

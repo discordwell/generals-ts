@@ -39,3 +39,4 @@ xfer = { path = "../xfer" }
 [dev-dependencies]
 ini = { path = "../ini" }
 fields = { path = "../fields" }
+losses = { path = "../losses" }
