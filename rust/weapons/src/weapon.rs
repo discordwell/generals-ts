@@ -760,6 +760,8 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
         seen::burst(w, id, template, victimPos)
     } else if now >= gun.get(w).m_suspendFXFrame {
         seen::shot(w, id, template, (gun.get(w).m_wslot, gun.get(w).m_curBarrel), victimObj, victimPos)
+    } else {
+        seen::silentShot(w, id, template, gun.get(w).m_wslot, victimObj, victimPos)
     }
     let ocls = if how.isProjectileDetonation { &t.m_projectileDetonationOCLs } else { &t.m_fireOCLs };
     let ocl = ocls[w[me].m_experienceTracker.m_currentLevel.0 as usize];

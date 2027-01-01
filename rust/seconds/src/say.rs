@@ -169,8 +169,10 @@ pub fn changes(scene: &mut Scene) {
     let Scene { w, things, numbers, said, watched, gone: left, minds, chance, isDark, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
-        if let Seen::Shot { who, weapon, slot, victim, pos, .. } = seen {
-            let pos = w.find::<Object>(victim.0 as u32).map_or(pos, |victim| *w[victim].getPosition());
+        if let Seen::Shot { who, weapon, slot, victim, pos, .. } | Seen::SilentShot { who, weapon, slot, victim, pos } = seen {
+            // Where he stood then: by now he may have gone on. A bridge is shot at by its ends, and the other engine says where it lies.
+            let bridge = w.find::<Object>(victim.0 as u32).filter(|victim| w.ask(|w| Object::isKindOf(w, *victim, KindOfType::KINDOF_BRIDGE)));
+            let pos = bridge.map_or(pos, |bridge| *w[bridge].getPosition());
             said.say(format_args!(
                 "shot {} {} {} {} {} {}",
                 numberOf(who.0 as u32),

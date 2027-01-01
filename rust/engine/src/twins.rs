@@ -874,6 +874,7 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend([who.0 as u32, weapon.index() as u32, slot.0 as u32, *barrel as u32, victim.0 as u32]);
             to.extend(coord(pos))
         }
+        Seen::SilentShot { .. } => {}
         Seen::Burst { who, weapon, pos } => {
             begin(to, Says::BURST);
             to.extend([who.0 as u32, weapon.index() as u32]);

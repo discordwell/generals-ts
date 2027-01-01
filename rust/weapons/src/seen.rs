@@ -9,6 +9,11 @@ pub fn shot(w: &mut W, who: ObjectID, weapon: WeaponTemplateRef, (slot, barrel):
     let victim = victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
     show(w, Audience::Thing, Seen::Shot { who, weapon, slot, barrel, victim, pos })
 }
+/// The same while its effect is held back
+pub fn silentShot(w: &mut W, who: ObjectID, weapon: WeaponTemplateRef, slot: WeaponSlotType, victim: Option<Obj>, pos: Coord3D) {
+    let victim = victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
+    show(w, Audience::Thing, Seen::SilentShot { who, weapon, slot, victim, pos })
+}
 /// What a weapon has at the place where it bursts: its ProjectileDetonationFX.
 pub fn burst(w: &mut W, who: ObjectID, weapon: WeaponTemplateRef, pos: Coord3D) {
     show(w, Audience::Place, Seen::Burst { who, weapon, pos })

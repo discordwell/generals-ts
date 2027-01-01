@@ -371,7 +371,7 @@ impl Door {
                 sure(event(KIND::ROPES_FALL, 0, &[who], &[frames(steps, long) as i32]))
             }
             // By what name scripts call it nobody has to know.
-            Seen::Named { .. } | Seen::Launch { .. } => return,
+            Seen::Named { .. } | Seen::Launch { .. } | Seen::SilentShot { .. } => return,
         };
         let pos = pos.map(|pos| above(w, &pos));
         let end = end.map(|end| above(w, &end));
