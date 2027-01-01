@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, letOut, make, onlyByRust, readMore } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, letOut, make, onlyByRust, readThing, readMore } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -64,6 +64,14 @@ test('a parachute of the page that lets its soldier go over a cliff does not kil
   beTwin(soldier)
   soldier.kill()
   assert.deepEqual(hits, [])
+})
+
+test('a hole knows what rises from it, and which building does so already: by the pro rules it counts', () => {
+  const hole = thing(30), behavior: RebuildHoleBehavior = Object.create(RebuildHoleBehavior.prototype), market = {} as ThingTemplate
+  Object.assign(hole, { getBehaviorModules: () => [behavior], getBodyModule: () => null })
+  const words = Int32Array.of(30, 1 << 30, 1, 31)
+  readThing(new Words(words.buffer, 0, words.length), logic, { templates: [{} as ThingTemplate, market], weapons: [], upgrades: [], ofLost: () => null })
+  assert.deepEqual([behavior.m_rebuildTemplate, behavior.getReconstructedBuildingID()], [market, 31])
 })
 
 test('whom Rust has called destroyed a frame before he has gone goes here too', () => {

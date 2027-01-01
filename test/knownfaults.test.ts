@@ -25,7 +25,7 @@ test('a building whose weapon belongs to its special power does not fire it when
   t.mock.method(AIUpdateInterface.prototype, 'isAllowedToRespondToAiCommands', () => true)
   t.mock.method(AIUpdateInterface.prototype, 'privateAttackPosition', (_: Coord3D, __: number, source: CommandSourceType) => void attacks.push(source))
   const power: OCLSpecialPower = Object.create(OCLSpecialPower.prototype)
-  power.findOCL = () => ({ m_nuggets: [new AttackNugget()] }) as never
+  Object.assign(power, { findOCL: () => ({ m_nuggets: [new AttackNugget()] }), getSpecialPowerTemplate: () => null })
   const ai: AIUpdateInterface = Object.create(AIUpdateInterface.prototype)
   Object.assign(ai, { getObject: () => quiet({ isKindOf: () => true, getBehaviorModules: () => [power] }) })
   const { CMD_FROM_AI, CMD_FROM_PLAYER } = CommandSourceType

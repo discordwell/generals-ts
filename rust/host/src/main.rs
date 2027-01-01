@@ -1,6 +1,6 @@
 //! One machine plays a match for all, without a window, and sends each player only what he can see. docs/hosted.md says how.
 //!
-//!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 minutes=90
+//!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 minutes=90 limit=0 pro=RULES
 //!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
 //!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
@@ -110,7 +110,12 @@ fn made(words: &Words) -> Result<Setup, String> {
     Ok(Setup {
         name: format!("own-{}", hex(&chance::<4>())),
         number: 1,
-        settings: format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots}{};", if isOriginal { "" } else { "R1:" }),
+        settings: format!(
+            "US=1;SR={};SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots}{}P{}:;",
+            words.number("limit", 0)?,
+            if isOriginal { "" } else { "R1:" },
+            words.text("pro").unwrap_or("")
+        ),
         steps: words.number("steps", if isOriginal { 30 } else { 60 })?,
         patience: words.number("patience", if count >= 32 { 20 } else { 30 })?,
         strength: 1,

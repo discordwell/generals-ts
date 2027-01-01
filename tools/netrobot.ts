@@ -13,6 +13,7 @@
 //   --cash 50000      what each has at the start
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
+//   --pro RULES       with these pro rules (docs/pro-rules.md)
 //   --generals        the first game
 //   --sides 3,0,11    the armies, as they stand in the list of the original, one for each slot. Without it chance says
 //   --sleep 1:40+30   the computer of player 1 is asleep from second 40 on, for 30: nothing runs there, and nothing reaches it
@@ -82,7 +83,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
-  back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
+  back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
@@ -462,7 +463,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
         isLarge, isGenerals, sides: scene.sides, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }

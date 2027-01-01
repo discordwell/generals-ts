@@ -42,9 +42,10 @@ export function isShutUp(object: Object): boolean {
   return false
 }
 
-/** Does its weapon belong to a special power, which fires it when its time has come? */
-export function isArmedByPower(object: Object): boolean {
-  return object.isKindOf(KindOfType.KINDOF_STRUCTURE) && object.getBehaviorModules().some(module => module instanceof OCLSpecialPower && module.findOCL()?.m_nuggets.some(nugget => nugget instanceof AttackNugget))
+/** The special power to which its weapon belongs, which fires it when its time has come */
+export function powerThatArms(object: Object): OCLSpecialPower | null {
+  if (!object.isKindOf(KindOfType.KINDOF_STRUCTURE)) return null
+  return object.getBehaviorModules().find((module): module is OCLSpecialPower => module instanceof OCLSpecialPower && (module.findOCL()?.m_nuggets.some(nugget => nugget instanceof AttackNugget) ?? false)) ?? null
 }
 
 /** Is this point on the ground that something of this shape covers there, or nearer to it than `margin`? */

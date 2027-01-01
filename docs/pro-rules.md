@@ -130,7 +130,7 @@ With `--warden <text>` in place of `--pro` the same people play without the rule
 All of it is there, word for word: what a thing is, who may have it, what he may fire, and the truce in `rust/object/src/prorules.rs`, and how many he has in `rust/economy/src/countforbidden.rs`. Each rule is asked inside the function that does the deed, so it makes no difference who gives the order or how it comes:
 with the mouse, by a shortcut, from a script, from a computer player, or written by hand.
 
-A game begins in `start::startNewGame` with the rules that its settings name (`P<text>:`), the same way on the page, in a room, as a native program, and on a machine that plays the match for all (docs/hosted.md, once it is there). What a page hands over in the middle, a loaded game for instance, has them in the block `CHUNK_ProRules`.
+A game begins in `start::startNewGame` with the rules that its settings name (`P<text>:`), the same way on the page, in a room, as a native program, and on a machine that plays the match for all ([hosted.md](hosted.md)). What a page hands over in the middle, a loaded game for instance, has them in the block `CHUNK_ProRules`.
 A game that names a rule or a number that this program does not know does not begin.
 
 | Rule | Asked in | Tried without the game's files |
@@ -150,3 +150,8 @@ The tests are in `rust/cheater/tests`, the last one in `rust/start/tests/everybo
 `rust/x run cheater map=NAME slots=HHHHEMMB pro=RULES` plays with the player's own files (`rust/cheater`). H is a person, and E, M and B are computers. After five seconds everybody gets a fake market and the real one, two particle cannons, a silo, a SCUD Storm, a Terrorist, a cycle, a Reinforcement Pad, the factories of his side, and an army
 that stands in the next one's base. All builders and factories offer what the rules speak of. The people send forged orders: to build it, buy it, fire it, chosen or named as by a shortcut, and to shoot at the others, enter them, take their buildings. After 40 seconds what was given changes hands, and the market falls and leaves its hole.
 A warden looks after each step at what there is. With `warden=RULES` in place of `pro=RULES` the same people play without the rules, and he has to find something. The first word that it prints is the sum of the whole state, which is the same with each number of threads.
+
+In a room `node tools/netrobot.ts FOLDER --rust 1,2 --pro RULES --cheat 1:20+40` has robots play by rules while one of them sends what nobody can send: 2,999 frames by Original and as many by Optimized, with a truce and every limit, and all three machines had the same state in each of them. On the page
+`node tools/thin.ts FOLDER --only rules --pro RULES` looks at the buttons, clicks them, and sends the same orders past them.
+
+Computers do not stand still: eight of them, medium and hard, built 97 to 117 units each in fifteen minutes with each of the ready sets and with nearly all rules at once (ten games, `rust/x run melee ... pro=RULES`), and 72 without rules, where superweapons fell on them.

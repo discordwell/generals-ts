@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
   AICommandParms, AICommandType, AIUpdateInterface, AttackNugget, CommandSourceType, DumbProjectileBehavior, enforceProRules, G, hasEnough, isReplacementOutOfReach, KindOfType, MissileAIUpdate, NeutronBlastBehavior, type Object as GameObject, OCLSpecialPower, OpenContain, type Player, Pro, ProductionType, ProductionUpdate, RebuildHoleBehavior,
-  Relationship, ReplaceObjectUpgrade, type ThingTemplate, type UpgradeTemplate,
+  Relationship, ReplaceObjectUpgrade, SpecialPowerType, type ThingTemplate, type UpgradeTemplate,
 } from '../src/engine/all.ts'
 
 afterEach(() => enforceProRules('', 0))
@@ -112,7 +112,7 @@ test('a script that presses the button of a forbidden upgrade gets nothing', () 
 
 test('the rockets of a storm do not fly by an order to attack either, by the rules Original too', () => {
   const power: OCLSpecialPower = Object.create(OCLSpecialPower.prototype), ai: AIUpdateInterface = Object.create(AIUpdateInterface.prototype)
-  Object.assign(power, { findOCL: () => ({ m_nuggets: [new AttackNugget()] }) })
+  Object.assign(power, { findOCL: () => ({ m_nuggets: [new AttackNugget()] }), getSpecialPowerTemplate: () => quiet({ getSpecialPowerType: () => SpecialPowerType.SPECIAL_SCUD_STORM }) })
   let shots = 0
   Object.assign(ai, { getObject: () => quiet({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_STRUCTURE, getBehaviorModules: () => [power] }), isAllowedToRespondToAiCommands: () => true, privateAttackPosition: () => void ++shots })
   for (const rules of ['', 'noSuperweapons']) {

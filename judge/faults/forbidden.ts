@@ -1,13 +1,13 @@
 /** The faults that tournaments forbid, and their kin: docs/repairs.md. */
 import {
-  BuildAssistant_LocalLegalToBuildOptions, CommandOption, Coord3D, DisabledType as D, G, GameMessage_Type as T, isArmedByPower, KindOfType as K, LegalBuildCode, MaxHealthChangeType, type ModuleData, type Object as Thing, ObjectStatusTypes as S, type OCLUpdateModuleData, type ProductionUpdateModuleData, Region3D, SpecialPowerType as P, type ThingTemplate, type TransportContainModuleData, WeaponBonusConditionType as Bonus,
+  BuildAssistant_LocalLegalToBuildOptions, CommandOption, Coord3D, DisabledType as D, G, GameMessage_Type as T, powerThatArms, KindOfType as K, LegalBuildCode, MaxHealthChangeType, type ModuleData, type Object as Thing, ObjectStatusTypes as S, type OCLUpdateModuleData, type ProductionUpdateModuleData, Region3D, SpecialPowerType as P, type ThingTemplate, type TransportContainModuleData, WeaponBonusConditionType as Bonus,
 } from '../../src/engine/all.ts'
 import { at, barracks, begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isInside, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, real, run, shotsIn, spot, tank, templates, things, unfinished, unit, useOn, usePower, wound, units, type Scenes } from './lab.ts'
 const { max, hypot } = Math
 
 export const forbidden: Scenes = {
   storm() {
-    const storm = [...buildings.keys()].filter(t => kindOf(t, K.KINDOF_FS_SUPERWEAPON)).map(t => put(me, t, 0, 0)).filter(o => isArmedByPower(o) || void G.TheGameLogic!.destroyObject(o))[0]!
+    const storm = [...buildings.keys()].filter(t => kindOf(t, K.KINDOF_FS_SUPERWEAPON)).map(t => put(me, t, 0, 0)).filter(o => powerThatArms(o) || void G.TheGameLogic!.destroyObject(o))[0]!
     run(5)
     const early = shotsIn(250, () => order(T.MSG_DO_FORCE_ATTACK_GROUND, storm, at(spot(250, 250))))
     order(T.MSG_DO_STOP, storm)

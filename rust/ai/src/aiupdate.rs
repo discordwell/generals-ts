@@ -32,16 +32,17 @@ pub fn damageState(w: &W, obj: Obj) -> BodyDamageType {
     Object::getActiveBody(w, obj).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState)
 }
 
-/// Does its weapon belong to a special power, which fires it when its time has come?
-fn isArmedByPower(w: &W, it: Obj) -> bool {
+/// The special power to which its weapon belongs, which fires it when its time has come
+fn powerThatArms(w: &W, it: Obj) -> Option<SpecialPowerTemplateRef> {
     let attacks = |ocl: &ObjectCreationListRef| {
         ocl.is_some() && rules(w).TheObjectCreationListStore[*ocl].m_nuggets.iter().any(|nugget| matches!(nugget, ObjectCreationNugget::Attack(_)))
     };
-    Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE)
-        && w[it].m_behaviors.iter().filter(|module| module.class() == classes::OCL_SPECIAL_POWER).any(|module| {
-            let data = data::<OCLSpecialPowerModuleData>(w, *module);
-            attacks(&data.m_defaultOCL) || data.m_upgradeOCL.iter().any(|upgrade| attacks(&upgrade.m_ocl))
-        })
+    if !Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) {
+        return None;
+    }
+    let mut powers =
+        w[it].m_behaviors.iter().filter(|module| module.class() == classes::OCL_SPECIAL_POWER).map(|module| data::<OCLSpecialPowerModuleData>(w, *module));
+    powers.find(|it| attacks(&it.m_defaultOCL) || it.m_upgradeOCL.iter().any(|upgrade| attacks(&upgrade.m_ocl))).map(|it| it.m_specialPowerTemplate)
 }
 
 /// What somebody else is told or does on a word: it reaches him when all have had their turn. All orders are deeds, since some of them look at the ways of others.
@@ -1229,7 +1230,7 @@ impl AIUpdateInterface {
         }
         let (pos, obj, source) = (&parms.m_pos, parms.m_obj, parms.m_cmdSource);
         let isOrdered = source == CommandSourceType::CMD_FROM_PLAYER;
-        if isOrdered && (w.isOptimized() || proRules(w).has(ProRule::noSuperweapons)) && isArmedByPower(w, w.me().idx()) {
+        if isOrdered && powerThatArms(w, w.me().idx()).is_some_and(|power| w.isOptimized() || isPowerForbidden(w, w.me().idx(), power)) {
             return;
         }
         if w.isOptimized() && isOrdered {
