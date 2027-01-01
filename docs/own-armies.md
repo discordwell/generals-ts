@@ -35,8 +35,15 @@ the map has none near the second base our line puts one beside it, like the one 
 
 ## The line of ours
 
-For each mission the sign of its map, and for the second one: where, where a store of his own, and if it is not the usual, what he begins with. The usual is what his side begins a skirmish with, a command centre and somebody who builds, and the money that the first has. That is some 60 to 120 bytes for each mission
-in one file, `src/engine/ownarmies.ts`. The engine in TypeScript reads it and tells the one in Rust. Three missions need a few more: who of the first one's people is the second one's from the start.
+For each mission the sign of its map, and for the second one:
+
+- **where.** A point, for most missions nothing else;
+- **a store** of his own beside it, where the map has none near;
+- **what he begins with,** if it is not the usual. The usual is what his side begins a skirmish with, a command centre and somebody who builds, and the money that the first has. Where two bases have no room he has only somebody who builds. Where the first one has no base either he has nothing but his part of the people:
+- **his part of the people.** Either whoever stands near his point when the mission begins, with the whole of the team he is in: so the two halves of a map go to one each. Or, as soon as the opening scene is over, of each kind of unit every second one. What there is only one of, a hero, stays the first one's;
+- **whose place he takes,** in the three maps that have sixteen players, the most there can be: that of a player who owns nothing and does nothing there.
+
+That is some 60 to 120 bytes for each mission in one file, `src/engine/ownarmies.ts`. The engine in TypeScript reads it and tells the one in Rust.
 
 ## All missions
 
@@ -124,4 +131,7 @@ Everything else is the one table above, which is the same for all. In this order
 `src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
 sits at this screen. The second is `player1`, as in a skirmish. Who "the local player" of a script is does not depend on the screen: it is always the first. A saved game of several has a block `CHUNK_Party`.
 
-How to give a mission its line: `src/engine/ownarmies.ts`, with the sign of its map from `signOfMap`. Then two robots play it to its end, in both engines, before people see it in the list.
+In a room `src/engine/crew.ts` says which army a seat leads: the armies are dealt out in the order of the seats, and a third and a fourth person lead one with somebody. Where somebody goes for good and nobody leads his army with him it goes to the other.
+
+How to give a mission its line: `src/engine/ownarmies.ts`, with the sign of its map from `signOfMap`. Then two robots play it to its end, and `isPlayed` says so: only then is it offered in the room. `node judge/crew.ts <folder> --armies 2 --missions "china 1"` plays it over a line without a page, and holds both engines, whoever watches and whoever comes in the middle against
+each other. `node tools/crew.ts <folder> --armies 2` does it with real pages.

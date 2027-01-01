@@ -4,7 +4,7 @@ use enums::{Condition_ConditionType as C, Parameter_ParameterType as P, ScriptAc
 use files::FileSystem;
 use math::basetype::Coord3D;
 use object::*;
-use scripts::{Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
+use scripts::{Condition, EACH_SECOND, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
 use start::{Begins, GameInfo, Mission, Partner, startNewGame};
 use std::sync::Arc;
 use threads::Threads;
@@ -16,25 +16,20 @@ use written::*;
 const SPOT: (f32, f32) = (1000.0, 1400.0);
 /// The person of this map is "Hero", at war with "Rival", who has him in his list of enemies; "Crowd" is nobody's enemy.
 fn begin(partners: usize, order: Order) -> World {
+    let second = Partner { m_begins: Begins::WithBase, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() };
+    beginWith(vec![second; partners], &[], order)
+}
+fn beginWith(partners: Vec<Partner>, people: &[(&str, &str, (f32, f32))], order: Order) -> World {
     let mut files = FileSystem::default();
-    files.mount(b"Maps\\field", Arc::new(OneFile("field.map", mission())));
+    files.mount(b"Maps\\field", Arc::new(OneFile("field.map", mission(people))));
     let mut rules = Rules::default();
     rules.TheGlobalData.m_partitionCellSize = 40.0;
     INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let second = Partner {
-        m_name: text::UnicodeString::default(),
-        m_color: 1,
-        m_playerTemplate: -1,
-        m_begins: Begins::WithBase,
-        m_x: SPOT.0,
-        m_y: SPOT.1,
-        ..Default::default()
-    };
     let mut game = GameInfo {
         m_map: "Maps\\field\\field.map".into(),
         m_startingCash: 1000,
-        m_mission: Some(Mission { m_difficulty: 1, m_partners: vec![second; partners], ..Default::default() }),
+        m_mission: Some(Mission { m_difficulty: 1, m_partners: partners, ..Default::default() }),
         ..Default::default()
     };
     startNewGame(rules, &files, &mut game, order, 30, Arc::new(Threads::new(1))).unwrap().0
@@ -69,8 +64,9 @@ fn script(w: &mut World, asks: C, asked: Vec<Parameter>, actions: Vec<(A, Vec<Pa
         ..Default::default()
     };
     let it = w.the::<ScriptEngine>();
-    let (gifts, begin) = (
+    let (gifts, isToShare, begin) = (
         it.m_gifts,
+        it.m_isToShare,
         scripts::Begin {
             lists: vec![None, Some(ScriptList { m_firstScript: vec![script], ..Default::default() })],
             playerNames: it.m_playerNames.clone(),
@@ -81,7 +77,8 @@ fn script(w: &mut World, asks: C, asked: Vec<Parameter>, actions: Vec<(A, Vec<Pa
         },
     );
     w.put(ScriptEngine::new(begin));
-    w.the_mut::<ScriptEngine>().m_gifts = gifts;
+    let it = w.the_mut::<ScriptEngine>();
+    (it.m_gifts, it.m_isToShare) = (gifts, isToShare);
     logic::update(w);
     w.the::<ScriptEngine>().isFlagSet(b"said")
 }
@@ -126,6 +123,52 @@ fn a_mission_for_one_has_no_second() {
     assert!(w.the::<ScriptEngine>().m_party.is_empty())
 }
 
+#[test]
+fn in_a_map_full_of_players_the_second_takes_the_place_of_one_who_does_nothing() {
+    let names = |w: &World| w.the::<PlayerList>().m_players.iter().map(|it| w[*it].m_playerName.to_string()).collect::<Vec<_>>();
+    let (beside, instead) = (names(&begin(1, Order::Exact)), beginWith(vec![Partner { m_instead: 3, ..Default::default() }], &[], Order::Exact));
+    let crowd = beside.iter().position(|it| it == "Crowd").unwrap();
+    let mut expected = beside;
+    expected.retain(|it| it != "player1");
+    expected[crowd] = "player1".into();
+    assert_eq!(names(&instead), expected);
+    let (hero, second) = (player(&instead, "Hero"), player(&instead, "player1"));
+    assert_eq!(instead.the::<ScriptEngine>().m_party, [hero, second].map(|it| instead[it].m_playerIndex))
+}
+#[test]
+fn where_the_map_gives_people_and_no_base_the_second_has_a_part_of_them() {
+    let scout = |team, x, y| ("Scout", team, (x, y));
+    let [inHelpers, outside] = [scout("Helpers", 1000.0, 1200.0), scout("teamHero", 800.0, -300.0)];
+    let people = [
+        scout("teamHero", 400.0, 400.0),
+        scout("teamHero", 500.0, 400.0),
+        ("Chief", "teamHero", (700.0, 400.0)),
+        scout("teamHero", 600.0, 400.0),
+        inHelpers,
+        scout("Helpers", 1000.0, 1900.0),
+        outside,
+    ];
+    let parts = |w: &mut World| {
+        ["Hero", "player1"].map(|name| {
+            let who = player(w, name);
+            let mut his: Vec<_> = has(w, who).into_iter().map(|(what, x, _)| (what, x)).collect();
+            his.sort();
+            his.into_iter().map(|(what, x)| format!("{what} {x}")).collect::<Vec<_>>().join(", ")
+        })
+    };
+    for order in ORDERS {
+        let begin = |shares| beginWith(vec![Partner { m_shares: shares, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() }], &people, order);
+        // Who stands near the second one's point is his, and the rest of his team with him.
+        assert_eq!(parts(&mut begin(300.0)), ["Chief 700, Scout 400, Scout 500, Scout 600, Scout 800", "Scout 1000, Scout 1000"], "{order:?}");
+        // Or every second scout who is on the map when the opening is over, once. The only chief stays.
+        let mut w = begin(EACH_SECOND);
+        assert_eq!(parts(&mut w)[1], "", "{order:?}");
+        for _ in 0..2 {
+            does(&mut w, A::ENABLE_INPUT, vec![]);
+            assert_eq!(parts(&mut w), ["Chief 700, Scout 400, Scout 600, Scout 800, Scout 1000", "Scout 500, Scout 1000"], "{order:?}")
+        }
+    }
+}
 #[test]
 fn each_of_two_can_earn_what_the_one_alone_could() {
     let holds = |w: &mut World| {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Condition_ConditionType, ScriptAction_ScriptActionType, asks, goes, signOfMap } from '../src/engine/all.ts'
+import { Condition_ConditionType, G, Parameter, Parameter_ParameterType, type Player, ScriptAction_ScriptActionType, ScriptConditions, asks, goes, signOfMap } from '../src/engine/all.ts'
 
 const rust = readFileSync(join(import.meta.dirname, '../rust/scripts/src/party.rs'), 'utf8')
 /** The names before `=> Kind::Arm` in a function of party.rs, with what stands as a condition behind them */
@@ -32,4 +32,19 @@ test('to whom an action goes is the same in both engines', () => {
 test('a map has its sign wherever its file lies', () => {
   assert.equal(signOfMap('Maps\\Field\\FIELD.map'), signOfMap('C:\\somewhere/field.map'))
   assert.notEqual(signOfMap('field.map'), signOfMap('fields.map'))
+})
+
+test('a question of a script remembers who its player is where one plays alone, and asks each anew where several do', () => {
+  const before = { scripts: G.TheScriptEngine, players: G.ThePlayerList }, members = [1, 2].map(number => ({ getPlayerMask: () => 1 << number }) as unknown as Player)
+  let speaksOf = 0
+  for (const m_party of [null, { members }]) {
+    Object.assign(G, { TheScriptEngine: { m_party, getPlayerFromAsciiString: () => members[speaksOf] }, ThePlayerList: { getPlayerFromMask: (mask: number) => members[Math.log2(mask) - 1] } })
+    const conditions = new ScriptConditions(), side = new Parameter(Parameter_ParameterType.SIDE)
+    const asked = [0, 1, 0, 1].map(member => {
+      speaksOf = member
+      return members.indexOf(conditions.playerFromParam(side)!)
+    })
+    assert.deepEqual(asked, m_party ? [0, 1, 0, 1] : [0, 0, 0, 0])
+  }
+  Object.assign(G, { TheScriptEngine: before.scripts, ThePlayerList: before.players })
 })

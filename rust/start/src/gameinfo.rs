@@ -140,7 +140,7 @@ fields! {
     pub struct Partner, state {
         m_name: UnicodeString, state;
         /// A number among the colours of TheMultiplayerSettings, or -1: one that nobody has
-        m_color: i32, state;
+        m_color: i32 = -1, state;
         /// His side by its number, or -1: that of the first one
         m_playerTemplate: i32 = -1, state;
         m_begins: Begins, state;
@@ -151,6 +151,10 @@ fields! {
         m_hasStore: bool, state;
         m_storeX: f32, state;
         m_storeY: f32, state;
+        /// In a map that has as many players as there can be: the number of the one whose place he takes, who does nothing in it. Else -1.
+        m_instead: i32 = -1, state;
+        /// What of the first one's people is his from the start, where the map gives no base: 0 nothing; a distance: all that stand so near to the point; or scripts::EACH_SECOND
+        m_shares: f32, state;
     }
 }
 /// What he has in the first frame

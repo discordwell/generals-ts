@@ -19,12 +19,12 @@
 //! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
 use crate::events;
-use crate::gameinfo::{Begins, GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, Partner, isLocked, lockedSides};
+use crate::gameinfo::{GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
+use crate::partners::placePartners;
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
 use damage::{ActiveBodyMembers, ExperienceTrackerMembers};
-use economy::SupplyWarehouseDockUpdate;
 use enums::*;
 use files::FileSystem;
 use ground::{MapObject, TerrainLogic};
@@ -163,13 +163,8 @@ pub fn startNewGame(
             placeNetworkBuildingsForPlayer(&mut w, game.m_slot[i].m_startPos, player)
         }
     }
-    for (i, partner) in mission.iter().flat_map(|mission| mission.m_partners.iter().enumerate()) {
-        if let Some(player) = playerOf(&w, &sides, i + 1) {
-            placePartner(&mut w, partner, player)
-        }
-    }
     if let Some(mission) = &mission {
-        fillStores(&mut w, &mission.m_partners)
+        placePartners(&mut w, &mission.m_partners)
     }
     // We need to do the initial update so that it can be queried during the first frame.  jba.
     PartitionManager_update(&mut w);
@@ -409,6 +404,7 @@ fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, 
         None => begin,
     });
     engine.fadeIn();
+    engine.m_isToShare = mission.is_some_and(|mission| mission.m_partners.iter().any(|it| it.m_shares == scripts::EACH_SECOND));
     engine.m_gameDifficulty = w.the::<ScriptEngine>().m_gameDifficulty;
     w.put(engine)
 }
@@ -448,7 +444,7 @@ fn templateOf(w: &W, name: &[u8]) -> Option<ThingTemplateRef> {
     let key = rules(w).TheNameKeyGenerator.findKey(name)?;
     Some(rules(w).TheThingFactory.find(key)).filter(|it| it.is_some())
 }
-fn getGroundHeight(w: &W, x: Real, y: Real) -> Real {
+pub(crate) fn getGroundHeight(w: &W, x: Real, y: Real) -> Real {
     TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND)
 }
 fn isBridgeLikeObject(w: &W, template: ThingTemplateRef) -> bool {
@@ -622,7 +618,7 @@ fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
 // ---- what each player begins with
 
 /// `pos` is moved to where the object could be put.
-fn placeObjectAtPosition(w: &mut Now, name: &AsciiString, pos: &mut Coord3D, player: Idx<Player>) -> Option<Obj> {
+pub(crate) fn placeObjectAtPosition(w: &mut Now, name: &AsciiString, pos: &mut Coord3D, player: Idx<Player>) -> Option<Obj> {
     let (template, team) = (templateOf(w, name)?, w[player].m_defaultTeam);
     let obj = TheThingFactory_newObject(w, template, team);
     let angle = Object::getTemplate(w, obj).m_placementViewAngle;
@@ -649,52 +645,7 @@ pub(crate) fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: 
         placeBase(w, start, rally, player, true)
     }
 }
-/// Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much. Where a store lies far from a second base he has one of his own beside it, and then the one beside the first
-/// one's base holds no more for him.
-fn fillStores(w: &mut World, partners: &[Partner]) {
-    let Some(first) = w.the::<ScriptEngine>().m_party.first().map(|first| w.the::<PlayerList>().getNthPlayer(*first)) else { return };
-    let players = w.the::<PlayerList>().m_players.clone();
-    let stores: Vec<Obj> =
-        w.ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter(|obj| SupplyWarehouseDockUpdate::of(w, *obj).is_some()).collect());
-    let nearest = w.ask(|w| {
-        let base = Player::objects(w, first)
-            .filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_COMMANDCENTER))
-            .min_by_key(|it| w.getID(*it))
-            .map(|it| *w[it].getPosition())?;
-        let far = |it: &Obj| {
-            let at = w[*it].getPosition();
-            let (x, y) = (at.x - base.x, at.y - base.y);
-            (x * x + y * y, w.getID(*it))
-        };
-        stores.iter().copied().min_by(|a, b| far(a).partial_cmp(&far(b)).unwrap())
-    });
-    let holds = nearest.and_then(|it| w.ask(|w| SupplyWarehouseDockUpdate::of(w, it).map(|store| w[store].m_boxesStored))).unwrap_or(0);
-    let own = if nearest.is_some() { partners.iter().filter(|it| it.m_hasStore).count() as i32 } else { 0 };
-    w.now_nobody(|w| {
-        for it in &stores {
-            let store = SupplyWarehouseDockUpdate::of(w, *it).unwrap();
-            w[store].m_boxesStored *= partners.len() as i32 + 1 - if Some(*it) == nearest { own } else { 0 }
-        }
-    });
-    let Some(nearest) = nearest else { return };
-    for partner in partners.iter().filter(|it| it.m_hasStore) {
-        w.now_nobody(|w| {
-            let (name, owner) = (Object::getTemplate(w, nearest).m_nameString.clone(), Object::getControllingPlayer(w, nearest).unwrap());
-            let mut pos = Coord3D { x: partner.m_storeX, y: partner.m_storeY, z: getGroundHeight(w, partner.m_storeX, partner.m_storeY) };
-            let store = placeObjectAtPosition(w, &name, &mut pos, owner).and_then(|it| SupplyWarehouseDockUpdate::of(w, it));
-            if let Some(store) = store {
-                w[store].m_boxesStored = holds
-            }
-        })
-    }
-}
-/// Where the map has no place for him: the point is ours, and what he begins with is what his side has.
-fn placePartner(w: &mut World, partner: &Partner, player: Idx<Player>) {
-    if partner.m_begins != Begins::WithNothing {
-        placeBase(w, Coord3D { x: partner.m_x, y: partner.m_y, z: 0.0 }, None, player, partner.m_begins == Begins::WithBase)
-    }
-}
-fn placeBase(w: &mut World, start: Coord3D, rally: Option<Coord3D>, player: Idx<Player>, hasBuilding: bool) {
+pub(crate) fn placeBase(w: &mut World, start: Coord3D, rally: Option<Coord3D>, player: Idx<Player>, hasBuilding: bool) {
     let side = w[player].m_playerTemplate;
     if side.is_none() {
         return;

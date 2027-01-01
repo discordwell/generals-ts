@@ -173,6 +173,8 @@ fields! {
         m_member: u8, derived;
         /// How many teams and buildings scripts have given to them
         m_gifts: u32, state;
+        /// Each of them gets his part of the people as soon as the opening scene is over.
+        m_isToShare: bool, state;
         /// What is another than in the file, by the number of the script, the group and the condition
         m_isActive: Vec<bool>, state;
         m_frameToEvaluateAt: Vec<u32>, state;
@@ -685,7 +687,12 @@ impl ScriptEngine {
         };
         match template.does {
             Some(Does::Here(does)) => w.timed(template.m_internalName, |w| forAll(w, does)),
-            Some(Does::Page) => showAction(w, which),
+            Some(Does::Page) => {
+                showAction(w, which);
+                if isParty && action.m_actionType == ScriptAction_ScriptActionType::ENABLE_INPUT {
+                    party::openingIsOver(w)
+                }
+            }
             Some(Does::Both(does)) => {
                 forAll(w, does);
                 showAction(w, which)

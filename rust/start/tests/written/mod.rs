@@ -75,6 +75,12 @@ Object Store
     StartingBoxes = 40
   End
 End
+Object Scout
+  KindOf = VEHICLE SELECTABLE
+End
+Object Chief
+  KindOf = INFANTRY SELECTABLE
+End
 Object Dozer
   KindOf = VEHICLE
   VisionRange = 50
@@ -167,8 +173,8 @@ fn thing(to: &mut MapWriter, name: &str, team: &str, (x, y): (Real, Real)) -> Ve
     data.extend(to.dict(&[("originalOwner", Value::Text(team))]));
     to.chunk("Object", 3, &data)
 }
-/// A mission: Hero is the one person, Rival his enemy, Crowd nobody's. A kind of team of each of the two, a point where things can come, and a store
-pub fn mission() -> Vec<u8> {
+/// A mission: Hero is the one person, Rival his enemy, Crowd nobody's. A kind of team of each of the two, a point where things can come, and a store; and who else stands there: what it is, in which team, where
+pub fn mission(people: &[(&str, &str, (Real, Real))]) -> Vec<u8> {
     let mut to = MapWriter::default();
     let mut chunks = flat(&mut to);
     let sides: [&[(&'static str, Value)]; 4] = [
@@ -195,7 +201,10 @@ pub fn mission() -> Vec<u8> {
     let lists = to.chunk("ScriptList", 1, &[]).repeat(4);
     data.extend(to.chunk("PlayerScriptsList", 1, &lists));
     chunks.extend(to.chunk("SidesList", 2, &data));
-    let objects = [waypoint(&mut to, 1, "Gate", (600.0, 600.0)), thing(&mut to, "Store", "teamCrowd", (2000.0, 2000.0))].concat();
+    let mut objects = [waypoint(&mut to, 1, "Gate", (600.0, 600.0)), thing(&mut to, "Store", "teamCrowd", (2000.0, 2000.0))].concat();
+    for (what, team, at) in people {
+        objects.extend(thing(&mut to, what, team, *at))
+    }
     chunks.extend(to.chunk("ObjectsList", 3, &objects));
     to.file(chunks)
 }

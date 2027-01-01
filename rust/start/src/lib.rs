@@ -7,6 +7,7 @@ mod gameinfo;
 mod lasting;
 pub mod memory;
 mod newgame;
+mod partners;
 pub mod placed;
 mod sideslist;
 pub use changes::changesOf;

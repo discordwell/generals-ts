@@ -1,12 +1,14 @@
 // What each mission needs beside its map so that a second person has an army of his own there (docs/own-armies.md): mostly one point. Ours, and not of the game's files. Not in the C++.
 
-import { Begins, type Partner, toLower } from './all.ts'
+import { Begins, EACH_SECOND, type Partner, toLower } from './all.ts'
 
 /** Where he begins and with what, and a store beside it where the map has none near */
-interface Place { at: readonly [x: number, y: number]; store?: readonly [x: number, y: number]; begins?: Begins }
+interface Place { at: readonly [x: number, y: number]; store?: readonly [x: number, y: number]; begins?: Begins; shares?: number }
 interface Mission {
   /** For each who comes beside the first one */
   places: readonly Place[]
+  /** The map has as many players as there can be: the numbers of those whose places they take, who own nothing and do nothing in it. */
+  instead?: readonly number[]
   /** Two robots have won it to its end, each with an army of his own. Before that nobody is offered it. */
   isPlayed?: true
 }
@@ -28,7 +30,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '131decd2': { places: [{ at: [2750, 3200] }] },
   'eb5da8bf': { places: [{ at: [2100, 500], store: [2025, 275] }], isPlayed: true },
   // The Generals Challenge: against poisons, the nuclear one, superweapons, tanks, the hidden one, lasers, the air force, the last one
-  'd5fce437': { places: [{ at: [550, 400], store: [500, 150] }] },
+  'd5fce437': { places: [{ at: [550, 400], store: [500, 150] }], isPlayed: true },
   '62d29b2f': { places: [{ at: [400, 950] }], isPlayed: true },
   '10c878d4': { places: [{ at: [300, 450], store: [225, 225] }], isPlayed: true },
   'd92086dc': { places: [{ at: [750, 350], store: [675, 575] }], isPlayed: true },
@@ -37,17 +39,38 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '9cd0a9d0': { places: [{ at: [600, 400], store: [525, 175] }], isPlayed: true },
   'a89ac66a': { places: [{ at: [550, 150], store: [800, 175] }] },
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
-  'f7f592cf': { places: [{ at: [2500, 850] }] },
-  '3ad580a9': { places: [{ at: [700, 1350] }] },
-  '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }] },
-  '1396fd04': { places: [{ at: [2350, 950] }] },
+  'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
+  '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
+  '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14] },
+  '1396fd04': { places: [{ at: [2350, 950] }], isPlayed: true },
   '04468431': { places: [{ at: [700, 250], store: [525, 400] }] },
   '795086b7': { places: [{ at: [600, 250] }] },
   'e753e364': { places: [{ at: [1750, 300] }] },
   '0735a8d5': { places: [{ at: [650, 250], store: [725, 475] }] },
-  '0a7295e2': { places: [{ at: [550, 1300] }] },
+  '0a7295e2': { places: [{ at: [550, 1300] }], isPlayed: true },
   'd7deff3b': { places: [{ at: [450, 1300], store: [375, 1525] }] },
   '485e57e8': { places: [{ at: [700, 2500], store: [475, 2425] }] },
+  // One base for two, and the second has somebody who builds: Zero Hour GLA 2; Generals USA 2, GLA 5, China 5
+  '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }] },
+  'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
+  '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }] },
+  '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
+  // Nobody has a base at the beginning. Zero Hour: USA 1, 2, 4, GLA 1, 3, 4, 5
+  '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13] },
+  '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14] },
+  'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }] },
+  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
+  '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
+  // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
+  'c57bc868': { places: [{ at: [300, 1200], begins: Begins.WITH_NOTHING }] },
+  '87900662': { places: [{ at: [400, 1050], begins: Begins.WITH_BUILDER }] },
+  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }] },
+  '395811a3': { places: [{ at: [200, 1000], begins: Begins.WITH_NOTHING }] },
+  'bdb81029': { places: [{ at: [250, 400], begins: Begins.WITH_NOTHING }] },
+  '7ad8224f': { places: [{ at: [667, 139], begins: Begins.WITH_NOTHING, shares: 100 }] },
+  '85f84f1c': { places: [{ at: [550, 300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
 }
 
 /** How many can play this mission with an army each: 1 where it has no line, or where nobody has tried it. */
@@ -58,6 +81,6 @@ export function mostArmies(map: string): number {
 
 /** Those who come beside the first one, as the room has them: who they are, and here where they begin. */
 export function partnersOn(map: string, who: readonly Pick<Partner, 'name' | 'color' | 'side'>[]): Partner[] {
-  const places = MISSIONS[signOfMap(map)]?.places ?? []
-  return who.slice(0, places.length).map((it, i) => ({ ...it, begins: places[i]!.begins ?? Begins.WITH_BASE, x: places[i]!.at[0], y: places[i]!.at[1], store: places[i]!.store ?? null }))
+  const mission = MISSIONS[signOfMap(map)], places = mission?.places ?? []
+  return who.slice(0, places.length).map((it, i) => ({ ...it, begins: places[i]!.begins ?? Begins.WITH_BASE, x: places[i]!.at[0], y: places[i]!.at[1], store: places[i]!.store ?? null, instead: mission!.instead?.[i] ?? -1, shares: places[i]!.shares ?? 0 }))
 }

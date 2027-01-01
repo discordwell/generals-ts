@@ -411,7 +411,7 @@ impl SidesList {
                 }
             }
             self.m_sides[first].playerAllies.push(name.clone());
-            self.m_sides.push(SidesInfo {
+            let his = SidesInfo {
                 playerName: name.clone(),
                 playerDisplayName: partner.m_name.clone(),
                 playerIsHuman: true,
@@ -423,7 +423,11 @@ impl SidesList {
                 playerStartMoney: of.playerStartMoney,
                 multiplayerStartIndex: i as i32 + 1,
                 ..Default::default()
-            });
+            };
+            match self.m_sides.get_mut(partner.m_instead as usize) {
+                Some(side) => *side = his,
+                None => self.m_sides.push(his),
+            }
             self.m_teamrec.push(TeamsInfo::default(&name))
         }
     }

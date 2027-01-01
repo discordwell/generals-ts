@@ -3,15 +3,19 @@
 
 use crate::engine::*;
 use crate::scripts::*;
-use enums::{Condition_ConditionType as C, Parameter_ParameterType as P, ScriptAction_ScriptActionType as A};
+use enums::{Condition_ConditionType as C, KindOfType, Parameter_ParameterType as P, ScriptAction_ScriptActionType as A};
+use ground::TerrainLogic;
 use object::*;
-use players::PlayerMembers;
+use players::{ObjectObjectOwner, PlayerMembers};
 use teams::*;
 use text::AsciiString;
 use world::{Idx, Now, W};
 
 /// So many can play one mission.
 pub const MOST_MEMBERS: usize = 4;
+
+/// Of a mission that begins without a base: when the opening scene is over, of each kind of unit on the map every second one (with three people every third) is another one's. What there is one of stays the first one's.
+pub const EACH_SECOND: f32 = -1.0;
 
 /// Of whom a question about the player is asked
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -169,6 +173,37 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
                 TeamPrototype::setControllingPlayer(w, team, player)
             }
             of(w, member)
+        }
+    }
+}
+/// Who can be chosen, by their numbers: who rides in something goes where it goes.
+pub fn peopleOf(w: &W, player: Idx<Player>) -> Vec<Obj> {
+    let mut people: Vec<Obj> = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_SELECTABLE)).collect();
+    people.sort_by_key(|it| w.getID(*it));
+    people
+}
+/// Whoever plays may give orders from now on.
+pub(crate) fn openingIsOver(w: &mut Now) {
+    if !std::mem::take(&mut w.the_mut::<ScriptEngine>().m_isToShare) {
+        return;
+    }
+    let members: Vec<_> = engine(w).m_party.iter().map(|it| w.the::<PlayerList>().getNthPlayer(*it)).collect();
+    let extent = w.the::<TerrainLogic>().getExtent();
+    let mut kinds: Vec<(ThingTemplateRef, usize)> = Vec::new();
+    for obj in peopleOf(w, members[0]) {
+        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) || w[obj].m_containedBy.is_some() || !extent.isInRegionNoZ(w[obj].getPosition()) {
+            continue;
+        }
+        let kind = w[obj].m_template;
+        let at = kinds.iter().position(|(it, _)| *it == kind).unwrap_or(kinds.len());
+        if at == kinds.len() {
+            kinds.push((kind, 0))
+        }
+        let his = members[kinds[at].1 % members.len()];
+        kinds[at].1 += 1;
+        if his != members[0] {
+            let (team, riders) = (w[his].m_defaultTeam, w[obj].m_contain.map_or(Vec::new(), |it| ContainModuleInterface::getContainedItemsList(w, it)));
+            riders.into_iter().chain([obj]).for_each(|it| Object::setTeam(w, it, team))
         }
     }
 }

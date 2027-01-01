@@ -128,8 +128,8 @@ export class ScriptConditions extends ScriptConditionsInterface {
     } else {
       pPlayer = G.TheScriptEngine!.getPlayerFromAsciiString(pSideParm!.getString())
       if (pPlayer) {
-        // Enemy player can change dynamically, so don't cache the player mask.  jba.
-        if (pSideParm!.getString() !== THIS_PLAYER_ENEMY) mask = pPlayer.getPlayerMask()
+        // Enemy player can change dynamically, so don't cache the player mask.  jba. Nor where several play the mission: the name is now this one of them and now that one.
+        if (pSideParm!.getString() !== THIS_PLAYER_ENEMY && !G.TheScriptEngine!.m_party) mask = pPlayer.getPlayerMask()
       } else {
         mask = 0xffff0000 | 0
       }

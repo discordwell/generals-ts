@@ -2,7 +2,7 @@
 // each sentence of a script means when he is several. rust/scripts/src/party.rs and rust/start/src have the same, line by line.
 
 import {
-  Coord3D, Condition_ConditionType as C, type Condition, Dict, Dict_DataType, G, KEYNAME, NAMEKEY, Parameter_ParameterType, type Player, type Parameter, type ScriptAction, ScriptAction_ScriptActionType as A, GAME_SINGLE_PLAYER, TEAM_THE_PLAYER, THE_PLAYER, LOCAL_PLAYER, Snapshot, type Xfer, XferMode, ref,
+  Coord3D, Condition_ConditionType as C, type Condition, Dict, Dict_DataType, G, KEYNAME, NAMEKEY, Parameter_ParameterType, type Player, type Parameter, type ScriptAction, ScriptAction_ScriptActionType as A, GAME_SINGLE_PLAYER, TEAM_THE_PLAYER, THE_PLAYER, LOCAL_PLAYER, Snapshot, type Xfer, XferMode, Region3D, ref,
   TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_playerNightColor,
   TheKey_playerStartMoney, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type TeamPrototype, type SupplyWarehouseDockUpdate, type Object, KindOfType, type ThingTemplate, placeBase, placeObjectAtPosition,
 } from './all.ts'
@@ -23,7 +23,13 @@ export interface Partner {
   y: number
   /** Where a store of his own lies beside his base, as the one that is nearest to the first one's. Null where one of the map's is near. */
   store: readonly [x: number, y: number] | null
+  /** In a map that has as many players as there can be: the number of the one whose place he takes, who does nothing in it. Else -1. */
+  instead: number
+  /** What of the first one's people is his from the start, where the map gives no base: 0 nothing; a distance: all that stand so near to the point; or EACH_SECOND */
+  shares: number
 }
+/** When the opening scene is over, of each kind of unit on the map every second one (with three people every third). What there is one of stays the first one's. */
+export const EACH_SECOND = -1
 export const Party = {
   /** Who plays the next mission beside the map's own person. Whoever begins one sets it before, each time: it goes for that one alone. */
   next: [] as Partner[],
@@ -33,6 +39,8 @@ export const Party = {
   here: 0,
   /** Of a saved game: how many teams and buildings scripts had given to them */
   gifts: 0,
+  /** And whether they still have to share the people with whom it begins */
+  isToShare: null as boolean | null,
 }
 
 /** Three minutes: no opening is longer, and no other scene comes so early. */
@@ -55,7 +63,7 @@ function freeColor(sides: readonly Dict[]): number {
 export function addPartners(isLoad: boolean): void {
   if (!isLoad) [Party.partners, Party.next] = [Party.next, []]
   if (Party.partners.length === 0) return
-  const sides = G.TheSidesList!, all = Array.from({ length: sides.getNumSides() }, (_, i) => sides.getSideInfo(i).getDict()), before = all.length
+  const sides = G.TheSidesList!, all = Array.from({ length: sides.getNumSides() }, (_, i) => sides.getSideInfo(i).getDict())
   const first = all.find(side => side.getBool(TheKey_multiplayerIsLocal.key())) ?? all.find(side => side.getBool(TheKey_playerIsHuman.key()))
   if (!first) return
   firstName = first.getAsciiString(TheKey_playerName.key())
@@ -77,8 +85,10 @@ export function addPartners(isLoad: boolean): void {
     }
     d.setInt(TheKey_playerStartMoney.key(), first.getInt(TheKey_playerStartMoney.key()))
     d.setInt(TheKey_multiplayerStartIndex.key(), i + 1)
-    sides.addSide(d)
-    all.push(sides.getSideInfo(before + i).getDict())
+    const at = partner.instead < 0 ? all.length : partner.instead
+    if (at === all.length) sides.addSide(d)
+    else sides.getSideInfo(at).init(d)
+    all[at] = sides.getSideInfo(at).getDict()
     const team = new Dict()
     team.setAsciiString(TheKey_teamName.key(), `team${name}`)
     team.setAsciiString(TheKey_teamOwner.key(), name)
@@ -86,7 +96,7 @@ export function addPartners(isLoad: boolean): void {
     sides.addTeam(team)
   })
   // Who sits here: PlayerList.newGame takes the one who is marked.
-  if (Party.here > 0) all.forEach((side, i) => side.setBool(TheKey_multiplayerIsLocal.key(), i === before + Party.here - 1))
+  if (Party.here > 0) for (const side of all) side.setBool(TheKey_multiplayerIsLocal.key(), side.getAsciiString(TheKey_playerName.key()) === `player${Party.here}`)
 }
 /** When the players are there. Null where one plays alone. */
 export function partyOfMission(): ScriptedParty | null {
@@ -94,6 +104,7 @@ export function partyOfMission(): ScriptedParty | null {
   const members = [firstName, ...Party.partners.map((_, i) => `player${i + 1}`)].map(name => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(name))).filter(player => player !== null)
   const party = new ScriptedParty(members, G.TheCampaignManager!.getCurrentCampaign()?.m_isChallengeCampaign ?? false)
   ;[party.gifts, Party.gifts] = [Party.gifts, 0]
+  if (Party.isToShare !== null) [party.isToShare, Party.isToShare] = [Party.isToShare, null]
   return party
 }
 /** GameLogic::startNewGame, where the bases of a skirmish come. The map has no place for them: the point is ours. */
@@ -106,6 +117,7 @@ export function placePartners(): void {
     at.y = Math.fround(y)
     placeBase(at, null, player, side, begins === Begins.WITH_BASE)
   })
+  shareNear()
   fillStores()
 }
 /** Where the camera stood when a scene took it. The scenes of a mission end over the first one's base. */
@@ -122,6 +134,31 @@ export function sceneEnds(): void {
   const isOpening = G.TheGameLogic!.getFrame() < SCENES_OF_OPENING
   for (let obj = isOpening ? G.TheGameLogic!.getFirstObject() : null; obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) before = obj.getPosition()!.clone()
   if (before) G.TheTacticalView!.lookAt(before)
+}
+
+/** What stands so near to another one's point is his from the start, with the whole of the teams that the map has given names. */
+function shareNear(): void {
+  const members = G.TheScriptEngine!.m_party?.members, first = members?.[0], own = first?.getDefaultTeam()
+  if (!members || !first || Party.partners.every(({ shares }) => shares <= 0)) return
+  const people = peopleOf(first)
+  Party.partners.forEach(({ shares, x, y }, i) => {
+    const his = members[i + 1]!
+    if (shares > 0) for (const obj of people) {
+      if (obj.getControllingPlayer() !== first || square(obj.getPosition()!, x, y) >= Math.fround(shares * shares)) continue
+      if (obj.getTeam() === own) obj.setTeam(his.getDefaultTeam())
+      else obj.getTeam()!.setControllingPlayer(his)
+    }
+  })
+}
+/** Who can be chosen, by their numbers: who rides in something goes where it goes. */
+function peopleOf(player: Player): Object[] {
+  const people: Object[] = []
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === player && obj.isKindOf(KindOfType.KINDOF_SELECTABLE)) people.push(obj)
+  return people.sort((a, b) => a.getID() - b.getID())
+}
+const square = (at: Coord3D, x: number, y: number): number => {
+  const [dx, dy] = [Math.fround(at.x - x), Math.fround(at.y - y)]
+  return Math.fround(Math.fround(dx * dx) + Math.fround(dy * dy))
 }
 
 /**
@@ -160,20 +197,21 @@ export class PartySnapshot extends Snapshot {
   crc(_xfer: Xfer): void {}
   xfer(xfer: Xfer): void {
     xfer.xferVersion(ref<number>(1), 1)
-    const party = G.TheScriptEngine!.m_party, isLoad = xfer.getXferMode() === XferMode.XFER_LOAD, gifts = ref(party?.gifts ?? 0), count = ref(party?.members.length ?? 0)
+    const party = G.TheScriptEngine!.m_party, isLoad = xfer.getXferMode() === XferMode.XFER_LOAD, gifts = ref(party?.gifts ?? 0), isToShare = ref(party?.isToShare ?? false), count = ref(party?.members.length ?? 0)
     xfer.xferUnsignedInt(gifts)
+    xfer.xferBool(isToShare)
     xfer.xferInt(count)
     if (count.value < 2 || count.value > MOST_MEMBERS) throw new Error('SC_INVALID_DATA')
     for (let i = 0; i < count.value; i++) xfer.xferInt(ref(party?.members[i]?.getPlayerIndex() ?? 0))
     const partners = Array.from({ length: count.value - 1 }, (_, i): Partner => {
-      const it = isLoad ? null : Party.partners[i]!, name = ref(it?.name ?? ''), numbers = [it?.color ?? 0, it?.side ?? -1, it?.begins ?? 0].map(value => ref<number>(value)), at = [it?.x ?? 0, it?.y ?? 0, it?.store?.[0] ?? 0, it?.store?.[1] ?? 0].map(value => ref(value)), hasStore = ref(Boolean(it?.store))
+      const it = isLoad ? null : Party.partners[i]!, name = ref(it?.name ?? ''), numbers = [it?.color ?? 0, it?.side ?? -1, it?.begins ?? 0, it?.instead ?? -1].map(value => ref<number>(value)), at = [it?.x ?? 0, it?.y ?? 0, it?.store?.[0] ?? 0, it?.store?.[1] ?? 0, it?.shares ?? 0].map(value => ref(value)), hasStore = ref(Boolean(it?.store))
       xfer.xferUnicodeString(name)
       for (const number of numbers) xfer.xferInt(number)
       for (const number of at) xfer.xferReal(number)
       xfer.xferBool(hasStore)
-      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value, store: hasStore.value ? [at[2]!.value, at[3]!.value] : null }
+      return { name: name.value, color: numbers[0]!.value, side: numbers[1]!.value, begins: numbers[2]!.value as Begins, x: at[0]!.value, y: at[1]!.value, store: hasStore.value ? [at[2]!.value, at[3]!.value] : null, instead: numbers[3]!.value, shares: at[4]!.value }
     })
-    if (isLoad) [Party.partners, Party.gifts] = [partners, gifts.value]
+    if (isLoad) [Party.partners, Party.gifts, Party.isToShare] = [partners, gifts.value, isToShare.value]
   }
   loadPostProcess(): void {}
 }
@@ -221,6 +259,8 @@ export class ScriptedParty {
   member = 0
   /** How many teams and buildings scripts have given to them */
   gifts = 0
+  /** Each gets his part of the people as soon as the opening scene is over. */
+  isToShare = Party.partners.some(({ shares }) => shares === EACH_SECOND)
   private readonly names: readonly string[]
   /** What a condition has found out for the others: for the first it stands in the condition itself. */
   private readonly found = new Map<Condition, [number, number][]>()
@@ -262,8 +302,10 @@ export class ScriptedParty {
       does()
       this.member = 0
     }
-    if (whom === 'first') does()
-    else if (whom === 'each') this.members.forEach((_, member) => of(member))
+    if (whom === 'first') {
+      does()
+      if (action.getActionType() === A.ENABLE_INPUT && this.isToShare) this.share()
+    } else if (whom === 'each') this.members.forEach((_, member) => of(member))
     else {
       const already = this.whoseAlready(action)
       if (already >= 0) return of(already)
@@ -276,6 +318,20 @@ export class ScriptedParty {
       const turn = ++this.gifts, member = this.members.map((_, at) => (turn + at) % this.members.length).find(member => has[member] === least) ?? 0
       team?.setControllingPlayer(this.members[member]!)
       of(member)
+    }
+  }
+  private share(): void {
+    const kinds = new Map<ThingTemplate, number>(), extent = new Region3D()
+    this.isToShare = false
+    G.TheTerrainLogic!.getExtent(extent)
+    for (const obj of peopleOf(this.members[0]!)) {
+      if (obj.isKindOf(KindOfType.KINDOF_STRUCTURE) || obj.getContainedBy() || !extent.isInRegionNoZ(obj.getPosition()!)) continue
+      const nth = kinds.get(obj.getTemplate()!) ?? 0, his = this.members[nth % this.members.length]!
+      kinds.set(obj.getTemplate()!, nth + 1)
+      if (his === this.members[0]) continue
+      const riders: Object[] = []
+      obj.getContain()?.iterateContained(rider => { riders.push(rider) }, null, false)
+      for (const it of [...riders, obj]) it.setTeam(his.getDefaultTeam())
     }
   }
   /** What changes hands and is one's of them already stays his: a team takes all others of its name along, and who loses somebody by it may get a new one by a script, for ever. */
