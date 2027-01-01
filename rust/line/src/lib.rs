@@ -2,12 +2,14 @@
 
 mod began;
 mod copies;
+mod decided;
 mod game;
 mod handed;
 mod pack;
 pub mod rate;
 pub mod recording;
 pub use began::*;
+pub use decided::*;
 pub use game::*;
 pub use handed::*;
 pub use pack::*;

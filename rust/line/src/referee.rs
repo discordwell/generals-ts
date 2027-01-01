@@ -2,9 +2,8 @@
 //! message has its length before it, four bytes as everywhere, and then its kind. Only programs on the same machine reach it.
 
 use enums::GameMessage_Type;
-use line::{Game, Seat, Start, pack};
+use line::{Decided, Game, Seat, Start, pack};
 use orders::{Argument, Message};
-use players::VictoryConditions;
 use std::io::{BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -54,12 +53,13 @@ struct Referee {
     /// Whose orders count, and whose army stands still: by slot
     counts: u128,
     stands: u128,
+    decided: Decided,
 }
 impl Referee {
     fn new(game: Game) -> Referee {
         let seats = game.seats();
         let counts = seats.iter().enumerate().filter(|(_, seat)| seat.isHuman).fold(0, |all, (slot, _)| all | 1 << slot);
-        Referee { game, seats, counts, stands: 0 }
+        Referee { game, seats, counts, stands: 0, decided: Decided::default() }
     }
     fn playerOf(&self, slot: u8) -> Option<u8> {
         self.seats.get(usize::from(slot))?.number
@@ -105,16 +105,13 @@ impl Referee {
             }
         }
         self.game.frame(&orders);
+        self.decided.look(&self.game.world, |slot| self.seats.get(usize::from(slot))?.number);
         Some(self.game.said().into_iter().flat_map(|(step, word)| [step, word]).flat_map(u32::to_le_bytes).collect())
     }
-    /// The slots of those who have won, as soon as it is decided, and the game
+    /// The slots of those who have won, and the game
     fn end(&self) -> Vec<u8> {
-        let victory = self.game.world.the::<VictoryConditions>();
-        let hasWon = |slot: &u8| {
-            victory.m_singleAllianceRemaining && self.playerOf(*slot).is_some_and(|player| !victory.m_isDefeated.has(player) && victory.m_players.has(player))
-        };
-        let winners: Vec<u8> = (0..64).filter(hasWon).collect();
-        [&[winners.len() as u8][..], &winners, &self.game.history()].concat()
+        let winners = self.decided.winners();
+        [&[winners.len() as u8][..], winners, &self.game.history()].concat()
     }
 }
 
