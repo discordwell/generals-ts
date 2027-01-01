@@ -9,8 +9,9 @@
   "Spark": { like: "Laser General: Laser Defense Turret", about: "For those who are large", price: 1200, time: 6, needs: [], power: 0, primary: { damage: 90, range: 280 } },
   "Well": { like: "GLA: Black Market", about: "Gives 30 every five seconds", price: 600, time: 5, needs: [], earns: { cash: 30, every: 5 } },
 
-  // They have no weapons. They only want to get through.
-  "Radish": { like: "GLA: Rebel", shoots: "nothing", model: "radish.glb", picture: "radish.png", sounds: { made: "radish-comes.ogg", die: "radish-falls.ogg" }, health: 110, speed: 32, armor: { all: "100%" } },
-  "Carrot": { like: "GLA: Rebel", shoots: "nothing", model: "carrot.glb", picture: "carrot.png", sounds: { made: "carrot-comes.ogg", die: "radish-falls.ogg" }, health: 130, speed: 58, armor: { all: "100%", "armor piercing": "50%", explosion: "60%" } },
-  "Pumpkin": { like: "GLA: Rebel", shoots: "nothing", size: 3, model: "pumpkin.glb", picture: "pumpkin.png", sounds: { made: "pumpkin-comes.ogg", die: "pumpkin-falls.ogg" }, health: 6000, speed: 17, armor: { all: "100%", gattling: "40%", "small arms": "40%", laser: "200%" } },
+  // They have no weapons. They only want to get through. The slowest needs three minutes; whoever is stuck somewhere withers, so that each game has an end.
+  "Radish": { like: "GLA: Rebel", shoots: "nothing", model: "radish.glb", picture: "radish.png", sounds: { made: "radish-comes.ogg", die: "radish-falls.ogg" }, health: 110, speed: 32, lives: { for: 240 }, armor: { all: "100%" } },
+  "Beet": { like: "GLA: Rebel", shoots: "nothing", size: 1.5, model: "beet.glb", picture: "beet.png", sounds: { made: "radish-comes.ogg", die: "pumpkin-falls.ogg" }, health: 400, speed: 28, lives: { for: 240 }, armor: { all: "100%" } },
+  "Carrot": { like: "GLA: Rebel", shoots: "nothing", model: "carrot.glb", picture: "carrot.png", sounds: { made: "carrot-comes.ogg", die: "radish-falls.ogg" }, health: 130, speed: 58, lives: { for: 240 }, armor: { all: "100%", "armor piercing": "50%", explosion: "60%" } },
+  "Pumpkin": { like: "GLA: Rebel", shoots: "nothing", size: 3, model: "pumpkin.glb", picture: "pumpkin.png", sounds: { made: "pumpkin-comes.ogg", die: "pumpkin-falls.ogg" }, health: 6000, speed: 17, lives: { for: 400 }, armor: { all: "100%", gattling: "40%", "small arms": "40%", laser: "200%" } },
 }

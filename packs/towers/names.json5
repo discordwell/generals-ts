@@ -3,6 +3,7 @@
   "america: construction dozer": ["AmericaVehicleDozer"],
   "america: fire base": ["AmericaFireBase"],
   "america: patriot missile system": ["AmericaPatriotBattery"],
+  "beet": ["Pack_Beet"],
   "carrot": ["Pack_Carrot"],
   "china: gattling cannon": ["ChinaGattlingCannon"],
   "gardener": ["Pack_Gardener"],

@@ -87,6 +87,13 @@ As soon as you have a picture you want a folder:
 
 A place is two numbers from the lower left corner of the map, or shares of it: `["50%", "50%"]` is the middle.
 
+**What we have learned with our own:**
+
+- **Few strong ones are better than hundreds of weak ones.** A road bears some 200 at a time. With more they stand in each other's way, and nobody gets through: then the worst player is safe.
+- **First play it and do nothing.** Whoever builds nothing has to lose. If he does not, something holds them up.
+- **Whoever can get stuck should not live for ever:** `lives: { for: 240 }`. Else a game waits for its last one and never ends.
+- **Income makes a game easy faster than anything else.** Give money for what somebody does, and count what he has left at the end.
+
 ## Three games to take apart
 
 They lie in `packs/`, and you may copy from them what you like. Put the words behind the address of the page:

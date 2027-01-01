@@ -5,7 +5,7 @@
   places: {
     // Two numbers from the lower left corner of the map, and how wide the place is
     gate: { at: [240, 980], wide: 60 },
-    farm: { at: [950, 220], wide: 70 },
+    farm: { at: [940, 220], wide: 110 },
     road: [[240, 980], [780, 980], [920, 950], [970, 790], [920, 640], [780, 600], [420, 600], [280, 560], [230, 410], [280, 250], [420, 220], [960, 220]],
   },
   counters: { wave: 0, lives: 20, score: 0 },
@@ -15,18 +15,25 @@
   "Begin": { for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Gardener", at: "his start" }] },
   "Hello": { at: 2, say: "Build towers beside the road. Nobody shall come to the farm." },
 
-  // So many for each who plays: two people have twice as much to do.
+  // So many for each who plays: two people have twice as much to do. Few strong ones and not hundreds of weak ones: with more than some 200 on the road they stand in each other's way, and nobody gets through.
   "Wave": {
     at: 40, every: 35, times: 20, shows: "The next wave in",
-    do: [{ add: { wave: 1 } }, { spawn: "Radish", for: "each player", owner: "the vegetables", count: "4 + 4 * wave", apart: 0.7, at: "gate", wide: 40, go: "road" }],
+    do: [
+      { add: { wave: 1 } },
+      { if: { wave: "<= 12" }, spawn: "Radish", for: "each player", owner: "the vegetables", count: "6 + wave", apart: 0.9, at: "gate", wide: 40, go: "road" },
+      { if: { wave: 7 }, spawn: "Beet", for: "each player", owner: "the vegetables", count: "2 * wave - 12", apart: 0.9, at: "gate", wide: 40, go: "road" },
+    ],
   },
-  "Carrots": { at: 180, every: 70, times: 8, do: { spawn: "Carrot", for: "each player", owner: "the vegetables", count: "1 + wave", apart: 0.5, at: "gate", wide: 40, go: "road" } },
+  "Carrots": { at: 180, every: 70, times: 8, do: { spawn: "Carrot", for: "each player", owner: "the vegetables", count: "wave - 1", apart: 0.9, at: "gate", wide: 40, go: "road" } },
   "Pumpkins": { at: 355, every: 90, times: 5, do: [{ say: "Something large comes out of the gate" }, { spawn: "Pumpkin", for: "each player", owner: "the vegetables", at: "gate", wide: 40, go: "road" }] },
 
   // For each one that comes through
   "Through": { when: { enters: "farm" }, do: [{ remove: "it" }, { add: { lives: -1 } }] },
   // For each that falls: points for all, and money for whose tower it was
-  "Fallen": { when: { dies: "any" }, do: [{ add: { score: 10 } }, { give: 12, to: "the killer" }] },
+  "A radish": { when: { dies: "Radish" }, do: [{ add: { score: 10 } }, { give: 15, to: "the killer" }] },
+  "A carrot": { when: { dies: "Carrot" }, do: [{ add: { score: 15 } }, { give: 20, to: "the killer" }] },
+  "A beet": { when: { dies: "Beet" }, do: [{ add: { score: 40 } }, { give: 45, to: "the killer" }] },
+  "A pumpkin": { when: { dies: "Pumpkin" }, do: [{ add: { score: 300 } }, { give: 250, to: "the killer" }] },
 
   "Lost": { when: { lives: "<= 0" }, do: [{ say: "They have eaten the farm. You held out for {wave} waves and have {score} points." }, { lose: "everybody" }] },
   "Won": { when: { wave: 20, gone: "the vegetables" }, do: [{ say: "The farm stands. {score} points, and {lives} lives left." }, { win: "everybody" }] },
