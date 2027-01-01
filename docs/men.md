@@ -59,17 +59,42 @@ Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 | The GLA's hijacker | `hijacker.py` | `uihjck_skn.glb` | a flat cap, a shawl over a long pale coat, a satchel with a long iron |
 | The GLA's saboteur | `saboteur.py` | `uisabotr_skn.glb` | a black hood with goggles on the brow, rope across his chest, a yellow pack |
 | The GLA's worker | `worker.py` | `uiwrkr_skn.glb` | bare arms and feet, a cloth down his neck, a hammer as long as he is, a large crate |
+| The GLA's angry mob: a man with a pistol | `mob1.py` | `uimob01_skn.glb` | long brown shirt with a cloth round the waist, pale striped head cloth, green trousers, sandals |
+| The woman of the mob | `mob2.py` | `uimob02_skn.glb` | green printed cloth over long black hair, red blouse, long skirt in folds with a broad band in the army's colour; stone or bottle |
+| Another man with a pistol | `mob3.py` | `uimob03_skn.glb` | thick cloth in the army's colour round the head, moustache, ochre shirt with a collar, open over a grey undershirt, dark blue trousers, slippers in the army's colour |
+| The stout one | `mob4.py` | `uimob04_skn.glb` | undershirt over a belly wider than his shoulders, knotted cloth on a bald head; stone or half a brick |
+| The boy | `mob5.py` | `uimob05_skn.glb` | smaller and slight, knotted cloth over mouth and nose, black hair, green jacket |
+| A townsman in America | `townsman1.py` | `ciaman01_skn.glb` | dark fair hair down to his shoulders, a short beard, white shirt with short sleeves, jeans |
+| A townsman of the east | `townsman2.py` | `cinmciv01_skn.glb` | short black hair with a parting, pale blue shirt, sleeves rolled up |
+| A farmer who carries water | `farmer1.py` | `ciufrm1_skn.glb` | straw hat, a pole with two buckets across his shoulders |
+| A farmer who sows | `farmer2.py` | `ciufrm2_skn.glb` | straw hat, dark red trousers, squats beside his basket and plants; goes with it on the right hip |
+| Another who sows | `farmer3.py` | `ciufrm3_skn.glb` | straw hat, dark green trousers, a deep basket at his left hip on a strap over that shoulder, which his hand holds |
+| A farmer in America | `farmer4.py` | `ciefmr1_skn.glb` | blue overalls, hoes his field, goes with the hoe over his right shoulder |
+| An old man of the market | `marketman1.py` | `ciumc01_skn.glb` | an open blue coat with a pale cape over a long green tunic with a belt, a cream cloth round his head |
+| A thin man of the market | `marketman2.py` | `cistv01_skn.glb` | a long green shirt down to his knees over pale trousers, a round green cap |
+| A man of the market in a jacket | `marketman3.py` | `cisciv02_skn.glb` | a pale jacket, a knotted red neckcloth, a round green cap, orange shoes |
+| A woman of the town | `townswoman1.py` | `ciafem01_skn.glb` | blue blouse, dark blue skirt over the knee, red belt, red band in dark hair, red shoes |
+| Another woman of the town | `townswoman2.py` | `cinfciv01_skn.glb` | red blouse, wide brown trousers, hair in a knot, a handbag on a strap over her right shoulder |
+| A woman of the market | `marketwoman1.py` | `ciuc01_skn.glb` | white cloth over head and shoulders, long green coat over a long rose dress that turns dark red below |
+| Another woman of the market | `marketwoman2.py` | `ciumc3s_skn.glb` | a veil with two long ends, blue coat, white sleeves, lilac skirt, boots |
+| A partisan of the campaign | `partisan1.py` | `uipart_skn.glb` | peaked hood in the army's colour over a long black coat, a short gun in each hand |
+| Another | `partisan2.py` | `uipart2_skn.glb` | grey hood, sleeves and broad sash in the army's colour, long dark coat, dark blue-grey boots |
+| The woman among them | `partisan3.py` | `uiprtsn3_skn.glb` | waistcoat in the army's colour over a red-brown skirt, grey sleeves, dark stockings, yellow gloves, long loose hair |
+| A soldier of the United Nations | `unsoldier.py` | `ciunsl_skn.glb` | large blue helmet with a visor of dark glass, green borders on a dark vest, tall green boots |
+| A man in flames | `burningman.py` | `ciburn_skn.glb` | black from head to foot, his clothes glow at their torn edges |
+| Who dies of poison | `gasman.py`, `gasman2.py`, `gasman3.py` | `citoxdth_skn.glb`, `citoxdth_sknb.glb`, `citoxdth_sknp.glb` | a soldier all green, blue or violet |
+| A terrorist who dies of poison | `gasterrorist.py`, `gasterrorist2.py`, `gasterrorist3.py` | `uitrst_skng.glb`, `uitrst_sknb.glb`, `uitrst_sknp.glb` | the same with his load on his back and the block before his chest |
 
 The example packs have men of their own, who stand in nobody's place: three wizards (`wizard.py`, `redwizard.py`, `whitewizard.py`), a ghost and the king of the ghosts (`ghost.py`, `ghostking.py`), a snowman (`snowman.py`), and a radish, a carrot and a pumpkin (`radish.py`, `carrot.py`, `pumpkin.py`). They show that somebody needs neither trousers nor feet nor a neck to have all movements. What they wear is in `magic_parts.py` and `vegetables_parts.py`, and their files lie in `packs/NAME/assets/`. `make.py ... --portrait FILE.png` paints them for their buttons, `title.py` makes the title pictures and the logos of those packs out of them, and `tools/packs/sounds.py` their voices and their music.
 
-America is tidy and full of gear, China wears a uniform with caps and tunics, with the GLA nothing matches. Whoever has no model of ours yet is the game's own.
+America is tidy and full of gear, China wears a uniform with caps and tunics, with the GLA nothing matches. Whoever has no model of ours yet is the game's own, and the homeless man of the towns stays so: he sleeps on the pavement, and nobody of ours can do that.
 
 ## How one is made
 
     blender -b --factory-startup -P tools/models/men/make.py -- defender OUT.glb --look FOLDER
 
 writes the file and takes pictures of him. It takes half a minute and gives the same bytes each time on one machine. Without Blender the same program runs with any Python that has numpy (`python3 tools/models/men/make.py defender OUT.glb --look FOLDER`): then
-it needs some seconds and lacks the shade that Blender traces. So shapes and colours are tried that way, with `--shade FILE.npz` keeping the shade from the last time. `--moves movements.glb` shows him in our movements, `--grey` without paint, `--close` head, hands
+it needs some seconds and lacks the shade that Blender traces. So shapes are tried that way. **Colours are judged with the traced shade,** since it alone is what the game shows: `--shade FILE.npz` keeps it, and whoever is made without Blender gets it from there. The file says it: `shade` in its extras is how open his open parts are, 1 or a little less, and `test/men.test.ts` lets nobody out without it. `--moves movements.glb` shows him in our movements, `--grey` without paint, `--close` head, hands
 and feet.
 
     python3 tools/models/men/lineup.py OUT.png defender ranger redguard rebel
@@ -91,6 +116,7 @@ What a man must have:
 - **Found at a glance on sand, snow and grass,** as soon as the game's man: at least 0.9 of how far his outline stands out from the ground (`node tools/draw/outline.ts FOLDER --map "tournament desert" --map "winter wolf" --map "green pastures" --only Rebel`, the
   line `within`; `tools/models/check.ts --found` draws the same view in some seconds). Each man stands in his own dark spot, so feet are light or in the army's colour and never dark. What he holds is near black. Trunk and legs are near black or in one strong colour, never olive, khaki
   or brown, which are the grounds themselves. And the fields are large: the eye takes a hand's width together, and a bright band on dark cloth comes out as brown.
+- **The strong colours of 2003:** people have known a man by the yellow, red, light blue or white on him, so large fields have one clear colour where the game's man has his. `vivid()` in `kit.py` does its part on everybody: the army's colour gets a little stronger, and red, yellow and orange stay as bright as they are painted, where all other dark cloth gets darker. Whose page says `PLAIN = True` goes without it.
 - **Soft, not harsh:** form comes from shape and soft shade. No black lines, no scratches, no shine but on lenses, no grain that flickers when he walks.
 - **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Of each letter one is shown, by the number of the thing, in the picture alone. Outline and size stay the same.
 - **Some 6,500 triangles at most** with one choice of each. From farther away the game takes fewer by itself.
@@ -104,6 +130,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
   once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle` (shoots in bursts), `bayonet` (the same rifle with one heavy shot a second, out of a lunge), `long` (a hunter's rifle, low over bent knees, with a bolt), `sniper` (the same for the pathfinder, who sets it down on its two legs in a long quiet), `commando` (a heavy rifle with a drum, fired from the shoulder, a knife and a charge), `hip` (the gun of six barrels), `spray` (a long lance with a hose), `pistol`, `case`, `lotus` (a case, by a woman's shoulder, and deaths of her own), `bare`; and for who does more with the same hands `thrower`, `bomber`, `worker`, `stinger`, `pilot` (he has a radio), `thief`, `sneak`, `burning` and `gas`.
 - **`moves_tube.py`** has the movements of `tube`, whose man does most of his own: what the shot does to him, and how he uses strap and handle. `moves.py` takes them in among the others (`SETS`). In the same way **`moves_field.py`** has what Burton and the pathfinder do in a way of their own, **`moves_usa_crew.py`** the pilot and who cleans poison away, **`moves_china.py`** the Minigunner, hacker, secret police and officer, **`moves_lotus.py`** Black Lotus.
+- **`moves_folk.py`** has who is in no army, and brings in the files beside it. `folk` are the people of the maps with empty hands: none of them stands like a guard, walks in step, sprints or falls as one who has learnt it. `skirt` and `handbag` (`moves_women.py`) do all that `folk` does, with cloth between the legs, or a bag on a strap that has weight. `yoke`, `hoe`, `sower` and `basket` (`moves_people.py`) work in the field. `angry` and `angry_throw` (`moves_mob.py`) are the mob, with a pistol, and with a stone or a bottle. `guns`, `hip_held`, `level` and `sentry` (`moves_stances.py`) are the partisans and the guard of the United Nations, who do little but stand. `burning` and `gas` (`moves_dying.py`) die.
 - **What hangs on a man** lies on `sway`, `sway2` and `sway3` on his chest (a hose, a belt of cartridges, an aerial, the tails of a coat), and what turns on his gun on `spin`. Like the strap it is worked out while the movement is written.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
@@ -112,7 +139,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 Both need Python with numpy, which Blender brings along: `blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb`.
 
 **The file**, `models/men/movements.glb`, is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
-man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
+man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `also`, the names under which other ways to carry do the very same; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
 ### How large
@@ -157,7 +184,9 @@ and costs nothing for each man.
 | | |
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
+| `stand_2`, `stand_3`, `cheer_2` | only for who has them (`folk`, `skirt`, `handbag`, `angry`, `angry_throw`): other ways to wait, or to cheer, that take turns with the first, round by round. Each begins and ends in the same pose. So somebody looks at the sky, folds his arms, tells something with his hands; and the mob brandishes what it has, raises its fists, steps ahead and back |
 | `walk`, `run` | rounds of two steps |
+| `panic`, `panic_2` | who lives on the maps flees: bent, with both arms over his head; or on short quick steps, one hand in the cloth before his knee, with a look back. Which one he does by chance, and until he is safe |
 | `walk_fire` | only for who sprays: he goes and sprays on |
 | `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot. Where `fire` is a round (`spray`) he goes on with it from shot to shot |
 | `brace`, `fire_on`, `fire_on_2`, `fire_on_3`, `recover` | only for those whose shot throws them off their feet (`tube`, `rpg`). There `fire` ends a step back, braced; `brace` is the round in which he aims on from there; `fire_on` is each further shot, from braced to braced, in three kinds that take turns; `recover` is the step ahead again, and `aim`. One knows a tank hunter by the rocket in the mouth of his launcher (`rpg`), so it is never away for long: it is gone in the second picture of each shot, and half a second later the next one is pushed forward out of the tube (`pushed`), smaller while it is inside |

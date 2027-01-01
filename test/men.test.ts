@@ -1,7 +1,7 @@
 // The missile defender has one tube, and only while he takes a new one does one see a second: that one comes neither out of nothing nor is the empty one suddenly gone where one sees it (docs/men.md, "What he carries he uses"). Once the empty tube vanished from the ground while its strap stood in the
 // air, once the new one came out of the empty one, and once it hung behind his pack all the time: in a match that was a black cross, as long as he is tall.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { type Men, type Movement, PLACE, readMen, SIZE, TURN } from '../src/formats/movements.ts'
 
@@ -71,6 +71,8 @@ for (const movement of men.movements.filter(({ name }) => name.startsWith('tube/
 }
 
 const at = (name: string): Movement => men.movements.find(movement => movement.name === name)!
+/** Who was never taught to fall: they have three ways to die, one of each, and the guard of the United Nations falls as they do (tools/models/men/moves_folk.py). */
+const IN_NO_ARMY = /^(folk|skirt|handbag|yoke|hoe|sower|basket|angry|angry_throw|guns|hip_held|level|sentry|burning)\//
 
 test('no magazine hangs in the air: it is in the weapon, in his hand or not to be seen', () => {
   const inHand = (name: string): number => name === 'commando/load' ? 1.5 : 1.3          // a drum is thicker, and he has it by its flat side
@@ -95,7 +97,7 @@ test('who falls with an empty launcher has no rocket in it, and else falls as he
 })
 
 test('who falls on his back comes to lie in three ways: of hands, feet and head at least three lie elsewhere', () => {
-  const falls = men.movements.filter(({ name }) => /\/(die_back|crash)$/.test(name)), hasOne = falls.filter(({ name }) => !men.movements.some(movement => movement.name === `${name}_2`))
+  const falls = men.movements.filter(({ name }) => /\/(die_back|crash)$/.test(name) && !IN_NO_ARMY.test(name)), hasOne = falls.filter(({ name }) => !men.movements.some(movement => movement.name === `${name}_2`))
   assert.deepEqual(hasOne.map(({ name }) => name).sort(), ['sneak/die_back', 'thief/die_back'])          // these two fall on their faces, each in his own way
   for (const { name } of falls.filter(fall => !hasOne.includes(fall))) {
     const ends = ['', '_2', '_3'].map(ending => at(name + ending)).map(movement => ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(bone => pose(movement, numberOf(bone), movement.seconds).place))
@@ -148,7 +150,7 @@ test('the tank hunter has a rocket in the mouth of his launcher, but for half a 
 
 test('who aims and is hit ducks where he stands, and is back in his aim within a third of a second', () => {
   const hurt = men.movements.filter(({ name }) => /\/hurt_(aim|brace)$/.test(name))
-  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
+  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['angry/hurt_aim', 'bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sentry/hurt_aim', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
   for (const movement of hurt) {
     const stance = at(movement.name.replace('hurt_', '')), far = (bone: string, second: number): number => apart(pose(movement, numberOf(bone), second).place, pose(stance, numberOf(bone), 0).place)
     assert.ok(movement.seconds < 0.34, movement.name)
@@ -156,4 +158,60 @@ test('who aims and is hit ducks where he stands, and is back in his aim within a
     assert.ok(far('head', 0.1) > 0.5, `${movement.name}: his head moves by ${far('head', 0.1).toFixed(2)}`)
     for (const second of pictures(movement)) for (const foot of ['foot_l', 'foot_r']) assert.ok(far(foot, second) < 0.05, `${movement.name}: ${foot} slides`)
   }
+})
+
+test('who stands in several ways ends each of them where the others begin, and so does what he does in between', () => {
+  const ways = men.movements.filter(({ name }) => name.endsWith('/stand_2')).map(({ name }) => name.replace('stand_2', ''))
+  assert.deepEqual([...ways].sort(), ['angry/', 'angry_throw/', 'folk/', 'handbag/', 'skirt/'])
+  for (const way of ways) {
+    const all = ['stand', 'stand_2', 'stand_3', 'look_about'].flatMap(name => at(way + name) ?? [])
+    for (const bone of ['head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'].map(numberOf)) {
+      const first = pose(all[0]!, bone, 0).place
+      for (const movement of all) for (const second of [0, movement.seconds]) assert.ok(apart(first, pose(movement, bone, second).place) < 0.3, `${movement.name} at ${second} s: ${men.bones[bone]!.name}`)
+    }
+  }
+})
+
+test('who flees bent keeps both arms over his head, and who hurries looks back once a round', () => {
+  for (const way of ['folk/', 'skirt/']) {
+    const bent = at(`${way}panic`), quick = at(`${way}panic_2`), head = numberOf('head')
+    assert.ok(bent.way > 0 && quick.way > 0)
+    for (const second of pictures(bent)) for (const hand of ['hand_l', 'hand_r']) assert.ok(apart(pose(bent, head, second).place, pose(bent, numberOf(hand), second).place) < 3.2, `${bent.name} at ${second.toFixed(2)} s: ${hand}`)
+    const ahead = pictures(quick).map(second => turned(pose(quick, head, second).turn, [1, 0, 0])[0]!)
+    assert.ok(Math.min(...ahead) < -0.3 && Math.max(...ahead) > 0.9, `${quick.name}: his face points ${ahead.map(x => x.toFixed(1)).join(' ')} ahead`)
+  }
+})
+
+test('the mob throws one stone, and the next one comes from the ground', () => {
+  const strike = at('angry_throw/strike'), weapon = numberOf('weapon'), seen = pictures(strike).map(second => pose(strike, weapon, second).size > 0.5), leaves = seen.indexOf(false), comes = seen.indexOf(true, leaves)
+  assert.ok(seen[0] && leaves > 0 && leaves < 5 && comes > leaves && seen.slice(comes).every(Boolean), seen.map(Number).join(''))
+  const { place } = pose(strike, weapon, comes / 30)
+  assert.ok(place[2]! < 1.3 && apart(place, pose(strike, numberOf('hand_r'), comes / 30).place) < 1.2, `it comes at ${place.map(k => k.toFixed(1)).join(' ')}`)
+})
+
+test('what the mob and the partisan have in their hands lies on the ground near hand or feet when they are dead', () => {
+  for (const movement of men.movements.filter(({ name }) => /^(angry|angry_throw|guns)\/die_/.test(name))) {
+    for (const [thing, hand] of movement.name.startsWith('guns') ? [['weapon', 'hand_r'], ['other', 'hand_l']] as const : [['weapon', 'hand_r']] as const) {
+      const lies = pose(movement, numberOf(thing), movement.seconds).place, far = Math.min(...[hand, 'foot_l', 'foot_r'].map(bone => apart(lies, pose(movement, numberOf(bone), movement.seconds).place)))
+      assert.ok(lies[2]! < 1 && far < 7, `${movement.name}: ${thing} lies ${far.toFixed(1)} from ${hand} and both feet, ${lies[2]!.toFixed(1)} high`)
+    }
+  }
+})
+
+test('who dies of poison begs with a hand high above his head, and it trembles and sinks: from above nobody takes it for a shot', () => {
+  const dies = at('gas/stand'), high = (second: number): number => Math.max(...['hand_l', 'hand_r'].map(hand => pose(dies, numberOf(hand), second).place[2]!)) - pose(dies, numberOf('head'), second).place[2]!
+  const begs = pictures(dies).filter(second => second > 2 && high(second) > 1.5)          // before that he still stands and is thrown about
+  assert.ok(begs.length >= 18 && begs.at(-1)! - begs[0]! < 1.5, `${begs.length} pictures, from ${begs[0]} s to ${begs.at(-1)} s`)
+  assert.ok(high(dies.seconds) < 1)
+})
+
+test('everybody has a shade that was traced from outside his clothes', () => {
+  // Until 1 January 2027 the faces were laid the wrong way round for Blender, and all men were a quarter darker than their makers had seen them: nothing of them was more open than .5. kit.py writes into each file how open his open parts are.
+  const folder = new URL('../models/', import.meta.url)
+  const shades = readdirSync(folder).filter(name => name.endsWith('.glb')).flatMap(name => {
+    const file = readFileSync(new URL(name, folder)), json = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))) as { scenes?: { extras?: { carries?: string; shade?: number } }[] }
+    return (json.scenes ?? []).flatMap(({ extras }) => (extras?.carries === undefined ? [] : [{ name, shade: extras.shade ?? 0 }]))
+  })
+  assert.ok(shades.length > 50, `${shades.length} men`)
+  assert.deepEqual(shades.filter(({ shade }) => shade < 0.8), [])
 })

@@ -2,6 +2,7 @@
 from vegetables_parts import *
 
 REPLACES, CARRIES = '', 'bare'
+PLAIN = True          # as the pictures of his pack show him
 CHOICES = {'a': ('leaf', 'many leaves', 'few leaves')}
 RED, WHITE, GREEN = rgb(208, 34, 66), rgb(246, 232, 230), rgb(74, 150, 44)
 

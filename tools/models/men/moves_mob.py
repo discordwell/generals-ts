@@ -1,0 +1,109 @@
+# moves_mob.py: the angry mob (moves_folk.py brings it in): three with a pistol (`angry`), two with a stone or a bottle (`angry_throw`). None of them was ever taught to fight, and all of them are furious.
+#   They stand with their legs wide apart, bent ahead, and brandish what they have: `stand`, `stand_2`, `stand_3`, which begin and end in one pose, so that each may follow each. Who begins to stand begins somewhere in it, each elsewhere.
+#   The pistol is fired with one arm flung far out. The stone goes up behind the head out of a crouch, a whole step and the whole body throw it, and the next one comes from the ground. What is in the hand falls where he falls.
+from moves import *
+from moves_folk import STRAPS, hang_on, keys
+from moves_people import falls
+
+WIDE = ((1.05, 1.35, 20), (-1.15, -1.40, -34)); SHAKES = {'hips.place': (-.05, -.05, 7.28), 'hips.turn': (-10, 5, 0), 'back.turn': (2, 10, 0), 'look.turn': (4, -2, 0), 'knee_l.out': 10, 'knee_r.out': 14, 'elbow_l': (-.5, .9, -.3), 'elbow_r': (-.5, -.9, -.4), 'fist_l': .9, 'index_l': .85, 'fist_r': .92, 'index_r': .5}
+IN_HIS_HAND = {'angry': {}, 'angry_throw': {'fist_r': .66, 'index_r': .6}}          # a stone is thicker than a grip
+READY = Hold('chest', (2.75, -1.75, -.35), (.92, .22, .30), (-.30, .05, .95)); FIST = Loose('chest', (1.9, 2.6, -1.1))          # what he has in his hand, before him at the height of his belt; the other hand a fist
+FLUNG = {'hips.place': (-.10, 0, 7.05), 'hips.turn': (40, 0, 0), 'back.turn': (16, 4, 4), 'look.turn': (2, 2, -3), 'knee_l.out': 10, 'knee_r.out': 8, 'elbow_l': (-.3, .9, -.2), 'elbow_r': (0, -.3, -1), 'elbow_r.own': .3, 'fist_l': .5, 'index_l': .4, 'fist_r': .92, 'index_r': .5}; FLUNG_FEET = ((-1.75, 1.35, 66), (1.75, -1.15, 6))
+for c_, like, more in (('angry', 'pistol', {}), ('angry_throw', 'pistol', dict(lie={}, rest=(88, .5)))):
+    CARRY[c_] = {**CARRY[like], 'base': {**CARRY[like]['base'], **SHAKES, **IN_HIS_HAND[c_]}, 'feet': WIDE, 'weapon': IN_HAND, 'left': FIST, 'right': READY, 'aim': FLUNG, 'aim_feet': FLUNG_FEET, **more}
+CARRY['angry'] |= dict(sight=seen_from(FLUNG, FLUNG_FEET, 'chest', (5.35, -.95, 11.55), (1, 0, .02), (0, .30, .95)), aim_left=Loose('chest', (-1.2, 3.5, .2)), aim_right=Hold('weapon', (0, 0, 0)))
+
+# ---------------------------------------------------------------- standing: one act and another, out of the same pose and back into it
+def rages(c, seconds):
+    m = begin(seconds, c, True); m.feet((WIDE[0],), (WIDE[1],)); breathe(m, 2., .55, sway=1.6); return m.hold('weapon', IN_HAND).hold('hand_l', FIST).hold('hand_r', READY)
+def path(t, first, *k):
+    """A hand with something in it on its way: (second, place, where it points, its upper side), in the space of the chest."""
+    K = [(0, first.at, first.x, first.z), *k, (t[-1], first.at, first.x, first.z)]; return Hold('chest', *(curve([(q[0], V(*q[i])) for q in K], t) for i in (1, 2, 3)))
+def shakes(t, start, until, pace=4.2): return np.sin(2 * np.pi * pace * (t - start)) * soft((t - start) / .15) * soft((until - t) / .15)
+def brandishes(c, seconds=7.):
+    """He thrusts it at them, twice; then he shakes it high over his head, and calls to those beside him."""
+    m = rages(c, seconds); t = m.t; s = shakes(t, 2.5, 4.3); up_ = curve([(0, 0), (2.0, 0), (2.5, 1), (4.3, 1), (4.9, 0), (seconds, 0)], t)[:, 0]; thrust = snap(t, .55, .09, .10, .35) + snap(t, 1.25, .09, .12, .45)
+    (lx, ly, la), _ = WIDE; m.feet(((lx, ly, la), (.38, .62, lx + 1.4, ly, 10, .5), (1.75, 2.1, lx, ly, la, .5), (4.55, 4.85, lx - .5, ly + .7, 52, .4), (6.1, 6.4, lx, ly, la, .4)), None)
+    keys(m, hips_place=((.35, (-.7, 0, -.05)), (.64, (1.5, -.1, -.45)), (1.05, (.5, 0, -.1)), (1.34, (1.75, -.1, -.55)), (2.0, (0, 0, 0)), (2.6, (-.2, .1, .34)), (4.2, (-.2, .1, .34)), (5.2, (-.3, .75, 0)), (6.0, (-.25, .6, 0))), hips_turn=((.35, (-14, -4, 0)), (.64, (18, 8, 0)), (1.05, (-8, 0, 0)), (1.34, (22, 9, 0)), (2.0, (0, 0, 0)), (2.6, (0, -8, 0)), (4.2, (0, -8, 0)), (5.2, (30, 0, 0)), (6.0, (26, 0, 0))),
+         back_turn=((.35, (-16, -6, 0)), (.64, (20, 20, 0)), (1.05, (-8, -2, 0)), (1.34, (22, 22, 0)), (2.0, (0, 0, 0)), (2.6, (2, -22, 4)), (4.2, (0, -20, 4)), (5.2, (34, 4, 0)), (6.0, (28, 4, 0))), look_turn=((.64, (0, -5, 0)), (2.0, (0, 0, 0)), (2.7, (0, -9, 0)), (4.3, (0, -8, 0)), (5.0, (84, 0, -4)), (6.0, (76, 2, -4)), (6.6, (4, 0, 0))))
+    m.add('back.turn', rows(0, 5 * s, 3 * s)).add('hips.place', .07 * np.abs(s), 2); m.hold('hand_r', path(t, READY, (.35, (1.7, -2.6, -.2), (.9, .1, .3), (-.3, 0, .95)), (.64, (4.55, -.7, 1.25), (1, .1, .05), (-.05, .1, 1)), (1.05, (1.9, -2.6, 0), (.9, .1, .3), (-.3, 0, .95)), (1.34, (4.6, -.6, 1.35), (1, .1, .05), (-.05, .1, 1)), (1.95, (2.6, -2.2, .6), (.8, 0, .6), (-.6, 0, .8)), (2.5, (.75, -2.2, 5.6), (.55, .1, .85), (-.85, 0, .5)), (4.3, (.75, -2.2, 5.6), (.55, .1, .85), (-.85, 0, .5)), (4.9, (2.2, -2.6, 2.2), (.8, 0, .5), (-.5, 0, .8)), (5.8, (2.6, -2.2, .4), (.9, .1, .3), (-.3, 0, .95))))
+    h = m.holds['hand_r'][0]; h.at = h.at + rows(.75 * s, .1 * s, .35 * s); fist = lambda *a: Loose('chest', a); return m.hold('hand_l', FIST, (.3, .7, fist(.4, 3.2, .2)), (1.9, 2.5, fist(1.6, 3.2, 1.4)), (4.4, 4.9, fist(1.2, 4.0, 2.6), (.3, .4, 0)), (4.95, 5.2, fist(2.4, 2.4, 2.0)), (5.25, 5.55, fist(1.2, 4.0, 2.6)), (5.6, 5.85, fist(2.4, 2.4, 2.0)), (6.05, 6.7, FIST))
+def raises_his_fist(c, seconds=6.2):
+    """His free fist goes up, three times, he stamps his foot with it; then he leans ahead and shouts, and what he holds points at whom he means."""
+    m = rages(c, seconds); t = m.t; (lx, ly, la), (rx, ry, ra) = WIDE; beat = curve([(0, 0), (.3, .15), (.55, 1), (.85, .45), (1.1, 1), (1.4, .45), (1.65, 1), (2.1, .8), (2.7, 0), (seconds, 0)], t)[:, 0]; stamp = (.55, 1.1, 1.65)
+    low = sum(np.exp(-((t - a - .03) / .09) ** 2) for a in stamp); m.add('hips.place', rows(0, .15 * beat, .30 * beat - .22 * low)); m.feet(((lx, ly, la), *[x for a in stamp for x in ((a - .2, a, lx, ly, la, 1.1),)]), None)
+    keys(m, hips_place=((2.5, (0, 0, 0)), (3.1, (1.35, .1, -.50)), (4.9, (1.3, .1, -.50)), (5.6, (0, 0, 0))), back_turn=((.5, (-16, -14, -4)), (1.7, (-16, -14, -4)), (2.4, (0, 0, 0)), (3.1, (16, 19, 0)), (4.9, (12, 19, 0)), (5.7, (0, 0, 0))), hips_turn=((2.5, (0, 0, 0)), (3.1, (18, 8, 0)), (4.9, (18, 8, 0)), (5.7, (0, 0, 0))), look_turn=((.5, (2, -12, -4)), (1.7, (2, -12, -4)), (2.6, (-26, 0, 0)), (3.1, (-4, -4, 0)), (4.9, (-2, -4, 0))))
+    s = shakes(t, 3.1, 4.9, 2.6); m.add('look.turn', rows(0, 5 * s, 0)).add('back.turn', rows(0, 2.5 * s, 0)).add('shoulder_l', rows(14 * beat, 0))
+    m.hold('hand_l', FIST, (.05, .4, Loose('chest', rows(1.5 - .7 * beat, 2.5 - .3 * beat, 1.2 + 4.6 * beat)), (.2, .6, 0)), (2.2, 2.8, Loose('chest', (.2, 3.6, -.9))), (5.0, 5.8, FIST)); m.hold('hand_r', path(t, READY, (.5, (2.0, -2.5, -1.2), (.8, 0, -.4), (.4, 0, .9)), (2.4, (2.2, -2.4, -.9), (.9, 0, -.1), (.1, 0, 1)), (3.0, (4.4, -1.1, 1.3), (1, .1, .1), (-.1, .1, 1)), (4.9, (4.4, -1.1, 1.3), (1, .1, .1), (-.1, .1, 1)), (5.6, READY.at, READY.x, READY.z))); h = m.holds['hand_r'][0]; h.at = h.at + rows(.45 * s, .1 * s, .25 * s); return m
+def comes_on(c, seconds=6.6):
+    """He steps ahead, throws his arms apart, come on, then!, goes back a step, and cannot stand still."""
+    m = rages(c, seconds); t = m.t; (lx, ly, la), (rx, ry, ra) = WIDE; wide = curve([(0, 0), (.5, 0), (1.0, 1), (2.3, 1), (2.8, 0), (seconds, 0)], t)[:, 0]; dare = np.sin(2 * np.pi * 1.6 * (t - 1.)) * soft((t - 1.) / .2) * soft((2.3 - t) / .2)
+    m.feet(((lx, ly, la), (.35, .75, lx + 1.9, ly + .1, 14, .6), (3.15, 3.55, lx - .2, ly, la, .5), (4.45, 4.8, lx - .1, ly + .25, la, .9), (5.6, 5.95, lx, ly, la, .5)), ((rx, ry, ra), (.8, 1.15, rx + 1.5, ry - .1, ra, .5), (2.75, 3.1, rx, ry, ra, .5), (4.0, 4.35, rx + .3, ry - .2, ra, .9), (5.1, 5.45, rx, ry, ra, .5)))
+    keys(m, hips_place=((.3, (-.1, 0, -.1)), (1.0, (1.75, 0, .15)), (2.5, (1.7, 0, .15)), (3.5, (-.1, 0, -.1)), (4.2, (.1, .45, .05)), (4.65, (0, -.45, .05)), (5.3, (.1, .35, 0)), (5.9, (0, 0, 0))), back_turn=((.5, (0, 6, 0)), (1.1, (0, -26, 0)), (2.3, (0, -24, 0)), (2.9, (0, 0, 0)), (3.5, (-10, 4, 0)), (4.2, (14, 0, 4)), (4.65, (-14, 0, -4)), (5.3, (12, 2, 3)), (6.0, (0, 0, 0))), hips_turn=((1.1, (0, -8, 0)), (2.3, (0, -8, 0)), (2.9, (0, 0, 0)), (4.2, (8, 0, 3)), (4.65, (-10, 0, -3)), (5.3, (8, 0, 2)), (6., (0, 0, 0))), look_turn=((1.1, (0, -10, 0)), (1.6, (16, -10, 6)), (2.2, (-14, -10, -6)), (2.9, (0, 0, 0)), (3.6, (-38, 2, 0)), (4.3, (-34, 2, 0)), (4.9, (6, 0, 0))))
+    m.add('hips.place', .10 * np.abs(dare), 2).add('shoulder_l', rows(10 * wide, 0)).add('shoulder_r', rows(10 * wide, 0)); m.hold('hand_l', FIST, (.45, .95, Loose('chest', rows(1.3 + .5 * dare, 4.3, 1.3 + .7 * dare)), (.2, .3, 0)), (2.4, 2.9, Loose('chest', (1.7, 2.9, -.4))), (3.9, 4.3, Loose('chest', (2.3, 2.4, .2))), (5.6, 6.2, FIST)).key('fist_l', (0, None), (.5, None), (.9, .15), (2.4, .15), (2.9, None), (seconds, None)).key('index_l', (0, None), (.5, None), (.9, .1), (2.4, .1), (2.9, None), (seconds, None))
+    m.hold('hand_r', path(t, READY, (.45, READY.at, READY.x, READY.z), (.95, (1.4, -4.15, 1.5), (.75, -.55, .4), (-.35, .2, .9)), (2.35, (1.4, -4.15, 1.5), (.75, -.55, .4), (-.35, .2, .9)), (2.95, (2.4, -2.5, -.2), (.9, 0, .3), (-.3, 0, .95)), (4.2, (3.0, -1.8, .9), (.9, .1, .3), (-.3, 0, .95)), (4.65, (2.3, -2.4, .0), (.9, .1, .3), (-.3, 0, .95)), (5.3, (3.0, -1.8, .7), (.9, .1, .3), (-.3, 0, .95)), (6.0, READY.at, READY.x, READY.z))); h = m.holds['hand_r'][0]; h.at = h.at + rows(.5 * dare, 0, .7 * dare); return m
+def in_his_fist(make):
+    """What lies in a hand that hangs loose turns with the arm: the pistol, the stone, the bottle stay in the fist."""
+    def made(c):
+        m = make(c); hasattr(m, 'W') or m.solve(); W = m.W; gone = m.about.get('gone', np.inf); on = m.t < gone - .5 / RATE; p, R = W['hand_r']; P = p + mul(R, SKELETON.way('hand_r', 'weapon')); Q = R @ SKELETON.turn['weapon']
+        W['weapon'] = np.where(on[:, None], P, W['weapon'][0]), np.where(on[:, None, None], Q, W['weapon'][1]); return rides(m).place_bones()
+    return made
+def rides(m):
+    """What is on the weapon goes with it, unless it is somewhere of its own."""
+    hang_on(m, 'muzzle', *(() if 'load' in m.holds else ('load',)))
+    if 'load' not in m.holds: p, R = m.W['weapon']; m.W['load'] = p + mul(R, m.lie['load']), R
+    m.holds.pop('pack', None); hang_on(m, 'pack')          # none of them has one
+    return hang_on(m, *STRAPS)
+
+# ---------------------------------------------------------------- going: bent, and what he has in his hand first
+def charges(c, seconds=.68, stride=14.2):
+    """He runs at them, bent ahead. The pistol is thrust out before him; a stone is up over his shoulder, ready to be thrown."""
+    m, (w, c1, c2) = running(seconds, stride, 32., high=7.4, bob=.46, back=dict(yaw=17, pitch=20, roll=6)); m.about['carry'] = c; m.lie.update({a: V(*b) for a, b in CARRY[c]['lie'].items()}); S = np.sin
+    m.hold('weapon', IN_HAND).hold('hand_l', swinging(w, 1, 'run', 1.15, 0)).set('elbow_l', (-.95, .5, -.3)).set('fist_l', .9).set('index_l', .85).set('fist_r', CARRY[c]['base']['fist_r']).set('index_r', CARRY[c]['base']['index_r']).add('look.turn', rows(0, -6, 0))
+    if c == 'angry': return m.hold('hand_r', Hold('chest', rows(3.55 + .25 * S(w), -1.45 + .25 * np.cos(w), 3.7 + .30 * np.cos(2 * w - 1)), rows(.86, .05 + .1 * S(w), .42 + .08 * np.cos(2 * w)), (-.42, .1, .88)))
+    return m.set('elbow_r', (-.3, -1, .1)).hold('hand_r', Loose('chest', rows(.9 + .25 * S(w), -2.9 + .15 * np.cos(w), 3.9 + .35 * np.cos(2 * w - 1))))
+def stalks(c, seconds=.9333, stride=10.6):
+    """He goes with long heavy steps, bent ahead, and shakes what he has at every step."""
+    m, (w, c1, c2) = walking(seconds, stride, 17., wide=.95, hips=dict(yaw=11, pitch=7, roll=6, sway=.34), back=dict(yaw=17, pitch=14, roll=6), high=7.3); m.about['carry'] = c; m.lie.update({a: V(*b) for a, b in CARRY[c]['lie'].items()})
+    return m.hold('weapon', IN_HAND).hold('hand_l', swinging(w, 1, 'walk', 1.2, .35)).set('fist_l', .9).set('index_l', .85).set('fist_r', CARRY[c]['base']['fist_r']).set('index_r', CARRY[c]['base']['index_r']).hold('hand_r', Hold('chest', rows(2.75 + .55 * np.cos(w), -2.1, .25 + .35 * np.cos(2 * w - .8)), (.9, .1, .35), (-.35, 0, .95)))
+
+# ---------------------------------------------------------------- shooting
+def fires(c, seconds=.7): return shot(c, seconds, 1.15, 40, 11, -15, 9, .45, .25, .05, .40)          # the arm is thrown up and back, and that shoulder with it
+
+# ---------------------------------------------------------------- throwing
+BEHIND = Loose('chest', (-1.95, -2.85, 3.15))          # no thing of his has an upper side, so the hand lies as the arm likes
+def winds_up(c, seconds=.8):
+    """He goes down into a crouch and back over the right foot, the stone goes up and far behind his head, the left arm points at whom he means, and the left foot comes off the ground."""
+    m = begin(seconds, c); k = m.key; f = seconds / .8; K = lambda n, *q: k(n, *[(a * f, b) for a, b in q]); (lx, ly, la), (rx, ry, ra) = WIDE
+    K('hips.place', (0, None), (.22, (-.5, -.2, 6.1)), (.5, (-1.7, -.3, 5.9)), (.8, (-2.15, -.3, 6.35))); K('hips.turn', (0, None), (.22, (-26, 14, 0)), (.5, (-58, 2, 4)), (.8, (-66, -8, 8))); K('back.turn', (0, None), (.22, (-10, 22, 2)), (.5, (-22, -4, 12)), (.8, (-30, -22, 20))); K('look.turn', (0, None), (.3, (0, 2, 0)), (.8, (-4, -10, 0)))
+    m.feet(((lx, ly, la), (.36 * f, .78 * f, 1.5, 1.0, 0, 2.6)), ((rx, ry, ra), (.04 * f, .34 * f, -3.3, -1.3, -76, .6)), dict(l=[(0, 0), (.5 * f, 0), (.8 * f, -18)], r=[(0, 0)]))
+    return m.hold('weapon', IN_HAND).hold('hand_r', READY, (.02 * f, .34 * f, Loose('chest', (.9, -3.3, -.6)), (.5, -.9, 0)), (.28 * f, .72 * f, BEHIND, (.2, -1.1, .4))).hold('hand_l', FIST, (.1 * f, .6 * f, Loose('chest', (3.1, 2.7, 3.1)))).key('fist_l', (0, None), (.5 * f, .1)).key('index_l', (0, None), (.5 * f, .05))
+LEAVES, PICKS = .10, 1.12          # the stone is out of his hand; the next one is in it
+def hurls(c, seconds=2.3):
+    """The whole body throws it: hips, shoulder, arm, a whole step ahead with the right foot, and his own force carries him down to the ground. There lies the next one; he takes it, comes up with it, and goes back to where he stood."""
+    a = winds_up(c).solve(); m = begin(seconds, c); k = m.key; t = m.t; was = lambda n: a.of(n)[-1]; (lx, ly, la), (rx, ry, ra) = WIDE
+    k('hips.place', (0, was('hips.place')), (.11, (.5, 0, 6.6)), (.30, (2.5, .1, 6.0)), (.48, (3.5, .1, 5.3)), (.80, (3.3, .1, 4.5)), (1.12, (3.1, .1, 4.25)), (1.25, (3.0, .1, 4.35)), (1.65, (1.5, 0, 6.3)), (2.05, None), (seconds, None)); k('hips.turn', (0, was('hips.turn')), (.10, (2, 6, 0)), (.30, (34, 26, 0)), (.50, (36, 32, 0)), (.85, (24, 42, 0)), (1.2, (20, 42, 0)), (1.65, (-4, 20, 0)), (2.1, None), (seconds, None))
+    k('back.turn', (0, was('back.turn')), (.05, (4, -8, 8)), (.15, (26, 20, 0)), (.32, (38, 42, -6)), (.55, (30, 44, -4)), (.95, (14, 50, 2)), (1.2, (12, 48, 2)), (1.65, (0, 22, 0)), (2.1, None), (seconds, None)); k('look.turn', (0, was('look.turn')), (.14, (0, 8, 0)), (.45, (-4, 8, 0)), (.75, (-8, 52, 0)), (1.15, (-8, 54, 0)), (1.5, (0, 4, 0)), (2.0, None), (seconds, None))
+    m.feet(((1.5, 1.0, 0), (1.72, 2.05, lx, ly, la, .4)), ((-3.3, -1.3, -76), (.07, .34, 4.9, -1.2, 0, 1.0), (1.36, 1.72, rx, ry, ra, .5)), dict(l=[(0, -18), (.10, 0), (.3, 26), (.5, 46), (1.2, 54), (1.55, 30), (1.8, 0), (seconds, 0)], r=[(0, 0), (.1, 34), (.3, 4), (.45, 0), (seconds, 0)]))
+    k('knee_l.out', (0, None), (.45, 36), (1.3, 36), (1.9, None)); k('knee_r.out', (0, None), (.45, 20), (1.3, 20), (1.9, None))          # his arm goes down between them
+    from_ground = Hold('ground', (6.8, 1.0, .70), (1, .15, .10), (0, 1, .1)); L = lambda *q: Loose('chest', q)
+    m.hold('weapon', IN_HAND).hold('hand_r', BEHIND, (.0, LEAVES, L(1.3, -2.2, 4.9)), (LEAVES - .01, .22, L(3.5, -.6, 2.0)), (.26, .6, L(3.4, -.9, .6)), (.6, 1.0, from_ground), (1.13, 1.45, Hold('chest', (3.9, .1, .7), (.95, .15, .45), (-.15, .9, .4))), (1.45, 1.85, READY, (.3, 0, .2))); m.set('weapon.size', 1. * ((t < LEAVES) | (t > PICKS)))
+    m.hold('hand_l', Loose('chest', (3.1, 2.7, 3.1)), (.04, .26, L(-1.6, 3.7, .8)), (.6, .95, L(1.9, 2.8, -.5)), (1.5, 2.1, FIST)); k('fist_l', (0, .1), (.5, .3), (1.6, None), (seconds, None)); k('index_l', (0, .05), (.5, .25), (1.6, None), (seconds, None)); k('fist_r', (0, None), (LEAVES, .8), (LEAVES + .07, .05), (.9, .15), (PICKS - .03, .35), (PICKS + .06, None), (seconds, None)); k('index_r', (0, None), (LEAVES, .5), (LEAVES + .07, .02), (.9, .1), (PICKS + .06, None), (seconds, None)); return m
+
+# ---------------------------------------------------------------- falling: what he has in his hand drops where he falls
+BOTTLE = [V(*(k * V(.86, .16, -.48))) + r * V(*o) for k, r in ((1.9, .43), (.7, .43), (-1.3, .1), (0, .6)) for o in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]          # where it reaches to in her hand, neck up, and a stone with it (mob_parts.py)
+def drops(make, side=(.9, -1.5), at=.067, out=None):
+    """The blow opens his hand: what was in it falls and lies beside him, near the hand. out: so far away from him as he stood, for who is whirled through the place where it would fall."""
+    def made(c):
+        bare = {**CARRY[c], 'weapon': None}; was, CARRY[c] = CARRY[c], bare          # he falls as with empty hands, and the thing has a way of its own
+        try: m = make(c)
+        finally: CARRY[c] = was
+        m.hold('weapon', IN_HAND).solve(); in_his_fist(lambda _: m)(c); P, R = m.W['weapon']; roll, high = was['rest']; i = int(round(at * RATE)); yaw = np.degrees(np.arctan2(R[i][1, 0], R[i][0, 0])); end = turn(yaw + 50) @ (turn(0, 0, roll) if c == 'angry' else turn(0, -29)); T = m.W['hips'][0][-1]; h = m.W['hand_r'][0][-1]
+        box = [(a * 1.1, b * high, d * high) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)] if c == 'angry' else BOTTLE; to = P[i, :2] + (h[:2] + V(*side) - P[i, :2]) * (.45 if c == 'angry_throw' else .8) if out is None else P[i, :2] + out * unit(P[i] - m.W['hips'][0][i] * V(1, 1, 0) - P[i] * V(0, 0, 1))[:2]; A, B = falls(m.t, at, P, R, box, end, (0, 0, 0), (.1, 1.1), keeps=.1, to=to, springs=.12)
+        m.about['gone'] = at; m.W['weapon'] = A, B; return rides(m).place_bones()
+    return made
+def brought_in(all_, falls_of_his):
+    """The two ways to carry. all_: what every man does in moves.py."""
+    same = dict(hurt=hurt); stands = dict(stand=brandishes, stand_2=raises_his_fist, stand_3=comes_on, cheer=cheer, walk=stalks, run=charges); dies = {n: drops(f, out=1.3 if n == 'die_spin' else None) if n.startswith('die_') else f for n, f in falls_of_his.items()}
+    return {'angry': {n: in_his_fist(f) for n, f in (stands | same).items()} | dict(aim=aim, fire=fires, reload=quick_clip, hurt_aim=lambda c: flinch(aim(c, FLINCH, False), CARRY[c]['sight'])) | dies,
+            'angry_throw': {n: in_his_fist(f) for n, f in (stands | same | dict(ready=winds_up, strike=hurls)).items()} | dies}

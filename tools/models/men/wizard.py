@@ -3,6 +3,7 @@ from magic_parts import *
 from gla_heroes_parts import over
 
 REPLACES, CARRIES = '', 'bayonet'
+PLAIN = True          # as the pictures of his pack show him
 CHOICES = {}
 
 def wizard(hat, trim, beard, stone, wood=rgb(96, 64, 40), stars=None):

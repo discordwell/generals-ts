@@ -4,14 +4,14 @@ from gla_heroes_parts import *
 
 REPLACES, CARRIES = 'uitrst_skn', 'bomber'
 CHOICES = {'a': ('head', 'a full beard', 'the cloth over his face', 'young, a short beard')}
-BROWN = (rgb(92, 74, 52), rgb(112, 92, 66), rgb(74, 58, 42))          # of his trousers
-CLOTH = (rgb(114, 117, 124), rgb(138, 141, 146), rgb(114, 117, 124))          # of his head
+BROWN = (rgb(54, 43, 33), rgb(68, 55, 42), rgb(43, 34, 27))          # of his trousers
+CLOTH = (rgb(88, 92, 102), rgb(112, 116, 126), rgb(88, 92, 102))          # of his head
 
 def make():
-    m = Man(cloth=(rgb(186, 186, 184), rgb(204, 203, 200), rgb(164, 165, 166)), web=rgb(74, 66, 56), leather=rgb(92, 108, 62), lace=rgb(70, 76, 50), sole=rgb(50, 48, 42), skin=rgb(194, 138, 96), hair=rgb(58, 46, 38)); dark = (rgb(50, 47, 48), rgb(62, 59, 58), rgb(42, 40, 42))
+    m = Man(cloth=(rgb(222, 222, 220), rgb(238, 237, 233), rgb(196, 197, 199)), web=rgb(74, 66, 56), leather=rgb(92, 108, 62), lace=rgb(70, 76, 50), sole=rgb(50, 48, 42), skin=rgb(194, 138, 96), hair=rgb(58, 46, 38)); dark = (rgb(34, 32, 34), rgb(44, 42, 42), rgb(28, 27, 29))
     def waistcoat(c): on = c.rows(0, 15, .004) * (1 - c.rows(5, 7, .003)); c.H *= 1 - .3 * on; c.lay(on, camo(c, *dark, seed=9), .9, .04); drape(c, .03, 1.0, (1, 1, .5), 31); folds(c, c.p.lu * c.row(10), .8, 7, .045, .15, .9, (-.6, .6), seed=14)
     m.trunk(vest=False, over=waistcoat); m.skirt(to=7.15, flare=1.06, colour=dark, hem='army'); with_legs(m); m.neck(); m.hands(glove=False); wrists(m)
-    m.trousers(loose=1.04, seed=13, bloused=False); dyed(m, 'trouser', BROWN); trouser_seat(m, BROWN); m.boots(length=.96, wide=.95, laced=False); m.rags(5.35, army=(0, 1, 2, 3, 4, 5, 6, 7), foot=(0, 1, 2, 3, 4)); slimmer(m.sleeves(army=False)); worn(m, warm=(.98, .945, .885))
+    m.trousers(loose=1.04, seed=13, bloused=False); dyed(m, 'trouser', BROWN); trouser_seat(m, BROWN); m.boots(length=.96, wide=.95, laced=False); m.rags(5.35, army=(0, 1, 2, 3, 4, 5, 6, 7), foot=(0, 1, 2, 3, 4), dusty=.35); slimmer(m.sleeves(army=False)); worn(m, warm=(.98, .945, .885))
     def cuff_and_band(c): c.lay(step(5.16, 5.20, c.y), ARMY * .85, .95, .04, team=True); on = band(2.20, 3.05, c.y + .10 * np.sin(c.v * 2 * np.pi), .03); c.H *= 1 - .5 * on; c.lay(on, ARMY, .95, .03, team=True)
     over(m, 'sleeve', cuff_and_band); sticks_before(m); sticks_behind(m); trigger(m); head_cloth(m, CLOTH)
     m.scarf(colour=CLOTH)

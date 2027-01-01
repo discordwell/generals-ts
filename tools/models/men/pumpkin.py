@@ -2,6 +2,7 @@
 from vegetables_parts import *
 
 REPLACES, CARRIES = '', 'bare'
+PLAIN = True          # as the pictures of his pack show him
 CHOICES = {}
 SKIN, GREEN, GLOW = rgb(232, 128, 22), rgb(98, 120, 44), rgb(255, 214, 92)
 

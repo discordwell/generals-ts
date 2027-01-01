@@ -717,4 +717,5 @@ SETS = __import__('moves_field').mended(SETS)          # Colonel Burton's knife
 SETS = __import__('moves_usa_crew').mended(SETS)          # the pilot with his radio, the man with the long lance and its hose
 SETS = __import__('moves_china').mended(SETS)          # the gun of many barrels, the hacker's aerial and dish, an officer's sign
 SETS['lotus'] = __import__('moves_lotus').hers(ALL)          # China's heroine: the case, and an aerial out of it
+SETS = __import__('moves_folk').mended(SETS)          # who is in no army: the people of the maps, the angry mob, partisans, who burns or dies of poison
 MOVES = {f'{c}/{n}': (lambda f=f, c=c: f(LIKE.get(c, c))) for c, fs in SETS.items() for n, f in fs.items()}

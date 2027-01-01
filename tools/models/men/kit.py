@@ -207,8 +207,9 @@ def blender_mesh(name, co, faces, uv=None, normal=None):
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
 
 KEPT = None          # a file with the shade as Blender traced it last: a quick look takes it from there
+TRACED = None          # if Blender traced the shade of the man made last: how open his open parts are, 1 or a little less (only a tenth of him is more open). It stands in his file (`shade` in extras), and test/men.test.ts lets nobody out without it
 def occlusion(cs, step_=2, samples=48):
-    """Soft shade from the surroundings, traced by Blender on the fine surfaces of the man at rest; one array for each canvas. His legs stand a little apart for it."""
+    """Soft shade from the surroundings, traced by Blender on the fine surfaces of the man at rest; one array for each canvas, 1 where it is open. His legs stand a little apart for it. The corners of a face go round as normals() points, outward: the other way round Blender traces him from inside his clothes, and until 1 January 2027 it did: nobody had a real shade, and all were a quarter too dark."""
     if KEPT and os.path.exists(KEPT) and not BLENDER:
         kept = np.load(KEPT); near = lambda n, m: np.minimum(np.arange(n) * m // n, m - 1); return [kept[c.p.name][np.ix_(near(c.h, kept[c.p.name].shape[0]), near(c.w, kept[c.p.name].shape[1]))].astype(float) if c.p.name in kept else np.ones((c.h, c.w)) * .8 for c in cs]
     if not BLENDER: return [np.ones((c.h, c.w)) * .8 for c in cs]
@@ -217,7 +218,7 @@ def occlusion(cs, step_=2, samples=48):
         co, F, U, base = [], [], [], 0
         for c, P, flip in items:
             i = np.unique(np.r_[np.arange(0, c.h, step_), c.h - 1]); j = np.unique(np.r_[np.arange(0, c.w, step_), c.w - 1]); a, b = len(i), len(j); q = np.arange(a * b).reshape(a, b) + base
-            f = np.stack([q[:-1, :-1], q[1:, :-1], q[1:, 1:], q[:-1, 1:]], -1).reshape(-1, 4); co.append(P[np.ix_(i, j)].reshape(-1, 3)); F.append(f[:, ::-1] if flip else f); base += a * b
+            f = np.stack([q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1]], -1).reshape(-1, 4); co.append(P[np.ix_(i, j)].reshape(-1, 3)); F.append(f[:, ::-1] if flip else f); base += a * b
             e = lambda k, n: k / (n - 1) + np.where(k == 0, -.5, np.where(k == n - 1, .5, 0)) / (n - 1)
             U.append(c.p.uv(np.stack(np.meshgrid(e(i, c.h), e(j, c.w), indexing='ij'), -1).reshape(-1, 2)))
         return blender_mesh(name, np.concatenate(co), np.concatenate(F), np.concatenate(U))
@@ -264,15 +265,22 @@ DEPTH = [float(x) for x in os.environ.get('DEPTH', '.30,.85,1').split(',')]
 def depth(col, team):
     """Cloth, leather and metal get darker, the darker they are, and what is light stays: so light and dark lie far apart on a man, and one finds him on sand, grass and snow. The army's colour stays as it is."""
     light = np.clip(col @ V(.3, .59, .11), 0, 1); k = np.minimum(DEPTH[0] + DEPTH[1] * light, DEPTH[2] if len(DEPTH) > 2 else 1); return col * (k + (1 - k) * team)[..., None]
-def finish(cs, pose):
-    """Shade and put all pieces into the picture: colour, the army's share, roughness."""
-    ao = occlusion(cs); C = np.zeros((SIZE, SIZE, 3)) + rgb(96, 98, 70); T = np.zeros((SIZE, SIZE)); R = np.full((SIZE, SIZE), .9)
+def vivid(c, army=1.12, strong=1.):
+    """From above one knows a man by strong colours, as one did in 2003: on everybody the army's colour gets a little stronger, and red, yellow and orange stay as bright as they are painted, where depth() would take them for dark. Whose page says PLAIN = True was painted without it."""
+    team = np.clip(c.team, 0, 1); col = c.col * (1 + (army - 1) * team)[..., None]; much = step(.38, .62, col.max(-1) - col.min(-1)) * (1 - team); light = col @ V(.3, .59, .11)
+    return col, c.glow + strong * col * (much * np.clip(1 - DEPTH[0] - DEPTH[1] * light, 0, 1))[..., None]
+def finish(cs, pose, plain=False):
+    """Shade and put all pieces into the picture: colour, the army's share, roughness. plain: without vivid()."""
+    global TRACED
+    ao = occlusion(cs); TRACED = round(float(np.percentile(np.concatenate([a.ravel() for a in ao]), 90)), 2) if BLENDER or KEPT and os.path.exists(KEPT) else None
+    if TRACED is not None and TRACED < .8: raise ValueError(f'nothing of him is more open than {TRACED}: was his shade traced from inside his clothes?')
+    C = np.zeros((SIZE, SIZE, 3)) + rgb(96, 98, 70); T = np.zeros((SIZE, SIZE)); R = np.full((SIZE, SIZE), .9)
     for c, a in zip(cs, ao):
         up0, up = standing(c, c.N, pose), standing(c, c.normal(), pose); sun = V(.35, .1, .93); sky = .5 + .5 * up[..., 2]; a = c.open + (1 - c.open) * np.clip(a, 0, 1)
         fold = np.clip((up - up0) @ sun, -.8, .8); dent = np.clip((c.H - blur(c.H, 5)) * 9, -.35, .2)
         shade = (.62 + .57 * a) * (.80 + .27 * sky) * (1 + .75 * fold) * (1 + .5 * dent)
         if not c.p.space: shade = shade * (.93 + .10 * step(0, 12, c.z))                       # lighter above, heavier below
-        deep = np.clip(1 - shade, 0, 1)[..., None]; col = depth(c.col * shade[..., None] * (1 - deep * V(.02, .05, .0) * 1.5), c.team) + c.glow * (.4 + .6 * a[..., None])
+        deep = np.clip(1 - shade, 0, 1)[..., None]; paint, glow = (c.col, c.glow) if plain else vivid(c); col = depth(paint * shade[..., None] * (1 - deep * V(.02, .05, .0) * 1.5), c.team) + glow * (.4 + .6 * a[..., None])
         x, y, h, w, rot = c.p.rect; wrap = lambda q: np.pad(q, [(PAD, PAD)] * 2 + [(0, 0)] * (q.ndim - 2), 'edge'); put = lambda q: wrap(q.swapaxes(0, 1) if rot else q); H, W = ((w, h) if rot else (h, w)); sl = (slice(y - PAD, y + H + PAD), slice(x - PAD, x + W + PAD))
         C[sl] = put(np.clip(col, 0, 1)); T[sl] = put(c.team); R[sl] = put(c.rough)
     return C, T, R

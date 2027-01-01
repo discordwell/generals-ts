@@ -16,7 +16,7 @@ def pictures(name):
     for p in ps:
         if p.like: continue
         c = Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
-    acts = [a for a in ('stand', 'aim', 'run') if f'{who.CARRIES}/{a}' in moves.all]; C, T, _ = finish(cs, moves.pose(f'{who.CARRIES}/stand', 0)); rows = {'grey': [], 'army': []}; share = []
+    acts = [a for a in ('stand', 'aim', 'run') if f'{who.CARRIES}/{a}' in moves.all]; C, T, _ = finish(cs, moves.pose(f'{who.CARRIES}/stand', 0), getattr(who, 'PLAIN', False)); rows = {'grey': [], 'army': []}; share = []
     far = 12.9 * .79 * (high * 2) / (2 * math.tan(math.radians(21))) / high          # so that 12.9 units upright are `high` points at 37.5 degrees
     for a in acts:
         co, n = m.posed(moves.pose(f'{who.CARRIES}/{a}', .1)); mid = V(*np.median(co[:, :2], 0), 6.3)

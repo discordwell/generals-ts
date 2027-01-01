@@ -2,6 +2,7 @@
 from magic_parts import *
 
 REPLACES, CARRIES = '', 'bare'
+PLAIN = True          # as the pictures of his pack show him
 CHOICES = {}
 SHEET = rgb(226, 232, 236)
 

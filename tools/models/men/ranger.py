@@ -5,10 +5,16 @@ from weapons import carbine
 REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'rifle'
 CHOICES = {'a': ('head', 'dark glasses and night vision', 'an open face', 'an open face, darker, night vision with one tube'), 'b': ('gear', 'a radio on his back', 'a small bag for water')}
 
+def cuffs(m):
+    """Pale linings where his sleeves are rolled up, and a pale edge above his boots, as the game's man has them."""
+    PALE = rgb(226, 222, 202); sleeve = m.part('sleeve'); rolled = sleeve.paint; leg = m.leg; cloth = leg.paint
+    def arm(c): rolled(c); c.col = c.col * .72; on = step(3.38, 3.42, c.y); c.H *= 1 - .4 * on; c.lay(on, PALE, .9, .02)
+    def shin(c): cloth(c); c.lay(1 - step(2.58, 2.62, c.z), PALE, .9, .02)
+    sleeve.paint = arm; leg.paint = shin
 def make():
-    m = Man(cloth=(rgb(48, 92, 122), rgb(74, 120, 142), rgb(36, 72, 100)), cover=(rgb(170, 168, 148), rgb(190, 187, 168), rgb(132, 136, 118)), vest=rgb(96, 82, 60), web=rgb(80, 66, 48), strap=rgb(104, 104, 82), leather=rgb(178, 171, 140), lace=rgb(140, 134, 110), sole=rgb(64, 60, 50))
-    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); L = m.look; brown = rgb(84, 64, 48)
-    m.pouch('mag', (1, 0, 9.62), .62, .92, .34, colour=brown); m.pouch('mags', (1, .68, 9.60), .62, .92, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.75), .85, .90, .34, both=True, colour=brown); m.pouch('belt', (-.5, 1.6, 8.6), .72, .80, .34, flap=.45); m.pouch('canteen', (-.9, -1.3, 8.5), .8, 1.0, .42, flap=.3)
+    m = Man(cloth=(rgb(12, 80, 116), rgb(40, 112, 146), rgb(6, 62, 94)), cover=(rgb(180, 180, 170), rgb(202, 201, 190), rgb(142, 145, 138)), vest=rgb(50, 48, 52), web=rgb(40, 38, 42), canvas=rgb(46, 42, 42), strap=rgb(52, 50, 50), gun=rgb(34, 37, 42), leather=rgb(100, 40, 28), lace=rgb(208, 196, 164), sole=rgb(58, 40, 34))
+    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); cuffs(m); L = m.look; brown = rgb(58, 38, 32)
+    m.pouch('mag', (1, 0, 9.40), .56, .74, .34, colour=brown); m.pouch('mags', (1, .64, 9.38), .56, .74, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.40), .80, .72, .34, both=True, colour=brown)          # low, so that his chest is one field of the army's colour; m.pouch('belt', (-.5, 1.6, 8.6), .72, .80, .34, flap=.45); m.pouch('canteen', (-.9, -1.3, 8.5), .8, 1.0, .42, flap=.3)
     m.helmet(); dark = rgb(128, 86, 62)
     m.only = 'a:1'; m.head('head1', eyes=False, beard=.4); m.goggles('goggles1'); m.night_vision('nv1', 2); m.forearms(3.4, 'forearm1')
     m.only = 'a:2'; m.head('head2', beard=.3, jaw=1.08, mood=-.3); m.night_vision('nv2', 0); m.forearms(3.4, 'forearm2')

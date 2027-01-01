@@ -231,11 +231,11 @@ def stick(m, name, at, bones, R=UPRIGHT, r=.155, h=.60, cols=6, like=None):
     """One stick, its middle at `at`: a roll of red paper with pale ends."""
     def paint(c): d = c.p.lu - c.s; c.lay(c.all, PAPER, .8); c.col = c.col * (.90 + .16 * cloud(c.P, 2., 3, 2))[..., None]; c.lay(1 - step(.10, .13, np.minimum(d, c.s)), rgb(206, 176, 132), .85); c.lay(band(r + .20, r + .32, d, .015), PAPER * .62, .85)
     return m.add(name, turned([(-h, 0), (-h + .01, r), (h - .05, r), (h, r * .72), (h + .02, 0)], cols, tuple(at), R), bones, paint, fine=.8, **({'like': like} if like else {}))
-def sticks_before(m, colour=rgb(196, 44, 36), z=9.92, w=2.30, h=1.66, d=.86, n=4):
+def sticks_before(m, colour=rgb(226, 36, 30), z=9.92, w=2.46, h=1.90, d=.88, n=4):
     """A red block before his chest with black straps round it and a plain pale label, out of which thick sticks look, wired to each other."""
     L = m.look; c0 = V(m.body.near(V(1, 0, z))[0][0] - .02, 0, z); B = stuck(W_TRUNK, c0); top = z + h / 2; black = rgb(44, 42, 42)
     def block_(c):
-        c.lay(c.all, colour, .9); drape(c, .02, 1.1, (1, 1, .6), 8); face = step(.5, .8, c.LN[..., 0]); [c.lay(band(q - .11, q + .11, c.z, .015), black, .9, .035) for q in (z - .58, z + .50)]
+        c.lay(c.all, colour, .9); c.glow += V(.26, .03, .02); drape(c, .02, 1.1, (1, 1, .6), 8); face = step(.5, .8, c.LN[..., 0]); [c.lay(band(q - .11, q + .11, c.z, .015), black, .9, .035) for q in (z - .58, z + .50)]
         e = np.maximum(np.abs(c.y) - .46, np.abs(c.z - z + .04) - .30); c.lay((1 - step(-.02, .02, e)) * face, rgb(224, 214, 190), .9, .03); seam(c, np.where(face > .5, e + .07, 9), .02, .0, .12)
     m.add('bag-front', pillow(c0, (0, 1, 0), (0, 0, 1), (1, 0, 0), w, h, d, .13, cols=2, sink=.25, bulge=.05, wall=.80), B, block_, loop=False, flat=2.5); ends = []
     for i in range(n): k = i - (n - 1) / 2; R = about('x', -3 * k) @ UPRIGHT; at = V(c0[0] + .44, k * .50, top - .06 + .08 * (i % 2)); stick(m, f'front{i}', at, B, R, r=.22, h=.56, cols=6, like='front0' if i else None); ends.append(at + R @ V(.56, 0, 0))
@@ -312,17 +312,16 @@ def canisters(m, z=11.0, r=.79, h=1.62, apart=.82, white=rgb(232, 226, 204), dar
     def box(c): c.lay(c.all, white, .7); seam(c, edge_of(c) - .22, .03, .02, .12); q = np.hypot(c.y, c.z - 10.52); c.lay(1 - step(.15, .18, q), dark, .6, .02); c.lay(1 - step(.09, .11, q), rgb(206, 200, 180), .5)
     def metal(c): c.lay(c.all, steel, .5); light(c, .2)
     m.add('mixer', pillow(c0, (0, 1, 0), (0, 0, 1), (1, 0, 0), .98, .86, .32, .08, sink=.2), on, box, loop=False, flat=3); m.add('tap', turned([(-.20, 0), (-.20, .09), (.06, .10), (.10, .17), (.20, .17), (.22, 0)], 7, (c0[0] + .16, 0, 9.92), up), on, metal, flat=2, fine=.7)
-def poison_gun(m, long=6.8, tooth=1.9, slant=40):
-    """What throws his poison: a long flat body of blue steel, a thick pipe out of it with a flared mouth, and below them the large bottle, which slants down ahead of his hand like the second tooth of a fork: it is the `load`. Nothing of it is as high as his face before the grip; from there a bent rod goes outward past his cheek to a pad that lies against the shoulder from before."""
-    L = m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); steel = gunmetal(m); black = rgb(50, 54, 58); YELLOW = rgb(222, 212, 62); seat('muzzle', 'weapon', (long, 0, .56)); seat('load', 'weapon', (1.0, 0, .2))
+def poison_gun(m, long=7.3, tooth=1.9, slant=40):
+    """What throws his poison, held at the hip as he sprays with it (`spray`): a long flat blade of blue steel over all of it, below it a thick pipe with a flared mouth, a bar for the left hand, and ahead of that the large bottle, which slants down like the second tooth of a fork: it is the `load`. Its mouth lies where the game lets his poison begin while he shoots."""
+    L = m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); steel = gunmetal(m); black = rgb(50, 54, 58); YELLOW = rgb(222, 212, 62); Y, Z = .05, 1.15; seat('muzzle', 'weapon', (long, Y, Z)); seat('load', 'weapon', (3.1, 0, .9))
     def dark_(c): c.lay(c.all, black, .75); light(c, .14)
-    def body(c): steel(c); [c.lay(band(q - .07, q + .07, c.a, .015), black, .6, .03) for q in (.62, 3.12)]; [c.lay(band(q - .05, q + .05, c.a, .012) * band(-.17, .17, c.b, .02) * (c.LN[..., 2] > .8), black, .8, -.03) for q in (.9, 1.08, 1.26, 1.44)]
-    B = block([.20, .5, 1.5, 1.75, 2.8, 3.02, 3.14, 3.34], -.36, .36, .27, .86, .13); waist = (B[..., 0] > 1.7) & (B[..., 0] < 2.9); B[waist] *= V(1, .53, 1); on('body', B, body, flat=2.5)          # slim where his left hand closes round it
-    def tube(c): steel(c); c.lay(band(5.30, 5.46, c.a, .015), YELLOW, .6, .03); c.lay((c.u > c.row(4) - .004) * 1., black * .6, .9)
-    on('tube', turned([(3.2, .24), (long - .80, .24), (long - .30, .40), (long, .42), (long - .02, .31), (long - .5, 0)], 10, (0, 0, .56)), tube, flat=2)
-    on('grip', pipe([(.14, 0, .40), (.05, 0, .10), (-.05, 0, -.24), (-.14, 0, -.58)], [(.15, .22), (.13, .18), (.13, .18), (.15, .20)], 7, up=(0, 1, 0)), dark_, fine=.7); on('guard', pipe([(.20, 0, .30), (.26, 0, -.02), (.52, 0, -.06), (.68, 0, .30)], [.05] * 4, 4, up=(0, 1, 0), close=(False, False)), steel, fine=.4)
-    on('stock', pipe([(.28, -.05, .58), (-.14, -.20, .58), (-.56, -.47, .46), (-.98, -.54, .22), (-1.5, -.56, .14), (-2.05, -.56, .14)], [.11] * 6, 6, close=(False, False)), dark_, fine=.6); on('butt', block([-2.24, -1.99], -.74, -.38, -.24, .54, .08), dark_, flat=2, fine=.7)
-    on('sight', pipe([(.95, 0, .84), (.95, 0, 1.16)], [(.07, .24), (.06, .18)], 4, up=(0, 1, 0), turn=45), dark_, flat=3, fine=.6)
+    def body(c): steel(c); [c.lay(band(q - .07, q + .07, c.a, .015), black, .6, .03) for q in (.10, 2.90, 5.2)]; [c.lay(band(q - .05, q + .05, c.a, .012) * band(-.15, .15, c.b, .02) * (c.LN[..., 2] > .8), black, .8, -.03) for q in (3.4, 3.58, 3.76, 3.94)]
+    on('body', block([-1.15, -.95, 5.7, 6.0], -.24, .30, 1.46, 1.95, .10), body, flat=2.5); on('back', block([-.45, -.3, .66, .80], -.26, .34, .78, 1.50, .10), body, flat=2.5)
+    def tube(c): steel(c); c.lay(band(long - 1.5, long - 1.34, c.a, .015), YELLOW, .6, .03); c.lay((c.u > c.row(4) - .004) * 1., black * .6, .9)
+    on('tube', turned([(2.56, .28), (long - .80, .28), (long - .30, .42), (long, .44), (long - .02, .33), (long - .5, 0)], 10, (0, Y, Z)), tube, flat=2)
+    on('bar', turned([(.74, .21), (2.62, .21)], 8, (0, .22, 1.05)), dark_, fine=.7)          # where his left hand closes
+    on('grip', pipe([(.12, .05, .92), (.06, .02, .42), (0, 0, .12), (-.06, 0, -.22), (-.14, 0, -.58)], [(.13, .22), (.12, .19), (.12, .17), (.12, .17), (.14, .19)], 8, up=(0, 1, 0)), dark_, fine=.7); on('guard', pipe([(.24, .04, .80), (.26, 0, .0), (.54, 0, -.05), (.74, .04, .80)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), steel, fine=.4)
     def bottle(c): c.lay(c.all, YELLOW, .5); light(c, .2); c.lay((c.u < c.row(3)) * 1., black, .7); [c.lay(band(q - .05, q + .05, c.s - c.p.lu * c.row(4), .012), black, .7, .03) for q in (.35, 1.25)]
     m.add('bottle', turned([(-.22, .14), (.10, .14), (.14, .24), (.34, .24), (.46, .34), (tooth - .22, .34), (tooth - .04, .24), (tooth, 0)], 9, (0, 0, 0), about('y', slant)), solid('load'), bottle, space='load', flat=2, fine=.9)
 def along(path, weights):

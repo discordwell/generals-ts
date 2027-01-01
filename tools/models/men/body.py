@@ -136,8 +136,8 @@ class Man:
             seam(c, np.where(c.z > s + .05, x - 1.28 + w * w * .9, 9), .03); seam(c, np.where(c.z > s + .05, x + .35 + (c.z - .6) * .25, 9), .03)
         m.add('shaft', net, W_LEG, shaft, both=True, fine=.9); m.add('foot', P, W_FOOT, shoe, both=True, flat=2, point=False, fine=.9)
 
-    def rags(m, top, army=(1, 4, 7), foot=(1,), width=.66, pale=rgb(224, 206, 150), dust=rgb(178, 148, 98)):
-        """Torn strips wound round the legs from the feet up to `top`, each another piece: undyed cloth, and some in the army's colour (`army`, counted from the ground; `foot`, from the toes). They overlap and crumple, here and there what is below shows between two, and they are dusty at the feet."""
+    def rags(m, top, army=(1, 4, 7), foot=(1,), width=.66, pale=rgb(224, 206, 150), dust=rgb(178, 148, 98), dusty=1.):
+        """Torn strips wound round the legs from the feet up to `top`, each another piece: undyed cloth, and some in the army's colour (`army`, counted from the ground; `foot`, from the toes). They overlap and crumple, here and there what is below shows between two, and they are dusty at the feet (`dusty`: how much; on snow and grass the dust takes the feet from who looks for him)."""
         def wind(c, top, along, army):
             n = 2 * noise(c.P, 2.2, 21) - 1; q = along + .10 * n + .05 * np.sin(c.v * 12.6); i = np.floor(q / width).astype(int); d = q - i * width; on = 1 - step(top - .04, top + .04, c.z + .10 * np.sin(c.v * 9) + .06 * n)
             tone = np.array([.96, 1.02, .88, 1., .93, .85, 1.03, .90])[i % 8] * (.90 + .20 * cloud(c.P, 1.3, 15, 2)); dyed = np.isin(i, army) * 1.
@@ -145,7 +145,7 @@ class Man:
             c.H *= 1 - on; c.lay(on * (1 - dyed), pale * 1., .95); c.lay(on * dyed, ARMY * .92, .95, team=True); c.H += on * (.045 * edge + .035 * crease)
             c.col = c.col * (1 + on * (tone - 1) + on * .10 * crease - on * .10 * np.exp(-(d / .09) ** 2))[..., None]
             hole = on * step(.55, .80, noise(np.stack([c.v * c.p.lv * .55, i * 5.1, i * 1.7], -1), 1., 33)) * (1 - step(.03, .15, d)) * step(1.2, 1.5, c.z); c.lay(hole * .8, rgb(104, 84, 58), .95, -.04)
-            old = on * np.clip((1 - step(.15, 1.7, c.z)) * (.18 + .8 * cloud(c.P, 1.6, 9, 2)), 0, .65); c.col = mix(c.col, dust, old); c.team = c.team * (1 - old)
+            old = on * np.clip((1 - step(.15, 1.7, c.z)) * (.18 + .8 * cloud(c.P, 1.6, 9, 2)), 0, .65) * dusty; c.col = mix(c.col, dust, old); c.team = c.team * (1 - old)
         leg = m.part('trouser'); old = leg.paint
         def shin(c): old(c); wind(c, top, c.z + c.v * width, army)
         leg.paint = shin

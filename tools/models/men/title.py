@@ -15,7 +15,7 @@ def person(name, act, at, turn, army=0, choice=1, size=1.):
         for p in man.parts: groups.setdefault(p.only or 'body', []).append(p)
         pose = MOVES.pose(who.CARRIES + '/stand', 0); cs = []
         for p in man.parts: c = Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
-        C, T, _ = finish(cs, pose); _made[name] = ({k: Mesh(v) for k, v in groups.items()}, C, T, who.CARRIES, {k: v.copy() for k, v in kit.REST.items()}); kit.REST.update(rest)
+        C, T, _ = finish(cs, pose, getattr(who, 'PLAIN', False)); _made[name] = ({k: Mesh(v) for k, v in groups.items()}, C, T, who.CARRIES, {k: v.copy() for k, v in kit.REST.items()}); kit.REST.update(rest)
     meshes, C, T, carries, rest = _made[name]; was = {k: v.copy() for k, v in kit.REST.items()}; kit.REST.update(rest); pose = MOVES.pose(f'{carries}/{act[0]}', act[1]); R = about('z', turn) * size; out = []
     for k, m in meshes.items():
         if ':' in k and not k.endswith(f':{choice}'): continue

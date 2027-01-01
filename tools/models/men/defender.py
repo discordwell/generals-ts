@@ -7,7 +7,7 @@ CHOICES = {'a': ('head', 'dark glasses and two tubes of night vision', 'an open 
 
 def make():
     m = Man(vest=rgb(76, 70, 50), web=rgb(64, 58, 42), cloth=(rgb(72, 92, 52), rgb(96, 110, 68), rgb(54, 72, 40)), cover=(rgb(186, 186, 158), rgb(210, 206, 184), rgb(146, 150, 122)), olive=rgb(38, 46, 34), iron=rgb(42, 46, 42), rubber=rgb(34, 36, 34), leather=rgb(190, 184, 154), lace=rgb(140, 134, 110), sole=rgb(64, 60, 50)); m.trunk(); m.braces()
-    m.trousers(colour=(rgb(100, 144, 60), rgb(126, 164, 82), rgb(78, 118, 46))); m.knees(); m.boots(); m.cargo(); m.neck(); m.sleeves(); m.hands()
+    m.trousers(colour=(rgb(88, 142, 44), rgb(112, 164, 64), rgb(68, 116, 34))); m.knees(); m.boots(); m.cargo(); m.neck(); m.sleeves(); m.hands()
     V_ = m.look['vest']
     m.pouch('mag', (1, 0, 10.05), .70, 1.10, .34); m.pouch('mags', (1, .74, 10.03), .70, 1.10, .34, both=True); m.pouch('chest', (1, 0, 11.08), 1.25, .50, .16, flap=.5, tab=False)
     m.pouch('side', (-.05, 2, 9.9), .95, .95, .34, both=True); m.pouch('belt', (-.6, 1.6, 8.7), .72, .80, .34, flap=.45)

@@ -2,6 +2,7 @@
 from magic_parts import *
 
 REPLACES, CARRIES = '', 'thrower'
+PLAIN = True          # as the pictures of his pack show him
 CHOICES = {'a': ('head', 'a top hat', 'a bucket', 'a paper crown')}
 SNOW, COAL, TWIG = rgb(232, 238, 246), rgb(26, 26, 30), rgb(92, 64, 42)
 
