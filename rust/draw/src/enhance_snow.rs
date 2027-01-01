@@ -113,7 +113,10 @@ struct Lies {
 /// What the wind has made of it over a whole map: soft hills of snow, or of sand what enhance_desert.rs says
 enum Form {
     Snow([Field; 2]),
-    Sand(Field),
+    Sand(enhance_desert::Form),
+}
+fn snow_hills() -> Form {
+    Form::Snow([(301, 4), (302, 9)].map(|(seed, across)| Field::clouds(256, across, 2, 0.35, seed).levelled()))
 }
 
 #[derive(Default)]
@@ -137,8 +140,8 @@ pub struct Winter {
 }
 
 impl Winter {
-    /// Another map, or other heights. So much of it has snow, and so much is dry.
-    pub fn begin(&mut self, head: &Head, heights: &[u8], much: f32, dry: f32) {
+    /// Another map, or other heights. So much of it has snow, and so much is dry. `sandy`: `Ground::sand_around`
+    pub fn begin(&mut self, head: &Head, heights: &[u8], sandy: Vec<u8>, much: f32, dry: f32) {
         (self.much, self.dry) = (much, dry);
         self.feet.clear();
         self.recoils.clear();
@@ -146,7 +149,7 @@ impl Winter {
             gl::delete_texture(old.texture);
         }
         if much > 0.0 || dry > 0.0 {
-            self.lies = Some(Lies::new(head, heights, dry > much));
+            self.lies = Some(Lies::new(head, heights, if dry > much { Form::Sand(enhance_desert::Form::new(sandy)) } else { snow_hills() }));
         }
     }
 
@@ -273,7 +276,7 @@ fn eye_of(camera: &[[f32; 4]; 4]) -> Vector {
 }
 
 impl Lies {
-    fn new(head: &Head, heights: &[u8], is_sand: bool) -> Lies {
+    fn new(head: &Head, heights: &[u8], form: Form) -> Lies {
         let cells = [head.columns as usize - 1, head.rows as usize - 1];
         let fine = match cells[0].max(cells[1]) {
             0..=680 => 3,
@@ -297,11 +300,6 @@ impl Lies {
         // The middle of the map comes last, and is taken first.
         let mut wanted: Vec<[usize; 2]> = (0..tiles[0] * tiles[1]).map(|at| [at % tiles[0], at / tiles[0]]).collect();
         wanted.sort_by_key(|&[x, y]| std::cmp::Reverse((2 * x).abs_diff(tiles[0]) + (2 * y).abs_diff(tiles[1])));
-        let form = if is_sand {
-            Form::Sand(enhance_desert::form())
-        } else {
-            Form::Snow([(301, 4), (302, 9)].map(|(seed, across)| Field::clouds(256, across, 2, 0.35, seed).levelled()))
-        };
         Lies { texture, size, fine, above: above(head, heights, cells), form, wanted }
     }
 
@@ -361,16 +359,16 @@ impl Lies {
             let y = place(below, row as isize - 1);
             for column in 0..columns {
                 let x = place(left, column as isize - 1);
-                let (high, wild) = match &self.form {
-                    Form::Sand(form) => enhance_desert::high(form, [x, y]),
+                let (high, wild, flown) = match &self.form {
+                    Form::Sand(form) => form.high([x, y], head),
                     Form::Snow(hills) => {
                         let hill =
                             |k: usize, size: f32, turn: [f32; 2]| hills[k].sample((x * turn[0] + y * turn[1]) / size, (y * turn[0] - x * turn[1]) / size);
                         let small = hill(1, 0.9, [0.8, 0.6]);
-                        (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small)
+                        (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small, 0.0)
                     }
                 };
-                deep.push((high, drift(&near, [x, y], wild)));
+                deep.push((high, drift(&near, [x, y], wild).max(flown)));
             }
         }
         let mut texels = Vec::with_capacity(wide * high);

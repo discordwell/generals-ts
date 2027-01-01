@@ -208,6 +208,12 @@ fn add(all: &mut Vec<Rect>, new: Rect) {
     }
 }
 
+/// The class of what covers more than half of a cell
+fn upper_class([_, _, covers, last]: &[u32; 4]) -> u32 {
+    let is_second = (0..4).map(|corner| covers >> (8 * corner) & 255).sum::<u32>() > 510;
+    last >> if is_second { 16 } else { 8 } & 255
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Loose {
     No,
@@ -545,7 +551,8 @@ impl Ground {
             let part = |is: fn(&Own, u32) -> bool| {
                 (0..256).filter(|&class| is(&self.own, class)).map(|class| counts[class as usize]).sum::<usize>() as f32 / self.own_cells.len() as f32
             };
-            self.winter.begin(&self.head, &self.heights, part(Own::is_snow), part(Own::is_dry));
+            let sandy = self.sand_around(enhance_desert::BESIDE);
+            self.winter.begin(&self.head, &self.heights, sandy, part(Own::is_snow), part(Own::is_dry));
             self.sand = self.own.sand(|class| counts[class as usize]);
             self.roads.look_again();
         }
@@ -558,6 +565,30 @@ impl Ground {
         let (column, row, right, up) = (x as u32, y as u32, x.fract(), y.fract());
         let between = |row: u32| self.height(column, row) * (1.0 - right) + self.height(column + 1, row) * right;
         (between(row) * (1.0 - up) + between(row + 1) * up) * step
+    }
+
+    /// For each corner how many of the cells around it, so many each way, have sand: of 255
+    pub fn sand_around(&self, beside: u32) -> Vec<u8> {
+        let Head { columns, rows, .. } = self.head;
+        let wide = columns as usize;
+        // How many of them lie below and left of each corner: so a square is counted at once.
+        let mut sums = vec![0u32; wide * rows as usize];
+        for row in 1..rows as usize {
+            let mut line = 0;
+            for column in 1..wide {
+                line += self.own.is_sand(upper_class(&self.own_cells[(row - 1) * (wide - 1) + column - 1])) as u32;
+                sums[row * wide + column] = sums[(row - 1) * wide + column] + line;
+            }
+        }
+        let range = |at: u32, most: u32| [at.saturating_sub(beside) as usize, (at + beside).min(most - 1) as usize];
+        (0..columns * rows)
+            .map(|at| {
+                let ([left, right], [low, top]) = (range(at % columns, columns), range(at / columns, rows));
+                let sum = |column: usize, row: usize| sums[row * wide + column];
+                let many = sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low);
+                (many * 255 / (4 * beside * beside)) as u8
+            })
+            .collect()
     }
 
     /// What hangs in the air for a while where somebody drives or shoots: None if nothing does, and in it None for snow, or the colour of dust and how much there is of it
@@ -587,10 +618,7 @@ impl Ground {
         if !(x >= 0.0 && y >= 0.0 && x < (columns - 1) as f32 && y < (rows - 1) as f32) {
             return 0;
         }
-        let [_, _, covers, last] = self.own_cells[(y as u32 * (columns - 1) + x as u32) as usize];
-        // What covers more than half of it
-        let is_second = (0..4).map(|corner| covers >> (8 * corner) & 255).sum::<u32>() > 510;
-        last >> if is_second { 16 } else { 8 } & 255
+        upper_class(&self.own_cells[(y as u32 * (columns - 1) + x as u32) as usize])
     }
 
     /// What lies on things here
@@ -965,7 +993,7 @@ impl Ground {
                 gl::uniform4fv(program.places[9], &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], a, b, c]);
             }
             if program.places[10] >= 0 {
-                gl::uniform4fv(program.places[10], &[enhance_desert::say(self.sand, enhance.lively)]);
+                gl::uniform4fv(program.places[10], &enhance_desert::say(self.sand, self.own.sand_picture(), enhance.lively));
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights

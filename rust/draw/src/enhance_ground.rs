@@ -329,6 +329,11 @@ impl Own {
         self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes)))
     }
 
+    /// Where the picture of sand lies among the others, and one over its extent
+    pub fn sand_picture(&self) -> [f32; 2] {
+        [Kind::Sand, Kind::Dunes].into_iter().find_map(|kind| Some([self.layer(kind)? as f32, 1.0 / kind.extent()])).unwrap_or([-1.0, 0.0])
+    }
+
     /// The colour of the sand of this map, if there is any: of each class as much as `count` says. What is bluer than red lies below water.
     pub fn sand(&self, count: impl Fn(u32) -> usize) -> Option<[f32; 3]> {
         let all = (1..=self.classes.len() as u32).filter(|&number| self.is_sand(number)).filter_map(|number| {
@@ -604,7 +609,7 @@ void lookAround() {
   wideFar = texture(wide, world.xy * .0011);
   wideNear = texture(wide, world.yx * vec2(.0043, -.0043) + .31);
   ragged = texture(wide, world.xy * .043).w - .5;
-  if (desert.w > 0.) ragged = streaked(ragged);
+  if (desert[0].w > 0.) ragged = streaked(ragged);
 }
 #endif
 ";
@@ -653,7 +658,7 @@ pub const PIXEL_COLOUR: &str = "
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
   dry *= 1. - min(1.4 * wet, 1.);
-  if (desert.w > 0.) windOn(soil, dry);
+  if (desert[0].w > 0.) windOn(soil, dry);
   if (holesWay[2].w > 0.) burn(soil, (dry.x + dry.y) * (1. - soil.snow));
   bloom(soil, likes, over, track.a);
   float pool = green[3].z > 0. ? rainOn(soil, likes, clamp(-track.z, 0., 1.), over.a) : 0.;

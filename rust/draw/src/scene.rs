@@ -916,7 +916,7 @@ impl Scene {
         self.light.shed(0);
         if let Some(sand) = ground.sand {
             let mut roads = std::mem::take(&mut ground.roads);
-            let much = enhance_desert::say(Some(sand), self.enhance.lively)[3];
+            let much = enhance_desert::strength(self.enhance.lively);
             roads.lay(view, ground, [sand, ground.light()], much, (self.skins[&SHROUD].texture, self.weather.shroud));
             ground.roads = roads;
         }

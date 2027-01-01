@@ -2,11 +2,12 @@
 //! goes some of it with the wind. All of it is light on a form and a little of the sand's own colour: it stays calm, and whoever stands on it is seen at a glance.
 
 use paint::dry::swells;
-use paint::field::{Field, smooth};
+use paint::field::{Field, mix, smooth};
 use paint::ground::Kind;
 
 use crate::enhance_ground::mood;
 use crate::enhance_snow::{STEEPEST, WIND};
+use crate::ground::Head;
 use crate::pose::Vector;
 
 /// Points of the picture of all swells, and units of the map from one to the next: it begins again after 1,843 units.
@@ -26,20 +27,50 @@ pub const AWAY: &str = "vec2(.006, .031)";
 /// How high the forms of the sand are in each of the three ways, and how far it reaches over roads
 const WAYS: [f32; 3] = [0.5, 1.0, 1.6];
 
-/// The swells of a map
-pub fn form() -> Field {
-    swells(SIZE, SWELLS, 401)
+/// So far from sand the wind still carries some of it onto other ground, in cells.
+pub const BESIDE: u32 = 4;
+
+/// What the wind has made of a map's sand
+pub struct Form {
+    swells: Field,
+    /// Strips that lie with the wind, for the tongues in which sand runs out
+    strips: Field,
+    /// How much sand lies around each corner of the map, of 255
+    sandy: Vec<u8>,
 }
 
-/// How high the sand lies here above what the map says, and something from -2 to 2 by which no two drifts are the same
-pub fn high(form: &Field, [x, y]: [f32; 2]) -> (f32, f32) {
-    let here = |far: f32| form.sample(x / POINT + far, y / POINT - far);
-    (HIGH * here(0.0), 3.0 * here(0.5 * SIZE as f32))
+impl Form {
+    pub fn new(sandy: Vec<u8>) -> Form {
+        Form { swells: swells(SIZE, SWELLS, 401), strips: Field::clouds(256, 8, 4, 0.55, 402).levelled(), sandy }
+    }
+
+    /// How high the sand lies here above what the map says; something from -2 to 2 by which no two drifts are the same; and how deep what was blown here from the sand beside lies
+    pub fn high(&self, [x, y]: [f32; 2], head: &Head) -> (f32, f32, f32) {
+        let here = |far: f32| self.swells.sample(x / POINT + far, y / POINT - far);
+        (HIGH * here(0.0), 3.0 * here(0.5 * SIZE as f32), 1.2 * self.flown([x, y], head))
+    }
+
+    fn flown(&self, [x, y]: [f32; 2], head: &Head) -> f32 {
+        let [u, v] = [(x, head.columns), (y, head.rows)].map(|(k, most)| (k / head.cell + head.border as f32).clamp(0.0, most as f32 - 1.001));
+        let (column, row, right, up) = (u as usize, v as usize, u.fract(), v.fract());
+        let at = |i: usize, j: usize| self.sandy[(row + j) * head.columns as usize + column + i] as f32 / 255.0;
+        let sandy = mix(mix(at(0, 0), at(1, 0), right), mix(at(0, 1), at(1, 1), right), up);
+        if sandy == 0.0 {
+            return 0.0;
+        }
+        let (along, aside) = (x * WIND[0] + y * WIND[1], y * WIND[0] - x * WIND[1]);
+        smooth(0.0, 1.0, 2.6 * sandy - 0.55 + 0.5 * self.strips.sample(along * 0.16, aside * 0.9))
+    }
 }
 
-/// For the shader: the colour of the sand, and one of `WAYS`, or 0 if there is no sand. `asked` is `Enhance::lively`.
-pub fn say(sand: Option<Vector>, asked: u32) -> [f32; 4] {
-    sand.map_or([0.0; 4], |[r, g, b]| [r, g, b, WAYS[if asked == 0 { 1 } else { asked as usize - 1 }]])
+/// One of `WAYS`. `asked` is `Enhance::lively`.
+pub fn strength(asked: u32) -> f32 {
+    WAYS[if asked == 0 { 1 } else { asked as usize - 1 }]
+}
+
+/// For the shader: the colour of the sand, and how strong all of this is, 0 if there is no sand; where its picture lies, and one over its extent
+pub fn say(sand: Option<Vector>, [layer, scale]: [f32; 2], asked: u32) -> [[f32; 4]; 2] {
+    sand.map_or([[0.0; 4]; 2], |[r, g, b]| [[r, g, b, strength(asked)], [layer, scale, 0.0, 0.0]])
 }
 
 /// How far the air trembles over the ground when the sun stands so high, 1 for right above, in points of a picture that is 1,080 high: at noon a little, and only where the ground is far away.
@@ -48,7 +79,7 @@ pub fn heat(high: f32, asked: u32) -> f32 {
 }
 
 const PIXEL: &str = "
-uniform vec4 desert; // `say`
+uniform vec4 desert[2]; // `say`
 /// How much sand there is, how much baked earth, and how much grass
 vec3 dryOf(vec4 kind[4]) { return vec3(kind[3].x == SAND || kind[3].x == DUNES, kind[3].x == EARTH, kind[3].x == GRASS); }
 
@@ -62,14 +93,21 @@ float streaked(float ragged) { return .5 * ragged + 1.1 * (texture(wide, vec2(do
 void windOn(inout Soil soil, vec3 dry) {
   vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw); // which way it goes up, how deep what was blown here is, how far it lies above its surroundings
   vec2 slope = (here.xy * 255. - 127.5) / 127.5 * STEEPEST;
-  float blown = smoothstep(.15, .9, here.z + .5 * ragged) * (1. - soil.snow) * (1. - .7 * dry.z), loose = max(dry.x, blown);
-  soil.lean.xy -= slope * max(loose, .25 * dry.y) * shown() * desert.w;
-  // What the wind has brought is the sand of this map, whatever it lies on.
-  soil.colour = mix(soil.colour, desert.rgb * (.94 + .1 * soil.height), .85 * blown * (1. - dry.x));
+  // What was blown here from the sand beside, or against a wall, is sand, whatever it lies on, and has its ripples. On steep ground it does not stay.
+  float blown = smoothstep(.15, .9, here.z * 4.05 + .35 * ragged) * (1. - soil.snow) * (1. - .6 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
+  if (blown > 0. && desert[1].x >= 0.) {
+    vec4 look; vec2 ripple;
+    lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
+    Soil sand = Soil(desert[0].rgb * (1. + .1 * (look.x * 2. - 1.)), vec3(-.4 * shown() * ripple, 0.), look.z, 0.);
+    blown *= .9;
+    soil.colour = mix(soil.colour, sand.colour, blown);
+    soil.lean = mix(soil.lean, sand.lean, blown);
+  }
+  soil.lean.xy -= slope * max(loose, .25 * dry.y) * shown() * desert[0].w;
   // Crests are dry and pale, in the hollows lies what is coarse and dark.
   soil.colour *= 1. + .07 * (here.w - .5) * loose;
   float veil = .5 * lively[MOODS - 1].y * veilAt(2.5) * (dry.x + .7 * dry.y);
-  soil.colour = mix(soil.colour, desert.rgb * 1.15, .3 * veil);
+  soil.colour = mix(soil.colour, desert[0].rgb * 1.15, .3 * veil);
   soil.lean *= 1. - .5 * veil;
 }
 ";

@@ -7,7 +7,7 @@ use crate::enhance_desert::AWAY;
 use crate::enhance_snow::WIND;
 use crate::format::Plain;
 use crate::gl;
-use crate::ground::{Ground, Loose, sides, touches};
+use crate::ground::{Ground, sides, touches};
 use crate::pose::Vector;
 use crate::scene::View;
 
@@ -77,24 +77,8 @@ impl Roads {
             (many * 255 / 16) as u8
         };
         let head = ground.head;
-        // How many cells with sand lie below and left of each corner: so a square is counted at once, however many roads there are.
-        let wide = head.columns as usize;
-        let mut sums = vec![0u32; wide * head.rows as usize];
-        for row in 1..head.rows as usize {
-            let mut line = 0;
-            for column in 1..wide {
-                let place = [column - 1, row - 1].map(|k| (k as f32 + 0.5 - head.border as f32) * head.cell);
-                line += (ground.loose(place) == Loose::Sand) as u32;
-                sums[row * wide + column] = sums[(row - 1) * wide + column] + line;
-            }
-        }
-        let sandy = |corner: [u32; 2]| {
-            let [[left, right], [low, top]] =
-                [(corner[0], head.columns), (corner[1], head.rows)].map(|(at, most)| [at.saturating_sub(BESIDE), (at + BESIDE).min(most - 1)]);
-            let sum = |column: u32, row: u32| sums[row as usize * wide + column as usize];
-            let many = sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low);
-            (many * 255 / (4 * BESIDE * BESIDE)) as u8
-        };
+        let around = ground.sand_around(BESIDE);
+        let sandy = |[column, row]: [u32; 2]| around.get((row * head.columns + column) as usize).copied().unwrap_or(0);
         let mut squares: BTreeMap<[u32; 2], Vec<Row>> = BTreeMap::new();
         for &cell in quarters.keys() {
             let corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(|[right, up]| [cell[0] + right, cell[1] + up]);
