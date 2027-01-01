@@ -3,7 +3,10 @@
 How long a step of the Rust engine takes while 2 to 64 computer players, medium and hard, fight on one map, everybody against everybody, by the rules Optimized ([large-battles.md](large-battles.md)).
 A second has 60 steps. A step that takes longer than 16.7 ms is late, and a second whose steps take longer than a second together slows the game down.
 
-Measured on 2027-01-01 at `e928d3324` on our map Meridian with the same dice each time (seed 7), on a rented server with 8 processors (AMD EPYC) that had nothing else to do: **eight threads, and the clock on the wall.** The picture, the sound and the line to other players are not in it.
+Measured on 2027-01-01 at `e928d3324` on our map Meridian with the same dice each time (seed 7), on a rented server with 8 processors (AMD EPYC) on which nothing else of ours ran: **eight threads, and the clock on the wall.** The picture, the sound and the line to other players are not in it.
+
+**These are times as they were seen, one run each, and a machine of one's own may need less.** Whoever rents out such a server gives its processors to others now and then. How much of this one's time was taken meanwhile nobody noted; on others of the same kind it was between nothing and a third (the eighth number of the first line of `/proc/stat`).
+So they say what this match took there, and not how much better one way is than another.
 
 ## In short
 
@@ -59,7 +62,7 @@ Only Optimized uses more than one thread. The published C++ itself has not been 
 
 ## To run it again
 
-With a folder of Zero Hour that has Generals in `ZH_Generals`, and nothing else at work on the machine:
+With a folder of Zero Hour that has Generals in `ZH_Generals`, nothing else at work on the machine, and where its processors are not taken away:
 
 ```
 node judge/limit.ts FOLDER --ways native,page --threads 8 -- computers=64 map=Meridian minutes=5,10,20,30
