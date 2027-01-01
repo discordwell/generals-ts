@@ -121,6 +121,8 @@ export class Robot {
   private tried = new Map<string, number>()
   /** Where each unit stands that has something to do, and since when. */
   private readonly stood = new Map<number, { x: number; y: number; frame: number }>()
+  /** Whom he has ordered to guard a place: they have something to do for ever, and stand. */
+  private readonly guards = new Set<number>()
   /** All that he has had in this game, by name. */
   private readonly had = new Map<string, Set<number>>()
   /** Buildings of nobody's that he has gone for. */
@@ -305,7 +307,7 @@ export class Robot {
 
   private async forget(): Promise<void> {
     await this.ask(() => eyes.witnessed(), null)
-    for (const kept of [this.rallied, this.begun, this.refused, this.tried, this.stood, this.had, this.goals]) kept.clear()
+    for (const kept of [this.rallied, this.begun, this.refused, this.tried, this.stood, this.had, this.goals, this.guards]) kept.clear()
     this.lastAttack = this.lastBuilding = this.saving = 0
   }
 
@@ -826,6 +828,7 @@ export class Robot {
         await this.wait(6)
         const after = await this.look()
         this.count(`${after.pendingCommand === '' ? 'aimed' : 'refused'} ${button.power || button.command}`)
+        if (/GUARD/.test(button.command)) for (const { id } of seen.mine.filter(({ isSelected }) => isSelected)) this.guards.add(id)
       }
     }
     await this.cancel()
@@ -969,7 +972,7 @@ export class Robot {
         this.say(`money ${now.money}, earned ${now.earned}, trained ${now.trained}, lost ${now.lost}, killed ${now.killed}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
         await this.tellGoals()
         if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
-        const still = now.mine.filter(({ id }) => now.frame - (this.stood.get(id)?.frame ?? now.frame) > 1800)
+        const still = now.mine.filter(({ id }) => !this.guards.has(id) && now.frame - (this.stood.get(id)?.frame ?? now.frame) > 1800)
         if (still.length > 0) this.say(`have something to do and have stood for a minute: ${still.map(({ id, name, x, y }) => `${name} ${id} at ${Math.round(x)},${Math.round(y)}`).join('; ')}`)
         await this.checkTexts()
         if (options.shots.split(',').includes('often')) {
