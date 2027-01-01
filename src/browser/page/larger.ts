@@ -225,9 +225,12 @@ async function write(order: ToLarger['ask'], { width, height, format, bytes }: K
   if (!own) return
   try {
     const file = await (await own.getFileHandle(nameOf(order), { create: true })).createSyncAccessHandle()
-    file.truncate(0)
-    file.write(new Uint8Array(new Uint32Array([width, height, format, bytes.length]).buffer), { at: 0 })
-    file.write(bytes, { at: HEAD })
-    file.close()
+    try {
+      file.truncate(0)
+      file.write(new Uint8Array(new Uint32Array([width, height, format, bytes.length]).buffer), { at: 0 })
+      file.write(bytes, { at: HEAD })
+    } finally {
+      file.close()
+    }
   } catch {} // Another tab writes the same one, or there is no room.
 }

@@ -3,7 +3,7 @@
 
 import { lackingForRust } from './which.ts'
 import type { Games } from './folders.ts'
-import { copyText, linkForOthers } from './room.ts'
+import { codeOfLink, copyText, holdLink, linkForOthers } from './room.ts'
 import type { Trial } from './trial.ts'
 import { aboutBattle, aboutBrowser, aboutGraphics, aboutLine, aboutRules, type Battle, isWeak, type Verdict } from './verdicts.ts'
 import { damageLine } from './whole.ts'
@@ -100,9 +100,9 @@ export function bindCheck(after: HTMLElement, { games, battle, isUpscaled, useOr
         show('Your line', null)
         show('Your line', aboutLine(await askHost()))
       }
-      const address = location.href
+      const putBack = holdLink()
       const fought = isNew() && card !== null ? await battle(TRIAL) : null, own = fought?.files.replaceAll(' ', '-') ?? ''
-      history.replaceState(history.state, '', address) // A game that is in no room takes the room out of it.
+      putBack()
       // What one click can do comes first, and the check says at once whether it was enough.
       const again = (text: string, change: () => void): HTMLElement => button(text, () => {
         change()
@@ -128,7 +128,7 @@ export function bindCheck(after: HTMLElement, { games, battle, isUpscaled, useOr
         leave()
       })
       const copy = button('Copy link for your guests', () => void copyText(linkForOthers().then(link => `${link.replace(/[?#].*/, '')}${location.search}#ready-${own}`)).then(() => (copy.textContent = 'Copied')))
-      end.replaceChildren(...(location.pathname.length > 1 ? [join] : []), ...(asked?.[1] ? [] : [copy]))
+      end.replaceChildren(...(codeOfLink() !== '' ? [join] : []), ...(asked?.[1] ? [] : [copy]))
     },
   }
   return check

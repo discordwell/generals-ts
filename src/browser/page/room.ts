@@ -49,6 +49,14 @@ function setLink(code: string, hash = location.hash): void {
 export function hideLink(): void {
   if (RELAY && isHiding() && location.pathname !== '/') setLink(codeOfLink())
 }
+/** A game that is in no room takes the room out of the address. What this gives puts it back. */
+export function holdLink(): () => void {
+  const address = location.href, hidden = ofTab.get(HIDDEN)
+  return () => {
+    history.replaceState(history.state, '', address)
+    ofTab.set(HIDDEN, hidden)
+  }
+}
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 
 /** Whether this tab was in the room of the link when it was last here. */
