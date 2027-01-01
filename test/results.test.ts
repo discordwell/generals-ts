@@ -5,7 +5,7 @@ import { Company } from '../judge/company.ts'
 import { Seeing } from '../judge/lines.ts'
 import type { Machines, Match } from '../src/net/machines.ts'
 import { GAME } from '../src/net/protocol.ts'
-import { agreed, type Ending, type MatchFile, toFile } from '../src/net/record.ts'
+import { agreed, type Ending, type MatchFile, resultOf, toFile, withoutSet } from '../src/net/record.ts'
 
 type Recorded = NonNullable<ReturnType<Machines['recordOf']>>
 const row = (slot: number, hasWon: boolean, out = 0): Ending['players'][number] => ({ slot, side: 'America', isLed: false, hasWon, out, unitsBuilt: 9, unitsLost: 1, unitsDestroyed: 2, buildingsBuilt: 3, buildingsLost: 0, buildingsDestroyed: 1, earned: 5000 })
@@ -144,4 +144,11 @@ test('what a referee says counts before what the players say', () => {
   // Also when none of them has said so.
   assert.deepEqual(agreed([ending(0), ending(0)], [1])!.players.map(({ hasWon }) => hasWon), [false, true])
   assert.deepEqual(agreed([ending(0)], [])!.how, 'unclear')
+})
+
+test('the rules stand in a record by their names, and not with all the numbers of a balance set', () => {
+  const settings = `US=1;M=07userdata/maps/Hill;MC=0;MS=0;SD=0;C=100;SR=2;SC=5000;O=N;S=HP1,0,0,TT,-1,3,-1,1,1:CB,4,-1,-1,-1:X:X:X:X:X:X:R1:Pnarrow,slow:Z2:B1*Mine*1${'|-*Object*Hut'.repeat(3000)}:;`
+  const { map, rules, players } = toFile(resultOf({ began: 0, number: 4, settings: withoutSet(settings), pack: '0123456789abcdef 300 author/pack', names: new Map([[0, 'Zoë;X']]) }, agreed([ending(0)], null)!))
+  assert.deepEqual([withoutSet(settings).length < 200, map, rules], [true, 'userdata/maps/Hill', { version: 'optimized', cash: 5000, superweapons: 2, changes: 'narrow,slow', reach: '2', balance: 'Mine', pack: '0123456789abcdef 300 author/pack' }])
+  assert.deepEqual(players.map(({ name, computer, team }) => [name, computer, team]), [['Zoë;X', undefined, 2], [undefined, 'brutal', null]])
 })

@@ -54,6 +54,9 @@ export const result = record({
 })
 export type Result = ValueOf<typeof result>
 
+/** The numbers of a balance set are long, and its name is enough. */
+export const withoutSet = (settings: string): string => settings.replace(/(:B\d+\*[^*:;]*\*)[^:;]*/, '$1')
+
 /** What stands in the line of settings of a match (settingsOf in machines.ts) about the rules and about who plays. */
 function readSettings(settings: string): { map: string; rules: Omit<Result['rules'], 'pack'>; slots: Map<number, { level: (typeof LEVELS)[number]; team: number }> } {
   const words = new Map(settings.split(';').map(pair => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)])), all = (words.get('S') ?? '').split(':')

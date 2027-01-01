@@ -10,6 +10,7 @@ import { fromBytes, toBytes } from '../../src/net/bytes.ts'
 import type { Army } from '../../src/net/protocol.ts'
 import { type Free, type FromMachine, fromMachine, type Machines, type Match, PIECE, type Purpose, type ToMachine, toMachine } from '../../src/net/machines.ts'
 import type { Names, Streams } from '../../src/net/streaming.ts'
+import { withoutSet } from '../../src/net/record.ts'
 import { Called, type Hears, type Way } from './called.ts'
 import { PageMatch, type Pages } from './pages.ts'
 import type { WebSocketLine } from './websocket.ts'
@@ -280,7 +281,7 @@ export class PlayingMachines implements Machines, Streams {
     if (said.kind === 'record') {
       // It is said several times, and to all relays.
       this.records.delete(said.match)
-      this.records.set(said.match, { ...said, isOfPage: pair.own !== '' })
+      this.records.set(said.match, { ...said, settings: withoutSet(said.settings), isOfPage: pair.own !== '' })
       if (this.records.size > RECORDS) this.records.delete(this.records.keys().next().value!)
       return
     }

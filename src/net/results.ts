@@ -4,7 +4,7 @@
 import { fromBytes, list, Malformed, record, text, toBytes, uint, upTo, type ValueOf } from './bytes.ts'
 import type { Machines } from './machines.ts'
 import { MOST, type Seat, SLOTS } from './protocol.ts'
-import { agreed, type Ending, type Result, result, resultOf } from './record.ts'
+import { agreed, type Ending, type Result, result, resultOf, withoutSet } from './record.ts'
 import type { Referee } from './referee.ts'
 import type { Shelf } from './shelf.ts'
 
@@ -52,8 +52,7 @@ export class Results {
 
   /** `names`: of a room that stands again */
   begins(one: Omit<Begun, 'names'>, names: Begun['names'] = []): void {
-    // The numbers of a balance set are long, and its name is enough.
-    const settings = one.settings.replace(/(:B\d+\*[^*:;]*\*)[^:;]*/, '$1').slice(0, 0x1000)
+    const settings = withoutSet(one.settings).slice(0, 0x1000)
     this.open = [...this.open.filter(({ number }) => number !== one.number), { ...one, settings, names: new Map(names.map(({ slot, name }) => [slot, name])), said: new Map(), saidAt: 0, overAt: null, players: [], referee: null }].slice(-MOST_OPEN)
   }
   /** Who sits there as long as this match runs. Names change, and somebody comes late. */

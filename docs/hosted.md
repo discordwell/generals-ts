@@ -45,7 +45,7 @@ node tools/relay.ts 8080 --machines=call:CHECKSUM*8+call:CHECKSUM*8
 - The next match gets the machine on which the fewest run, and those that stand by count too. When another process of the relay, or another relay, was quicker by a moment, the program says that it is busy and the match gets another place. Where all are taken the room reads "No machine is free to play the match."
 - `/health` of the relay says for how many matches there is room and how many more can begin now: `"matches": {"all": 8, "free": 5}`.
 - **More than eight players** get a machine only where one program has it for itself, and as soon as one machine is shared the others are kept for them: with `--machines=ws://A,ws://B*8` the large match of an evening finds A free, whatever is played on B.
-- A machine behind one address with TLS has one place. Where it shall have several it calls the relay, as above.
+- A machine behind one address with TLS has one place. Where it shall have several it calls the relay, as below.
 
 **A machine that opens nothing.** Where nobody from outside may come to the machine that plays, it calls the relay itself:
 
@@ -237,7 +237,7 @@ Of each match that is over there is one record: who played with which army, on w
 | `saidBy` | `machine`: one that plays for all. `page`: the computer of a player that has played it for all. `referee`: [one](multiplayer.md#the-engine-in-rust) that has worked it out too. `players`: each page, and so many said the `same` and something `otherwise` |
 | `recording` | what was ordered in it, on the machine that has played it: the folder in `save-past` and the checksum of the file `match` in it. Null where no machine has, and for what was over within a minute |
 
-- **No name is on its way from a machine.** The machine says the record by places (`record` in `src/net/machines.ts`), and the relay, which knows who sat there, puts the names in. It gives it to the page of the host and to nobody else.
+- **No name is on its way from a machine.** While a match runs the names of its players are on the machine that plays, since it says who is missing and who has won, in its memory and in the folder of the match; with the end of the match they are taken out. The machine says the record by places (`record` in `src/net/machines.ts`), and the relay, which knows who sat there, puts the names in. It gives it to the page of the host and to nobody else.
 - **The relay keeps it with the room,** also when it starts again, and forgets it with the room.
 - **Where each page works the match out** they say how it ended as soon as one side is left, or when the host ends it, and what most of them say counts. Where there is a referee his word counts before theirs.
 - When the host has the match go on from an earlier moment the record of how it had ended goes, and the match that goes on gets one.
