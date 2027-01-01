@@ -32,15 +32,15 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
 | | America | China | GLA | Together |
 |---|---:|---:|---:|---:|
-| Brutal against Hard, 120 battles | 4:35 | 17:22 | 25:15 | **46:72** |
+| Brutal against Hard, 240 battles | 9:70 | 39:40 | 54:25 | **102:135** |
 | Brutal against Medium, 90 battles | 13:14 | 22:7 | 26:4 | 61:25 |
-| Hard against Medium, 90 battles | | | | 87:2 |
-| Medium against Easy, 90 battles | | | | 90:0 |
+| Hard against Medium, 90 battles | 30:0 | 29:1 | 30:0 | 89:1 |
+| Medium against Easy, 90 battles | 30:0 | 30:0 | 30:0 | 90:0 |
 
 With the nine generals on both sides, 90 battles against Hard: those of America 1:29, of China 18:12, of the GLA 24:6, together 43:47.
 
 In games of sixteen, eight of each level, it is much weaker than Hard: in sixteen games on two maps (`--count 16 --maps Meridian,Whitehorn`) 26 of 128 were alive after thirty minutes, and 75 of 128 of Hard. Those who live have about 46 buildings each, and Hard 67. Most of those who fall do so between minute 6 and 10.
 
-**So it is not yet what it is meant to be,** which is eight of ten against Hard. With the GLA it is stronger than Hard, with plain China weaker, and with America it does not even beat Medium. It is being worked on. What one sees when it loses with America: its soldiers take more than they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one to four more who gather at each supply center, or a larger share for income from the start, it loses sooner (0 to 4 of 40 in place of 7).
+**So it is not yet what it is meant to be,** which is eight of ten against Hard. With the GLA it is stronger than Hard, with plain China as strong, and with America it does not even beat Medium; against the GLA of Hard America lost all twenty of twenty. It is being worked on. What one sees when it loses with America: its soldiers take more than they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
 
 Measure on battles that nobody has turned a number on: on the 45 for which these numbers were chosen it won 56 of 100.
