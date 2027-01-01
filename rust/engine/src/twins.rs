@@ -2,7 +2,8 @@
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
 use economy::{ProductionUpdate, workOf};
-use enums::ProductionType;
+use enums::{KindOfType, ProductionType};
+use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
 use world::World;
@@ -58,11 +59,17 @@ struct Told {
     inside: u32,
     powers: Vec<u32>,
 }
+/// A thing and what it is for as long as it is there
+#[derive(Clone, Default)]
+struct Twin {
+    kind: Kind,
+    told: Told,
+}
 
 #[derive(Default)]
 pub struct Twins {
     /// By the place of the thing's row
-    told: Vec<Told>,
+    twins: Vec<Twin>,
     missing: usize,
     /// By number, what the page knows of each player behind his first words
     players: Vec<Vec<u32>>,
@@ -94,16 +101,25 @@ fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     (first, to)
 }
 
+/// What a thing has or not for as long as it is there, so that nobody looks for it in every frame.
+#[derive(Clone, Default)]
+struct Kind {
+    production: Option<Idx<ProductionUpdate>>,
+    isDozer: bool,
+}
+fn kindOf(w: &World, object: Obj) -> Kind {
+    Kind {
+        production: w[object].m_behaviors.iter().find_map(|module| module.down()),
+        isDozer: w.rules::<Rules>().TheThingFactory[w[object].m_template].m_kindof.test(KindOfType::KINDOF_DOZER),
+    }
+}
 /// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
-fn production(w: &World, object: Obj) -> Vec<u32> {
+fn production(w: &World, production: Idx<ProductionUpdate>) -> Vec<u32> {
     let mut to = Vec::new();
-    for module in w[object].m_behaviors.iter() {
-        let Some(production) = module.down::<ProductionUpdate>() else { continue };
-        for it in &w[production].m_productionQueue {
-            let what = if it.m_type == ProductionType::PRODUCTION_UNIT { it.m_objectToProduce.index() } else { it.m_upgradeToResearch.index() };
-            to.extend([it.m_type.0 as u32, what as u32, it.m_productionID.0 as u32, it.m_percentComplete.to_bits(), it.m_framesUnderConstruction as u32]);
-            to.extend([it.m_productionQuantityTotal, it.m_productionQuantityProduced, it.m_exitDoor.0].map(|it| it as u32))
-        }
+    for it in &w[production].m_productionQueue {
+        let what = if it.m_type == ProductionType::PRODUCTION_UNIT { it.m_objectToProduce.index() } else { it.m_upgradeToResearch.index() };
+        to.extend([it.m_type.0 as u32, what as u32, it.m_productionID.0 as u32, it.m_percentComplete.to_bits(), it.m_framesUnderConstruction as u32]);
+        to.extend([it.m_productionQuantityTotal, it.m_productionQuantityProduced, it.m_exitDoor.0].map(|it| it as u32))
     }
     to
 }
@@ -130,9 +146,9 @@ fn text(to: &mut Vec<u32>, text: &[u8]) {
 fn coord(it: &Coord3D) -> [u32; 3] {
     [it.x, it.y, it.z].map(f32::to_bits)
 }
-fn idle(w: &W, object: Obj) -> u32 {
+fn idle(w: &W, object: Obj, kind: &Kind) -> u32 {
     let isIdle = w[object].m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai));
-    let waits = workOf(w, object).is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle);
+    let waits = kind.isDozer && workOf(w, object).is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle);
     isIdle as u32 | (waits as u32) << 1
 }
 fn words(bits: u128) -> [u32; 4] {
@@ -142,7 +158,7 @@ fn words(bits: u128) -> [u32; 4] {
 fn bodyOf(w: &World, object: Obj) -> Option<Idx<ActiveBody>> {
     w[object].m_body.and_then(|body| w.down(body))
 }
-fn look(w: &World, object: Obj) -> Told {
+fn look(w: &World, object: Obj, kind: &Kind) -> Told {
     let it = &w[object];
     let m = it.getTransformMatrix();
     let mut transform = [0; 12];
@@ -160,7 +176,7 @@ fn look(w: &World, object: Obj) -> Told {
         level: it.m_experienceTracker.m_currentLevel.0 as u32,
         built: [it.m_constructionPercent.to_bits(), it.m_builderID.0 as u32],
         disabled: it.m_disabledMask.0,
-        production: production(w, object),
+        production: kind.production.map_or(Vec::new(), |it| production(w, it)),
         upgrades: it.m_objectUpgradesCompleted.0,
         idle: 0,
         inside: it.m_containedBy.map_or(0, |container| w.number(container)),
@@ -169,24 +185,25 @@ fn look(w: &World, object: Obj) -> Told {
 }
 
 impl Twins {
-    /// All that is there now the page knows already.
+    /// All that is there now the page knows already, but for who is idle.
     pub fn begin(&mut self, w: &World) {
         for object in w.all::<Object>() {
-            // Who is idle it does not know.
-            *self.of(object) = Told { idle: u32::MAX, ..look(w, object) }
+            let kind = kindOf(w, object);
+            let told = Told { idle: u32::MAX, ..look(w, object, &kind) };
+            *self.of(object) = Twin { kind, told }
         }
     }
-    fn of(&mut self, object: Obj) -> &mut Told {
+    fn of(&mut self, object: Obj) -> &mut Twin {
         let place = object.place();
-        if self.told.len() <= place {
-            self.told.resize(place + 1, Told::default())
+        if self.twins.len() <= place {
+            self.twins.resize(place + 1, Twin::default())
         }
-        &mut self.told[place]
+        &mut self.twins[place]
     }
 
     pub fn look(&self, w: &World, to: &mut Vec<u32>) {
         for object in w.all::<Object>() {
-            let it = look(w, object);
+            let it = look(w, object, &Kind::default());
             to.extend([it.id, w[object].m_template.index() as u32]);
             to.extend(it.transform);
             to.extend(it.health)
@@ -207,24 +224,27 @@ impl Twins {
     }
 
     pub fn write(&mut self, w: &mut World, to: &mut Vec<u32>) {
-        // By their numbers, since the page makes them in this order.
-        let mut all: Vec<Obj> = w.all::<Object>().collect();
-        all.sort_unstable_by_key(|object| w.number(*object));
-
         // First who has gone: his row may be somebody else's by now.
-        let gone: Vec<u32> = self.told.iter().map(|it| it.id).filter(|id| *id != 0 && w.find::<Object>(*id).is_none()).collect();
-        to.push(gone.len() as u32);
-        to.extend(&gone);
+        let count = to.len();
+        to.push(0);
+        for twin in self.twins.iter_mut().filter(|it| it.told.id != 0 && w.find::<Object>(it.told.id).is_none()) {
+            to.push(twin.told.id);
+            to[count] += 1;
+            twin.told.id = 0
+        }
 
         let count = to.len();
         to.push(0);
-        let idle = w.ask(|w| all.iter().map(|object| idle(w, *object)).collect::<Vec<_>>());
-        for (object, idle) in all.into_iter().zip(idle) {
-            let (now, told) = (Told { idle, ..look(w, object) }, self.of(object));
-            let isNew = told.id != now.id;
+        // Whoever came last is the last, so they come by their numbers, and the page makes them in this order.
+        let all = std::mem::take(&mut w.the_mut::<GameLogic>().objects);
+        for object in all.iter().copied() {
+            let twin = self.of(object);
+            let isNew = twin.told.id != w.number(object);
             if isNew {
-                *told = Told { id: now.id, ..Default::default() }
+                *twin = Twin { kind: kindOf(w, object), told: Told { id: w.number(object), idle: u32::MAX, ..Default::default() } }
             }
+            let Twin { kind, told } = twin;
+            let now = Told { idle: w.ask(|w| idle(w, object, kind)), ..look(w, object, kind) };
             let at = to.len();
             to.extend([now.id, 0]);
             let mut mask = 0;
@@ -259,9 +279,7 @@ impl Twins {
             to[count] += 1;
             *told = now
         }
-        for told in self.told.iter_mut().filter(|it| gone.contains(&it.id)) {
-            told.id = 0
-        }
+        w.the_mut::<GameLogic>().objects = all;
 
         let players = w.the::<PlayerList>().m_players.clone();
         self.players.resize(players.len(), Vec::new());
