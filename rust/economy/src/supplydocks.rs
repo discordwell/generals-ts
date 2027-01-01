@@ -125,7 +125,14 @@ impl SupplyCenterDockUpdate {
             if data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames > 0
                 && w[us].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
             {
-                notYet("StealthUpdate.receiveGrant")
+                // Only grant temporary stealth to the default stealth update. It's possible that another type of stealth was granted... like the GPS scrambler. We want that to take precendence.
+                let (frames, can) = (
+                    data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames,
+                    w[docker].testStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH),
+                );
+                if w[docker].m_stealth.is_some_and(|stealth| w[stealth].m_framesGranted > 0) || !can {
+                    StealthUpdate_receiveGrant(w, docker, true, frames)
+                }
             }
         }
         false

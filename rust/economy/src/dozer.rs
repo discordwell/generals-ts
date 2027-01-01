@@ -357,7 +357,11 @@ fn findMine(w: &W, me: Obj, range: Real) -> Option<Obj> {
 }
 fn findObjectToRepair(w: &W, me: Obj, range: Real) -> Option<Obj> {
     let mine = Object::getPlayerIndex(w, me);
-    let isOne = |it: &Obj| Object::getPlayerIndex(w, *it) == mine && Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE) && canRepairObject(w, me, *it);
+    let isOne = |it: &Obj| {
+        Object::getPlayerIndex(w, *it) == mine
+            && Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)
+            && canRepairObject(w, me, *it, CommandSourceType::CMD_FROM_AI)
+    };
     // The nearest. Of equals the first that the search finds.
     let all = PartitionManager_objectsInRange(w, w[me].getPosition(), range);
     let nearest = |best: Option<(Obj, Real)>, it: (Obj, Real)| if best.is_none_or(|best| it.1 < best.1) { Some(it) } else { best };
@@ -604,8 +608,8 @@ pub fn attemptHealingFromSoleBenefactor(w: &mut Now, this: Obj, amount: Real, so
     true
 }
 
-/// ActionManager::canRepairObject. That one cannot repair what he does not see comes with the fog.
-pub fn canRepairObject(w: &W, obj: Obj, objectToRepair: Obj) -> bool {
+/// ActionManager::canRepairObject
+pub fn canRepairObject(w: &W, obj: Obj, objectToRepair: Obj, source: CommandSourceType) -> bool {
     let isBroken = Object::getActiveBody(w, objectToRepair).is_some_and(|body| w[body].m_currentHealth != w[body].m_maxHealth);
     let never = [KindOfType::KINDOF_BRIDGE, KindOfType::KINDOF_BRIDGE_TOWER, KindOfType::KINDOF_REBUILD_HOLE];
     let isFinished = |it: Obj| !w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
@@ -618,11 +622,13 @@ pub fn canRepairObject(w: &W, obj: Obj, objectToRepair: Obj) -> bool {
         && Object::isKindOf(w, obj, KindOfType::KINDOF_DOZER)
         && Object::isKindOf(w, objectToRepair, KindOfType::KINDOF_STRUCTURE)
         && w[obj].m_containedBy.is_none()
+        && !isObjectShroudedForAction(w, obj, objectToRepair, source)
 }
 /// ActionManager::canResumeConstructionOf
-pub fn canResumeConstructionOf(w: &W, obj: Obj, site: Obj) -> bool {
-    // Somebody is at work there.
-    let builder = w.findObjectByID(w[site].m_builderID).and_then(|builder| workOf(w, builder));
+pub fn canResumeConstructionOf(w: &W, obj: Obj, site: Obj, source: CommandSourceType) -> bool {
+    // Somebody is at work there. A closed fault: nobody can go on with it until the dead builder has sunk into the ground.
+    let builder = w.findObjectByID(w[site].m_builderID).filter(|builder| !(w.isOptimized() && w[*builder].isEffectivelyDead()));
+    let builder = builder.and_then(|builder| workOf(w, builder));
     let isTaken =
         builder.is_some_and(|work| work.m_currentTask == DozerTask::DOZER_TASK_BUILD && work.getTaskTarget(DozerTask::DOZER_TASK_BUILD) == w.getID(site));
     Object::isKindOf(w, obj, KindOfType::KINDOF_DOZER)
@@ -630,6 +636,7 @@ pub fn canResumeConstructionOf(w: &W, obj: Obj, site: Obj) -> bool {
         && w[site].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
         && !w[obj].isEffectivelyDead()
         && !isTaken
+        && !isObjectShroudedForAction(w, obj, site, source)
 }
 
 /// Of DozerAIUpdate::update what comes behind AIUpdateInterface's: whether his task still makes sense, and the next step of it
@@ -640,7 +647,8 @@ pub fn updateWork<T: Dozer>(w: &mut W, this: Mine<T>) {
         clearMinesPerhaps(w, true)
     } else if currentTask == DozerTask::DOZER_TASK_REPAIR {
         let target = w.findObjectByID(w[this].work().getTaskTarget(currentTask));
-        if !target.is_some_and(|target| canRepairObject(w, me, target)) {
+        let source = w[this.up::<AIUpdateInterface>()].m_lastCommandSource;
+        if !target.is_some_and(|target| canRepairObject(w, me, target, source)) {
             cancelTask(w, this, currentTask)
         }
     } else if w.isOptimized() && w.findObjectByID(w[this].work().getTaskTarget(currentTask)).is_none() {
@@ -746,8 +754,13 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
             if isFree {
                 AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI)
             }
+            let source = parms.m_cmdSource;
             let (this, me, Some(target), isRepair) = (this.idx(), w.me().idx(), parms.m_obj, parms.m_cmd == AICommandType::AICMD_REPAIR) else { return };
-            w.then(rank::ORDER, me, move |w| if isRepair { privateRepair(w, this, me, target) } else { privateResumeConstruction(w, this, me, target) })
+            w.then(
+                rank::ORDER,
+                me,
+                move |w| if isRepair { privateRepair(w, this, me, target, source) } else { privateResumeConstruction(w, this, me, target, source) },
+            )
         }
         _ => {
             // if this is from the player, cancel our current task
@@ -764,20 +777,20 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
     }
 }
 /// Issue an order for the Dozer to go repair the target 'obj'
-pub fn privateRepair<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, target: Obj) {
+pub fn privateRepair<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, target: Obj, source: CommandSourceType) {
     // canAcceptNewRepair: not if it is what we are repairing right now
     if w[this].work().m_currentTask == DozerTask::DOZER_TASK_REPAIR && w[this].work().getTaskTarget(DozerTask::DOZER_TASK_REPAIR) == w.getID(target) {
         return;
     }
     // if this object is already actively being repaired by another dozertype we won't also try to go repair it
     let repairer = getSoleHealingBenefactor(w, target);
-    if canRepairObject(w, dozer, target) && (repairer == ObjectID::INVALID_ID || repairer == w.getID(dozer)) {
+    if canRepairObject(w, dozer, target, source) && (repairer == ObjectID::INVALID_ID || repairer == w.getID(dozer)) {
         newTask(w, this, dozer, DozerTask::DOZER_TASK_REPAIR, target)
     }
 }
 /// Resume construction on a building
-pub fn privateResumeConstruction<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, site: Obj) {
-    if canResumeConstructionOf(w, dozer, site) {
+pub fn privateResumeConstruction<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, site: Obj, source: CommandSourceType) {
+    if canResumeConstructionOf(w, dozer, site, source) {
         newTask(w, this, dozer, DozerTask::DOZER_TASK_BUILD, site)
     }
 }
@@ -876,9 +889,9 @@ pub fn dropWork<T: Dozer>(w: &mut Now, this: Idx<T>, becomingDisabled: bool) {
     let task = std::mem::replace(&mut w[this].work_mut().m_brokenOff, DozerTask::DOZER_TASK_INVALID);
     let Some(building) = w.findObjectByID(w[this].work().m_brokenOffTarget) else { return };
     if task == DozerTask::DOZER_TASK_BUILD {
-        privateResumeConstruction(w, this, me, building)
+        privateResumeConstruction(w, this, me, building, CommandSourceType::CMD_FROM_AI)
     } else if task == DozerTask::DOZER_TASK_REPAIR {
-        privateRepair(w, this, me, building)
+        privateRepair(w, this, me, building, CommandSourceType::CMD_FROM_AI)
     }
 }
 /// If we were building something, kill the active-construction flag on it: the original has forgotten by then what it was.

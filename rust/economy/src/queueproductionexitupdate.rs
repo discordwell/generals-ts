@@ -23,6 +23,7 @@ use ai::AIUpdateInterfaceMembers;
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
+use moving::PhysicsBehaviorMembers;
 use object::*;
 
 fields! {
@@ -90,8 +91,15 @@ impl QueueProductionExitUpdate {
         let angle = w[building].getOrientation();
         putInto(w, newObj, &at, angle);
         // Objects that are created in the air from producers that are in the air get a kick that will make their starting speed equal mine.
-        if creationInAir && w[building].m_physics.is_some() && w[newObj].m_physics.is_some() {
-            notYet("QueueProductionExitUpdate.exitObjectViaDoor: in the air")
+        if let (Some(mine), Some(its), true) = (w[building].m_physics, w[newObj].m_physics, creationInAir) {
+            const STARTING_PITCH_COEFF: Real = 0.04;
+            let velocity = w[mine].m_vel;
+            let mut w = w.be(newObj);
+            let physics = w.mine(its);
+            let mass = PhysicsBehavior::getMass(&w, physics);
+            PhysicsBehavior::applyMotiveForce(&mut w, physics, &Coord3D { x: velocity.x * mass, y: velocity.y * mass, z: velocity.z * mass });
+            let pitchRate = data::<PhysicsBehaviorModuleData>(&w, its).m_centerOfMassOffset * STARTING_PITCH_COEFF;
+            w[physics].setPitchRate(pitchRate)
         }
 
         let mut to = naturalRallyPoint(w, building, &md.m_naturalRallyPoint, true);

@@ -37,7 +37,7 @@ use std::sync::Arc;
 use teams::{TeamFactoryMembers, TeamStates};
 use text::AsciiString;
 use threads::Threads;
-use world::{Idx, Now, Order, World, notYet};
+use world::{Idx, Now, Order, World};
 
 /// Why a game cannot begin
 pub type Error = String;
@@ -478,8 +478,8 @@ fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
         if let Some(set) = recruitable {
             w[ai].m_isRecruitable = set
         }
-        if stopping.is_some_and(|it| it >= 0.5) {
-            notYet("GameLogic.startNewGame: objectStoppingDistance")
+        if let (Some(distance), Some(set), Some(at)) = (stopping.filter(|it| *it >= 0.5), w[ai].m_locomotorSet, w[ai].m_curLocomotor) {
+            w[set].m_locomotors[at as usize].m_closeEnoughDist = distance
         }
     }
     if let Some(set) = selectable {

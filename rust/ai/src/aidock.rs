@@ -114,10 +114,7 @@ static DOCK: Machine<AIStates> = Machine {
             id: AI_DOCK_MOVE_TO_RALLY as u32,
             onEnter: moveToRally,
             // This state is fine with the loss of the goal object after the move starts
-            update: |w, _| {
-                let ai = aiOf(w);
-                internalMoveTo::update(w, ai, &CLASS)
-            },
+            update: driveToRally,
             onExit: |w, _, status| {
                 let ai = aiOf(w);
                 internalMoveTo::onExit(w, ai, status, &CLASS)
@@ -156,6 +153,11 @@ fn openDock(w: &mut W, this: This) -> Option<(Obj, Idx<DockUpdate>)> {
     }
     Some((goalObject, dock))
 }
+/// In the original each of the states that drive has a memory of its own, and it is new with the machine. Here they share one: whoever comes finds it empty.
+fn begin(w: &mut W) {
+    let ai = aiOf(w);
+    *memory(w, ai) = AIInternalMoveToState::default()
+}
 fn start(w: &mut W, goal: Coord3D) -> StateReturn {
     let ai = aiOf(w);
     memory(w, ai).m_goalPosition = goal;
@@ -176,6 +178,7 @@ fn drive(w: &mut W, this: This) -> StateReturn {
 /// AIDockApproachState and AIDockAdvancePositionState: get a good place to wait from the dock
 fn reserve(w: &mut W, this: This, isNext: bool) -> StateReturn {
     let Some((goalObject, dock)) = openDock(w, this) else { return Failure };
+    begin(w);
     let (me, index) = (w.me().idx(), w[this].m_dock.m_approachPosition);
     w[this].m_dock.m_answer = ASKED;
     let states = this.idx();
@@ -248,6 +251,7 @@ fn passThrough(w: &mut W, goalObject: Obj, dock: Idx<DockUpdate>) -> bool {
 }
 fn moveToEntry(w: &mut W, this: This) -> StateReturn {
     let Some((goalObject, dock)) = openDock(w, this) else { return Failure };
+    begin(w);
     passThrough(w, goalObject, dock);
     w[this].m_dock.m_approachPosition = -1;
     let goal = DockInterface::getEnterPosition(w, dock, w.me().idx());
@@ -255,6 +259,7 @@ fn moveToEntry(w: &mut W, this: This) -> StateReturn {
 }
 fn moveToDock(w: &mut W, this: This) -> StateReturn {
     let Some((goalObject, dock)) = openDock(w, this) else { return Failure };
+    begin(w);
     if passThrough(w, goalObject, dock) {
         let ai = aiOf(w);
         memory(w, ai).m_adjustDestinations = false
@@ -266,6 +271,7 @@ fn moveToDock(w: &mut W, this: This) -> StateReturn {
 }
 fn moveToExit(w: &mut W, this: This) -> StateReturn {
     let Some((goalObject, dock)) = dockOf(w, this) else { return Failure };
+    begin(w);
     if passThrough(w, goalObject, dock) {
         let ai = aiOf(w);
         memory(w, ai).m_adjustDestinations = false
@@ -276,11 +282,36 @@ fn moveToExit(w: &mut W, this: This) -> StateReturn {
 /// AIDockMoveToRallyState::onEnter: if they don't have anywhere to send us, then we are good
 fn moveToRally(w: &mut W, this: This) -> StateReturn {
     let Some((goalObject, dock)) = dockOf(w, this) else { return Failure };
-    if !DockInterface::isRallyPointAfterDockType(w, dock) || Object::getObjectExitInterface(w, goalObject).is_none() {
-        return Success;
+    let Some(exit) = Object::getObjectExitInterface(w, goalObject).filter(|_| DockInterface::isRallyPointAfterDockType(w, dock)) else { return Success };
+    begin(w);
+    w[this].m_dock.m_answer = ASKED;
+    let (me, states) = (w.me().idx(), this.idx());
+    w.then(rank::CLAIM, goalObject, move |w| {
+        let goal = ExitInterface::getRallyPoint(w, exit);
+        let mut w = w.be(me);
+        w[states].m_dock.m_answer = if goal.is_some() { YES } else { NO };
+        if let Some(goal) = goal {
+            let ai = aiOf(&w);
+            memory(&mut w, ai).m_goalPosition = goal
+        }
+    });
+    driveToRally(w, this)
+}
+fn driveToRally(w: &mut W, this: This) -> StateReturn {
+    let ai = aiOf(w);
+    match w[this].m_dock.m_answer {
+        ASKED => Continue,
+        YES => {
+            w[this].m_dock.m_answer = NOT_ASKED;
+            internalMoveTo::onEnter(w, ai, &CLASS)
+        }
+        // they don't have anywhere to send us right now
+        NO => {
+            w[this].m_dock.m_answer = NOT_ASKED;
+            Success
+        }
+        _ => internalMoveTo::update(w, ai, &CLASS),
     }
-    notYet("AIDockMoveToRallyState");
-    Success
 }
 
 /// This puts a delay between callings of Action to tweak the speed of docking.
@@ -350,7 +381,8 @@ pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
     w[ai].m_ignoreObstacleID = w.getID(dockWithMe);
     let states = AIStateMachine::states(w, ai);
     w[states].m_hasMachine = true;
-    w[states].m_machine = StateMachine::default();
+    // as defineState leaves it: the first state is the default one
+    w[states].m_machine = StateMachine { m_defaultStateID: AI_DOCK_APPROACH as u32, ..Default::default() };
     w[states].m_dock = AIDockState::default();
     // tell the docking machine what it is docking with
     DOCK.setGoalObject(w, states, Some(dockWithMe));

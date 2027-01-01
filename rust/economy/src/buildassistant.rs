@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: BuildAssistant.cpp: whether one may build something here, what has to make room for it, and how something is sold. Of GameLogicDispatch.cpp how a building that is not finished is given up.
 //!
-//! Open: the fog (LBC_SHROUD), tiles that forbid to build, trees and bibs, which are the picture's, and lines of walls that end where one may not build.
+//! Open: tiles that forbid to build, trees and bibs, which are the picture's, and lines of walls that end where one may not build.
 
 use crate::*;
 use ai::AIUpdateInterfaceMembers;
@@ -335,6 +335,13 @@ impl BuildAssistant {
         let extent = TerrainLogic_getMaximumPathfindExtent(w);
         if !extent.isInRegionNoZ(worldPos) {
             return LegalBuildCode::LBC_RESTRICTED_TERRAIN;
+        }
+        // This should be the first check, since returning other errors for shrouded areas could be used to game the system
+        let whose = builderObject.and_then(|builder| Object::getPlayerIndex(w, builder));
+        if has(Options::SHROUD_REVEALED)
+            && whose.is_none_or(|player| PartitionManager_getShroudStatusForPlayer(w, player, worldPos) != CellShroudStatus::CELLSHROUD_CLEAR)
+        {
+            return LegalBuildCode::LBC_SHROUD;
         }
         // Friendly objects should politely "move out of the way" when you build something where they're standing
         if has(Options::NO_OBJECT_OVERLAP) || has(Options::NO_ENEMY_OBJECT_OVERLAP) {

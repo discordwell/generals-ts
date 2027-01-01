@@ -37,13 +37,6 @@ fn appearsToContainFriendlies(w: &W, obj: Obj, otherObject: Obj) -> bool {
     let his = w[w.the::<PlayerList>().getNthPlayer(otherPlayer)].m_defaultTeam;
     his.is_some_and(|his| Team::getRelationship(w, team, his) != Relationship::ENEMIES)
 }
-/// The player cannot see him, so he cannot order anything done to him.
-pub fn isObjectShroudedForAction(w: &W, source: Obj, target: Obj, commandSource: Source) -> bool {
-    let Some(player) = Object::getControllingPlayer(w, source).map(|player| &w[player]) else { return false };
-    player.m_playerType == PlayerType::PLAYER_HUMAN
-        && commandSource != Source::CMD_FROM_SCRIPT
-        && Object_getShroudedStatus(w, target, player.m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
-}
 fn isHidden(w: &W, it: Obj) -> bool {
     w[it].testStatus(S::OBJECT_STATUS_STEALTHED) && !w[it].testStatus(S::OBJECT_STATUS_DETECTED) && !w[it].testStatus(S::OBJECT_STATUS_DISGUISED)
 }

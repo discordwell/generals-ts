@@ -180,6 +180,7 @@ fn base(order: Order) -> Base {
         list.setPlayerRelationship(0, player, Relationship::NEUTRAL);
         list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
     }
+    w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
     Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, better, me }
 }
 fn at(x: Real, y: Real) -> Coord3D {
@@ -503,6 +504,25 @@ fn who_gives_up_leaves_it_to_his_ally() {
         assert_eq!([plant, his].map(|it| b.w.now(it, |w| Object::getControllingPlayer(w, it))), [Some(ally); 2]);
         assert!(b.w[ally].m_money.countMoney() == 5000 && b.money() == 0 && b.w[ally].m_energy.m_energyProduction == 10, "{order:?}");
         assert!(b.w[b.me].m_isPlayerDead && !b.w[ally].m_isPlayerDead)
+    }
+}
+
+/// Nobody builds where he sees nothing, and nobody goes on with what he does not see.
+#[test]
+fn nobody_builds_in_the_dark() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 2, 0.0, 0.0);
+        let his = b.w.the::<PlayerList>().getNthPlayer(2);
+        b.w[his].m_money.m_money = 5000;
+        let site = at(200.0, 0.0);
+        let isLegal = |b: &mut Base| {
+            let (plant, options) = (b.plant, enums::BuildAssistant_LocalLegalToBuildOptions::SHROUD_REVEALED.0);
+            b.w.now(dozer, |w| economy::BuildAssistant::isLocationLegalToBuild(w, &site, plant, 0.0, options, Some(dozer), None))
+        };
+        assert!(isLegal(&mut b) == enums::LegalBuildCode::LBC_SHROUD && b.build(dozer, b.plant, 200.0, 0.0).is_none(), "{order:?}");
+        b.w.now_nobody(|w| PartitionManager_doShroudReveal(w, &site, 300.0, 1 << 2));
+        assert!(isLegal(&mut b) == enums::LegalBuildCode::LBC_OK && b.build(dozer, b.plant, 200.0, 0.0).is_some(), "{order:?}")
     }
 }
 

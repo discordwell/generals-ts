@@ -458,3 +458,11 @@ impl Object {
         w[this].m_team.map(|team| Team::getControllingPlayer(w, team))
     }
 }
+
+/// The player cannot see him, so he cannot order anything done to him.
+pub fn isObjectShroudedForAction(w: &W, source: Obj, target: Obj, commandSource: CommandSourceType) -> bool {
+    let Some(player) = Object::getControllingPlayer(w, source).map(|player| &w[player]) else { return false };
+    player.m_playerType == PlayerType::PLAYER_HUMAN
+        && commandSource != CommandSourceType::CMD_FROM_SCRIPT
+        && Object_getShroudedStatus(w, target, player.m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
+}

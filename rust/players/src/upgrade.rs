@@ -100,7 +100,7 @@ impl Object {
             {
                 let data = (mux.data)(w, module);
                 if data.m_fxListUpgrade.is_some() {
-                    notYet("UpgradeMux.performUpgradeFX")
+                    effectOn(w, data.m_fxListUpgrade, this)
                 }
                 // Need to execute removals first, to prevent both being on for a moment.
                 for name in &data.m_removalUpgradeNames {

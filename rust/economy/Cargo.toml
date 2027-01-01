@@ -16,6 +16,7 @@ fields = { path = "../fields" }
 ground = { path = "../ground" }
 math = { path = "../math" }
 members = { path = "../members" }
+moving = { path = "../moving" }
 object = { path = "../object" }
 partition = { path = "../partition" }
 players = { path = "../players" }
