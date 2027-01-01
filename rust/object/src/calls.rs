@@ -42,6 +42,8 @@ calls! {
     // damage
     /// The victim's health goes, and with it perhaps he. What came of it stands in `damageInfo.out`.
     fn Object_attemptDamage(w: &mut Now, victim: Obj, damageInfo: &mut DamageInfo);
+    /// `source`: who does it
+    fn Object_attemptHealing(w: &mut Now, this: Obj, amount: Real, source: Option<Obj>);
     /// Do unmodifiable damage equal to their max health to kill.
     fn Object_kill(w: &mut Now, victim: Obj);
     fn Object_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj);
@@ -441,6 +443,35 @@ calls! {
     /// friend_executeAction with the script's actions
     fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
     fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
+    // computer players, and what they ask of others
+    /// maySpawnSelfTaskAI: whether one more of his slaves may do what he likes, when so large a part of them may
+    fn SpawnBehavior_maySpawnSelfTaskAI(w: &W, this: Obj, maxSelfTaskersRatio: Real) -> bool = false;
+    /// RebuildHoleBehavior::startRebuildProcess: this hole will build that again. Who it was that has died here
+    fn RebuildHoleBehavior_startRebuildProcess(w: &mut Now, hole: Obj, rebuild: ThingTemplateRef, spawnerID: ObjectID);
+    /// The bombs that stick to this one stick to that one.
+    fn StickyBombUpdate_transferBombs(w: &mut Now, from: ObjectID, to: Obj);
+    /// transferAttack for all: whoever attacks the one attacks the other from now on.
+    fn AIUpdateInterface_transferAttacks(w: &mut Now, from: ObjectID, to: Obj);
+    /// Of Player::update: whoever plays for him has his turn, and then the scripts that his teams have for themselves.
+    fn Player_update(w: &mut Now, player: Idx<Player>);
+    /// A unit has come out of a building of his. Without one it was there at the start of the game.
+    fn AIPlayer_onUnitProduced(w: &mut Now, player: Idx<Player>, factory: Option<Obj>, unit: Obj);
+    fn AIPlayer_onStructureProduced(w: &mut Now, player: Idx<Player>, building: Obj);
+    /// He goes where the others of his team are and does what they do.
+    fn AIUpdateInterface_joinTeam(w: &mut Now, unit: Obj);
+    /// Conditions that count things have to count them anew.
+    fn ScriptEngine_notifyOfObjectCreationOrDestruction(w: &mut Now);
+    /// findScriptByName, and it has an action.
+    fn ScriptEngine_hasAction(w: &W, scriptName: &AsciiString) -> bool = false;
+    fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, obj: Option<Obj>);
+    /// Scripts can find it by its name now.
+    fn ScriptEngine_addObjectToCache(w: &mut Now, obj: Obj);
+    fn ScriptEngine_clearTeamFlags(w: &mut Now);
+    fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
+    /// The enemy of the computer player whose scripts run now, who thinks again about it when it is time, or else the first human player
+    fn ScriptEngine_getSkirmishEnemyPlayer(w: &mut Now) -> Option<Idx<Player>> = None;
+    /// The nearest waypoint of a path with this label
+    fn TerrainLogic_getClosestWaypointOnPath(w: &W, pos: &Coord3D, label: &[u8]) -> Option<Coord3D> = None;
     // players
     /// The object belongs to somebody else from now on: his power, his counts. Without a team when it goes for good.
     fn Object_setTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
@@ -481,7 +512,6 @@ calls! {
     fn PartitionManager_undoRevealMapForPlayerPermanently(w: &mut Now, player: u8);
     fn PartitionManager_shroudMapForPlayer(w: &mut Now, player: u8);
     /// The bombs that stick to this one stick to that one.
-    fn StickyBombUpdate_transferBombs(w: &mut Now, from: ObjectID, to: Obj);
     /// Object::defect: he belongs to somebody else from now on, and his old comrades do not see it for so many frames.
     fn Object_defect(w: &mut Now, this: Obj, newTeam: Option<Idx<Team>>, detectionTime: u32);
     /// Whatever stands on it has the new owner too.

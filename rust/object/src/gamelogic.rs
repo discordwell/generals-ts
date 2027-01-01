@@ -19,9 +19,10 @@
 //! Translated to Rust and changed: of GameLogic.h and CaveSystem.h who is there, and what the room and the scripts have said of this one game. What happens in a frame stands in the crate `logic`.
 
 use crate::*;
-use enums::BuildableStatus;
+use enums::{BuildableStatus, KindOfType};
 use std::collections::BTreeMap;
 use text::AsciiString;
+use world::{Now, W};
 use xfer::State;
 
 pub struct GameLogic {
@@ -109,5 +110,16 @@ impl GameLogic {
         } else {
             template.m_maxSimultaneousOfType as u32
         }
+    }
+}
+/// TheGameLogic->getFirstObject() and so on: all things, the newest first
+pub fn allObjects<'w>(w: &'w W) -> impl Iterator<Item = Obj> + 'w {
+    w.the::<GameLogic>().objects.iter().rev().copied()
+}
+/// Somebody comes or goes: scripts that count things count them anew. We ignore projectiles cause they are frequently created & destroyed, and are not of general interest.  Normal unit count tests consider tanks or infantry or
+/// planes, etc. jba.
+pub fn tellScripts(w: &mut Now, it: Obj) {
+    if !Object::isKindOf(w, it, KindOfType::KINDOF_PROJECTILE) && !Object::isKindOf(w, it, KindOfType::KINDOF_INERT) {
+        ScriptEngine_notifyOfObjectCreationOrDestruction(w)
     }
 }

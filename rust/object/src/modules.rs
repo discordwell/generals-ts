@@ -114,6 +114,8 @@ pub struct ModuleClass {
     pub dock: Option<&'static DockInterface>,
     /// getSupplyTruckAIInterface
     pub truck: Option<&'static SupplyTruckInterface>,
+    /// getSlavedUpdateInterface
+    pub slaved: Option<&'static SlavedUpdateInterface>,
 }
 impl ModuleClass {
     /// Of a class that saves what `fields!` says.
@@ -169,13 +171,14 @@ impl ModuleClass {
             parking: None,
             dock: None,
             truck: None,
+            slaved: None,
         }
     }
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck);
-        take!(self collide);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck slaved);
+        take!(self collide slaved);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

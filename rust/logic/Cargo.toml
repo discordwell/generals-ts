@@ -15,6 +15,7 @@ small = { path = "../small" }
 thing = { path = "../thing" }
 ai = { path = "../ai" }
 bitflags = { path = "../bitflags" }
+computer = { path = "../computer" }
 contain = { path = "../contain" }
 damage = { path = "../damage" }
 players = { path = "../players" }

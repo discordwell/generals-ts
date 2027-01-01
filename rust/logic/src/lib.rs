@@ -56,6 +56,7 @@ fn fill() {
         partition::fill();
         economy::fill();
         air::fill();
+        computer::fill();
         small::fill();
         contain::fill();
         powers::fill();
@@ -99,6 +100,8 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         Object::INFO,
         ObjectMore::INFO,
         Team::INFO,
+        AIPlayer::INFO,
+        AISkirmishPlayer::INFO,
         Player::INFO,
         TeamPrototype::INFO,
         Weapon::INFO,
@@ -210,6 +213,7 @@ fn processDestroyList(w: &mut World) {
         }
         w.now(object, |w| {
             Pathfinder_removeObjectFromPathfindMap(w, object);
+            tellScripts(w, object);
             Object_setTeam(w, object, None)
         });
         w.leaveModules(object, &modules);

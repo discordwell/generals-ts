@@ -130,6 +130,8 @@ virtuals! {
     /// returns true if we can fetch/deliver supplies. Subclasses might add further restrictions.
     fn isAvailableForSupplying(w: &W, this: Idx<AIUpdateInterface>) -> bool;
     fn isCurrentlyFerryingSupplies(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    /// He has been told to fetch supplies, and has not begun yet.
+    fn isForcedIntoWantingState(w: &W, this: Idx<AIUpdateInterface>) -> bool;
     /// How far can I look for a warehouse?
     fn getWarehouseScanDistance(w: &W, this: Idx<AIUpdateInterface>) -> Real;
     /// Hop into autopilot mode with the next turn.

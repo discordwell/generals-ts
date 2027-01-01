@@ -77,6 +77,7 @@ fn initObject(w: &mut Now, me: Obj) {
             w[me].m_specialPowerBits.set(power.m_type, true)
         }
     }
+    tellScripts(w, me);
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
     if Object::getTemplate(w, me).canPossiblyHaveAnyWeapon() {
         Object_updateWeaponSet(w, me)

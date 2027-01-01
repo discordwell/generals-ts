@@ -169,6 +169,12 @@ impl ProductionUpdate {
 
     // ---- orders
 
+    /// Each unit in the making has a number of its own.
+    pub fn requestUniqueUnitID(w: &mut Now, this: Idx<ProductionUpdate>) -> ProductionID {
+        let id = w[this].m_uniqueID;
+        w[this].m_uniqueID = ProductionID(id.0.wrapping_add(1));
+        id
+    }
     pub fn canQueueCreateUnit(w: &W, this: Idx<ProductionUpdate>, unitType: ThingTemplateRef) -> CanMakeType {
         if let Some(pp) = needsParkingPlace(w, buildingOf(w, this.up()), unitType)
             && !ParkingPlaceBehaviorInterface::hasAvailableSpaceFor(w, pp, unitType)

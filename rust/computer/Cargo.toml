@@ -1,0 +1,25 @@
+[package]
+name = "computer"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+bitflags = { path = "../bitflags" }
+damage = { path = "../damage" }
+economy = { path = "../economy" }
+enums = { path = "../enums" }
+fields = { path = "../fields" }
+math = { path = "../math" }
+members = { path = "../members" }
+object = { path = "../object" }
+players = { path = "../players" }
+rules = { path = "../rules" }
+teams = { path = "../teams" }
+text = { path = "../text" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

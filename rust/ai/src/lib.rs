@@ -6,6 +6,7 @@ mod aigroup;
 mod airappel;
 mod aistatemachine;
 mod aistates;
+mod aiteam;
 mod aiupdate;
 mod aiwander;
 mod assaulttransportaiupdate;
@@ -22,6 +23,7 @@ pub use aienter::*;
 pub use airappel::*;
 pub use aistatemachine::*;
 pub use aistates::*;
+pub use aiteam::*;
 pub use aiupdate::*;
 pub use aiwander::*;
 pub use assaulttransportaiupdate::*;
@@ -38,6 +40,14 @@ pub use turretai::*;
 /// Puts the functions that other areas call into their slots.
 pub fn fill() {
     use object::{AIUpdateInterface, TurretAI, slots};
+    slots::AIUpdateInterface_transferAttacks.fill(AIUpdateInterface::transferAttacks);
+    slots::AIUpdateInterface_joinTeam.fill(|w, unit| {
+        if let Some(ai) = w[unit].m_ai {
+            let mut w = w.be(unit);
+            let ai = w.mine(ai);
+            AIUpdateInterface::joinTeam(&mut w, ai)
+        }
+    });
     slots::AIUpdateInterface_markAsDead.fill(AIUpdateInterface::markAsDead);
     slots::AIUpdateInterface_getGoalObject.fill(AIStateMachine::getGoalObject);
     slots::AIUpdateInterface_doPathfind.fill(AIUpdateInterface::doPathfind);

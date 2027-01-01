@@ -214,6 +214,7 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
         },
         isAvailableForSupplying: |_, _| true,
         isCurrentlyFerryingSupplies: |w, this| [WANTING, DOCKING].contains(&(T::MACHINE.machine)(&w[this.cast::<T>()]).m_currentState),
+        isForcedIntoWantingState: |w, this| T::wants(&w[this.cast::<T>()]),
         getWarehouseScanDistance: |w, this| {
             // Ai players get larger scan range.  jba.
             let scan = T::delays(data::<T::Data>(w, this)).scan;

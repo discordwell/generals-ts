@@ -151,7 +151,7 @@ fn joinBattlePlans(w: &mut Now, this: Obj, team: Idx<Team>, yes: bool, restoring
 }
 
 /// KINDOFMASK_FS: what a side builds itself
-fn isFactionStructure(w: &W, this: Obj) -> bool {
+pub fn isFactionStructure(w: &W, this: Obj) -> bool {
     use KindOfType as K;
     let kinds = [
         K::KINDOF_FS_FACTORY,

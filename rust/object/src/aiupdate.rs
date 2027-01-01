@@ -306,6 +306,11 @@ impl AIUpdateInterface {
     pub fn getCurrentStateID(&self) -> u32 {
         self.m_stateMachine.m_currentState
     }
+    /// LocomotorSet::getValidSurfaces of somebody else: on what he can go with the locomotors that he has now
+    pub fn getValidSurfaces(w: &W, this: Idx<AIUpdateInterface>) -> u32 {
+        let set = data::<AIUpdateModuleData>(w, this).getLocomotorSet(w[this].m_curLocomotorSet);
+        set.map_or(0, |all| all.iter().fold(0, |surfaces, it| surfaces | rules(w).TheLocomotorStore[*it].m_surfaces))
+    }
     pub fn isInState(&self, state: AIStateType) -> bool {
         self.m_stateMachine.m_currentState == state.0 as u32
     }

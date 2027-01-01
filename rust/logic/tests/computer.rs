@@ -1,0 +1,356 @@
+//! A computer player with a side that is made up here, in both orders: it lays out its base, builds what its scripts want, sends trucks for supplies, makes teams, builds again what it has lost, and knows whom it hates.
+
+#![allow(clippy::unwrap_used)]
+
+use computer::*;
+use enums::*;
+use math::basetype::Coord3D;
+use object::*;
+use std::sync::Arc;
+use text::AsciiString;
+use threads::Threads;
+use world::{Order, World};
+
+const FAST: Order = Order::Fast(1);
+const SECOND: i32 = 30;
+
+/// The files of a small game. Its side has a center, where it begins, with a dozer; all else it builds.
+const GAME: &str = "
+GameData
+  Gravity = -64
+  ValuePerSupplyBox = 100
+  MinLowEnergyProductionSpeed = 0.5
+  MaxLowEnergyProductionSpeed = 0.8
+  LowEnergyPenaltyModifier = 1.0
+  AllowedHeightVariationForBuilding = 10
+  SellPercentage = 50%
+  PartitionCellSize = 40
+End
+Locomotor Legs
+  Surfaces = GROUND
+  Speed = 40
+  TurnRate = 360
+  Acceleration = 300
+  Braking = 300
+  Appearance = TWO_LEGS
+  StickToGround = Yes
+End
+Object Warehouse
+  KindOf = STRUCTURE IMMOBILE SUPPLY_SOURCE
+  Body = ActiveBody Tag_1
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = SupplyWarehouseDockUpdate Tag_2
+    NumberApproachPositions = 3
+    StartingBoxes = 40
+  End
+  Behavior = SupplyWarehouseCreate Tag_3
+  End
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 20
+  GeometryHeight = 20
+End
+";
+fn building(name: &str, kinds: &str, needs: &str, cost: i32, energy: i32, more: &str) -> String {
+    let needs = if needs.is_empty() { String::new() } else { format!("  Prerequisites\n    Object = {needs}\n  End\n") };
+    format!(
+        "Object {name}\n  Side = Blue\n  CommandSet = {name}Set\n  KindOf = STRUCTURE IMMOBILE MP_COUNT_FOR_VICTORY {kinds}\n  BuildCost = {cost}\n  BuildTime = 5\n  EnergyProduction = {energy}\n{needs}  Body = ActiveBody Tag_1\n    MaxHealth = 500\n    InitialHealth = 500\n  End\n{more}  Geometry = BOX\n  GeometryMajorRadius = 20\n  GeometryMinorRadius = 20\n  GeometryHeight = 20\nEnd\n"
+    )
+}
+fn unit(name: &str, kinds: &str, needs: &str, cost: i32, ai: &str) -> String {
+    format!(
+        "Object {name}\n  Side = Blue\n  CommandSet = {name}Set\n  KindOf = {kinds}\n  BuildCost = {cost}\n  BuildTime = 3\n  Prerequisites\n    Object = {needs}\n  End\n  Body = ActiveBody Tag_1\n    MaxHealth = 100\n    InitialHealth = 100\n  End\n  Behavior = PhysicsBehavior Tag_2\n    Mass = 5\n  End\n{ai}  Locomotor = SET_NORMAL Legs\n  Geometry = CYLINDER\n  GeometryIsSmall = Yes\n  GeometryMajorRadius = 5\n  GeometryHeight = 5\nEnd\n"
+    )
+}
+const MAKES: &str = "  Behavior = ProductionUpdate Tag_2\n  End\n  Behavior = QueueProductionExitUpdate Tag_3\n    NaturalRallyPoint = X:40 Y:0 Z:0\n    ExitDelay = 300\n  End\n";
+fn game() -> String {
+    let dock = "  Behavior = SupplyCenterDockUpdate Tag_4\n    NumberApproachPositions = 3\n  End\n  Behavior = SupplyCenterCreate Tag_5\n  End\n  Behavior = SpawnBehavior Tag_6\n    SpawnNumber = 1\n    OneShot = Yes\n    SpawnTemplateName = Truck\n  End\n";
+    let structure = |name: &str, x: i32, y: i32, rebuilds: i32, more: &str| {
+        format!("    Structure {name}\n      Location = X:{x} Y:{y}\n      Rebuilds = {rebuilds}\n      Angle = 0\n{more}    END\n")
+    };
+    let list = [
+        structure("Center", 1000, 1000, 0, "      InitiallyBuilt = Yes\n"),
+        structure("Plant", 1100, 1000, 2, "      AutomaticallyBuild = No\n"),
+        structure("Barracks", 1000, 1100, 2, "      AutomaticallyBuild = No\n"),
+        structure("Plant", 1100, 1100, 2, "      AutomaticallyBuild = Yes\n"),
+        structure("Shack", 900, 1000, 0, "      AutomaticallyBuild = No\n"),
+    ];
+    let truck = "  Behavior = SupplyTruckAIUpdate Tag_3\n    MaxBoxes = 4\n    SupplyCenterActionDelay = 1000\n    SupplyWarehouseActionDelay = 500\n    SupplyWarehouseScanDistance = 500\n  End\n";
+    let dozer = "  Behavior = DozerAIUpdate Tag_3\n    RepairHealthPercentPerSecond = 2%\n    BoredTime = 5000\n    BoredRange = 200\n  End\n";
+    [
+        GAME.to_string(),
+        building("Center", "COMMANDCENTER", "", 2000, 0, MAKES),
+        building("Plant", "FS_POWER", "", 800, 5, ""),
+        building("Shack", "FS_TECHNOLOGY", "", 400, 0, "  Behavior = RebuildHoleExposeDie Tag_2\n    HoleName = Hole\n    HoleMaxHealth = 300\n  End\n"),
+        building("Hole", "REBUILD_HOLE", "", 0, 0, "  Behavior = RebuildHoleBehavior Tag_2\n    WorkerObjectName = Dozer\n    WorkerRespawnDelay = 3000\n    HoleHealthRegen%PerSecond = 10%\n  End\n"),
+        building("Barracks", "FS_BARRACKS", "Plant", 500, -4, MAKES),
+        building("Depot", "CASH_GENERATOR FS_SUPPLY_CENTER", "Plant", 1500, -1, &format!("{MAKES}{dock}")),
+        building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
+        unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
+        unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
+        unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
+        buttons("Dozer", &["Plant", "Barracks", "Depot", "Tower", "Shack"]),
+        buttons("Center", &["Dozer"]),
+        buttons("Barracks", &["Soldier"]),
+        buttons("Depot", &["Truck"]),
+        format!(
+            "AIData\n  StructureSeconds = 0\n  TeamSeconds = 10\n  Wealthy = 7000\n  Poor = 2000\n  StructuresWealthyRate = 2\n  TeamsWealthyRate = 2\n  StructuresPoorRate = 0.6\n  TeamsPoorRate = 0.6\n  TeamResourcesToStart = 0.1\n  MaxRecruitRadius = 500\n  RebuildDelayTimeSeconds = 5\n  SupplyCenterSafeRadius = 250\n  SkirmishBaseDefenseExtraDistance = 50\n  RotateSkirmishBases = Yes\n  SideInfo Blue\n    ResourceGatherersEasy = 1\n    ResourceGatherersNormal = 2\n    ResourceGatherersHard = 3\n    BaseDefenseStructure1 = Tower\n  End\n  SkirmishBuildList Blue\n{}  End\nEnd\n",
+            list.concat()
+        ),
+    ]
+    .concat()
+}
+
+/// The buttons of a set: what its owner can build or train
+fn buttons(of: &str, what: &[&str]) -> String {
+    let command = if of == "Dozer" { "DOZER_CONSTRUCT" } else { "UNIT_BUILD" };
+    let each: String = what.iter().map(|it| format!("CommandButton Make{it}\n  Command = {command}\n  Object = {it}\nEnd\n")).collect();
+    let set: String = what.iter().enumerate().map(|(i, it)| format!("  {} = Make{it}\n", i + 1)).collect();
+    format!("{each}CommandSet {of}Set\n{set}End\n")
+}
+
+/// Of each script of the side: it is there, and it is time.
+fn everything_is_due() {
+    slots::ScriptEngine_getScript.fill(|_, name| {
+        (!name.is_empty()).then_some(ScriptHead { m_easy: true, m_normal: true, m_hard: true, m_isOneShot: false, m_delayEvaluationSeconds: 0 })
+    });
+    slots::ScriptEngine_evaluateConditions.fill(|_, name, _, _| name[..] == *b"always");
+}
+
+struct Skirmish {
+    w: World,
+    me: Idx<Player>,
+}
+/// Player 1 is the computer, at 1000, 0 from the middle. Player 2 has nothing yet.
+fn skirmish(order: Order) -> Skirmish {
+    let mut rules = Rules::default();
+    let mut text = game().into_bytes();
+    INI::ready(&mut text);
+    INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    rules.resolveAllNames();
+    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    everything_is_due();
+    for player in 0..3 {
+        let list = w.the_mut::<PlayerList>();
+        list.setPlayerRelationship(0, player, Relationship::NEUTRAL);
+        list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
+    }
+    let me = w.the::<PlayerList>().getNthPlayer(1);
+    w[me].m_money.m_money = 10000;
+    (w[me].m_side, w[me].m_playerType) = ("Blue".into(), PlayerType::PLAYER_COMPUTER);
+    let mut it = Skirmish { w, me };
+    it.put("Center", 1, 1000.0, 0.0);
+    it.put("Dozer", 1, 1050.0, 0.0);
+    it.w.now(me, |w| {
+        newAIPlayer(w, me, true);
+        Player::newMap(w, me)
+    });
+    it
+}
+fn at(x: Real, y: Real) -> Coord3D {
+    Coord3D { x, y, z: 0.0 }
+}
+impl Skirmish {
+    fn template(&self, name: &str) -> ThingTemplateRef {
+        let rules = self.w.rules::<Rules>();
+        rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name.as_bytes()).unwrap())
+    }
+    fn put(&mut self, name: &str, player: u8, x: Real, y: Real) -> Obj {
+        let (template, team) = (self.template(name), self.w[self.w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam);
+        self.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, template, team);
+            setPosition(&mut w.be(it), &at(x, y));
+            it
+        })
+    }
+    /// So many steps until it is so, or it fails.
+    #[track_caller]
+    fn until(&mut self, most: i32, is: impl Fn(&Skirmish) -> bool) -> i32 {
+        for step in 0..most {
+            if is(self) {
+                return step;
+            }
+            logic::update(&mut self.w)
+        }
+        panic!("not in {most} steps: {}", self.says())
+    }
+    /// What there is, for who looks for a mistake
+    fn says(&self) -> String {
+        let w = &self.w;
+        let thing = |it: Obj| {
+            let (row, name) = (&w[it], &w.rules::<Rules>().TheThingFactory[w[it].m_template].m_nameString);
+            format!("{} {} at {:.0} {:.0} built {}\n", w.number(it), text::shown(name), row.getPosition().x, row.getPosition().y, row.m_constructionPercent)
+        };
+        let list = |it: &BuildListInfo| {
+            format!(
+                "{} at {:.0} {:.0}: {:?} again {} wanted {}\n",
+                text::shown(&it.m_templateName),
+                it.m_location.x,
+                it.m_location.y,
+                it.m_objectID,
+                it.m_numRebuilds,
+                it.m_priorityBuild
+            )
+        };
+        let things: String = w.all::<Object>().map(thing).collect();
+        let wants: String = w[self.me].m_pBuildList.iter().map(list).collect();
+        format!("${} at {}\n{things}{wants}{:?}\nnot there yet: {:?}", w[self.me].m_money.m_money, w.frame, w[self.w[self.me].m_ai.unwrap()], world::missing())
+    }
+    /// What a script of the side does
+    fn wants(&mut self, building: &str) {
+        let (me, name) = (self.me, AsciiString::from(building));
+        self.w.now(me, |w| Player::buildSpecificBuilding(w, me, &name))
+    }
+    fn all(&self, player: u8, name: &str) -> Vec<Obj> {
+        let template = self.template(name);
+        let isIt = |it: &Obj| {
+            self.w[*it].m_template == template
+                && !self.w[*it].isEffectivelyDead()
+                && !self.w[*it].isDestroyed()
+                && !self.w[*it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+        };
+        self.w.all::<Object>().filter(isIt).filter(|it| self.w[self.w[*it].m_team.unwrap()].m_player == player).collect()
+    }
+    fn count(&self, name: &str) -> usize {
+        self.all(1, name).len()
+    }
+    /// A kind of team, as the scripts of a side have it
+    fn team(&mut self, name: &str, unit: &str, count: i32, most: i32) -> Idx<TeamPrototype> {
+        let units = vec![TCreateUnitsInfo { minUnits: count, maxUnits: count, unitThingName: unit.into() }];
+        let m_teamTemplate = TeamTemplateInfo {
+            m_unitsInfo: units,
+            m_maxInstances: most,
+            m_productionPriority: 10,
+            m_productionCondition: "always".into(),
+            ..Default::default()
+        };
+        let id = self.w.the::<TeamFactory>().m_uniqueTeamPrototypeID + 1;
+        let kind = TeamPrototype { m_id: id, m_name: name.into(), m_owningPlayer: 1, m_teamTemplate, ..Default::default() };
+        self.w.now_nobody(|w| TeamFactory::addPrototype(w, kind))
+    }
+}
+
+/// The list of the side stands around another center, and turns with the place where it starts. What a script wants comes first and next, each costs, and nobody has to do anything for it.
+#[test]
+fn it_builds_its_base() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        assert_eq!((s.count("Center"), s.w[s.me].m_pBuildList.len()), (1, 5));
+        let center = s.all(1, "Center")[0];
+        assert!((*s.w[center].getPosition() - at(1000.0, 0.0)).length() < 0.1, "where it stood: {:?}", s.w[center].getPosition());
+        let plant = s.w[s.me].m_pBuildList[1].m_location;
+        assert!(((plant - at(1000.0, 0.0)).length() - 100.0).abs() < 0.1, "as far from it as in the list: {plant:?}");
+
+        // By itself it begins with what gives power.
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        assert!(s.count("Barracks") == 0);
+        s.wants("Barracks");
+        s.until(40 * SECOND, |s| s.count("Barracks") == 1);
+        let barracks = s.all(1, "Barracks")[0];
+        assert!((*s.w[barracks].getPosition() - s.w[s.me].m_pBuildList[2].m_location).length() < 30.0);
+        assert!(s.w[s.me].m_money.countMoney() <= 10000 - 800 - 500, "{order:?}: {}", s.w[s.me].m_money.countMoney())
+    }
+}
+
+/// A building that is gone is built again after some seconds, as often as its list says, and a dozer that is gone is ordered anew.
+#[test]
+fn it_builds_again_what_it_has_lost() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        let (plant, dozer) = (s.all(1, "Plant")[0], s.all(1, "Dozer")[0]);
+        s.w.now(plant, |w| {
+            TheGameLogic_destroyObject(w, plant);
+            TheGameLogic_destroyObject(w, dozer)
+        });
+        logic::update(&mut s.w);
+        assert_eq!((s.count("Plant"), s.count("Dozer")), (0, 0));
+        s.until(40 * SECOND, |s| s.count("Dozer") == 1);
+        let time = s.until(60 * SECOND, |s| s.count("Plant") == 1);
+        assert!(time > 5 * SECOND, "{order:?}: {time}")
+    }
+}
+
+/// A team is ordered when its script says so, its soldiers gather in it, and when all are there it is ready to go. Not more of them than there may be at a time.
+#[test]
+fn it_makes_teams() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        let squad = s.team("squad", "Soldier", 2, 1);
+        s.wants("Plant");
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(40 * SECOND, |s| s.count("Barracks") == 1);
+        s.until(40 * SECOND, |s| s.count("Soldier") == 2);
+        let team = s.w[squad].m_teamInstances[0];
+        s.until(70 * SECOND, |s| s.w[team].m_active);
+        assert_eq!(s.w[team].m_members.len(), 2, "{order:?}");
+        (0..30 * SECOND).for_each(|_| logic::update(&mut s.w));
+        assert_eq!((s.count("Soldier"), s.w[squad].m_teamInstances.len()), (2, 1), "{order:?}")
+    }
+}
+
+/// Where supplies lie near its base it builds a depot, makes the trucks that its level has, and earns. Nobody builds there while an enemy is near.
+#[test]
+fn it_earns_money() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        s.put("Warehouse", 0, 1000.0, -300.0);
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        let me = s.me;
+        let (depot, ai) = (AsciiString::from("Depot"), s.w[me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_EASY;
+        assert!(s.w.now(me, |w| Player::isSupplySourceSafe(w, me, 1000)));
+        s.w.now(me, |w| Player::buildBySupplies(w, me, 1000, &depot));
+        s.until(60 * SECOND, |s| s.count("Depot") == 1);
+        // The first truck comes with the depot, the others are ordered: one for an easy computer. And all of them go to work by themselves.
+        let money = s.w[me].m_money.countMoney();
+        s.until(SECOND, |s| s.count("Truck") == 1);
+        // The next one is ordered at once.
+        assert!(s.w[me].m_money.countMoney() >= money - 600, "{order:?}");
+        s.until(60 * SECOND, |s| s.count("Truck") > 1);
+        let least = s.w[me].m_money.countMoney();
+        s.until(120 * SECOND, |s| s.w[me].m_money.countMoney() > least + 1200);
+        assert_eq!(s.count("Truck"), 2, "{order:?}")
+    }
+}
+
+/// It hates the nearest enemy who can still do something, and two computers do not go for the same one if there is another.
+#[test]
+fn it_chooses_an_enemy() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        let me = s.me;
+        assert!(s.w.now(me, |w| Player::getCurrentEnemy(w, me)).is_none());
+        s.put("Center", 2, -1000.0, 0.0);
+        s.put("Soldier", 2, -900.0, 0.0);
+        (0..6 * SECOND).for_each(|_| logic::update(&mut s.w));
+        let enemy = s.w.now(me, |w| Player::getCurrentEnemy(w, me));
+        assert_eq!(enemy, Some(s.w.the::<PlayerList>().getNthPlayer(2)), "{order:?}")
+    }
+}
+
+/// What leaves a hole comes back out of it by itself, and the computer knows it again: nobody pays, and no dozer of his is sent.
+#[test]
+fn it_waits_for_what_comes_out_of_a_hole() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        s.wants("Shack");
+        s.until(40 * SECOND, |s| s.count("Shack") == 1);
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        let (me, shack, money) = (s.me, s.all(1, "Shack")[0], s.w[s.me].m_money.countMoney());
+        // Else the original builds another one beside the hole: see processBaseBuilding.
+        s.w[me].m_pBuildList.iter_mut().for_each(|it| it.m_priorityBuild = false);
+        s.w.now(shack, |w| Object_kill(w, shack));
+        s.until(SECOND, |s| s.count("Hole") == 1);
+        s.w.now(shack, |w| TheGameLogic_destroyObject(w, shack));
+        let time = s.until(60 * SECOND, |s| s.count("Shack") == 1);
+        assert!(time > 3 * SECOND, "{order:?}: {time}");
+        (0..3 * SECOND).for_each(|_| logic::update(&mut s.w));
+        assert_eq!((s.count("Hole"), s.count("Dozer"), s.w[s.me].m_money.countMoney()), (0, 1, money), "{order:?}");
+        let info = s.w[s.me].m_pBuildList.iter().find(|it| it.m_templateName[..] == *b"Shack").unwrap();
+        assert_eq!(s.w.find::<Object>(info.m_objectID.0 as u32), Some(s.all(1, "Shack")[0]), "{order:?}")
+    }
+}

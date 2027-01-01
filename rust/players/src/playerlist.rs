@@ -113,6 +113,7 @@ pub fn addTeam(w: &mut Now, id: Option<u32>, name: AsciiString, player: u8) -> I
 /// PlayerList::update: PLAYERS, behind the turns of all things
 pub fn updatePlayers(w: &mut World) {
     for player in w.the::<PlayerList>().m_players.clone() {
+        w.now(player, |w| Player_update(w, player));
         if w[player].m_energy.m_powerSabotagedTillFrame != 0 {
             w.now(player, |w| Energy::checkSabotage(w, player))
         }

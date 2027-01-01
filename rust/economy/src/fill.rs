@@ -8,6 +8,12 @@ use players::ObjectObjectUpgrades;
 
 /// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
 pub fn fill() {
+    slots::RebuildHoleBehavior_startRebuildProcess.fill(RebuildHoleBehavior::startRebuildProcess);
+    slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
+    slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled);
+    slots::SpawnBehavior_onSpawnDeath.fill(SpawnBehavior::onSpawnDeath);
+    slots::SpawnBehavior_getClosestSlave.fill(SpawnBehavior::getClosestSlave);
+    slots::SpawnBehavior_maySpawnSelfTaskAI.fill(SpawnBehavior::maySpawnSelfTaskAI);
     slots::PartitionManager_findPositionAround.fill(findPositionAround);
     slots::ProductionUpdate_countUnitTypeInQueue
         .fill(|w, producer, unitType| ProductionUpdate::of(w, producer).map_or(0, |it| ProductionUpdate::countUnitTypeInQueue(w, it, unitType)));

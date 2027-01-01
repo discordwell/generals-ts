@@ -148,13 +148,16 @@ impl Player {
 
     // ---- what comes out of it
 
-    pub fn onUnitCreated(w: &mut Now, this: Idx<Player>, _factory: Option<Obj>, unit: Obj) {
+    pub fn onUnitCreated(w: &mut Now, this: Idx<Player>, factory: Option<Obj>, unit: Obj) {
+        // When a a unit is completed, it becomes "real" as far as scripting is concerned. jba.
+        ScriptEngine_notifyOfObjectCreationOrDestruction(w);
         ScoreKeeper::addObjectBuilt(w, this, unit);
-        if w[this].m_isSkirmishAI {
-            notYet("AIPlayer.onUnitProduced")
+        if w[this].m_ai.is_some() {
+            AIPlayer_onUnitProduced(w, this, factory, unit)
         }
     }
     pub fn onStructureConstructionComplete(w: &mut Now, this: Idx<Player>, _builder: Option<Obj>, structure: Obj, isRebuild: bool) {
+        ScriptEngine_notifyOfObjectCreationOrDestruction(w);
         // Update the pathfind footprint.  Sometimes when rubble has to be removed to build, the initial footprint while building is goofy.  jba.
         Pathfinder_removeObjectFromPathfindMap(w, structure);
         Pathfinder_addObjectToPathfindMap(w, structure);
@@ -165,8 +168,8 @@ impl Player {
         }
         Object::friend_adjustPowerForPlayer(w, structure, true);
         showDone(w, Done::Stands, structure, None, 0);
-        if w[this].m_isSkirmishAI {
-            notYet("AIPlayer.onStructureProduced")
+        if w[this].m_ai.is_some() {
+            AIPlayer_onStructureProduced(w, this, structure)
         }
     }
     pub fn onStructureUndone(w: &mut Now, this: Idx<Player>, structure: Obj) {

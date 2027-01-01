@@ -179,7 +179,8 @@ impl Object {
             let id = w.getID(this);
             // When a GLA hole is in the process of rebuilding, and that rebuild is lost, we need to tell anyone attacking it to transfer the attack to the hole that still exists.
             if !RTS::GENERALS() && w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING) {
-                notYet("RebuildHoleBehavior.startRebuildProcess")
+                RebuildHoleBehavior_startRebuildProcess(w, spawner, w[this].m_template, id);
+                AIUpdateInterface_transferAttacks(w, id, spawner)
             }
             if Object::isKindOf(w, spawner, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
                 SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)

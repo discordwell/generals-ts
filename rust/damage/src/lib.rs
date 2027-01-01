@@ -35,7 +35,6 @@ mod neutronmissileslowdeathupdate;
 mod objectcreationlist;
 mod objectdefectionhelper;
 mod poisonedbehavior;
-mod rebuildholebehavior;
 mod rebuildholeexposedie;
 mod seen;
 mod slowdeathbehavior;
@@ -88,7 +87,6 @@ pub use neutronmissileslowdeathupdate::*;
 pub use objectcreationlist::*;
 pub use objectdefectionhelper::*;
 pub use poisonedbehavior::*;
-pub use rebuildholebehavior::*;
 pub use rebuildholeexposedie::*;
 pub use slowdeathbehavior::*;
 pub use specialpowercompletiondie::*;
@@ -108,6 +106,7 @@ pub use upgradedie::*;
 /// Puts the functions that other areas call into their slots.
 pub fn fill() {
     use object::{ExperienceTracker, Object, slots};
+    slots::Object_attemptHealing.fill(Object::attemptHealing);
     slots::Object_attemptDamage.fill(Object::attemptDamage);
     slots::Object_kill.fill(Object::kill);
     slots::Object_scoreTheKill.fill(Object::scoreTheKill);
