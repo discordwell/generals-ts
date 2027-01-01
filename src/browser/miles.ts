@@ -9,7 +9,7 @@ import {
   WAVE_FORMAT_IMA_ADPCM,
 } from '../engine/mss.ts'
 import type { Ref } from '../engine/ref.ts'
-import { mp3Milliseconds } from '../formats/mp3.ts'
+import { mp3Milliseconds, mp3Reckoned } from '../formats/mp3.ts'
 import { type Wav, decodeWav, encodeWav, parseWav } from '../formats/wav.ts'
 import type { FilesFolder } from './disk.ts'
 import type { Link } from './link.ts'
@@ -118,13 +118,16 @@ class Stream extends Voice {
   declare readonly file: File
   declare readonly type: string
   declare readonly milliseconds: number
+  /** What Miles answers when it is asked for the length. Scripts of missions wait by it. */
+  declare readonly reckoned: number
   pan = 0.5
   loops = 1
-  constructor(handle: number, file: File, type: string, milliseconds: number) {
+  constructor(handle: number, file: File, type: string, milliseconds: number, reckoned: number) {
     super(handle)
     this.file = file
     this.type = type
     this.milliseconds = milliseconds
+    this.reckoned = reckoned
   }
   length(): number { return this.milliseconds * this.loops }
   mix(_listener: Listener): void { this.setFlat(this.pan) }
@@ -429,7 +432,8 @@ export class Miles implements MilesSoundSystem {
       close(file)
       return 0
     }
-    return this.add(handle => new Stream(handle, file, wav ? 'audio/wav' : 'audio/mpeg', milliseconds)).handle
+    const reckoned = wav ? Math.round(wav.length * 1000 / wav.bytesPerSecond) : mp3Reckoned(bytes, size)
+    return this.add(handle => new Stream(handle, file, wav ? 'audio/wav' : 'audio/mpeg', milliseconds, reckoned)).handle
   }
 
   AIL_close_stream(stream: number): void {
@@ -485,7 +489,7 @@ export class Miles implements MilesSoundSystem {
   }
   AIL_stream_ms_position(stream: number, total: Ref<number> | null, current: Ref<number> | null): void {
     const voice = this.stream(stream)
-    if (total) total.value = voice?.milliseconds ?? 0
+    if (total) total.value = voice?.reckoned ?? 0
     if (current) current.value = voice ? Math.floor(voice.position(this.now()) % voice.milliseconds) : 0
   }
   AIL_register_stream_callback(stream: number, callback: ((stream: number) => void) | null): void { this.AIL_register_EOS_callback(stream, callback) }

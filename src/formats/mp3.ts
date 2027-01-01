@@ -63,3 +63,13 @@ export function mp3Milliseconds(read: (offset: number, count: number) => Uint8Ar
   }
   return 0
 }
+
+/** What Miles says of a file: its whole size by the rate of its first frame, tags and all. */
+export function mp3Reckoned(read: (offset: number, count: number) => Uint8Array, size: number): number {
+  const bytes = read(mp3Start(read(0, 10)), 8192)
+  for (let i = 0; i + 40 < bytes.length; i++) {
+    const frame = mp3Frame(bytes, i)
+    if (frame) return Math.round(size * 8 / frame.kilobits)
+  }
+  return 0
+}

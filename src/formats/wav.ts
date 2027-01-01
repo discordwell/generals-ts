@@ -15,6 +15,8 @@ export interface Wav {
   length: number
   /** The samples of one channel */
   samples: number
+  /** As the head says it */
+  bytesPerSecond: number
 }
 
 /** `read` gives the bytes of the file from a place on, fewer at its end. */
@@ -23,7 +25,7 @@ export function parseWav(read: (offset: number, count: number) => Uint8Array, si
   const head = read(0, 12)
   if (head.length < 12 || tag(head, 0) !== 'RIFF' || tag(head, 8) !== 'WAVE') return null
 
-  const wav: Wav = { format: 0, channels: 0, rate: 0, bits: 0, blockAlign: 0, offset: 0, length: 0, samples: 0 }
+  const wav: Wav = { format: 0, channels: 0, rate: 0, bits: 0, blockAlign: 0, offset: 0, length: 0, samples: 0, bytesPerSecond: 0 }
   let fact = Infinity
   for (let at = 12; at + 8 <= size; ) {
     const chunk = read(at, 8 + 16)
@@ -34,6 +36,7 @@ export function parseWav(read: (offset: number, count: number) => Uint8Array, si
       wav.format = view.getUint16(8, true)
       wav.channels = view.getUint16(10, true)
       wav.rate = view.getUint32(12, true)
+      wav.bytesPerSecond = view.getUint32(16, true)
       wav.blockAlign = view.getUint16(20, true)
       wav.bits = view.getUint16(22, true)
     } else if (name === 'fact') {
