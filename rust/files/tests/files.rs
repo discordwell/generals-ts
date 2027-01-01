@@ -148,6 +148,10 @@ fn what_is_packed_comes_back() {
         let packed = files::compressData(&data[..length]);
         assert_eq!(files::decompressData(packed).unwrap(), data[..length], "{length} bytes");
     }
+    // A head that promises more than there is.
+    let mut more = files::compressData(&data[..5000]);
+    more[4] += 1;
+    assert!(files::decompressData(more).is_none());
     let packed = files::compressData(&data);
     assert!(packed.len() < 100_000, "{}", packed.len());
     assert!(files::decompressData(packed[..packed.len() - 9].to_vec()).is_none());
@@ -204,4 +208,15 @@ fn the_language_is_the_folder_with_the_texts() {
     assert_eq!(of(&[("PortugueseZH.big", &["Data\\Brazilian\\generals.csf", "Data\\Brazilian\\Language.ini"])]), "brazilian");
     assert_eq!(of(&[english, ("KoreanZH.big", &["Data\\Korean\\generals.csf", "Data\\Korean\\Language.ini"])]), "korean");
     assert_eq!(of(&[english, ("!HotkeysGermanZH.big", &["Data\\German\\generals.csf"])]), "english");
+}
+
+/// Its texts, and its soldiers, are other files: who has them in a room with others would see them stand elsewhere.
+#[test]
+fn the_first_game_may_be_in_another_language() {
+    let pack = |names: &[&str]| big(&names.iter().map(|name| (*name, "")).collect::<Vec<_>>());
+    let mut files = FileSystem::default();
+    files.mount(b"", Arc::new(Shelf(vec![("EnglishZH.big", pack(&["Data\\English\\Generals.csf", "Data\\English\\Language.ini"]))])));
+    files.mount(b"D:\\Old", Arc::new(Shelf(vec![("German.big", pack(&["Data\\German\\Generals.csf", "Data\\German\\Language.ini"]))])));
+    files.init(b"D:\\Old\\");
+    assert_eq!(files.GetRegistryLanguage(), b"english");
 }

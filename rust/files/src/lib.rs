@@ -72,6 +72,8 @@ pub struct FileSystem {
     local: BTreeMap<AsciiString, Node>,
     written: BTreeMap<AsciiString, Stored>,
     m_archiveFileMap: Vec<AsciiString>,
+    /// So many of them are of the working directory, and those of the first game come behind them.
+    own: usize,
     archived: BTreeMap<AsciiString, Archived>,
     m_fileExist: Mutex<BTreeMap<AsciiString, bool>>,
     m_language: OnceLock<AsciiString>,
@@ -119,6 +121,7 @@ impl FileSystem {
             local: self.local.clone(),
             written: self.written.clone(),
             m_archiveFileMap: self.m_archiveFileMap.clone(),
+            own: self.own,
             archived: self.archived.clone(),
             m_fileExist: Mutex::default(),
             m_language: self.m_language.clone(),
@@ -158,6 +161,7 @@ impl FileSystem {
     /// Opens the archives of the working directory, and then those of the first game, whose files Zero Hour needs.
     pub fn init(&mut self, installPath: &[u8]) {
         self.loadBigFilesFromDirectory(b"", b"*.big", false);
+        self.own = self.m_archiveFileMap.len();
         if !installPath.is_empty() {
             self.loadBigFilesFromDirectory(installPath, b"*.big", false);
         }
@@ -273,15 +277,17 @@ impl FileSystem {
     }
 
     /// The language of this copy, as the folder is called in which its texts and some of its models lie: `Data\German`. The original asks the registry, and here the files say it, in the page too (src/browser/page/mods.ts):
-    /// whoever has another one beside the English has chosen that, and a mod may bring texts alone for one that is not there.
+    /// whoever has another one beside the English has chosen that, and a mod may bring texts alone for one that is not there. Of the first game beside this one nobody asks: it may be in another language.
     pub fn GetRegistryLanguage(&self) -> &[u8] {
         self.m_language.get_or_init(|| {
+            let isOwn = |path: &[u8]| self.openLocal(path).is_some() || self.archivedFile(path).is_some_and(|file| (file.archive as usize) < self.own);
             let texts = self.getFileListInDirectory(b"Data\\", b"generals.csf", true);
-            let languages = texts.iter().map(|path| path.to_ascii_lowercase()).filter_map(|path| match path.split(|&c| c == b'\\').collect::<Vec<_>>()[..] {
+            let languages = texts.iter().filter(|path| isOwn(path)).map(|path| path.to_ascii_lowercase());
+            let languages = languages.filter_map(|path| match path.split(|&c| c == b'\\').collect::<Vec<_>>()[..] {
                 [_, language, _] => Some(language.to_vec()),
                 _ => None,
             });
-            let isWhole = |language: &Vec<u8>| self.doesFileExist(&[b"Data\\", &language[..], b"\\Language.ini"].concat());
+            let isWhole = |language: &Vec<u8>| isOwn(&[b"Data\\", &language[..], b"\\Language.ini"].concat());
             let (whole, other): (Vec<_>, Vec<_>) = languages.partition(isWhole);
             let of = |some: Vec<Vec<u8>>| some.iter().find(|language| *language != b"english").or(some.first()).cloned();
             of(whole).or_else(|| of(other)).map_or(b"english"[..].into(), |language| language[..].into())
