@@ -67,7 +67,7 @@ function isSame(a: Uint8Array, b: Uint8Array): boolean {
 
 /** A whole file in memory, unpacked if it was packed. */
 export class CachedFileInputStream implements ChunkInputStream {
-  /** Not in the C++: what was unpacked last. While a map is loaded its file is opened three times. Nobody writes into it. */
+  /** Not in the C++: what was unpacked last. While a map is loaded its file is opened three times, and whoever plays once more often stays with it. Nobody writes into it. */
   static last: { packed: Uint8Array; unpacked: Uint8Array } | null = null
   m_size = 0
   m_buffer: Uint8Array | null = null
@@ -177,11 +177,20 @@ function writeChars(out: OutputStream, s: string, len: number): void {
   out.write(chars, len)
 }
 
+/** As long as readUnsignedShort can say */
+const letters = new Uint8Array(1 << 16)
+/** Strings that were read lately, by a checksum: maps and scripts have the same few thousand words again and again. */
+const words: string[] = new Array<string>(1 << 13).fill('')
 /** The strings of the C++ end at their first zero. */
 function readChars(file: InputStream, len: number): string {
-  const chars = new Uint8Array(len)
-  file.read(chars, len)
-  return text(chars)
+  const chars = len <= letters.length ? letters : new Uint8Array(len)
+  const count = Math.max(0, file.read(chars, len))
+  let end = 0, sum = 0
+  for (; end < count && chars[end] !== 0; end++) sum = (Math.imul(sum, 31) + chars[end]!) | 0
+  const at = (sum ^ sum >>> 13) & words.length - 1, known = words[at]!
+  let same = known.length === end ? 0 : -1
+  while (same >= 0 && same < end) same = known.charCodeAt(same) === chars[same] ? same + 1 : -1
+  return same === end ? known : (words[at] = text(chars.subarray(0, end)))
 }
 
 // ----------------------------------------------------------- table of contents

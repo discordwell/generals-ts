@@ -590,6 +590,7 @@ export class LargeGround {
     let closed = 0
     if (!isClear) {
       if (beside.length < size * size) beside = new Uint8Array(size * size)
+      beside.fill(0)
       for (let x = Math.max(fromX - radius, 0); x < Math.min(toX + radius, width); x++) {
         for (let y = Math.max(fromY - radius, 0), cell = x * height + y, at = (x - fromX + radius) * size + y - fromY + radius; y < Math.min(toY + radius, height); y++, cell++, at++) {
           const type = types[cell]!
@@ -597,6 +598,7 @@ export class LargeGround {
         }
       }
     }
+    if (closed) addExtras(size, radius)
     let isNew = this.fields[tile] === NO_FIELDS
     if (isClear && isNew && !this.isInside) {
       for (let x = fromX; x < toX; x++) this.cells.fill(1, sheet.firstCell + x * height + fromY, sheet.firstCell + x * height + toY)
@@ -612,13 +614,8 @@ export class LargeGround {
           if (beside[at]) cost = 0
           else if (type === PathfindCell_CellType.CELL_OBSTACLE && this.isSite(sheet.cells, cell)) cost = SITE
           else {
-            let extra = type === PathfindCell_CellType.CELL_CLIFF ? EXTRA_CLIFF : pinched[cell] ? EXTRA_PINCHED : 0
-            for (let i = Math.max(x - radius, 0); closed && i <= Math.min(x + radius, width - 1); i++) {
-              for (let j = Math.max(y - radius, 0), by = at + (i - x) * size + j - y; j <= Math.min(y + radius, height - 1); j++, by++) {
-                if (beside[by]) extra = Math.max(extra, (radius + 1 - Math.max(Math.abs(i - x), Math.abs(j - y))) * beside[by]!)
-              }
-            }
-            cost = 1 + extra
+            const extra = type === PathfindCell_CellType.CELL_CLIFF ? EXTRA_CLIFF : pinched[cell] ? EXTRA_PINCHED : 0
+            cost = 1 + (closed ? Math.max(extra, extras[at]!) : extra)
           }
         }
         if (this.isInside && cost > 0 && !isInLogicalMap(this.map.pathfinder, x + sheet.x, y + sheet.y)) cost = 0
@@ -816,6 +813,22 @@ const PLAIN = 1
 const OPEN = 2
 /** For the cells of the tile that is read and those around it: 0 if one can go there, otherwise what a step right beside it costs more */
 let beside = new Uint8Array(0)
+/** For the same cells: what one costs more because of those around it */
+let extras = new Uint8Array(0)
+let [near, across3] = [new Uint8Array(0), new Uint8Array(0)]
+/** The nearer a closed cell is, the dearer: (radius + 1 - how far it is) times what it costs right beside it. So for each distance the dearest of all up to there counts. */
+function addExtras(size: number, radius: number): void {
+  const count = size * size
+  if (extras.length < count) [extras, near, across3] = [new Uint8Array(count), new Uint8Array(count), new Uint8Array(count)]
+  extras.fill(0)
+  near.set(beside.subarray(0, count))
+  for (let far = 1; far <= radius; far++) {
+    // `near` grows by one cell to all sides.
+    for (let x = 0, at = 0; x < size; x++) for (let y = 0; y < size; y++, at++) across3[at] = Math.max(near[at]!, y > 0 ? near[at - 1]! : 0, y < size - 1 ? near[at + 1]! : 0)
+    for (let x = 0, at = 0; x < size; x++) for (let y = 0; y < size; y++, at++) near[at] = Math.max(across3[at]!, x > 0 ? across3[at - size]! : 0, x < size - 1 ? across3[at + size]! : 0)
+    for (let at = 0; at < count; at++) if (near[at]! * (radius + 1 - far) > extras[at]!) extras[at] = near[at]! * (radius + 1 - far)
+  }
+}
 /** For the cells along the border between two tiles: what the step onto both costs, or 0 */
 const borderCost = new Int32Array(TILE)
 /** For the cells of the tile that is read: how many cells it is open there, along x or along y, whichever is less. No more than NARROW counts. */

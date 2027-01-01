@@ -1179,10 +1179,19 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     // WaterRenderObjClass::getWaterHeight at all corners. This matters without a screen as well: it brings the bounds of each area of water up to date, and those are saved with the logic.
     const width = maxX - minX + 1
     const { heights: water, corners } = waterAtCorners(minX - border, minY - border, width, maxY - minY + 1, MAP_XY_FACTOR)
+    // Most tiles lie deep below the water or above it. For each height of the water the highest ground that is deep, and the lowest that is dry.
+    const { m_transparentWaterDepth, m_minWaterOpacity } = G.TheWaterTransparency!.getFinalOverride()
+    const transparentDepth = fround(m_transparentWaterDepth * m_minWaterOpacity)
+    const deep = Int16Array.from(water, waterZ => Math.ceil(waterZ / MAP_HEIGHT_SCALE)), dry = Int16Array.from(deep)
+    for (let level = 1; level < water.length; level++) while (deep[level]! >= 0 && !(water[level]! > MAP_HEIGHT_SCALE * deep[level]! && fround(water[level]! - MAP_HEIGHT_SCALE * deep[level]!) >= transparentDepth)) --deep[level]!
+    const data = pMap.getDataPtr()!, row = pMap.getXExtent()
     const updateTile = (i: number, j: number): void => {
-      const at = (j - minY) * width + i - minX
+      const at = (j - minY) * width + i - minX, ground = j * row + i
+      const a = corners[at]!, b = corners[at + 1]!, c = corners[at + width + 1]!, d = corners[at + width]!
+      if (data[ground]! <= deep[a]! && data[ground + 1]! <= deep[b]! && data[ground + row + 1]! <= deep[c]! && data[ground + row]! <= deep[d]!) return
+      if (data[ground]! >= dry[a]! && data[ground + 1]! >= dry[b]! && data[ground + row + 1]! >= dry[c]! && data[ground + row]! >= dry[d]!) return
       // No depth is asked where one corner has no water.
-      if (corners[at] && corners[at + 1] && corners[at + width] && corners[at + width + 1]) this.updateShorelineTile(i, j, border, pMap, water[corners[at]!]!, water[corners[at + 1]!]!, water[corners[at + width + 1]!]!, water[corners[at + width]!]!)
+      if (a && b && c && d) this.updateShorelineTile(i, j, border, pMap, water[a]!, water[b]!, water[c]!, water[d]!)
     }
     if (shoreLineSortInfosXMajor) {
       for (let i = minX; i < maxX; i++) for (let j = minY; j < maxY; j++) updateTile(i, j)

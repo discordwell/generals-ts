@@ -802,7 +802,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_LOAD_MAP)
-    CachedFileInputStream.last = null
 
     const d = new Dict()
     let progressCount = LOAD_PROGRESS_SIDE_POPULATION

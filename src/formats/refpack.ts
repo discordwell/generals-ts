@@ -93,7 +93,10 @@ export function REF_decode_bounded(dest: Uint8Array, destLen: number, compressed
     if (first >= 0xfc) break
     if (offset > d || destLen - d < matchRun) return 0
     // Byte by byte: the copy may run into what it writes.
-    for (let ref = d - offset, i = 0; i < matchRun; ++i) dest[d++] = dest[ref++]!
+    if (matchRun > 32 && offset >= matchRun) {
+      dest.copyWithin(d, d - offset, d - offset + matchRun)
+      d += matchRun
+    } else for (let ref = d - offset, i = 0; i < matchRun; ++i) dest[d++] = dest[ref++]!
   }
 
   return d === ulen ? ulen : 0
