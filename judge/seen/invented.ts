@@ -1,6 +1,6 @@
 // A world that is invented here, for tests of src/seen and rust/seen without the game.
 
-import { KIND } from '../../src/seen/kinds.ts'
+import { KIND, NOTE } from '../../src/seen/kinds.ts'
 import { add, FOR, M, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 /** Numbers by chance, the same ones for the same seed */
@@ -119,6 +119,7 @@ export class Invented {
     // Of his own each player knows more, and of everybody he knows one thing.
     world.notes = []
     things.forEach((thing, i) => {
+      if (thing.isBuilding) world.notes.push({ kind: NOTE.BOXES, about: i, isOfThing: true, for: FOR.THING, player: NOBODY, words: Int32Array.of((world.frame + thing.id) >> 5), things: [], names: [] })
       if (thing.owner === NOBODY) return
       world.notes.push({ kind: 0, about: i, isOfThing: true, for: FOR.ONE, player: thing.owner, words: Int32Array.of(thing.conditions, thing.id, -5, thing.isHidden ? 1 : 0), things: [Math.floor(i / 2), -1], names: [] })
       if (thing.id % 5 === 0) world.notes.push({ kind: 9, about: i, isOfThing: true, for: FOR.THING, player: NOBODY, words: Int32Array.of(thing.look), things: [], names: [] })

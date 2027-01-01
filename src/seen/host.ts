@@ -4,7 +4,7 @@ import { freshGuesses, Writer } from './bits.ts'
 import { CHANGED, confirmedBy, GONE, GUESSES, type Heard, keyOf, type Letter, type Listed, Memory, NEW, sayLetter, type Told, WINDOW } from './letter.ts'
 import { KIND, NAMED, NOTE, wordsOf } from './kinds.ts'
 import { ahead, F, FIELDS, PITCH, PLACE, rowOf, TURN } from './row.ts'
-import { type At, type Event, FOR, has, isHeard, M, mayRead, type World } from './world.ts'
+import { type At, type Event, FOR, has, isHeard, M, mayRead, SET, type World } from './world.ts'
 
 /** What his screen shows, as he says it himself. */
 export interface View {
@@ -65,6 +65,8 @@ interface Sure {
 /** A note as he was told it last. */
 interface Kept {
   words: Int32Array | null
+  /** He has seen it so, and no letter has had room for it yet. */
+  seen: Int32Array | null
   letter: number
   round: number
 }
@@ -136,7 +138,10 @@ export class Viewer {
     this.lost.clear()
     this.number = 0
     this.ending.clear()
-    this.notes.clear()
+    for (const [key, { words, seen }] of this.notes) {
+      if (key & 0x10000 && STAYS.has(Math.floor(key / 0x20000)) && this.byName[key & 0xffff]?.isBuilding) this.notes.set(key, { words: null, seen: seen ?? words, letter: UNSAID, round: 0 })
+      else this.notes.delete(key)
+    }
     this.isAnew = true
     for (const text of this.texts) text.letter = UNSAID
     for (const sure of this.sure) sure.letter = UNSAID
@@ -215,7 +220,7 @@ export class Viewer {
     this.giveUp(frame)
     const letter: Letter = {
       number: this.number, frame, base: this.base, confirmed: Array.from({ length: WINDOW }, (_, i) => this.confirmed.has(this.base - 1 - i)),
-      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(view), notes: [],
+      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(world, view), notes: [],
     }
     // Before anybody asks what he has: a row that nobody has confirmed would count as his for this once, as it goes out of the window, and the one that he has would be forgotten for it.
     this.memory.settle(letter)
@@ -223,7 +228,7 @@ export class Viewer {
 
     const writer = new Writer(this.base >= 0 ? this.memory.guesses.get(this.base)!.slice() : freshGuesses(GUESSES))
     sayLetter(writer, letter, this.memory, this.player, across)
-    const bits = writer.size * 8
+    const bits = writer.size * 8 - letter.events.length * EVENT_BITS
     if (letter.listed.length > 20) this.rowBits += (Math.max(8, bits - letter.notes.length * this.noteBits) / letter.listed.length - this.rowBits) / 8
     if (letter.notes.length > 4) this.noteBits += (Math.max(16, bits - letter.listed.length * this.rowBits) / letter.notes.length - this.noteBits) / 8
     this.memory.keep(letter, writer.guesses)
@@ -286,18 +291,18 @@ export class Viewer {
       if (known.at < 0) {
         // Nothing new: he only has to have what he has seen.
         const row = known.sent ?? known.memory
-        if (row) wanted.push({ want: zoneOf(row, view) === 0 ? 1e4 : PAST, listed: { name: known.name, kind: NEW, row }, known })
+        if (row) wanted.push({ want: zoneOf(row, view) === 0 ? IN_VIEW : PAST * waits(Math.min(LONG, frame - known.sentFrame)), listed: { name: known.name, kind: NEW, row }, known })
         continue
       }
       const holder = world.holder[known.at]!
       rowOf(world, known.at, this.player, holder >= 0 ? 1 + (this.byId.get(world.id[holder]!)?.name ?? -1) : 0, this.row)
       // Of a lost row nobody knows whether he has it, so it is told again in any case.
-      const want = known.sent === null || isLost ? 1e5 : wantOf(this.row, known.sent, frame - known.sentFrame, view)
-      if (want >= 1) wanted.push({ want, listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })
+      const frames = frame - known.sentFrame, want = known.sent === null || isLost ? FRESH : wantOf(this.row, known.sent, frames, view)
+      if (want >= 1) wanted.push({ want: want < FRESH ? Math.min(SETTLES, want * NEARER[zoneOf(this.row, view)]! * waits(frames)) : want, listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })
     }
     let runs = 0
     for (let i = 0; i < letter.cells.length; i += 2) if (letter.cells[i] !== letter.cells[i - 2]! + 1) runs++
-    const bits = this.settings.most * 8 - runs * 8 - letter.cells.length / 8 - letter.events.length * EVENT_BITS
+    const bits = FILLED * (this.settings.most * 8) - runs * 8 - letter.cells.length / 8 - letter.events.length * EVENT_BITS
     // Notes have what rows leave them, and always a quarter.
     letter.notes = this.takeNotes(world, letter.events, Math.max(4, Math.floor(Math.max(bits / 4, bits - wanted.length * this.rowBits) / this.noteBits)))
     const room = Math.max(8, Math.floor((bits - letter.notes.length * this.noteBits) / this.rowBits))
@@ -328,19 +333,29 @@ export class Viewer {
       const { kind, isOfThing, things, names: named } = note, numbers = named.map(name => this.numberOf(world, name))
       const words = things.length + named.length === 0 ? note.words : Int32Array.of(...note.words, ...things.map(thing => 1 + (thing < 0 ? -1 : this.nameOf(world.id[thing]!))), ...numbers)
       let kept = this.notes.get(key)
-      if (!kept) this.notes.set(key, kept = { words: null, letter: UNSAID, round: 0 })
+      if (!kept) this.notes.set(key, kept = { words: null, seen: null, letter: UNSAID, round: 0 })
       kept.round = this.round
+      kept.seen = null
       if (kept.letter >= 0 && !this.lost.has(kept.letter) && kept.words && isSame(kept.words, words)) continue
       for (const number of numbers) names.add(number)
       due.push({ key, note: { kind, about, isOfThing, words }, letter: kept.letter })
     }
     for (const [key, kept] of this.notes) {
       if (kept.round === this.round) continue
+      const note = { kind: Math.floor(key / 0x20000), about: key & 0xffff, isOfThing: (key & 0x10000) !== 0 }, known = note.isOfThing ? this.byName[note.about] : null
+      if (known?.isBuilding && known.at < 0 && STAYS.has(note.kind)) {
+        const words = kept.seen ?? kept.words
+        if (words && (kept.seen || this.lost.has(kept.letter))) due.push({ key, note: { ...note, words }, letter: kept.letter })
+        continue
+      }
       if (kept.words === null && this.confirmed.has(kept.letter)) this.notes.delete(key)
-      else if (kept.words !== null || kept.letter < 0 || this.lost.has(kept.letter)) due.push({ key, note: { kind: Math.floor(key / 0x20000), about: key & 0xffff, isOfThing: (key & 0x10000) !== 0, words: null }, letter: kept.letter })
+      else if (kept.words !== null || kept.letter < 0 || this.lost.has(kept.letter)) due.push({ key, note: { ...note, words: null }, letter: kept.letter })
     }
-    if (due.length > room) due.sort((a, b) => Number(a.note.isOfThing) - Number(b.note.isOfThing) || a.letter - b.letter || a.key - b.key).length = room
-    for (const { key, note } of due) Object.assign(this.notes.get(key)!, { words: note.words, letter: this.number })
+    if (due.length > room) {
+      due.sort((a, b) => Number(a.note.isOfThing) - Number(b.note.isOfThing) || a.letter - b.letter || a.key - b.key)
+      for (const { key, note } of due.splice(room)) if (note.isOfThing && STAYS.has(note.kind)) this.notes.get(key)!.seen = note.words
+    }
+    for (const { key, note } of due) Object.assign(this.notes.get(key)!, { words: note.words, seen: null, letter: this.number })
     // Until he has a name for sure each letter that uses it says it.
     for (const number of names) {
       const text = this.texts[number]!
@@ -354,15 +369,18 @@ export class Viewer {
   }
 
   /** What must not get lost, and of the rest what is nearest to his view, as far as there is room. */
-  private takeEvents(view: View): Heard[] {
+  private takeEvents(world: World, view: View): Heard[] {
     const room = Math.max(8, Math.floor(this.settings.most * 8 / 3 / EVENT_BITS)), told = this.sure.filter(({ letter }) => letter < 0 || this.lost.has(letter)).slice(0, room)
     for (const sure of told) {
       sure.letter = this.number
       sure.heard.things = sure.ids.map((id, i) => sure.heard.things[i] === this.nameOf(id) ? sure.heard.things[i]! : -1)
     }
-    const { waiting } = this, far = ({ x, y }: Heard): number => Math.max(Math.abs(x - view.x) / view.across, Math.abs(y - view.y) / view.up)
+    const far = ({ x, y }: Heard): number => Math.max(Math.abs(x - view.x) / view.across, Math.abs(y - view.y) / view.up)
+    // Whoever watches would hear of all that goes on between sixty-four, and it would leave no room for where they are. Of what is alike and far from his view one is enough: the sound that carries over the whole map.
+    const isWatching = world.allies.subarray(SET * this.player, SET * this.player + SET).every(word => word === 0xffffffff), alike = new Set<number>()
+    const isNew = ({ kind, number }: Heard): boolean => alike.size < alike.add(kind * 0x10000 + number).size
+    const waiting = this.waiting.sort(order).filter(heard => !isWatching || far(heard) <= BEYOND || isNew(heard))
     this.waiting = []
-    waiting.sort(order)
     const near = waiting.length <= room ? waiting : waiting.map((heard, i) => ({ heard, i, far: far(heard) })).sort((a, b) => a.far - b.far || a.i - b.i).slice(0, room).sort((a, b) => a.i - b.i).map(({ heard }) => heard)
     return [...told.map(({ heard }) => ({ ...heard, things: [...heard.things] })), ...near]
   }
@@ -390,8 +408,14 @@ const UNSAID = -1, SETTLED = -2
 
 const stateOf = (world: World, cell: number, player: number): number => has(world.clear, cell, player) ? 2 : has(world.explored, cell, player) ? 1 : 0
 
+/** So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one. */
+const FILLED = 0.9
 /** Bits that an event takes, about */
-const EVENT_BITS = 30
+const EVENT_BITS = 60
+/** What is farther from the middle of his view than so many times half of it he neither sees nor hears. */
+const BEYOND = 2.5
+/** Of notes that anybody may read who sees the thing: what he has seen so stays so for him when he looks away. */
+const STAYS: ReadonlySet<number> = new Set([NOTE.SEEMS, NOTE.BOXES])
 
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
 /** An order of events that says nothing but what is in them. */
@@ -409,8 +433,16 @@ function stepOf(length: number, steps: readonly number[]): number {
   return steps.find(step => step >= length) ?? Math.ceil(length / last) * last
 }
 
-/** How much he wants a building that he only remembers and does not look at: it comes between things that move. */
-const PAST = 3
+/** How much he wants what is new to him, and a building that he only remembers and does not look at: that comes between things that move. What he has already never counts more than SETTLES. */
+const FRESH = 1e5, IN_VIEW = 1e4, PAST = 3, SETTLES = 9e3
+/** What he remembers does not count more for ever, since in a long match there is much of it for whoever comes back. */
+const LONG = 300
+/** When not everything has room: how much more it counts in his view and near it. What he looks at is right first, however much goes on elsewhere. */
+const NEARER = [4, 2, 1]
+/** And how much more when nothing has been said of it for so many frames. Or what has changed a little and stays so, as a building that is finished, would wait for ever behind those that move. */
+const waits = (frames: number): number => 1 + Math.max(0, frames) / 30
+/** Whoever is farther from his place than so many times what may be off is no worse than that. Or there would always be somebody who is worse than whoever waits. */
+const FAR = 10
 /** 0: in his view, 1: near it, 2: elsewhere */
 function zoneOf(row: Int32Array, view: View): 0 | 1 | 2 {
   const far = Math.max(Math.abs(row[F.X]! / PLACE - view.x) / view.across, Math.abs(row[F.Y]! / PLACE - view.y) / view.up)
@@ -422,7 +454,7 @@ function wantOf(row: Int32Array, sent: Int32Array, frames: number, view: View): 
   // Nobody sees where exactly a shell is.
   const off = Math.max(Math.abs(row[F.X]! - ahead(sent, frames, 0)), Math.abs(row[F.Y]! - ahead(sent, frames, 1)), PLACE * Math.abs(row[F.HIGH]! - ahead(sent, frames, 2))) / PLACE, place = row[F.MARKS]! & M.SHOT ? off / 4 : off
   const turn = Math.abs(((row[F.ANGLE]! - sent[F.ANGLE]! + 1.5 * TURN) % TURN) - TURN / 2) / (TURN / 180) + Math.abs(((row[F.TURRET]! - sent[F.TURRET]! + 384) % 256) - 128) / (256 / 90) + Math.abs(((row[F.PITCH]! - sent[F.PITCH]! + 1.5 * PITCH) % PITCH) - PITCH / 2) / (PITCH / 90)
-  let want = place / TOLERANCE[zone]! + turn / (zone === 0 && !(row[F.MARKS]! & M.SHOT) ? 3 : 20)
+  let want = Math.min(FAR, place / TOLERANCE[zone]!) + turn / (zone === 0 && !(row[F.MARKS]! & M.SHOT) ? 3 : 20)
   if (frames >= WAIT[zone]!) {
     for (let field: number = F.HEALTH; field < FIELDS; field++) if (row[field] !== sent[field]) want++
     // Whoever has stopped must not go on there.

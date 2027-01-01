@@ -51,8 +51,14 @@ const LOST: i32 = 24;
 const UNSAID: i32 = -1;
 /// He has it for sure.
 const SETTLED: i32 = -2;
+/// So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one.
+const FILLED: f64 = 0.9;
 /// Bits that an event takes, about
-const EVENT_BITS: f64 = 30.0;
+const EVENT_BITS: f64 = 60.0;
+/// What is farther from the middle of his view than so many times half of it he neither sees nor hears.
+const BEYOND: f64 = 2.5;
+/// Of notes that anybody may read who sees the thing: what he has seen so stays so for him when he looks away.
+const STAYS: [u8; 2] = [NOTE::SEEMS, NOTE::BOXES];
 
 #[derive(Clone)]
 pub(crate) struct Known {
@@ -114,6 +120,8 @@ pub(crate) struct Sure {
 #[derive(Clone)]
 struct Kept {
     words: Option<Vec<i32>>,
+    /// He has seen it so, and no letter has had room for it yet.
+    seen: Option<Vec<i32>>,
     letter: i32,
     round: u32,
     /// In this World it has said just that: `Changes`.
@@ -121,7 +129,7 @@ struct Kept {
 }
 impl Kept {
     fn new() -> Kept {
-        Kept { words: None, letter: UNSAID, round: 0, world: 0 }
+        Kept { words: None, seen: None, letter: UNSAID, round: 0, world: 0 }
     }
 }
 /// The row has no name for him.
@@ -253,7 +261,12 @@ impl Viewer {
         self.number = 0;
         self.ending.clear();
         self.notes.clear();
-        self.notesOf.clear();
+        for (known, notes) in self.known.iter().zip(&mut self.notesOf) {
+            notes.retain(|(kind, _)| STAYS.contains(kind) && known.as_ref().is_some_and(|it| it.isBuilding));
+            for (_, kept) in notes {
+                *kept = Kept { seen: kept.seen.take().or(kept.words.take()), ..Kept::new() }
+            }
+        }
         self.isAnew = true;
         self.isAsleep = false;
         self.texts.iter_mut().for_each(|it| it.1 = UNSAID);
@@ -412,7 +425,7 @@ impl Viewer {
             names: self.known.len() as i32,
             cells: self.takeCells(world),
             facts: world.facts.get(self.player as usize).cloned().unwrap_or_default(),
-            events: self.takeEvents(view),
+            events: self.takeEvents(world, view),
             ..Letter::default()
         };
         // Before anybody asks what he has: a row that nobody has confirmed would count as his for this once, as it goes out of the window, and the one that he has would be forgotten for it.
@@ -423,7 +436,7 @@ impl Viewer {
         let mut writer = Writer::new(guesses.unwrap_or_else(|| freshGuesses(GUESSES)), std::mem::take(&mut self.bytes));
         // A writer fails only at what nobody may write.
         sayLetter(&mut writer, &mut letter, &mut self.memory, self.player, across).expect("a letter that can be written");
-        let bits = writer.size() as f64 * 8.0;
+        let bits = writer.size() as f64 * 8.0 - letter.events.len() as f64 * EVENT_BITS;
         let (rows, notes) = (letter.listed.len() as f64, letter.notes.len() as f64);
         if rows > 20.0 {
             self.rowBits += (larger(8.0, bits - notes * self.noteBits) / rows - self.rowBits) / 8.0
@@ -541,7 +554,8 @@ impl Viewer {
             let Some(at) = known.at else {
                 // Nothing new: he only has to have what he has seen.
                 if let Some(row) = known.sent.as_ref().or(known.memory.as_ref()).filter(|_| known.sent.is_none() || isLost) {
-                    wanted.push((if zoneOf(row, view) == 0 { 1e4 } else { PAST }, known.name, Listed::New(**row)))
+                    let want = if zoneOf(row, view) == 0 { IN_VIEW } else { PAST * waits((frame - known.sentFrame).min(LONG)) };
+                    wanted.push((want, known.name, Listed::New(**row)))
                 }
                 continue;
             };
@@ -554,18 +568,19 @@ impl Viewer {
             let row = rowOf(world, at as usize, self.player, holder);
             // Of a lost row nobody knows whether he has it, so it is told again in any case.
             let want = match known.sent.as_ref().filter(|_| !isLost) {
-                None => 1e5,
+                None => NEW,
                 Some(sent) => wantOf(&row, sent, frame - known.sentFrame, view),
             };
+            let goesFirst = if want < NEW { smaller(SETTLES, want * NEARER[zoneOf(&row, view)] * waits(frame - known.sentFrame)) } else { want };
             if want >= 1.0 {
                 let versions = self.memory.versions.get_mut(known.name as usize);
                 let has = versions.and_then(|versions| confirmed(versions, &head)).and_then(|it| it.there());
                 let isKnown = has.is_some_and(|(_, letter)| letter >= known.since && known.since >= 0);
-                wanted.push((want, known.name, if isKnown { Listed::Changed(row) } else { Listed::New(row) }))
+                wanted.push((goesFirst, known.name, if isKnown { Listed::Changed(row) } else { Listed::New(row) }))
             }
         }
         let runs = (0..letter.cells.len()).filter(|i| *i == 0 || letter.cells[*i].0 != letter.cells[i - 1].0 + 1).count();
-        let bits = (self.settings.most * 8) as f64 - runs as f64 * 8.0 - letter.cells.len() as f64 / 4.0 - letter.events.len() as f64 * EVENT_BITS;
+        let bits = FILLED * (self.settings.most * 8) as f64 - runs as f64 * 8.0 - letter.cells.len() as f64 / 4.0 - letter.events.len() as f64 * EVENT_BITS;
         // Notes have what rows leave them, and always a quarter.
         let forNotes = larger(bits / 4.0, bits - wanted.len() as f64 * self.rowBits);
         letter.notes = self.takeNotes(world, &letter.events, larger(4.0, (forNotes / self.noteBits).floor()) as usize);
@@ -662,6 +677,7 @@ impl Viewer {
                 self.notes.entry(key).or_insert_with(Kept::new)
             };
             kept.round = round;
+            kept.seen = None;
             if kept.letter < 0 || lost.contains(&kept.letter) || kept.words.as_deref() != Some(&words) {
                 names.extend(words[first..].iter().map(|number| *number as u16));
                 due.push((kept.letter, key, Some(words.into_owned())))
@@ -670,8 +686,14 @@ impl Viewer {
             }
         }
         // Whoever is not there any more, or out of his sight
-        let mut stays = |key: Key, kept: &Kept| {
+        let mut stays = |key: Key, kept: &Kept, isRemembered: bool| {
             if kept.round == round {
+                return true;
+            }
+            if isRemembered && STAYS.contains(&key.kind) {
+                if let Some(words) = kept.seen.as_ref().or(kept.words.as_ref()).filter(|_| kept.seen.is_some() || lost.contains(&kept.letter)) {
+                    due.push((kept.letter, key, Some(words.clone())))
+                }
                 return true;
             }
             let isOver = kept.words.is_none() && confirmed.contains(&kept.letter);
@@ -680,13 +702,18 @@ impl Viewer {
             }
             !isOver
         };
-        self.notes.retain(|key, kept| stays(*key, kept));
+        self.notes.retain(|key, kept| stays(*key, kept, false));
         for (name, all) in self.notesOf.iter_mut().enumerate().filter(|(_, all)| !all.is_empty()) {
-            all.retain(|(kind, kept)| stays(Key { kind: *kind, isOfThing: true, about: name as u16 }, kept))
+            let isRemembered = self.known[name].as_ref().is_some_and(|it| it.isBuilding && it.at.is_none());
+            all.retain(|(kind, kept)| stays(Key { kind: *kind, isOfThing: true, about: name as u16 }, kept, isRemembered))
         }
         if due.len() > room {
             due.sort_by_key(|(letter, key, _)| (key.isOfThing, *letter, *key));
-            due.truncate(room)
+            for (_, key, words) in due.drain(room..).filter(|(_, key, _)| key.isOfThing && STAYS.contains(&key.kind)) {
+                if let Some((_, kept)) = self.notesOf[key.about as usize].iter_mut().find(|it| it.0 == key.kind) {
+                    kept.seen = words
+                }
+            }
         }
         for (_, key, words) in &due {
             let kept = if key.isOfThing {
@@ -696,6 +723,7 @@ impl Viewer {
             };
             if let Some(kept) = kept {
                 kept.words.clone_from(words);
+                kept.seen = None;
                 kept.letter = self.number;
                 kept.world = now
             }
@@ -719,7 +747,7 @@ impl Viewer {
     }
 
     /// What must not get lost, and of the rest what is nearest to his view, as far as there is room.
-    fn takeEvents(&mut self, view: &View) -> Vec<Heard> {
+    fn takeEvents(&mut self, world: &World, view: &View) -> Vec<Heard> {
         let room = larger(8.0, (self.settings.most as f64 * 8.0 / 3.0 / EVENT_BITS).floor()) as usize;
         let mut told = Vec::new();
         let mut sure = std::mem::take(&mut self.sure);
@@ -735,8 +763,13 @@ impl Viewer {
         self.sure = sure;
         let mut waiting = std::mem::take(&mut self.waiting);
         waiting.sort_by(order);
+        let far = |it: &Heard| larger((it.at[0] as f64 - view.x).abs() / view.across, (it.at[1] as f64 - view.y).abs() / view.up);
+        // Whoever watches would hear of all that goes on between sixty-four, and it would leave no room for where they are. Of what is alike and far from his view one is enough: the sound that carries over the whole map.
+        if world.allies.get(self.player as usize) == Some(&Players::MAX) {
+            let mut alike = BTreeSet::new();
+            waiting.retain(|it| far(it) <= BEYOND || alike.insert((it.kind, it.number)))
+        }
         if waiting.len() > room {
-            let far = |it: &Heard| larger((it.at[0] as f64 - view.x).abs() / view.across, (it.at[1] as f64 - view.y).abs() / view.up);
             let mut near: Vec<(f64, usize)> = waiting.iter().enumerate().map(|(i, it)| (far(it), i)).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             near.truncate(room);
@@ -785,6 +818,9 @@ pub(crate) fn bitsOfPlace(across: f32) -> u32 {
 fn larger(a: f64, b: f64) -> f64 {
     if a > b { a } else { b }
 }
+fn smaller(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
 fn compare(a: f32, b: f32) -> Ordering {
     a.partial_cmp(&b).unwrap_or(Ordering::Equal)
 }
@@ -800,8 +836,22 @@ fn stepOf(length: usize, steps: &[usize]) -> usize {
     steps.iter().copied().find(|step| *step >= length).unwrap_or(length.div_ceil(last) * last)
 }
 
-/// How much he wants a building that he only remembers and does not look at: it comes between things that move.
+/// How much he wants what is new to him, and a building that he only remembers and does not look at: that comes between things that move.
+const NEW: f64 = 1e5;
+const IN_VIEW: f64 = 1e4;
 const PAST: f64 = 3.0;
+/// That one does not count more for ever, since in a long match there are many of them for whoever comes back.
+const LONG: i32 = 300;
+/// What he has already never counts more than this.
+const SETTLES: f64 = 9e3;
+/// When not everything has room: how much more it counts in his view and near it. What he looks at is right first, however much goes on elsewhere.
+const NEARER: [f64; 3] = [4.0, 2.0, 1.0];
+/// And how much more when nothing has been said of it for so many frames. Or what has changed a little and stays so, as a building that is finished, would wait for ever behind those that move.
+fn waits(frames: i32) -> f64 {
+    1.0 + frames.max(0) as f64 / 30.0
+}
+/// Whoever is farther from his place than so many times what may be off is no worse than that. Or there would always be somebody who is worse than whoever waits.
+const FAR: f64 = 10.0;
 /// 0: in his view, 1: near it, 2: elsewhere
 fn zoneOf(row: &Row, view: &View) -> usize {
     let place = PLACE as f64;
@@ -819,7 +869,7 @@ fn wantOf(row: &Row, sent: &Row, frames: i32, view: &View) -> f64 {
     let degrees = |field: usize| (((row[field] - sent[field] + TURN + TURN / 2) % TURN) - TURN / 2).abs() as f64;
     let pitch = (((row[F::PITCH] - sent[F::PITCH] + PITCH + PITCH / 2) % PITCH) - PITCH / 2).abs() as f64;
     let turn = degrees(F::ANGLE) / (256.0 / 180.0) + degrees(F::TURRET) / (256.0 / 90.0) + pitch / (PITCH as f64 / 90.0);
-    let mut want = off / TOLERANCE[zone] + turn / if zone == 0 && !isShot { 3.0 } else { 20.0 };
+    let mut want = smaller(FAR, off / TOLERANCE[zone]) + turn / if zone == 0 && !isShot { 3.0 } else { 20.0 };
     if frames >= WAIT[zone] {
         want += (F::HEALTH..FIELDS).filter(|field| row[*field] != sent[*field]).count() as f64;
         // Whoever has stopped must not go on there.

@@ -12,7 +12,7 @@ import { Parted } from '../src/seen/letter.ts'
 import { lot, lotOf, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { ahead, F, FIELDS, PLACE, rowOf } from '../src/seen/row.ts'
 import { takeWorld } from '../src/seen/words.ts'
-import { add, FOR, has, M, mayRead, SET, World } from '../src/seen/world.ts'
+import { add, FOR, has, M, mayRead, NOBODY, SET, World } from '../src/seen/world.ts'
 
 test('The lists of kinds are the same in Rust', () => {
   const rust = readFileSync(new URL('../rust/seen/src/kinds.rs', import.meta.url), 'utf8')
@@ -143,9 +143,15 @@ test('Over a bad line notes come to be as they are, and what must not get lost c
   assert.ok(due.length > 100)
   assert.deepEqual(heard.sort(), due.sort())
   const { world } = invented, his = world.notes.filter(note => mayRead(world, note, 1)), key = (kind: number, words: ArrayLike<number>, count: number): string => `${kind}: ${Array.from(words).slice(0, count).join()}`
-  const has = [...guest!.notes].flatMap(([at, { words }]) => words && at >> 17 !== NOTE.NAME ? [key(at >> 17, words, at >> 17 === 0 ? 4 : 99)] : []).sort()
-  assert.deepEqual(has.filter(text => !text.startsWith('1:')), his.filter(({ kind }) => kind !== 1).map(({ kind, words }) => key(kind, words, 99)).sort())
-  assert.equal(has.length, his.length)
+  const notesOf = ({ notes }: Guest): string[] => [...notes].flatMap(([at, { words }]) => words && at >> 17 !== NOTE.NAME ? [key(at >> 17, words, at >> 17 === 0 ? 4 : 99)] : []).sort()
+  const has = notesOf(guest!), rest = has.filter(text => !text.startsWith('1:'))
+  for (const note of his.filter(({ kind }) => kind !== 1).map(({ kind, words }) => key(kind, words, 99))) {
+    assert.ok(rest.includes(note), `he has no ${note}`)
+    rest.splice(rest.indexOf(note), 1)
+  }
+  // Left is what he remembers of buildings that he does not see now: as somebody has it over a line that loses nothing.
+  assert.ok(rest.length > 0 && rest.every(text => text.startsWith(`${NOTE.BOXES}:`) || text.startsWith(`${NOTE.SEEMS}:`)), rest.join('; '))
+  assert.deepEqual(has.filter(text => !text.startsWith('1:')), notesOf(other).filter(text => !text.startsWith('1:')))
 })
 
 test('What stood in a lost letter never counts as known, however much later', () => {
@@ -165,6 +171,62 @@ test('What stood in a lost letter never counts as known, however much later', ()
     viewer.confirm(...guest.confirmation())
   }
   assert.equal([...guest.shown.values()][0]!.row[F.HEALTH], Math.ceil(0.25 * 255))
+})
+
+/** One building and so many who walk about, in front of somebody who looks on. All of it is in sight as long as nobody says otherwise. */
+function crowd(count: number): World {
+  const world = new World()
+  Object.assign(world, { count: count + 1, across: 4000, cellsWide: 10, cellsHigh: 10, clear: new Uint32Array(SET * 100), explored: new Uint32Array(SET * 100), facts: [Int32Array.of(7)] })
+  add(world.allies, 0, 0)
+  world.room(count + 1, count + 1)
+  for (let i = 0; i <= count; i++) Object.assign(world, { count: count + 1 }), world.id[i] = i + 1, world.x[i] = 200 + i * 7 % 3600, world.y[i] = 200 + i * 13 % 3600, world.health[i] = 1, world.holder[i] = -1, world.owner[i] = world.seemsOwner[i] = 1, world.cellsFrom[i + 1] = i + 1, world.cells[i] = 11
+  world.marks[0] = M.BUILDING
+  world.x[0] = world.y[0] = 600
+  for (let cell = 0; cell < 100; cell++) for (const cells of [world.clear, world.explored]) add(cells, cell, 0)
+  return world
+}
+const NEAR: View = { x: 1800, y: 1800, across: 300, up: 200 }
+
+// A watcher of sixty-four was told of a superweapon that stood for two minutes that its building had just been begun.
+test('That a building is finished is told within seconds, however many move', () => {
+  const world = crowd(1500), viewer = new Viewer(0), guest = new Guest(world.across, 100, 0), random = dice(5)
+  for (let n = 0; n < 650; n++) {
+    world.frame++
+    world.built[0] = n < 50 ? 0 : 101
+    for (let i = 1; i < world.count; i++) world.x[i] = 200 + random() * 3600
+    world.see()
+    viewer.look(world)
+    guest.read(viewer.letter(world, NEAR))
+    viewer.confirm(...guest.confirmation())
+  }
+  assert.equal([...guest.shown.values()].find(({ row }) => row[F.MARKS]! & M.BUILDING)!.row[F.BUILT], 101)
+})
+
+// His page showed a pile of supplies empty as soon as he looked away, and full when he had loaded his page again.
+test('What he has seen of a pile of supplies stays so when he looks away, also when no letter had room for it then, and when his letters begin anew', () => {
+  for (const isCrowded of [false, true]) {
+    const world = crowd(isCrowded ? 800 : 0), viewer = new Viewer(0)
+    let guest = new Guest(world.across, 100, 0)
+    const boxes = (): number | undefined => [...guest.notes].find(([key, { words }]) => Math.floor(key / 0x20000) === NOTE.BOXES && words)?.[1].words?.[0]
+    for (let n = 0; n < 200; n++) {
+      world.frame++
+      // For two frames he sees it, with 40 and then 37 boxes. Then only others go on, where nobody of his is.
+      const isSeen = n === 10 || n === 11, all = isSeen ? world.count : 1
+      world.turned = [11]
+      for (const cells of [world.clear]) cells[SET * 11] = isSeen ? 1 : 0
+      if (!isSeen && n < 10) world.explored[SET * 11] = 0
+      world.notes = Array.from({ length: all }, (_, i) => ({ kind: i === 0 ? NOTE.BOXES : NOTE.SEEMS, about: i, isOfThing: true, for: FOR.THING, player: NOBODY, words: i === 0 ? Int32Array.of(n < 11 ? 40 : n < 12 ? 37 : 3) : new Int32Array(11).fill(i * 7919), things: [], names: [] }))
+      world.see()
+      viewer.look(world)
+      if (n === 150) {
+        viewer.again()
+        guest = new Guest(world.across, 100, 0)
+      }
+      guest.read(viewer.letter(world, NEAR))
+      viewer.confirm(...guest.confirmation())
+      if (n === 149 || n === 199) assert.equal(boxes(), 37, `frame ${n}, ${isCrowded ? 'many' : 'nobody'} beside it`)
+    }
+  }
 })
 
 test('Letters that overtake many others, or wait for a page that loads its map, still fit to what both sides have', () => {
