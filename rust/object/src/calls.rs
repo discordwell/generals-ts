@@ -488,6 +488,8 @@ calls! {
     fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, object: Option<Obj>);
     fn ScriptEngine_clearTeamFlags(w: &mut Now);
     fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
+    /// TheGameLogic->isInSinglePlayerGame(): a mission
+    fn ScriptEngine_isInSinglePlayerGame(w: &W) -> bool = false;
     /// Whom the player fights against whose scripts run now: a computer player looks for him.
     fn ScriptEngine_getSkirmishEnemyPlayer(w: &mut Now) -> Option<Idx<Player>> = None;
     /// Scripts can call this thing by its name from now on.
@@ -525,6 +527,8 @@ calls! {
     fn Object_restoreTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
     /// Of Object::onDisabledEdge: what is disabled gives its player no power.
     fn Player_onDisabledEdge(w: &mut Now, this: Obj, becomingDisabled: bool);
+    /// What it sees that player sees too, as long as anybody does this for him.
+    fn Object_setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8);
     /// Something has been built, or its player has a new upgrade: each of its modules looks whether it is its turn to be better.
     fn Object_updateUpgradeModules(w: &mut Now, this: Obj);
     // thing

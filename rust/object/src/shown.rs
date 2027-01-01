@@ -167,8 +167,14 @@ impl State for Shown {
 
 /// From a turn or a deed. It changes nothing for any rule, so it comes behind all else that the batch has left.
 pub fn show(w: &mut W, audience: Audience, seen: Seen) {
-    let me = w.me().idx();
-    w.then(rank::SHOWN, me, move |w| w.the_mut::<Shown>().0.push((audience, seen)))
+    match w.asDeed() {
+        // It may be nobody's turn: that of a script, or of an order to a player.
+        Some(w) => w.the_mut::<Shown>().0.push((audience, seen)),
+        None => {
+            let me = w.me().idx();
+            w.then(rank::SHOWN, me, move |w| w.the_mut::<Shown>().0.push((audience, seen)))
+        }
+    }
 }
 /// A sound by its name, from whose turn it is. Nothing where the files give none.
 pub fn sound(w: &mut W, name: &AsciiString) {

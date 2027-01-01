@@ -56,14 +56,14 @@ impl Object {
             && let Some(at) = w[old].m_members.iter().rposition(|it| *it == this)
         {
             w[old].m_members.remove(at);
-            Self::becomingTeamMember(w, this, old, false);
+            Self::becomingTeamMember(w, this, old, false, false);
             joinBattlePlans(w, this, old, false, restoring)
         }
         w[this].m_team = team;
         PartitionManager_updatePlayer(w, this);
         if let Some(new) = team {
             w[new].m_members.push(this);
-            Self::becomingTeamMember(w, this, new, true);
+            Self::becomingTeamMember(w, this, new, true, restoring);
             joinBattlePlans(w, this, new, true, restoring);
             // now, adjust the attitude of the unit to its new team.
             thinkAsTeam(w, this)
@@ -76,11 +76,17 @@ impl Object {
         }
     }
     /// Player::becomingTeamMember
-    fn becomingTeamMember(w: &mut Now, this: Obj, team: Idx<Team>, yes: bool) {
+    fn becomingTeamMember(w: &mut Now, this: Obj, team: Idx<Team>, yes: bool, restoring: bool) {
         // energy production/consumption hooks, note we ignore things that are UNDER_CONSTRUCTION
         if !w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             let player = Team::getControllingPlayer(w, team);
             Self::adjustPowerFor(w, this, player, yes)
+        }
+        // A closed fault: who is spied upon is so with what he gets later too.
+        for spy in w[Team::getControllingPlayer(w, team)].m_spies.clone().into_iter().filter(|_| !restoring) {
+            if Object::isAnyKindOf(w, this, spy.m_whichUnits) {
+                Object_setVisionSpied(w, this, yes, spy.m_byWhom)
+            }
         }
         // when we capture a building, we need to see if there's an AutoDepositUpdate hooked to it, if so, award the cash bonus
         if yes && w[team].m_player != NEUTRAL_PLAYER && w[this].m_behaviors.iter().any(|module| module.class() == classes::AUTO_DEPOSIT_UPDATE) {
@@ -89,8 +95,10 @@ impl Object {
         }
     }
     fn onCapture(w: &mut Now, this: Obj, oldOwner: u8, newOwner: u8) {
+        // A closed fault: whoever gets the units of an ally who gives up gets them all idle, hackers too.
+        let isGiven = w.isOptimized() && w.the::<PlayerList>().getRelationship(oldOwner, newOwner) == Relationship::ALLIES;
         // Everybody dhills when they captured so they don't keep doing something the new player might not want him to be doing
-        if w[this].m_ai.is_some() && oldOwner != newOwner {
+        if w[this].m_ai.is_some() && oldOwner != newOwner && !isGiven {
             AIUpdateInterface_aiIdle(w, this, CommandSourceType::CMD_FROM_AI)
         }
         let player = getNthPlayer(w, newOwner);

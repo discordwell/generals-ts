@@ -215,6 +215,10 @@ pub trait Dozer: world::Shared + Is<AIUpdateInterface> + Is<UpdateModule> + Is<B
     const STANDS_FAST: bool = true;
     /// When a building is finished he goes some steps away from it.
     const STEPS_AWAY: bool = true;
+    /// Those of a computer player go and look for something to do farther away.
+    const COMPUTERS_LOOK_FARTHER: bool = true;
+    /// Also a computer's builds only where there is room. Else the computer itself has looked, or cheats.
+    const COMPUTERS_NEED_ROOM: bool = false;
     /// What he was at is broken off: he stands still.
     fn stopMoving(w: &mut W, this: Mine<Self>) {
         AIUpdateInterface::aiIdle(w, this.up(), CommandSourceType::CMD_FROM_AI)
@@ -340,7 +344,10 @@ fn idle<T: Dozer>(w: &mut W, this: Mine<T>) -> StateReturn {
         w[this].work_mut().m_dozerMachine.m_idle.m_idleTooLongTimestamp = now
     }
     // if we're just sitting here in idle, and there is no task pending ... after so long we'll look for something to do
-    let d = T::numbers(data::<T::Numbers>(w, this.idx()));
+    let mut d = T::numbers(data::<T::Numbers>(w, this.idx()));
+    if T::COMPUTERS_LOOK_FARTHER && Object::getControllingPlayer(w, me.idx()).is_some_and(|player| w[player].m_playerType == PlayerType::PLAYER_COMPUTER) {
+        d.boredRange *= rules(w).TheAIData.m_aiDozerBoredRadiusModifier
+    }
     if (now - w[this].work().m_dozerMachine.m_idle.m_idleTooLongTimestamp) as Real > d.boredTime && !w[this].work().isAnyTaskPending() {
         // to prevent us from doing this potentially expensive logic to find objects every frame
         w[this].work_mut().m_dozerMachine.m_idle.m_idleTooLongTimestamp = now;
@@ -553,6 +560,10 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     goal.m_modelCondition.clear_BitFlags(awaiting());
     goal.m_modelCondition.clear_BitFlags(beingBuilt());
     goal.m_constructionPercent = CONSTRUCTION_COMPLETE;
+    // it may have been shot at, and that is seen from now on
+    if let Some(body) = Object::getActiveBody(w, goalObject) {
+        ActiveBody::evaluateVisualCondition(w, goalObject, body)
+    }
     if let Some(player) = Object::getControllingPlayer(w, goalObject) {
         Player::onStructureConstructionComplete(w, player, Some(dozer), goalObject, isRebuild);
         AcademyStats::recordProduction(w, player, goalObject);
@@ -685,12 +696,14 @@ pub fn constructBy<T: Dozer>(
 ) -> Option<Obj> {
     w[this].work_mut().m_isRebuild = isRebuild;
     // if we're not rebuilding, we have a few checks to pass first for sanity. AI has weaker restriction on building: Just build it.  The ai will validate, or cheat.  jba.
-    if !isRebuild && w[owningPlayer].m_playerType != PlayerType::PLAYER_COMPUTER {
-        if BuildAssistant::canMakeUnit(w, Some(dozer), what) != CanMakeType::CANMAKE_OK {
+    let isComputer = w[owningPlayer].m_playerType == PlayerType::PLAYER_COMPUTER;
+    if !isRebuild && (!isComputer || T::COMPUTERS_NEED_ROOM) {
+        if !isComputer && BuildAssistant::canMakeUnit(w, Some(dozer), what) != CanMakeType::CANMAKE_OK {
             return None;
         }
         use BuildAssistant_LocalLegalToBuildOptions as Options;
-        let options = Options::TERRAIN_RESTRICTIONS.0 | Options::CLEAR_PATH.0 | Options::NO_OBJECT_OVERLAP.0 | Options::SHROUD_REVEALED.0;
+        let options = Options::CLEAR_PATH.0 | Options::NO_OBJECT_OVERLAP.0;
+        let options = if isComputer { options } else { options | Options::TERRAIN_RESTRICTIONS.0 | Options::SHROUD_REVEALED.0 };
         if BuildAssistant::isLocationLegalToBuild(w, pos, what, angle, options, Some(dozer), None) != LegalBuildCode::LBC_OK {
             return None;
         }
@@ -750,6 +763,9 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
     let ai = this.up::<AIUpdateInterface>();
     if !AIInterface::isAllowedToRespondToAiCommands(w, ai.idx(), parms) {
         return;
+    }
+    if parms.m_cmdSource == CommandSourceType::CMD_FROM_PLAYER {
+        w[this].work_mut().m_brokenOff = DozerTask::DOZER_TASK_INVALID
     }
     let task = w[this].work().m_currentTask;
     let isFree = task == DozerTask::DOZER_TASK_INVALID;
@@ -836,6 +852,7 @@ pub fn findGoodBuildOrRepairPosition(w: &mut Now, me: Obj, target: Obj) -> Coord
 
 pub fn newTask<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, task: DozerTask, target: Obj) {
     let id = w.getID(dozer);
+    w[this].work_mut().m_brokenOff = DozerTask::DOZER_TASK_INVALID;
     w[this].forgetDock();
     // special check for the build task, we should never be given more than one of them ... for the other tasks we just forget what we were doing and the new target takes precedence for the task
     if task == DozerTask::DOZER_TASK_BUILD || task == DozerTask::DOZER_TASK_REPAIR {
@@ -887,9 +904,9 @@ pub fn internalTaskComplete<T: Dozer>(w: &mut W, this: Mine<T>, task: DozerTask)
     row.m_task[task.0 as usize] = DozerTaskInfo::default();
     row.m_dockPoint[task.0 as usize].iter_mut().for_each(|point| point.valid = false)
 }
-/// Have to say goodbye to the thing we might be building or repairing so someone else can do it.
+/// Have to say goodbye to the thing we might be building or repairing so someone else can do it. A closed fault: he takes it up again when he can.
 pub fn dropWork<T: Dozer>(w: &mut Now, this: Idx<T>, becomingDisabled: bool) {
-    if !w.isOptimized() {
+    if RTS::GENERALS() {
         return;
     }
     let me = buildingOf(w, this.up());
@@ -900,8 +917,10 @@ pub fn dropWork<T: Dozer>(w: &mut Now, this: Idx<T>, becomingDisabled: bool) {
             let mut w = w.be(me);
             let mine = w.mine(this);
             cancelTask(&mut w, mine, task);
-            let work = w[this].work_mut();
-            (work.m_brokenOff, work.m_brokenOffTarget) = (task, target)
+            if w.isOptimized() {
+                let work = w[this].work_mut();
+                (work.m_brokenOff, work.m_brokenOffTarget) = (task, target)
+            }
         }
         return;
     }

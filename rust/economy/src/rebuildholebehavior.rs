@@ -147,6 +147,7 @@ impl RebuildHoleBehavior {
         w[worker].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
         // and him and the AI from selecting or targeting the hole cause the focus in this area (while reconstruction is happening) is the actual reconstructing building
         w[hole].setStatus(ObjectStatusTypes::OBJECT_STATUS_MASKED, true);
+        GameLogic_deselectObject(w, hole);
         StickyBombUpdate_transferBombs(w, id, building)
     }
     /// Our rebuilding building and us the hole can be killed in the same frame, which means we may not have deleted our generated worker since we do that in our update.

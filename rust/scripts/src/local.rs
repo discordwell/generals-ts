@@ -10,9 +10,11 @@ use text::AsciiString;
 fn asksForHim(condition: &Condition, variables: &BTreeSet<AsciiString>) -> bool {
     use Condition_ConditionType as T;
     let isOfHim = [T::MULTIPLAYER_ALLIED_VICTORY, T::MULTIPLAYER_ALLIED_DEFEAT, T::MULTIPLAYER_PLAYER_DEFEAT, T::MUSIC_TRACK_HAS_COMPLETED, T::NAMED_SELECTED];
-    let isVariable = |it: &Parameter| matches!(it.m_paramType, Parameter_ParameterType::COUNTER | Parameter_ParameterType::FLAG);
     isOfHim.contains(&condition.m_conditionType)
         || condition.m_parms.iter().any(|it| *it.m_string == *LOCAL_PLAYER.as_bytes() || isVariable(it) && variables.contains(&it.m_string))
+}
+fn isVariable(it: &Parameter) -> bool {
+    matches!(it.m_paramType, Parameter_ParameterType::COUNTER | Parameter_ParameterType::FLAG)
 }
 /// The scripts, and the names of the counters and flags that are theirs
 fn ofHim(all: &Scripts) -> (Vec<bool>, BTreeSet<AsciiString>) {
@@ -42,11 +44,11 @@ fn ofHim(all: &Scripts) -> (Vec<bool>, BTreeSet<AsciiString>) {
                 continue;
             }
             for action in script.m_action.iter().chain(&script.m_actionFalse) {
-                let Some(name) = action.m_parms.first().map(|it| it.m_string.clone()) else { continue };
                 if switches.contains(&action.m_actionType) {
-                    switched.insert(name);
+                    switched.extend(action.m_parms.first().map(|it| it.m_string.clone()))
                 } else if sets.contains(&action.m_actionType) {
-                    variables.insert(name);
+                    // With some it is the second parameter.
+                    variables.extend(action.m_parms.iter().find(|it| isVariable(it)).map(|it| it.m_string.clone()))
                 }
             }
         }

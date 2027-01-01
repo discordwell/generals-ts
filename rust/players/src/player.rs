@@ -23,7 +23,7 @@
 use crate::*;
 use bitflags::KindOfMaskType;
 use enums::*;
-use math::basetype::REAL_TO_INT_CEIL;
+use math::basetype::{REAL_TO_INT_CEIL, RTS};
 use object::*;
 use world::{Idx, Now, W, World};
 
@@ -166,7 +166,7 @@ impl Player {
             BuildableStatus::BSTATUS_ONLY_BY_AI if w[this].m_playerType != PlayerType::PLAYER_COMPUTER => return false,
             _ => {}
         }
-        template.m_prereqInfo.iter().all(|it| isSatisfied(w, it, this)) && Self::canBuildMoreOfType(w, this, thing)
+        template.m_prereqInfo.iter().all(|it| isSatisfied(w, it, this)) && (RTS::GENERALS() || Self::canBuildMoreOfType(w, this, thing))
     }
     pub fn canAffordBuild(w: &W, this: Idx<Player>, whatToBuild: ThingTemplateRef) -> bool {
         // An Int beside an UnsignedInt is compared as one.
@@ -260,19 +260,18 @@ impl Player {
         // Cap at lowest point of cap level, not highest.
         let Some(pointCap) = ranks.getRankInfo(levelCap).map(|last| last.m_skillPointsNeeded).filter(|_| delta != 0) else { return false };
         w[this].m_skillPoints = (w[this].m_skillPoints + delta).min(pointCap);
-        let mut levelGained = false;
-        while w[this].m_skillPoints >= w[this].m_levelUp {
-            // LevelUp gets increased as a side effect of setRankLevel, and this won't infinitely loop, because when there are no more levels to be gained, m_levelUp is set to INT_MAX.
-            let next = w[this].m_rankLevel + 1;
-            Self::setRankLevel(w, this, next);
-            levelGained = true
-        }
-        levelGained
+        let before = w[this].m_rankLevel;
+        // LevelUp gets increased as a side effect of setRankLevel.
+        while w[this].m_skillPoints >= w[this].m_levelUp && Self::setRankLevel(w, this, w[this].m_rankLevel + 1) {}
+        w[this].m_rankLevel != before
     }
     pub fn resetRank(w: &mut Now, this: Idx<Player>) {
         let (ranks, side) = (&rules(w).TheRankInfoStore, w[this].m_playerTemplate);
         let side = side.is_some().then(|| &rules(w).ThePlayerTemplateStore[side]);
-        let (points, sciences) = side.map_or((0, Vec::new()), |side| (side.m_intrinsicSPP, side.m_intrinsicSciences.clone()));
+        let (points, mut sciences) = side.map_or((0, Vec::new()), |side| (side.m_intrinsicSPP, side.m_intrinsicSciences.clone()));
+        if w.isOptimized() {
+            sciences.extend(sciencesOfOwnUnits(w, &w[this].m_side))
+        }
         let player = &mut w[this];
         (player.m_rankLevel, player.m_skillPoints, player.m_levelDown) = (1, 0, 0);
         player.m_levelUp = ranks.getRankInfo(2).map_or(i32::MAX, |next| next.m_skillPointsNeeded);
@@ -363,6 +362,11 @@ impl Player {
         w[this].m_isPlayerDead = true; // this is so OCLs don't ever again spawn useful units for us.
         for team in &teams {
             Team::killTeam(w, *team)
+        }
+        if ScriptEngine_isInSinglePlayerGame(w) && w[this].m_playerType == PlayerType::PLAYER_COMPUTER {
+            // This is an AI player in a solo mission - leave him alive so he can be used later. jba.
+            w[this].m_isPlayerDead = false;
+            return;
         }
         w[this].m_money.m_money = 0 // force $$$ to 0 on death
     }

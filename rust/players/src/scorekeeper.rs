@@ -69,7 +69,7 @@ impl ScoreKeeper {
         addToMap(&mut score.m_objectsBuilt, thing, number)
     }
     pub fn addObjectCaptured(w: &mut Now, player: Idx<Player>, o: Obj) {
-        if !Object::isKindOf(w, o, KindOfType::KINDOF_STRUCTURE) {
+        if !w.the::<GameLogic>().m_isScoringEnabled || !Object::isKindOf(w, o, KindOfType::KINDOF_STRUCTURE) {
             return;
         }
         let (isFaction, thing) = (Object::isKindOf(w, o, KindOfType::KINDOF_SCORE), w[o].m_template);

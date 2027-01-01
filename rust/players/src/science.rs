@@ -18,8 +18,9 @@
 
 //! Translated to Rust and changed: of Science.cpp what one asks before a science is bought.
 
-use enums::ScienceType;
+use enums::{KindOfType, ScienceType};
 use object::*;
+use std::collections::BTreeSet;
 use world::W;
 
 pub fn getSciencePurchaseCost(w: &W, science: ScienceType) -> i32 {
@@ -30,4 +31,16 @@ pub fn isScienceGrantable(w: &W, science: ScienceType) -> bool {
 }
 pub fn playerHasPrereqsForScience(w: &W, player: &Player, science: ScienceType) -> bool {
     rules(w).TheScienceStore.findScienceInfo(science).is_some_and(|it| it.m_prereqSciences.iter().all(|before| player.hasScience(*before)))
+}
+/// A closed fault: whoever captures the factory of a sister general cannot build there what he builds at home without a promotion. So he has each science that somebody else's unit with the same picture asks for, when his own asks
+/// for none.
+pub fn sciencesOfOwnUnits(w: &W, side: &[u8]) -> Vec<ScienceType> {
+    let all = rules(w).TheThingFactory.iter().map(|(_, it)| it);
+    let units = Vec::from_iter(all.filter(|it| !it.m_buttonImageName.is_empty() && !it.m_kindof.test(KindOfType::KINDOF_STRUCTURE) && it.m_buildCost != 0));
+    let sciences = |it: &ThingTemplate| Vec::from_iter(it.m_prereqInfo.iter().flat_map(|it| &it.m_prereqSciences).copied());
+    let own: BTreeSet<_> = units.iter().filter(|it| it.m_defaultOwningSide[..] == *side && sciences(it).is_empty()).map(|it| &it.m_buttonImageName).collect();
+    let mut all = Vec::from_iter(units.iter().filter(|it| own.contains(&it.m_buttonImageName)).flat_map(|it| sciences(it)));
+    all.sort_by_key(|science| science.0);
+    all.dedup();
+    all
 }

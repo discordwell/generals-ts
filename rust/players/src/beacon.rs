@@ -31,7 +31,7 @@ fn getBeaconTemplate(w: &W, player: Idx<Player>) -> Option<ThingTemplateRef> {
     let beacon = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(&rules.ThePlayerTemplateStore[side].m_beaconTemplate)?);
     beacon.is_some().then_some(beacon)
 }
-fn isBeaconOf(w: &W, player: Idx<Player>, it: Obj) -> bool {
+pub(crate) fn isBeaconOf(w: &W, player: Idx<Player>, it: Obj) -> bool {
     getBeaconTemplate(w, player).is_some_and(|beacon| rules(w).isEquivalentTo(beacon, w[it].m_template))
 }
 

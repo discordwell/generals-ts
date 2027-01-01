@@ -450,3 +450,16 @@ fn nine_are_many_players() {
         assert_eq!(isMany(9), order.0 != Order::Exact, "{order:?}")
     }
 }
+
+/// A dozer of the computer begins a building wherever the computer wants it. Its worker asks whether there is room, as in the original.
+#[test]
+fn a_computers_worker_needs_room() {
+    for order in [Order::Exact, FAST] {
+        let mut it = skirmish((order, 30));
+        for (who, begins) in [("Worker", false), ("Dozer", true)] {
+            let (builder, plant, next) = (it.put(who, 1, 900.0, 200.0), it.template("Plant"), it.w.nextObjectID());
+            it.w.now(builder, |w| BuildAssistant_buildObjectNow(w, builder, plant, &at(1000.0, 0.0), 0.0));
+            assert_eq!(it.w.find::<Object>(next).is_some(), begins, "{order:?}: {who}")
+        }
+    }
+}

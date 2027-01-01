@@ -286,6 +286,15 @@ fields! {
 xfer::saved_fields!(SpecialPowerReadyTimerType { m_templateID m_readyFrame });
 
 fields! {
+    /// A closed fault: somebody sees what these kinds of a player's things see, also those that come to him later.
+    #[derive(Clone, PartialEq)]
+    pub struct Spy, state {
+        m_whichUnits: KindOfMaskType, state;
+        m_byWhom: u8, state;
+    }
+}
+
+fields! {
     /// A "player" is an entity that has a set of teams and things. Whoever wants to know who is his ally asks `PlayerList`.
     #[derive(Clone)]
     pub struct Player, state {
@@ -354,6 +363,8 @@ fields! {
         /// Only in the first game, where all that a player has is spied upon, and not some kinds of his units: by whom how often
         m_visionSpiedBy: PerPlayer, state;
         m_visionSpiedMask: Players, state;
+        /// Only in Optimized. A saved game does not have it: after loading everybody who spies says so again.
+        m_spies: Vec<Spy>, state;
         m_attackedFrame: u32, state;
         /// ResourceGatheringManager's: all that there are, whosever they are, in the order in which they have come
         m_supplyWarehouses: Vec<ObjectID>, state;

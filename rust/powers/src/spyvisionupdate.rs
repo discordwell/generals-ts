@@ -59,9 +59,18 @@ impl SpyVisionUpdate {
         }),
         onDisabledEdge: Some(|w, this, nowDisabled| Self::setDisabledUntilFrame(w, own(this), if nowDisabled { u32::MAX } else { 0 })),
         loadPostProcess: Some(|w, this| {
+            let this = own::<Self>(this);
             if RTS::GENERALS() {
-                let this = own::<Self>(this);
                 w[this].m_currentlyActive = w[this].m_deactivateFrame != 0
+            } else if w.isOptimized()
+                && w[this].m_currentlyActive
+                && let Some(byWhom) = w.owner::<_, Object>(this).and_then(|me| Object::getPlayerIndex(w, me))
+            {
+                let spy = Self::spyFor(w, this, byWhom);
+                for enemy in w.the::<PlayerList>().m_enemies[byWhom as usize].iter() {
+                    let enemy = w.the::<PlayerList>().getNthPlayer(enemy);
+                    w[enemy].m_spies.push(spy.clone())
+                }
             }
         }),
         // If I was left on at the time of death, then turn me off.
@@ -134,11 +143,18 @@ impl SpyVisionUpdate {
             Self::doActivationWork(w, this, player, setting)
         }
     }
+    fn spyFor(w: &W, this: Idx<Self>, m_byWhom: u8) -> Spy {
+        Spy { m_whichUnits: data::<SpyVisionUpdateModuleData>(w, this).m_spyOnKindof, m_byWhom }
+    }
     fn doActivationWork(w: &mut Now, this: Idx<Self>, playerToSetFor: u8, setting: bool) {
-        let whichUnits = data::<SpyVisionUpdateModuleData>(w, this).m_spyOnKindof;
-        let enemies = w.the::<PlayerList>().m_enemies[playerToSetFor as usize];
-        for enemy in enemies.iter() {
-            let enemy = w.the::<PlayerList>().getNthPlayer(enemy);
+        let spy = Self::spyFor(w, this, playerToSetFor);
+        // A closed fault: who is spied upon is noted with him, so whoever comes to him later counts too, and ends with it although he is no enemy any more.
+        let isNoted = w.isOptimized() && !RTS::GENERALS();
+        let list = w.the::<PlayerList>();
+        let enemies = list.m_enemies[playerToSetFor as usize];
+        let players: Vec<Idx<Player>> =
+            (0..list.getPlayerCount() as u8).filter(|player| enemies.has(*player) || isNoted && !setting).map(|player| list.getNthPlayer(player)).collect();
+        for enemy in players {
             if RTS::GENERALS() {
                 let it = &mut w[enemy];
                 if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, playerToSetFor) {
@@ -146,7 +162,15 @@ impl SpyVisionUpdate {
                 }
                 continue;
             }
-            let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, whichUnits)).collect();
+            if isNoted {
+                let spies = &mut w[enemy].m_spies;
+                match spies.iter().position(|it| *it == spy) {
+                    _ if setting => spies.push(spy.clone()),
+                    Some(at) => _ = spies.remove(at),
+                    None => continue,
+                }
+            }
+            let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, spy.m_whichUnits)).collect();
             spied.into_iter().for_each(|it| setVisionSpied(w, it, setting, playerToSetFor))
         }
         w[this].m_currentlyActive = setting

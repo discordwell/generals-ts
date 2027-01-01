@@ -4,7 +4,6 @@ use crate::*;
 use ai::AIUpdateInterfaceMembers;
 use enums::{CommandSourceType, ProductionID};
 use object::*;
-use players::ObjectObjectUpgrades;
 use weapons::ObjectWeapons;
 
 /// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
@@ -47,12 +46,7 @@ pub fn fill() {
     slots::AIGroup_queueUpgrade.fill(|w, group, upgrade| {
         let upgrade = rules(w).findUpgradeByKey(upgrade);
         for producer in group.iter().filter(|_| upgrade.is_some()) {
-            let isItsOwn = rules(w).TheUpgradeCenter[upgrade].m_type == enums::UpgradeType::UPGRADE_TYPE_OBJECT;
-            if isItsOwn && !Object::affectedByUpgrade(w, *producer, upgrade) {
-                continue;
-            }
-            // Whoever has no button for it has been told by a cheater.
-            if let Some(it) = ProductionUpdate::of(w, *producer).filter(|_| canProduceUpgrade(w, *producer, upgrade)) {
+            if let Some(it) = ProductionUpdate::of(w, *producer) {
                 ProductionUpdate::queueUpgrade(w, it, upgrade);
             }
         }

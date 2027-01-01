@@ -56,8 +56,10 @@ impl Team {
     }
     pub fn killTeam(w: &mut Now, this: Idx<Team>) {
         Self::evacuateTeam(w, this);
-        // beacons are effectively dead, and stay: the original destroys them by the name that the side has for them
-        let all: Vec<Obj> = w[this].m_members.iter().rev().copied().filter(|obj| isStanding(w, *obj)).collect();
+        let player = Team::getControllingPlayer(w, this);
+        // beacons are effectively dead from the start
+        let isOne = |obj: &Obj| isStanding(w, *obj) || !w[*obj].isDestroyed() && crate::isBeaconOf(w, player, *obj);
+        let all: Vec<Obj> = w[this].m_members.iter().rev().copied().filter(isOne).collect();
         let nobodys = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
         for obj in all {
             if Object::isKindOf(w, obj, KindOfType::KINDOF_TECH_BUILDING) { Object_setTeam(w, obj, nobodys) } else { Object_kill(w, obj) }

@@ -95,7 +95,10 @@ pub fn fill() {
     slots::SpecialPowerModule_onScience.fill(|w, object, science| {
         for it in specialPowers(w, object) {
             if SpecialPowerModule::getSpecialPowerTemplate(w, it).is_some_and(|power| power.m_requiredScience == science) {
-                SpecialPowerModuleInterface::onSpecialPowerCreation(&mut w.be(object), it)
+                SpecialPowerModuleInterface::onSpecialPowerCreation(&mut w.be(object), it);
+                // Whoever buys a power need not wait for it.
+                let now = w.getFrame();
+                SpecialPowerModule::setReadyFrame(w, it, now)
             }
         }
     });
@@ -105,6 +108,7 @@ pub fn fill() {
         .fill(|w, object, power, loc, angle, options, forced| Object::usePower(w, object, power, Use::Place(*loc, angle), options, forced));
     slots::Object_doSpecialPowerUsingWaypoints
         .fill(|w, object, power, way, options, forced| Object::usePower(w, object, power, Use::Way(way), options, forced));
+    slots::Object_setVisionSpied.fill(setVisionSpied);
     slots::ActionManager_canHijackVehicle.fill(ActionManager::canHijackVehicle);
     slots::ActionManager_canDoSpecialPower.fill(|w, object, power, target, loc, source, options| match (target, loc) {
         (Some(target), _) => ActionManager::canDoSpecialPowerAtObject(w, object, target, source, power, options, true),

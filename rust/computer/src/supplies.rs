@@ -21,6 +21,7 @@
 use crate::*;
 use economy::{BuildAssistant, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate};
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
+use math::basetype::RTS;
 use members::members;
 use rules::PATHFIND_CELL_SIZE_F;
 use text::AsciiString;
@@ -218,7 +219,7 @@ impl AIPlayer {
         let angle = template.m_placementViewAngle;
         if !Self::isFree(w, this, thing, &location, angle) {
             let isGood = |pos: &Coord3D| isLegal(w, player, thing, pos, angle, FREE_AND_REACHABLE);
-            if let Some(better) = wiggle(&location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, true, isGood) {
+            if let Some(better) = wiggle(&location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, !RTS::GENERALS(), isGood) {
                 location = better
             }
         }

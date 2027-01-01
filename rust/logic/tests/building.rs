@@ -4,11 +4,13 @@
 #![allow(clippy::unwrap_used)]
 
 use bitflags::KindOfMaskType;
+use damage::{DestroyDie, InactiveBody};
 use economy::{DozerAIUpdate, ProductionUpdate, QueueProductionExitUpdate, SupplyCenterDockUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate};
 use enums::*;
 use math::basetype::Coord3D;
 use object::{CONSTRUCTION_COMPLETE, *};
 use players::*;
+use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
 use small::{MaxHealthUpgrade, SupplyCenterCreate, SupplyWarehouseCreate};
 use std::sync::Arc;
 use threads::Threads;
@@ -27,6 +29,7 @@ struct Base {
     center: ThingTemplateRef,
     truck: ThingTemplateRef,
     mine: ThingTemplateRef,
+    beacon: ThingTemplateRef,
     better: UpgradeTemplateRef,
     me: Idx<Player>,
 }
@@ -134,6 +137,8 @@ fn base(order: Order) -> Base {
     let small = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 5.0, 5.0, 5.0);
     let modules = vec![info(ActiveBody::NUMBER, datas.add(body(100.0)))];
     let mine = thing("mine", &[K::KINDOF_MINE, K::KINDOF_IMMOBILE], 0, 1.0, modules, nothing, &|it| it.m_geometryInfo = small.clone());
+    let modules = vec![info(InactiveBody::NUMBER, datas.add(BehaviorModuleData::default())), info(DestroyDie::NUMBER, datas.add(DieModuleData::default()))];
+    let beacon = thing("beacon", &[K::KINDOF_IMMOBILE], 0, 1.0, modules, nothing, &|_| {});
     let goesFast = SupplyTruckAIUpdateModuleData {
         base: goes(),
         m_maxBoxesData: 4,
@@ -164,6 +169,11 @@ fn base(order: Order) -> Base {
     rules.TheThingFactory[dozer].m_commandSetString = "buildings".into();
     let upgrade =
         UpgradeTemplate { m_name: "better".into(), m_cost: 900, m_buildTime: 3.0, m_upgradeMask: bitflags::UpgradeMaskType::bit(0), ..Default::default() };
+    let side = PlayerTemplate { m_beaconTemplate: "beacon".into(), ..Default::default() };
+    rules.ThePlayerTemplateStore.put(rules.TheNameKeyGenerator.nameToKey(b"side"), side, false);
+    for (rank, points) in [(1, 0), (2, 100), (3, 200)] {
+        rules.TheRankInfoStore.put(NameKeyType(rank), RankInfo { m_skillPointsNeeded: points, ..Default::default() }, false);
+    }
     let better = rules.TheUpgradeCenter.put(rules.TheNameKeyGenerator.nameToKey(b"better"), upgrade, false);
     let build = |command, what| CommandButton { m_command: command, m_thingTemplate: what, ..Default::default() };
     let (constructs, trains) = (GUICommandType::GUI_COMMAND_DOZER_CONSTRUCT, GUICommandType::GUI_COMMAND_UNIT_BUILD);
@@ -185,7 +195,7 @@ fn base(order: Order) -> Base {
         list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
     }
     w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
-    Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, mine, better, me }
+    Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, mine, beacon, better, me }
 }
 fn at(x: Real, y: Real) -> Coord3D {
     Coord3D { x, y, z: 0.0 }
@@ -595,5 +605,155 @@ fn another_world_builds_on() {
             assert_eq!(one.w.sums(), other.w.sums())
         }
         assert_eq!((one.count(one.soldier), one.count(one.plant), one.money()), (2, 2, 5000 - 1200 - 200))
+    }
+}
+
+/// He goes, and does not come back to work, when his player has sent him elsewhere while he could do nothing. In Original he has forgotten his work in any case.
+#[test]
+fn who_was_disabled_does_as_he_was_told_last() {
+    for (order, isToldElse) in [(Order::Exact, false), (FAST, false), (FAST, true)] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let plant = b.build(dozer, b.plant, 60.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[plant].m_constructionPercent > 10.0);
+        b.w.now(dozer, |w| Object_setDisabledUntil(w, dozer, DisabledType::DISABLED_EMP, 1 << 20));
+        b.steps(SECOND);
+        assert!(!b.isAtWork(dozer), "{order:?}");
+        b.w.now(dozer, |w| Object_clearDisabled(w, dozer, DisabledType::DISABLED_EMP));
+        if isToldElse {
+            b.w.now(dozer, |w| AIGroup_groupMoveToPosition(w, &[dozer], &at(-100.0, 0.0), false, CommandSourceType::CMD_FROM_PLAYER))
+        }
+        b.steps(30 * SECOND);
+        assert_eq!(b.isFinished(plant), order == FAST && !isToldElse, "{order:?}, told something else: {isToldElse}")
+    }
+}
+
+/// Somebody has shot at it while it was being built: finished it looks as it is.
+#[test]
+fn a_finished_building_shows_its_damage() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let plant = b.build(dozer, b.plant, 60.0, 0.0).unwrap();
+        b.until(30 * SECOND, |b| b.w[plant].m_constructionPercent > 90.0);
+        let body = b.w.down::<_, ActiveBody>(b.w[plant].m_body.unwrap()).unwrap();
+        b.w[body].m_currentHealth -= 300.0;
+        b.until(5 * SECOND, |b| b.isFinished(plant));
+        assert!(b.w[plant].m_modelCondition.test(ModelConditionFlagType::MODELCONDITION_DAMAGED), "{order:?}: {}", b.health(plant))
+    }
+}
+
+/// Mines around a captured building are still those of whoever laid them, and go with it.
+#[test]
+fn a_sold_building_takes_its_mines_along() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let plant = b.have(b.plant, 0.0, 0.0);
+        let mines = [1, 2].map(|player| b.put(b.mine, player, 50.0, 0.0));
+        let id = b.w.ask(|w| w.getID(plant));
+        mines.iter().for_each(|mine| b.w[*mine].m_producerID = id);
+        b.w.now(plant, |w| AIGroup_groupSell(w, &[plant], CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(1);
+        assert_eq!(b.count(b.mine), 0, "{order:?}")
+    }
+}
+
+/// A mission lets nobody rise above a rank. However many points he gets there, the game goes on.
+#[test]
+fn a_rank_is_the_last_one() {
+    for order in [Order::Exact, FAST] {
+        let (mut b, points) = (base(order), 1000);
+        let me = b.me;
+        b.w.the_mut::<GameLogic>().m_rankLevelLimit = 2;
+        b.w.now_nobody(|w| Player::resetRank(w, me));
+        assert_eq!([(); 2].map(|_| b.w.now_nobody(|w| Player::addSkillPoints(w, me, points))), [true, false], "{order:?}");
+        assert_eq!((b.w[me].m_rankLevel, b.w[me].m_skillPoints), (2, 100), "{order:?}")
+    }
+}
+
+/// A script of a mission destroys all that a player has, with his beacon. A computer stays in the game with its money, for the mission goes on with it; a person is out.
+#[test]
+fn a_computer_comes_back_in_a_mission() {
+    for (order, isMission) in [(Order::Exact, true), (FAST, true), (FAST, false)] {
+        let mut b = base(order);
+        b.w.the_mut::<ScriptEngine>().m_isSinglePlayerGame = isMission;
+        let computer = b.w.the::<PlayerList>().getNthPlayer(2);
+        let side = b.w.rules::<Rules>().ThePlayerTemplateStore.iter().next().unwrap().0;
+        (b.w[computer].m_playerType, b.w[computer].m_money.m_money) = (PlayerType::PLAYER_COMPUTER, 700);
+        for player in [1, 2] {
+            b.put(b.plant, player, 100.0 * player as Real, 0.0);
+            b.put(b.beacon, player, 100.0 * player as Real, 100.0);
+            let player = b.w.the::<PlayerList>().getNthPlayer(player);
+            b.w[player].m_playerTemplate = side;
+            b.w.now_nobody(|w| Player::killPlayer(w, player))
+        }
+        b.steps(1);
+        assert_eq!((b.count(b.plant), b.w.all::<Object>().filter(|it| b.w[*it].m_template == b.beacon).count()), (0, 0), "{order:?}");
+        assert!(b.w[b.me].m_isPlayerDead && b.money() == 0);
+        assert_eq!((b.w[computer].m_isPlayerDead, b.w[computer].m_money.m_money), if isMission { (false, 700) } else { (true, 0) }, "{order:?}")
+    }
+}
+
+/// A script sends all of a player's hunting. Who builds and who brings money stays at it.
+#[test]
+fn who_works_does_not_hunt() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let all = [b.soldier, b.dozer, b.truck].map(|it| b.put(it, 1, 0.0, 0.0));
+        let parameter = Parameter { m_paramType: Parameter_ParameterType::SIDE, m_string: "one".into(), ..Default::default() };
+        let hunt = ScriptAction { m_actionType: ScriptAction_ScriptActionType::PLAYER_HUNT, m_parms: vec![parameter] };
+        let always = Condition { m_conditionType: Condition_ConditionType::CONDITION_TRUE, ..Default::default() };
+        let script = Script { m_condition: vec![vec![always]], m_action: vec![hunt], ..Default::default() };
+        let list = ScriptList { m_firstScript: vec![script], ..Default::default() };
+        b.w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+        b.steps(3);
+        let hunts = all.map(|it| b.w[b.w[it].m_ai.unwrap()].getCurrentStateID() == AIStateType::AI_HUNT.0 as u32);
+        assert_eq!(hunts, [true, false, false], "{order:?}")
+    }
+}
+
+/// What an ally leaves goes on with what it was at by the rules of large battles; in Original it stands still.
+#[test]
+fn what_an_ally_gives_goes_on() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        for (one, other) in [(1, 2), (2, 1)] {
+            b.w.the_mut::<PlayerList>().setPlayerRelationship(one, other, Relationship::ALLIES)
+        }
+        b.put(b.plant, 2, 200.0, 0.0);
+        let soldier = b.put(b.soldier, 1, 0.0, 0.0);
+        b.w.now(soldier, |w| AIGroup_groupMoveToPosition(w, &[soldier], &at(0.0, 150.0), false, CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(SECOND);
+        b.w.now_nobody(|w| Player_selfDestruct(w, 1, true));
+        b.steps(8 * SECOND);
+        assert_eq!(b.away(soldier, 0.0, 150.0) < 20.0, order == FAST, "{order:?}: {:?}", b.w[soldier].getPosition())
+    }
+}
+
+/// Who captures the factory of a sister general can build there what he has at home: in Optimized he knows the science that hers asks for.
+#[test]
+fn a_sisters_soldiers_need_no_promotion() {
+    let (hers, others) = (ScienceType(7), ScienceType(8));
+    for order in [Order::Exact, FAST] {
+        let mut rules = Rules::default();
+        for (name, side, image, science) in
+            [("own", "Blue", "soldier", None), ("hers", "Green", "soldier", Some(hers)), ("other", "Green", "tank", Some(others))]
+        {
+            let needs = ProductionPrerequisite { m_prereqSciences: science.into_iter().collect(), ..Default::default() };
+            let template = ThingTemplate {
+                m_nameString: name.into(),
+                m_defaultOwningSide: side.into(),
+                m_buttonImageName: image.into(),
+                m_buildCost: 100,
+                m_prereqInfo: vec![needs],
+                ..Default::default()
+            };
+            rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false);
+        }
+        let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
+        let me = w.the::<PlayerList>().getNthPlayer(1);
+        w[me].m_side = "Blue".into();
+        w.now_nobody(|w| Player::resetRank(w, me));
+        assert_eq!([hers, others].map(|it| w[me].hasScience(it)), [order == FAST, false], "{order:?}")
     }
 }

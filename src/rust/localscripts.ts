@@ -2,7 +2,7 @@
  * Which scripts of a game follow the player at this machine: they ask for <Local Player>, for his victory, or whether his music is over. What they set, and whom they switch on, follows him, too. In a game over a network
  * they may show and play something, and no more. What they do beyond that makes two machines differ, and is named. The engine in Rust finds the same ones (rust/scripts/src/local.rs) and leaves them to each page.
  */
-import { Condition_ConditionType, G, LOCAL_PLAYER, Parameter_ParameterType, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptList } from '../engine/all.ts'
+import { Condition_ConditionType, G, LOCAL_PLAYER, type Parameter, Parameter_ParameterType, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptList } from '../engine/all.ts'
 
 const C = Condition_ConditionType, A = ScriptAction_ScriptActionType, P = Parameter_ParameterType
 const LOCAL_CONDITIONS = new Set<number>([C.MULTIPLAYER_ALLIED_VICTORY, C.MULTIPLAYER_ALLIED_DEFEAT, C.MULTIPLAYER_PLAYER_DEFEAT, C.MUSIC_TRACK_HAS_COMPLETED, C.NAMED_SELECTED])
@@ -10,6 +10,7 @@ const LOCAL_CONDITIONS = new Set<number>([C.MULTIPLAYER_ALLIED_VICTORY, C.MULTIP
 const HARMLESS = /^(NO_OP|DEBUG_|PLAY_SOUND|SOUND_|SPEECH_|MUSIC_|AUDIO_|EVA_|DISPLAY_|HIDE_|SHOW_|CAMERA_|MOVE_CAMERA|ZOOM_CAMERA|PITCH_CAMERA|ROTATE_CAMERA|RESET_CAMERA|SETUP_CAMERA|CAMEO_|NAMED_FLASH|TEAM_FLASH|MOVIE_|RADAR_|REFRESH_RADAR|SUSPEND_BACKGROUND|RESUME_BACKGROUND|VICTORY$|DEFEAT$|LOCALDEFEAT$|QUICKVICTORY$|OPTIONS_|SCREEN_SHAKE|SET_TREE_SWAY|SET_FPS|DRAW_SKYBOX|(EN|DIS)ABLE_(INPUT|COUNTDOWN_TIMER_DISPLAY|SPECIAL_POWER_DISPLAY|BORDER_SHROUD|OBJECT_SOUND))/
 const VARIABLES = new Set<number>([A.SET_FLAG, A.SET_COUNTER, A.INCREMENT_COUNTER, A.DECREMENT_COUNTER, A.SET_TIMER, A.SET_MILLISECOND_TIMER, A.STOP_TIMER, A.RESTART_TIMER, A.ADD_TO_MSEC_TIMER, A.SUB_FROM_MSEC_TIMER])
 const SWITCHES = new Set<number>([A.ENABLE_SCRIPT, A.DISABLE_SCRIPT, A.CALL_SUBROUTINE])
+const isVariable = (it: Parameter): boolean => it.getParameterType() === P.COUNTER || it.getParameterType() === P.FLAG
 const nameOf = new Map(Object.entries(A).map(([name, type]) => [type as number, name]))
 
 export const scriptsOf = (list: ScriptList | null): Script[] => {
@@ -37,7 +38,7 @@ export function localScripts(): LocalScripts {
         if (LOCAL_CONDITIONS.has(condition.getConditionType())) return true
         for (let i = 0; i < condition.getNumParameters(); i++) {
           const parameter = condition.getParameter(i)!
-          if (parameter.getString() === LOCAL_PLAYER || ((parameter.getParameterType() === P.COUNTER || parameter.getParameterType() === P.FLAG) && variables.has(parameter.getString()))) return true
+          if (parameter.getString() === LOCAL_PLAYER || (isVariable(parameter) && variables.has(parameter.getString()))) return true
         }
       }
     }
@@ -50,7 +51,10 @@ export function localScripts(): LocalScripts {
       scripts.add(script)
       for (const action of actionsOf(script)) {
         if (SWITCHES.has(action.getActionType())) switched.add(action.getParameter(0)!.getString())
-        else if (VARIABLES.has(action.getActionType()) || action.getActionType() === A.SET_RANDOM_TIMER || action.getActionType() === A.SET_RANDOM_MSEC_TIMER) variables.add(action.getParameter(0)!.getString())
+        else if (VARIABLES.has(action.getActionType()) || action.getActionType() === A.SET_RANDOM_TIMER || action.getActionType() === A.SET_RANDOM_MSEC_TIMER) {
+          // With some it is the second parameter.
+          for (let i = 0; i < action.getNumParameters(); i++) if (isVariable(action.getParameter(i)!)) variables.add(action.getParameter(i)!.getString())
+        }
       }
     }
   }

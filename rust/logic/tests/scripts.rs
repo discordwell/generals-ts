@@ -173,3 +173,24 @@ fn what_a_cut_scene_has_shown_is_dark_again_on_a_smaller_map() {
         }
     }
 }
+
+/// In a room nobody sits at a screen here, and what the scripts of a page count for its player sleeps with them. Which parameter is the counter depends on the action.
+#[test]
+fn what_a_page_counts_for_its_player_sleeps_in_a_room() {
+    use Parameter_ParameterType as P;
+    for (order, steps) in GAMES {
+        let count = |name| action(ScriptAction_ScriptActionType::INCREMENT_COUNTER, vec![parameter(P::INT, 1, 0.0, ""), parameter(P::COUNTER, 0, 0.0, name)]);
+        let won = vec![condition(Condition_ConditionType::MULTIPLAYER_ALLIED_VICTORY, vec![])];
+        let notYet = vec![condition(
+            Condition_ConditionType::COUNTER,
+            vec![parameter(P::COUNTER, 0, 0.0, "his"), parameter(P::COMPARISON, 0, 0.0, ""), parameter(P::INT, 5, 0.0, "")],
+        )];
+        let scripts = vec![script("won", won, vec![count("his")]), script("asks", notYet, vec![setFlag("asked")]), script("all", always(), vec![count("all")])];
+        let mut w = with(order, steps, scripts, vec![]);
+        w.the_mut::<ScriptEngine>().leaveToPages();
+        (0..steps).for_each(|_| logic::update(&mut w));
+        let engine = w.the::<ScriptEngine>();
+        assert_eq!([b"his", b"all"].map(|name| engine.getCounter(name).map(|it| it.value)), [None, Some(1)], "{order:?}");
+        assert!(!flag(&w, "asked"), "{order:?}")
+    }
+}

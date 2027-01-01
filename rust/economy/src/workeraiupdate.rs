@@ -124,6 +124,8 @@ impl Dozer for WorkerAIUpdate {
     }
     const STANDS_FAST: bool = false;
     const STEPS_AWAY: bool = false;
+    const COMPUTERS_LOOK_FARTHER: bool = false;
+    const COMPUTERS_NEED_ROOM: bool = true;
     fn stopMoving(w: &mut W, this: Mine<Self>) {
         let here = *w[w.me()].getPosition();
         AIUpdateInterface::aiMoveToPosition(w, this.up(), &here, CommandSourceType::CMD_FROM_AI)

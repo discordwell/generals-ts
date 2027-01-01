@@ -106,6 +106,11 @@ impl ActiveBody {
         Self::setCorrectDamageState(w, me, this)
     }
 
+    /// A building that has just been finished shows now what it has suffered until then.
+    pub fn evaluateVisualCondition(w: &mut Now, obj: Obj, this: Idx<ActiveBody>) {
+        let state = w[this].m_curDamageState;
+        evaluateVisualCondition(&mut w[obj].m_modelCondition, state)
+    }
     fn setCorrectDamageState(w: &mut Now, obj: Obj, this: Idx<ActiveBody>) {
         let state = calcDamageState(w, w[this].m_currentHealth, w[this].m_maxHealth);
         w[this].m_curDamageState = state;

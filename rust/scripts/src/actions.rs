@@ -378,21 +378,16 @@ pub(crate) fn doTeamFollowSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
     let Some(team) = teamOf(w, &p[0]) else { return };
     let Some(way) = approachPath(w, team, p[1].getString()) else { return };
     if let (Some(player), Some(first)) = (engine(w).m_currentPlayer, all(w, team).first()) {
-        let path = pathFrom(w, way);
-        Player::checkBridges(w, player, *first, &path);
+        let ways = behind(w, way);
+        Player::checkBridges(w, player, *first, &ways);
     }
     let cmd = if p[2].getBool() { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM } else { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH };
     groupOf(w, team).into_iter().for_each(|obj| order(w, obj, follow(cmd, way)))
 }
-/// Where the way goes, always by the first link. One that goes round ends where it began.
-fn pathFrom(w: &W, way: WaypointID) -> Vec<Coord3D> {
+/// This waypoint and all behind it in the map's list. A fault of the original, which means the way: it goes by getNext and not by the links.
+fn behind(w: &W, way: WaypointID) -> Vec<Coord3D> {
     let ways = &w.the::<TerrainLogic>().m_waypoints;
-    let (mut seen, mut next) = (Vec::new(), ways.getWaypointByID(way.0));
-    while let Some(way) = next.filter(|way| !seen.contains(way)) {
-        seen.push(way);
-        next = ways.0[way].getLink(0)
-    }
-    seen.into_iter().map(|way| ways.0[way].m_location).collect()
+    ways.0.iter().skip_while(|it| it.m_id != way.0).map(|it| it.m_location).collect()
 }
 pub(crate) fn doTeamMoveToSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
     let Some(team) = teamOf(w, &p[0]) else { return };
@@ -449,7 +444,7 @@ pub(crate) fn doTeamHuntWithCommandButton(w: &mut Now, p: &[Parameter]) {
         T::GUI_COMMAND_SPECIAL_POWER => button.m_specialPower.is_some() && button.m_options & NEED_OBJECT_TARGET != 0,
         T::GUI_COMMAND_SWITCH_WEAPON | T::GUI_COMMAND_FIRE_WEAPON => true,
         //Various enter type hunts.
-        T::GUICOMMANDMODE_HIJACK_VEHICLE | T::GUICOMMANDMODE_CONVERT_TO_CARBOMB | T::GUICOMMANDMODE_SABOTAGE_BUILDING => true,
+        T::GUICOMMANDMODE_HIJACK_VEHICLE | T::GUICOMMANDMODE_CONVERT_TO_CARBOMB | T::GUICOMMANDMODE_SABOTAGE_BUILDING => !RTS::GENERALS(),
         _ => false,
     };
     if can {
@@ -720,6 +715,7 @@ fn enableStealth(w: &mut Now, obj: Obj, enabled: bool) {
 /// Its driver is dead: nobody's, until somebody else gets in.
 fn setUnmanned(w: &mut Now, obj: Obj) {
     Object_setDisabledUntil(w, obj, DisabledType::DISABLED_UNMANNED, object::FOREVER);
+    GameLogic_deselectObject(w, obj);
     let neutral = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
     Object_setTeam(w, obj, neutral)
 }
@@ -897,7 +893,7 @@ pub(crate) fn doNamedExitAll(w: &mut Now, p: &[Parameter]) {
 }
 pub(crate) fn doDestroyAllContained(w: &mut Now, p: &[Parameter]) {
     let Some(contain) = unitOf(w, &p[0]).and_then(|unit| w[unit].m_contain) else { return };
-    for rider in w[contain].m_containList.clone() {
+    for rider in ContainModuleInterface::getContainedItemsList(w, contain) {
         Object_kill(w, rider)
     }
 }
@@ -1343,16 +1339,17 @@ fn referenceThing(w: &W, obj: Obj, power: SpecialPowerTemplateRef) -> Option<Thi
 pub(crate) fn doPlayerHunt(w: &mut Now, p: &[Parameter]) {
     if let Some(player) = playerOf(w, &p[0]) {
         w[player].m_unitsShouldHunt = true;
-        for obj in Player::objects(w, player).collect::<Vec<_>>() {
+        let stays = KindOfMaskType::of([KindOfType::KINDOF_DOZER, KindOfType::KINDOF_HARVESTER, KindOfType::KINDOF_IGNORES_SELECT_ALL]);
+        for obj in Player::objects(w, player).filter(|obj| !Object::isAnyKindOf(w, *obj, stays)).collect::<Vec<_>>() {
             order(w, obj, command(AICommandType::AICMD_HUNT))
         }
     }
 }
 pub(crate) fn doPlayerSellEverything(w: &mut Now, p: &[Parameter]) {
     let Some(player) = playerOf(w, &p[0]) else { return };
-    let counts = KindOfMaskType::of([KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_FS_POWER, KindOfType::KINDOF_MP_COUNT_FOR_VICTORY]);
+    let counts = KindOfMaskType::of([KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_FS_POWER]);
     for obj in Player::objects(w, player).collect::<Vec<_>>() {
-        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) && (RTS::GENERALS() || Object::isAnyKindOf(w, obj, counts)) {
+        if RTS::GENERALS() || isFactionStructure(w, obj) || Object::isAnyKindOf(w, obj, counts) {
             BuildAssistant::sellObject(w, obj)
         }
     }

@@ -246,7 +246,12 @@ impl ProductionUpdate {
         let template = &rules(w).TheUpgradeCenter[upgrade];
         let isPlayers = template.m_type == UpgradeType::UPGRADE_TYPE_PLAYER;
         // sanity check to make sure we can build this upgrade
-        if isPlayers && !Player::canAffordUpgrade(w, player, upgrade) || !isPlayers && Object::hasUpgrade(w, building, upgrade) {
+        let isWanted = if isPlayers {
+            Player::canAffordUpgrade(w, player, upgrade)
+        } else {
+            !Object::hasUpgrade(w, building, upgrade) && Object::affectedByUpgrade(w, building, upgrade)
+        };
+        if !isWanted || !canProduceUpgrade(w, building, upgrade) {
             return false;
         }
         // you cannot queue the production of an upgrade twice in this queue, and not a player's if you are producing one already somewhere else

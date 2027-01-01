@@ -101,7 +101,7 @@ impl RailedTransportDockUpdate {
         }
         w[this].m_dockingObjectID = id;
         // don't let the user interact with this object anymore
-        Object_leaveGroup(w, docker);
+        GameLogic_deselectObject(w, docker);
         w[docker].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
         // hold the object so physics doesn't mess with it anymore
         Object_setDisabledUntil(w, docker, DisabledType::DISABLED_HELD, UPDATE_SLEEP_FOREVER);

@@ -488,11 +488,16 @@ impl Scripts {
                 list.len() as i32
             })
         };
-        for parameter in all.scripts.iter_mut().flat_map(Script::parameters) {
-            match parameter.m_paramType {
-                Parameter_ParameterType::COUNTER => parameter.m_int = number(&mut counters, &mut all.counters, &parameter.m_string),
-                Parameter_ParameterType::FLAG => parameter.m_int = number(&mut flags, &mut all.flags, &parameter.m_string),
-                _ => {}
+        for script in &mut all.scripts {
+            let conditions = script.m_condition.iter_mut().flatten().map(|it| (conditionTemplate(it.m_conditionType).m_parameters, &mut it.m_parms));
+            let actions = script.m_action.iter_mut().chain(&mut script.m_actionFalse).map(|it| (actionTemplate(it.m_actionType).m_parameters, &mut it.m_parms));
+            // What the action takes counts, and not what the file calls it.
+            for (kind, parameter) in conditions.chain(actions).flat_map(|(kinds, parms)| kinds.iter().zip(parms)) {
+                match *kind {
+                    Parameter_ParameterType::COUNTER => parameter.m_int = number(&mut counters, &mut all.counters, &parameter.m_string),
+                    Parameter_ParameterType::FLAG => parameter.m_int = number(&mut flags, &mut all.flags, &parameter.m_string),
+                    _ => {}
+                }
             }
         }
         for condition in all.scripts.iter_mut().flat_map(|script| script.m_condition.iter_mut().flatten()) {

@@ -133,6 +133,7 @@ impl BuildAssistant {
         // set this object as under de-construction (sold).  It is still a legal target, since you get the money at the completion of sale.
         it.setStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD, true);
         it.setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
+        GameLogic_deselectObject(w, obj);
         // We also need to refund all production for the object at start-of-sell time
         if let Some(production) = ProductionUpdate::of(w, obj) {
             ProductionUpdate::cancelAndRefundAllProduction(w, production)
@@ -144,13 +145,9 @@ impl BuildAssistant {
         if let Some(pp) = Object::getParkingPlaceBehaviorInterface(w, obj) {
             ParkingPlaceBehaviorInterface::killAllParkedUnits(w, pp)
         }
-        // destroy any mines that are owned by this structure, right now.
-        if let Some(player) = Object::getControllingPlayer(w, obj) {
-            let mines: Vec<Obj> =
-                Player::objects(w, player).filter(|mine| w[*mine].m_producerID == id && Object::isKindOf(w, *mine, KindOfType::KINDOF_MINE)).collect();
-            for mine in mines {
-                TheGameLogic_destroyObject(w, mine)
-            }
+        // destroy any mines that are owned by this structure, right now. After a capture they are still somebody else's.
+        for mine in Vec::from_iter(allObjects(w).filter(|mine| w[*mine].m_producerID == id && Object::isKindOf(w, *mine, KindOfType::KINDOF_MINE))) {
+            TheGameLogic_destroyObject(w, mine)
         }
     }
     /// MSG_DOZER_CANCEL_CONSTRUCT

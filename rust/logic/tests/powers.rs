@@ -8,6 +8,7 @@ use damage::*;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
+use players::PlayerMembers;
 use powers::*;
 use std::sync::Arc;
 use threads::Threads;
@@ -372,5 +373,54 @@ fn the_same_with_any_number_of_threads() {
     for other in &played[1..] {
         let parted = played[0].iter().zip(other).position(|(one, other)| one != other);
         assert_eq!(parted, None, "the first frame in which they part")
+    }
+}
+
+/// A power that has to be bought can be used as soon as it is, and not only when it would have loaded.
+#[test]
+fn a_bought_power_is_ready() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let power = m.power("bought", SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING, 3000, false);
+        m.rules.TheSpecialPowerStore[power].m_requiredScience = ScienceType(7);
+        let takes = m.ability(power, SpecialAbilityUpdateModuleData::default());
+        m.thing("soldier", &SOLDIER, takes);
+        let mut g = m.begin(way);
+        let soldier = g.put("soldier", 1, 0.0, 0.0);
+        g.seconds(1.0);
+        assert!(!isReady(&mut g.w, soldier), "{way:?}");
+        let player = g.w.the::<PlayerList>().getNthPlayer(1);
+        g.w.now_nobody(|w| Player::addScience(w, player, ScienceType(7)));
+        g.seconds(0.1);
+        assert!(isReady(&mut g.w, soldier), "{way:?}")
+    }
+}
+
+/// He spies on all that his enemy has. In Optimized he also sees through the eyes of whoever comes to the enemy later, and when it is over through nobody's.
+#[test]
+fn spies_see_who_comes_later() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let spies = m.module::<SpyVisionUpdate>(SpyVisionUpdateModuleData::default());
+        m.thing("eye", &HOUSE, vec![spies]);
+        m.thing("soldier", &SOLDIER, vec![]);
+        let mut g = m.begin(way);
+        for (one, other) in [(1, 2), (2, 1)] {
+            g.w.the_mut::<PlayerList>().setPlayerRelationship(one, other, Relationship::ENEMIES)
+        }
+        let eye = g.put("eye", 1, 500.0, 0.0);
+        let first = g.put("soldier", 2, 0.0, 0.0);
+        let seenBy = |w: &World, it: Obj| w[w[it].m_more.unwrap()].m_visionSpiedMask.has(1);
+        let spies = g.w.all::<SpyVisionUpdate>().next().unwrap();
+        g.w.now(eye, |w| {
+            let duration = frames(w, 90);
+            SpyVisionUpdate::activateSpyVision(w, spies, duration)
+        });
+        assert!(seenBy(&g.w, first), "{way:?}");
+        let later = g.put("soldier", 2, 50.0, 0.0);
+        g.seconds(0.2);
+        assert_eq!(seenBy(&g.w, later), way.0 == FAST, "{way:?}");
+        g.seconds(4.0);
+        assert_eq!([first, later].map(|it| seenBy(&g.w, it)), [false; 2], "{way:?}")
     }
 }
