@@ -418,6 +418,8 @@ export class Robot {
       const seen = await this.look()
       if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > from && (seen.frame < from + 3000 || options.match !== undefined) && (seen.mine.length > 0 || isRecording)) {
         await this.wait(40) // The control bar slides in.
+        // A page without a build of it plays with the other engine by itself, and then nothing that is said here is about Rust.
+        if (options.rust && !(await this.ask(() => typeof rust !== 'undefined', null))) this.fault('the engine in TypeScript plays, and not the one in Rust')
         return
       }
       await this.wait(2, 50)
@@ -1572,13 +1574,14 @@ export class Robot {
         await this.aim(next, now, this.nearestFoe(now, home))
         await this.wait(150)
         await this.shot('power')
-        await this.wait(150)
+        await this.wait(750) // Until the planes have come and gone: with ?rust the next charge() hands all over anew, and whoever was on his way then does not know it any more.
         await this.checkTexts()
         continue
       }
       if (!(await this.explore())) await this.wait(60)
     }
     this.say(`used: ${[...used].map(([power, times]) => `${times} ${power}`).join(', ')}`)
+    await this.tellWhatHeHad()
     const end = await this.look()
     const how = end.hasWon ? 'won' : end.hasLost ? 'lost' : 'left'
     if (how === 'left') {
