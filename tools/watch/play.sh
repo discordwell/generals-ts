@@ -16,7 +16,7 @@ thin() {
   # A line "-- STEP" stands before what each step finds.
   awk '$2 == "--" {step = $3} $2 == "NO" {$1 = $2 = ""; print step $0}' "$log" | while read -r step what; do bad "thin:$step" "$what"; done
   # It has broken off: at which step?
-  grep -qE '^[0-9]+ NO ' "$log" && [ $code != 124 ] || [ $code = 0 ] || bad "thin:$(awk '$2 == "--" {step = $3} END {print step ? step : "start"}' "$log")" "breaks off ($code): $(grep -m2 -E 'Error|panicked' "$log"; tail -2 "$log")"
+  grep -qE '^[0-9]+ NO ' "$log" && [ $code != 124 ] || [ $code = 0 ] || bad "thin:$(awk '$2 == "--" {step = $3} END {print step ? step : "start"}' "$log")" "breaks off ($code): $(grep -m3 -E 'Error: |panicked|\[page\]' "$log"; tail -2 "$log")"
   echo "thin $1: $(grep -cE '^[0-9]+ yes' "$log") yes, $(awk '$2 == "--" {print $3 " " $1}' "$log" | tr '\n' ' ')and $(tail -1 "$log" | cut -d' ' -f1)"
 }
 robot() {
