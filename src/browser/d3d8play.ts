@@ -23,6 +23,8 @@ export interface CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, layers: number, filters: Iterable<number>): void
+  /** What stands out of this picture: rust/draw/src/enhance_relief.rs */
+  setRelief(number: number, relief: Uint8Array): void
   onBound: ((texture: WebGLTexture | null) => void) | null
   /** Packs its own pictures: larger.ts */
   pack: Larger['pack'] | null
@@ -320,6 +322,7 @@ export class Player {
           this.crate?.addTexture(w[at]!, own, isFlat ? 0 : textures.length, filters)
           if (!isFlat && larger && this.crate) {
             this.crate.onBound = larger.onBound
+            larger.raise = (number, relief) => this.crate?.setRelief(number, relief)
             this.crate.pack = larger.pack
             larger.addSkin(w[at]!, textures, own, filters, w[at + 5] === 2 ? Kind.BODY : Kind.THING)
           }

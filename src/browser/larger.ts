@@ -1,7 +1,7 @@
 // Larger pictures in the place of the game's own, in the worker that draws. This is the one place that decides which picture is bound. Each texture that is seen in the world and stems from a file is asked for once, of
 // workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
 
-import { Large } from './artform.ts'
+import { Large, nameOf, type Sum } from './artform.ts'
 import type { Cut } from './cuts.ts'
 import type { Card, Texture } from './d3d8resources.ts'
 
@@ -91,7 +91,7 @@ interface Target {
   isGone(): boolean
 }
 /** A picture of the crate's, with three layers if it takes the colour of a player. */
-interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done: when it is seen the first time. */ ask: (() => void) | null }
+interface Skin { sums: [number, number][]; own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done: when it is seen the first time. */ ask: (() => void) | null }
 
 /** Bytes that go to the card between two pictures: so none of them is late. */
 const PIECE = 1 << 20
@@ -122,6 +122,10 @@ export class Larger {
   private readonly format: number
   /** Puts another texture in the place of one of the crate's. */
   private readonly swap: (from: WebGLTexture, to: WebGLTexture) => void
+  /** Tells the crate what stands out of one of its pictures: rust/draw/src/enhance_relief.rs. */
+  raise: ((number: number, relief: Uint8Array) => void) | null = null
+  /** The same by the checksum of the picture's file */
+  private readonly reliefs = new Map<string, Uint8Array>()
   private readonly wanted = new Map<number, Wanted>()
   private readonly toRead: Wanted[] = []
   private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
@@ -188,15 +192,23 @@ export class Larger {
     return last
   }
 
+  /** What stands out of the picture that this file has, for the models that are there and for those that come. */
+  setRelief(sum: Sum, relief: Uint8Array): void {
+    this.reliefs.set(nameOf(sum), relief)
+    for (const [number, { sums }] of this.skins) if (sums.some(own => nameOf(own) === nameOf(sum))) this.raise?.(number, relief)
+  }
+
   /** The crate has got a picture: `own` with a layer for each of these textures. */
   addSkin(number: number, textures: readonly Texture[], own: WebGLTexture, filters: Iterable<number>, kind: Kind): void {
     this.dropSkin(number)
     const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
     if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
     const { width, height } = first
-    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height), kind)) }
+    const skin: Skin = { sums: sources.map(({ sum }) => sum), own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height), kind)) }
     this.skins.set(number, skin)
     this.skinOf.set(own, skin)
+    const relief = this.reliefs.get(nameOf(skin.sums[0]!))
+    if (relief) this.raise?.(number, relief)
     const target: Target = {
       size: null, layers: textures.length, isFlat: false, filters: [...filters], name: null, missing: textures.length, isGone: () => skin.isGone,
       done: name => {

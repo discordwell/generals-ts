@@ -40,6 +40,8 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 
 **Where it shows.** For a unit of the map a building has 2.5 to 4 points of texture, a soldier 3.7, the ground 3.2, a tank 6 to 9. The usual camera shows 4 points of the screen for a unit of the map on a canvas 1,440 wide, and 8 to 10 on a screen with small points, where the canvas is 2,880 wide or more. So the gain is on such screens and near by, and the largest is in the control bar, which is drawn out 3.6 times there.
 
+**In numbers.** 19 pictures of all kinds, made half as large and then enlarged again, against themselves: 22.1 dB for the plain cubic way, 21.9 along the edges, 21.8 and 20.9 for two nets. So a net is no nearer to what was lost, it is only sharper, and the eye has to choose. Made small again, a larger picture of the net that is used has 30.8 dB to the game's own. BC7 costs little beside that (38 to 42 dB). The first view of a skirmish on one map, 1,440 by 900, needed 49 larger pictures, 39 MB on the card and in the storage. Without WebGPU they took 115 seconds on a rented machine with eight processors that had about twice as much to do as it could and drew by its processor too, and 7 seconds the next time, out of the storage. With WebGPU on a real card nobody has measured it yet.
+
 ## Better light
 
 All of it is in `rust/draw/src/enhance_light.rs`. It keeps the brightness and the colours of the original: over four places the mean of the picture is within 2 of 100 of what it was.
@@ -64,7 +66,9 @@ Units get nothing uneven out of their pictures. What the painters meant as soft 
 
 **What it does to outlines.** By `tools/draw/outline.ts`, 90 units on the sand of one desert map, 1440 by 900, the middle one: step 1 makes them stand out more, by 4 of 100. Steps 2 and 3 say 8 and 10 of 100 less. That comes from the clean edge: its points are half unit and half ground, and the tool counts them as the unit's. Drawn with one sample, step 2 says 4 more and step 3 says 1 more, and 7 units of the 90 lose more than 5 of 100 by the shade around them, soldiers in dark clothes above all. Nobody has measured what an eye makes of a clean edge. Grass and snow were not measured with the light as it is now.
 
-**Not done:** windows of houses and cars mirror nothing, since no file says what is glass.
+### Metal, paint and glass
+
+Step 5 of the light, a trial that nobody gets by himself (`?enhance=325`): `rust/draw/src/enhance_matter.rs`. Metal, paint, glass and rubber throw the light back each in its own way, and metal and glass show a sky with some clouds. No file says what a surface is made of, but its makers painted it so, and that is enough: what is bright and grey over some points is metal, what is bright and yellowish is concrete or cloth, what has a colour is paint, what is dark and blue is glass. The player's colour is always paint. A side that looks to the sun stands out more from one that does not. All of it follows the shape and not the picture: brightness in a picture is no unevenness here, or soft shade would become bumps. It costs no call and no memory, only time of the card for each point that a unit or a building covers, and how much nobody has measured yet.
 
 ## Rounder shapes
 
@@ -87,4 +91,14 @@ A gun barrel, a wheel of six sides, a dome, a helmet and an arm become round by 
 
 **Hills are round** (step 2, `ground.rs`). The ground lies on a smooth surface through 4 by 4 heights, a B-spline, where it was a crest of flat triangles. What the logic knows of it does not change, so where somebody can stand it only goes down, never up, by two steps of the world at most: roads and tracks stay on top of it, and whoever stands there is set down with it (`Ground::settle`). Where it is too steep to stand it follows the surface all the way. Even ground and its borders are drawn as in the original, to the last bit.
 
-**In numbers.** 19 pictures of all kinds, made half as large and then enlarged again, against themselves: 22.1 dB for the plain cubic way, 21.9 along the edges, 21.8 and 20.9 for two nets. So a net is no nearer to what was lost, it is only sharper, and the eye has to choose. Made small again, a larger picture of the net that is used has 30.8 dB to the game's own. BC7 costs little beside that (38 to 42 dB). The first view of a skirmish on one map, 1,440 by 900, needed 49 larger pictures, 39 MB on the card and in the storage. Without WebGPU they took 115 seconds on a rented machine with eight processors that had about twice as much to do as it could and drew by its processor too, and 7 seconds the next time, out of the storage. With WebGPU on a real card nobody has measured it yet.
+## Real faces
+
+Step 3 of the shapes, a trial that nobody gets by himself (`?enhance=334`): `rust/draw/src/enhance_relief.rs`. Hatches, vents, doors, pipes, wheels and the links of tracks are only painted on most models. Here they get faces. What stands out is said of a picture and not of a model: outlines in the picture, and how high or deep the surface goes inside of each, in rings from the outline inwards. With a few such rings one has a plate with a slanting edge, half a pipe, a wheel with its hub, a window with a frame in which pipes lie. They are laid onto every side that shows that part of the picture, turned and mirrored like it, and keep the painting. So one file serves all models with that picture, also those with damage, and no unit gets larger by more than a few tenths of a step.
+
+- A side from which something goes down is cut along the outline, and where a corner then lies on the edge of another side, that side gets it too, so there are no gaps.
+- What looks down, and a wall with something right above it, such as the inner side of a track below the hull, gets none: nobody sees it from above.
+- All of it throws shadows, but for what is less than a quarter of a step high.
+- A unit has them where a step of the world is more than two points of the picture.
+- They are made when the model is seen for the first time. For a tank with some 150 outlines and a building with some 140 that took 26 and 14 milliseconds on a busy rented machine, and the tank has 9,600 triangles then in place of 1,650 and 50 percent more walls of its shadow.
+
+The reliefs belong to the set of enlarged pictures and not to this repository. `node tools/play.ts FOLDER --enhance 334 --reliefs FOLDER2` takes them from a folder, one file for each picture, by the checksum of the picture's own file.

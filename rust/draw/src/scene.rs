@@ -6,8 +6,10 @@ use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
+use crate::enhance_matter;
 use crate::enhance_men::{Men, Plays};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
+use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
 use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
@@ -16,7 +18,7 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, MEN, Picture, Program, SAMPLED, SETS, SHINES,
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS, SHINES,
     SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
@@ -441,6 +443,12 @@ impl Scene {
         if let Some(old) = self.skins.insert(number, skin).filter(|old| !old.is_flat) {
             gl::delete_texture(old.texture);
         }
+    }
+
+    /// What stands out of this picture: enhance_relief.rs. None if the words break off.
+    pub fn set_relief(&mut self, number: u32, words: &[u32]) -> Option<()> {
+        self.shapes.set_relief(number, enhance_relief::read(words)?, &self.models);
+        Some(())
     }
 
     /// None if the block is none of effects.rs.
@@ -1112,6 +1120,7 @@ impl Scene {
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
         let is_sampled = self.light.is_open && look.alpha_test && look.blend == Blend::None && !is_veiled;
+        let takes_colour = self.skins.get(&look.texture).is_some_and(|skin| skin.takes_colour);
         let mut traits = 0;
         for (is_so, bit) in [
             (look.alpha_test, ALPHA_TEST),
@@ -1123,8 +1132,10 @@ impl Scene {
             (is_veiled && !look.adds, VEILED),
             (is_round && self.shapes.is_soft(model), SOFT),
             (self.light.has(enhance_light::FINE, Without::Units), FINE),
+            // What takes the player's colour point by point is a soldier, in cloth.
+            (self.light.has(enhance_matter::MATTER, Without::Units) && !is_veiled && !takes_colour && look.blend == Blend::None, MATTER),
             (is_sampled, SAMPLED),
-            (self.skins.get(&look.texture).is_some_and(|skin| skin.takes_colour), TAKES_COLOUR),
+            (takes_colour, TAKES_COLOUR),
             (self.is_glowing, GLOWS),
             (self.is_glaring, GLARES),
             (self.is_glowing && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),

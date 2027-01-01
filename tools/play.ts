@@ -8,6 +8,7 @@
 //   --maps FOLDER     instead of the maps of this repository those in that folder (tools/maps.ts --to FOLDER)
 //   --models FOLDER   instead of our own models in this repository those in that folder (docs/own-models.md)
 //   --art FOLDER      with the set of enlarged pictures in that folder (tools/art/pack.ts), or at that address. Without it there is none, and the page makes them itself
+//   --reliefs FOLDER  real faces for what stands out of a picture (rust/draw/src/enhance_relief.rs): a file for each, CHECKSUM.relief, by the checksum of the picture's own file. Seen from --enhance 030 on
 //   --seed 1 --cash 10000 --speed 30
 //   --large           by the rules for large battles
 //   --pro NAME,NAME2  with rules of src/engine/prorules.ts
@@ -53,7 +54,7 @@
 //
 // Other tools take openGame() from here.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -442,6 +443,16 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   }
 }
 
+/** Gives the worker that draws the reliefs of a folder. */
+export async function raiseAll(game: Game, folder: string): Promise<void> {
+  for (const file of readdirSync(folder).filter(file => file.endsWith('.relief'))) {
+    await game.screen()!.evaluate(({ sum, bytes }) => {
+      const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
+      player.larger!.setRelief([parseInt(sum.slice(8, 16), 16), parseInt(sum.slice(0, 8), 16)], Uint8Array.from(atob(bytes), letter => letter.charCodeAt(0)))
+    }, { sum: file.slice(0, 16), bytes: readFileSync(join(folder, file)).toString('base64') })
+  }
+}
+
 async function runStep(game: Game, step: string, out: string, enhance: number): Promise<void> {
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
@@ -554,7 +565,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      map: { type: 'string' }, maps: { type: 'string' }, models: { type: 'string' }, art: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
+      map: { type: 'string' }, maps: { type: 'string' }, models: { type: 'string' }, art: { type: 'string' }, reliefs: { type: 'string' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' }, speed: { type: 'string', default: '30' },
       slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1' }, size: { type: 'string', default: '1024x768' }, ratio: { type: 'string', default: '1' }, browser: { type: 'string', default: 'chromium' },
       generals: { type: 'boolean', default: false },
       large: { type: 'boolean', default: false },
@@ -588,6 +599,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   })
   try {
     await game.until(skirmish ? 2 : 0) // The menu's logic has one frame.
+    if (values.reliefs) await raiseAll(game, values.reliefs)
     for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
       await runStep(game, step, values.out, values.enhance ? enhanceFrom(values.enhance) : USUAL)
       await game.check()

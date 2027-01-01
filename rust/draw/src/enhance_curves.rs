@@ -10,7 +10,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::model::{Geometry, Model, Vertex};
+use crate::enhance_relief::{Reliefs, raise};
+use crate::model::{Batch, Geometry, Model, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shadow::{Rim, rims_of, same_places};
 
@@ -60,14 +61,17 @@ pub struct Bent {
 /// First and count among the indices
 pub type Span = (u32, u32);
 
+/// The last of the levels of `Round` has the reliefs of enhance_relief.rs on it.
+pub const RELIEF: usize = FINE.len();
+
 /// A model in all its finenesses
 pub struct Round {
     pub vertices: Vec<Bent>,
     pub indices: Vec<u32>,
-    /// Of each batch, for each fineness
-    pub spans: Vec<[Span; FINE.len()]>,
+    /// Of each batch, for each fineness, and then with its reliefs
+    pub spans: Vec<[Span; RELIEF + 1]>,
     pub rims: (Vec<Rim>, Vec<u32>),
-    pub walls: [Span; FINE.len()],
+    pub walls: [Span; RELIEF + 1],
     /// How far the plain model is from its curves, and then that of each fineness
     pub errors: [f32; 1 + FINE.len()],
     /// Some of its vertices go with two bones.
@@ -720,18 +724,28 @@ impl<'a> Curves<'a> {
 
     /// None if there is nothing round about it.
     pub fn round(&self) -> Option<Round> {
-        if self.edges.iter().all(|edge| edge.cuts(FINE[FINE.len() - 1]) == 0) {
-            return None;
-        }
+        if self.edges.iter().all(|edge| edge.cuts(FINE[FINE.len() - 1]) == 0) { None } else { Some(self.cut()) }
+    }
+
+    /// The same with reliefs, and for a model that has nothing round too. None if it has none.
+    pub fn with_reliefs(&self, batches: &[Batch], reliefs: &Reliefs) -> Option<Round> {
+        let mut round = self.cut();
+        let ups: Vec<Vector> = self.bones.iter().map(|bone| turned_back(bone, [0.0, 0.0, 1.0])).collect();
+        let casts = raise(&mut round, batches, reliefs, &ups)?;
+        self.throw_shadow(&mut round, RELIEF, |index| casts[index as usize]);
+        Some(round)
+    }
+
+    fn cut(&self) -> Round {
         let is_soft = self.bones.len() <= 256
             && self.sides.iter().any(|side| side.corners.iter().any(|&corner| self.vertices[corner].bone != self.vertices[side.corners[0]].bone));
         let batches = self.sides.last().map_or(0, |side| side.batch + 1);
         let mut round = Round {
             vertices: Vec::new(),
             indices: Vec::new(),
-            spans: vec![[(0, 0); FINE.len()]; batches],
+            spans: vec![[(0, 0); RELIEF + 1]; batches],
             rims: Default::default(),
-            walls: [(0, 0); FINE.len()],
+            walls: [(0, 0); RELIEF + 1],
             errors: [0.0; 1 + FINE.len()],
             is_soft,
         };
@@ -769,16 +783,16 @@ impl<'a> Curves<'a> {
                 start = round.indices.len();
             }
         }
-        self.throw_shadows(&mut round);
+        (0..FINE.len()).for_each(|level| self.throw_shadow(&mut round, level, |_| true));
         for (error, fine) in round.errors.iter_mut().zip([f32::MAX].into_iter().chain(FINE)) {
             let far = |edge: &Edge| edge.bulge * [1.0, 0.25, 0.0625, 0.015_625][edge.cuts(fine) as usize];
             *error = self.edges.iter().filter(|edge| !edge.is_straight).map(far).fold(0.0, most);
         }
-        Some(round)
+        round
     }
 
-    /// The walls of its shadows, of the same meshes as before
-    fn throw_shadows(&self, round: &mut Round) {
+    /// The walls of the shadows of a level, of the same meshes as before
+    fn throw_shadow(&self, round: &mut Round, level: usize, casts: impl Fn(u32) -> bool) {
         if self.casters.is_empty() {
             return;
         }
@@ -788,23 +802,21 @@ impl<'a> Curves<'a> {
             let Vertex { bone, mesh, .. } = round.vertices[index as usize].vertex;
             (bone as u32 & if round.is_soft { 255 } else { 0xffff }) | (mesh as u32) << 16
         };
-        for level in 0..FINE.len() {
-            let first = round.rims.1.len() as u32;
-            for (&caster, &top) in &self.casters {
-                let mut corners: Vec<u32> = Vec::new();
-                // A mesh with two pictures on it is there twice.
-                let mut seen = BTreeSet::new();
-                for &(first, count) in round.spans.iter().map(|spans| &spans[level]) {
-                    for side in round.indices[first as usize..(first + count) as usize].chunks_exact(3).filter(|side| word(side[0]) == caster) {
-                        if seen.insert([0, 1, 2].map(|k| same[side[k] as usize])) {
-                            corners.extend(side);
-                        }
+        let first = round.rims.1.len() as u32;
+        for (&caster, &top) in &self.casters {
+            let mut corners: Vec<u32> = Vec::new();
+            // A mesh with two pictures on it is there twice.
+            let mut seen = BTreeSet::new();
+            for &(first, count) in round.spans.iter().map(|spans| &spans[level]) {
+                for side in round.indices[first as usize..(first + count) as usize].chunks_exact(3).filter(|side| word(side[0]) == caster && casts(side[0])) {
+                    if seen.insert([0, 1, 2].map(|k| same[side[k] as usize])) {
+                        corners.extend(side);
                     }
                 }
-                rims_of(&places, &same, &corners, caster, top, &mut round.rims);
             }
-            round.walls[level] = (first, round.rims.1.len() as u32 - first);
+            rims_of(&places, &same, &corners, caster, top, &mut round.rims);
         }
+        round.walls[level] = (first, round.rims.1.len() as u32 - first);
     }
 }
 

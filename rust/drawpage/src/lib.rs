@@ -80,6 +80,12 @@ pub extern "C" fn add_skin(number: u32) {
     });
 }
 
+/// What stands out of the picture with this number: enhance_relief.rs
+#[unsafe(no_mangle)]
+pub extern "C" fn set_relief(number: u32) -> bool {
+    with(|scene, block| scene.set_relief(number, block).is_some())
+}
+
 /// A texture that the page has made on the card, with so many layers. One with none is flat and stays the page's.
 #[unsafe(no_mangle)]
 pub extern "C" fn add_texture(number: u32, texture: u32, layers: u32) {

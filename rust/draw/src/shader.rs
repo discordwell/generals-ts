@@ -2,6 +2,7 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::enhance_light;
+use crate::enhance_matter;
 use crate::enhance_men;
 use crate::enhance_own;
 use crate::gl;
@@ -35,13 +36,15 @@ pub const DETAIL_ALPHA: u32 = 32;
 pub const SILHOUETTE: u32 = 64;
 /// Puffs that we have drawn ourselves are among them: enhance_effects.rs
 pub const OWN: u32 = 1 << 21;
+/// Metal, paint and glass each in its own way, `enhance_matter::MATTER`
+pub const MATTER: u32 = 1 << 22;
 /// A model of our own, `enhance_own::Corner`
 pub const OURS: u32 = 1 << 23;
 /// The picture takes the colour of a player: `store::PAINTED`
 pub const TAKES_COLOUR: u32 = 1 << 24;
 /// The bones are those of one of our men, who moves by himself: enhance_men.rs
 pub const MEN: u32 = 1 << 25;
-const NAMES: [(u32, &str); 17] = [
+const NAMES: [(u32, &str); 18] = [
     (TAKES_COLOUR, "TAKES_COLOUR"),
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
@@ -57,6 +60,7 @@ const NAMES: [(u32, &str); 17] = [
     (DETAIL_ALPHA, "DETAIL_ALPHA"),
     (SILHOUETTE, "SILHOUETTE"),
     (OWN, "OWN"),
+    (MATTER, "MATTER"),
     (OURS, "OURS"),
     (MEN, "MEN"),
 ];
@@ -423,7 +427,11 @@ void main() {
 #else
   vec4 c = texture(skin, vec3(coordinate.xy, 0.));
 #endif
-#ifdef FINE
+#ifdef MATTER
+  Matter matter = matterOf(textureGrad(skin, vec3(coordinate.xy, 0.), 5. * dFdx(coordinate.xy), 5. * dFdy(coordinate.xy)).rgb * min(colour.rgb, 1.));
+  vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
+  c = vec4(shownAs(matter, c.rgb, light, even, mirrored), c.a * colour.a);
+#elif defined(FINE)
   vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
   mirrored *= glossOf(c.rgb);
   c *= vec4(light, colour.a);
@@ -521,9 +529,10 @@ pub fn unit_program(traits: Traits) -> Program {
         traits,
         &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
         &format!(
-            "{}{SHROUD_AT}{}{}{PIXEL}",
+            "{}{SHROUD_AT}{}{}{}{PIXEL}",
             between("in"),
             if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() },
+            if traits.0 & MATTER != 0 { enhance_matter::MADE_OF } else { "" },
             if traits.0 & OURS != 0 { enhance_own::MADE } else { "" }
         ),
     )

@@ -1,13 +1,17 @@
 //! The rounder shapes of enhance_curves.rs on the graphics card, and which of them a unit gets: by how large it is in the picture. A model is made round when it is seen near enough for the first time, one after the other;
 //! until then it is as the file has it. The plain models are not touched by any of this.
 
-use crate::enhance_curves::{Bent, Curves, FINE, Round, Span};
+use crate::enhance_curves::{Bent, Curves, FINE, RELIEF, Round, Span};
+use crate::enhance_relief::{Raised, Reliefs};
 use crate::gl;
 use crate::model::{Geometry, Model};
 use crate::shadow::Rim;
 
-/// The model of the file, and the rounder ones
-pub const LEVELS: usize = 1 + FINE.len();
+/// The model of the file, the rounder ones, and the one with reliefs (enhance_relief.rs), which is there from this step of the choice on
+pub const LEVELS: usize = 2 + RELIEF;
+const RAISED: u32 = 3;
+/// A unit has its reliefs where a step of the world is at least so many points of the picture.
+const NEAR: f32 = 2.0;
 /// So many points of the picture may an edge lie beside its curve, by the steps of the choice. Then the next level has its turn.
 pub const OFF: [f32; 2] = [0.8, 0.5];
 /// Whoever is smaller in the picture, in points from its middle to its rim, is not made round for it.
@@ -16,10 +20,11 @@ const SMALL: f32 = 6.0;
 const AT_ONCE: u32 = 600;
 
 struct Known {
-    errors: [f32; LEVELS],
-    spans: Vec<[Span; FINE.len()]>,
-    walls: [Span; FINE.len()],
+    errors: [f32; 1 + FINE.len()],
+    spans: Vec<[Span; RELIEF + 1]>,
+    walls: [Span; RELIEF + 1],
     is_soft: bool,
+    has_relief: bool,
 }
 
 /// A buffer that grows at its end
@@ -60,6 +65,7 @@ pub struct Shapes {
     rims: Growing<Rim>,
     rim_indices: Growing<u32>,
     pub rim_array: u32,
+    reliefs: Reliefs,
 }
 
 impl Default for Shapes {
@@ -74,6 +80,7 @@ impl Default for Shapes {
             rims: Growing::new(gl::ARRAY_BUFFER),
             rim_indices: Growing::new(gl::ELEMENT_ARRAY_BUFFER),
             rim_array: gl::create_vertex_array(),
+            reliefs: Reliefs::new(),
         }
     }
 }
@@ -85,6 +92,7 @@ impl Shapes {
             return 0;
         }
         match self.known.get(model) {
+            Some(Some(Some(known))) if known.has_relief && step >= RAISED && points > NEAR => 1 + RELIEF,
             Some(Some(Some(known))) => {
                 let step = (step as usize).min(OFF.len());
                 (0..step).find(|&level| known.errors[level] * points <= OFF[step - 1]).unwrap_or(step)
@@ -125,7 +133,11 @@ impl Shapes {
                 break;
             }
             done += models[model].batches.iter().map(|batch| batch.count / 3).sum::<u32>();
-            self.known[model] = Some(Curves::of(&models[model], geometry).round().map(|round| self.take(round)));
+            let (batches, curves) = (&models[model].batches, Curves::of(&models[model], geometry));
+            let raised =
+                if batches.iter().any(|batch| self.reliefs.contains_key(&batch.look.texture)) { curves.with_reliefs(batches, &self.reliefs) } else { None };
+            let has_relief = raised.is_some();
+            self.known[model] = Some(raised.or_else(|| curves.round()).map(|round| self.take(round, has_relief)));
         }
         if done == 0 {
             return;
@@ -143,7 +155,16 @@ impl Shapes {
         gl::bind_vertex_array(0);
     }
 
-    fn take(&mut self, Round { vertices, indices, mut spans, rims, mut walls, errors, is_soft }: Round) -> Known {
+    /// What stands out of the picture with this number. The models that have it are made anew.
+    pub fn set_relief(&mut self, skin: u32, relief: Vec<Raised>, models: &[Model]) {
+        self.reliefs.insert(skin, relief);
+        for (known, _) in self.known.iter_mut().zip(models).filter(|(_, model)| model.batches.iter().any(|batch| batch.look.texture == skin)) {
+            *known = None;
+        }
+        self.ahead = 0;
+    }
+
+    fn take(&mut self, Round { vertices, indices, mut spans, rims, mut walls, errors, is_soft }: Round, has_relief: bool) -> Known {
         let (first, start) = (self.vertices.all.len() as u32, self.indices.all.len() as u32);
         self.vertices.all.extend(vertices);
         self.indices.all.extend(indices.iter().map(|index| index + first));
@@ -152,7 +173,7 @@ impl Shapes {
         self.rims.all.extend(rims.0);
         self.rim_indices.all.extend(rims.1.iter().map(|index| index + first));
         walls.iter_mut().for_each(|span| span.0 += start);
-        Known { errors, spans, walls, is_soft }
+        Known { errors, spans, walls, is_soft, has_relief }
     }
 
     /// Binds the array of the units and its buffer, or that of the walls, for whoever says what lies where in it.

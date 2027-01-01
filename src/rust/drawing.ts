@@ -13,6 +13,7 @@ interface Exports {
   set_men(): number
   add_skin(number: number): void
   add_texture(number: number, texture: number, layers: number): void
+  set_relief(number: number): number
   set_weather(): number
   set_ground(): number
   set_trees(): number
@@ -108,7 +109,7 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
