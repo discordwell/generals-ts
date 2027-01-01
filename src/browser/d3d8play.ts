@@ -24,6 +24,8 @@ export interface CrateHere {
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
   addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
   onBound: ((texture: WebGLTexture | null) => void) | null
+  /** Packs its own pictures: larger.ts */
+  pack: Larger['pack'] | null
   /** How many pictures it still waits for. Until they are there the game's own are shown. */
   readonly waiting: number
   /** Puts one texture in the place of another that it has. */
@@ -318,6 +320,7 @@ export class Player {
           this.crate?.addTexture(w[at]!, own, isFlat, filters)
           if (!isFlat && larger && this.crate) {
             this.crate.onBound = larger.onBound
+            this.crate.pack = larger.pack
             larger.addSkin(w[at]!, textures, own, filters, w[at + 5] === 2 ? Kind.BODY : Kind.THING)
           }
           if (isFlat) this.flat.set(w[at]!, textures[0]!)

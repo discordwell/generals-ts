@@ -3,6 +3,7 @@
 
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
 import type { Drawing } from '../rust/drawing.ts'
+import type { Larger } from './larger.ts'
 
 /** What the engine says of a model of the game: the address of our file, from where the scripts of the page lie, and on what it has to fit. */
 export interface OwnWish extends Theirs { address: string }
@@ -10,7 +11,7 @@ export interface OwnWish extends Theirs { address: string }
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
 
-interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number }
+interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number; /** Packed by now, in the place of which one: for the next picture */ packed: [number, WebGLTexture][] }
 
 export class OwnModels {
   private readonly gl: WebGL2RenderingContext
@@ -33,14 +34,15 @@ export class OwnModels {
   }
 
   /** Between two pictures: what has come goes to the crate, one model at a time, since it takes some milliseconds (enhance_fewer.rs). True if there was something. */
-  look(drawing: Drawing): boolean {
+  look(drawing: Drawing, pack: Larger['pack'] | null = null): boolean {
+    for (const ready of this.files.values()) for (const [i, packed] of ready?.packed.splice(0) ?? []) this.change(ready!, i, packed, drawing)
     for (let i = 0; i < this.wishes.length; i++) {
       const { number, wish } = this.wishes[i]!, ready = this.files.get(wish.address)
       if (ready === undefined) void this.fetch(wish.address)
       if (!ready) continue
       this.wishes.splice(i--, 1)
       try {
-        const skins = this.skinsOf(ready, drawing)
+        const skins = this.skinsOf(ready, drawing, pack)
         if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins))) throw new Error('It does not fit on the bones.')
         return true
       } catch (error) {
@@ -59,7 +61,7 @@ export class OwnModels {
       const model = readOwnModel(new Uint8Array(await answer.arrayBuffer()), address)
       const pictures = await Promise.all(model.pictures.map(({ type, bytes }) => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))
       if (pictures.some(({ width, height }) => Math.max(width, height) > MOST.picture)) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
-      this.files.set(address, { model, pictures, textures: [], first: 0 })
+      this.files.set(address, { model, pictures, textures: [], first: 0, packed: [] })
     } catch (error) {
       console.warn(`${address} is not shown: ${(error as Error).message}`)
     } finally {
@@ -68,13 +70,13 @@ export class OwnModels {
   }
 
   /** The numbers of its pictures in this crate. */
-  private skinsOf(ready: Ready, drawing: Drawing): number[] {
+  private skinsOf(ready: Ready, drawing: Drawing, pack: Larger['pack'] | null): number[] {
     const { gl } = this
     if (ready.pictures.length > 0) {
       const finer = gl.getExtension('EXT_texture_filter_anisotropic')
       ready.first = this.last
       this.last += ready.pictures.length
-      ready.textures = ready.pictures.map(picture => {
+      ready.textures = ready.pictures.map((picture, i) => {
         const texture = gl.createTexture()
         gl.bindTexture(gl.TEXTURE_2D, texture)
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
@@ -82,14 +84,24 @@ export class OwnModels {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture)
         gl.generateMipmap(gl.TEXTURE_2D)
         if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
+        pack?.(texture, picture.width, picture.height, this.filters, packed => void ready.packed.push([i, packed]))
         picture.close()
         return texture
       })
       ready.pictures = []
     }
     return ready.textures.map((texture, i) => {
-      drawing.addTexture(ready.first + i, texture, true, [gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR, gl.REPEAT, gl.REPEAT])
+      drawing.addTexture(ready.first + i, texture, true, this.filters)
       return ready.first + i
     })
+  }
+  private get filters(): number[] { return [this.gl.LINEAR_MIPMAP_LINEAR, this.gl.LINEAR, this.gl.REPEAT, this.gl.REPEAT] }
+
+  /** The packed picture takes the place of the one that was there. */
+  private change(ready: Ready, i: number, packed: WebGLTexture, drawing: Drawing): void {
+    const before = ready.textures[i]!
+    ready.textures[i] = packed
+    if (ready.first > 0) drawing.addTexture(ready.first + i, packed, true, this.filters)
+    this.gl.deleteTexture(before)
   }
 }

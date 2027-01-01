@@ -4,7 +4,7 @@ import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
-import { picturesOf } from './larger.ts'
+import { type Larger, picturesOf } from './larger.ts'
 import { OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
@@ -15,6 +15,7 @@ export class CratePlayer implements CrateHere {
   drawing: Drawing | null = null
   /** Hears of each texture with which it draws. */
   onBound: ((texture: WebGLTexture | null) => void) | null = null
+  pack: Larger['pack'] | null = null
   private readonly begun = new Float32Array(VIEW_WORDS)
   /** How many of its units are in the picture. */
   visible = 0
@@ -80,7 +81,7 @@ export class CratePlayer implements CrateHere {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.with(drawing => drawing.swapTexture(from, to)) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {
-      if ((enhance >> 4 & 15) >= 1 && this.models.look(drawing)) this.isNew = true
+      if ((enhance >> 4 & 15) >= 1 && this.models.look(drawing, this.pack)) this.isNew = true
       let isSame = !this.isNew && enhance === this.enhance && strength === this.strength
       for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
       if (!isSame) {

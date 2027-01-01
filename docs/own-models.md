@@ -47,6 +47,7 @@ with the models in a folder of one's own instead of those of the repository.
   (`cratemodels.ts`), it has all bones sent to the card, and says to the worker that draws which file it is, what the bones are called, where they lie at rest, and what the parts are called.
 - That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
   not have or that lies elsewhere there, or has more than 30,000 triangles, the game's own model is shown.
+- Its pictures go to the card as they are, and when a worker beside has packed them (`Larger.pack`) the packed ones take their place: a quarter of the room, 1 MB and a third for 1,024 by 1,024 points. Wider ones stay as they are.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
   away when the file comes, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
 - A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
