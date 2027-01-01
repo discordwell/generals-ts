@@ -58,7 +58,20 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
 | more than half at once | that is the line of the machine and not one of them: the clock stands still, for as long as for one |
 | has lost | watches from then on, as late as the others who watch |
 
-At the beginning the clock waits for all, two minutes at most. All who are there can ask for a pause together.
+At the beginning the clock waits for all, two minutes at most, and everybody hears for whom: "Waiting for Fred and 3 more." When more than half are gone at once everybody who is left hears that too.
+
+Up to eight players have a pause when all who are there ask for it. With more the host has one alone: for three minutes at most, twice in a match, and all hear whose it is.
+
+## What the host can do
+
+The relay hands it on to the machine that leads the match (`src/net/machines.ts`).
+
+- **End the match.** All see the score, and are back in the room.
+- **Go back.** Each minute the machine keeps the whole state, the last four of them. The match goes on from one that is a minute old or older, with the orders of everybody from then on. The pages notice no more of it than that the second machine has taken over.
+- **Another name for somebody**, for all others and in the score.
+- Whoever is the host of the room now has the pauses.
+
+`node judge/hostsmatch.ts FOLDER` does all of it with ten guests and two machines.
 
 ## Who watches
 
@@ -89,6 +102,16 @@ and so none is lost and none counts twice.
 - **A fault that comes again:** the two do the same, so a fault of the program ends both at the same step, and again after each start. From the second time on the match goes on from its last state with other random numbers, then without the last orders, then from an earlier state.
 - Without a second machine the one keeps the state itself, each minute.
 - `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
+
+## The last ten matches
+
+What was ordered in a match stays when it is over, for the last ten: in `save-past` beside the folder of `save=`, without the names of people, their tickets and the name of their room. That is all it takes to see one again, from wherever one likes, as often as one likes:
+
+```
+rust/x run host again log=save-past/1798801234 watchers=2      # says the tickets of those who watch. It goes while one of them is there
+```
+
+`node tools/play.ts FOLDER --match ws://ADDRESS:PORT/play,TICKET` opens a page that watches it.
 
 ## What lies on the machine
 

@@ -11,7 +11,7 @@ use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{Before, End, Place, Play, SAVES};
+use crate::play::{End, Leads, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
@@ -19,8 +19,8 @@ use files::FileSystem;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use threads::Threads;
 
@@ -46,6 +46,21 @@ pub struct Stand {
 /// What comes from the first machine, read on a thread of its own
 struct Line {
     entries: Receiver<(Vec<u8>, Instant)>,
+    /// For what goes the other way. One at a time, and each of them whole
+    socket: Arc<Mutex<TcpStream>>,
+}
+impl Line {
+    /// Beside everything else: a state takes a while.
+    fn say(&self, entry: impl FnOnce() -> Option<Entry> + Send + 'static) {
+        let socket = self.socket.clone();
+        std::thread::spawn(move || {
+            if let Some(entry) = entry()
+                && let Ok(mut socket) = socket.lock()
+            {
+                let _ = socket.write_all(&websocket::masked(&entry.write(), [3, 1, 4, 1]));
+            }
+        });
+    }
 }
 fn connect(address: &str, key: &str) -> std::io::Result<Line> {
     let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
@@ -74,6 +89,8 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
     // The next step comes soon or never.
     socket.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut rest = head.split_off(end + 4);
+    let writes = Arc::new(Mutex::new(socket.try_clone()?));
+    let answers = writes.clone();
     std::thread::Builder::new().name("the first machine".into()).spawn(move || {
         let mut incoming = Incoming::default();
         loop {
@@ -88,7 +105,9 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
                     Came::Answer(bytes) => {
                         // The mask may be anything: nobody stands between the two who could be misled.
                         let answer = [&[bytes[0], bytes[1] | 0x80, 0, 0, 0, 0], &bytes[2..]].concat();
-                        let _ = socket.write_all(&answer);
+                        if let Ok(mut socket) = answers.lock() {
+                            let _ = socket.write_all(&answer);
+                        }
                     }
                     Came::End => return,
                 }
@@ -99,7 +118,7 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
             }
         }
     })?;
-    Ok(Line { entries })
+    Ok(Line { entries, socket: writes })
 }
 
 /// Whether the machine at this address plays a match now
@@ -122,13 +141,6 @@ fn sayWhatDiffers(mut old: Follower, step: u32, state: &[u8]) {
     for it in old.game.world.differences(state, 2).unwrap_or_default().iter().take(12) {
         println!("  {} {}: {}", it.part, it.whose, it.field)
     }
-}
-/// A match that goes on here
-struct Leads {
-    setup: Setup,
-    game: Game,
-    before: Before,
-    log: Option<Log>,
 }
 /// What the machine that does not lead has of the match
 struct Beside {
@@ -225,11 +237,15 @@ impl Stand {
                     Play::new(net, ours, setup, game, Some(before), log, self.place())
                 }
             };
-            let end;
+            let mut end;
             (net, ours, end) = leads.run();
+            while let End::Back(leads) = end {
+                let Leads { setup, game, before, log } = *leads;
+                (net, ours, end) = Play::new(net, ours, setup, game, Some(before), log, self.place()).run()
+            }
             if let End::Over(next) = end {
                 first = next;
-                Log::remove(&self.save).map_err(|error| error.to_string())?;
+                Log::shelve(&self.save).map_err(|error| error.to_string())?;
                 if isOnce {
                     return Ok(());
                 }
@@ -299,7 +315,7 @@ impl Stand {
                 match (entry, &mut beside) {
                     (Entry::End, _) => {
                         println!("the match is over");
-                        Log::remove(&self.save).map_err(|error| error.to_string())?;
+                        Log::shelve(&self.save).map_err(|error| error.to_string())?;
                         return Ok(None);
                     }
                     (Entry::Begin(setup), _) => {
@@ -313,7 +329,17 @@ impl Stand {
                             sayWhatDiffers(old, *step, bytes)
                         }
                         own.seat(net, &entry);
+                        if let Entry::Wants(step) = entry {
+                            let folder = self.save.clone();
+                            from.say(move || Log::state(&folder, step));
+                            continue;
+                        }
+                        let savedAt = own.savedAt;
                         own.take(&bytes, entry)?;
+                        if own.savedAt != savedAt {
+                            let step = own.savedAt;
+                            from.say(move || Some(Entry::Kept(step)))
+                        }
                         if own.follower.hasParted {
                             // One of the two has a fault, and nobody knows which. The one that plays is right.
                             println!("the sums differ before step {}: takes the whole match anew", own.follower.step);

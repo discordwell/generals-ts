@@ -44,7 +44,8 @@ impl Follower {
     /// Those of steps that have run already count no more.
     pub fn take(&mut self, entry: Entry) -> Result<(), String> {
         match entry {
-            Entry::Begin(_) | Entry::End => {}
+            // Whoever follows gets the whole match anew when it goes back.
+            Entry::Begin(_) | Entry::End | Entry::Back(_) | Entry::Kept(_) | Entry::Wants(_) => {}
             Entry::Seat(seat) => {
                 if let Some(who) = self.setup.sit(seat) {
                     self.stands.remove(&(who as u16));
@@ -52,6 +53,9 @@ impl Follower {
             }
             Entry::Unseat(ticket) => {
                 self.setup.unseat(&ticket);
+            }
+            Entry::Name(seat) => {
+                self.setup.rename(&seat.ticket, &seat.name);
             }
             Entry::Step { step, stands, orders } => {
                 if step < self.step {

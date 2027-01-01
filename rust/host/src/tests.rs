@@ -55,7 +55,7 @@ impl Table {
         };
         for said in self.people.hear(&self.net, event, true) {
             if let Said::Came { who, isNew: true } = said {
-                self.people.all[who].tell(&News::Pause(false))
+                self.people.all[who].tell(&News::Pause { is: false, name: "", seconds: 0 })
             }
             self.said.push(match said {
                 Said::Came { who, isNew } => format!("{who} {}", if isNew { "comes" } else { "is back" }),

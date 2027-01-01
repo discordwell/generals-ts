@@ -42,6 +42,8 @@ pub struct Watch {
     /// All of them
     pub seconds: Vec<Second>,
     traffic: (usize, usize),
+    /// How large the last state was that was kept, and for how long the clock waited for it, in milliseconds
+    state: (usize, f64),
     processor: u64,
 }
 impl Watch {
@@ -56,6 +58,7 @@ impl Watch {
             now: Second::default(),
             last: Second { steps, ..Default::default() },
             seconds: Vec::new(),
+            state: (0, 0.0),
             traffic: (net.up.load(Relaxed), net.down.load(Relaxed)),
             processor: usage().0,
         }
@@ -102,6 +105,9 @@ impl Watch {
             self.say(&self.minute())
         }
     }
+    pub fn saved(&mut self, size: usize, began: Instant) {
+        self.state = (size, began.elapsed().as_secs_f64() * 1000.0)
+    }
     /// The last minute in a line
     pub fn minute(&self) -> String {
         let last = &self.seconds[self.seconds.len().saturating_sub(60)..];
@@ -109,7 +115,7 @@ impl Watch {
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
         format!(
-            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}), {:.0} of them to read the engine; the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in",
+            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}), {:.0} of them to read the engine; the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
             mean(|it| f64::from(it.steps)),
             last.iter().map(|it| it.steps).min().unwrap_or(0),
             mean(|it| it.rules),
@@ -126,6 +132,8 @@ impl Watch {
             mean(|it| it.down as f64) * 8e-6,
             most(|it| it.down as f64) * 8e-6,
             mean(|it| it.up as f64) * 8e-6,
+            self.state.0 as f64 / 1e6,
+            self.state.1,
         )
     }
 }

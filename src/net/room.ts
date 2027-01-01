@@ -152,7 +152,7 @@ export class RelayRoom {
   private readonly firstLines = new Map<string, { may: number; at: number }>()
   private isLocked = false
   /** The match that a machine plays for this room, and the ticket of each who was given one. */
-  private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number } | null = null
+  private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number; host: string } | null = null
   private readonly machines: Machines | null
   /** So many games have begun here. */
   games: number
@@ -211,7 +211,7 @@ export class RelayRoom {
     own.people = Math.max(0, ...room.seats.map(({ id }) => id))
     for (const { place, token } of began) own.began.set(token, place)
     own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now }
-    for (const { name, tickets } of played) own.played = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now }
+    for (const { name, tickets } of played) own.played = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now, host: '' }
     if (stream.length === 0) {
       if (room.phase !== 'room' && !own.played) throw new Malformed('game')
       return own
@@ -852,6 +852,7 @@ export class RelayRoom {
     this.changeSetup()
   }
 
+  private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
   /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */
   private haveItPlayed(players: Member[]): void {
@@ -861,7 +862,7 @@ export class RelayRoom {
     const hasBegun = machines?.begin({
       name, number: game, settings: settingsOf({ seats: slots, values }, this.seed, this.textOfSet()), steps: values.get('rules') === '1' ? 60 : 30,
       // Nobody waits here. So long somebody is gone until a computer plays for him, if the host has not said how long.
-      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats, map: joined(this.files.get(this.nameOfMap())?.pieces ?? []),
+      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats, host: tickets.get(this.hostsToken) ?? new Uint8Array(16), map: joined(this.files.get(this.nameOfMap())?.pieces ?? []),
     })
     if (!hasBegun) {
       for (const member of members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: '', ticket: new Uint8Array(16) })
@@ -872,7 +873,7 @@ export class RelayRoom {
     this.game?.saves.forget()
     this.game = null
     this.reached = 0
-    this.played = { name, tickets, heardAt: this.next }
+    this.played = { name, tickets, heardAt: this.next, host: this.hostsToken }
     for (const member of members) {
       member.watch(null)
       this.giveTicket(member)
@@ -891,8 +892,12 @@ export class RelayRoom {
     member.tell({ kind: 'played', game: this.games, match: name, ticket })
   }
   private lookAtMatch(now: number): void {
-    const played = this.played!, state = this.machines?.stateOf(played.name)
+    const played = this.played!, state = this.machines?.stateOf(played.name), ticket = played.tickets.get(this.hostsToken)
     if (state) played.heardAt = now
+    if (state && ticket && played.host !== this.hostsToken) {
+      played.host = this.hostsToken
+      this.machines!.host(played.name, ticket)
+    }
     if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
     if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
     this.played = null

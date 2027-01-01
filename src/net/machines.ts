@@ -25,6 +25,8 @@ export const setup = record({
   /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */
   watchDelay: uint, gathering: uint,
   seats: list(seat, SLOTS + 200),
+  /** The ticket of the host of the room: with more than eight players he alone can have a pause. */
+  host: exactly(16),
   /** A map of the host's own, as his page has packed it for the others. Empty when it is one of the game's or of ours. */
   map: blob(MOST.file),
 })
@@ -40,11 +42,19 @@ export const toMachine = message({
   end: { match: text(40) },
   /** Somebody has been sent away, or has left the room after he had only watched: his ticket is good for nothing any more. */
   unseat: { match: text(40), ticket: exactly(16) },
+  /** The host ends the match: all see the score, as when somebody has won. */
+  over: { match: text(40) },
+  /** It goes on from the last state that is kept of this second of it, or of an earlier one. */
+  back: { match: text(40), seconds: uint },
+  /** Somebody else is the host of the room now. */
+  host: { match: text(40), ticket: exactly(16) },
+  /** He is called so from now on, for everybody and in the score too. */
+  name: { match: text(40), ticket: exactly(16), name: text(60) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
-  /** It leads this match, or '': nothing. */
-  state: { match: text(40), seconds: uint, here: uint, isOver: flag },
+  /** It leads this match, or '': nothing. `back`: the second of the last state from at least a minute ago, to which it can go back, or 0. */
+  state: { match: text(40), seconds: uint, here: uint, isOver: flag, back: uint },
   /** Its map is broken, or asks for something that the rules do not have. */
   cannot: { match: text(40) },
 })
@@ -82,8 +92,12 @@ export interface Machines {
   seat(match: string, ticket: Uint8Array, name: string): void
   unseat(match: string, ticket: Uint8Array): void
   end(match: string): void
+  over(match: string): void
+  back(match: string, seconds: number): void
+  host(match: string, ticket: Uint8Array): void
+  name(match: string, ticket: Uint8Array, name: string): void
   /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
-  stateOf(match: string): { seconds: number; isOver: boolean; isRefused?: boolean } | null
+  stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null
   /** Whether a room can have Anti-maphack now. */
   readonly areThere: boolean
 }

@@ -15,9 +15,39 @@ const TELLS: Duration = Duration::from_secs(1);
 #[derive(Debug, PartialEq)]
 pub enum Wish {
     Begin(Setup),
-    Seat { of: String, ticket: Ticket, name: String },
-    End { of: String },
-    Unseat { of: String, ticket: Ticket },
+    Seat {
+        of: String,
+        ticket: Ticket,
+        name: String,
+    },
+    End {
+        of: String,
+    },
+    /// He has been sent away.
+    Unseat {
+        of: String,
+        ticket: Ticket,
+    },
+    /// The host ends it: all see the score.
+    Over {
+        of: String,
+    },
+    /// It goes on from the last state that is kept of this second of it, or of an earlier one.
+    Back {
+        of: String,
+        seconds: u32,
+    },
+    /// Somebody else is the host of the room.
+    Host {
+        of: String,
+        ticket: Ticket,
+    },
+    /// He is called so from now on.
+    Name {
+        of: String,
+        ticket: Ticket,
+        name: String,
+    },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
@@ -27,6 +57,10 @@ impl Wish {
             1 => Wish::Seat { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             2 => Wish::End { of: text(from, 40)? },
             3 => Wish::Unseat { of: text(from, 40)?, ticket: exactly(from)? },
+            4 => Wish::Over { of: text(from, 40)? },
+            5 => Wish::Back { of: text(from, 40)?, seconds: uint(from)? },
+            6 => Wish::Host { of: text(from, 40)?, ticket: exactly(from)? },
+            7 => Wish::Name { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -40,6 +74,8 @@ pub struct Stands {
     pub seconds: u32,
     pub here: u32,
     pub isOver: bool,
+    /// The second of the last state from at least a minute ago, to which it can go back, or 0
+    pub back: u32,
 }
 impl Stands {
     fn write(&self) -> Vec<u8> {
@@ -49,6 +85,7 @@ impl Stands {
         to.uint(self.seconds);
         to.uint(self.here);
         to.flag(self.isOver);
+        to.uint(self.back);
         std::mem::take(&mut to.0)
     }
 }
@@ -74,6 +111,8 @@ struct One {
 pub enum Heard {
     /// The second machine is here, and needs the whole match.
     Friend(Number),
+    /// It says something of what it has kept.
+    OfFriend(Vec<u8>),
     Wish(Wish),
     /// It was something of ours, and is done.
     Nothing,
@@ -114,7 +153,10 @@ impl Ours {
                     self.told = None;
                     return if one.kind == Kind::Friend { Heard::Friend(link) } else { Heard::Nothing };
                 }
-                match if one.kind == Kind::Relay { Wish::read(&bytes) } else { Err(Malformed) } {
+                if one.kind == Kind::Friend {
+                    return Heard::OfFriend(bytes);
+                }
+                match Wish::read(&bytes) {
                     Ok(wish) => Heard::Wish(wish),
                     Err(_) => {
                         net.close(link);
@@ -137,7 +179,8 @@ impl Ours {
     }
     /// For the relay: each second, and at once when something else is played.
     pub fn tell(&mut self, net: &Net, stands: Stands) {
-        let isNew = self.told.as_ref().is_none_or(|(last, at)| at.elapsed() > TELLS || (&last.of, last.isOver) != (&stands.of, stands.isOver));
+        let isNew =
+            self.told.as_ref().is_none_or(|(last, at)| at.elapsed() > TELLS || (&last.of, last.isOver, last.back) != (&stands.of, stands.isOver, stands.back));
         if isNew {
             let bytes = stands.write();
             net.send(self.known(Kind::Relay).map(|link| (link, bytes.clone())));
@@ -180,13 +223,22 @@ mod tests {
             watchDelay: 180,
             gathering: 120,
             seats: vec![seat(0, "Änne"), seat(255, "W")],
+            host: std::array::from_fn(|i| i as u8),
             map: vec![80, 75, 5, 6],
         };
         let all = [Wish::Begin(setup), Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() }, Wish::End { of: "abc-2".into() }];
         all.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(i)).as_ref(), Ok(wish)));
-        assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true }.write(), line(3));
+        assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true, back: 240 }.write(), line(3));
         assert_eq!(cannot("abc-2"), line(4));
         assert_eq!(Wish::read(&line(5)), Ok(Wish::Unseat { of: "abc-2".into(), ticket: [7; 16] }));
-        assert_eq!(Wish::read(&line(4)), Err(Malformed))
+        let of = || "abc-2".to_string();
+        let more = [
+            Wish::Over { of: of() },
+            Wish::Back { of: of(), seconds: 240 },
+            Wish::Host { of: of(), ticket: std::array::from_fn(|i| (i as u8).wrapping_add(255)) },
+            Wish::Name { of: of(), ticket: std::array::from_fn(|i| i as u8), name: "Player 12".into() },
+        ];
+        more.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(6 + i)).as_ref(), Ok(wish)));
+        assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

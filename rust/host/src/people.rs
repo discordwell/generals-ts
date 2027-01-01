@@ -459,7 +459,7 @@ mod tests {
         let now = Instant::now();
         let mut person = Person::new([1; 16], 0, 40_000.0, now);
         person.life = Some(1);
-        (0..50 * KEPT).for_each(|_| person.tell(&News::Pause(true)));
+        (0..50 * KEPT).for_each(|_| person.tell(&News::Seat { slot: 1, is: Is::Here }));
         assert!(person.news.len() <= KEPT && person.isForgotten && person.newsFirst == 0);
         (0..1000).for_each(|before| {
             person.letters = 1;

@@ -23,11 +23,13 @@ test('a page and the host write the same bytes', () => {
     })],
     ['setup', toBytes(newsBlock, { kind: 'setup', match: 2, me: 1, steps: 60, letters: 30, settings: 'US=1;S=X:;', players: [player], across: 4000, wide: 100, high: 90 })],
     ['seat', toBytes(newsBlock, { kind: 'seat', slot: 3, is: 'computer' })],
-    ['chat', toBytes(newsBlock, { kind: 'chat', slot: 3, isForAllies: false, text: 'ok' })],
-    ['pause', toBytes(newsBlock, { kind: 'pause', is: true })],
+    ['chat', toBytes(newsBlock, { kind: 'chat', slot: 255, name: 'Zoë', isForAllies: false, text: 'ok' })],
+    ['pause', toBytes(newsBlock, { kind: 'pause', is: true, name: 'Ännë', seconds: 180 })],
     ['over', toBytes(newsBlock, { kind: 'over', seconds: 900, scores: [{ slot: 1, hasWon: true, ...numbers }] })],
     ['down', toBytes(downHosted, { letter: { series: 1, at: 123456, speed: 98, bytes: text('letter') }, heard: 7, news: { first: 2, list: [text('a'), text('bc')] }, pong: { id: 5, held: 3 } })],
     ['down', toBytes(downHosted, { closed: 'later' })],
+    ['waits', toBytes(newsBlock, { kind: 'waits', why: 'loading', name: 'Ännë', more: 3, seconds: 72 })],
+    ['name', toBytes(newsBlock, { kind: 'name', slot: 3, name: 'Player 4' })],
   ] as const
   assert.equal(lines.map(([kind, bytes]) => `${kind} ${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/forms.txt', import.meta.url), 'utf8'))
 })
@@ -47,14 +49,14 @@ function trial(): { line: HostedLine; sent: () => ReturnType<typeof fromBytes<an
 
 test('news come once and in order, an order goes until it is heard, and letters of an older series are not read', () => {
   const { line, sent, answer, open } = trial()
-  const pause = (is: boolean): Uint8Array => toBytes(newsBlock, { kind: 'pause', is } satisfies News)
+  const pause = (is: boolean): Uint8Array => toBytes(newsBlock, { kind: 'pause', is, name: '', seconds: 0 } satisfies News)
   line.step(1000)
   open()
   assert.ok(sent()[0].hello)
   answer({ news: { first: 1, list: [pause(false)] } })
   assert.deepEqual(line.takeNews(), [])
   answer({ news: { first: 0, list: [pause(true), pause(false)] }, letter: { series: 1, at: 10, speed: 100, bytes: text('a') } })
-  assert.deepEqual(line.takeNews(), [{ kind: 'pause', is: true }, { kind: 'pause', is: false }])
+  assert.deepEqual(line.takeNews().map(news => news.kind === 'pause' && news.is), [true, false])
   answer({ letter: { series: 1, at: 20, speed: 100, bytes: text('b') } })
   answer({ letter: { series: 0, at: 20, speed: 100, bytes: text('old') } })
   assert.deepEqual(line.letters().map(({ isFirst, at }) => [isFirst, at]), [[true, 10], [false, 20]])
@@ -89,7 +91,7 @@ test('a page whose host is gone goes to the next one and says what it has', () =
   const { line, sent, answer, open, breakOff, ways } = trial()
   line.step(1000)
   open()
-  answer({ news: { first: 0, list: [toBytes(newsBlock, { kind: 'pause', is: true })] }, letter: { series: 3, at: 0, speed: 100, bytes: text('a') } })
+  answer({ news: { first: 0, list: [toBytes(newsBlock, { kind: 'pause', is: true, name: '', seconds: 0 })] }, letter: { series: 3, at: 0, speed: 100, bytes: text('a') } })
   sent()
   breakOff()
   line.order(1, text('go'))

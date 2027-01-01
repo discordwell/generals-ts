@@ -33,6 +33,8 @@ pub struct Setup {
     /// Seconds that the match waits at its beginning for those who are not there yet
     pub gathering: u32,
     pub seats: Vec<Seat>,
+    /// The ticket of the host of the room, or nobody's: with more than eight players he alone can have a pause.
+    pub host: Ticket,
     /// A map of the host's own, as his page has packed it for the others: ownmap.rs. Empty when it is one of the game's or of ours.
     pub map: Vec<u8>,
 }
@@ -49,13 +51,14 @@ impl Seat {
 }
 impl Setup {
     pub fn write(&self, to: &mut Writer) {
-        let Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, map } = self;
+        let Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, host, map } = self;
         to.text(name);
         to.uint(*number);
         to.text(settings);
         [steps, patience, strength, watchDelay, gathering].into_iter().for_each(|it| to.uint(*it));
         to.uint(seats.len() as u32);
         seats.iter().for_each(|seat| seat.write(to));
+        to.put(host);
         to.blob(map)
     }
     pub fn read(from: &mut &[u8]) -> Read<Setup> {
@@ -64,8 +67,8 @@ impl Setup {
         let (patience, strength, watchDelay, gathering) = (upTo(from, 86400)?, upTo(from, 2)?, upTo(from, 3600)?, upTo(from, 86400)?);
         let count = upTo(from, MOST_SEATS)?;
         let seats = (0..count).map(|_| Seat::read(from)).collect::<Read<_>>()?;
-        let map = blob(from, MOST_MAP)?.to_vec();
-        Ok(Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, map })
+        let (host, map) = (exactly(from)?, blob(from, MOST_MAP)?.to_vec());
+        Ok(Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, host, map })
     }
     pub fn find(&self, ticket: &Ticket) -> Option<usize> {
         self.seats.iter().position(|it| it.ticket == *ticket && it.ticket != NOBODY)
@@ -88,6 +91,11 @@ impl Setup {
     pub fn unseat(&mut self, ticket: &Ticket) -> Option<usize> {
         let who = self.find(ticket)?;
         self.seats[who].ticket = NOBODY;
+        Some(who)
+    }
+    pub fn rename(&mut self, ticket: &Ticket, name: &str) -> Option<usize> {
+        let who = self.find(ticket)?;
+        self.seats[who].name = name.into();
         Some(who)
     }
     /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out.

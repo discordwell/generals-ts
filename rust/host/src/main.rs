@@ -6,6 +6,7 @@
 //!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
 //!
+//!     host again log=FOLDER watchers=1                                  plays a match that is over once more, for whoever watches: the last ten lie beside save=FOLDER, in FOLDER-past. It goes while somebody is there, and says their tickets
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
@@ -75,11 +76,12 @@ fn main() {
         "stand" => stand(&words, false),
         "keep" => keep(words.0),
         "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
+        "again" => again(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
@@ -119,7 +121,7 @@ fn made(words: &Words) -> Result<Setup, String> {
     let slots: String = (0..count.max(8)).map(slot).collect();
     let (map, seed, cash) = (words.text("map").unwrap_or("Meridian"), words.number("seed", u32::from_le_bytes(chance()) >> 1)?, words.number("cash", 10000)?);
     let seat = |slot: u8, name: String| Seat { ticket: chance(), slot, name };
-    let seats = (0..people as u8)
+    let seats: Vec<Seat> = (0..people as u8)
         .map(|slot| seat(slot, format!("Player {}", slot + 1)))
         .chain((0..watchers).map(|i| seat(WATCHER, format!("Watcher {}", i + 1))))
         .collect();
@@ -137,6 +139,7 @@ fn made(words: &Words) -> Result<Setup, String> {
         strength: 1,
         watchDelay: words.number("late", 0)?,
         gathering: words.number("gathering", 120)?,
+        host: seats.first().map_or([0; 16], |it: &Seat| it.ticket),
         seats,
         map: words.text("own").map(std::fs::read).transpose().map_err(|error| error.to_string())?.unwrap_or_default(),
     })
@@ -173,6 +176,36 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket as &Ticket))
     }
     stand.run(net, first, isFirst)
+}
+
+fn again(words: &Words) -> Result<(), String> {
+    let folder = Path::new(words.text("log").ok_or("log=FOLDER")?);
+    let (entries, state) = log::Log::read(folder, u32::MAX).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let Some(log::Entry::Begin(mut setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
+    // Nobody knows the tickets of those who have played it.
+    setup.seats.iter_mut().for_each(|it| it.ticket = chance());
+    let players = setup.seats.len();
+    setup.seats.extend((1..=words.number("watchers", 1)?).map(|i| Seat { ticket: chance(), slot: WATCHER, name: format!("Watcher {i}") }));
+    (setup.watchDelay, setup.gathering) = (0, 0);
+    let (files, threads) = (game::files(words.text("maps").map(Path::new)), Arc::new(Threads::from_environment()));
+    let mut game = game::Game::begin(&files, &setup, threads)?;
+    let before = match state {
+        Some(log::Entry::State { step, bytes, .. }) => {
+            game.step(&[]);
+            game.take(&bytes)?;
+            Some(play::Before { step, stands: Vec::new() })
+        }
+        _ => None,
+    };
+    let net = listen(words)?;
+    println!("port {}", net.address.port());
+    for Seat { ticket, slot, .. } in &setup.seats[players..] {
+        println!("ticket {slot} {}", hex(ticket))
+    }
+    let ours = ours::Ours::new(&key(words)?);
+    let place = play::Place { files: &files, folder, other: None };
+    play::Play::new(net, ours, setup, game, before, None, place).again(entries).run();
+    Ok(())
 }
 
 fn pack(words: &Words) -> Result<(), String> {

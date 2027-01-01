@@ -103,13 +103,6 @@ struct Match {
     viewers: BTreeMap<usize, (u32, u32, Viewer)>,
     secret: u32,
 }
-/// The step before which this entry is, for those that have one
-fn stepOf(entry: &Entry) -> u32 {
-    match entry {
-        Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } => *step,
-        Entry::Begin(_) | Entry::End | Entry::Seat(_) | Entry::Unseat(_) => 0,
-    }
-}
 impl Match {
     fn run(&mut self, jobs: &Receiver<Job>, done: &Sender<Done>) {
         while let Ok(job) = jobs.recv() {
@@ -133,7 +126,7 @@ impl Match {
     /// What is to be seen gathers in the world until the door looks.
     fn advance(&mut self, to: u32) {
         while let Some(entry) = self.entries.front()
-            && stepOf(entry) < to
+            && entry.step().unwrap_or(0) < to
         {
             let Some(entry) = self.entries.pop_front() else { return };
             // It has the same rules and the same orders as the match itself, and nobody can do anything about it here.

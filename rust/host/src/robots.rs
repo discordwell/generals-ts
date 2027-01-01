@@ -22,13 +22,16 @@ pub struct Single {
     hasHead: bool,
     out: Vec<u8>,
 }
+/// `address` may have the name of a match behind it, as the relay wants it: 127.0.0.1:8000/abcd-1
 pub fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
+    let (address, of) = address.split_once('/').unwrap_or((address, ""));
+    let of = if of.is_empty() { String::new() } else { format!("{of}/") };
     let to = std::net::ToSocketAddrs::to_socket_addrs(address)?.next().ok_or(ErrorKind::NotFound)?;
     let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(2))?;
     socket.set_nodelay(true)?;
     write!(
         socket,
-        "GET {GUESTS}{name}{number} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+        "GET {GUESTS}{of}{name}{number} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
     )?;
     socket.set_nonblocking(true)?;
     Ok(Single { socket, incoming: Incoming::default(), hasHead: false, out: Vec::new() })
@@ -80,8 +83,9 @@ impl Single {
 pub struct Told {
     pub letters: u32,
     pub bytes: u64,
-    /// The time of the match in the last of them, in milliseconds
+    /// The latest time of the match in one of them, in milliseconds, and that of the last one
     pub at: u32,
+    pub now: u32,
     /// Milliseconds from an order to the letter that says it has counted
     pub orders: Vec<f64>,
     /// Milliseconds between two letters, the longest of them, and how often more than 250
@@ -93,12 +97,31 @@ pub struct Told {
     pub isOver: bool,
     /// What he has heard of who sits where: the slot, and what has become of him
     pub seats: Vec<(u8, u8)>,
+    /// What else he has been told: for whom the clock waits, who has paused it, and who is called otherwise. And the second from which the match has gone on when it went back
+    pub news: Vec<String>,
     /// Letters that could not be read, rows and things that he sees at the end, and milliseconds that reading has taken
     pub spoilt: u32,
     pub rows: u64,
     pub things: usize,
     pub own: usize,
     pub reading: f64,
+}
+/// A piece of news in a few words, if it is one of those of which somebody wants to know that they have come
+fn shortly(mut block: &[u8]) -> Option<String> {
+    let from = &mut block;
+    let word = |from: &mut &[u8]| crate::bytes::text(from, 60).ok();
+    let number = |from: &mut &[u8]| crate::bytes::uint(from).ok();
+    Some(match crate::bytes::byte(from).ok()? {
+        3 if crate::bytes::flag(from).ok()? => format!("paused by '{}' for {}", word(from)?, number(from)?),
+        3 => "goes on".into(),
+        5 => match crate::bytes::byte(from).ok()? {
+            0 => "waits for nobody".into(),
+            1 => format!("waits for {} and {} more, {} s", word(from)?, number(from)?, number(from)?),
+            _ => "waits for most".into(),
+        },
+        6 => format!("{} is {}", number(from)?, word(from)?),
+        _ => return None,
+    })
 }
 /// What he knows of the match from its setup
 #[derive(Clone, Copy, Default)]
@@ -290,6 +313,7 @@ impl Guest {
                     if let [1, slot, is] = block {
                         self.told.seats.push((*slot, *is))
                     }
+                    self.told.news.extend(shortly(block));
                     if block.first() == Some(&0) {
                         self.of = Match::read(block).unwrap_or_default()
                     }
@@ -314,6 +338,10 @@ impl Guest {
             }
             self.told.reading += now.elapsed().as_secs_f64() * 1000.0
         }
+        if letter.at + 5000 < self.told.now {
+            self.told.news.push(format!("back to {}", letter.at / 1000))
+        }
+        self.told.now = letter.at;
         let low = u32::from(letter.bytes[0]) | u32::from(letter.bytes[1]) << 8;
         let newest = self.newest.unwrap_or(0);
         let number = newest.wrapping_add_signed(i32::from(low.wrapping_sub(newest) as i16));
@@ -348,7 +376,14 @@ impl Guest {
         self.send(true)
     }
     /// `away`: for so long he has no line, after his first quarter of a minute.
-    fn run(mut self, until: &AtomicBool, orders: Duration, away: Duration) -> Told {
+    /// `comes`: so late he comes. `pauses`: after so long he asks for a pause, and after seven seconds more takes it back.
+    fn run(mut self, until: &AtomicBool, orders: Duration, away: Duration, comes: Duration, pauses: Duration) -> Told {
+        std::thread::sleep(comes);
+        let mut pauses = (!pauses.is_zero())
+            .then(|| Instant::now() + pauses)
+            .into_iter()
+            .flat_map(|at| [(at + Duration::from_secs(7), false), (at, true)])
+            .collect::<Vec<_>>();
         let leaves = Instant::now() + Duration::from_secs(15);
         let mut next = Instant::now() + orders;
         while !until.load(Relaxed) && self.told.closed.is_none() {
@@ -373,6 +408,12 @@ impl Guest {
                 }
                 all.iter().for_each(|bytes| self.heard(bytes))
             }
+            if self.letterAt.is_some()
+                && let Some((_, is)) = pauses.pop_if(|(at, _)| Instant::now() > *at)
+            {
+                self.blocks.push((UpBlock::Pause(is), Instant::now(), None));
+                self.send(true)
+            }
             if !orders.is_zero() && self.letterAt.is_some() && Instant::now() > next {
                 next += orders;
                 self.order();
@@ -390,7 +431,7 @@ fn middle(all: &mut [f64], share: f64) -> f64 {
     all.sort_by(f64::total_cmp);
     all.get((all.len() as f64 * share) as usize).copied().unwrap_or(0.0)
 }
-/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`
+/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`. `last=8`: the last one comes so many seconds late; `pause=20`: the first one asks for a pause then
 pub fn guests(words: &Words) -> Result<(), String> {
     let addresses: Vec<String> = words.text("at").unwrap_or("127.0.0.1:8100").split(',').map(Into::into).collect();
     let file = words.text("tickets").ok_or("tickets=FILE")?;
@@ -405,6 +446,8 @@ pub fn guests(words: &Words) -> Result<(), String> {
     let isBlind = words.text("blind").is_some();
     let away = Duration::from_secs(u64::from(words.number("away", 0)?));
     let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
+    let (late, pauses) = (Duration::from_secs(u64::from(words.number("last", 0)?)), Duration::from_secs(u64::from(words.number("pause", 0)?)));
+    let last = tickets.len().saturating_sub(1);
     let threads: Vec<_> = (tickets.into_iter().enumerate())
         .map(|(i, ticket)| {
             let (isOver, all, addresses) = (isOver.clone(), all.clone(), addresses.clone());
@@ -436,7 +479,8 @@ pub fn guests(words: &Words) -> Result<(), String> {
                     lostAt: None,
                     told: Told::default(),
                 };
-                let told = guest.run(&isOver, orders, if i == 0 { away } else { Duration::ZERO });
+                let only = |who: usize, long: Duration| if i == who { long } else { Duration::ZERO };
+                let told = guest.run(&isOver, orders, only(0, away), only(last, late), only(0, pauses));
                 all.lock().expect("nobody panics with it").push((i, told))
             })
         })
@@ -450,7 +494,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     all.sort_by_key(|(i, _)| *i);
     for (i, told) in &mut all {
         println!(
-            "guest {i}: as far as {:.1} s; {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}; heard {:?}{}{}",
+            "guest {i}: as far as {:.1} s; {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}; heard {:?}{}{}{}",
             f64::from(told.at) / 1000.0,
             told.letters,
             told.bytes / u64::from(told.letters.max(1)),
@@ -465,6 +509,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
             told.longest,
             told.back.iter().map(|it| *it as u32).collect::<Vec<_>>(),
             told.seats,
+            if told.news.is_empty() { String::new() } else { format!("; told: {}", told.news.join(", ")) },
             if told.isOver { "; saw the end" } else { "" },
             told.closed.map_or(String::new(), |why| format!("; closed: {why}"))
         )

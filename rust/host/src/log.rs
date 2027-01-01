@@ -1,7 +1,7 @@
 //! A match as it is written down: how it began, the orders of each step, and now and then its whole state. Whoever has it can go on with the match, this program when it has ended in the middle, or another machine, which gets the same entries over a line.
 
 use crate::bytes::*;
-use crate::form::{Is, Ticket};
+use crate::form::{Is, NOBODY, Ticket};
 use crate::setup::{Seat, Setup};
 use orders::{Argument, Message};
 use std::fs::{File, OpenOptions};
@@ -46,6 +46,23 @@ pub enum Entry {
     Seat(Seat),
     /// Somebody has been sent away.
     Unseat(Ticket),
+    /// Whoever has this ticket is called so from now on.
+    Name(Seat),
+    /// The match has gone back to before this step: whatever stands here of this step and of later ones has not been.
+    Back(u32),
+    /// Only between two machines: the second one has kept the state before this step
+    Kept(u32),
+    /// and the first one wants it.
+    Wants(u32),
+}
+impl Entry {
+    /// The step before which it is, for those that have one
+    pub fn step(&self) -> Option<u32> {
+        match self {
+            Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } => Some(*step),
+            Entry::Begin(_) | Entry::End | Entry::Seat(_) | Entry::Unseat(_) | Entry::Name(_) | Entry::Back(_) | Entry::Kept(_) | Entry::Wants(_) => None,
+        }
+    }
 }
 fn stands(from: &mut &[u8]) -> Read<Vec<Stand>> {
     let count = upTo(from, 1000)?;
@@ -105,6 +122,22 @@ impl Entry {
                 to.byte(7);
                 to.put(ticket)
             }
+            Entry::Name(seat) => {
+                to.byte(8);
+                seat.write(to)
+            }
+            Entry::Back(step) => {
+                to.byte(9);
+                to.uint(*step)
+            }
+            Entry::Kept(step) => {
+                to.byte(10);
+                to.uint(*step)
+            }
+            Entry::Wants(step) => {
+                to.byte(11);
+                to.uint(*step)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -127,6 +160,10 @@ impl Entry {
             5 => Entry::End,
             6 => Entry::Seat(Seat::read(from)?),
             7 => Entry::Unseat(exactly(from)?),
+            8 => Entry::Name(Seat::read(from)?),
+            9 => Entry::Back(uint(from)?),
+            10 => Entry::Kept(uint(from)?),
+            11 => Entry::Wants(uint(from)?),
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -165,9 +202,33 @@ impl Log {
     }
     /// Is whole on the disk before the oldest one goes.
     pub fn keep(&mut self, step: u32, entry: &[u8]) -> std::io::Result<()> {
-        let (to, name) = (self.folder.join("new"), self.folder.join(format!("state-{step}")));
+        Log::writeState(&self.folder, step, entry)?;
+        self.isKept(step)
+    }
+    /// The longer part of `keep`, for a thread of its own. When it is done the log has to hear it: `isKept`.
+    pub fn writeState(folder: &Path, step: u32, entry: &[u8]) -> std::io::Result<()> {
+        let to = folder.join("new");
         std::fs::write(&to, framed(entry))?;
-        std::fs::rename(to, name)?;
+        std::fs::rename(to, folder.join(format!("state-{step}")))
+    }
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+    /// The last state that is not behind this step
+    pub fn stateBefore(&self, step: u32) -> Option<u32> {
+        self.states.iter().rev().find(|it| **it <= step).copied()
+    }
+    /// The match goes on from this state. None when it cannot be read: then nothing has changed.
+    pub fn back(&mut self, step: u32) -> std::io::Result<Option<Entry>> {
+        let Some(state) = Log::state(&self.folder, step) else { return Ok(None) };
+        for later in self.states.iter().filter(|it| **it > step) {
+            std::fs::remove_file(self.folder.join(format!("state-{later}")))?
+        }
+        self.states.retain(|it| *it <= step);
+        self.add(&Entry::Back(step).write())?;
+        Ok(Some(state))
+    }
+    pub fn isKept(&mut self, step: u32) -> std::io::Result<()> {
         self.states.retain(|it| *it != step);
         self.states.push(step);
         while self.states.len() > self.kept {
@@ -181,19 +242,52 @@ impl Log {
             _ => Ok(()),
         }
     }
+    /// The match is over. It stays beside the folder, among the last ten, for whoever wants to see it again (`host again`): without the names of people, their tickets and that of their room. Nothing but the orders has to lie there, unless this machine has come to
+    /// the match in its middle: then also the first state that it has.
+    pub fn shelve(folder: &Path) -> std::io::Result<()> {
+        let past = past(folder);
+        if let Ok((mut entries, _, states)) = Log::found(folder)
+            && let Some(Entry::Begin(setup)) = entries.first_mut()
+        {
+            *setup = Setup { name: "past".into(), host: NOBODY, ..std::mem::take(setup) };
+            setup.seats.iter_mut().for_each(hide);
+            let (steps, first) = (setup.steps, entries.iter().find_map(Entry::step).unwrap_or(0));
+            let last = entries.iter().filter_map(Entry::step).max().unwrap_or(0);
+            if last > 60 * steps {
+                let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |it| it.as_secs());
+                let to = past.join(time.to_string());
+                std::fs::create_dir_all(&to)?;
+                entries.iter_mut().for_each(|it| match it {
+                    Entry::Seat(seat) | Entry::Name(seat) => hide(seat),
+                    Entry::Unseat(ticket) => *ticket = NOBODY,
+                    _ => {}
+                });
+                std::fs::write(to.join("match"), entries.iter().flat_map(|it| framed(&it.write())).collect::<Vec<_>>())?;
+                if let Some(step) = states.first().filter(|_| first > 2 * steps) {
+                    std::fs::copy(folder.join(format!("state-{step}")), to.join(format!("state-{step}")))?;
+                }
+                let mut all: Vec<PathBuf> = std::fs::read_dir(&past)?.flatten().map(|it| it.path()).collect();
+                all.sort();
+                for old in all.iter().rev().skip(PAST) {
+                    std::fs::remove_dir_all(old)?
+                }
+            }
+        }
+        Log::remove(folder)
+    }
     /// The entries that lie here as far as they are whole, so many bytes, and the steps of the states, the oldest first
     fn found(folder: &Path) -> std::io::Result<(Vec<Entry>, u64, Vec<u32>)> {
         let bytes = std::fs::read(folder.join("match"))?;
         let (mut entries, mut from) = (Vec::new(), &bytes[..]);
         while let Some(entry) = unframed(&mut from).and_then(|it| Entry::read(it).ok()) {
-            entries.push(entry)
+            if let Entry::Back(step) = entry { entries.retain(|it: &Entry| it.step().is_none_or(|it| it < step)) } else { entries.push(entry) }
         }
         let names = std::fs::read_dir(folder)?.flatten().filter_map(|it| it.file_name().to_str()?.strip_prefix("state-")?.parse::<u32>().ok());
         let mut states: Vec<u32> = names.collect();
         states.sort();
         Ok((entries, (bytes.len() - from.len()) as u64, states))
     }
-    fn state(folder: &Path, step: u32) -> Option<Entry> {
+    pub fn state(folder: &Path, step: u32) -> Option<Entry> {
         Entry::read(unframed(&mut &std::fs::read(folder.join(format!("state-{step}"))).ok()?[..])?).ok()
     }
     /// The match that lies here, and whoever goes on writing it: its entries, and its last state that is whole. `skip`: so many of the newest states do not count. None: there is none, or it was over.
@@ -214,6 +308,16 @@ impl Log {
         let (entries, _, states) = Log::found(folder)?;
         Ok((entries, states.into_iter().rev().filter(|it| *it <= step).find_map(|step| Log::state(folder, step))))
     }
+}
+/// So many matches that are over stay.
+const PAST: usize = 10;
+/// Where they lie: beside the folder of the match that is played
+pub fn past(folder: &Path) -> PathBuf {
+    let name = folder.file_name().map_or("match".into(), |it| it.to_string_lossy().into_owned());
+    folder.with_file_name(format!("{name}-past"))
+}
+fn hide(seat: &mut Seat) {
+    (seat.ticket, seat.name) = (NOBODY, if seat.slot == crate::form::WATCHER { "Watcher".into() } else { format!("Player {}", seat.slot + 1) })
 }
 fn framed(entry: &[u8]) -> Vec<u8> {
     [&(entry.len() as u32).to_le_bytes(), &(xfer::sum(entry) as u32).to_le_bytes(), entry].concat()
@@ -262,5 +366,38 @@ mod tests {
         log.add(&Entry::End.write()).expect("there is room");
         assert!(Log::again(&folder, 0).expect("it can be read").is_none());
         Log::remove(&folder).expect("it is ours")
+    }
+    #[test]
+    fn a_match_that_went_back_is_read_as_it_went_on_and_stays_without_names_when_it_is_over() {
+        let folder = std::env::temp_dir().join(format!("host-back-{}", std::process::id()));
+        let seat = Seat { ticket: [7; 16], slot: 2, name: "Zoë".into() };
+        let setup = Setup { name: "room-1".into(), steps: 60, settings: "S=H:;".into(), seats: vec![seat.clone()], host: [7; 16], ..Default::default() };
+        let order = |step| Entry::Step { step, stands: Vec::new(), orders: Vec::new() };
+        let mut log = Log::begin(&folder, &setup).expect("there is room");
+        for (i, step) in [10, 3600, 3700, 7200, 7300].into_iter().enumerate() {
+            log.add(&order(step).write()).expect("there is room");
+            if step % 3600 == 0 {
+                log.keep(step, &Entry::State { step, stands: Vec::new(), bytes: vec![i as u8] }.write()).expect("there is room")
+            }
+        }
+        assert_eq!((log.stateBefore(7199), log.stateBefore(100)), (Some(3600), None));
+        assert!(matches!(log.back(3600), Ok(Some(Entry::State { step: 3600, .. }))) && matches!(log.back(5), Ok(None)));
+        log.add(&order(3650).write()).expect("there is room");
+        log.add(&Entry::Ran(8000).write()).expect("there is room");
+        let (_, found, state) = Log::again(&folder, 0).expect("it can be read").expect("it goes on");
+        assert_eq!(found, [Entry::Begin(setup), order(10), order(3650), Entry::Ran(8000)]);
+        assert!(matches!(state, Some(Entry::State { step: 3600, .. })));
+
+        for _ in 0..2 {
+            Log::shelve(&folder).expect("there is room")
+        }
+        assert!(!folder.exists());
+        let past: Vec<PathBuf> = std::fs::read_dir(past(&folder)).expect("it is there").flatten().map(|it| it.path()).collect();
+        let [kept] = &past[..] else { panic!("one match, and not {past:?}") };
+        let (_, found, state) = Log::again(kept, 0).expect("it can be read").expect("it is whole");
+        let Some(Entry::Begin(setup)) = found.first() else { panic!("without a beginning") };
+        assert_eq!((&setup.name[..], setup.host, &setup.seats[..]), ("past", [0; 16], &[Seat { ticket: [0; 16], slot: 2, name: "Player 3".into() }][..]));
+        assert!(found.len() == 4 && state.is_none());
+        std::fs::remove_dir_all(super::past(&folder)).expect("it is ours")
     }
 }

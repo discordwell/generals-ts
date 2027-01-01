@@ -2,7 +2,7 @@
 
 use crate::bytes::*;
 
-pub const HOSTED: u32 = 1;
+pub const HOSTED: u32 = 2;
 pub type Ticket = [u8; 16];
 /// The place of somebody who has been sent away has this one, and nobody comes in with it.
 pub const NOBODY: Ticket = [0; 16];
@@ -286,11 +286,59 @@ pub struct Ground {
     pub high: u32,
 }
 pub enum News<'a> {
-    Setup { number: u32, me: u8, steps: u32, letters: u32, settings: &'a str, players: &'a [Player], ground: Ground },
-    Seat { slot: u8, is: Is },
-    Chat { slot: u8, isForAllies: bool, text: &'a str },
-    Pause(bool),
-    Over { seconds: u32, scores: &'a [Score] },
+    Setup {
+        number: u32,
+        me: u8,
+        steps: u32,
+        letters: u32,
+        settings: &'a str,
+        players: &'a [Player],
+        ground: Ground,
+    },
+    Seat {
+        slot: u8,
+        is: Is,
+    },
+    /// `name`: of somebody who has no slot, or ''
+    Chat {
+        slot: u8,
+        name: &'a str,
+        isForAllies: bool,
+        text: &'a str,
+    },
+    /// `name`: who alone has asked for it, or '' when all have. `seconds`: so long it lasts at most, 0 when nobody knows
+    Pause {
+        is: bool,
+        name: &'a str,
+        seconds: u32,
+    },
+    Over {
+        seconds: u32,
+        scores: &'a [Score],
+    },
+    Waits(&'a Waits),
+    /// Whoever sits there is called so from now on.
+    Name {
+        slot: u8,
+        name: &'a str,
+    },
+}
+/// For whom the clock waits: at the beginning for `name` and `more` others, for so many seconds at most
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Waits {
+    pub why: Why,
+    pub name: String,
+    pub more: u32,
+    pub seconds: u32,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[repr(u8)]
+pub enum Why {
+    #[default]
+    Nobody,
+    Loading,
+    /// More than half are gone at once.
+    Most,
 }
 impl News<'_> {
     pub fn write(&self) -> Vec<u8> {
@@ -318,15 +366,30 @@ impl News<'_> {
                 to.uint(u32::from(*slot));
                 to.byte(*is as u8)
             }
-            News::Chat { slot, isForAllies, text } => {
+            News::Chat { slot, name, isForAllies, text } => {
                 to.byte(2);
                 to.uint(u32::from(*slot));
+                to.text(name);
                 to.flag(*isForAllies);
                 to.text(text)
             }
-            News::Pause(is) => {
+            News::Pause { is, name, seconds } => {
                 to.byte(3);
-                to.flag(*is)
+                to.flag(*is);
+                to.text(name);
+                to.uint(*seconds)
+            }
+            News::Waits(Waits { why, name, more, seconds }) => {
+                to.byte(5);
+                to.byte(*why as u8);
+                to.text(name);
+                to.uint(*more);
+                to.uint(*seconds)
+            }
+            News::Name { slot, name } => {
+                to.byte(6);
+                to.uint(u32::from(*slot));
+                to.text(name)
             }
             News::Over { seconds, scores } => {
                 to.byte(4);
@@ -378,8 +441,8 @@ mod tests {
         let all = [
             setup,
             News::Seat { slot: 3, is: Is::Computer },
-            News::Chat { slot: 3, isForAllies: false, text: "ok" },
-            News::Pause(true),
+            News::Chat { slot: 255, name: "Zoë", isForAllies: false, text: "ok" },
+            News::Pause { is: true, name: "Ännë", seconds: 180 },
             News::Over { seconds: 900, scores: &[score] },
         ];
         all.iter().enumerate().for_each(|(i, news)| assert_eq!(news.write(), line(2 + i)));
@@ -389,7 +452,10 @@ mod tests {
         assert_eq!(down, line(7));
         let heard = Down::read(&down).expect("a good packet");
         assert_eq!((heard.letter, heard.pong, heard.news), (Some(letter), Some((5, 3)), Some((2, vec![&b"a"[..], b"bc"]))));
-        assert_eq!(Down { closed: Some(Closed::Later), ..Default::default() }.write(), line(8))
+        assert_eq!(Down { closed: Some(Closed::Later), ..Default::default() }.write(), line(8));
+        let waits = Waits { why: Why::Loading, name: "Ännë".into(), more: 3, seconds: 72 };
+        assert_eq!(News::Waits(&waits).write(), line(9));
+        assert_eq!(News::Name { slot: 3, name: "Player 4" }.write(), line(10))
     }
     #[test]
     fn nothing_that_is_spoilt_is_taken() {

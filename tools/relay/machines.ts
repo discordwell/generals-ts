@@ -65,7 +65,7 @@ class Machine {
     if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(toBytes(toMachine, what) as Uint8Array<ArrayBuffer>)
   }
   begins(match: string): void {
-    this.last = { said: { kind: 'state', match, seconds: 0, here: 0, isOver: false }, at: performance.now() + 30_000 }
+    this.last = { said: { kind: 'state', match, seconds: 0, here: 0, isOver: false, back: 0 }, at: performance.now() + 30_000 }
   }
 }
 
@@ -116,16 +116,22 @@ export class PlayingMachines implements Machines {
   private pairOf(match: string): Pair | undefined {
     return this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
   }
-  seat(match: string, ticket: Uint8Array, name: string): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'seat', match, ticket, name }) }
-  unseat(match: string, ticket: Uint8Array): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'unseat', match, ticket }) }
+  /** To the one that leads this match. */
+  private tell(match: string, what: ToMachine): void { this.pairOf(match)?.leads(match)?.tell(what) }
+  seat(match: string, ticket: Uint8Array, name: string): void { this.tell(match, { kind: 'seat', match, ticket, name }) }
+  unseat(match: string, ticket: Uint8Array): void { this.tell(match, { kind: 'unseat', match, ticket }) }
+  over(match: string): void { this.tell(match, { kind: 'over', match }) }
+  back(match: string, seconds: number): void { this.tell(match, { kind: 'back', match, seconds }) }
+  host(match: string, ticket: Uint8Array): void { this.tell(match, { kind: 'host', match, ticket }) }
+  name(match: string, ticket: Uint8Array, name: string): void { this.tell(match, { kind: 'name', match, ticket, name }) }
   end(match: string): void {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })
     if (pair) pair.match = ''
   }
-  stateOf(match: string): { seconds: number; isOver: boolean; isRefused?: boolean } | null {
+  stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null {
     const pair = this.pairOf(match)
-    if (pair?.machines.some(({ refuses }) => refuses === match)) return { seconds: 0, isOver: true, isRefused: true }
+    if (pair?.machines.some(({ refuses }) => refuses === match)) return { seconds: 0, isOver: true, back: 0, isRefused: true }
     return pair?.leads(match)?.state ?? null
   }
 

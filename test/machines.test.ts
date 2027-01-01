@@ -18,11 +18,13 @@ test('the relay and a machine that plays mean the same', () => {
   const setup = {
     name: 'abc-2', number: 2, settings: 'US=1;S=HP1:;', steps: 60, patience: 20, strength: 1, watchDelay: 180, gathering: 120,
     seats: [{ ticket: ticket(0), slot: 0, name: 'Änne' }, { ticket: ticket(255), slot: 255, name: 'W' }],
-    map: Uint8Array.of(80, 75, 5, 6),
+    host: ticket(0), map: Uint8Array.of(80, 75, 5, 6),
   }
   const lines = [
     toBytes(toMachine, { kind: 'begin', setup }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
-    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }), toBytes(toMachine, { kind: 'unseat', match: 'abc-2', ticket: new Uint8Array(16).fill(7) }),
+    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true, back: 240 }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }), toBytes(toMachine, { kind: 'unseat', match: 'abc-2', ticket: new Uint8Array(16).fill(7) }),
+    toBytes(toMachine, { kind: 'over', match: 'abc-2' }), toBytes(toMachine, { kind: 'back', match: 'abc-2', seconds: 240 }), toBytes(toMachine, { kind: 'host', match: 'abc-2', ticket: ticket(255) }),
+    toBytes(toMachine, { kind: 'name', match: 'abc-2', ticket: ticket(0), name: 'Player 12' }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -50,7 +52,7 @@ class Trial implements Machines {
   readonly seats: string[] = []
   readonly ended: string[] = []
   readonly unseated: string[] = []
-  state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false }
+  state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false, back: 0 }
   areThere = true
   begin(match: Match): boolean {
     if (this.areThere) this.begun.push(match)
@@ -59,6 +61,11 @@ class Trial implements Machines {
   seat(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
   unseat(match: string, ticket: Uint8Array): void { this.unseated.push(`${match} ${hex(ticket)}`) }
   end(match: string): void { this.ended.push(match) }
+  over(match: string): void { this.ended.push(`${match} over`) }
+  back(match: string, seconds: number): void { this.ended.push(`${match} back to ${seconds}`) }
+  readonly hosts: string[] = []
+  host(_: string, ticket: Uint8Array): void { this.hosts.push(hex(ticket)) }
+  name(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
   stateOf(): ReturnType<Machines['stateOf']> { return this.state }
 }
 
@@ -104,14 +111,17 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   assert.deepEqual(machines.seats, [`${code}-1 P2`])
   assert.ok(watcher.client.played)
 
+  // Who is the host of the room is the host of the match.
+  assert.equal(hex(match!.host), hex(match!.seats[0]!.ticket))
+
   // The first machine is dead, and the second one needs a while.
   machines.state = null
   wait(40)
   assert.equal(guest.client.room!.phase, 'playing')
-  machines.state = { seconds: 700, isOver: true }
+  machines.state = { seconds: 700, isOver: true, back: 0 }
   wait(1)
   assert.equal(guest.client.room!.phase, 'room')
-  machines.state = { seconds: 0, isOver: false }
+  machines.state = { seconds: 0, isOver: false, back: 0 }
   start()
   assert.equal(guest.client.played!.match, `${code}-2`)
   assert.equal(machines.begun.length, 2)
@@ -121,7 +131,7 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
 
   // A map that only the host has goes to the machine too, and when he is quicker than it the match begins as soon as it is there.
   const own = new Uint8Array(100_000).map((_, i) => i * 7), set = (name: string, value: string): void => host.client.tell({ kind: 'set', place: GAME, name, value })
-  machines.state = { seconds: 0, isOver: false }
+  machines.state = { seconds: 0, isOver: false, back: 0 }
   set('mapCRC', '77')
   set('map', 'userdata\\maps\\y\\y.map')
   wait(1)
@@ -131,24 +141,29 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   wait(5)
   assert.equal(hex(machines.begun[2]!.map), hex(own))
   assert.equal(guest.client.room!.phase, 'playing')
-  machines.state = { seconds: 0, isOver: true, isRefused: true }
+  machines.state = { seconds: 0, isOver: true, back: 0, isRefused: true }
   wait(1)
   assert.deepEqual([guest.client.room!.phase, guest.client.played!.game, guest.client.played!.match], ['room', 0, `${code}-3`], 'a machine that cannot play it says so')
-  machines.state = { seconds: 0, isOver: false }
+  machines.state = { seconds: 0, isOver: false, back: 0 }
   start()
   assert.equal(hex(machines.begun[3]!.map), hex(own), 'it is here already')
 
   // His balance set is waited for as well: without it the machine would play another game than the one that everybody has agreed to.
-  machines.state = { seconds: 0, isOver: true }
+  machines.state = { seconds: 0, isOver: true, back: 0 }
   wait(1)
   const list = `B1*Mine*1${'|-*Object*Hut'.repeat(3000)}`
   set('balance', '0123456789abcdef Mine')
   wait(1)
   start()
   assert.equal(machines.begun.length, 4, 'without its balance set it does not begin')
+  machines.state = { seconds: 0, isOver: false, back: 0 }
   host.client.offer('balance 0123456789abcdef', new TextEncoder().encode(list))
   wait(5)
   assert.ok(machines.begun[4]!.settings.endsWith(`:${list}:;`))
+  assert.deepEqual(machines.hosts, [])
+  host.client.quit()
+  wait(200)
+  assert.deepEqual(machines.hosts, [hex(machines.begun[4]!.seats[1]!.ticket)], 'and who becomes the host while it goes on, too')
 })
 
 test('whoever is sent away has no ticket for the match any more, nor has who watched and left, and one who played comes back to his army', () => {

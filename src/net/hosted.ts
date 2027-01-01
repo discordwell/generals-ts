@@ -8,7 +8,7 @@ import { blob, exactly, type Field, flag, fromBytes, list, Malformed, message, o
 import type { Connect, Transport } from './client.ts'
 
 /** Both sides have to have the same. It goes up with each change of a form in this file. */
-export const HOSTED = 1
+export const HOSTED = 2
 /** So many letters before the newest one a confirmation names. */
 export const WINDOW = 64
 
@@ -72,6 +72,8 @@ const score = record({
   seconds: uint,
 })
 export type HostedScore = ValueOf<typeof score>
+/** For whom the clock of a match waits. */
+export const WAITS = ['nobody', 'loading', 'most'] as const
 /** What the host says, numbered from 0. */
 export const newsBlock = message({
   /**
@@ -81,10 +83,17 @@ export const newsBlock = message({
   setup: { match: uint, me: upTo(255), steps: upTo(240), letters: upTo(60), settings: text(MOST.settings), players: list(player, MOST.players), across: upTo(LARGEST.across), wide: upTo(LARGEST.cells), high: upTo(LARGEST.cells) },
   /** What has become of whoever sits there. */
   seat: { slot: upTo(255), is: oneOf(...IS) },
-  chat: { slot: upTo(255), isForAllies: flag, text: text(MOST.chat) },
-  /** The clock stands still, or goes on. */
-  pause: { is: flag },
+  /** `name`: of somebody who has no slot, or ''. */
+  chat: { slot: upTo(255), name: text(MOST.name), isForAllies: flag, text: text(MOST.chat) },
+  /** The clock stands still, or goes on. `name`: who alone has asked for it, or '' when all have; `seconds`: so long it lasts at most, 0 when nobody knows. */
+  pause: { is: flag, name: text(MOST.name), seconds: uint },
   over: { seconds: uint, scores: list(score, MOST.players) },
+  /**
+   * The clock waits for somebody: at the beginning for `name` and `more` others who are not there yet, for so many `seconds` at most, or, when more than half are gone at once, for most of them. 'nobody': it goes on. Said again when it has changed.
+   */
+  waits: { why: oneOf(...WAITS), name: text(MOST.name), more: uint, seconds: uint },
+  /** Whoever sits there is called so from now on. */
+  name: { slot: upTo(255), name: text(MOST.name) },
 })
 export type News = ValueOf<typeof newsBlock>
 
