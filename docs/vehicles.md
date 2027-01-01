@@ -32,6 +32,11 @@ and `fine` (more or fewer points of the picture). Edges are cut off and rounded 
 `crusader_parts.py` has what was first made for the Crusader and fits others: `Tank` (a `Vehicle` whose right side leans with the hull, and whose `burns` and `holes` leave the army's colour clean), `worn` (edges rubbed pale, brown stains, bleached fields), `rivets` and `panel` (large enough to be seen from
 where one plays), `badge` and `chevron` (made up, nobody's real ones), `armour` (a turret's dark walls under a narrow pale edge, so that it stands off from the hull), `sides` (a block whose walls lean unlike each other, such as one that goes on upwards from
 the turret's wall), `straps`, `smashed` (what a fire leaves of a `grille`), `against` (the middle of a side of a turret, to lay something on it) and `hinged` (a plate that hangs on one corner).
+`gattling_parts.py` has what was first made for China's light tanks: `ladder` (the strip of a track with black gaps as wide as its brass pads; a vehicle with `brass` in its look gets it), `slot` (black slits to look out of, under a lid), `wall` with `beside` (a standing plate along a path, and its rim),
+`warned` (bands of yellow and black), `bundle` and `clasp` (barrels that turn), `drum`, `chute`, `block`, `vent` and `red_star`, which stays whole where it has burnt.
+`overlord_parts.py` has what was first made for the Overlord: `Giant` (a `Tank` with few large burns, `hits`: black, then brown, then green under smoke, and bare metal only beside the hole), `beat` (a track of narrow bright pads on black; any strip of its own as `look['strip']`), `teeth` (a grille that is somebody's face), `slots`, `sunk`, `joint`, `cross`, `ladder` and `tile` (paint that is seen
+from where one plays; `tile` gives each plate of a deck its own green and a dark joint round it), `guns` (long barrels in segments light and dark in turn, ochre before the muzzle, whose brake has rings and slots that reach over the top),
+`red_star` with `lift` for walls in the shade, `loudspeakers`, and `running(burst=True)`, which lays the tracks of a wreck on their sides.
 
 ## What a vehicle must have
 
