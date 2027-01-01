@@ -246,6 +246,26 @@ fn what_a_script_gives_and_asks_goes_for_the_two() {
     }
 }
 
+/// One had a whole base and the builder of another side, and got those who build too; the other had soldiers and money that he could not spend.
+#[test]
+fn somebody_who_builds_goes_to_the_one_who_has_nobody_who_builds() {
+    for order in ORDERS {
+        let people = [
+            ("Crane", "teamHero", (1000.0, 1200.0)),
+            ("Chief", "teamHero", (400.0, 400.0)),
+            ("Scout", "teamHero", (500.0, 400.0)),
+            ("Scout", "teamHero", (600.0, 400.0)),
+        ];
+        let mut w = beginWith(vec![Partner { m_shares: 300.0, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() }], &people, order);
+        let two = ["Hero", "player1"].map(|name| player(&w, name));
+        assert_eq!(counts(&mut w, &two), [3, 1], "{order:?}");
+        for turn in [[4, 1], [4, 2], [5, 2]] {
+            comes(&mut w, "Worker");
+            assert_eq!(counts(&mut w, &two), turn, "{order:?}")
+        }
+    }
+}
+
 /// Small things that came before, and were counted as gifts, had sent a whole base to the one who had an army already.
 #[test]
 fn what_neither_has_goes_to_the_one_who_has_less() {

@@ -347,8 +347,10 @@ export class ScriptedParty {
     else {
       const already = this.whoseAlready(action)
       if (already >= 0) return of(already)
-      const kinds = this.whatComes(action, team), counts: number[] = []
+      const kinds = this.whatComes(action, team), counts: number[] = [], isBuilder = kinds.some(it => it.isKindOf(KindOfType.KINDOF_DOZER))
       const has = this.members.map(member => {
+        // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
+        if (isBuilder) return peopleOf(member).filter(obj => obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isEffectivelyDead()).length
         member.countObjectsByThingTemplate(kinds.length, kinds, true, counts, false)
         return kinds.reduce((sum, _, i) => sum + counts[i]!, 0)
       }), least = Math.min(...has)

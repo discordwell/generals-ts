@@ -101,6 +101,12 @@ End
 Object Chief
   KindOf = INFANTRY SELECTABLE
 End
+Object Worker
+  KindOf = INFANTRY DOZER SELECTABLE
+End
+Object Crane
+  KindOf = VEHICLE DOZER SELECTABLE
+End
 Object Dozer
   KindOf = VEHICLE
   VisionRange = 50

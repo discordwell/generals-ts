@@ -156,9 +156,15 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
                 return of(w, member);
             }
             let kinds = whatComes(w, action, team);
+            let isBuilder = kinds.iter().any(|it| rules(w).thing(*it).isKindOf(KindOfType::KINDOF_DOZER));
             let has: Vec<i32> = (0..members as usize)
                 .map(|member| {
                     let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member]);
+                    // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
+                    if isBuilder {
+                        let builds = |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !w[*it].isEffectivelyDead();
+                        return peopleOf(w, player).into_iter().filter(builds).count() as i32;
+                    }
                     Player::countObjectsByThingTemplate(w, player, &kinds, true, false).into_iter().sum()
                 })
                 .collect();
