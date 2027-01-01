@@ -319,7 +319,7 @@ export class LANRoom {
       const isAnother = played.match !== this.m_played?.match
       this.m_played = played
       if (played.game === 0) {
-        this.say(played.match === '' ? 'No machine is free to play the match.' : 'The machine cannot play this map.')
+        this.say(`${played.match === '' ? 'No machine is free to play the match.' : 'The machine cannot play this map.'}${!this.AmIHost() ? '' : played.match === '' ? ' Without Anti-maphack you can begin.' : ' Choose another one.'}`)
         LANRoomFile.endMatch?.()
       } else if (isAnother) this.OnMatch(room, played)
     }
