@@ -226,7 +226,7 @@ calls! {
     // ways: class Pathfinder. Whoever asks is the one whose turn it is.
     /// May somebody with this locomotor be there? Asked for the ground only.
     fn Pathfinder_validMovementTerrain(w: &W, layer: PathfindLayerEnum, locomotor: &Locomotor, pos: &Coord3D) -> bool = true;
-    fn Pathfinder_validMovementPosition(w: &W, isCrusher: bool, layer: PathfindLayerEnum, surfaces: u32, pos: &Coord3D) -> bool = true;
+    fn Pathfinder_validMovementPosition(w: &W, isCrusher: bool, layer: PathfindLayerEnum, surfaces: u32, pos: &Coord3D, ignore: ObjectID) -> bool = true;
     /// Can one go there in a straight line?
     fn Pathfinder_isLinePassable(w: &W, obj: Obj, surfaces: u32, layer: PathfindLayerEnum, from: &Coord3D, to: &Coord3D, blocked: bool, allowPinched: bool) -> bool = true;
     /// The place in the set of the fastest one of all that can be used there.
@@ -242,7 +242,7 @@ calls! {
     /// The end of his own way and a new beginning
     fn Pathfinder_patchPath(w: &mut W, set: Mine<LocomotorSet>, blocked: bool, ignore: ObjectID) -> Option<Path> = None;
     /// To where he can shoot at him, or at the place
-    fn Pathfinder_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<Path> = None;
+    fn Pathfinder_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>, ignore: ObjectID) -> Option<Path> = None;
     fn Pathfinder_findSafePath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, repulsorPos1: &Coord3D, repulsorPos2: &Coord3D, repulsorRadius: Real) -> Option<Path> = None;
     fn Pathfinder_getAircraftPath(w: &mut W, to: &Coord3D) -> Option<Path> = None;
     /// Out of the way of somebody else, and of a second one

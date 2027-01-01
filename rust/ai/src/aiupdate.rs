@@ -557,7 +557,7 @@ impl AIUpdateInterface {
         let destinationLayer = TerrainLogic_getLayerForDestination(w, destination);
         let isCrusher = Object::getTemplate(w, me.idx()).m_crusherLevel > 0;
         let isStuck = w[this].m_isBlockedAndStuck;
-        let mut theNewPath = if !Pathfinder_validMovementPosition(w, isCrusher, destinationLayer, surfaces, destination) {
+        let mut theNewPath = if !Pathfinder_validMovementPosition(w, isCrusher, destinationLayer, surfaces, destination, ignore) {
             None
         } else if isStuck {
             Pathfinder_patchPath(w, set, isStuck, ignore)
@@ -679,7 +679,10 @@ impl AIUpdateInterface {
                     w[this].setUnblocked();
                     return true;
                 }
-                None => Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon),
+                None => {
+                    let ignore = w[this].m_ignoreObstacleID;
+                    Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon, ignore)
+                }
             };
             Self::friend_setPath(w, this, path);
             if let Some((mut goal, _)) = Self::endOfPath(w, this) {

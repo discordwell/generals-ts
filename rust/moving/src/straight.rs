@@ -37,7 +37,7 @@ pub fn fill() {
     slots::Pathfinder_findPath.fill(|w, _, _, to, _| straight(w, to));
     slots::Pathfinder_findClosestPath.fill(|w, _, _, to, _, _, _, _| straight(w, to));
     slots::Pathfinder_patchPath.fill(|_, _, _, _| None);
-    slots::Pathfinder_findAttackPath.fill(|w, _, _, _, victimPos, _| straight(w, victimPos));
+    slots::Pathfinder_findAttackPath.fill(|w, _, _, _, victimPos, _, _| straight(w, victimPos));
     slots::Pathfinder_findSafePath.fill(|_, _, _, _, _, _| None);
     slots::Pathfinder_getAircraftPath.fill(|w, to| straight(w, to));
     slots::Pathfinder_getMoveAwayFromPath.fill(|_, _, _, _, _| None);
@@ -53,7 +53,7 @@ pub fn fill() {
     slots::Pathfinder_updatePos.fill(|_, _| {});
     slots::Pathfinder_updateLayer.fill(|_, _| {});
     slots::Pathfinder_validMovementTerrain.fill(|_, _, _, _| true);
-    slots::Pathfinder_validMovementPosition.fill(|_, _, _, _, _| true);
+    slots::Pathfinder_validMovementPosition.fill(|_, _, _, _, _, _| true);
     slots::Pathfinder_isLinePassable.fill(|_, _, _, _, _, _, _, _| true);
     slots::Pathfinder_chooseBestLocomotorForPosition.fill(|_, _, _, _| Some(0));
     slots::Pathfinder_getCellType.fill(|_, _, _| enums::PathfindCell_CellType::CELL_CLEAR);

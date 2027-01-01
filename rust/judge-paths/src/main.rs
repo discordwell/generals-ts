@@ -206,6 +206,7 @@ fn answer(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, order: Order,
             6 => {
                 if let Some(it) = w.find::<Object>(from.int() as u32) {
                     w.with(|logic: &mut logic::GameLogic, _| logic.objects.retain(|object| *object != it));
+                    teams.iter().for_each(|team| w[*team].m_members.retain(|member| *member != it));
                     w.end(it)
                 }
             }
@@ -393,7 +394,7 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
     let rules = w.rules::<Rules>();
     let key = |name: &[u8]| rules.TheNameKeyGenerator.findKey(name);
     let (template, locomotor, weapon) = (
-        key(&name).map(|key| rules.TheThingFactory.find(key)).unwrap_or_else(|| panic!("no template {}", text(&name))),
+        key(&name).map(|key| rules.TheThingFactory.find(key)).filter(|it| it.is_some()).unwrap_or_else(|| panic!("no template {}", text(&name))),
         key(&locomotor).map(|key| rules.TheLocomotorStore.find(key)),
         key(&weapon).map(|key| rules.TheWeaponStore.find(key)),
     );
@@ -557,7 +558,7 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
         match kind {
             1 => gotPath = Pathfinder_findPath(w, need(), &reals[0], &reals[1], ignore),
             2 => gotPath = Pathfinder_findClosestPath(w, need(), &reals[0], &mut place, ints[0] != 0, number, false, ignore),
-            3 => gotPath = weapon.and_then(|weapon| Pathfinder_findAttackPath(w, need(), &reals[0], others[0], &reals[1], weapon)),
+            3 => gotPath = weapon.and_then(|weapon| Pathfinder_findAttackPath(w, need(), &reals[0], others[0], &reals[1], weapon, ignore)),
             4 => gotPath = Pathfinder_findSafePath(w, need(), &reals[0], &reals[1], &reals[2], number),
             5 => gotPath = Pathfinder_patchPath(w, need(), ints[0] != 0, ignore),
             6 => {

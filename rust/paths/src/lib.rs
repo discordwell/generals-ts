@@ -119,8 +119,8 @@ pub fn fill() {
     use slots::*;
     Pathfinder_validMovementTerrain
         .fill(|w, layer, locomotor, pos| !isReady(w) || w.the::<Pathfinder>().validMovementTerrain(layer, legalSurfaces(w, locomotor), pos));
-    Pathfinder_validMovementPosition.fill(|w, isCrusher, layer, surfaces, pos| {
-        !isReady(w) || w.the::<Pathfinder>().validMovementPositionAt(isCrusher, layer, surfaces, pos, ObjectID::INVALID_ID)
+    Pathfinder_validMovementPosition.fill(|w, isCrusher, layer, surfaces, pos, ignore| {
+        !isReady(w) || w.the::<Pathfinder>().validMovementPositionAt(isCrusher, layer, surfaces, pos, ignore)
     });
     Pathfinder_isLinePassable.fill(|w, obj, surfaces, layer, from, to, blocked, allowPinched| {
         !isReady(w) || with(w, &Who::of(w, obj).on(surfaces), |s| s.isLinePassable(None, layer, from, to, blocked, allowPinched))
@@ -203,7 +203,7 @@ pub fn fill() {
         }
         find::search(w, &me(w).with(&w[set]), ignore, |search| search.patchPath(&w[original], blocked))
     });
-    Pathfinder_findAttackPath.fill(|w, set, from, victim, victimPos, weapon| {
+    Pathfinder_findAttackPath.fill(|w, set, from, victim, victimPos, weapon, ignore| {
         if !isReady(w) {
             // Not into him, but as near as the weapon wants it
             let way = *victimPos - *from;
@@ -211,7 +211,7 @@ pub fn fill() {
             let part = if far > range { (far - range) / far } else { 0.0 };
             return straight(w, &Coord3D { x: from.x + way.x * part, y: from.y + way.y * part, z: victimPos.z });
         }
-        find::search(w, &me(w).with(&w[set]), ObjectID::INVALID_ID, |search| search.findAttackPath(from, victim, victimPos, weapon))
+        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findAttackPath(from, victim, victimPos, weapon))
     });
     Pathfinder_findSafePath.fill(|w, set, _, repulsorPos1, repulsorPos2, repulsorRadius| {
         if !isReady(w) {
