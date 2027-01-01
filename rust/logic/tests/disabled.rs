@@ -63,3 +63,26 @@ fn a_power_waits_while_its_thing_is_disabled_and_the_rider_is_disabled_too() {
         assert!(ready(&mut w))
     }
 }
+
+/// Whoever is thrown while he is disabled comes down again: his physics go on.
+#[test]
+fn who_is_disabled_still_falls() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        for kind in [DisabledType::DISABLED_EMP, DisabledType::DISABLED_PARALYZED, DisabledType::DISABLED_HACKED] {
+            let mut rules = Rules::default();
+            let text = b"Object Stone\n Behavior = PhysicsBehavior ModuleTag_01\n  Mass = 5.0\n End\nEnd\n";
+            INI::new(text, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+            rules.resolveAllNames();
+            let stone = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Stone").unwrap());
+            let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
+            let stone = w.now(Obj::default(), |w| {
+                let stone = TheThingFactory_newObject(w, stone, None);
+                setPosition(&mut w.be(stone), &math::basetype::Coord3D { x: 0.0, y: 0.0, z: 100.0 });
+                Object_setDisabledUntil(w, stone, kind, FOREVER);
+                stone
+            });
+            (0..60).for_each(|_| logic::update(&mut w));
+            assert_eq!(w[stone].getPosition().z, 0.0, "{order:?} {kind:?}")
+        }
+    }
+}

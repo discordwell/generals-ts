@@ -107,7 +107,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         later!(AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM),
         state(S::AI_FACE_OBJECT, |w, ai| face::onEnter(w, ai, true), |w, ai| face::update(w, ai, true), |_, _, _| {}),
         state(S::AI_FACE_POSITION, |w, ai| face::onEnter(w, ai, false), |w, ai| face::update(w, ai, false), |_, _, _| {}),
-        later!(AI_RAPPEL_INTO),
+        state(S::AI_RAPPEL_INTO, rappel::onEnter, rappel::update, rappel::onExit),
         later!(AI_COMBATDROP),
         state(S::AI_EXIT, |w, ai| exit::onEnter(w, ai, false), exit::update, exit::onExit),
         later!(AI_PICK_UP_CRATE),
@@ -627,6 +627,14 @@ pub mod moveTo {
     }
 
     pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        enter(w, ai, &CLASS)
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        go(w, ai, &CLASS)
+    }
+
+    /// For a state derived from it, or one of it in another machine, which remembers it elsewhere
+    pub fn enter(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
         let me = w.me();
         // if we have a goal object, move to it, otherwise move to goal position
         let goalObject = AIStateMachine::getGoalObject(w, ai.idx());
@@ -644,16 +652,16 @@ pub mod moveTo {
         }
         // If we have a goal object and are trying to ignore it as an obstacle... This is used in the case of units trying to get really close.
         let isIgnored = goalObject.is_some_and(|goal| w.getID(goal) == w[ai].m_ignoreObstacleID);
-        let state = memory(w, ai);
+        let state = (class.memory)(w, ai);
         (state.m_goalPosition, state.m_adjustDestinations) = (goalPosition, !isIgnored);
-        internalMoveTo::onEnter(w, ai, &CLASS)
+        internalMoveTo::onEnter(w, ai, class)
     }
 
-    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+    pub fn go(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
         let me = w.me();
         let adjustment = AIUpdateInterface_getMoodMatrixActionAdjustment(w, ai.idx(), MoodMatrixAction::MM_Action_Move);
         if adjustment & MoodActionAdjustment::MAA_Action_To_AttackMove.0 as u32 != 0 {
-            let goal = memory(w, ai).m_goalPosition;
+            let goal = (class.memory)(w, ai).m_goalPosition;
             AIUpdateInterface::aiAttackMoveToPosition(w, ai, &goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
 
@@ -685,7 +693,7 @@ pub mod moveTo {
                     goalPosition.z += dir.Z * leadDistance
                 }
             }
-            memory(w, ai).m_goalPosition = goalPosition
+            (class.memory)(w, ai).m_goalPosition = goalPosition
         } else if isMissile {
             // When missiles are moving uphill, they need to start up quickly to clear hills.  jba.
             let mut goalPosition = w[ai].m_stateMachine.m_goalPosition;
@@ -693,9 +701,9 @@ pub mod moveTo {
             if zDelta > 0.0 {
                 goalPosition.z += zDelta
             }
-            memory(w, ai).m_goalPosition = goalPosition
+            (class.memory)(w, ai).m_goalPosition = goalPosition
         }
-        internalMoveTo::update(w, ai, &CLASS)
+        internalMoveTo::update(w, ai, class)
     }
 }
 

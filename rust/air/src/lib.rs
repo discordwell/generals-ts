@@ -21,7 +21,16 @@ pub use waveguideupdate::*;
 
 /// What others call of this crate who lie below it
 pub fn fill() {
-    use object::{Object, ParkingPlaceBehaviorInterface, slots};
+    use object::{AICommandParms, AIInterface, Object, ParkingPlaceBehaviorInterface, slots};
+    slots::AIGroup_groupCombatDrop.fill(|w, group, target, pos, source| {
+        for who in group {
+            let order = AICommandParms { m_obj: target, m_pos: *pos, ..AICommandParms::new(enums::AICommandType::AICMD_COMBATDROP, source) };
+            let mut him = w.be(*who);
+            if let Some(ai) = him[*who].m_ai.map(|ai| him.mine(ai)) {
+                AIInterface::aiDoCommand(&mut him, ai, &order)
+            }
+        }
+    });
     slots::ParkingPlaceBehavior_hasReservedSpace.fill(|w, airfield, who| {
         Object::getParkingPlaceBehaviorInterface(w, airfield).is_some_and(|it| ParkingPlaceBehaviorInterface::hasReservedSpace(w, it, who))
     })

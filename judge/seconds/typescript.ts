@@ -214,6 +214,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     dock: (who, target) => order(T.MSG_DOCK, who, id(thing(target))),
     enter: (who, target) => order(T.MSG_ENTER, who, id(null), id(thing(target))),
     leave: who => order(T.MSG_EVACUATE, who),
+    drop: (who, x, y) => (y === undefined ? order(T.MSG_COMBATDROP_AT_OBJECT, who, id(thing(x!))) : order(T.MSG_COMBATDROP_AT_LOCATION, who, at(spot(x!, y)))),
     power: usePower,
     overcharge: who => order(T.MSG_TOGGLE_OVERCHARGE, who),
     gather: (who, x, y) => order(T.MSG_SET_RALLY_POINT, who, id(thing(who)), at(spot(x!, y!))),

@@ -3,6 +3,7 @@
 mod aidock;
 mod aienter;
 mod aigroup;
+mod airappel;
 mod aistatemachine;
 mod aistates;
 mod aiupdate;
@@ -17,6 +18,7 @@ mod mood;
 mod slavedupdate;
 mod turretai;
 pub use aienter::*;
+pub use airappel::*;
 pub use aistatemachine::*;
 pub use aistates::*;
 pub use aiupdate::*;

@@ -21,7 +21,7 @@
 use ai::*;
 use enums::*;
 use math::basetype::RTS;
-use object::*;
+use object::{ParkingPlaceBehaviorInterface as Parking, *};
 
 use crate::OpenContainMembers;
 use ContainModuleInterface as Contain;
@@ -101,7 +101,11 @@ pub fn canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: Comman
             return false;
         }
         return Object::getPlayerIndex(w, obj) == Object::getPlayerIndex(w, objectToEnter)
-            && ParkingPlaceBehavior_hasReservedSpace(w, objectToEnter, w.getID(obj));
+            && Object::getParkingPlaceBehaviorInterface(w, objectToEnter).is_some_and(|pp| {
+                let kind = him.m_template;
+                Parking::hasReservedSpace(w, pp, w.getID(obj))
+                    || Parking::shouldReserveDoorWhenQueued(w, pp, kind) && Parking::hasAvailableSpaceFor(w, pp, kind)
+            });
     }
     // A hijacker, a saboteur, a bomber who takes a car: one that does something by touching it
     if crate::soon::wouldLikeToCollideWith(w, obj, objectToEnter) {

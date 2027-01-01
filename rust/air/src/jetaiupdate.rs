@@ -23,7 +23,6 @@
 //! lead there is one too. Who flies and fights has his turn with all the others. `asksAirfield` and `orderAsksAirfield` say who is which, and `ask` is the only way from here to an airfield that changes it.
 
 use crate::findThing;
-use crate::parkingplacebehavior::isGone;
 use ai::*;
 use enums::*;
 use fields::fields;
@@ -258,7 +257,7 @@ mod circlingDeadAirfield {
         AIInterface::setLocomotorGoalNone(w, ai);
         checkLater(w, ai);
         // Play the "low fuel" voice whenever the craft is circling above the airfield.
-        showUnitSound(w, b"VoiceLowFuel");
+        unitSound(w, "VoiceLowFuel");
         Continue
     }
     fn checkLater(w: &mut W, ai: Ai) {
@@ -1027,7 +1026,7 @@ impl JetAIUpdate {
         let jet = w.me();
         w[jet].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_JETAFTERBURNER, v);
         if v {
-            showUnitSound(w, b"Afterburner")
+            unitSound(w, "Afterburner")
         }
     }
 
@@ -1150,8 +1149,7 @@ impl JetAIUpdate {
         if isIdleForAll(w, ai) || w[ai].getCurrentStateID() == RELOAD_AMMO {
             if let Some(pp) = pp {
                 let isOnGround = !w[this].getFlag(Flag::ALLOW_AIR_LOCO);
-                let isWhole = Object::getActiveBody(w, jet.idx()).is_none_or(|body| w[body].m_currentHealth == w[body].m_maxHealth);
-                if isOnGround && !w[this].getFlag(Flag::HAS_PENDING_COMMAND) && isHelicopter(w) && isWhole {
+                if isOnGround && !w[this].getFlag(Flag::HAS_PENDING_COMMAND) && isHelicopter(w) && isWhole(w, jet.idx()) {
                     // we're completely healed, so take off again
                     Self::setHealee(w, pp, false);
                     w[this].setFlag(Flag::ALLOW_AIR_LOCO, true);
@@ -1388,41 +1386,18 @@ impl JetAIUpdate {
             }
             C::AICMD_ENTER | C::AICMD_GET_REPAIRED => {
                 let Some(airfield) = parms.m_obj else { return };
-                let (isRepair, source) = (parms.m_cmd == C::AICMD_GET_REPAIRED, parms.m_cmdSource);
-                if Self::mayLandAt(w, airfield, isRepair) {
+                let (me, source) = (w.me().idx(), parms.m_cmdSource);
+                let mayGo = if parms.m_cmd == C::AICMD_ENTER {
+                    ActionManager_canEnterObject(w, me, airfield, source, CanEnterType::DONT_CHECK_CAPACITY)
+                } else {
+                    ActionManager_canGetRepairedAt(w, me, airfield, source)
+                };
+                if mayGo {
                     ask(w, |w, _| Self::doLandingCommand(w, this, airfield, source));
                 }
             }
             _ => AIUpdateInterface::aiDoCommand(w, ai, parms),
         }
-    }
-    /// What ActionManager::canEnterObject and canGetRepairedAt say of an aircraft and an airfield
-    pub fn mayLandAt(w: &W, airfield: Obj, toBeRepaired: bool) -> bool {
-        let (jet, me) = (w.me().idx(), &w[w.me()]);
-        let isUnfinished = |it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
-        if isGone(w, w.getID(airfield))
-            || isUnfinished(jet)
-            || isUnfinished(airfield)
-            || w[airfield].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD)
-            || !Object::isKindOf(w, airfield, KindOfType::KINDOF_FS_AIRFIELD)
-            || !Object::isAboveTerrain(w, jet)
-        {
-            return false;
-        }
-        if toBeRepaired {
-            let isWhole = Object::getActiveBody(w, jet).is_none_or(|body| w[body].m_currentHealth == w[body].m_maxHealth);
-            return !isWhole && !me.isEffectivelyDead() && Object::isMobile(w, jet) && Object::getRelationship(w, jet, airfield) == Relationship::ALLIES;
-        }
-        if w[airfield].isDisabledByType(DisabledType::DISABLED_SUBDUED)
-            || isOnDeck(w) && Object_getCarrierDeckHeight(w, jet) >= me.getPosition().z
-            || Object::getControllingPlayer(w, jet) != Object::getControllingPlayer(w, airfield)
-        {
-            return false;
-        }
-        let (id, thing) = (w.getID(jet), me.m_template);
-        Object::getParkingPlaceBehaviorInterface(w, airfield).is_some_and(|pp| {
-            Parking::hasReservedSpace(w, pp, id) || Parking::shouldReserveDoorWhenQueued(w, pp, thing) && Parking::hasAvailableSpaceFor(w, pp, thing)
-        })
     }
     fn doLandingCommand(w: &mut Now, this: Jet, airfield: Obj, cmdSource: CommandSourceType) {
         let (jet, id, airfieldID) = (w.me(), w.getID(w.me().idx()), w.getID(airfield));
@@ -1450,12 +1425,8 @@ impl JetAIUpdate {
     }
 }
 
-/// A sound that the template of this unit has for an occasion of its own, UnitSpecificSounds
-fn showUnitSound(w: &mut W, occasion: &[u8]) {
-    let me = w.me();
-    let Some(name) = Object::getTemplate(w, me.idx()).getPerUnitSound(occasion).cloned() else { return };
-    let (who, pos) = (w.getID(me.idx()), *w[me].getPosition());
-    show(w, Audience::Thing, Seen::Sound { name, who, pos })
+pub(crate) fn isWhole(w: &W, who: Obj) -> bool {
+    Object::getActiveBody(w, who).is_none_or(|body| w[body].m_currentHealth == w[body].m_maxHealth)
 }
 /// One of MiscAudio's, by the name of its field there
 fn showMiscSound(w: &mut W, field: &[u8]) {

@@ -192,6 +192,8 @@ calls! {
     fn TerrainLogic_objectInteractsWithBridgeLayer(w: &W, obj: Obj, layer: PathfindLayerEnum, considerBridgeHealth: bool) -> bool = false;
     /// Where one may play: from the lower corner to the upper one
     fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
+    /// The whole map, also where nobody may play
+    fn TerrainLogic_getExtentIncludingBorder(w: &W) -> Region3D = EVERYWHERE;
     fn TerrainLogic_getMaximumPathfindExtent(w: &W) -> Region3D = EVERYWHERE;
     /// Thing::setPosition and setOrientation for KINDOF_STICK_TO_TERRAIN_SLOPE: with the height of the ground, and as steep.
     fn TerrainLogic_alignOnTerrain(w: &W, angle: Real, pos: &Coord3D) -> Option<Matrix3D> = None;

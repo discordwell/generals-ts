@@ -1212,6 +1212,18 @@ impl AIUpdateInterface {
             C::AICMD_ATTACKMOVE_TO_POSITION => Self::privateAttackMoveToPosition(w, this, pos, parms.m_intValue, source),
             C::AICMD_FACE_OBJECT => Self::privateToObject(w, this, obj, source, AIStateType::AI_FACE_OBJECT),
             C::AICMD_FACE_POSITION => Self::privateToPosition(w, this, pos, source, AIStateType::AI_FACE_POSITION),
+            C::AICMD_RAPPEL_INTO => {
+                Self::setGoalAnew(w, this, obj, pos, source);
+                AIStateMachine::setState(w, this, AIStateType::AI_RAPPEL_INTO);
+            }
+            C::AICMD_COMBATDROP => {
+                let me = w.me().idx();
+                w.then(rank::CONTAIN, me, move |w| {
+                    if let Some(contain) = w[me].m_contain {
+                        ContainModuleInterface::removeAllContained(w, contain, false)
+                    }
+                })
+            }
             C::AICMD_ENTER => Self::privateEnter(w, this, obj, source),
             // sanity, if we can't get healed or repaired from here get outta here
             C::AICMD_GET_HEALED => {
@@ -1315,6 +1327,19 @@ impl AIUpdateInterface {
     /// `unit` wants to pass.
     pub fn aiMoveAwayFromUnit(w: &mut W, this: Ai, unit: Obj, source: CommandSourceType) {
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: Some(unit), ..AICommandParms::new(AICommandType::AICMD_MOVE_AWAY_FROM_UNIT, source) })
+    }
+
+    /// What orders with a thing and a place begin with: it forgets all that it was doing.
+    pub fn setGoalAnew(w: &mut W, this: Ai, obj: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType) {
+        AIStateMachine::clear(w, this);
+        AIStateMachine::setGoalObject(w, this, obj);
+        Self::setGoalPositionClipped(w, this, pos, cmdSource);
+        Self::setNotBlocked(w, this);
+        w[this].m_lastCommandSource = cmdSource
+    }
+    /// Down a rope, to a place or into a building
+    pub fn aiRappelInto(w: &mut W, this: Ai, obj: Option<Obj>, pos: &Coord3D, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: obj, m_pos: *pos, ..AICommandParms::new(AICommandType::AICMD_RAPPEL_INTO, source) })
     }
 
     pub fn setGoalPositionClipped(w: &mut W, this: Ai, pos: &Coord3D, cmdSource: CommandSourceType) {

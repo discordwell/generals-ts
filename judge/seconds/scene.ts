@@ -28,7 +28,7 @@
  *
  *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | guard 5 X Y | stop 5 | weapon 5 SLOT
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
- *   1 enter 5 6 | leave 6 (all go out) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
+ *   1 enter 5 6 | leave 6 (all go out) | drop 5 6, drop 5 X Y (down the ropes, into a building or to the ground) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
  *
  * The answer stands behind a line `scene NAME SEED`, up to a line `end`, so that many can be asked at once. Behind all of them an engine may say `missing WORDS` for what it knows that it lacks, and of a scene in which it stops, `T stopped WORDS`.
  * It has a line for each thing that happens, its second first. In a step that begins at second T orders of T are carried out, and all that comes of the step is said with T.

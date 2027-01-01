@@ -268,6 +268,8 @@ impl Scene<'_> {
             ["heal", who, target] => self.order(Type::MSG_GET_HEALED, who, &[id(self, target)?]),
             ["dock", who, target] => self.order(Type::MSG_DOCK, who, &[id(self, target)?]),
             ["enter", who, target] => self.order(Type::MSG_ENTER, who, &[int(0), id(self, target)?]),
+            ["drop", who, target] => self.order(Type::MSG_COMBATDROP_AT_OBJECT, who, &[id(self, target)?]),
+            ["drop", who, x, y] => self.order(Type::MSG_COMBATDROP_AT_LOCATION, who, &[at(self, x, y)]),
             ["leave", who] => self.order(Type::MSG_EVACUATE, who, &[]),
             ["overcharge", who] => self.order(Type::MSG_TOGGLE_OVERCHARGE, who, &[]),
             ["hackmoney", who] => self.order(Type::MSG_INTERNET_HACK, who, &[]),

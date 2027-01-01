@@ -60,6 +60,8 @@ fn friction(own: Real, extra: Real, least: Real) -> Real {
 #[members]
 impl PhysicsBehavior {
     const MODULE: ModuleClass = ModuleClass {
+        // Whoever is disabled in whatever way still falls, slides and stops.
+        disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::ALL),
         constructor: Some(|w, this| {
             let data = data(w, this);
             w[own::<PhysicsBehavior>(this)].construct(data);

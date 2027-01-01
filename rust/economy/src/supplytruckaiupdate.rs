@@ -86,20 +86,20 @@ impl Truck for SupplyTruckAIUpdate {
 impl SupplyTruckAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
-            let mut w = w.be(buildingOf(w, this));
-            let this = w.mine(this).cast::<Self>();
-            Self::MACHINE.initDefaultState(&mut w, this);
+            // initDefaultState. Its object has no AI yet while it is made, so nobody says that it is idle, and it is busy: what it is told at the door it does when it has come out.
+            let machine = &mut w[own::<Self>(this)].m_supplyTruckStateMachine.base;
+            (machine.m_defaultStateInited, machine.m_currentState) = (true, ST_BUSY as u32)
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
         ai: Some(&AIInterface { aiDoCommand: Self::aiDoCommand, ..AIUpdateInterface::AI }),
         truck: Some(&truckInterface::<Self>()),
         ..ModuleClass::of::<Self>()
     };
-    fn aiDoCommand(w: &mut W, this: Mine<AIUpdateInterface>, parms: &AICommandParms) {
+    pub fn aiDoCommand(w: &mut W, this: Mine<AIUpdateInterface>, parms: &AICommandParms) {
         remember(w, w.mine(this.idx().cast::<Self>()), parms);
         AIUpdateInterface::aiDoCommand(w, this, parms)
     }
-    fn update(w: &mut W, this: Mine<SupplyTruckAIUpdate>) -> SleepTime {
+    pub fn update(w: &mut W, this: Mine<SupplyTruckAIUpdate>) -> SleepTime {
         let sleeps = Self::MACHINE.updateStateMachine(w, this);
         let mine = if let Sleep(frames) = sleeps { frames } else { UPDATE_SLEEP_NONE };
         AIUpdateInterface::update(w, this.up()).min(mine)
