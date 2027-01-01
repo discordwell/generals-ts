@@ -3,15 +3,17 @@
 use crate::{Begin, F, Glance, M, Orders, Player, Row};
 use seen::PLACE;
 
+/// So many numbers are added up at a time, so that the compiler can take them together. The sum does not hang on the machine: always the same ones.
+const LANES: usize = 32;
 /// So many things are looked at, and so many numbers of each
 const THINGS: usize = 96;
 const OF_EACH: usize = 8;
-const INPUT: usize = THINGS * OF_EACH + 8;
+const INPUT: usize = THINGS * OF_EACH + LANES;
 const MIDDLE: usize = 768;
 /// Which of his units, whither, and what they shall do
 const OUTPUT: usize = 64;
 
-/// 776 numbers in, twice 768 in the middle, 64 out: 1.2 million in all
+/// 800 numbers in, twice 768 in the middle, 64 out: 1.2 million in all
 pub struct Net {
     player: u8,
     size: f32,
@@ -33,13 +35,12 @@ impl Net {
         Net { player: 0, size: 1.0, layers: [layer(INPUT, MIDDLE), layer(MIDDLE, MIDDLE), layer(MIDDLE, OUTPUT)], input: vec![0.0; INPUT] }
     }
 }
-/// Eight numbers at a time, so that the compiler can take them together. The sum does not hang on the machine: always the same eight.
 #[inline(never)]
 fn through(weights: &[f32], from: &[f32], to: usize, isLast: bool) -> Vec<f32> {
     let one = |row: &[f32]| {
-        let mut sums = [0.0f32; 8];
-        for (weights, from) in row.chunks_exact(8).zip(from.chunks_exact(8)) {
-            for i in 0..8 {
+        let mut sums = [0.0f32; LANES];
+        for (weights, from) in row.chunks_exact(LANES).zip(from.chunks_exact(LANES)) {
+            for i in 0..LANES {
                 sums[i] += weights[i] * from[i]
             }
         }

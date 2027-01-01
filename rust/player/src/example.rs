@@ -69,13 +69,16 @@ impl Player for Example {
         let mut money = seen.facts[FACT::MONEY];
 
         // Build what comes next. Whoever builds already is left alone.
-        let wanted = BASE
-            .iter()
-            .enumerate()
-            .find(|(i, kind)| own.iter().filter(|it| it.thing.is(kind)).count() < BASE[..=*i].iter().filter(|it| it == kind).count())
-            .map(|(_, kind)| *kind);
+        // An army without power plants does not wait for one.
+        let builder = own.iter().find(|it| it.thing.is("DOZER"));
+        let canMake = |kind: &str| {
+            builder.is_some_and(|it| it.thing.makes.iter().any(|makes| matches!(makes, Makes::Thing(look) if book.thing(*look).is_some_and(|it| it.is(kind)))))
+        };
+        let base: Vec<&str> = BASE.into_iter().filter(|kind| canMake(kind)).collect();
+        let count = |kind: &str| own.iter().filter(|it| it.thing.is(kind)).count();
+        let wanted = (0..base.len()).find(|i| count(base[*i]) < base[..=*i].iter().filter(|kind| **kind == base[*i]).count()).map(|i| base[i]);
         let isBuilding = own.iter().any(|it| it.row[F::BUILT] < 100);
-        if let (Some(kind), Some(dozer), false) = (wanted, own.iter().find(|it| it.thing.is("DOZER")), isBuilding || seen.frame < self.built + 15) {
+        if let (Some(kind), Some(dozer), false) = (wanted, builder, isBuilding || seen.frame < self.built + 15) {
             let what = makes(book, &own, dozer.thing).find(|it| it.is(kind) && it.cost <= money);
             if let Some(what) = what
                 && let Some(at) = self.place(seen, home, what)
@@ -94,14 +97,13 @@ impl Player for Example {
             }
         }
         // Each building that has nothing to do makes somebody: a dozer when there is none, trucks for the supplies, and then whoever can shoot, the dearest one for which there is money. What the next building costs is kept back.
-        let has = |kind: &str| own.iter().filter(|it| it.thing.is(kind)).count();
         let saves = if wanted.is_some() && seen.frame < self.built + 2700 { 1000 } else { 0 };
         for factory in own.iter().filter(|it| it.thing.is("STRUCTURE") && it.row[F::PROGRESS] == 0 && it.row[F::BUILT] > 100) {
             let wants = |it: &&Thing| {
-                if has("DOZER") == 0 {
+                if count("DOZER") == 0 {
                     it.is("DOZER")
                 } else if it.is("HARVESTER") {
-                    has("HARVESTER") < TRUCKS
+                    count("HARVESTER") < TRUCKS
                 } else {
                     canShoot(it) && it.cost + saves <= money
                 }
