@@ -56,7 +56,7 @@ export class NamedReveal {
 
 export class TScriptListReadInfo {
   numLists: number = 0
-  readLists: (ScriptList | null)[] = Array.from({ length: 16 }, () => null)
+  readLists: (ScriptList | null)[] = Array.from({ length: MAX_PLAYER_COUNT }, () => null)
 }
 
 export class TCounter {
@@ -749,16 +749,16 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   m_fadeFramesHold: number = 0
   m_fadeFramesDecrease: number = 0
   m_frameObjectCountChanged: number = 0
-  m_objectCounts: (Map<string, number>)[] = Array.from({ length: 16 }, () => new Map())
+  m_objectCounts: (Map<string, number>)[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new Map())
   m_completedVideo: (string)[] = []
   m_testingSpeech: ([string, number])[] = []
   m_testingAudio: ([string, number])[] = []
   m_uiInteractions: (string)[] = []
-  m_triggeredSpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: 16 }, () => [])
-  m_midwaySpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: 16 }, () => [])
-  m_finishedSpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: 16 }, () => [])
-  m_completedUpgrades: (([string, ObjectID])[])[] = Array.from({ length: 16 }, () => [])
-  m_acquiredSciences: ((ScienceType)[])[] = Array.from({ length: 16 }, () => [])
+  m_triggeredSpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
+  m_midwaySpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
+  m_finishedSpecialPowers: (([string, ObjectID])[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
+  m_completedUpgrades: (([string, ObjectID])[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
+  m_acquiredSciences: ((ScienceType)[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
   m_toppleDirections: ([string, Coord3D])[] = []
   m_namedReveals: (NamedReveal)[] = []
   m_breezeInfo: BreezeInfo = new BreezeInfo()

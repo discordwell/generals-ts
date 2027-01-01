@@ -25,7 +25,7 @@ import {
   BATTLE_HONOR_CAMPAIGN_CHINA, BATTLE_HONOR_CAMPAIGN_GLA, BATTLE_HONOR_CAMPAIGN_USA, BATTLE_HONOR_CHALLENGE_MODE, BATTLE_HONOR_LOYALTY_CHINA, BATTLE_HONOR_LOYALTY_GLA,
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText,
   GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom,
-  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, NameKeyType, NetworkFile, type Player,
+  KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, ROWS, NAMEKEY, NameKeyType, NetworkFile, type Player,
   PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout,
   WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
@@ -600,7 +600,7 @@ function updateChallengeMedals(medals: number): number {
     if (slot.getState() === SlotState.SLOT_BRUTAL_AI) ++numBrutals
   }
 
-  return numBrutals ? medals | (1 << (numBrutals - 1)) : medals
+  return numBrutals ? medals | (1 << (Math.min(numBrutals, ROWS - 1) - 1)) : medals
 }
 
 /** One of the numbers of the player in line `pos`. */
@@ -620,7 +620,7 @@ function showName(name: string, pos: number, color: number): void {
 
 /** Populate the various windows with the information about the game based on each player's score keeper. */
 function populatePlayerInfo(player: Player | null, pos: number): void {
-  if (!player || pos < 0 || pos >= MAX_SLOTS) return // the C++ lets MAX_SLOTS through, which the reference repairs
+  if (!player || pos < 0 || pos >= ROWS) return // the C++ lets MAX_SLOTS through, which the reference repairs
   const color = player.getPlayerColor()
   const scoreKpr = player.getScoreKeeper()
 
@@ -779,15 +779,15 @@ const values = ['UnitsBuilt', 'UnitsLost', 'UnitsDestroyed', 'BuildingsBuilt', '
 
 /** Hide the windows we're not using */
 function hideWindows(pos: number): void {
-  if (pos < 0 || pos >= MAX_SLOTS) return
-  for (let i = pos; i < MAX_SLOTS; ++i) {
+  if (pos < 0 || pos >= ROWS) return
+  for (let i = pos; i < ROWS; ++i) {
     hide(winOf(`StaticTextPlayer${i}`), winOf(`StaticTextObserver${i}`), ...values.map(name => winOf(`StaticText${name}${i}`)), winOf(`GameWindowWinner${i}`))
   }
 }
 
 /** An observer has a name and no numbers. */
 function setObserverWindows(player: Player, i: number): void {
-  if (i < 0 || i >= MAX_SLOTS) return
+  if (i < 0 || i >= ROWS) return
 
   showName(player.getPlayerDisplayName(), i, -1)
   winOf(`StaticTextObserver${i}`)!.winHide(false)
@@ -798,7 +798,7 @@ function setObserverWindows(player: Player, i: number): void {
 
 /** The sums of all players of one side, against or for us. */
 function populateSideInfo(side: string, sums: Record<string, number>, sideImage: Image | null, pos: number, color: number): void {
-  if (pos < 0 || pos >= MAX_SLOTS) return
+  if (pos < 0 || pos >= ROWS) return
 
   showName(side, pos, color)
   winOf(`StaticTextObserver${pos}`)!.winHide(true)

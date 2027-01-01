@@ -23,6 +23,9 @@ import {
   format, ref, theTypeTable, toLower, translate_AsciiString, QuotedPrintableToUnicodeString, RTS,
 } from './all.ts'
 
+/** Not in the C++: a map of our own may be made for so many. */
+const MOST_STARTS = 64
+
 class MapMetaDataReader {
   readonly m_extent = new Region3D()
   m_numPlayers = 0
@@ -35,7 +38,7 @@ class MapMetaDataReader {
   m_filesize = 0
   m_CRC = 0
 
-  readonly m_waypoints = Array.from({ length: MAX_SLOTS }, () => new Coord3D())
+  readonly m_waypoints = Array.from({ length: MOST_STARTS }, () => new Coord3D())
   readonly m_initialCameraPosition = new Coord3D()
   readonly m_supplyPositions: Coord3D[] = []
   readonly m_techPositions: Coord3D[] = []
@@ -63,6 +66,7 @@ class MapMetaDataReader {
     ['Player_6_Start', INI.parseCoord3D, null, 'm_waypoints.5'],
     ['Player_7_Start', INI.parseCoord3D, null, 'm_waypoints.6'],
     ['Player_8_Start', INI.parseCoord3D, null, 'm_waypoints.7'],
+    ...Array.from({ length: MOST_STARTS - 8 }, (_, i): FieldParse<MapMetaDataReader> => [`Player_${i + 9}_Start`, INI.parseCoord3D, null, `m_waypoints.${i + 8}`]),
     ['InitialCameraPosition', INI.parseCoord3D, null, 'm_initialCameraPosition'],
     [null, null, null, 0],
   ]

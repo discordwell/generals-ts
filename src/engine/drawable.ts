@@ -2369,6 +2369,12 @@ export class Drawable extends Thing implements Snapshot {
   private m_number = 0
   getNumber(): number { return (this.m_number ||= ++RenderObjClass.Last_Number) }
 
+  /** Not in the C++: where its health bar is or would be, for whoever writes beside it (src/rust/match/signs.ts). Null when that is not on the screen. */
+  placeOfHealthBar(): IRegion2D | null {
+    if (D3D8.Moves) tellAnchor(this, this.getObject()!)
+    return computeHealthRegion(this, healthBarRegionStorage) ? healthBarRegionStorage : null
+  }
+
   /** Whether any of the functions that drawIconUI calls has something to draw or to take away. Of hundreds of objects few have, and the others need no place for it on the screen. */
   private hasIconUI(obj: Object): boolean {
     if (this.m_iconInfo !== null || this.m_captionDisplayString !== null || this.m_constructDisplayString !== null) return true

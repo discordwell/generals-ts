@@ -1,5 +1,6 @@
 // The worker in which the whole engine runs, logic and drawing, one frame after the other as in the original.
 
+import './many.ts'
 import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
@@ -27,6 +28,8 @@ import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { type Built, RustLogic } from '../../rust/logic.ts'
 import { GuestMatch } from '../../guest/match.ts'
+import type { Asked } from '../../rust/match/asked.ts'
+import { Match } from '../../rust/match/match.ts'
 import { drawsHere } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
@@ -63,6 +66,8 @@ export interface Start {
   skirmish?: Skirmish
   /** A battle that shows what this computer bears, in place of the menu. */
   trial?: Trial
+  /** A match of many armies, as the address says: src/rust/match. */
+  armies?: Asked | null
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
@@ -126,6 +131,8 @@ if (EYES) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkir
 let engine: Win32GameEngine | null = null
 /** A match that another machine plays, and this page only shows. */
 let guest: GuestMatch | null = null
+/** A match of many armies, for whoever watches it or is one of them. */
+let many: Match | null = null
 let canvas: OffscreenCanvas
 const kept = new KeptFiles()
 /** The card of the worker that draws, if this one does not. */
@@ -177,7 +184,7 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, armies = null, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language, mods }, { files: generals, language: ofGenerals, mods: ofFirst }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
@@ -308,17 +315,19 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     if (EYES) Object.assign(self, { rust: starting.m_logicElsewhere })
     if (EYES || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
   }
-  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
   focus(true)
   if (trial) skirmish = trialSkirmish()
-  if (skirmish) {
+  if (skirmish || armies) {
     // As GameEngine::init does for a map on the command line. The film of the maker would hold up the new game, while the logic takes it for begun.
     G.TheWritableGlobalData!.m_playIntro = false
     G.TheWritableGlobalData!.m_afterIntro = true
     starting.update() // The menu comes first, and goes when the game begins.
-    startSkirmish(skirmish)
+    if (skirmish) startSkirmish(skirmish)
+    else if (starting.m_logicElsewhere) many = Match.begin(armies!, link, starting.m_logicElsewhere as RustLogic)
+    else throw new Error('Only the engine in Rust has room for so many, and it is not here.')
   }
   if (rooms?.code) enterRoom(rooms.code)
   WinMainFile.IsIconic = held ?? false
@@ -537,6 +546,7 @@ function frame(now: number, screenStep: number): boolean {
   round = begun
   if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
   guest?.update(begun)
+  many?.step()
   running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
   keep(times.frames, performance.now() - begun)
@@ -581,7 +591,10 @@ function ownRound(): void {
     const now = performance.now()
     const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
     const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
-    if (!isStill && !frame(now, STEP)) running.moveCamera()
+    if (!isStill && !frame(now, STEP)) {
+      many?.step()
+      running.moveCamera()
+    }
     while (engine && readAhead() && performance.now() < now + STEP / 2);
     const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()

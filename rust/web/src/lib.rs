@@ -58,6 +58,12 @@ extern "C" fn play_begin(threads: usize, areForMany: bool) {
     });
 }
 
+/// From the next frame on the map is seen with the eyes of this player.
+#[unsafe(no_mangle)]
+extern "C" fn play_sit(player: usize) {
+    CALLED.with_borrow_mut(|called| called.play.as_mut().expect("the game was begun").sit(player as u8))
+}
+
 /// A frame, with the orders of the players in the room.
 #[unsafe(no_mangle)]
 extern "C" fn play_frame() {

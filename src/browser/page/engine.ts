@@ -2,6 +2,7 @@
 // TypeScript, in the same worker (src/rust/logic.ts). ?rust=show is the one in Rust alone, src/rust/page.ts, which only shows models yet. All have the same letters with the page.
 
 import { enhanceFrom, USUAL } from '../../rust/enhance.ts'
+import { armiesIn } from '../../rust/match/asked.ts'
 import type { Borne, Chosen } from './graphics.ts'
 import { ofBrowser } from './kept.ts'
 import type { Settings } from './settings.ts'
@@ -16,7 +17,7 @@ const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 
 
 export const hasSimd = (): boolean => WebAssembly.validate(SIMD)
 
-const isRust = (words: URLSearchParams): boolean => words.has('rust') && RUST !== null && hasSimd()
+const isRust = (words: URLSearchParams): boolean => (words.has('rust') || armiesIn(words) !== null) && RUST !== null && hasSimd()
 const isShown = (words: URLSearchParams): boolean => isRust(words) && words.get('rust') === 'show'
 
 /** ?rust&threads=4: on so many threads, for whoever measures. */
@@ -24,7 +25,14 @@ export function engineWorker(): Worker {
   const words = new URLSearchParams(location.search)
   if (words.has('rust') && !isRust(words)) console.warn(`The engine in TypeScript plays: ${RUST ? 'this browser has no SIMD' : 'this page was built without the one in Rust'}.`)
   const script = new URL(isShown(words) ? RUST!.rust : WORKER, document.baseURI)
-  if (isRust(words)) for (const word of ['rust', 'threads']) if (words.has(word)) script.searchParams.set(word, words.get(word)!)
+  if (isRust(words)) {
+    // A match of many armies (src/rust/match) is for this engine alone, and takes all that the machine has but for who draws and the page.
+    const armies = armiesIn(words)
+    if (armies !== null && !words.has('threads')) words.set('threads', String(Math.min(16, Math.max(1, navigator.hardwareConcurrency - 2))))
+    if (!isShown(words)) script.searchParams.set('rust', '')
+    if (armies !== null) script.searchParams.set('armies', armies)
+    for (const word of ['rust', 'threads']) if (words.has(word)) script.searchParams.set(word, words.get(word)!)
+  }
   return new Worker(script, { type: 'module' })
 }
 

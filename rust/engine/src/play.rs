@@ -32,6 +32,13 @@ impl Play {
         Play { game, areForMany, twins, rows, bytes: Vec::new() }
     }
 
+    /// The player whose eyes the page shows the map with. He may be another one in the middle of a game.
+    pub fn sit(&mut self, player: u8) {
+        if self.twins.sit(player) {
+            self.game.world.the_mut::<partition::PartitionManager>().sight.tellAllAgain()
+        }
+    }
+
     /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each.
     pub fn frame(&mut self, orders: &[u8]) {
         let world = &self.game.world;

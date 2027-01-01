@@ -211,6 +211,10 @@ impl Sight {
             *bits |= 1 << (cell % 64)
         }
     }
+    /// The next `takeChanged` has all cells once more.
+    pub fn tellAllAgain(&mut self) {
+        self.changed.clear()
+    }
     /// For a page: of each cell that has changed since it asked last its number, who looks at it and who knows it. All cells the first time
     pub fn takeChanged(&mut self, mut to: impl FnMut(usize, Players, Players)) {
         if self.changed.is_empty() {

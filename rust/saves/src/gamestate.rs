@@ -155,6 +155,7 @@ impl Kept {
             PLAYERS,
             TEAM_FACTORY,
             GAME_LOGIC,
+            PARTITION,
         ];
         Kept {
             game: SavedGame { blocks: own.iter().map(|name| (AsciiString::from(*name), vec![0])).collect() },

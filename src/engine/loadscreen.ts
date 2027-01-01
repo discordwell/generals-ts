@@ -22,7 +22,7 @@
 
 import {
   AudioEventRTS, AudioHandleSpecialValues, Clock, G, GadgetProgressBarSetEnabledBarColor, GadgetProgressBarSetProgress, GadgetStaticTextGetText, GadgetStaticTextSetText,
-  GameClient, type GameInfo, type GameWindow, type GeneralPersona, type Image, MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, type PlayerTemplate, type VideoBuffer,
+  GameClient, type GameInfo, type GameWindow, type GeneralPersona, type Image, MAX_DISPLAYED_UNITS, MAX_OBJECTIVE_LINES, MAX_SLOTS, NAMEKEY, ROWS, type PlayerTemplate, type VideoBuffer,
   type VideoStreamInterface, WIN_STATUS_IMAGE, WindowVideoManager, WindowVideoPlayType, compareNoCase, getMapPreviewImage, playMovieAndWait, positionStartSpots,
   updateMapStartSpots, RTS,
 } from './all.ts'
@@ -54,7 +54,7 @@ export const LoadScreenFile = {
   firstLoad: true,
 }
 
-const slots = (): (GameWindow | null)[] => new Array<GameWindow | null>(MAX_SLOTS).fill(null)
+const slots = (): (GameWindow | null)[] => new Array<GameWindow | null>(ROWS).fill(null)
 
 /** One of the windows of a load screen, by its name. */
 const winOf = (parent: GameWindow | null, name: string): GameWindow | null => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(name))
@@ -849,7 +849,7 @@ export class MultiPlayerLoadScreen extends LoadScreen {
 
     let netSlot = 0
     // Loop through and make the loadscreen look all good.
-    for (let i = 0; i < MAX_SLOTS; ++i) {
+    for (let i = 0; i < ROWS; ++i) {
       // Load the Progress Bar
       this.m_progressBars[i] = winOf(loadScreen, `MultiplayerLoadScreen.wnd:ProgressLoad${i}`)
       // set the progressbar to zero
@@ -899,7 +899,7 @@ export class MultiPlayerLoadScreen extends LoadScreen {
       netSlot++
     }
 
-    for (let i = netSlot; i < MAX_SLOTS; ++i) {
+    for (let i = netSlot; i < ROWS; ++i) {
       this.m_progressBars[i]!.winHide(true)
       this.m_playerNames[i]!.winHide(true)
       this.m_playerSide[i]!.winHide(true)

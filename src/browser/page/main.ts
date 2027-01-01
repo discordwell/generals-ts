@@ -29,6 +29,8 @@ import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
 import type { Trial, Tried } from './trial.ts'
 import type { Battle } from './verdicts.ts'
+import { matchAsked } from '../../rust/match/asked.ts'
+import { watchMatch } from '../../rust/match/list.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -208,11 +210,13 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const isPlainRoom = withMods() && codeOfLink() !== '' && ofTab.get(PLAIN_ROOM) === codeOfLink()
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
   let isMenuOpen = false
+  const ended = new AbortController()
+  if (start.armies) watchMatch(link, element('stage'), ended.signal)
   const full = button('', () => {
     canvas.focus()
     void (document.fullscreenElement ? document.exitFullscreen() : fillScreen().catch(console.warn))
@@ -236,7 +240,6 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   const clock = watchClock()
   let input: Input | null = null
   let hasEnded = false
-  const ended = new AbortController()
   /** `isAgain`: another game begins at once in its place. */
   const end = (error: { message: string; details: string } | null, isAgain = false): void => {
     hasEnded = true
@@ -467,6 +470,8 @@ if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
 if (!isCheck && wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
+// So does whoever has asked for a match in the address.
+else if (!isCheck && matchAsked() && canDraw && finder.isAtHand && element('stage').hidden) void begin(false)
 const storage = await openStorage()
 const journal = storage && await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
 if (journal) await offerLost(storage, journal, say)

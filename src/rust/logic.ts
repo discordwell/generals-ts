@@ -36,6 +36,7 @@ export interface Built { one: string; several: string; helper: string; build: st
 interface Exports {
   room(size: number): number
   play_begin(threads: number, areForMany: boolean): void
+  play_sit(player: number): void
   play_frame(): void
   play_anew(id: number): number
   play_look(): void
@@ -149,6 +150,12 @@ export class RustLogic {
     this.steps = stepsOf(logic)
     this.begin(logic, mission)
   }
+
+  /** For whoever watches (src/rust/match): where somebody fights, and how much of it that is. */
+  onFight: ((x: number, y: number, shots: number) => void) | null = null
+  /** And who has hit whom. */
+  onHit: ((victim: Thing, source: Thing) => void) | null = null
+  private fight(pos: Coord3D | null | undefined, shots: number): void { if (pos) this.onFight?.(pos.x, pos.y, shots) }
 
   /** For tests: the kinds of the last orders. */
   readonly sent: GameMessage_Type[] = []
@@ -308,6 +315,7 @@ export class RustLogic {
         orders.int(...words)
       }
       this.put(orders.done())
+      this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
       if (!this.readAll(this.call(() => this.exports.play_frame()), logic)) {
         G.TheCommandList!.reset()
         logic.m_isInUpdate = false
@@ -415,6 +423,7 @@ export class RustLogic {
       case SHOT: {
         const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
         if (who && weapon) seeShot(who, weapon, slot, barrel, victim, pos)
+        this.fight(victim?.getPosition() ?? pos, 1)
         break
       }
       case BURST: {
@@ -422,12 +431,16 @@ export class RustLogic {
         if (weapon) FXList.doFXPos(weapon.getProjectileDetonateFX(who?.getVeterancyLevel() ?? VeterancyLevel.LEVEL_REGULAR), pos, null, weapon.getWeaponSpeed(), pos, weapon.m_primaryDamageRadius)
         break
       }
-      case HIT:
-        seeHit(logic.findObjectByID(words.int), logic.findObjectByID(words.int), words.int as DamageType, words.real)
+      case HIT: {
+        const victim = logic.findObjectByID(words.int), source = logic.findObjectByID(words.int)
+        seeHit(victim, source, words.int as DamageType, words.real)
+        if (victim && source) this.onHit?.(victim, source)
         break
+      }
       case DIED: {
-        logic.findObjectByID(words.int)?.getDrawable()?.setTerrainDecalFadeTarget(0, -0.03)
-        words.int, words.int, words.int
+        const who = logic.findObjectByID(words.int)
+        who?.getDrawable()?.setTerrainDecalFadeTarget(0, -0.03)
+        this.fight(who?.getPosition(), 3)
         break
       }
       case EFFECT: {

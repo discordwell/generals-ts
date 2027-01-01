@@ -274,6 +274,18 @@ for and nobody has written yet stands in the upper right corner of the page.
 
 `node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
 
+### A match of sixty-four
+
+`http://localhost:8000/?rust&armies=64` begins one at once: 64 computers, medium and hard, everybody against everybody, and whoever sits at the page watches. `&map=Lantern City` says another of our maps, `&seed=7` always the same match, `&threads=8` on how many threads; without it all but two that the machine has.
+
+- **The game knows nothing of it.** `src/rust/match/match.ts` puts the same settings together that the menu would, and begins a skirmish with them.
+- **A page with `&armies` has room for 64** (`src/engine/many.ts`): the lists of the engine in TypeScript are as long as its two numbers from the moment in which it is loaded. Every other page has the 8 and 16 of the original. Windows that have eight rows show eight. The sets of players of that engine end at 32, so nothing that
+  counts may ask them: who sees what, who is out and who has won comes from Rust.
+- **The camera** (`camera.ts`) goes by the shots: it keeps how many there were in each square of the map in the last seconds, flies to where most are, goes along with the fight and sees it through. Before the first shot it visits the bases. Whoever scrolls, turns the wheel or clicks on the radar or on a row of the list has it until he
+  presses F.
+- **Nobody tells 64 colours apart,** so each has a number too, at his base, at whatever the mouse points at, in the list and on the radar around the mouse (`signs.ts`).
+- `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it and says who has what, and with `--blind` plays it as fast as it goes.
+
 `?rust=show` starts this engine alone, and `src/browser/page/engine.ts` is the only place of the page that knows of the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
 
 - `rust/engine` is the whole of it, and runs without a page too: `rust/x run engine 100`, or `rust/x node engine 100`, with the folders of the games in `ZEROHOUR` and `GENERALS`. `rust/web` has the functions that the page calls: `start`,

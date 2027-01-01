@@ -116,6 +116,10 @@ pub struct Twins {
     missing: usize,
     /// By number, what the page knows of each player behind his first words
     players: Vec<Vec<u32>>,
+    /// The player who sits at the page, or who watches there. Only what he sees of the map is told.
+    seat: u8,
+    /// What the page knows of each cell: whether he looks at it (1) and knows it (2)
+    fog: Vec<u8>,
 }
 
 /// A frame of this game, or how many of them, in those of the page. What never comes does not come there either.
@@ -378,7 +382,18 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
     }
 }
 
+/// In `fog`: the page has heard nothing of this cell yet.
+const NOT_TOLD: u8 = u8::MAX;
+
 impl Twins {
+    /// From now on this player sits at the page. True: another one than before, so all cells have to be looked at once more.
+    pub fn sit(&mut self, player: u8) -> bool {
+        let isOther = std::mem::replace(&mut self.seat, player) != player;
+        if isOther {
+            self.fog.clear()
+        }
+        isOther
+    }
     fn of(&mut self, object: Obj) -> &mut Twin {
         let place = object.place();
         if self.twins.len() <= place {
@@ -556,14 +571,21 @@ impl Twins {
             })
         }
 
-        // Which part of the map is the whole of it, and the cells that others see than before: their number, who looks at them, and above these 16 bits who knows them.
+        // Which part of the map is the whole of it, and the cells that the one who sits at the page sees otherwise than before: their number, above it a bit for whether he looks at it, and one for whether he knows it.
         to.push(w.the::<TerrainLogic>().m_activeBoundary as u32);
         let count = to.len();
         to.push(0);
-        w.the_mut::<PartitionManager>()
-            .sight
-            .takeChanged(|cell, clear, explored| to.extend([cell as u32, clear.mask() as u32 | (explored.mask() as u32) << 16]));
-        to[count] = (to.len() - count - 1) as u32 / 2
+        let (seat, fog) = (self.seat, &mut self.fog);
+        w.the_mut::<PartitionManager>().sight.takeChanged(|cell, clear, explored| {
+            let now = clear.has(seat) as u8 | (explored.has(seat) as u8) << 1;
+            if fog.len() <= cell {
+                fog.resize(cell + 1, NOT_TOLD)
+            }
+            if std::mem::replace(&mut fog[cell], now) != now {
+                to.push(cell as u32 | (now as u32) << 30)
+            }
+        });
+        to[count] = (to.len() - count - 1) as u32
     }
 }
 

@@ -296,8 +296,8 @@ export function positionStartSpots_AsciiString(mapName: string, buttonMapStartPo
     let i = 0
     for (; i < mmd.m_numPlayers && mmd.m_isMultiplayer; ++i) {
       const pos = mmd.m_waypoints.get(`Player_${i + 1}_Start`) // start pos waypoints are 1-based
-      if (pos) {
-        positionStartSpotControls(buttonMapStartPositions[i]!, mapWindow, pos, mmd, buttonMapStartPositions)
+      if (pos && buttonMapStartPositions[i]) {
+        positionStartSpotControls(buttonMapStartPositions[i], mapWindow, pos, mmd, buttonMapStartPositions)
         buttonMapStartPositions[i]?.winHide(false)
       }
     }

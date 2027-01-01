@@ -103,6 +103,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   draw?: string | undefined
   /** The logic is the engine in Rust, on so many threads. */
   rust?: string | undefined
+  /** More words of the address, such as { armies: '64' }. */
+  asked?: Record<string, string>
   /** What of the better graphics is on, as in src/rust/enhance.ts: 213 */
   enhance?: string | undefined
   /** 16 bytes, by which the relay knows this player again. */
@@ -331,7 +333,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, asked = {}, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -342,6 +344,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     address.searchParams.set('threads', rust)
   }
   if (enhance) address.searchParams.set('enhance', enhance)
+  for (const [word, value] of Object.entries(asked)) address.searchParams.set(word, value)
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
   const launched = await { chromium, firefox, webkit }[browser].launch({ headless: !hasWindow, ...{
     // Without `channel` it is a smaller Chromium, which never asks for a card.
@@ -471,6 +474,13 @@ export async function raiseAll(game: Game, folder: string): Promise<void> {
   }
 }
 
+/** Which functions have taken the most of a profile over so many seconds */
+export function describeProfile(profile: Profile, seconds: number, count = 40): string {
+  const names = new Map(profile.nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, `${functionName || '(anonymous)'} ${lineNumber + 1}`])), own = new Map<string, number>()
+  profile.samples.forEach((id, at) => own.set(names.get(id)!, (own.get(names.get(id)!) ?? 0) + (profile.timeDeltas[at + 1] ?? 0) / 1000))
+  return ['milliseconds a second, by function and its line in worker.js:', ...[...own].sort((a, b) => b[1] - a[1]).slice(0, count).map(([name, time]) => `  ${(time / seconds).toFixed(1)} ${name}`)].join('\n')
+}
+
 async function runStep(game: Game, step: string, out: string, enhance: number): Promise<void> {
   const [, name, rest] = /^(\S+)\s*(.*)$/s.exec(step)!
   const numbers = rest!.split(',').map(Number)
@@ -537,10 +547,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
       const profile = await game.profile(x)
       if (profile === null) return
       writeFileSync(join(out, 'play.cpuprofile'), JSON.stringify(profile))
-      const names = new Map(profile.nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, `${functionName || '(anonymous)'} ${lineNumber + 1}`]))
-      const own = new Map<string, number>()
-      profile.samples.forEach((id, at) => own.set(names.get(id)!, (own.get(names.get(id)!) ?? 0) + (profile.timeDeltas[at + 1] ?? 0) / 1000))
-      return console.log(['milliseconds a second, by function and its line in worker.js:', ...[...own].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([name, time]) => `  ${(time / x).toFixed(1)} ${name}`)].join('\n'))
+      return console.log(describeProfile(profile, x))
     }
     case 'click': return press('left')
     case 'rclick': return press('right')

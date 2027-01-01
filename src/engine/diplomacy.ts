@@ -20,7 +20,7 @@
 
 import {
   AnimTypes, AnimateWindowManager, G, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetListBoxGetNumEntries, GadgetListBoxReset, GadgetRadioSetSelection,
-  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, type Ref, StaticNameKey, type WindowLayout,
+  GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, ROWS, type Ref, StaticNameKey, type WindowLayout,
   WindowMsgHandledType,
 } from './all.ts'
 
@@ -307,7 +307,7 @@ export function PopulateInGameDiplomacyPopup(): void {
   const TheGameText = G.TheGameText!
 
   let rowNum = 0
-  for (let slotNum = 0; slotNum < MAX_SLOTS; ++slotNum) {
+  for (let slotNum = 0; slotNum < MAX_SLOTS && rowNum < ROWS; ++slotNum) {
     const slot = TheGameInfo.getConstSlot(slotNum)
     if (slot && slot.isOccupied()) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slotNum}`))!
@@ -373,7 +373,7 @@ export function PopulateInGameDiplomacyPopup(): void {
     }
   }
 
-  while (rowNum < MAX_SLOTS) {
+  while (rowNum < ROWS) {
     file.slotNumInRow[rowNum] = -1
     staticTextPlayer[rowNum]?.winHide(true)
     staticTextSide[rowNum]?.winHide(true)

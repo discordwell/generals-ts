@@ -129,7 +129,7 @@ export class ControlBar_Observer {
     }
 
     if (G.TheRecorder!.isMultiplayer()) {
-      for (let i = 0; i < MAX_SLOTS; ++i) {
+      for (let i = 0; i < MAX_SLOTS && currentButton < MAX_BUTTONS; ++i) {
         const p = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(format('player%d', i)))
         if (p) {
           if (p.isPlayerObserver()) continue

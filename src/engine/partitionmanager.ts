@@ -788,7 +788,7 @@ export class SightingInfo extends Snapshot {
 }
 
 export class ShroudStatusStoreRestore {
-  m_foggedOrRevealed: ((number)[])[] = Array.from({ length: 16 }, () => [])
+  m_foggedOrRevealed: ((number)[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
   m_cellsWide: number = 0
 }
 
