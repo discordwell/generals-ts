@@ -3,6 +3,8 @@
 //! `goal` is what the state wants. On the way to it something may come first (the blast lifts him up, the parachute opens), and a goal that is a round may be broken for a moment: a shot while he aims, a new magazine or a look around
 //! while he waits. Whatever ends falls back to the goal.
 //!
+//! Who carries his weapon low while he goes (the missile defender) has movements between that and his shoulder: `set_off` into walking, `dash_off` into running, `halt` out of both, and `take_aim`. Who dies while he has it low dies so that it falls from there.
+//!
 //! Whose shot throws him a step back has `brace` beside `fire`: he stands braced (`brace`) until the next shot hits him there (`fire_on`), and steps forward again (`recover`) when none has come for a while.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
@@ -114,8 +116,17 @@ const BRACES_ON: f32 = 1.3;
 const STILL_BACK: f32 = 0.24;
 /// What a shot does to him while he stands braced: one, or several that take turns by chance
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
+/// How he dies when he is shot, and the same for who carries his weapon low just then
+const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
+
+/// Where somebody has a weapon that he carries low while he goes
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Carries {
+    Low,
+    High,
+}
 
 impl Playing {
     pub fn begin(doing: &Doing, all: &impl Repertoire) -> Playing {
@@ -225,9 +236,13 @@ impl Playing {
                 // He comes down first.
                 _ if is(PARACHUTING) => "hang",
                 _ if is(FREEFALL) => "free_fall",
-                "die_back" | "die_front" | "die_spin" | "crash" => self.goal,
-                _ if is(SPLATTED) => "die_front",
-                _ => ["die_back", "die_front", "die_spin"][(doing.number.wrapping_mul(0x9e37_79b9) >> 16) as usize % 3],
+                "crash" => "crash",
+                begun if DEATHS.iter().flatten().any(|&death| death == begun) => begun,
+                _ => {
+                    let chosen = if is(SPLATTED) { 1 } else { (doing.number.wrapping_mul(0x9e37_79b9) >> 16) as usize % 3 };
+                    let [death, low] = DEATHS[chosen];
+                    has(low).filter(|_| self.carries(all) == Some(Carries::Low)).unwrap_or(death)
+                }
             };
         } else if is(STUNNED_FLAILING) {
             has("flail")
@@ -307,16 +322,40 @@ impl Playing {
         others.into_iter().flatten().nth(chosen).unwrap_or(FURTHER[0])
     }
 
+    /// Where he has his weapon now. None: somewhere else, in his hands, on the ground or in the air.
+    fn carries(&self, all: &impl Repertoire) -> Option<Carries> {
+        let is_first_half = self.now.second < 0.5 * all.of(self.now.movement).seconds;
+        Some(match self.name {
+            "walk" | "run" | "limp" => Carries::Low,
+            "take_aim" | "halt" if is_first_half => Carries::Low,
+            "set_off" | "dash_off" if !is_first_half => Carries::Low,
+            "stand" | "wounded" | "hurt" | "helmet" | "raise" | "aim" | "lower" | "fire" | "brace" | "recover" | "take_aim" | "halt" | "set_off"
+            | "dash_off" => Carries::High,
+            name if FURTHER.contains(&name) => Carries::High,
+            _ => return None,
+        })
+    }
+
     /// Begins what leads from one goal to the one that he has now, if there is a movement for it, and else the goal itself.
     fn go_over(&mut self, was: &str, all: &impl Repertoire) {
+        let carries = self.carries(all);
+        let is_low = carries == Some(Carries::Low);
         let first = match (was, self.goal) {
             ("free_fall", "hang") => "chute_opens",
             ("hang" | "chute_opens", "stand") => "touch_down",
             (_, "flail") => "blown_up",
             // What he carries low he brings up to his eye, and from one stance to the other he sets one foot and then the other. A shot waits for none of it.
-            ("run" | "walk" | "limp", "aim") => "take_aim",
-            ("stand" | "wounded", "aim") => "raise",
+            ("run" | "walk" | "limp" | "stand" | "wounded", "aim") => {
+                if is_low {
+                    "take_aim"
+                } else {
+                    "raise"
+                }
+            }
+            ("run" | "walk" | "limp" | "aim", "stand" | "wounded") if is_low => "halt",
             ("aim", "stand" | "wounded") => "lower",
+            (_, "walk" | "limp") if carries == Some(Carries::High) => "set_off",
+            (_, "run") if carries == Some(Carries::High) => "dash_off",
             (_, goal) => goal,
         };
         self.start(if all.find(first).is_some() { first } else { self.goal }, all);
@@ -324,14 +363,20 @@ impl Playing {
 
     fn start(&mut self, name: &'static str, all: &impl Repertoire) {
         let Some(movement) = all.find(name).or_else(|| all.find("stand")) else { return };
+        let was = self.now;
         // Two can be mixed and not three: of a passing that has hardly begun the older one goes on.
         if self.over >= 0.5 {
             self.before = self.now;
         }
-        let Movement { seconds, way, .. } = all.of(movement);
+        let Movement { seconds, way, is_round } = all.of(movement);
         // Who begins to walk while he runs goes on with the same foot.
-        let was = all.of(self.before.movement);
-        let second = if way > 0.0 { if was.way > 0.0 { self.before.second / was.seconds * seconds } else { self.random() * seconds } } else { 0.0 };
+        let going = [was, self.before].into_iter().find(|part| all.of(part.movement).way > 0.0);
+        let second = match going {
+            _ if way <= 0.0 => 0.0,
+            Some(part) => part.second / all.of(part.movement).seconds * seconds,
+            None if is_round => self.random() * seconds,
+            None => 0.0,
+        };
         let is_still = self.is_thrown_back() || self.braces && self.name == "aim" && self.over >= 1.0;
         self.over = 0.0;
         self.over_pace = 0.0;
@@ -343,6 +388,7 @@ impl Playing {
                 ("fire" | "fire_on" | "fire_on_2" | "fire_on_3", "brace") => 0.1,
                 // An order takes him out of it: his foot has a long way.
                 _ if self.is_thrown_back() || self.name == "recover" => 0.2,
+                (_, "set_off" | "dash_off") => 0.15,
                 ("crash", "stand") => 0.5,
                 ("stand" | "aim", "aim" | "stand") | (_, "load") => 0.2,
                 _ => 0.1,
@@ -483,6 +529,72 @@ mod tests {
         ("die_front", 2.6, false, 0.0),
         ("die_spin", 2.4, false, 0.0),
     ]);
+    /// Who has it on his shoulder while he stands, and slung low while he goes
+    const SLUNG: Man = Man(&[
+        ("stand", 5.0, true, 0.0),
+        ("walk", 1.1, true, 11.5),
+        ("run", 0.7333, true, 16.0),
+        ("aim", 4.0, true, 0.0),
+        ("raise", 0.6, false, 0.0),
+        ("take_aim", 0.5, false, 0.0),
+        ("halt", 0.9, false, 0.0),
+        ("set_off", 0.8667, false, 9.06),
+        ("dash_off", 0.6667, false, 14.5),
+        ("load", 6.0, false, 0.0),
+        ("die_back", 2.3, false, 0.0),
+        ("die_front", 2.6, false, 0.0),
+        ("die_spin", 2.4, false, 0.0),
+        ("die_back_low", 2.3, false, 0.0),
+        ("die_front_low", 2.6, false, 0.0),
+        ("die_spin_low", 2.4, false, 0.0),
+    ]);
+    fn goes(playing: &mut Playing, doing: Doing, frames: u32) -> Vec<&'static str> {
+        let mut names = vec![playing.name];
+        for _ in 0..frames {
+            playing.go_on(&doing, &SLUNG, STEP);
+            if *names.last().unwrap() != playing.name {
+                names.push(playing.name);
+            }
+        }
+        names
+    }
+
+    #[test]
+    fn from_standing_to_going_and_back_the_weapon_has_a_movement_of_its_own() {
+        let still = Doing { number: 5, ..Doing::default() };
+        let at = |speed| Doing { states: MOVING, speed, ..still };
+        let mut playing = Playing::begin(&still, &SLUNG);
+        assert_eq!(goes(&mut playing, at(11.0), 60), ["stand", "set_off", "walk"]);
+        assert_eq!(goes(&mut playing, still, 40), ["walk", "halt", "stand"]);
+        // He walks for the first frames before he is fast, and his foot goes on.
+        assert_eq!(goes(&mut playing, at(8.0), 3), ["stand", "set_off"]);
+        let part = playing.now.second / 0.8667;
+        assert_eq!(goes(&mut playing, at(20.0), 1), ["set_off", "dash_off"]);
+        assert!((playing.now.second / 0.6667 - part).abs() < 0.04, "{} after {part}", playing.now.second / 0.6667);
+        assert_eq!(goes(&mut playing, at(20.0), 40), ["dash_off", "run"]);
+        assert_eq!(goes(&mut playing, Doing { states: ATTACKING, ..still }, 20), ["run", "take_aim", "aim"]);
+        // It is still on his shoulder.
+        assert_eq!(goes(&mut playing, at(20.0), 4), ["aim", "dash_off"]);
+        assert_eq!(goes(&mut playing, Doing { states: ATTACKING, ..still }, 22), ["dash_off", "raise", "aim"]);
+    }
+
+    #[test]
+    fn who_dies_while_he_carries_it_low_does_not_lift_it_first() {
+        for number in 0..40 {
+            let run = Doing { states: MOVING, speed: 20.0, number, ..Doing::default() };
+            for (before, is_low) in [
+                (run, true),
+                (Doing { states: MOVING, speed: 10.0, ..run }, true),
+                (Doing { states: 0, speed: 0.0, ..run }, false),
+                (Doing { states: ATTACKING, speed: 0.0, ..run }, false),
+            ] {
+                let mut playing = Playing::begin(&before, &SLUNG);
+                let names = goes(&mut playing, Doing { states: DYING, speed: 0.0, ..run }, 120);
+                assert!(names.len() == 2 && names[1].starts_with("die_") && names[1].ends_with("_low") == is_low, "once, and from where he has it: {names:?}");
+            }
+        }
+    }
+
     /// So many shots, `every` seconds one behind the other. What he does, each thing once; all further shots count as one.
     fn shots(playing: &mut Playing, doing: &mut Doing, count: u32, every: f32) -> Vec<&'static str> {
         let mut names = vec![playing.name];

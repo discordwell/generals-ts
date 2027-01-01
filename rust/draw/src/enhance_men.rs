@@ -321,7 +321,14 @@ Bone poseAt(uint at) {
   ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
   return Bone(texelFetch(poses, texel, 0), texelFetch(poses, texel + ivec2(1, 0), 0));
 }
-Bone mixed(Bone a, Bone b, float part) { return Bone(between(a.turn, b.turn, part), mix(a.place, b.place, part)); }
+// What is there in only one of the two (an empty tube that is thrown away) does not grow or shrink on its way: it is where it is in that one, or it is not there.
+Bone mixed(Bone a, Bone b, float part) {
+  if ((a.place.w > .01) != (b.place.w > .01)) {
+    if (part < .5) return a;
+    return b;
+  }
+  return Bone(between(a.turn, b.turn, part), mix(a.place, b.place, part));
+}
 Bone madeBy(uvec4 part, uint bone) {
   uint frames = part.y & 0x7fffffffu;
   bool isRound = part.y != frames;
