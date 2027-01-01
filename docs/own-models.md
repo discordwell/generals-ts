@@ -1,0 +1,32 @@
+# Models of our own
+
+With "Graphics: Upscaled" a model that we have made ourselves can stand in the place of one of the game's. It has the same bones and so the same movements, the colour of its army, its shadow, and it comes and goes where the game's would.
+Nothing else knows of it: the logic, what a click finds, sizes and the places from which shots start are those of the game's model. With Original, on a weak card, and wherever something is wrong with our file, the game's own is drawn.
+
+Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours: what moves them, the skeleton and the movements, comes from the player's own files while he plays.
+
+## The form of the file
+
+- **One `.glb` (glTF 2.0), and its name is that of the game's model whose place it takes.** If it stands for several, `replaces` in the extras of the scene or of the asset names them: a list, or a text with commas. In Blender that is a custom property of
+  the scene, and the exporter has to have "Custom Properties" on. All of them need the bones that the file uses.
+- **Where it stands:** one unit of length is one of the game's. In Blender Z is up, the model looks along +X and stands at 0. The exporter's "+Y up" stays on, it is turned back here.
+- **Bones:** one armature with the names of the game's bones, where the game's model has them at rest. One on which nothing hangs may be missing. How a bone is turned does not matter, only its name and place. The model is made in the pose
+  in which the game's lies in its file, arms and weapon out to the sides.
+- **Weights:** up to four bones for each corner. What is stiff hangs on one.
+- **The body** is every mesh that has none of the names of the game's parts. It takes the place of the game's skin. There may be several.
+- **A part of the game's model keeps the game's own look if the file has none of its name:** the flash at the muzzle, a flag, a turret. An object with the name of a part takes its place, hangs on its bone, and is hidden and shown with it. So a vehicle
+  or a building is made part by part, and may be made in steps. A part that the body has already: `without`, beside `replaces`, names it, and nobody sees it any more.
+- **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
+- **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
+  itself. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, what shines of itself, a second unfolding.
+- **The colour of the army:** in a material whose name ends in `_army` the alpha of the colour picture says how much of a point is the army's, from 0 to 1. Such places are painted light grey, with folds and seams: the army's colour is multiplied onto
+  them. Without alpha all of the material is the army's. `alphaMode` stays OPAQUE.
+- **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it.
+- **Size:** no larger than the game's in any direction, and the same outline from where one plays, since players tell units and judge distances by it.
+- **No movements, no pattern, no picture of the game's in it.**
+
+Whoever makes one begins with the skeleton of the game's:
+
+    node tools/models/template.ts FOLDER NAME OUT.glb
+
+writes the bones at rest, the game's mesh as a pattern, and all its movements, and says which parts are hidden, which flash and where shots start. **That file is made out of Electronic Arts' work and stays at home.**

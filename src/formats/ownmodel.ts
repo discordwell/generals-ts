@@ -1,0 +1,202 @@
+// A model of our own that stands in the place of one of the game's (docs/own-models.md): a .glb file with the names of the game's bones. Here it is read, and laid on the model that the player's files have. Whatever is wrong
+// with a file is an error in words, and then the game's own model stays.
+
+import { Glb, type GltfTexture } from './glb.ts'
+
+/** What has to be known of the game's model. */
+export interface Theirs {
+  /** How many times as large it is as in its file */
+  scale: number
+  /** At rest */
+  bones: readonly { name: string; place: readonly number[] }[]
+  /** `isSeen`: it is a mesh, and not a box for the pointer. */
+  parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean }[]
+}
+
+export interface OwnMaterial {
+  name: string
+  /** The alpha of its picture says where the colour of the army lies. */
+  isArmy: boolean
+  isTwoSided: boolean
+  /** Below this alpha is a hole. 0: it has none. */
+  holes: number
+  colour: number[]
+  metal: number
+  rough: number
+  /** How much the shade in the picture counts */
+  shade: number
+  /** How much the normals of the picture count */
+  bend: number
+  /** In `pictures`: colour, normals, and shade, roughness and metal. -1 for none */
+  pictures: [number, number, number]
+}
+export interface OwnMesh {
+  name: string
+  material: number
+  /** In steps of the world, as the game has its models: Z is up, and it looks along X. */
+  places: Float32Array
+  normals: Float32Array
+  coordinates: Float32Array
+  /** Four for each corner, in `bones` of the model, and how much each of them holds it: together 255. Null: all of it hangs on `bone`. */
+  links: Uint32Array | null
+  weights: Uint8Array | null
+  /** -1 if it hangs on none */
+  bone: number
+  corners: Uint32Array
+}
+export interface OwnModel {
+  replaces: string[]
+  without: string[]
+  bones: { name: string; place: number[] }[]
+  materials: OwnMaterial[]
+  meshes: OwnMesh[]
+  pictures: { type: string; bytes: Uint8Array<ArrayBuffer> }[]
+}
+
+/** What the drawing bears of one model. A good one is far below it. */
+export const MOST = { bytes: 16 << 20, triangles: 60_000, corners: 120_000, materials: 8, bones: 255, picture: 4096 }
+/** So far may a bone of the file lie beside that of the game, in steps of the world: then it is another skeleton. */
+const BESIDE = 0.5
+/** Bits of `Unit::hidden` */
+const PARTS_WITH_A_BIT = 96
+const ALWAYS_SEEN = 255
+
+type Matrix = ArrayLike<number>
+const SAME: Matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+/** By columns, as glTF has them */
+const times = (a: Matrix, b: Matrix): number[] => Array.from({ length: 16 }, (_, i) => a[i % 4]! * b[i - (i % 4)]! + a[(i % 4) + 4]! * b[i - (i % 4) + 1]! + a[(i % 4) + 8]! * b[i - (i % 4) + 2]! + a[(i % 4) + 12]! * b[i - (i % 4) + 3]!)
+function matrixOf({ matrix, translation: [x, y, z] = [0, 0, 0], rotation: [a, b, c, d] = [0, 0, 0, 1], scale: [u, v, w] = [1, 1, 1] }: { matrix?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }): Matrix {
+  if (matrix) return matrix
+  const [i, j, k, r] = [a!, b!, c!, d!]
+  return [
+    (1 - 2 * (j * j + k * k)) * u!, 2 * (i * j + k * r) * u!, 2 * (i * k - j * r) * u!, 0,
+    2 * (i * j - k * r) * v!, (1 - 2 * (i * i + k * k)) * v!, 2 * (j * k + i * r) * v!, 0,
+    2 * (i * k + j * r) * w!, 2 * (j * k - i * r) * w!, (1 - 2 * (i * i + j * j)) * w!, 0,
+    x!, y!, z!, 1,
+  ]
+}
+/** glTF has Y up and looks along X too. */
+const turnedUp = (x: number, y: number, z: number): [number, number, number] => [x, -z, y]
+const turnsOver = (m: Matrix): boolean => m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) + m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) < 0
+
+const listOf = (from: unknown): string[] => (Array.isArray(from) ? from.map(String) : typeof from === 'string' ? from.split(',') : []).map(name => name.trim().toLowerCase()).filter(name => name !== '')
+/** Blender puts a number behind a name that it has already. */
+export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').trim().toLowerCase()
+
+/** `name` is that of the file: whose place it takes, if it says nothing else. */
+export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
+  if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
+  const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown })
+  const replaces = said.flatMap(({ replaces }) => listOf(replaces))
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), bones: [], materials: [], meshes: [], pictures: [] }
+
+  // Where each node is
+  const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
+  nodes.forEach((node, i) => node.children?.forEach(child => void (parents[child] = i)))
+  const placeOf = (node: number, depth = 0): Matrix => {
+    if (!nodes[node] || depth > nodes.length) throw new Error('The nodes of the file hang on each other in a ring.')
+    return (places[node] ??= parents[node]! < 0 ? matrixOf(nodes[node]) : times(placeOf(parents[node]!, depth + 1), matrixOf(nodes[node])))
+  }
+
+  // Bones
+  const boneOf = new Map<number, number>()
+  for (const { joints } of json.skins ?? []) {
+    for (const joint of joints) {
+      if (boneOf.has(joint)) continue
+      const at = placeOf(joint)
+      boneOf.set(joint, model.bones.push({ name: (nodes[joint]?.name ?? '').trim(), place: turnedUp(at[12]!, at[13]!, at[14]!) }) - 1)
+    }
+  }
+  if (model.bones.length > MOST.bones) throw new Error(`It has ${model.bones.length} bones. ${MOST.bones} are the most.`)
+  const boneAbove = (node: number): number => {
+    for (let at = node, steps = 0; at >= 0 && steps <= nodes.length; at = parents[at]!, steps++) if (boneOf.has(at)) return boneOf.get(at)!
+    return -1
+  }
+
+  // Materials and their pictures
+  const pictureOf = new Map<number, number>()
+  const picture = (from: GltfTexture | undefined, what: string): number => {
+    if (!from) return -1
+    if (from.texCoord) throw new Error(`${what} uses a second unfolding of the model. Only the first one is read.`)
+    const texture = json.textures?.[from.index], source = texture?.extensions?.EXT_texture_webp?.source ?? texture?.source ?? -1, image = json.images?.[source]
+    if (!image) throw new Error(`${what} names a picture that is not there.`)
+    if (!pictureOf.has(source)) pictureOf.set(source, model.pictures.push({ type: image.mimeType ?? '', bytes: glb.piece(image.bufferView).slice() }) - 1)
+    return pictureOf.get(source)!
+  }
+  const materials = json.materials?.length ? json.materials : [{ name: 'none' }]
+  if (materials.length > MOST.materials) throw new Error(`It has ${materials.length} materials. ${MOST.materials} are the most.`)
+  for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, alphaMode, alphaCutoff = 0.5, doubleSided = false } of materials) {
+    const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`)
+    model.materials.push({
+      name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
+      metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1,
+      pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter],
+    })
+  }
+
+  // Meshes
+  let triangles = 0, corners = 0
+  nodes.forEach((node, number) => {
+    const mesh = node.mesh === undefined ? null : json.meshes?.[node.mesh]
+    if (!mesh) return
+    const name = (node.name ?? mesh.name ?? '').trim(), skin = node.skin === undefined ? null : json.skins?.[node.skin], own = placeOf(number)
+    const back = skin?.inverseBindMatrices === undefined ? null : glb.numbers(skin.inverseBindMatrices, 'MAT4').values
+    // Where a corner that hangs on a joint is in the file's own pose. Blender's own pose of an armature may differ from where the corners lie.
+    const ways = skin?.joints.map((joint, i) => (back ? times(placeOf(joint), back.subarray(16 * i, 16 * i + 16)) : placeOf(joint)))
+    for (const { attributes, indices, material = 0, mode = 4 } of mesh.primitives) {
+      if (mode !== 4) throw new Error(`'${name}' does not consist of single triangles.`)
+      if (!model.materials[material]) throw new Error(`'${name}' names a material that is not there.`)
+      if (attributes.POSITION === undefined || attributes.NORMAL === undefined) throw new Error(`'${name}' has no ${attributes.POSITION === undefined ? 'corners' : 'normals: export them'}.`)
+      const { count, values: from } = glb.numbers(attributes.POSITION, 'VEC3'), up = glb.numbers(attributes.NORMAL, 'VEC3').values
+      const at = attributes.TEXCOORD_0 === undefined ? null : glb.numbers(attributes.TEXCOORD_0, 'VEC2').values
+      if (!at && model.materials[material].pictures.some(picture => picture >= 0)) throw new Error(`'${name}' has pictures and no unfolding for them.`)
+      const order = indices === undefined ? Float64Array.from({ length: count }, (_, i) => i) : glb.numbers(indices, 'SCALAR').values
+      triangles += order.length / 3
+      corners += count
+      if (order.length % 3 || up.length !== from.length || (at && at.length !== 2 * count) || order.some(corner => corner >= count)) throw new Error(`The corners of '${name}' do not fit together.`)
+      if (triangles > MOST.triangles || corners > MOST.corners) throw new Error(`It has too many faces: ${MOST.triangles} triangles and ${MOST.corners} corners are the most.`)
+      if (order.length === 0) continue
+      const made: OwnMesh = { name, material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), corners: Uint32Array.from(order) }
+      let held: { joints: Float64Array; weights: Float64Array } | null = null
+      if (skin) {
+        if (attributes.JOINTS_0 === undefined || attributes.WEIGHTS_0 === undefined) throw new Error(`'${name}' has an armature, and its corners hang on no bone.`)
+        held = { joints: glb.numbers(attributes.JOINTS_0, 'VEC4').values, weights: glb.numbers(attributes.WEIGHTS_0, 'VEC4').values }
+        if (held.joints.length !== 4 * count || held.weights.length !== 4 * count) throw new Error(`The weights of '${name}' do not fit together.`)
+        made.links = new Uint32Array(4 * count)
+        made.weights = new Uint8Array(4 * count)
+      }
+      for (let v = 0; v < count; v++) {
+        let way = own
+        if (held) {
+          const all = [0, 1, 2, 3].map(k => ({ joint: held.joints[4 * v + k]!, weight: held.weights[4 * v + k]! })).sort((a, b) => b.weight - a.weight), sum = all.reduce((sum, { weight }) => sum + weight, 0)
+          if (!(sum > 0)) throw new Error(`A corner of '${name}' hangs on no bone.`)
+          const mixed = new Array<number>(16).fill(0)
+          let left = 255
+          all.forEach(({ joint, weight }, k) => {
+            const bone = boneOf.get(skin!.joints[joint] ?? -1)
+            if (weight > 0 && bone === undefined) throw new Error(`A corner of '${name}' hangs on a bone that is not there.`)
+            if (weight <= 0) return
+            const part = Math.min(left, k === 3 ? left : Math.round((255 * weight) / sum))
+            left -= part
+            made.links![4 * v + k] = bone!
+            made.weights![4 * v + k] = part
+            ways![joint]!.length // A joint with a corner has a place.
+            for (let i = 0; i < 16; i++) mixed[i]! += (ways![joint]![i]! * weight) / sum
+          })
+          made.weights![4 * v]! += left
+          way = mixed
+        }
+        const [x, y, z] = [from[3 * v]!, from[3 * v + 1]!, from[3 * v + 2]!], [a, b, c] = [up[3 * v]!, up[3 * v + 1]!, up[3 * v + 2]!]
+        const turn = (x: number, y: number, z: number, one: number): [number, number, number] => turnedUp(way[0]! * x + way[4]! * y + way[8]! * z + one * way[12]!, way[1]! * x + way[5]! * y + way[9]! * z + one * way[13]!, way[2]! * x + way[6]! * y + way[10]! * z + one * way[14]!)
+        const normal = turn(a, b, c, 0), long = Math.hypot(...normal) || 1
+        made.places.set(turn(x, y, z, 1), 3 * v)
+        made.normals.set(normal.map(part => part / long), 3 * v)
+      }
+      if (turnsOver(held ? ways![0]! : own)) for (let t = 0; t < made.corners.length; t += 3) [made.corners[t + 1], made.corners[t + 2]] = [made.corners[t + 2]!, made.corners[t + 1]!]
+      model.meshes.push(made)
+    }
+  })
+  if (model.meshes.length === 0) throw new Error('There is no mesh in it.')
+  return model
+}
