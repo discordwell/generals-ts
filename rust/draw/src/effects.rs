@@ -12,7 +12,7 @@ use crate::format::{Plain, rows};
 use crate::gl;
 use crate::particle::{Particle, Particles};
 use crate::pose::{Vector, add, cross, dot};
-use crate::scene::{Item, View};
+use crate::scene::{Item, View, cover};
 use crate::shader::{self, GLOWS, OWN, Program, Traits};
 use crate::store::Skin;
 
@@ -720,10 +720,10 @@ impl Effects {
 /// What a quad covers of the picture, as `Item::place`
 fn circle(quad: &Quad, view: &View, wide: f32) -> [f32; 3] {
     let middle = times(add(quad.from, quad.to), 0.5);
-    let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
+    let seen = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
     let length = |a: Vector| dot(a, a).sqrt();
     let (from, to) = (length(quad.from_half), length(quad.to_half));
-    [x / depth, y / depth, (0.5 * length(minus(quad.to, quad.from)) + if from > to { from } else { to }) * wide / depth]
+    cover(seen, 0.5 * length(minus(quad.to, quad.from)) + if from > to { from } else { to }, wide)
 }
 
 /// Points the attributes to the quads from this one on.

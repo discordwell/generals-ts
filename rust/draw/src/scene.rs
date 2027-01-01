@@ -136,6 +136,12 @@ pub struct Item {
     instance: Instance,
 }
 
+/// What a ball covers of the picture, as `Item::place`. The camera may stand in it, and its middle behind the camera: the far lamp of a car that drives by from near.
+pub fn cover([x, y, _, depth]: [f32; 4], radius: f32, wide: f32) -> [f32; 3] {
+    let near = if depth > radius { depth } else { radius };
+    [x / near, y / near, radius * wide / near]
+}
+
 /// Rows and columns of a board that is laid over the picture, to find what lies over what
 const BOARD: [usize; 2] = [192, 128];
 
@@ -827,9 +833,9 @@ impl Scene {
                             [sphere[0], sphere[1], sphere[2]],
                             rotate(unit.turn.map(|k| k as f32 / 32767.0), [ball[0], ball[1], ball[2]].map(|k| k * unit.scale)),
                         );
-                        let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
-                        let radius = ball[3] * unit.scale * wide / depth;
-                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, run: 0, layer: 0, instance });
+                        let seen = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
+                        let place = cover(seen, ball[3] * unit.scale, wide);
+                        self.items.push(Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, instance });
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
@@ -878,9 +884,8 @@ impl Scene {
         // What it covers of the picture, and how far off its middle is
         let circle = |at: usize| {
             let sphere = between(&self.frames.spheres[at], self.view.phase);
-            let [x, y, _, depth] = self.view.camera.map(|row| dot([row[0], row[1], row[2]], [sphere[0], sphere[1], sphere[2]]) + row[3]);
-            let near = if depth > sphere[3] { depth } else { sphere[3] };
-            ([x / near, y / near, sphere[3] * wide / near], depth, sphere[3])
+            let seen = self.view.camera.map(|row| dot([row[0], row[1], row[2]], [sphere[0], sphere[1], sphere[2]]) + row[3]);
+            (cover(seen, sphere[3], wide), seen[3], sphere[3])
         };
         self.nearest.clear();
         self.nearest.resize(BOARD[0] * BOARD[1], f32::MAX);
@@ -1111,4 +1116,17 @@ fn planes(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
         let length = dot(normal, normal).sqrt();
         plane.map(|k| k / length)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lamp_whose_middle_is_behind_the_camera_lies_over_what_is_in_front_of_it() {
+        let item = |seen: [f32; 4], turn| Item { place: cover(seen, 2.0, 1.5), depth: seen[3], turn, ..Item::default() };
+        let mut items = [item([10.0, 0.0, 0.0, 40.0], 1), item([3.0, 0.5, 0.0, -1.0], 2)];
+        layers(&mut items, &mut Vec::new());
+        assert_eq!(items.map(|item| item.layer), [0, 1]);
+    }
 }
