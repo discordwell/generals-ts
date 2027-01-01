@@ -30,7 +30,7 @@ function room(): { entry: GameWindow; parent: GameWindow; renamed: string[]; wri
   entry.winSetUserData(Object.assign(new _EntryData(), { text: new Text(), sText: new Text(), constructText: new Text(), maxTextLen: 13 }))
   line.winSetUserData(Object.assign(new _ComboBoxData(), { editBox: entry }))
   const renamed: string[] = []
-  Object.assign(file, { parentLanGameOptions: parent, localSlot: 0, written: null, LANisShuttingDown: false, LANbuttonPushed: false })
+  Object.assign(file, { parentLanGameOptions: parent, localSlot: 0, written: null, asksName: false, LANisShuttingDown: false, LANbuttonPushed: false })
   file.comboBoxPlayer[0] = line
   G.TheLAN = { GetMyName: () => 'Player 12', RequestNameChange: (name: string) => void renamed.push(name) } as unknown as typeof G.TheLAN
   const data = entry.winGetUserData() as _EntryData
@@ -43,6 +43,25 @@ function room(): { entry: GameWindow; parent: GameWindow; renamed: string[]; wri
   }
 }
 const round = (): void => LanGameOptionsMenuUpdate(null as never, null)
+
+test('whoever has no name is asked for it when the menu has come up, but not from under something else that he writes', () => {
+  const { entry, parent } = room(), chat = new TestWindow()
+  chat.winSetSystemFunc(((_window: unknown, message: number, _a: unknown, wants: { value: boolean }) => (message === GameWindowMessage.GWM_INPUT_FOCUS ? ((wants.value = true), 1) : 0)) as never)
+  let isUp = false
+  G.TheTransitionHandler = { isFinished: () => isUp } as unknown as typeof G.TheTransitionHandler
+  const isMarked = (): boolean => (entry.winGetUserData() as _EntryData).isMarked
+  for (const [where, expected] of [[null, true], [parent, true], [chat, false]] as const) {
+    isUp = false
+    file.asksName = true
+    G.TheWindowManager!.winSetFocus(null)
+    G.TheWindowManager!.winSetFocus(where)
+    round()
+    assert.equal(isMarked(), false)
+    isUp = true
+    round()
+    assert.deepEqual([isMarked(), G.TheWindowManager!.winGetFocus() === entry], [expected, expected])
+  }
+})
 
 test('the first letter takes the place of the marked name, and a click elsewhere takes what is written', () => {
   const { entry, parent, renamed, write } = room()
