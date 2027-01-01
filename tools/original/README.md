@@ -44,3 +44,9 @@ For the sound `sound.ts` changes a clone with the four patches: Electronic Arts'
 A dump changes the game a little, in the reference and in the port alike, so leave `GENERALS_JUDGE` away when the port runs without `--dump`.
 
 `build.sh` builds it in a container, `play.sh` plays a recording with it. The other C and C++ files here each belong to the script of the same name in `judge/`, which compiles them and compares: `numbers.c` to `judge/numbers.ts`, and so on.
+
+## The program that was sold
+
+The reference above has the rules of Electronic Arts' release and not its last bits: it calculates in doubles. TheSuperHackers publish a build made with Visual C++ 6 that is in step with the program that was sold. `visualc/play.sh` plays a recording of Zero Hour in it, in a container with Wine and without a
+network, and says the first frame whose checksum is not the recording's. `visualc/patch.ts` changes two things in the program first (`visualc/record.S`): the arc cosine, the arc sine, the power and the remainder are calculated as in Microsoft's library, since Wine's have other last bits and lose the step after some thousand frames; and
+on demand every word of the checksums goes into a file, which `judge/retail/words.ts` compares with the port's.

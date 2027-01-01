@@ -13,6 +13,8 @@
  * --scripts 15:40 runs every script of the map, one in 15 frames, beginning with the 40th: judge/scripts.ts.
  * --view gives the game a camera, which its scripts move: judge/view.ts.
  * --maps maps lets a skirmish be played on the maps in that folder too, each in a folder with its name: those of tools/maps.ts.
+ * --user-maps does the same with maps of a player: a recording asks for them by the name of their folder.
+ * --sums <file> writes a line "frame checksum" for each checksum of a recording's game that the port makes, - prints it: judge/retail.ts.
  * --turns, --parts, --holes and --deeds leave parts of the engine out, to compare one that is not whole yet: judge/holes.ts.
  * --trace <file> writes each script that is asked and what it says, and each action that is done: judge/rustscripts.ts.
  * --beside <file> writes what a saved game that is loaded does not say of its map: src/rust/beside.ts.
@@ -31,7 +33,7 @@ import { runScript, scriptsRun, traceScripts } from './scripts.ts'
 import { giveOrders, start as begin } from './start.ts'
 import { giveView, updateView, viewState } from './view.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, 'user-maps': { type: 'string' }, sums: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
   start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' },
   turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' }, trace: { type: 'string' } } })
 const [game, recording] = positionals
@@ -47,6 +49,7 @@ else {
 }
 
 if (values.maps) mountMaps(values.maps)
+if (values['user-maps']) mountFolder(`C:\\Documents\\Command and Conquer Generals ${values.generals ? '' : 'Zero Hour '}Data\\Maps`, nodeFolder(resolve(values['user-maps'])))
 
 const start = performance.now()
 const seconds = (): string => `${((performance.now() - start) / 1000).toFixed(1)} s`
@@ -67,6 +70,7 @@ const dump = values.dump ? new XferJudge(textFile(values.dump), values.detail, N
 const deeds = values.deeds ? textFile(values.deeds) : undefined
 if (values.turns || values.parts || values.holes) makeHoles({ turns: values.turns, parts: values.parts, holes: values.holes, out: deeds }, () => G.TheGameLogic!.isInGame() && (what.startsWith('load ') || G.TheGameLogic!.getFrame() > 0))
 if (values.trace) { const write = textFile(values.trace); traceScripts(line => write(`${line}\n`)) }
+const sums = values.sums === '-' ? (line: string) => void process.stdout.write(line) : values.sums ? textFile(values.sums) : undefined
 const speed = values.speed ? new Speed(Number(values.speed), values.profile, values.slow) : null
 const last = Number(values.last ?? Infinity)
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.
@@ -119,6 +123,7 @@ try {
     const frame = G.TheGameLogic!.getFrame()
     if (fault && frame === Number(when)) plantFault()
     dump?.frame()
+    if (sums && G.TheGameInfo && (frame - 1) % G.TheGameInfo.getCRCInterval() === 0) sums(`${frame - 1} ${(G.TheGameLogic!.m_CRC >>> 0).toString(16)}\n`)
     frames++
     if (saves.delete(frame)) save(frame)
   }

@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Coord3D, G, GameMessage, GameMessageArgumentDataType as A, type GameMessage_Type } from '../src/engine/all.ts'
 import { orderToBytes } from '../src/engine/networkorders.ts'
+import { readRecording } from './recording.ts'
 
 export interface Given {
   frame: number
@@ -32,37 +33,18 @@ function invent(): void {
 
 /** Of each player his orders, in the order of time. */
 function read(file: string): Given[][] {
-  const bytes = readFileSync(file), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
-  let at = 30
-  const text = (size: 1 | 2): void => {
-    while ((size === 1 ? view.getUint8(at) : view.getUint16(at)) !== 0) at += size
-    at += size
-  }
-  const int = (): number => view.getInt32((at += 4) - 4, true)
-  const real = (): number => view.getFloat32((at += 4) - 4, true)
-  text(2)
-  at += 16
-  text(2)
-  text(2)
-  at += 12
-  text(1)
-  text(1)
-  at += 16
   const players = new Map<number, Given[]>()
-  while (at + 13 <= bytes.length) {
-    const frame = int(), msg = new GameMessage(int() as GameMessage_Type), player = int()
-    const rows = Array.from({ length: bytes[at++]! }, () => [bytes[at++]!, bytes[at++]!] as const)
-    for (const [kind, count] of rows) for (let i = 0; i < count; ++i) {
-      switch (kind) {
-        case A.ARGUMENTDATATYPE_INTEGER: msg.appendIntegerArgument(int()); break
-        case A.ARGUMENTDATATYPE_REAL: msg.appendRealArgument(real()); break
-        case A.ARGUMENTDATATYPE_BOOLEAN: msg.appendBooleanArgument(bytes[at++] !== 0); break
-        case A.ARGUMENTDATATYPE_OBJECTID: msg.appendObjectIDArgument(int()); break
-        case A.ARGUMENTDATATYPE_LOCATION: msg.appendLocationArgument(new Coord3D(real(), real(), real())); break
-        case A.ARGUMENTDATATYPE_WIDECHAR: msg.appendWideCharArgument(view.getUint16((at += 2) - 2, true)); break
-        case A.ARGUMENTDATATYPE_PIXEL: at += 8; break
-        case A.ARGUMENTDATATYPE_PIXELREGION: at += 16; break
-        default: at += 4
+  for (const { frame, type, player, args } of readRecording(readFileSync(file)).orders) {
+    const msg = new GameMessage(type as GameMessage_Type)
+    for (const { kind, value } of args) {
+      if (Array.isArray(value)) {
+        if (kind === A.ARGUMENTDATATYPE_LOCATION) msg.appendLocationArgument(new Coord3D(...value as [number, number, number]))
+      } else switch (kind) {
+        case A.ARGUMENTDATATYPE_INTEGER: msg.appendIntegerArgument(value); break
+        case A.ARGUMENTDATATYPE_REAL: msg.appendRealArgument(value); break
+        case A.ARGUMENTDATATYPE_BOOLEAN: msg.appendBooleanArgument(value !== 0); break
+        case A.ARGUMENTDATATYPE_OBJECTID: msg.appendObjectIDArgument(value); break
+        case A.ARGUMENTDATATYPE_WIDECHAR: msg.appendWideCharArgument(value); break
       }
     }
     const order = orderToBytes(msg)

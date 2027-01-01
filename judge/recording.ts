@@ -1,5 +1,5 @@
-/** Recordings of skirmishes that nobody has played: a map, computer players, and no orders. The format is RecorderClass::startRecording's. */
-import { GameMessage_Type } from '../src/engine/enums.ts'
+/** The files of recordings, in the format of RecorderClass::startRecording: read, and written for skirmishes that nobody has played, with a map, computer players, and no orders. */
+import { GameMessageArgumentDataType as A, GameMessage_Type } from '../src/engine/enums.ts'
 
 export interface Skirmish {
   /** The folder of the map, in lower case: the reference takes another map when it does not know the name. */
@@ -35,4 +35,76 @@ export function recordingOf(s: Skirmish): Buffer {
     zeroEnded(options, 'latin1'), zeroEnded(String(s.local), 'latin1'), int32(1, 2, 0, 60), // difficulty, GAME_SKIRMISH, rank points, frames a second
     order(s.end, GameMessage_Type.MSG_CLEAR_GAME_DATA, 2, 0),
   ])
+}
+
+export interface Order {
+  frame: number
+  type: number
+  player: number
+  /** A location or a point is an array. */
+  args: { kind: number; value: number | number[] }[]
+}
+
+export interface Recording {
+  /** How many frames the program counted, and what it noted at the end: a mismatch, and who lost the connection. */
+  frames: number
+  lostStep: boolean
+  version: string
+  built: string
+  versionNumber: number
+  /** Checksums of the program with its scripts, and of the rules. */
+  program: number
+  rules: number
+  /** GameInfoToAsciiString's. */
+  options: string
+  mode: number
+  orders: Order[]
+}
+
+export function readRecording(bytes: Uint8Array): Recording {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+  let at = 6
+  const text = (size: 1 | 2): string => {
+    let text = ''
+    for (let c; (c = size === 1 ? view.getUint8(at) : view.getUint16(at, true)) !== 0; at += size) text += String.fromCharCode(c)
+    at += size
+    return text
+  }
+  const int = (): number => view.getInt32((at += 4) - 4, true)
+  const real = (): number => view.getFloat32((at += 4) - 4, true)
+  at += 8 // when it began and ended
+  const frames = int(), lostStep = bytes[at] !== 0
+  at += 10
+  text(2) // its name
+  at += 16 // the date
+  const version = text(2), built = text(2), versionNumber = int(), program = int() >>> 0, rules = int() >>> 0, options = text(1)
+  text(1) // who has recorded it
+  at += 4
+  const mode = int()
+  at += 8
+  const orders: Order[] = []
+  while (at + 13 <= bytes.length) {
+    const order: Order = { frame: int(), type: int(), player: int(), args: [] }
+    const rows = Array.from({ length: bytes[at++]! }, () => [bytes[at++]!, bytes[at++]!] as const)
+    for (const [kind, count] of rows) for (let i = 0; i < count; ++i) {
+      order.args.push({ kind, value: kind === A.ARGUMENTDATATYPE_REAL ? real() : kind === A.ARGUMENTDATATYPE_BOOLEAN ? bytes[at++]! : kind === A.ARGUMENTDATATYPE_LOCATION ? [real(), real(), real()]
+        : kind === A.ARGUMENTDATATYPE_PIXEL ? [int(), int()] : kind === A.ARGUMENTDATATYPE_PIXELREGION ? [int(), int(), int(), int()] : kind === A.ARGUMENTDATATYPE_WIDECHAR ? view.getUint16((at += 2) - 2, true) : int() })
+    }
+    orders.push(order)
+  }
+  return { frames, lostStep, version, built, versionNumber, program, rules, options, mode, orders }
+}
+
+/** Of a game between people: for each frame with a checksum those that the players' programs made, which are all the same unless they had lost their step. */
+export function checksumsOf(recording: Recording): Map<number, Set<number>> {
+  const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>()
+  for (const { type, player, args } of recording.orders) {
+    if (type !== GameMessage_Type.MSG_LOGIC_CRC) continue
+    // Each comes some frames later, when the network has brought it to everybody. The first is that of frame 100: nothing goes over the network before the game has begun.
+    const count = (counts.get(player) ?? 0) + 1, frame = count * every
+    counts.set(player, count)
+    if (!sums.has(frame)) sums.set(frame, new Set())
+    sums.get(frame)!.add((args[0]!.value as number) >>> 0)
+  }
+  return sums
 }

@@ -43,6 +43,27 @@ The first game is played by the same engine with its own files and rules.
 64 of 64 runs of 32 missions are the same to the end. [Each run](missions-generals.md)
 <!-- to here -->
 
+## Games that people played on the program that was sold
+
+The recording of a game over a network holds a checksum of each player's whole simulation in every hundredth frame, made by the program that was sold, on Windows. So recordings say what the reference cannot: whether the original itself calculates the same.
+These are public recordings of Zero Hour 1.04, of two to eight players, with and without computer players, 10 from a collection for tests and 47 that were played on one day in December 2026.
+
+**With the engine as it is every one differs at the first checksum.** The reference does too, and in the ten of the collection its value is the one of the port: both calculate in doubles and with the sine of GameMath, so that all machines agree. The program that was sold was made with Visual C++ 6 for the processor's old
+unit, at 24 bits, and its last bits are others. The numbers that do not depend on that are the original's: the checksum of the rules, and those of all maps.
+
+**In a copy of the engine that calculates as Visual C++ made it, whole games are the same.** `judge/retail/arithmetic.ts` writes this copy: five general rules, and a list of places where the compiler had its own order. No rule of the game is changed.
+
+| Recordings | Number | The same to the end | Checksums that are the same | Half of them are the same for at least |
+| --- | ---: | ---: | ---: | ---: |
+| From the collection for tests | 10 | 0 | 782 of 5,513 | 7,600 frames |
+| Of one day | 47 | 3 | 4,282 of 17,855 | 6,300 frames |
+
+The longest that is the same to the end took 31 minutes. What is left is the order of operations in places that are not in the list yet, and in games with computer players two differences of another kind: now and then ours makes a group of units less, and buys a general's power earlier.
+The recordings of Generals differ at the first checksum still, and there the checksum of the rules is another one.
+
+`node judge/retail.ts <Zero Hour> <folder of recordings> --as-sold` plays a whole folder, in another engine too with `--engine`. `judge/retail/words.ts` finds the first frame and the first number that differ, with TheSuperHackers' build for Visual C++ as a second reference
+([tools/original/visualc](../tools/original/README.md#the-program-that-was-sold)). Recordings are of real people: neither they nor their names are in this repository.
+
 ## How it is measured
 
 - **The simulation.** The original C++ is built for Linux with a few patches ([tools/original](../tools/original/README.md)). It and the port play the same battle, mission or recording, and both write down the state of all objects. `judge/port.ts` plays, `judge/compare.ts` names the first frame, object and field that differ. `judge/battles.ts` does it for many battles and writes the tables above. `judge/orders.ts` invents people who give orders, for all that computer players never do. "The original" on this page is that build, which has the rules of Electronic Arts' release, and not the program that was sold in 2003.
