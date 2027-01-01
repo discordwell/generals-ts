@@ -75,6 +75,10 @@ Object Truck
     DisguisesAsTeam = Yes
     DisguiseTransitionTime = 100
   End
+  Behavior = SubObjectsUpgrade Tag_5
+    TriggeredBy = Rockets
+    ShowSubObjects = BOMB
+  End
 End
 Object House
   KindOf = STRUCTURE IMMOBILE
@@ -194,13 +198,18 @@ fn what_draws_nothing_is_known_to_its_own_side_alone() {
     }
 }
 
-/// The row in which this player is told of a thing, but for its place on the map, and the notes about it that he may read
-fn told(door: &Door, w: &World, it: Obj, player: u8) -> (Vec<i32>, Vec<(u8, Vec<i32>)>) {
+/// The row in which this player is told of a thing, but for its place on the map, the notes about it that he may read, and what goes on with it that he hears of when he meets it
+fn told(door: &Door, w: &World, it: Obj, player: u8) -> (Vec<i32>, Vec<(u8, Vec<i32>)>, Vec<u8>) {
     let world = &door.world;
     let row = world.things.iter().position(|row| row.id == w.number(it)).unwrap();
     assert!(seen::has(world.seenBy[row], player), "player {player} sees it: {:?}, {:?}", world.things[row], world.cellsOf(&world.things[row]));
     let notes = world.notes.iter().filter(|note| note.about == seen::About::Thing(row as u32) && world.mayRead(note, player));
-    (seen::rowOf(world, row, player, 0)[seen::F::HIGH..].to_vec(), notes.map(|note| (note.kind, note.words.clone())).collect())
+    let lasting = world.lasting.iter().filter(|(of, _)| *of == row as u32).flat_map(|(_, all)| all).filter(|event| world.isHeard(event, player));
+    (
+        seen::rowOf(world, row, player, 0)[seen::F::HIGH..].to_vec(),
+        notes.map(|note| (note.kind, note.words.clone())).collect(),
+        lasting.map(|event| event.kind).collect(),
+    )
 }
 
 /// Whoever reads letters with a program knows no more than whoever looks: a bomb in disguise is told as what it pretends to be, to whom it gives for its owner and to everybody else.
@@ -215,6 +224,8 @@ fn who_pretends_is_told_as_a_true_one() {
             (1..3).for_each(|i| Object_setTeam(w, all[i], team));
             StealthUpdate_disguiseAsObject(w, truck, own)
         });
+        let upgrade = w.rules::<Rules>().TheUpgradeCenter.iter().next().unwrap().0;
+        w.now(truck, |w| Object::giveUpgrade(w, truck, upgrade));
         let mut door = Door::new(&mut w);
         (0..10).for_each(|_| logic::update(&mut w));
         door.look(&mut w);

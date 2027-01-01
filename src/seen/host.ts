@@ -2,7 +2,7 @@
 
 import { freshGuesses, Writer } from './bits.ts'
 import { CHANGED, confirmedBy, GONE, GUESSES, type Heard, keyOf, type Letter, type Listed, Memory, NEW, sayLetter, type Told, WINDOW } from './letter.ts'
-import { NAMED, NOTE, wordsOf } from './kinds.ts'
+import { KIND, NAMED, NOTE, wordsOf } from './kinds.ts'
 import { ahead, F, FIELDS, PITCH, PLACE, rowOf, TURN } from './row.ts'
 import { type At, type Event, FOR, has, isHeard, M, mayRead, type World } from './world.ts'
 
@@ -180,11 +180,13 @@ export class Viewer {
     return number
   }
   private hear(world: World, event: Event): { heard: Heard; ids: number[]; isSure: boolean } {
-    const { kind, number, isSure } = event, isForAll = event.for === FOR.ALL, things = isForAll ? [] : event.things, more = [...event.more]
+    const { kind, number, isSure } = event, isForAll = event.for === FOR.ALL, more = [...event.more], nameAt = (thing: number): number => (thing < 0 ? -1 : this.nameOf(world.id[thing]!))
+    // Of those that somebody has found he hears whom he sees himself, and not how many others there are.
+    const things = isForAll ? [] : kind === KIND.PING ? event.things.filter((thing, i) => i === 0 || nameAt(thing) >= 0) : event.things
     const x = isForAll ? 0 : Math.max(0, Math.round(event.x)), y = isForAll ? 0 : Math.max(0, Math.round(event.y)), high = isForAll ? 0 : Math.round(event.high)
     // His own side knows where its shots go. Of any other he sees them go as far as he sees.
     const end = isForAll || !event.end ? null : event.for === FOR.ONE || event.for === FOR.SIDE ? event.end : this.cut(world, event, event.end)
-    const names = things.map(thing => thing < 0 ? -1 : this.nameOf(world.id[thing]!))
+    const names = things.map(nameAt)
     return { heard: { kind, number, things: names, x, y, high, end: end && [Math.max(0, Math.round(end[0])), Math.max(0, Math.round(end[1])), Math.round(end[2])], more, serial: -1 }, ids: things.map(thing => thing < 0 ? 0 : world.id[thing]!), isSure }
   }
   /** Of a building that he only remembers a name would say that it still stands. */

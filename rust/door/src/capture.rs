@@ -432,6 +432,12 @@ impl Door {
             ..Twin::default()
         }
     }
+    /// Whose the thing in this row is, if it is in disguise
+    pub(crate) fn ownerInDisguise(&self, row: u32) -> Option<u8> {
+        let it = &self.world.things[row as usize];
+        let twin = &self.twins[self.places[it.id as usize] as usize - 1];
+        (it.seemsLook != twin.seemsLook).then_some(it.owner)
+    }
     fn frontOf(&self, look: u16) -> u16 {
         self.fronts.get(&look).copied().unwrap_or(look)
     }

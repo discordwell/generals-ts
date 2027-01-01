@@ -1,5 +1,6 @@
 // A world that is invented here, for tests of src/seen and rust/seen without the game.
 
+import { KIND } from '../../src/seen/kinds.ts'
 import { add, FOR, M, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 /** Numbers by chance, the same ones for the same seed */
@@ -107,7 +108,7 @@ export class Invented {
       const thing = random() < 0.5 ? Math.floor(random() * things.length) : -1, x = random() * WIDE * CELL, y = random() * WIDE * CELL
       const end = random() < 0.3 ? [random() * WIDE * CELL, random() * WIDE * CELL, random() * 30] as const : null, other = random() < 0.2 ? [Math.floor(random() * things.length)] : []
       return {
-        kind: Math.floor(random() * 3), number: Math.floor(random() * 500), x, y, high: random() < 0.2 ? random() * 50 : 0, cell: world.cellOf(x, y, CELL), things: [thing, ...other], end, more: random() < 0.3 ? [Math.floor(random() * 50) - 20, Math.floor(random() * 0x100000000) | 0] : [],
+        kind: [0, 1, 2, KIND.PING][Math.floor(random() * 4)]!, number: Math.floor(random() * 500), x, y, high: random() < 0.2 ? random() * 50 : 0, cell: world.cellOf(x, y, CELL), things: [thing, ...other], end, more: random() < 0.3 ? [Math.floor(random() * 50) - 20, Math.floor(random() * 0x100000000) | 0] : [],
         for: [FOR.PLACE, FOR.THING, FOR.SIDE, FOR.ONE, FOR.ALL][Math.floor(random() * 5)]!, player: Math.floor(random() * PLAYERS), isSure: random() < 0.3,
       }
     })

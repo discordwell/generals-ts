@@ -1,6 +1,7 @@
 // The proof that nothing hidden goes out: a second host is given another world, in which everything is the same that this player may know and all the rest is different. If his letters are the same to the last bit, then nothing of
 // the rest is in them: no place, no number, no order, no length.
 
+import { KIND } from '../../src/seen/kinds.ts'
 import { type Event, FOR, has, isHeard, M, MOST_PLAYERS, mayRead, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 export type Random = () => number
@@ -109,10 +110,10 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   other.see()
   return other
 
-  /** The same for him. A shot that goes out of his sight may go farther. */
+  /** The same for him. A shot that goes out of his sight may go farther, and somebody may have found others whom he does not see. */
   function there(event: Event): Event {
     const { x, y, high, end } = event, cell = end ? world.cellOf(end[0], end[1], world.cellSize) : 0, isHis = event.for === FOR.SIDE || event.for === FOR.ONE || (cell >= 0 && has(world.clear, cell, player))
-    return { ...event, end: end && !isHis ? [x + 2 * (end[0] - x), y + 2 * (end[1] - y), high + 2 * (end[2] - high)] : end, things: event.things.map(thing => thing < 0 ? -1 : at.get(thing) ?? -1) }
+    return { ...event, end: end && !isHis ? [x + 2 * (end[0] - x), y + 2 * (end[1] - y), high + 2 * (end[2] - high)] : end, things: [...event.things.map(thing => thing < 0 ? -1 : at.get(thing) ?? -1), ...(event.kind === KIND.PING ? new Array<number>(pick(3)).fill(-1) : [])] }
   }
   function stranger(owner: number): number {
     for (let n = 0; n < 20; n++) {

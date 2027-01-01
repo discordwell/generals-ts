@@ -372,7 +372,7 @@ impl World {
         (x >= 0.0 && y >= 0.0 && x < self.cellsWide as f64 && y < self.cellsHigh as f64).then(|| y as u32 * self.cellsWide + x as u32)
     }
 
-    pub(crate) fn isHeard(&self, event: &Event, player: u8) -> bool {
+    pub fn isHeard(&self, event: &Event, player: u8) -> bool {
         match event.to {
             For::All => true,
             For::One(who) => who == player,

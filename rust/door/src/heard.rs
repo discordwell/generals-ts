@@ -93,8 +93,10 @@ impl Door {
         self.world.cellOf(at[0] as f64, at[1] as f64, self.world.cellSize())
     }
     fn rows(&self, raw: Raw) -> Event {
-        let things = raw.things.iter().map(|id| self.rowOfID(*id)).collect();
-        Event { cell: self.cellOf(raw.event.at), things, ..raw.event }
+        let things: Vec<_> = raw.things.iter().map(|id| self.rowOfID(*id)).collect();
+        // The parts that upgrades have given to a bomb in disguise are not those of what it looks like.
+        let owner = things.first().copied().flatten().filter(|_| raw.event.kind == KIND::SUB_OBJECTS).and_then(|row| self.ownerInDisguise(row));
+        Event { cell: self.cellOf(raw.event.at), things, to: owner.map_or(raw.event.to, For::Side), ..raw.event }
     }
     /// Where somebody is, or was when he went
     fn whereIs(&self, w: &mut World, id: ObjectID) -> Option<At> {

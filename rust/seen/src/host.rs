@@ -1,7 +1,7 @@
 //! The host's side of one player: what he has been told, what he is told next, and in what order when not everything has room. It reads the `World` and nothing else.
 
 use crate::bits::{Writer, freshGuesses};
-use crate::kinds::{NAMED, NOTE, wordsOf};
+use crate::kinds::{KIND, NAMED, NOTE, wordsOf};
 use crate::letter::{GUESSES, Head, Heard, Key, Letter, Listed, Memory, WINDOW, confirmed, sayLetter};
 use crate::row::{F, FIELDS, PITCH, PLACE, Row, TURN, ahead, round, rowOf};
 use crate::world::{About, At, Event, For, M, Note, Players, World, has};
@@ -334,8 +334,7 @@ impl Viewer {
             if isSure {
                 heard.serial = Some(self.serial);
                 self.serial = self.serial.wrapping_add(1);
-                let things: &[Option<u32>] = if event.to == For::All { &[] } else { &event.things };
-                let ids = things.iter().map(|row| row.map_or(0, |row| world.things[row as usize].id)).collect();
+                let ids = self.thingsOf(world, event).iter().map(|row| row.map_or(0, |row| world.things[row as usize].id)).collect();
                 self.sure.push(Sure { heard, ids, letter: UNSAID })
             } else {
                 self.waiting.push(heard)
@@ -347,13 +346,13 @@ impl Viewer {
         }
     }
     fn hear(&self, world: &World, event: &Event) -> Heard {
-        let Event { kind, number, at, things, end, more, to, .. } = event;
+        let Event { kind, number, at, end, more, to, .. } = event;
         let onMap = |at: At| [round(at[0] as f64).max(0), round(at[1] as f64).max(0), round(at[2] as f64)];
         let heard = Heard { kind: *kind, number: *number, more: more.clone(), ..Heard::default() };
         if *to == For::All {
             return heard;
         }
-        let names = things.iter().map(|row| row.map_or(-1, |row| self.nameOf(world.things[row as usize].id)));
+        let names = self.thingsOf(world, event).into_iter().map(|row| self.nameOfRow(world, row)).collect();
         // His own side knows where its shots go. Of any other he sees them go as far as he sees.
         let end = end.map(|end| match to {
             For::One(_) | For::Side(_) => onMap(end),
@@ -362,7 +361,15 @@ impl Viewer {
                 [round(x).max(0), round(y).max(0), round(high)]
             }
         });
-        Heard { things: names.collect(), at: onMap(*at), end, ..heard }
+        Heard { things: names, at: onMap(*at), end, ..heard }
+    }
+    /// The things that he hears of in this event. Of those that somebody has found he hears whom he sees himself, and not how many others there are.
+    fn thingsOf(&self, world: &World, event: &Event) -> Vec<Option<u32>> {
+        let things = if event.to == For::All { &[][..] } else { &event.things };
+        things.iter().enumerate().filter(|(i, row)| event.kind != KIND::PING || *i == 0 || self.nameOfRow(world, **row) >= 0).map(|(_, row)| *row).collect()
+    }
+    fn nameOfRow(&self, world: &World, row: Option<u32>) -> i32 {
+        row.map_or(-1, |row| self.nameOf(world.things[row as usize].id))
     }
     /// Of a building that he only remembers a name would say that it still stands.
     fn nameOf(&self, id: u32) -> i32 {
