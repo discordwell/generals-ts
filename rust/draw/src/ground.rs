@@ -984,6 +984,9 @@ pub(crate) fn touches(plane: &[f32; 4], bounds: &[Vector; 2]) -> bool {
 pub(crate) const CORNERS: u32 = 4;
 pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
+/// Where the pictures of the ground's program lie that are not the tape's, which has 0 to 3. More stand in `Own::UNITS`.
+const OURS: [(&str, u32); 5] =
+    [("corners", CORNERS), ("cells", CELLS_UNIT), ("stretched", STRETCHED_UNIT), ("lies", enhance_snow::LIES), ("holes", enhance_holes::UNIT)];
 
 /// `cuts`: into so many each cell is cut each way
 fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Program {
@@ -1018,18 +1021,8 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     let pixel = if is_own { pixel.replace("suns", "clearSuns") } else { pixel };
     let number = gl::program(&vertex, &format!("{head}{}{pixel}", between("in")));
     gl::use_program(number);
-    let units = [
-        ("first", 0),
-        ("second", 1),
-        ("clouds", pictures),
-        ("noise", pictures + 1),
-        ("corners", CORNERS),
-        ("cells", CELLS_UNIT),
-        ("stretched", STRETCHED_UNIT),
-        ("lies", enhance_snow::LIES),
-        ("holes", enhance_holes::UNIT),
-    ];
-    for (name, unit) in units.into_iter().chain(Own::UNITS) {
+    let theirs = [("first", 0), ("second", 1), ("clouds", pictures), ("noise", pictures + 1)];
+    for (name, unit) in theirs.into_iter().chain(OURS).chain(Own::UNITS) {
         let place = gl::uniform(number, name);
         if place >= 0 {
             gl::uniform1i(place, unit as i32);
@@ -1282,3 +1275,15 @@ OURS
   pixel = c;
 }
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_two_pictures_of_the_ground_lie_in_one_place() {
+        let mut units: Vec<u32> = OURS.into_iter().chain(Own::UNITS).map(|(_, unit)| unit).collect();
+        units.sort_unstable();
+        assert!(units[0] > 3 && units.windows(2).all(|two| two[0] < two[1]), "{units:?}");
+    }
+}

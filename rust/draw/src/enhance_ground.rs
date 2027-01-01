@@ -29,7 +29,7 @@ const CLASSES: u32 = 7;
 const LOOKS: u32 = 8;
 const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
-const TURF: u32 = 11;
+const TURF: u32 = 15;
 /// enhance_snow.rs has 13.
 const PRESSED: u32 = 14;
 
