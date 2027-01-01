@@ -33,6 +33,7 @@ impl World {
         for phase in 0..PHASES as u8 {
             due.clear();
             let now = self.frame;
+            self.updates.begun[phase as usize] = true;
             due.extend(self.updates.wake[phase as usize].iter().enumerate().filter(|(_, wake)| **wake <= now).map(|(place, _)| place as u32));
             let class = self.who;
             self.batch(phase as u32, due.len(), sees[phase as usize], |w, i| {
@@ -61,6 +62,7 @@ impl World {
     /// A new frame begins.
     pub fn next_frame(&mut self) {
         self.frame += 1;
+        self.updates.begun = Default::default();
         self.outside = 0
     }
     /// Those of this class who have gone in this frame, each once, in the order in which it happened. Their rows are still there.

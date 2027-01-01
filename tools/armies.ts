@@ -42,6 +42,27 @@ export function placeArmies(Engine: EngineType, count: number, center: { x: numb
   logic.m_isInUpdate = was
 }
 
+/** So many of this player who sit in a square around this place, each alone, and earn from now on: a kind that can hack. In a game by ?rust he says `rust.again()` behind it. */
+export function placeHackers(Engine: EngineType, count: number, center: { x: number; y: number }): string {
+  const { Coord3D, CommandSourceType, G, HackInternetAIUpdateModuleData, Region3D } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate, me = G.ThePlayerList!.getLocalPlayer()!
+  let kind = G.TheThingFactory!.firstTemplate()
+  const earns = (it: ThingTemplate): boolean => it.isBuildableItem() && it.getBehaviorModuleInfo().m_info.some(info => info.second instanceof HackInternetAIUpdateModuleData)
+  while (kind && !earns(kind)) kind = kind.friend_getNextTemplate()
+  if (!kind) throw new Error('nobody can hack in these files')
+  const extent = new Region3D()
+  G.TheTerrainLogic!.getExtent(extent)
+  const across = Math.ceil(Math.sqrt(count)), apart = Math.min(14, (extent.hi.x - extent.lo.x - 200) / across, (extent.hi.y - extent.lo.y - 200) / across)
+  logic.m_isInUpdate = true
+  for (let i = 0; i < count; i++) {
+    const it = G.TheThingFactory!.newObject(kind, me.getDefaultTeam())
+    const [x, y] = [Math.fround(center.x + (i % across - across / 2) * apart), Math.fround(center.y + (Math.floor(i / across) - across / 2) * apart)]
+    it.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    it.getAIUpdateInterface()!.aiHackInternet(CommandSourceType.CMD_FROM_AI)
+  }
+  logic.m_isInUpdate = was
+  return `${count} who sit and earn, ${apart.toFixed(1)} apart`
+}
+
 /** So many soldiers whose models are among these, half of them of each of two players, in two blocks that face each other across the middle. They stand. */
 export function placeMen(Engine: EngineType, count: number, center: { x: number; y: number }, models: readonly string[]): number {
   const { Coord3D, G, KindOfType } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate

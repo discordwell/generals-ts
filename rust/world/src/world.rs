@@ -85,6 +85,8 @@ pub struct World {
     pub(crate) steps: u32,
     /// For a test: every batch from its end.
     pub backwards: bool,
+    /// For a test: nobody dozes (`W::dozes`). The game has to be the same.
+    pub isThorough: bool,
     /// For the judge, and only in the exact order.
     pub done: Option<fn(&mut World, Done)>,
     /// For the judge too: each random number of the exact order since he has looked last, its bounds, and who has drawn it; and what else `W::note` has been told.
@@ -123,6 +125,7 @@ impl World {
             threads,
             steps: 30,
             backwards: false,
+            isThorough: false,
             done: None,
             drawn: None,
             watch: None,

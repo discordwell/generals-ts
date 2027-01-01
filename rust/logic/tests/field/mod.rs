@@ -9,6 +9,7 @@ use world::{Order, World};
 
 pub const FAST: Order = Order::Fast(1);
 /// The order of the original, and ours on several threads with 30 and 60 steps
+#[allow(dead_code)]
 pub const GAMES: [(Order, u32, usize); 3] = [(Order::Exact, 30, 1), (FAST, 30, 3), (FAST, 60, 8)];
 
 /// A flat field with two players, whose things a test writes as the files have them
@@ -81,6 +82,7 @@ impl Field {
             it
         })
     }
+    #[allow(dead_code)]
     #[track_caller]
     pub fn until(&mut self, seconds: i32, what: &str, is: impl Fn(&W) -> bool) {
         for _ in 0..seconds * self.steps {

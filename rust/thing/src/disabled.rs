@@ -42,9 +42,10 @@ impl Object {
             if kind != DisabledType::DISABLED_HELD && !w[this].isDisabledByType(kind) {
                 Self::pauseAllSpecialPowers(w, this, true)
             }
-            let isDisabled = frame > w.getFrame();
+            let (isDisabled, before) = (frame > w.getFrame(), w[this].m_disabledMask);
             w[this].m_disabledTillFrame[kind.0 as usize] = frame;
             w[this].m_disabledMask.set(kind, isDisabled);
+            Self::endTurns(w, this, before);
             if let Some(rider) = Self::friend_getRider(w, this) {
                 Self::setDisabledUntil(w, rider, kind, frame)
             }
@@ -112,6 +113,21 @@ impl Object {
             let kind = DisabledType(i as i32);
             if w[this].isDisabledByType(kind) && w.getFrame() >= w[this].m_disabledTillFrame[i] {
                 Self::clearDisabled(w, this, kind);
+            }
+        }
+    }
+    /// `before`: in which ways it was disabled before
+    fn endTurns(w: &mut Now, this: Obj, before: DisabledMaskType) {
+        if w.isExact() {
+            return;
+        }
+        for module in w[this].m_behaviors.clone().iter() {
+            let class = moduleClass(w, *module);
+            if let Some(onTurnsEnd) = class.onTurnsEnd
+                && class.hasTurns(w, *module, before)
+                && !class.hasTurns(w, *module, w[this].m_disabledMask)
+            {
+                onTurnsEnd(&mut w.be(this), *module)
             }
         }
     }

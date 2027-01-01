@@ -10,6 +10,9 @@
 //!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
 //!         order=exact                               by the rules Original, with no more than eight
+//!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
+//!         seconds=10,40                             in place of minutes
+//!         thorough=1                                nobody dozes (World::isThorough): another sum of the state, and the same one of what can be seen
 //!
 //!         laid=8                                    with THREADS=1: a second table of what it would take on so many threads, for a machine that has other work, where no clock says it. Each part of the shared work is measured on the one thread
 //!                                                   and goes to the thread that would be free first. What it costs to wake them, and that they share one memory, is not in it: `rust/x run threads` says the first
@@ -21,6 +24,7 @@
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
 
 use enums::KindOfType;
+use math::basetype::Coord3D;
 use object::{Object, PlayerList, REPAIRS, Rules};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -41,8 +45,11 @@ fn play(words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let number = |name: &str, other: u32| word(name).map_or(Ok(other), |text| text.parse::<u32>().map_err(|_| format!("{name}={text} is no number")));
     let (steps, slow) = (number("steps", 60)?, number("slow", 12)? as usize);
-    let minutes = word("minutes").unwrap_or("5,10,20,30").split(',').map(|text| text.parse::<u32>().map_err(|_| format!("{text} is no minute")));
-    let minutes: Vec<u32> = minutes.collect::<Result<_, _>>()?;
+    let (times, second) = word("seconds").map_or((word("minutes").unwrap_or("5,10,20,30"), 60), |seconds| (seconds, 1));
+    let until = times.split(',').map(|text| text.parse::<u32>().map(|time| time * second).map_err(|_| format!("{text} is no time")));
+    let until: Vec<u32> = until.collect::<Result<_, _>>()?;
+    let (hackers, armies) = (number("hackers", 0)? as usize, number("armies", 0)? as usize);
+    let isPlaced = hackers + armies > 0;
 
     let mut files = files::FileSystem::default();
     let first = b"C:\\Generals\\";
@@ -62,7 +69,10 @@ fn play(words: &[String]) -> Result<(), String> {
     let settings = match word("settings") {
         Some(settings) => settings.into(),
         None => {
-            let slots = slotsOf(number("computers", 8)? as usize, word("level").unwrap_or("medium,hard"))?;
+            let slots = match isPlaced {
+                true => "HNobody,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:X:X:X:X:X:X:".into(),
+                false => slotsOf(number("computers", 8)? as usize, word("level").unwrap_or("medium,hard"))?,
+            };
             let (map, seed, cash) = (word("map").unwrap_or("Meridian"), number("seed", 7)?, number("cash", 10000)?);
             format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};")
         }
@@ -71,7 +81,7 @@ fn play(words: &[String]) -> Result<(), String> {
     if word("beside").is_some() {
         let on = |threads: usize| start::startNewGame(rules()?, &files, &mut game.clone(), order, steps, Arc::new(Threads::new(threads))).map(|it| it.0);
         let both = [on(1)?, on(number("beside", 8)? as usize)?];
-        return compare(both, number("from", 0)?, minutes.iter().max().unwrap_or(&0) * 60 * steps);
+        return compare(both, number("from", 0)?, until.iter().max().unwrap_or(&0) * steps);
     }
     let begin = Instant::now();
     let (mut w, _) = start::startNewGame(rules()?, &files, &mut game, order, steps, Arc::new(Threads::from_environment()))?;
@@ -82,13 +92,20 @@ fn play(words: &[String]) -> Result<(), String> {
         return Err("the instructions of the processor cannot be counted here: it takes one thread, and a system that allows it".into());
     }
     w.watch_it(number("deep", 0)? != 0);
+    w.isThorough = number("thorough", 0)? != 0;
     let (mut turns, mut sites) = (Done::new(), Done::new());
     let (sums, laid) = (number("sums", 0)?, number("laid", 1)?);
     w.threads.laid_on.store(laid as usize, Relaxed);
     let (mut last, mut sofar) = (0, BTreeMap::new());
-    for minute in minutes {
+    if isPlaced {
+        let middle = start::placed::middle(&w);
+        let apart = start::placed::hackers(&mut w, hackers, middle).ok_or("nobody earns by these rules")?;
+        start::placed::armies(&mut w, armies, Coord3D { x: middle.x + number("aside", 0)? as f32, ..middle });
+        println!("{hackers} who sit and earn, {apart:.1} apart, and {armies} of each side who fight")
+    }
+    for until in until {
         let mut frames = Vec::new();
-        while w.frame < minute * 60 * steps {
+        while w.frame < until * steps {
             let (frame, begin) = (w.frame, clock(isAlone));
             logic::update(&mut w);
             let time = clock(isAlone) - begin;
@@ -107,7 +124,8 @@ fn play(words: &[String]) -> Result<(), String> {
             what.truncate(6);
             frames.push(Frame { frame, time, stages: stagesOf(&w, &mut sofar), what })
         }
-        println!("\nMinutes {last} to {minute}: {}", standing(&mut w));
+        let name = if second == 1 { "Seconds" } else { "Minutes" };
+        println!("\n{name} {last} to {}: {}", until / second, standing(&mut w));
         sayMemory(&w);
         say(&frames, slow, steps);
         if laid > 1 && isAlone {
@@ -116,10 +134,11 @@ fn play(words: &[String]) -> Result<(), String> {
             say(&frames, slow, steps)
         }
         sayDeep(std::mem::take(&mut turns), std::mem::take(&mut sites), frames.len());
-        last = minute
+        last = until / second
     }
     let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-    println!("\nNot there yet: {}\n{sum:016x} is the state in frame {}", world::missing().join(", "), w.frame);
+    println!("\n{:016x} is what can be seen", seen(&mut w));
+    println!("Not there yet: {}\n{sum:016x} is the state in frame {}", world::missing().join(", "), w.frame);
     Ok(())
 }
 
@@ -182,6 +201,23 @@ fn slotsOf(computers: usize, levels: &str) -> Result<String, String> {
 fn computers(w: &World) -> Vec<u8> {
     let list = w.the::<PlayerList>();
     (0u8..).zip(&list.m_players).filter(|(_, player)| w[**player].m_isSkirmishAI).map(|(i, _)| i).collect()
+}
+/// A sum over who is where and in which state, and who has how much: what does not ask how often anybody has had a turn
+fn seen(w: &mut World) -> u64 {
+    w.ask(|w| {
+        let mut sum = 0;
+        let mut add = |number: u32| sum = (sum ^ number as u64).wrapping_mul(0x100_0000_01b3).rotate_left(23);
+        let mut all: Vec<object::Obj> = w.the::<object::GameLogic>().objects.clone();
+        all.sort_unstable_by_key(|it| w.number(*it));
+        for it in all {
+            let pos = w[it].getPosition();
+            let [health, state] =
+                [Object::getActiveBody(w, it).map_or(0, |body| w[body].m_currentHealth.to_bits()), w[it].m_ai.map_or(0, |ai| w[ai].getCurrentStateID())];
+            [w.number(it), pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits(), health, state].into_iter().for_each(&mut add)
+        }
+        w.the::<PlayerList>().m_players.iter().for_each(|player| add(w[*player].m_money.countMoney()));
+        sum
+    })
 }
 /// Who is there at the end of these minutes
 fn standing(w: &mut World) -> String {

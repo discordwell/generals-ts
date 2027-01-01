@@ -44,6 +44,7 @@
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file, as soon as it is there
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
 //   armies N          puts N units of each player into the middle of the map, who attack each other, and the camera there
+//   hackers N         puts N who sit and earn around the middle of the map, and the camera there
 //   men N             puts N of our own men (docs/men.md) into the middle, half of them for each of two players. men run, men fight: what they do from now on
 //   sums N            the sums over all of the logic at the next N frames that are a multiple of 500: the same game with --models EMPTYFOLDER has to come to the same
 //   many SCENE N K,K  the same with orders as many units get them: tools/many.ts has the scenes. K is a kind by its number in the list that judge/many.ts --kinds prints
@@ -70,7 +71,7 @@ import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
-import { lookAtFight, middleOfMap, orderMen, placeArmies, placeMen, sumsOf, unitsInSight } from './armies.ts'
+import { lookAtFight, middleOfMap, orderMen, placeArmies, placeHackers, placeMen, sumsOf, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
 import { Snapshot } from './laptop/heap.ts'
 import { serve } from './page.ts'
@@ -580,6 +581,9 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     }
     case 'armies':
       await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${x}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine))`)
+      return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
+    case 'hackers':
+      console.log(await game.evaluate<string>(`(middle => { const said = (${placeHackers})(Engine, ${x}, middle); Engine.G.TheTacticalView.lookAt(middle); globalThis.rust?.again(); return said })((${middleOfMap})(Engine))`))
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
     case 'men': {
       if (!x) return void (await game.evaluate(`void ((${orderMen})(Engine, ${JSON.stringify(rest)}), globalThis.rust?.again())`))

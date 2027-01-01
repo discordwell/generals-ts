@@ -7,6 +7,7 @@ use math::basetype::Coord3D;
 use math::trig::{Cos, Sin};
 use object::*;
 use powers::ParticleUplinkCannonUpdate;
+use start::placed::{armies, middle, players};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use world::World;
@@ -55,14 +56,6 @@ fn put(w: &mut World, kind: ThingTemplateRef, player: u8, at: Coord3D) -> Obj {
         economy::onBuildComplete(w, it);
         it
     })
-}
-fn players(w: &World) -> Vec<u8> {
-    let list = w.the::<PlayerList>();
-    (0..list.getPlayerCount() as u8).filter(|at| w[list.getNthPlayer(*at)].m_isPlayableSide).collect()
-}
-fn middle(w: &World) -> Coord3D {
-    let extent = w.the::<ground::TerrainLogic>().getExtent();
-    Coord3D { x: ((extent.lo.x + extent.hi.x) / 2.0).round(), y: ((extent.lo.y + extent.hi.y) / 2.0).round(), z: 0.0 }
 }
 /// Its module, which of the kinds it is, and the number of the power
 fn powerOf(w: &W, it: Obj) -> Option<(Idx<SpecialPowerModule>, usize, u32)> {
@@ -191,40 +184,6 @@ impl Strike {
     }
 }
 
-/// So many units of each player in a block that faces the middle, on their way to attack: two players face each other there, and of more each has his side.
-fn armies(w: &mut World, count: usize) {
-    let (players, middle) = (players(w), middle(w));
-    for (side, player) in players.iter().enumerate() {
-        let (own, team) = {
-            let it = &w[w.the::<PlayerList>().getNthPlayer(*player)];
-            (it.m_side.clone(), it.m_defaultTeam)
-        };
-        let fights = |it: &ThingTemplate| {
-            let is = |kind| it.m_kindof.test(kind);
-            (is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_INFANTRY)) && is(KindOfType::KINDOF_CAN_ATTACK) && !is(KindOfType::KINDOF_AIRCRAFT)
-        };
-        let all = w.rules::<Rules>().TheThingFactory.iter();
-        let kinds: Vec<_> = all.filter(|(_, it)| it.isBuildableItem() && it.m_defaultOwningSide == own && fights(it)).map(|(at, _)| at).collect();
-        if kinds.is_empty() {
-            continue;
-        }
-        let (turn, across) = (side as f32 / players.len() as f32 * std::f32::consts::TAU, (count as f32).sqrt().ceil() as usize);
-        let units: Vec<Obj> = (0..count)
-            .map(|i| {
-                let (out, aside) = (120.0 + (i / across) as f32 * 25.0, (i % across) as f32 * 25.0 - across as f32 * 12.5);
-                let (x, y) = (middle.x + out * Cos(turn) - aside * Sin(turn), middle.y + out * Sin(turn) + aside * Cos(turn));
-                w.now_nobody(|w| {
-                    let unit = TheThingFactory_newObject(w, kinds[i % kinds.len()], team);
-                    let z = w.the::<ground::TerrainLogic>().getGroundHeight(x, y);
-                    setPosition(&mut w.be(unit), &Coord3D { x, y, z });
-                    unit
-                })
-            })
-            .collect();
-        w.now(units[0], |w| AIGroup_groupAttackMoveToPosition(w, &units, &middle, i32::MAX, CommandSourceType::CMD_FROM_AI))
-    }
-}
-
 pub fn hundred(history: &History, words: &Words) -> bool {
     let (count, army, seconds) = (words.number("count", 99) as usize, words.number("army", 300) as usize, words.number("seconds", 36));
     let strike = RefCell::new(Strike::default());
@@ -232,7 +191,7 @@ pub fn hundred(history: &History, words: &Words) -> bool {
         let w = &mut game.world;
         match step {
             0 => strike.borrow_mut().place(w, count),
-            ARMIES => armies(w, army),
+            ARMIES => armies(w, army, middle(w)),
             FIRE => return w.ask(|w| strike.borrow().orders(w)),
             _ if step > FIRE => w.ask(|w| strike.borrow_mut().look(w, step)),
             _ => {}

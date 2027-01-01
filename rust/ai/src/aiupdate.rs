@@ -390,7 +390,7 @@ impl AIUpdateInterface {
 
     pub fn setQueueForPathTime(w: &mut W, this: Ai, frames: u32) {
         // It wakes him up, and never lets him sleep longer: on his old way he goes on.
-        if frames >= UPDATE_SLEEP_NONE && !w[this].m_isInUpdate && w[this].friend_getNextCallFrame() > w.getFrame() + frames {
+        if frames >= UPDATE_SLEEP_NONE && !w[this].m_isInUpdate && w.nextCallFrame(this) > w.getFrame() + frames {
             w.awaken(this, w.getFrame() + frames)
         }
         w[this].m_queueForPathFrame = if frames != 0 { w.getFrame() + frames } else { 0 }

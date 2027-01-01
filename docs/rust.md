@@ -99,6 +99,9 @@ pub fn update(w: &mut W, this: Mine<AIAttackState>) -> StateReturn {
 - **Something made and set up** is one deed as a whole: the lines from the first `new` to the last become one function with `&mut Now`. It is the original's text, moved.
 - **What one does to oneself** counts at once, in both orders.
 - Inside of a deed somebody else's turn is `w.be(rider)`: `setPosition(&mut w.be(rider), &pos)`.
+- **Who would only find that it is not time yet dozes:** `w.dozes(frames)` is what an `update` answers whose next turns change nothing for so long. In the original it has them all the same, and in the exact order here. In the fast one it has none, and whoever wakes it
+  finds it awake, so nobody can tell. Whoever counts his turns instead of asking for the frame says in `onTurnsEnd` how many are left when his thing is disabled. `World::isThorough` takes it away for a test (`rust/logic/tests/asleep.rs`), and so does `thorough=1` of `judge/limit.ts`: 10,000 who sit and earn
+  took 22 ms of a step on one thread, and dozing 2.3.
 - **Chance:** `w.int(lo, hi)`, `w.real(lo, hi)`, as GameLogicRandomValue. Which numbers these are is the order's business.
 - A rule never asks which order it is. `isExact` is for the partition manager, the path finder's queue and the frame.
 

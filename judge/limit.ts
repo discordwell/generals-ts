@@ -3,6 +3,8 @@
  *
  *   node judge/limit.ts <folder of Zero Hour, with Generals in ZH_Generals> [--ways native,node,page] [--threads 1,8] [--again 1] [-- computers=64 map="Lantern City" minutes=5,10,20,30 steps=60 deep=1]
  *
+ * `-- hackers=10000 armies=1000 seconds=10,40` measures thousands who sit and earn, and a battle beside them, in place of computers who build.
+ *
  * Our own maps are laid beside the game's for it, in a folder of links. Each way plays with each number of threads, one after the other, and --again 3 does all of it three times, for a machine that has other work.
  */
 import { spawn } from 'node:child_process'

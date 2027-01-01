@@ -12,6 +12,7 @@ enums = { path = "../enums" }
 files = { path = "../files" }
 large = { path = "../large" }
 logic = { path = "../logic" }
+math = { path = "../math" }
 object = { path = "../object" }
 page = { path = "../page" }
 start = { path = "../start" }

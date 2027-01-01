@@ -25,6 +25,7 @@ use enums::*;
 use fields::fields;
 use object::*;
 use players::{MoneyMembers, ScoreKeeperMembers};
+use world::PHASE_INITIAL;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
@@ -84,6 +85,7 @@ impl HackInternetAIUpdate {
             }
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
+        onTurnsEnd: Some(|w, this| Self::onTurnsEnd(w, own(this))),
         ai: Some(&AIInterface {
             getMachine: |_, _| &MACHINE,
             // scripting relies on us never claiming to be "idle" while an order waits.
@@ -105,8 +107,18 @@ impl HackInternetAIUpdate {
             w[this].m_hasPendingCommand = false;
             AIInterface::aiDoCommand(w, this.up(), &parms)
         }
-        AIUpdateInterface::update(w, this.up());
-        UPDATE_SLEEP_NONE
+        let sleep = AIUpdateInterface::update(w, this.up());
+        w.dozes(sleep)
+    }
+    /// He has dozed instead of counting: from his next turn on so many are left.
+    fn onTurnsEnd(w: &mut Now, this: Idx<Self>) {
+        let (next, till) = (w.nextTurn(PHASE_INITIAL), w[this].m_stateMachine.m_sleepTill);
+        if w[this].isHackingPackingOrUnpacking() && till != 0 {
+            let ai: Ai = w.mine(this.up());
+            *left(w, ai) = till.saturating_sub(next);
+            w[ai].m_stateMachine.m_sleepTill = 0;
+            AIUpdateInterface::wakeUpNow(w, ai)
+        }
     }
 
     fn aiDoCommand(w: &mut W, this: Mine<Self>, parms: &AICommandParms) {
@@ -160,13 +172,21 @@ fn takes(w: &mut W, ai: Ai, time: u32) -> StateReturn {
     animationTakes(w, frames, true);
     Continue
 }
+/// One turn less. Whoever dozes has the one in which none is left, and is asleep until then.
 fn countsDown(w: &mut W, ai: Ai) -> StateReturn {
+    let dozes = !w.hasEachTurn();
     let left = left(w, ai);
-    if *left == 0 {
-        return Success;
+    match *left {
+        0 => Success,
+        count if dozes => {
+            *left = 0;
+            Sleep(count)
+        }
+        _ => {
+            *left -= 1;
+            Continue
+        }
     }
-    *left -= 1;
-    Continue
 }
 fn conditions(w: &mut W, packing: bool, hacking: bool, unpacking: bool) {
     condition(w, ModelConditionFlagType::MODELCONDITION_PACKING, packing);
@@ -228,9 +248,9 @@ mod hacking {
         if w[me].isDisabledByType(DisabledType::DISABLED_HACKED) {
             return Continue;
         }
-        if *left(w, ai) > 0 {
-            *left(w, ai) -= 1;
-            return Continue;
+        let waits = countsDown(w, ai);
+        if waits != Success {
+            return waits;
         }
         // We have waited the full amount of the delay, so hack some cash from the heavens! Reset timer and start a new cycle.
         *left(w, ai) = andOneFrame(w, cashUpdateDelay(w, ai));

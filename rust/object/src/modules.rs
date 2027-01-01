@@ -78,6 +78,9 @@ pub struct ModuleClass {
     /// getDisabledTypesToProcess: it has its turn although its object is disabled in one of these ways.
     pub disabledTypesToProcess: Option<fn(&W, Idx<BehaviorModule>) -> DisabledMaskType>,
 
+    /// Its object is disabled so that it has no turns for a while. Whoever counts turns and dozes meanwhile writes down how many are left.
+    pub onTurnsEnd: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+
     pub onObjectCreated: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     /// Of whoever is destroyed, at once: Object::onDestroy
     pub onDelete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
@@ -121,6 +124,11 @@ pub struct ModuleClass {
     pub slaved: Option<&'static SlavedUpdateInterface>,
 }
 impl ModuleClass {
+    /// Whether it has its turns while its object is disabled like this
+    #[inline(always)]
+    pub fn hasTurns(&self, w: &W, this: Idx<BehaviorModule>, disabled: DisabledMaskType) -> bool {
+        !disabled.any() || self.disabledTypesToProcess.is_some_and(|types| disabled.testForAny(types(w, this)))
+    }
     /// Of a class that saves what `fields!` says.
     pub const fn of<T: world::Class + Is<BehaviorModule> + xfer::Snapshot>() -> ModuleClass {
         // The row is out of the world meanwhile: what it points to may be asked there.
@@ -150,6 +158,7 @@ impl ModuleClass {
             update: None,
             phase: None,
             disabledTypesToProcess: None,
+            onTurnsEnd: None,
             onObjectCreated: None,
             onDelete: None,
             onEnd: None,
@@ -181,7 +190,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onEnd onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck slaved);
+        take!(self loadPostProcess update phase disabledTypesToProcess onTurnsEnd onObjectCreated onDelete onEnd onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck slaved);
         take!(self collide slaved);
     }
 }

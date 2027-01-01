@@ -6,6 +6,7 @@ mod events;
 mod gameinfo;
 mod lasting;
 mod newgame;
+pub mod placed;
 mod sideslist;
 pub use changes::changesOf;
 pub use gameinfo::*;
