@@ -3,7 +3,7 @@
 use crate::format::{Hidden, Plain, rows, words};
 use crate::pose::{NO_BONE, Pose, Skeleton, Vector, add, dot, rotate};
 use crate::poses::Poses;
-use crate::shadow::{Cast, Walls, rims};
+use crate::shadow::{self, Cast, Walls, edges};
 
 /// Reads what the page has made of a file. The crate `files` takes its place.
 pub struct Words<'a>(pub &'a [u32]);
@@ -201,8 +201,8 @@ pub struct Model {
     pub order: Vec<usize>,
     /// Those of all batches with `is_shape`, for what shows a unit in one colour: the first one of all models and how many corners
     pub shape: (u32, u32),
-    /// The walls of its shadow among those of all models: the first one and how many corners
-    pub walls: (u32, u32),
+    /// The walls of its shadow among those of all models
+    pub walls: shadow::Span,
     /// The same mesh by mesh
     pub casts: Vec<Cast>,
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
@@ -745,7 +745,8 @@ impl Model {
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him, and so what he holds throws none either.
             if pass == 0 && has(CASTS) && !has(SKIN) && self.spot.is_none() {
                 let top = resting.iter().fold(f32::MIN, |top, place| if place[2] > top { place[2] } else { top });
-                self.casts.push(rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.walls));
+                let bone = own as u32 | (mesh as u32) << 16;
+                self.casts.push(Cast { bone, top, walls: geometry.walls.add(edges(places, corners, bone, top)) });
             }
         }
     }

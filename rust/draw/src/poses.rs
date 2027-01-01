@@ -1,8 +1,7 @@
 //! Where the bones of each picture of each animation are: two million poses for two armies and all that they may build, before the first of it stands. So each has 16 bytes, and once the card has them they are there alone.
 
-use crate::gl;
 use crate::pose::Pose;
-use crate::store::Table;
+use crate::store::List;
 
 /// A pose in the 128 bits of a texel. Of a turn the three smaller parts, each to a hundred-thousandth, and which one the largest is: that one is never below 0, since a turn and its opposite are the same. A place goes 2,048 steps
 /// of the world in each direction, to the 256th part of one. In scenes of missions something hangs on a bone that is far away: 8,192, 32,768 and 131,072 steps, each time four times as coarse. Of our men some parts are seen in
@@ -46,51 +45,32 @@ const A_ROW: usize = 2048;
 /// So many go to the card at once.
 const AT_ONCE: usize = 1 << 16;
 
-pub struct Poses {
-    table: Table,
-    /// Those that the card has not got yet, from the last row on that is not full
-    new: Vec<Packed>,
-    /// Those before them
-    sent: usize,
-    is_new: bool,
-}
+pub struct Poses(List<Packed>);
 
 impl Default for Poses {
     fn default() -> Poses {
-        Poses { table: Table::new(A_ROW as u32, gl::RGBA32UI), new: Vec::new(), sent: 0, is_new: false }
+        Poses(List::new(A_ROW))
     }
 }
 
 impl Poses {
     /// The number of the first one
     pub fn add<'a>(&mut self, poses: impl IntoIterator<Item = &'a Pose>) -> u32 {
-        let first = self.sent + self.new.len();
-        self.new.extend(poses.into_iter().map(Packed::of));
-        self.is_new = true;
-        if self.new.len() > AT_ONCE {
+        let first = self.0.add(poses.into_iter().map(Packed::of));
+        if self.0.waiting() > AT_ONCE {
             self.send();
         }
         first as u32
     }
 
     pub fn send(&mut self) {
-        if !std::mem::take(&mut self.is_new) {
-            return;
-        }
-        let (count, row) = (self.new.len(), self.sent / A_ROW);
-        self.new.resize(count.next_multiple_of(A_ROW), Packed::default());
-        self.table.grow_on((row + self.new.len() / A_ROW) as u32);
-        self.table.put(row as u32, &self.new);
-        let whole = count / A_ROW * A_ROW;
-        self.new = self.new[whole..count].to_vec();
-        self.sent += whole;
+        self.0.send();
     }
-
     pub fn texture(&self) -> u32 {
-        self.table.texture
+        self.0.texture()
     }
     pub fn bytes(&self) -> [usize; 2] {
-        [self.new.capacity(), self.new.len()].map(|count| count * size_of::<Packed>())
+        self.0.bytes()
     }
 }
 

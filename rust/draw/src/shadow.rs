@@ -1,10 +1,10 @@
 //! Shadows, cut out in the stencil buffer as in the original: each mesh throws a volume, and wherever the picture lies inside of one it gets darker. The original makes the walls of a volume anew whenever a unit
 //! turns. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark.
 
-use crate::format::Plain;
 use crate::gl;
 use crate::pose::{Vector, add, cross, dot};
 use crate::shader::{self, Program, Traits};
+use crate::store::List;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shadows {
@@ -36,68 +36,96 @@ pub fn end_of(ball: &[f32; 4], sun: Vector, ground: f32) -> Vector {
     add(middle, times(minus(middle, sun), if far > 0.0 { far } else { 0.0 }))
 }
 
-/// An end of an edge, once for each of the two sides that meet there: a side that turns away from the sun takes its end down to the ground, and so the edge between light and dark becomes a wall.
+/// An edge and the two sides that meet there: a side that turns away from the sun takes it down to the ground, and so the edge between light and dark becomes a wall. Three texels, out of which the shader makes the wall's corners.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
-pub struct Rim {
-    pub place: Vector,
-    /// Of the side, 32767 for 1. None where nothing meets the other side of the edge, and that counts as dark.
-    pub normal: [i16; 3],
-    /// Of the mesh, above the place of the unit, in halves of a step, rounded up, since in scenes of missions something hangs thousands away: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
-    pub top: i16,
+pub struct Edge {
+    pub from: Vector,
+    /// Of the mesh, above the place of the unit, in halves of a step, rounded up: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
+    pub top: i32,
+    pub to: Vector,
+    /// The same once more, since a corner reads only its own end
+    pub top_there: i32,
+    /// Of both sides, 32767 for 1. None where nothing meets the other side of the edge, and that counts as dark.
+    pub normals: [[i16; 3]; 2],
     /// The bone in the lower half, the number of the mesh in the upper one
     pub bone: u32,
 }
-impl Plain for Rim {}
 
-/// The walls of all models: their rims, four for each wall, and the corners of their triangles. What the card has is there alone.
-#[derive(Default)]
-pub struct Walls {
-    pub rims: Vec<Rim>,
-    pub corners: Vec<u32>,
-    /// So many rims and corners are gone to the card.
-    gone: [u32; 2],
+/// The walls of all models
+pub struct Walls(List<Edge>);
+
+/// So many edges has a row of their table.
+pub const A_ROW: usize = 682;
+
+impl Default for Walls {
+    fn default() -> Walls {
+        Walls(List::new(A_ROW))
+    }
 }
 
 impl Walls {
-    /// How many corners there are, those on the card among them
     pub fn count(&self) -> u32 {
-        self.gone[1] + self.corners.len() as u32
+        self.0.count() as u32
     }
-    fn add(&mut self, rims: [Rim; 4]) {
-        let first = self.gone[0] + self.rims.len() as u32;
-        self.rims.extend(rims);
-        self.corners.extend(corners_from(first));
+    /// So many wait for the card.
+    pub fn waiting(&self) -> usize {
+        self.0.waiting()
     }
-    /// The same walls once more, for another model
-    pub fn again(&mut self, casts: &[Cast]) {
-        self.corners.extend(casts.iter().flat_map(|cast| (0..cast.walls).flat_map(|wall| corners_from(cast.first + 4 * wall))));
+    pub fn add(&mut self, edges: Vec<Edge>) -> Span {
+        let walls = edges.len() as u32;
+        (self.0.add(edges) as u32, walls)
     }
-    /// The card has them.
-    pub fn are_gone(&mut self) {
-        self.gone = [self.gone[0] + self.rims.len() as u32, self.count()];
-        (self.rims, self.corners) = Default::default();
+    pub fn send(&mut self) {
+        self.0.send();
+    }
+    pub fn give_back(&mut self) {
+        self.0.give_back();
+    }
+    pub fn texture(&self) -> u32 {
+        self.0.texture()
+    }
+    pub fn bytes(&self) -> [usize; 2] {
+        self.0.bytes()
     }
 }
 
-fn corners_from(first: u32) -> [u32; 6] {
-    [0, 3, 2, 0, 2, 1].map(|k| first + k)
+/// The first wall among those of all models, and how many there are
+pub type Span = (u32, u32);
+
+/// So many walls are drawn at once. Their corners have the same numbers each time, so there is one short list of these.
+const AT_ONCE: u32 = 16_000;
+
+/// That list, for the array that is bound
+pub fn corners() -> u32 {
+    let list: Vec<u16> = (0..AT_ONCE).flat_map(|wall| [0, 3, 2, 0, 2, 1].map(|k| (4 * wall + k) as u16)).collect();
+    let buffer = gl::create_buffer();
+    gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, buffer);
+    gl::buffer_size(gl::ELEMENT_ARRAY_BUFFER, size_of_val(&list[..]) as u32, gl::STATIC_DRAW);
+    gl::buffer_sub_data(gl::ELEMENT_ARRAY_BUFFER, 0, &list);
+    buffer
+}
+
+/// Draws these walls for so many units.
+pub fn draw(program: &Program, (first, walls): Span, units: u32) {
+    for at in (0..walls).step_by(AT_ONCE as usize) {
+        gl::uniform1i(program.first, (first + at) as i32);
+        gl::draw_elements_instanced(gl::TRIANGLES, 6 * AT_ONCE.min(walls - at), gl::UNSIGNED_SHORT, 0, units);
+    }
 }
 
 /// A mesh of a model that throws a shadow
 #[derive(Clone, Copy, Debug)]
 pub struct Cast {
-    /// As in `Rim`
+    /// As in `Edge`
     pub bone: u32,
     pub top: f32,
-    /// Its first rim among those of all models, and how many walls it has
-    pub first: u32,
-    pub walls: u32,
+    pub walls: Span,
 }
 
-/// The walls that a mesh may throw, for all directions of the sun: four rims and two triangles for each edge. `buildSilhouette` and `constructVolume` of the original do it anew whenever a unit turns.
-pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut Walls) -> Cast {
-    rims_of(places, &same_places(places), corners, bone, top, to)
+/// The walls that a mesh may throw, for all directions of the sun. `buildSilhouette` and `constructVolume` of the original do it anew whenever a unit turns.
+pub fn edges(places: &[Vector], corners: &[u32], bone: u32, top: f32) -> Vec<Edge> {
+    edges_of(places, &same_places(places), corners, bone, top)
 }
 
 /// A number for each of these places. The same place can be several vertices.
@@ -151,7 +179,7 @@ fn shared_edge(one: &Side, other: &Side) -> Option<usize> {
 
 /// The same for whoever has these numbers already. Which triangle is whose neighbour is settled as in the original, also where more than two meet at an edge: each has three at most, the first ones of the mesh, and only who has
 /// fewer looks for edges at which nobody is. So such a mesh throws the same shadow, with the same holes in it.
-pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut Walls) -> Cast {
+pub fn edges_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32) -> Vec<Edge> {
     let mut sides: Vec<Side> = corners
         .chunks_exact(3)
         .map(|triangle| {
@@ -189,18 +217,14 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
         let bend = cross(one, other);
         dot(one, other) > 0.0 && dot(bend, bend) < 1e-10
     };
-    let before = to.gone[0] + to.rims.len() as u32;
+    let (mut all, top) = (Vec::new(), (top * 2.0).ceil() as i32);
     let mut wall = |side: &Side, edge: usize, other: Vector| {
         let (a, b, one) = (side.places[edge], side.places[(edge + 1) % 3], side.normal);
         if is_flat(one, other) {
             return;
         }
-        to.add([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim {
-            place,
-            normal: normal.map(|k| (k * 32767.0) as i16),
-            top: (top * 2.0).ceil() as i16,
-            bone,
-        }));
+        let normals = [one, other].map(|normal| normal.map(|k| (k * 32767.0) as i16));
+        all.push(Edge { from: a, top, to: b, top_there: top, normals, bone });
     };
     for (number, side) in sides.iter().enumerate() {
         // `buildSilhouette`: the one that comes first looks at both.
@@ -213,7 +237,7 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
             }
         }
     }
-    Cast { bone, top, first: before, walls: (to.gone[0] + to.rims.len() as u32 - before) / 4 }
+    all
 }
 
 /// Before the volumes, for whoever has nothing else in the stencil buffer
@@ -288,28 +312,29 @@ pub fn cover() -> Program {
 mod tests {
     use super::*;
 
+    fn is_open(edge: &Edge) -> bool {
+        edge.normals.contains(&[0; 3])
+    }
+
     #[test]
     fn a_box_has_a_wall_for_each_edge() {
         let places: Vec<Vector> = (0..8).map(|corner| [0, 1, 2].map(|k| (corner >> k & 1) as f32)).collect();
         let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
         let corners: Vec<u32> = quads.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).collect();
-        let mut to = Walls::default();
-        rims(&places, &corners, 0, 1.0, &mut to);
+        let walls = edges(&places, &corners, 0, 1.0);
         // Not for the one across each of its sides, where light never meets dark.
-        assert_eq!((to.rims.len(), to.corners.len()), (12 * 4, 12 * 6));
-        assert!(to.rims.iter().all(|rim| rim.normal != [0; 3]));
+        assert_eq!(walls.len(), 12);
+        assert!(!walls.iter().any(is_open));
         // A single triangle has nothing on the other side of its edges.
-        rims(&places, &corners[..3], 0, 1.0, &mut to);
-        assert_eq!(to.rims[12 * 4..].iter().filter(|rim| rim.normal == [0; 3]).count(), 6);
+        assert_eq!(edges(&places, &corners[..3], 0, 1.0).iter().filter(|edge| is_open(edge)).count(), 3);
     }
 
     /// A wall that does not know how high its mesh is ends above the ground. With a limit of 2,048 what hangs thousands away in the scene of a mission had such walls.
     #[test]
     fn a_wall_knows_its_mesh_however_high_it_is() {
         for top in [0.0, -5.3, 20.1, 2100.2, 13_000.3] {
-            let mut to = Walls::default();
-            rims(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &[0, 1, 2], 0, top, &mut to);
-            assert!(!to.rims.is_empty() && to.rims.iter().all(|rim| (0.0..=0.5).contains(&(f32::from(rim.top) / 2.0 - top))), "{top}");
+            let walls = edges(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &[0, 1, 2], 0, top);
+            assert!(!walls.is_empty() && walls.iter().all(|edge| edge.top == edge.top_there && (0.0..=0.5).contains(&(edge.top as f32 / 2.0 - top))), "{top}");
         }
     }
 
@@ -317,41 +342,32 @@ mod tests {
     fn who_has_three_neighbours_has_no_open_edge() {
         // Four triangles stand on one edge, and the first one goes along it the other way than the others: it has all of them for neighbours, and nobody asks any more who is at its two other edges.
         let places: Vec<Vector> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 1.0], [0.5, -1.0, 0.5], [0.5, -1.0, -1.0]];
-        let mut to = Walls::default();
-        rims(&places, &[0, 1, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5], 0, 1.0, &mut to);
-        let open = to.rims.iter().filter(|rim| rim.normal == [0; 3]).count() / 2;
+        let walls = edges(&places, &[0, 1, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5], 0, 1.0);
         // Three walls between it and the others, and two open edges of each of these
-        assert_eq!((to.rims.len() / 4, open), (3 + 6, 6));
+        assert_eq!((walls.len(), walls.iter().filter(|edge| is_open(edge)).count()), (3 + 6, 6));
         // Two that lie back to back are none, so each has its own three edges.
-        to = Walls::default();
-        rims(&places, &[0, 1, 2, 0, 2, 1], 0, 1.0, &mut to);
-        assert_eq!(to.rims.len() / 4, 6);
+        assert_eq!(edges(&places, &[0, 1, 2, 0, 2, 1], 0, 1.0).len(), 6);
     }
 
     #[test]
-    fn walls_that_only_the_card_has_are_counted_and_can_be_drawn_once_more() {
+    fn what_the_card_has_is_counted_and_not_kept_here() {
         let places: Vec<Vector> = (0..3).map(|corner| [(corner & 1) as f32, (corner >> 1) as f32, 0.0]).collect();
-        let mut to = Walls::default();
-        let first = rims(&places, &[0, 1, 2], 7, 1.0, &mut to);
-        let corners = to.corners.clone();
-        to.are_gone();
-        let second = rims(&places, &[0, 1, 2], 8, 2.0, &mut to);
-        assert_eq!((first.first, first.walls, second.first, second.walls, to.count()), (0, 3, 12, 3, 36));
-        assert_eq!(to.corners[0], 12);
-        to.are_gone();
-        to.again(&[first]);
-        assert_eq!((to.corners, to.rims.len()), (corners, 0));
+        let (mut all, three) = (Walls::default(), edges(&places, &[0, 1, 2], 7, 1.0));
+        for at in 0..400 {
+            assert_eq!(all.add(three.clone()), (3 * at, 3));
+        }
+        all.send();
+        assert!(all.waiting() < A_ROW);
+        assert_eq!(all.add(three), (1200, 3));
     }
 
     #[test]
     fn a_slight_bend_has_a_wall() {
         // A roof of two sides, so flat that the cosine between them is above 0.99999
         let places = [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, -0.002], [1.0, 0.0, -0.002]];
-        let mut to = Walls::default();
-        rims(&places, &[0, 1, 2, 1, 0, 3], 0, 1.0, &mut to);
+        let walls = edges(&places, &[0, 1, 2, 1, 0, 3], 0, 1.0);
         // Four at its outer edges, and one along its ridge, which both sides know
-        assert_eq!(to.rims.len(), 5 * 4);
-        assert_eq!(to.rims.iter().filter(|rim| rim.normal != [0; 3]).count(), 4 * 2 + 4);
+        assert_eq!((walls.len(), walls.iter().filter(|edge| is_open(edge)).count()), (5, 4));
     }
 
     #[test]

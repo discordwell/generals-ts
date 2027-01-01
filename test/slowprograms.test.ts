@@ -67,7 +67,7 @@ test('a browser that builds one program after the other is asked for one at a ti
   }
   assert.ok(each.length > 4 && each.every(built => built <= 1), each.join())
   built = 0
-  battle.drawing.setOwnGrounds(gl.createTexture(), gl.createTexture(), new Int32Array(16).fill(0))
+  battle.drawing.setOwnGrounds(gl.createTexture(), new Int32Array(16).fill(0))
   battle.step()
   assert.equal(built, 0)
   battle.end()

@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::enhance_relief::{Reliefs, raise};
 use crate::model::{Batch, Geometry, Model, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
-use crate::shadow::{Walls, rims_of, same_places};
+use crate::shadow::{self, edges_of, same_places};
 
 /// How far a model of each fineness may be from its curves, in steps of the world. A vehicle is about 20 long, and a step is 4 points of the picture where one usually plays.
 pub const FINE: [f32; 2] = [0.08, 0.02];
@@ -70,8 +70,9 @@ pub struct Round {
     pub indices: Vec<u32>,
     /// Of each batch, for each fineness, and then with its reliefs
     pub spans: Vec<[Span; RELIEF + 1]>,
-    pub rims: Walls,
-    pub walls: [Span; RELIEF + 1],
+    /// The walls of its shadows
+    pub edges: Vec<shadow::Edge>,
+    pub walls: [shadow::Span; RELIEF + 1],
     /// How far the plain model is from its curves, and then that of each fineness
     pub errors: [f32; 1 + FINE.len()],
     /// Some of its vertices go with two bones.
@@ -268,7 +269,7 @@ impl<'a> Curves<'a> {
                 is_flat: false,
             }));
         }
-        let casters = model.casts.iter().filter(|cast| cast.walls > 0).map(|cast| (cast.bone, cast.top)).collect();
+        let casters = model.casts.iter().filter(|cast| cast.walls.1 > 0).map(|cast| (cast.bone, cast.top)).collect();
         let (point_of, points) = weld(&places);
         for side in &mut sides {
             let [a, b, c] = side.corners.map(|corner| points[point_of[corner]]);
@@ -739,7 +740,7 @@ impl<'a> Curves<'a> {
             vertices: Vec::new(),
             indices: Vec::new(),
             spans: vec![[(0, 0); RELIEF + 1]; batches],
-            rims: Default::default(),
+            edges: Vec::new(),
             walls: [(0, 0); RELIEF + 1],
             errors: [0.0; 1 + FINE.len()],
             is_soft,
@@ -797,7 +798,7 @@ impl<'a> Curves<'a> {
             let Vertex { bone, mesh, .. } = round.vertices[index as usize].vertex;
             (bone as u32 & if round.is_soft { 255 } else { 0xffff }) | (mesh as u32) << 16
         };
-        let first = round.rims.count();
+        let first = round.edges.len();
         for (&caster, &top) in &self.casters {
             let mut corners: Vec<u32> = Vec::new();
             // A mesh with two pictures on it is there twice.
@@ -809,9 +810,9 @@ impl<'a> Curves<'a> {
                     }
                 }
             }
-            rims_of(&places, &same, &corners, caster, top, &mut round.rims);
+            round.edges.extend(edges_of(&places, &same, &corners, caster, top));
         }
-        round.walls[level] = (first, round.rims.count() - first);
+        round.walls[level] = (first as u32, (round.edges.len() - first) as u32);
     }
 }
 

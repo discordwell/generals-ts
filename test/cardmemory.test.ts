@@ -61,9 +61,9 @@ test('whoever goes back to the original’s picture has the room of the better g
 // This limit was lost when two changes of the same lines came together: everybody on the map was made round, and eight armies kept a gigabyte after twenty minutes.
 test('what nobody has looked at takes only so much of the card for its rounder shapes', { skip }, () => {
   const kept = (isStill: boolean): number => {
-    const card = new CardCount(new IdleCard(true).gl), battle = new Battle(card.gl, new WebAssembly.Module(program![0]!), { armies: 8, cells: 700, things: 90, width: 1440, height: 900, enhance: MOST, kinds: 700, isStill })
+    const card = new CardCount(new IdleCard(true).gl), battle = new Battle(card.gl, new WebAssembly.Module(program![0]!), { armies: 8, cells: 700, things: 90, width: 1440, height: 900, enhance: MOST, kinds: 1400, isStill })
     for (let picture = 0; picture < 1500; picture++) battle.step()
-    const { bytes } = card.look().kinds.buffers
+    const { bytes } = card.look()
     battle.end()
     return bytes
   }

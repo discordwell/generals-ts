@@ -10,6 +10,7 @@ use crate::enhance_own;
 use crate::enhance_snow;
 use crate::gl;
 use crate::poses;
+use crate::shadow;
 
 /// What a program is made for. Each combination is one of its own.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -381,14 +382,17 @@ void main() {
 }
 ";
 
-/// The walls of a shadow: `shadow::Rim`
-const RIM: &str = "
-layout(location=0) in vec3 place;
-layout(location=1) in vec3 normal;
-layout(location=2) in uint boneMesh;
-layout(location=3) in float top;
+/// The walls of a shadow: `shadow::Edge`. At the corners 0 and 1 is the first side, at 2 and 3 the other one.
+const WALL: &str = "
+uniform usampler2D walls;
+uniform int first;
 void main() {
-  vec3 spot = place, n = normal;
+  int wall = first + gl_VertexID / 4, corner = gl_VertexID % 4;
+  ivec2 at = ivec2(wall % A_ROW * 3, wall / A_ROW);
+  uvec4 edge = texelFetch(walls, at + ivec2(corner == 1 || corner == 2, 0), 0), sides = texelFetch(walls, at + ivec2(2, 0), 0);
+  vec3 spot = uintBitsToFloat(edge.xyz), n = vec3(ivec3(corner < 2 ? uvec3(sides.x << 16, sides.x, sides.y << 16) : uvec3(sides.y, sides.z << 16, sides.z)) >> 16) / 32767.;
+  float top = float(int(edge.w));
+  uint boneMesh = sides.w;
   if (!find(boneMesh & 65535u, boneMesh >> 16, spot, n)) { gl_Position = NOWHERE; return; }
   uint before = unit.y & 0x7fffffffu;
   vec2 end = uintBitsToFloat(row(unit.x, 4u).xy); // Unit::reach and Unit::sun
@@ -546,6 +550,8 @@ pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
 pub const SKIN: u32 = 3;
+/// Walls have no skin: `shadow::Walls`
+pub const WALLS: u32 = SKIN;
 pub const DETAIL: u32 = 4;
 pub const SHROUD: u32 = 5;
 pub const CELLS: u32 = 6;
@@ -568,6 +574,8 @@ pub struct Program {
     pub spot: i32,
     /// `enhance_own::Material::numbers`
     pub matter: i32,
+    /// The first wall that is drawn
+    pub first: i32,
 }
 
 const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1) out vec4 shed;";
@@ -590,13 +598,19 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );
     gl::use_program(number);
-    for (unit, name) in SAMPLERS.iter().enumerate() {
+    for (unit, name) in (0..).zip(SAMPLERS).chain([(WALLS, "walls")]) {
         let place = gl::uniform(number, name);
         if place >= 0 {
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, scroll: gl::uniform(number, "scroll"), spot: gl::uniform(number, "spot"), matter: gl::uniform(number, "matter") }
+    Program {
+        number,
+        scroll: gl::uniform(number, "scroll"),
+        spot: gl::uniform(number, "spot"),
+        matter: gl::uniform(number, "matter"),
+        first: gl::uniform(number, "first"),
+    }
 }
 
 pub fn unit_program(traits: Traits) -> Program {
@@ -621,8 +635,8 @@ pub fn shape_program(traits: Traits) -> Program {
     build(traits, &vertex, &format!("flat in vec4 colour; PIXELS void main() {{ pixel = colour; {shed} }}"))
 }
 
-pub fn rim_program(traits: Traits) -> Program {
-    let vertex = format!("{WHERE}{RIM}").replace("NOWHERE", IN_FRONT_OF_NOTHING);
+pub fn wall_program(traits: Traits) -> Program {
+    let vertex = format!("{WHERE}{WALL}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("A_ROW", &shadow::A_ROW.to_string());
     build(traits, &vertex, "out vec4 pixel; void main() { pixel = vec4(1.); }")
 }
 

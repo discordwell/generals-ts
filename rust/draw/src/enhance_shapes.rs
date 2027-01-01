@@ -5,7 +5,7 @@ use crate::enhance_curves::{Bent, Curves, FINE, RELIEF, Round, Span};
 use crate::enhance_relief::{Raised, Reliefs};
 use crate::gl;
 use crate::model::{Geometry, Model};
-use crate::shadow::Rim;
+use crate::shadow::{self, Walls};
 use crate::store::Growing;
 
 /// The model of the file, the rounder ones, and the one with reliefs (enhance_relief.rs), which is there from this step of the choice on
@@ -19,14 +19,14 @@ pub const OFF: [f32; 2] = [0.8, 0.5];
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.
 const AT_ONCE: u32 = 600;
-/// Bytes on the card, two thirds of them for shadows. So many are filled with models that somebody has whom nobody has looked at yet, and then only what comes into the picture. An evening with all armies knows some thousand models, and each takes half a megabyte. When they are full the rest stays as the file has it.
-const MOST: usize = 256 << 20;
-const AHEAD: usize = 96 << 20;
+/// Bytes on the card, nearly half of them for shadows. So many are filled with models that somebody has whom nobody has looked at yet, and then only what comes into the picture. An evening with all armies knows some thousand models, and each takes a third of a megabyte. When they are full the rest stays as the file has it.
+const MOST: usize = 154 << 20;
+const AHEAD: usize = 58 << 20;
 
 struct Known {
     errors: [f32; 1 + FINE.len()],
     spans: Vec<[Span; RELIEF + 1]>,
-    walls: [Span; RELIEF + 1],
+    walls: [shadow::Span; RELIEF + 1],
     is_soft: bool,
     has_relief: bool,
 }
@@ -70,9 +70,7 @@ pub struct Shapes {
     vertices: List<Bent>,
     indices: List<u32>,
     pub array: u32,
-    rims: List<Rim>,
-    rim_indices: List<u32>,
-    pub rim_array: u32,
+    walls: Walls,
     reliefs: Reliefs,
 }
 
@@ -84,9 +82,7 @@ impl Default for Shapes {
             vertices: List::new(gl::ARRAY_BUFFER),
             indices: List::new(gl::ELEMENT_ARRAY_BUFFER),
             array: gl::create_vertex_array(),
-            rims: List::new(gl::ARRAY_BUFFER),
-            rim_indices: List::new(gl::ELEMENT_ARRAY_BUFFER),
-            rim_array: gl::create_vertex_array(),
+            walls: Walls::default(),
             reliefs: Reliefs::new(),
         }
     }
@@ -117,7 +113,7 @@ impl Shapes {
     pub fn span(&self, model: usize, batch: usize, level: usize) -> Span {
         self.of(model).map_or((0, 0), |known| known.spans.get(batch).map_or((0, 0), |spans| spans[level - 1]))
     }
-    pub fn walls(&self, model: usize, level: usize) -> Span {
+    pub fn walls(&self, model: usize, level: usize) -> shadow::Span {
         self.of(model).map_or((0, 0), |known| known.walls[level - 1])
     }
     pub fn is_soft(&self, model: usize) -> bool {
@@ -157,14 +153,11 @@ impl Shapes {
         }
         gl::bind_vertex_array(self.array);
         self.indices.send();
-        let mut is_other = self.vertices.send();
-        gl::bind_vertex_array(self.rim_array);
-        self.rim_indices.send();
-        is_other |= self.rims.send();
-        if is_other {
+        if self.vertices.send() {
             lay(self);
         }
         gl::bind_vertex_array(0);
+        self.walls.send();
     }
 
     /// What stands out of the picture with this number. The models that have it are made anew.
@@ -181,29 +174,31 @@ impl Shapes {
         self.wanted.clear();
         self.vertices.give_back();
         self.indices.give_back();
-        self.rims.give_back();
-        self.rim_indices.give_back();
+        self.walls.give_back();
     }
 
     fn bytes(&self) -> usize {
-        self.vertices.bytes() + self.indices.bytes() + self.rims.bytes() + self.rim_indices.bytes()
+        self.vertices.bytes() + self.indices.bytes() + self.walls.count() as usize * size_of::<shadow::Edge>()
     }
 
-    fn take(&mut self, Round { vertices, indices, mut spans, rims, mut walls, errors, is_soft }: Round, has_relief: bool) -> Known {
+    fn take(&mut self, Round { vertices, indices, mut spans, edges, mut walls, errors, is_soft }: Round, has_relief: bool) -> Known {
         let (first, start) = (self.vertices.count, self.indices.count);
         self.vertices.extend(vertices);
         self.indices.extend(indices.iter().map(|index| index + first));
         spans.iter_mut().flatten().for_each(|span| span.0 += start);
-        let (first, start) = (self.rims.count, self.rim_indices.count);
-        self.rims.extend(rims.rims);
-        self.rim_indices.extend(rims.corners.iter().map(|index| index + first));
-        walls.iter_mut().for_each(|span| span.0 += start);
+        let (first, _) = self.walls.add(edges);
+        walls.iter_mut().for_each(|span| span.0 += first);
         Known { errors, spans, walls, is_soft, has_relief }
     }
 
-    /// Binds the array of the units and its buffer, or that of the walls, for whoever says what lies where in it.
-    pub fn bind(&self, is_wall: bool) {
-        gl::bind_vertex_array(if is_wall { self.rim_array } else { self.array });
-        gl::bind_buffer(gl::ARRAY_BUFFER, if is_wall { self.rims.buffer.buffer } else { self.vertices.buffer.buffer });
+    /// The table of the walls
+    pub fn wall_table(&self) -> u32 {
+        self.walls.texture()
+    }
+
+    /// Binds the array of the units and its buffer, for whoever says what lies where in it.
+    pub fn bind(&self) {
+        gl::bind_vertex_array(self.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.vertices.buffer.buffer);
     }
 }

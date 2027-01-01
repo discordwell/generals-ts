@@ -39,7 +39,7 @@ fn drawn(model: &Model, spans: Vec<Span>, vertices: Vec<Vertex>, indices: &[u32]
 
 fn as_file(model: &Model, geometry: &Geometry) -> Drawn {
     let spans = model.batches.iter().map(|batch| (batch.first, batch.count)).collect();
-    drawn(model, spans, geometry.vertices.clone(), &geometry.indices, geometry.walls.corners.len() / 6)
+    drawn(model, spans, geometry.vertices.clone(), &geometry.indices, geometry.walls.count() as usize)
 }
 
 fn at_level(model: &Model, round: &Round, level: usize) -> Drawn {
@@ -48,7 +48,7 @@ fn at_level(model: &Model, round: &Round, level: usize) -> Drawn {
         vertex
     };
     let vertices = round.vertices.iter().map(|bent| own(bent.vertex)).collect();
-    drawn(model, round.spans.iter().map(|spans| spans[level]).collect(), vertices, &round.indices, round.walls[level].1 as usize / 6)
+    drawn(model, round.spans.iter().map(|spans| spans[level]).collect(), vertices, &round.indices, round.walls[level].1 as usize)
 }
 
 struct Said {

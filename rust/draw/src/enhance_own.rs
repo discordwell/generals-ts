@@ -15,7 +15,7 @@ use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector, add, rotate};
-use crate::shadow::{Cast, rims};
+use crate::shadow::{self, edges};
 use crate::store::Growing;
 
 /// The first level that is ours, how many there are of them, and how many of all
@@ -165,7 +165,7 @@ impl Words<'_> {
         levels.collect()
     }
     /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
-    fn shade(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner], geometry: &mut Geometry) {
+    fn shade(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner]) -> Vec<shadow::Edge> {
         let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
         for (_, t) in triangles {
             let of = |corner: u32| (self.parts[corner as usize], corners[corner as usize].vertex.bone);
@@ -174,10 +174,12 @@ impl Words<'_> {
             }
         }
         let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
+        let mut all = Vec::new();
         for ((part, bone), triangles) in stiff {
             let top = triangles.iter().map(|&corner| self.places[corner as usize][2]).fold(f32::MIN, |top, z| if z > top { z } else { top });
-            rims(&places, &triangles, bone as u32 | part << 16, top, &mut geometry.walls);
+            all.extend(edges(&places, &triangles, bone as u32 | part << 16, top));
         }
+        all
     }
 }
 
@@ -214,7 +216,7 @@ struct Own {
     spans: [Vec<Span>; FEWER],
     whole: [Span; FEWER],
     /// The walls of its shadow among those of all models, with what is left of the game's
-    walls: [Span; FEWER],
+    walls: [Vec<shadow::Span>; FEWER],
     errors: [f32; FEWER],
     /// What is left of each batch of the game's model, among the corners of all models
     kept: Vec<Span>,
@@ -354,7 +356,7 @@ impl Ours {
         let levels: Vec<&Fewer> = std::iter::once(&all).chain(&*less).collect();
         // The last level that the shadow was made of, and its walls
         let lean = levels.iter().position(|level| level.triangles.len() <= SHADES).unwrap_or(FEWER - 1);
-        let mut shaded: Option<(usize, Span)> = None;
+        let mut shaded: Option<(usize, Vec<shadow::Span>)> = None;
         let mut made = Own {
             materials: own.materials.to_vec(),
             spans: Default::default(),
@@ -374,7 +376,6 @@ impl Ours {
         let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
-        let casts: Vec<Cast> = model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).copied().collect();
         for (level, Fewer { triangles, error }) in levels.iter().enumerate() {
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
@@ -393,16 +394,20 @@ impl Ours {
             let of = if shadow.is_empty() { level.max(lean) } else { FEWER };
             made.walls[level] = shaded.filter(|(was, _)| *was == of).map_or_else(
                 || {
-                    let begin = geometry.walls.count();
-                    geometry.walls.again(&casts);
-                    if model.walls.1 > 0 {
-                        own.shade(&levels.get(of).unwrap_or(&&body).triangles, &corners, geometry);
+                    let mut spans: Vec<shadow::Span> = Vec::new();
+                    let ours = (model.walls.1 > 0).then(|| geometry.walls.add(own.shade(&levels.get(of).unwrap_or(&&body).triangles, &corners)));
+                    for next in model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).map(|cast| cast.walls).chain(ours).filter(|span| span.1 > 0)
+                    {
+                        match spans.last_mut().filter(|last| last.0 + last.1 == next.0) {
+                            Some(last) => last.1 += next.1,
+                            None => spans.push(next),
+                        }
                     }
-                    (begin, geometry.walls.count() - begin)
+                    spans
                 },
-                |(_, span)| span,
+                |(_, spans)| spans,
             );
-            shaded = Some((of, made.walls[level]));
+            shaded = Some((of, made.walls[level].clone()));
         }
 
         // What of the game's model stays beside ours
@@ -492,8 +497,8 @@ impl Ours {
         own.man.as_mut()
     }
     /// The walls of its shadow
-    pub fn walls(&self, model: usize, level: usize) -> Span {
-        self.known.get(&model).map_or((0, 0), |own| own.walls[level - OURS])
+    pub fn walls(&self, model: usize, level: usize) -> &[shadow::Span] {
+        self.known.get(&model).map_or(&[], |own| &own.walls[level - OURS])
     }
     /// Each material and its corners
     pub fn parts(&self, model: usize, level: usize) -> impl Iterator<Item = (Material, Span)> + use<> {

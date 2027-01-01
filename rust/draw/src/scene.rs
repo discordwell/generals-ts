@@ -32,15 +32,15 @@ use crate::shader::{
     self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
     SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
-use crate::shadow::{self, Rim, Shadows};
+use crate::shadow::{self, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
 use crate::trees::Trees;
 
 /// From where one sees a soldier's breath, and how high his mouth is above the bone of his head
 const NEAR_BY: f32 = 230.0;
 const MOUTH: f32 = 0.5;
-/// Ends of walls that wait for the next picture: a megabyte of them
-const WALLS_AT_ONCE: usize = 1 << 15;
+/// Walls that wait for the next picture: a megabyte of them
+const WALLS_AT_ONCE: usize = 1 << 14;
 /// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
 /// And of the kinds of ground, the clouds and the unevenness, where nobody else draws them. All of these are flat, and white until they come.
@@ -275,16 +275,15 @@ pub struct Scene {
     is_new: bool,
     buffers: [Growing; 2],
     array: u32,
-    /// The same for the walls of shadows
-    rim_buffers: [Growing; 2],
-    rim_array: u32,
+    /// For the walls of shadows, which lie in tables
+    wall_array: u32,
     list: u32,
     block: u32,
     /// Of the animations of all models, and of what our men do
     poses: Poses,
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
-    rim_programs: BTreeMap<Traits, Program>,
+    wall_programs: BTreeMap<Traits, Program>,
     shape_programs: BTreeMap<Traits, Program>,
     cover: Option<Program>,
     /// On snow it is another one.
@@ -382,14 +381,13 @@ impl Scene {
             is_new: false,
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
             array: gl::create_vertex_array(),
-            rim_buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
-            rim_array: gl::create_vertex_array(),
+            wall_array: 0,
             list: gl::create_buffer(),
             block,
             poses: Poses::default(),
             skins,
             programs: BTreeMap::new(),
-            rim_programs: BTreeMap::new(),
+            wall_programs: BTreeMap::new(),
             shape_programs: BTreeMap::new(),
             cover: None,
             spot_programs: [None, None],
@@ -432,7 +430,7 @@ impl Scene {
             self.last_turns[turn.model].push(at as u32);
         }
         self.is_new = true;
-        if self.geometry.walls.rims.len() > WALLS_AT_ONCE {
+        if self.geometry.walls.waiting() > WALLS_AT_ONCE {
             self.send_new();
         }
         number as u32
@@ -601,7 +599,7 @@ impl Scene {
     /// The same for one model, its shadow, and how it is seen behind a building
     fn prepare_model(&mut self, model: usize, enhance: &Enhance, is_veiled: bool) {
         let bones = if self.models[model].is_controlled { CONTROLLED } else { 0 };
-        self.rim_programs.entry(Traits(bones)).or_insert_with(|| shader::rim_program(Traits(bones)));
+        self.wall_programs.entry(Traits(bones)).or_insert_with(|| shader::wall_program(Traits(bones)));
         let traits = Traits(if is_veiled { bones } else { SILHOUETTE | bones });
         self.shape_programs.entry(traits).or_insert_with(|| shader::shape_program(traits));
         if self.models[model].spot.is_some() {
@@ -819,12 +817,13 @@ impl Scene {
         }
         let Geometry { vertices, indices, walls } = &self.geometry;
         let [room, size] = self.poses.bytes();
+        let [wall_room, wall_size] = walls.bytes();
         let poses = self.models.iter().map(|model| of("", &model.poses)).fold((0, 0), |sum, (_, room, size)| (sum.0 + room, sum.1 + size));
         let lights = self.models.iter().map(Model::light_bytes).fold([0; 2], |sum, [room, size]| [sum[0] + room, sum[1] + size]);
         vec![
             of("vertices", vertices),
             of("corners", indices),
-            of("walls of shadows that the card has not got yet", &walls.rims),
+            ("walls of shadows that the card has not got yet", wall_room, wall_size),
             ("movements that it has not got yet", room, size),
             ("movements in models", poses.0, poses.1),
             ("movements of large lights", lights[0], lights[1]),
@@ -844,12 +843,7 @@ impl Scene {
         self.buffers[0].put(vertices);
         lay_vertices(size_of::<Vertex>());
         lay_instances();
-        gl::bind_vertex_array(self.rim_array);
-        self.rim_buffers[1].append(&walls.corners);
-        self.rim_buffers[0].append(&walls.rims);
-        walls.are_gone();
-        lay_rims();
-        lay_instances();
+        walls.send();
     }
 
     /// Draws the ground, all units and the effects into the canvas, which is clear.
@@ -1073,30 +1067,38 @@ impl Scene {
 
     /// The walls of all shadows, one call for each kind
     fn draw_casters(&mut self) {
+        if self.wall_array == 0 {
+            self.wall_array = gl::create_vertex_array();
+            gl::bind_vertex_array(self.wall_array);
+            shadow::corners();
+            lay_instances();
+        }
+        gl::bind_vertex_array(self.wall_array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         for level in 0..ALL {
             let is_round = level > 0 && level < OURS;
-            let mut is_bound = false;
+            gl::active_texture(gl::TEXTURE0 + shader::WALLS);
+            gl::bind_texture(gl::TEXTURE_2D, if is_round { self.shapes.wall_table() } else { self.geometry.walls.texture() });
             for number in 0..self.casters.len() {
                 let run = self.casters[number].of(level);
                 let kind = self.frames.groups[number].model;
                 let model = &self.models[kind];
-                let (first, count) = match level {
-                    0 => model.walls,
+                let one;
+                let walls = match level {
                     OURS.. => self.ours.walls(kind, level),
-                    _ => self.shapes.walls(kind, level),
+                    _ => {
+                        one = [if is_round { self.shapes.walls(kind, level) } else { model.walls }];
+                        &one[..]
+                    }
                 };
-                if run.count == 0 || count == 0 {
+                if run.count == 0 || walls.iter().all(|span| span.1 == 0) {
                     continue;
                 }
-                if !std::mem::replace(&mut is_bound, true) {
-                    gl::bind_vertex_array(if is_round { self.shapes.rim_array } else { self.rim_array });
-                    gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-                }
                 let traits = Traits(if model.is_controlled { CONTROLLED } else { 0 });
-                let program = self.rim_programs.entry(traits).or_insert_with(|| shader::rim_program(traits));
-                gl::use_program(program.number);
                 self.point_to(run);
-                gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
+                let program = self.wall_programs.entry(traits).or_insert_with(|| shader::wall_program(traits));
+                gl::use_program(program.number);
+                walls.iter().for_each(|&span| shadow::draw(program, span, run.count));
             }
         }
     }
@@ -1761,16 +1763,6 @@ fn lay_vertices(size: usize) {
     }
 }
 
-fn lay_rims() {
-    let size = size_of::<Rim>() as u32;
-    for (index, count, kind, is_part, offset) in [(0, 3, gl::FLOAT, 0, 0), (1, 3, gl::SHORT, 1, 12), (3, 1, gl::SHORT, 0, 18)] {
-        gl::enable_vertex_attrib_array(index);
-        gl::vertex_attrib_pointer(index, count, kind, is_part, size, offset);
-    }
-    gl::enable_vertex_attrib_array(2);
-    gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 20);
-}
-
 /// The one attribute that goes on with each unit and not with each vertex: `Instance`
 fn lay_instances() {
     gl::enable_vertex_attrib_array(8);
@@ -1779,16 +1771,13 @@ fn lay_instances() {
 
 /// The same for the rounder shapes, whose vertices have more
 fn lay_round(shapes: &Shapes) {
-    shapes.bind(false);
+    shapes.bind();
     let size = size_of::<Bent>();
     lay_vertices(size);
     gl::enable_vertex_attrib_array(10);
     gl::vertex_attrib_pointer(10, 3, gl::FLOAT, 0, size as u32, 48);
     gl::enable_vertex_attrib_array(11);
     gl::vertex_attrib_i_pointer(11, 1, gl::UNSIGNED_INT, size as u32, 60);
-    lay_instances();
-    shapes.bind(true);
-    lay_rims();
     lay_instances();
 }
 

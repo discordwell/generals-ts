@@ -65,6 +65,69 @@ impl Table {
     }
 }
 
+/// A list that stays on the card and becomes longer: whole rows of a table, `a_row` of them in each. What the card has is there alone.
+pub struct List<T> {
+    table: Table,
+    a_row: usize,
+    /// Those that the card has not got yet, from the last row on that is not full
+    new: Vec<T>,
+    /// Those before them
+    sent: usize,
+    is_new: bool,
+}
+
+impl<T: Copy + Default> List<T> {
+    pub fn new(a_row: usize) -> List<T> {
+        List { table: Table::new((a_row * size_of::<T>() / 16) as u32, gl::RGBA32UI), a_row, new: Vec::new(), sent: 0, is_new: false }
+    }
+
+    /// The number of the next one
+    pub fn count(&self) -> usize {
+        self.sent + self.new.len()
+    }
+
+    /// Those that the card has not got yet
+    pub fn waiting(&self) -> usize {
+        self.new.len()
+    }
+
+    /// The number of the first one
+    pub fn add(&mut self, all: impl IntoIterator<Item = T>) -> usize {
+        let first = self.count();
+        self.new.extend(all);
+        self.is_new = true;
+        first
+    }
+
+    pub fn send(&mut self) {
+        if !std::mem::take(&mut self.is_new) {
+            return;
+        }
+        let (count, row) = (self.new.len(), self.sent / self.a_row);
+        self.new.resize(count.next_multiple_of(self.a_row), T::default());
+        self.table.grow_on((row + self.new.len() / self.a_row) as u32);
+        self.table.put(row as u32, &self.new);
+        let whole = count / self.a_row * self.a_row;
+        self.new = self.new[whole..count].to_vec();
+        self.sent += whole;
+    }
+
+    /// The card has its room again, and this is empty as a new one.
+    pub fn give_back(&mut self) {
+        gl::delete_texture(self.table.texture);
+        *self = List::new(self.a_row);
+    }
+
+    pub fn texture(&self) -> u32 {
+        self.table.texture
+    }
+
+    /// So many bytes the ones that wait have taken here, and so many of them they need.
+    pub fn bytes(&self) -> [usize; 2] {
+        [self.new.capacity(), self.new.len()].map(|count| count * size_of::<T>())
+    }
+}
+
 /// A buffer of what stays and becomes more. It is written by the card, out of a small one: a browser on Metal makes a whole new buffer for each write into one that the card still draws with, so some corners behind a gigabyte
 /// of them were a gigabyte, in each picture in which something came (putDataInNewBufferAndStartUsingNewBuffer in ANGLE's BufferMtl.mm).
 pub struct Growing {
