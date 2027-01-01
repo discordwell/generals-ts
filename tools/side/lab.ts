@@ -5,7 +5,8 @@
 //                                        ssh -R can lead its doors. Its own doors are at 127.0.0.1:47443 and 47022, and one more for each of r1, r2, m1, m2. FOLDER has Zero Hour, for the browsers
 //   node tools/side/lab.ts side WORDS    node tools/evening-side.ts WORDS on ours. `up` gets the names and addresses by itself, with --calls those that play have none, and with --named people come by a name on a
 //                                        server of its own
-//   node tools/side/lab.ts bare          behind `up`: four more, as somebody has just rented them: Debian 13 and Ubuntu 24.04 with sshd and nothing else, two for root and two for a user with sudo. `side up --bare` makes the evening on these
+//   node tools/side/lab.ts bare          behind `up`: four more, as somebody has just rented them: Debian 13 and Ubuntu 24.04 with sshd and nothing else, two for root and two for a user with sudo, two of them with systemd. All ports are shut but for ssh
+//                                        and, on the two relays, 80 and 443; to b4 only IPv6 leads. Their certificates come from a server as Let's Encrypt has it. `side up --bare` makes the evening on these, and programs play the short match
 //   node tools/side/lab.ts down          takes them away
 //
 // The others have no system of their own: they see that of this one, and cannot write into it.
@@ -22,13 +23,18 @@ const DOORS = [...FOUR, NEW] as const
 type Doors = (typeof DOORS)[number]
 /** The server of the name by which people come. It only leads to the first relay. */
 const BY_NAME = 'https://name.evening.test'
-/** As somebody rents them, in the place of r1, r2, m1 and m2: their system, and who signs in. */
-const BARE = { b1: ['debian:13', 'root'], b2: ['ubuntu:24.04', 'guest'], b3: ['ubuntu:24.04', 'root'], b4: ['debian:13', 'guest'] } as const
+/** As somebody rents them, in the place of r1, r2, m1 and m2: their system, who signs in, whether it has systemd, which looks after whoever signs in and takes his folder in memory away when he goes, and what its firewall lets in. */
+const BARE = {
+  b1: { system: 'debian:13', user: 'root', isBooted: true, ports: [22, 80, 443] }, b2: { system: 'ubuntu:24.04', user: 'guest', isBooted: true, ports: [22, 80, 443] },
+  b3: { system: 'ubuntu:24.04', user: 'root', isBooted: false, ports: [22] }, b4: { system: 'debian:13', user: 'guest', isBooted: false, ports: [22], six: 'fd00:e7e::b4' },
+} as const satisfies { [name: string]: { system: string; user: string; isBooted: boolean; ports: readonly number[]; six?: string } }
+/** Who gives certificates to them: https://github.com/letsencrypt/pebble */
+const GIVER = 'evening-lab-giver', GIVES = 'ghcr.io/letsencrypt/pebble:latest'
 const ALL = [...DOORS, 'name', 'pages', 'side'] as const
 export type Name = (typeof ALL)[number]
 const root = resolve(import.meta.dirname, '../..')
 export const LAB = join(root, 'build/evening-lab')
-const NET = 'evening-lab', IMAGE = 'evening-lab:empty'
+const NET = 'evening-lab', SIX = 'fd00:e7e::/64', IMAGE = 'evening-lab:empty'
 /** Megabytes of each disk. */
 const DISK = 7000
 const PORTS = { r1: 8080, r2: 8080, m1: 8100, m2: 8100, m3: 8100 }
@@ -71,7 +77,7 @@ export function tryInside(name: Name, ...words: string[]): string {
 
 /** What stands before the port, as a web server or a tunnel does. */
 export const openDoor = (name: Doors, port = PORTS[name]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/side/proxy.ts', String(port), '/lab/key.pem', '/lab/cert.pem')
-export const openName = (): void => void runAt('name', 'docker', 'exec', '-d', '-w', '/', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('name'), 'node', '/repository/tools/side/proxy.ts', 'https://r1.evening.test', '/lab/key.pem', '/lab/cert.pem')
+export const openName = (to = 'r1'): void => void runAt('name', 'docker', 'exec', '-d', '-w', '/', '-e', 'NODE_EXTRA_CA_CERTS=/lab/trust.pem', box('name'), 'node', '/repository/tools/side/proxy.ts', `https://${to}.evening.test`, '/lab/key.pem', '/lab/cert.pem')
 export const shutDoor = (name: Doors | 'name'): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
 /** Nothing leaves it any more, and nobody is told. */
 const line = (name: Name, ...words: string[]): void => void runAt(name, 'sudo', '-n', 'nsenter', '-t', runAt(name, 'docker', 'inspect', '-f', '{{.State.Pid}}', box(name)), '-n', 'tc', 'qdisc', ...words)
@@ -92,20 +98,43 @@ export function leadToNew(old: (typeof FOUR)[number]): void {
   openDoor(NEW, PORTS[old])
 }
 
-const imageOf = (system: string): string => `evening-lab:${system.replace(':', '-')}`
-/** Nothing of this machine is in them but the keys. What stands before the two relays for HTTPS has a container of its own in the same network, since it needs Node. */
+const imageOf = (name: string): string => `evening-lab:${name}`
+/** Nothing of this machine is in them but the keys. */
 function bare(): void {
   const keys = join(LAB, 'lab')
-  for (const system of new Set(Object.values(BARE).map(([system]) => system))) {
-    execFileSync('docker', ['build', '-q', '-t', imageOf(system), '-'], { stdio: ['pipe', 'ignore', 'inherit'], input: `FROM ${system}
-RUN apt-get update && apt-get install -y --no-install-recommends openssh-server sudo && mkdir -p /run/sshd && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash -p '*' guest && echo 'guest ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/guest
+  writeFileSync(join(keys, 'giver.json'), JSON.stringify({ pebble: { listenAddress: '0.0.0.0:14000', managementListenAddress: '0.0.0.0:15000', certificate: '/lab/cert.pem', privateKey: '/lab/key.pem', httpPort: 80, tlsPort: 443, ocspResponderURL: '', externalAccountBindingRequired: false } }))
+  docker('run', '-d', '--name', GIVER, '--network', NET, '--network-alias', 'giver.evening.test', '-v', `${keys}:/lab:ro`, '-e', 'PEBBLE_VA_NOSLEEP=1', GIVES, '-config', '/lab/giver.json')
+  for (const [name, { system, user, isBooted, ports, ...more }] of Object.entries(BARE)) {
+    const image = imageOf(name), home = user === 'root' ? '/root' : `/home/${user}`, six = 'six' in more ? more.six : ''
+    execFileSync('docker', ['build', '-q', '-t', image, '-'], { stdio: ['pipe', 'ignore', 'inherit'], input: `FROM ${system}
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server ${user === 'root' ? '' : 'sudo'} ${isBooted ? 'systemd systemd-sysv dbus libpam-systemd' : ''} && mkdir -p /run/sshd && rm -rf /var/lib/apt/lists/*
+${user === 'root' ? '' : `RUN useradd -m -s /bin/bash -p '*' ${user} && echo '${user} ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/${user}`}
+${isBooted ? 'RUN systemctl mask systemd-sysctl systemd-modules-load systemd-udevd' : ''}
 ` })
+    docker('run', '-d', '--name', `evening-lab-${name}`, '--hostname', name, '--network', NET, '--network-alias', `${name}.evening.test`, '--network-alias', name, ...(six ? ['--ip6', six] : []), '-v', `${keys}:/lab:ro`,
+      ...(isBooted ? ['--privileged', '--cgroupns', 'private', '--tmpfs', '/run', image, '/sbin/init'] : ['--init', image, '/usr/sbin/sshd', '-D', '-e']))
+    docker('exec', `evening-lab-${name}`, 'bash', '-c', `mkdir -p ${home}/.ssh && cp /lab/id.pub ${home}/.ssh/authorized_keys && chown -R ${user} ${home}/.ssh && chmod -R go= ${home}/.ssh`)
+    shut(name, ports, six !== '')
   }
-  for (const [name, [system]] of Object.entries(BARE)) {
-    docker('run', '-d', '--init', '--name', `evening-lab-${name}`, '--hostname', name, '--network', NET, '--network-alias', `${name}.evening.test`, '--network-alias', name, '-v', `${keys}:/lab:ro`, imageOf(system), '/usr/sbin/sshd', '-D', '-e', '-o', 'HostKey=/lab/host', '-o', 'AuthorizedKeysFile=/lab/id.pub', '-o', 'StrictModes=no', '-o', 'UsePAM=no')
-    if (name === 'b1' || name === 'b2') {
-      docker('run', '-d', '--name', `evening-lab-${name}-door`, '--network', `container:evening-lab-${name}`, '-v', '/usr:/usr:ro', '-v', `${dirname(dirname(process.execPath))}:/node:ro`, '-v', `${keys}:/lab:ro`, '-v', `${root}:/repository:ro`, '-w', '/', IMAGE, '/node/bin/node', '/repository/tools/side/proxy.ts', String(PORTS.r1), '/lab/key.pem', '/lab/cert.pem')
-    }
+  // Whoever trusts the lab trusts what that one gives too. It makes itself a new name each time.
+  const root = (): string => tryInside('side', 'curl', '-sk', 'https://giver.evening.test:15000/roots/0')
+  let given = root()
+  for (let i = 0; !given.includes('BEGIN') && i < 30; i++, given = root()) spawnSync('sleep', ['1'])
+  writeFileSync(join(keys, 'trust.pem'), readFileSync(join(keys, 'cert.pem'), 'utf8') + given)
+  shutDoor('name')
+  openName('b1')
+}
+/** As a firm's firewall: what nobody has asked for comes in at these ports alone. `isSix`: nothing of its network reaches it by IPv4, and it reaches nothing of that, as if both had only the other kind. */
+function shut(name: string, ports: readonly number[], isSix: boolean): void {
+  const process = docker('inspect', '-f', '{{.State.Pid}}', `evening-lab-${name}`), subnet = docker('network', 'inspect', '-f', '{{range .IPAM.Config}}{{.Subnet}} {{end}}', NET).split(' ').find(it => it.includes('.'))!
+  for (const program of ['iptables', 'ip6tables']) {
+    const rule = (...words: string[]): void => void run('sudo', '-n', 'nsenter', '-t', process, '-n', program, '-w', ...words)
+    rule('-A', 'INPUT', '-i', 'lo', '-j', 'ACCEPT')
+    rule('-A', 'INPUT', '-m', 'conntrack', '--ctstate', 'ESTABLISHED,RELATED', '-j', 'ACCEPT')
+    if (program === 'ip6tables') rule('-A', 'INPUT', '-p', 'ipv6-icmp', '-j', 'ACCEPT')
+    if (program === 'ip6tables' || !isSix) for (const port of ports) rule('-A', 'INPUT', '-p', 'tcp', '--dport', String(port), '-j', 'ACCEPT')
+    else rule('-A', 'OUTPUT', '-d', subnet, '-j', 'REJECT')
+    rule('-P', 'INPUT', 'DROP')
   }
 }
 function down(): void {
@@ -113,8 +142,8 @@ function down(): void {
     spawnSync('docker', ['rm', '-f', box(name)], { stdio: 'ignore' })
     spawnSync('sudo', ['-n', 'umount', join(LAB, 'disks', name)], { stdio: 'ignore' })
   }
-  for (const name of Object.keys(BARE)) for (const each of [`${name}-door`, name]) spawnSync('docker', ['rm', '-f', `evening-lab-${each}`], { stdio: 'ignore' })
-  for (const [system] of Object.values(BARE)) spawnSync('docker', ['rmi', imageOf(system)], { stdio: 'ignore' })
+  for (const name of [...Object.keys(BARE).map(name => `evening-lab-${name}`), GIVER]) spawnSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore' })
+  for (const name of Object.keys(BARE)) spawnSync('docker', ['rmi', imageOf(name)], { stdio: 'ignore' })
   spawnSync('docker', ['network', 'rm', NET], { stdio: 'ignore' })
   spawnSync('docker', ['rmi', IMAGE], { stdio: 'ignore' })
   rmSync(LAB, { recursive: true, force: true })
@@ -136,7 +165,7 @@ function up(folder: string, here: readonly string[] = ALL): void {
   rmSync(empty, { recursive: true })
 
   if (!isGiven) makeKeys(keys)
-  docker('network', 'create', NET)
+  docker('network', 'create', '--ipv6', '--subnet', SIX, NET)
   const user = `${process.getuid!()}:${process.getgid!()}`
   // Where the repository borrows its objects from another one.
   const alternates = join(root, '.git/objects/info/alternates'), others = existsSync(alternates) ? readFileSync(alternates, 'utf8').split('\n').filter(Boolean) : []
@@ -168,18 +197,20 @@ for (const port of [443, 22]) net.createServer(from => {
 /** A certificate for the doors, and keys for ssh. */
 export function makeKeys(keys: string): void {
   mkdirSync(keys, { recursive: true })
-  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${[...DOORS, 'name', ...Object.keys(BARE)].map(name => `DNS:${name}.evening.test`).join(',')}`)
+  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${[...DOORS, 'name', 'giver'].map(name => `DNS:${name}.evening.test`).join(',')}`)
+  cpSync(join(keys, 'cert.pem'), join(keys, 'trust.pem'))
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'id'))
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'host'))
   writeFileSync(join(keys, 'sshd'), ['HostKey /lab/host', 'AuthorizedKeysFile /lab/id.pub', 'StrictModes no', 'UsePAM no', 'PidFile none', 'Port 22', 'SetEnv PATH=/node/bin:/usr/local/bin:/usr/bin:/bin PLAYWRIGHT_BROWSERS_PATH=/browsers'].join('\n'))
-  writeFileSync(join(keys, 'config'), [...Object.entries(BARE).flatMap(([name, [, user]]) => [`Host ${name}`, `User ${user}`]), 'Host *', 'IdentityFile /lab/id', 'StrictHostKeyChecking no', 'UserKnownHostsFile /dev/null', 'LogLevel ERROR'].join('\n'))
+  writeFileSync(join(keys, 'config'), [...Object.entries(BARE).flatMap(([name, { user, ...more }]) => [`Host ${name}`, `User ${user}`, ...('six' in more ? [`HostName ${more.six}`] : [])]), 'Host *', 'IdentityFile /lab/id', 'StrictHostKeyChecking no', 'UserKnownHostsFile /dev/null', 'LogLevel ERROR'].join('\n'))
 }
 
 /** With these the browsers take our certificate. */
 export const browserWords = (): string => real ? '' : `--browser=--ignore-certificate-errors-spki-list=${inside('side', 'bash', '-c', 'openssl x509 -in /lab/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')}`
 /** The words for `up` on ours. */
 function words(isCalling: boolean, isNamed: boolean, isBare: boolean): string[] {
-  return [...isBare ? ['b1=https://b1.evening.test', 'b2=https://b2.evening.test', 'b3', 'b4'] : FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', ...isNamed ? ['--name', BY_NAME] : [], '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
+  if (isBare) return ['b1=https://b1.evening.test', 'b2=https://b2.evening.test', 'b3', 'b4', '--https', '--certificates', 'https://giver.evening.test:14000/dir', '--environment', 'NODE_EXTRA_CA_CERTS=/lab/trust.pem', '--environment', 'SSL_CERT_FILE=/lab/trust.pem', ...isNamed ? ['--name', BY_NAME] : []]
+  return [...FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', ...isNamed ? ['--name', BY_NAME] : [], '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
 }
 /** Behind `side up`: the two that play have no address, and call the relays. */
 const CALLS = '--calls'
@@ -189,7 +220,7 @@ const NAMED = '--named'
 const ON_BARE = '--bare'
 /** evening-side.ts on ours. Gives how it has ended. */
 export function side(...given: string[]): number {
-  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => ![CALLS, NAMED, ON_BARE].includes(word)), ...(given[0] === 'up' ? words(given.includes(CALLS), given.includes(NAMED), given.includes(ON_BARE)) : []))
+  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/trust.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => ![CALLS, NAMED, ON_BARE].includes(word)), ...(given[0] === 'up' ? words(given.includes(CALLS), given.includes(NAMED), given.includes(ON_BARE)) : []))
   return spawnSync(program, rest, { stdio: 'inherit' }).status ?? 1
 }
 /** What that program writes down. */

@@ -40,7 +40,7 @@ function run(program: string, words: readonly string[], env?: NodeJS.ProcessEnv)
 const commit = (): string => run('git', ['-C', root, 'rev-parse', 'HEAD']).trim()
 
 export function pack(folder: string): void {
-  const generals = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', ZEROHOUR: resolve(folder), GENERALS: existsSync(generals) ? resolve(generals) : '' }
+  const generals = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', STATIC: '1', ZEROHOUR: resolve(folder), GENERALS: existsSync(generals) ? resolve(generals) : '' }
   rmSync(packed, { recursive: true, force: true })
   mkdirSync(packed, { recursive: true })
   const program = run(join(root, 'rust/x'), ['run', 'host', 'where'], env).trim()
@@ -70,6 +70,11 @@ END
 const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}$2" ] && echo "$pid"; done; }
 all='host (keep|stand) |tunnel[.]|calls[.]|run[.]sh'
 `
+/** What `pack` has made, into a folder there. It says when that Linux cannot run it. */
+export async function sendPacked(name: string, place: string): Promise<void> {
+  await send(packed, name, place)
+  await on(name, `missing=$(ldd ${place}/host 2>&1 | grep -i 'not found\\|not a dynamic' | head -2); [ -z "$missing" ] || { echo "the program that plays does not run on this Linux, which is older than the one that built it, or has another processor: $missing" >&2; exit 1; }`)
+}
 /** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. `calls`: the relays that it calls, when nobody calls it, and the secret that it has for them. `save`: a folder
  * with a match, as another machine had it on its disk (tools/side/copies.ts). It goes on with that. */
 export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = [], calls: { relays: readonly string[]; secret: string } = { relays: [], secret: '' }, save = ''): Promise<void> {
@@ -77,8 +82,7 @@ export async function put(one: Playing, other: Playing | undefined, key: string,
   if (packedCommit() === '') throw new Error('node tools/machine.ts pack FOLDER comes first')
   const words = [`port=${port}`, ...ofCaller(relays), 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
   await on(one.name, `${end}mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
-  await send(packed, one.name, PLACE)
-  await on(one.name, `missing=$(ldd ${PLACE}/host 2>&1 | grep -i 'not found\\|not a dynamic' | head -2); [ -z "$missing" ] || { echo "the program that plays does not run on this Linux, which is older than the one that built it, or has another processor: $missing" >&2; exit 1; }`)
+  await sendPacked(one.name, PLACE)
   if (save) await send(save, one.name, `${PLACE}/save`)
   // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
   await on(one.name, `set -e
@@ -129,11 +133,10 @@ kill -9 $(ours "$all") 2> /dev/null
 setsid nohup ./run.sh >> log 2>&1 < /dev/null &
 sleep 2
 kill -0 $!`)
-/** And the one for matches beside a large one, unless it runs. Nobody stands by for it, and it waits whenever the first one has something to do. */
-/** `relays`: it calls them as the first one does, with a secret of its own. Gives the checksum of that. */
-export const startBeside = (name: string, port: number, relays: readonly string[] = []): Promise<string> => on(name, `${OURS}mkdir -p ${PLACE}/beside && cd ${PLACE}/beside
+/** And the one for matches beside a large one, unless it runs. Nobody stands by for it, and it waits whenever the first one has something to do. `relays`: it calls them as the first one does, with a secret of its own. Gives the checksum of that. */
+export const startBeside = (name: string, port: number, relays: readonly string[] = [], { secret = randomBytes(32).toString('hex'), environment = [] as readonly string[] } = {}): Promise<string> => on(name, `${OURS}mkdir -p ${PLACE}/beside && cd ${PLACE}/beside
 umask 077
-[ -s secret ] || printf %s ${randomBytes(32).toString('hex')} > secret
+${environment.map(word => `export ${word}\n`).join('')}[ -s secret ] || printf %s ${secret} > secret
 ${relays.length > 0 ? 'sha256sum < secret | cut -d" " -f1' : ''}
 [ -n "$(ours 'host stand ' /beside)" ] && exit 0
 export ZEROHOUR=$HOME/${PLACE}/game GENERALS= MODS=yes

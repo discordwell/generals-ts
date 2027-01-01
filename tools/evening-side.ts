@@ -11,9 +11,12 @@
 //   node tools/evening-side.ts stay     goes on looking, when this computer has started again
 //   node tools/evening-side.ts replace M1 M3   one of the four is gone for good, and M3 stands in its place from now on, at the same address: a tunnel or a name leads there now. A machine that plays may have another one, M3=https://E. M3 may have the
 //                                       same name for ssh as the old one. When its other half is gone too the match, or the rooms, go on there with what this computer has of them, which is some seconds old
+//   node tools/evening-side.ts worth NAME...   what such a machine is worth, in a minute, before it is one of the four: its processors, what is taken away from them, its memory and its line, and YES or NO for one that plays. `up` says the same of each at its head
 //   node tools/evening-side.ts wipe     when all is over: fetches the matches that were played, ends everything, takes it away, and looks whether anything is left
 //
-//   --pages NAME:FOLDER   a fifth machine, which has the game in FOLDER, with Chromium: the two pages of the short match are there. Without NAME: on this one. Without --pages nobody has tried the evening
+//   --pages NAME:FOLDER   a fifth machine, which has the game in FOLDER, with Chromium: the two pages of the short match are there. Without NAME: on this one. Without --pages programs on this computer play it, who need neither, and no browser has tried the evening
+//   --https               the addresses A and B lead to R1 and R2 themselves, where nothing stands for HTTPS yet: Caddy is put before the relay and gets the certificate. The ports 80 and 443 have to be open. Without it a proxy of yours, or of whoever rents them to you, is there already
+//   --certificates URL    from whom (ACME), when not from Let's Encrypt
 //   --name https://NAME   the name by which people come, when its web server stands elsewhere and passes everything on to the first relay (docs/relay.md). The links have it, and the pages open their lines at the relays themselves
 //   --until TIME          until when the machines are rented
 //   --lead COMMAND        leads the name of the evening to the machine whose name stands behind it, as you would do it by hand. It is run when nobody has got to the first relay for a minute and the second one is well. Without it the page
@@ -23,13 +26,14 @@
 //   --ssh FILE            a file for ssh -F with the names of these machines
 //   --environment NAME=VALUE, --browser=WORDS    for the relays and for the browser of the short match, where the certificates are your own
 //
-// It needs build/machine: node tools/machine.ts pack FOLDER, on a machine like those and with this commit. The four have Linux and bash, and a proxy for HTTPS before the ports that says who comes, in x-forwarded-for. What else is missing there is brought (side/needs.ts).
+// It needs build/machine: node tools/machine.ts pack FOLDER, on a machine like those and with this commit. The four have Linux and bash, and a proxy for HTTPS before the ports of the relays that says who comes, in x-forwarded-for, or --https. What else is missing there is brought (side/needs.ts).
 // It makes no machine, pays for none and writes to nobody. All that it knows lies in build/evening-side: the log, the secrets, and in `kept` what the four have on their disks of the match and of the rooms.
 
 import { execFile, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { parseArgs, promisify } from 'node:util'
 import * as machine from './machine.ts'
 import type { Beat, EyeOptions } from './side/eye.ts'
@@ -38,6 +42,7 @@ import { Copies, gather, isBehind, youngestRooms } from './side/copies.ts'
 import * as needs from './side/needs.ts'
 import * as relay from './side/relays.ts'
 import { Bridge, bringHome, Eye, on, send } from './side/there.ts'
+import { against, textOf, type Worth, worthOf } from './side/worth.ts'
 import { CANNOT, type Deed, FOUR, NAMES, type Saying, Watch, type Who, span } from './side/watch.ts'
 
 type Named = Required<Pick<machine.Playing, 'name' | 'url'>>
@@ -55,11 +60,16 @@ interface Evening {
   lead: string
   ssh: string
   name: string
+  /** HTTPS of its own before each relay, and from whom its certificate is, or ''. */
+  https: boolean
+  certificates: string
   commit: string
   /** Of the machines, and of relays that call them. Of the two relays among themselves. Of each machine, for relays that it calls. Of the page beside the host. */
   key: string
   relayKey: string
   secrets: [string, string]
+  /** Of the program for matches of more than eight beside the large one, for both relays. */
+  beside: string
   secret: string
   /** The word with which the host's rooms get a machine. */
   pass: string
@@ -70,9 +80,13 @@ interface Evening {
 }
 
 const root = resolve(import.meta.dirname, '..'), own = join(root, 'build/evening-side')
-const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper'), KEPT = join(own, 'kept'), GOING = join(own, 'going')
+const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper'), KEPT = join(own, 'kept'), CERTIFICATES = join(own, 'certificates'), GOING = join(own, 'going')
 /** In the home folder of the machine with the two pages. */
 const PAGES = 'evening-pages'
+/** So far behind the port of a machine is that of its second program. Between them is the way to the other machine. */
+const BESIDE = 2
+/** The same of a machine of which somebody asks what it is worth. */
+const TRIAL = 'evening-worth'
 const SECOND = 1000, HOUR = 3600 * SECOND
 /** So long without a beat, and nobody knows whether a machine plays. */
 const DEAF = 6 * SECOND
@@ -109,24 +123,37 @@ function log(line: string): void {
 }
 
 /** By what a machine was made of. Anything else is put there anew. */
-const stampOf = ({ relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name, pass }: Evening, of: string): string =>
-  createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name, pass])).digest('hex')
+const stampOf = ({ relays, machines, port, machinePort, sidePort, key, relayKey, secrets, beside, environment, name, pass, https, certificates }: Evening, of: string): string =>
+  createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, beside, environment, name, pass, https, certificates])).digest('hex')
 const stamp = (evening: Evening, name: string, place: string, of: string): Promise<string> => on(name, `echo ${stampOf(evening, of)} > ${place}/stamp`)
 /** What a relay is started with. */
 function wordsOfRelay(evening: Evening, i: number): string[] {
-  const { relays: [first, second], machines, port, machinePort, sidePort, secrets, name } = evening, those = machines.flatMap(one => one ? [one] : [])
+  const { relays: [first, second], machines, port, machinePort, sidePort, secrets, beside, name } = evening, those = machines.flatMap(one => one ? [one] : [])
   const places = areCalling(evening) ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)
-  return [String(port), '--proxy', ...name ? [`--own=${evening.relays[i]!.url}`, `--name=${name}`] : [], `--side=${sidePort}`, `--machines=${places}`, ...(i === 1 ? [`--first=${first.url}`] : second ? [`--second=${second.url}`] : [])]
+  return [String(port), '--proxy', ...name ? [`--own=${evening.relays[i]!.url}`, `--name=${name}`] : [], `--side=${sidePort}`, `--machines=${places},beside=${machine.wordOf(beside)}`, ...(i === 1 ? [`--first=${first.url}`] : second ? [`--second=${second.url}`] : [])]
 }
 /** A relay that calls the machines and knows a second one has one key for both. One that is called has none, unless there is a second one. */
 const secretsOfRelay = (evening: Evening): relay.Secrets => ({ ...(!areCalling(evening) ? { key: evening.key } : evening.relays[1] && { key: evening.relayKey }), pass: evening.pass })
+const httpsOf = ({ https, certificates, relays, port }: Evening, i: number): relay.Https | undefined => {
+  const { url } = relays[i]!
+  return https ? { address: url, port, from: certificates, kept: join(CERTIFICATES, new URL(url).hostname) } : undefined
+}
+const startOf = (evening: Evening, i: number): relay.Start => ({ secrets: secretsOfRelay(evening), words: wordsOfRelay(evening, i), environment: evening.environment, https: httpsOf(evening, i) })
 /** With this link the host opens the page, and his rooms get a machine. Nobody else's do. */
 const linkOfHost = ({ pass }: Evening, address: string): string => `${address}/#pass=${pass}`
-async function putMachine(evening: Evening, which: 0 | 1, save = ''): Promise<void> {
+/** `before`: what is done there while nothing runs yet. */
+async function putMachine(evening: Evening, which: 0 | 1, save = '', before = (): Promise<void> => Promise.resolve()): Promise<void> {
   const { machines, key, machinePort, environment, secrets } = evening, one = machines[which]!, other = machines[1 - which] ?? undefined
   await machine.put(other && areCalling(evening) ? { ...one, other: besideOf(evening, which) } : one, other, key, machinePort, environment, areCalling(evening) ? { relays: urlsOf(evening), secret: secrets[which] } : undefined, save)
+  await before()
   await stamp(evening, one.name, machine.PLACE, machine.packedCommit())
-  await machine.start(one.name)
+  await startMachine(evening, which)
+}
+/** What belongs there and does not run. The one that stands by also plays matches of more than eight for those who are out of the large one, with what it has left over. */
+async function startMachine(evening: Evening, which: 0 | 1): Promise<void> {
+  const { machines, machinePort, beside, environment } = evening, { name } = machines[which]!
+  await machine.start(name)
+  if (!machines[which + 1]) await machine.startBeside(name, machinePort + BESIDE, urlsOf(evening), { secret: beside, environment })
 }
 
 // Looking
@@ -195,7 +222,10 @@ class Side {
       })
       return
     }
-    if (kind === 'start' && !isRelay(who)) await this.bringForward(who)
+    if (kind === 'start' && !isRelay(who)) {
+      await this.bringForward(who)
+      return startMachine(this.evening, who === 'machine1' ? 0 : 1)
+    }
     await of[kind](name)
   }
   /** Before a machine starts again on which nothing ran: when the other one has played on alone meanwhile, and is gone now too, the match goes on from where that one was, and not from where this one had ended. */
@@ -237,8 +267,8 @@ export function read(words: readonly string[], values: ReturnType<typeof options
   const kept = before?.isOver ? null : before, former = before ? [...namesOf(before), ...before.former ?? []].filter((name, i, all) => !names.includes(name) && all.indexOf(name) === i) : []
   return {
     relays: [r1, r2] as Evening['relays'], machines: [m1, m2 ?? null], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
-    environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh), name: values.name && new URL(values.name).origin,
-    commit: relay.commitHere(), key: kept?.key ?? random(32), relayKey: kept?.relayKey ?? random(32), secrets: kept?.secrets ?? [random(32), random(32)], secret: kept?.secret ?? random(16), pass: kept?.pass ?? random(16),
+    environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh), name: values.name && new URL(values.name).origin, https: values.https, certificates: values.certificates,
+    commit: relay.commitHere(), key: kept?.key ?? random(32), relayKey: kept?.relayKey ?? random(32), secrets: kept?.secrets ?? [random(32), random(32)], beside: kept?.beside ?? random(32), secret: kept?.secret ?? random(16), pass: kept?.pass ?? random(16),
     ...(former.length > 0 && { former }),
   }
 }
@@ -262,24 +292,33 @@ async function inUse(evening: Evening, before: Evening): Promise<string[]> {
   }))
   return found.flat()
 }
-/** What runs there already is left alone, when it is this commit. Gives what did not work. */
-async function bring(evening: Evening, isAnew: boolean): Promise<string[]> {
-  const { relays, machines, commit, environment } = evening
+/** What runs there already is left alone, when it is this commit. Gives what did not work. `worths`: what each machine is worth on which something was put. */
+async function bring(evening: Evening, isAnew: boolean, worths: Map<string, Worth>): Promise<string[]> {
+  const { relays, machines, commit } = evening
   const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stampOf(evening, of)
+  const weigh = async (name: string, place = ''): Promise<void> => {
+    const worth = await worthOf(name, place)
+    worths.set(name, worth)
+    console.log(textOf(name, worth))
+  }
   const packed = machine.packedCommit(), isReady = isPacked(commit)
   if (!isReady) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
   return relay.withRepository(async repository => {
     // Each of them for itself, and all at the same time.
     const results = await Promise.allSettled([
       ...relays.flatMap(relay => relay ? [relay] : []).map(async ({ name }, i) => {
+        const https = httpsOf(evening, i)
         if (!(await runs(name, relay.PLACE, commit))) {
           await needs.prepare(name, own)
+          if (https) await needs.prepareHttps(name)
+          await weigh(name)
           console.log(`${name}: puts the relay there, and makes the page`)
-          await relay.put(name, repository, secretsOfRelay(evening), wordsOfRelay(evening, i), environment)
+          await relay.put(name, repository, startOf(evening, i))
           await stamp(evening, name, relay.PLACE, commit)
         }
         await relay.start(name)
         await relay.isReady(name)
+        if (https) await relay.isOpen(name, https)
         console.log(`${name}: the relay hands out the page`)
       }),
       ...machines.flatMap(one => one ? [one] : []).map(async (one, i) => {
@@ -287,8 +326,8 @@ async function bring(evening: Evening, isAnew: boolean): Promise<string[]> {
           if (!isReady) throw new Error(`${one.name}: there is nothing of this commit to put there`)
           await needs.prepare(one.name, own)
           console.log(`${one.name}: puts the program there that plays`)
-          await putMachine(evening, i as 0 | 1)
-        } else await machine.start(one.name)
+          await putMachine(evening, i as 0 | 1, '', () => weigh(one.name, machine.PLACE))
+        } else await startMachine(evening, i as 0 | 1)
         console.log(`${one.name}: the program that plays runs`)
       }),
     ])
@@ -322,59 +361,82 @@ export function lacking({ beats, isOpen, until, now, absent = [] }: { beats: Rea
     for (const [i, which] of (['machine1', 'machine2'] as const).entries()) if (!absent.includes(which) && seen.some(each => each && each.machines[i] === null)) all.push(`${name} does not reach ${NAMES[which].toLowerCase()}.`)
     if (isRelay(who) && !absent.includes(who === 'relay1' ? 'relay2' : 'relay1') && seen.some(each => each?.hasSecond === false)) all.push(`${name} does not reach the other one.`)
   }
-  if (until === null) all.push('Nobody has said until when the machines are rented (--until).')
-  else if (until - now < HOURS * HOUR) all.push(`The machines end at ${new Date(until).toISOString().slice(11, 16)}Z, in less than ${HOURS} hours.`)
+  // Whoever has rented them by the hour, for as long as he wants, says no end.
+  if (until !== null && until - now < HOURS * HOUR) all.push(`The machines end at ${new Date(until).toISOString().slice(11, 16)}Z, in less than ${HOURS} hours.`)
   return all
 }
 
-/** Two pages play a short match by the address of the evening. Gives what was wrong with it. */
-export async function play({ relays, machines, pages, browser, commit, pass }: Evening, side: Pick<Side, 'beats' | 'cannot'>, address = relays[0].url): Promise<string[]> {
-  const hasSecond = machines[1] !== null
-  if (!pages) return ['Nobody has played by the address of the evening (--pages).']
-  const words = ['tools/hostedroom.ts', pages.folder, '--at', address, '--pass', pass, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
+/** So many programs, when there are no pages. */
+const PROGRAMS = 8, PROGRAMS_IN = 300 * SECOND
+/** A short match by the address of the evening, of two pages or of programs. Gives what was wrong with it. */
+export async function play(evening: Evening, side: Pick<Side, 'beats' | 'cannot'>, address = evening.relays[0].url): Promise<string[]> {
+  const given = new AbortController(), is = { led: false, followed: evening.machines[1] === null }
+  const timer = setInterval(() => {
+    const leads = side.beats.get('machine1')?.machine?.leads === true
+    is.led ||= leads
+    is.followed ||= leads && (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10
+    // They would try it again and again.
+    if (side.cannot !== '') given.abort()
+  }, SECOND)
+  try {
+    const wrong = evening.pages ? await playPages(evening, evening.pages, address, given.signal) : await playPrograms(evening, address, given.signal)
+    if (side.cannot !== '') return [`A machine could not begin the short match: ${side.cannot}`]
+    return [
+      ...(wrong ? [wrong] : []),
+      ...(!wrong && !is.led ? ['The short match was not played by a machine.'] : []),
+      ...(!wrong && !is.followed ? ['The second machine did not follow the short match.'] : []),
+    ]
+  } finally {
+    clearInterval(timer)
+  }
+}
+/** Gives why it did not come to its score, or ''. */
+async function playPages({ browser, commit, pass }: Evening, { name, folder }: NonNullable<Evening['pages']>, address: string, signal: AbortSignal): Promise<string> {
+  const words = ['tools/hostedroom.ts', folder, '--at', address, '--pass', pass, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
   const hear = (line: string): void => {
     // What the robots think is for whoever looks for a fault of theirs.
     if (!line.trimStart().startsWith('[')) console.log(`  ${line}`)
     seen.push(line)
   }
-  const given = new AbortController()
-  let isFollowed = false
-  const timer = setInterval(() => {
-    isFollowed ||= !hasSecond || (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10 && side.beats.get('machine1')?.machine?.leads === true
-    // The two would try it again and again.
-    if (side.cannot !== '') given.abort()
-  }, SECOND)
   const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`
   try {
-    if (pages.name === null) {
-      const child = spawn(process.execPath, words, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], signal: given.signal })
-      child.on('error', () => {})
-      const { createInterface } = await import('node:readline')
-      createInterface(child.stdout).on('line', hear)
-      await new Promise(done => child.once('close', done))
-    } else {
-      const { name } = pages
+    if (name === null) await program(words, hear, signal)
+    else {
       if ((await on(name, `cat ${PAGES}/commit 2> /dev/null; true`)) !== commit) {
         console.log(`${name}: puts there what the two pages need`)
         await on(name, `rm -rf "$HOME/${PAGES}"`)
         await relay.withRepository(repository => send(repository, name, PAGES))
         await on(name, `cd ${PAGES} && git reset -q --hard && { pnpm install --frozen-lockfile || npx --yes pnpm@10.34.5 install --frozen-lockfile; } >&2 && echo ${commit} > commit`, { seconds: 600 })
       }
-      await on(name, `cd ${PAGES} && timeout 900 node ${words.map(quote).join(' ')} >&2`, { seconds: 930, hear, signal: given.signal }).catch(() => {}) // What it has said tells more.
-      if (given.signal.aborted) await on(name, 'pkill -f tools/hostedroom.ts; true')
+      await on(name, `cd ${PAGES} && timeout 900 node ${words.map(quote).join(' ')} >&2`, { seconds: 930, hear, signal }).catch(() => {}) // What it has said tells more.
+      if (signal.aborted) await on(name, 'pkill -f tools/hostedroom.ts; true')
     }
   } catch (error) {
-    return [`The two pages that try the evening could not begin: ${reason(error)}`]
-  } finally {
-    clearInterval(timer)
+    return `The two pages that try the evening could not begin: ${reason(error)}`
   }
-  if (side.cannot !== '') return [`A machine could not begin the short match: ${side.cannot}`]
-  const isPlayed = seen.some(line => line.startsWith('yes: ')), byMachine = seen.filter(line => line.includes('a machine plays it')).length === 2
-  return [
-    ...(isPlayed ? [] : [`The short match did not come to its score: ${seen.findLast(line => line.startsWith('NO')) ?? seen.at(-1) ?? 'nothing was said'}`]),
-    ...(isPlayed && !byMachine ? ['The short match was not played by a machine.'] : []),
-    ...(isPlayed && !isFollowed ? ['The second machine did not follow the short match.'] : []),
-  ]
+  return seen.some(line => line.startsWith('yes: ')) ? '' : `The short match did not come to its score: ${seen.findLast(line => line.startsWith('NO')) ?? seen.at(-1) ?? 'nothing was said'}`
+}
+/** The same from this computer, without a browser and without the game: one makes the room with the host's word, and the others come by its link. */
+async function playPrograms({ pass }: Evening, address: string, signal: AbortSignal): Promise<string> {
+  const ends = new AbortController(), all = AbortSignal.any([signal, ends.signal, AbortSignal.timeout(PROGRAMS_IN)])
+  let last = '', isOver = false, guests: Promise<void> | null = null
+  await program(['tools/roomhost.ts', address, '--hosted', '--pass', pass, '--people', String(PROGRAMS)], line => {
+    last = line.trim()
+    const [, link] = /LINK (.+)/.exec(line) ?? []
+    guests ??= link ? program(['tools/crowd.ts', link, '--people', String(PROGRAMS), '--within', '5', '--minutes', '1'], line => {
+      if (/: none|longer than|without the room|trouble/.test(line)) console.log(`  ${line.trim()}`)
+    }, all) : null
+    isOver ||= /is over$/.test(line)
+  }, all)
+  await (isOver ? guests : ends.abort())
+  return isOver ? '' : `The short match of ${PROGRAMS} programs did not come to its end: ${last || 'nothing was said'}`
+}
+/** One of this repository, here, until it ends. */
+async function program(words: readonly string[], hear: (line: string) => void, signal: AbortSignal): Promise<void> {
+  const child = spawn(process.execPath, words, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], signal })
+  child.on('error', () => {})
+  createInterface(child.stdout).on('line', hear)
+  await new Promise(done => child.once('close', done))
 }
 
 async function up(words: readonly string[], values: ReturnType<typeof options>['values']): Promise<void> {
@@ -385,7 +447,7 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   endKeeper()
   mkdirSync(own, { recursive: true, mode: 0o700 })
   writeFileSync(FILE, JSON.stringify(evening, null, 1), { mode: 0o600 })
-  const wrong = await bring(evening, values.anew)
+  const worths = new Map<string, Worth>(), wrong = await bring(evening, values.anew, worths)
   const side = new Side(evening)
   let lacks: string[] = []
   const look = async (seconds: number): Promise<void> => {
@@ -396,7 +458,7 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   }
   await look(30)
   const areBrought = wrong.length === 0
-  console.log(areBrought && lacks.length === 0 ? 'All four stand. Two pages play a short match.' : `So far:\n${[...wrong, ...lacks].map(text => `- ${text}`).join('\n')}`)
+  console.log(areBrought && lacks.length === 0 ? `All four stand. ${evening.pages ? 'Two pages' : 'Programs'} play a short match.` : `So far:\n${[...wrong, ...lacks].map(text => `- ${text}`).join('\n')}`)
   if (areBrought) wrong.push(...await play(evening, side))
   // By then the relays have seen people come, and know whether the proxy says who they are.
   await look(15)
@@ -408,6 +470,11 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   keep()
   const all = [...lacks, ...wrong], [address, other] = urlsOf(evening).map(url => `${url}/side/${evening.secret}`)
   console.log(all.length === 0 ? '\nready' : `\nNOT READY:\n${all.map(text => `- ${text}`).join('\n')}`)
+  for (const one of evening.machines) {
+    const worth = one && worths.get(one.name), reasons = worth ? against(worth) : []
+    if (reasons.length > 0) console.log(`${one!.name} is not for a match of sixty-four: ${reasons.join('; ')}.`)
+  }
+  if (!evening.pages) console.log('Programs have played it, and no browser has (--pages).')
   console.log(`\nThe address of the evening:       ${evening.name || evening.relays[0].url}\nThe link for the host alone:      ${linkOfHost(evening, evening.name || evening.relays[0].url)}\nThe page for whoever helps the host: ${address}\n${other ? `  the same by the second relay:      ${other}\n` : ''}It goes on looking after this window is closed. node tools/evening-side.ts look | wipe`)
   process.exitCode = all.length === 0 ? 0 : 1
 }
@@ -426,9 +493,28 @@ async function tryBy(address: string): Promise<void> {
   process.exitCode = wrong.length === 0 ? 0 : 1
 }
 
+/** Of machines on which nothing stands yet. What was put there for it goes again. */
+async function tellWorth(names: readonly string[], ssh: string): Promise<void> {
+  if (ssh) process.env.EVENING_SSH = resolve(ssh)
+  mkdirSync(own, { recursive: true, mode: 0o700 })
+  if (machine.packedCommit() === '') console.log('Nobody can say how quick it is: node tools/machine.ts pack FOLDER comes first.')
+  await Promise.all(names.map(async name => {
+    // All its processors work for a while.
+    await on(name, `for place in ${relay.PLACE} ${machine.PLACE}; do [ -e "$HOME/$place" ] && { echo "an evening stands there" >&2; exit 1; }; done; true`)
+    await needs.prepare(name, own)
+    try {
+      if (machine.packedCommit() !== '') await machine.sendPacked(name, TRIAL)
+      console.log(textOf(name, await worthOf(name, machine.packedCommit() === '' ? '' : TRIAL)))
+    } finally {
+      await on(name, `rm -rf "$HOME/${TRIAL}"`)
+      await needs.takeAway(name)
+    }
+  }))
+}
+
 /** One of the four is gone, and another machine stands in its place. Whoever plays over the other half notices nothing. */
 async function replace(name: string, by: string): Promise<void> {
-  const evening = load(), { relays, machines, commit, environment, port, machinePort } = evening, pair = relays.some(one => one?.name === name) ? relays : machines
+  const evening = load(), { relays, machines, commit, port, machinePort } = evening, pair = relays.some(one => one?.name === name) ? relays : machines
   const isOfRelays = pair === relays, which = pair.findIndex(one => one?.name === name), old = pair[which], other = pair[1 - which], [, ofNew = '', address = ''] = /^([^=]+)=?(.*)$/.exec(by) ?? []
   const all = [...relays, ...machines].flatMap(one => one?.name ?? []), url = address ? new URL(address).origin : old?.url
   if (!old) throw new Error(`${name} is none of the four. They are ${all.join(', ')}.`)
@@ -445,12 +531,15 @@ async function replace(name: string, by: string): Promise<void> {
     const isLed = isOfRelays ? said.startsWith('{') : said === 'leads', save = isLed ? undefined : copy?.folder
     pair[which] = { name: ofNew, ...(url && { url }) } as Named
     await needs.prepare(ofNew, own)
+    const https = isOfRelays ? httpsOf(evening, which) : undefined
+    if (https) await needs.prepareHttps(ofNew)
     if (ofNew !== name) evening.former = [...evening.former ?? [], name].filter(one => one !== ofNew)
     console.log(isLed ? `${other!.name} goes on with it, and ${ofNew} stands by.` : save ? `${ofNew} goes on with what was there ${age} seconds ago.` : `Nothing is kept here, and ${ofNew} begins anew.`)
     if (isOfRelays) await relay.withRepository(async repository => {
-      await relay.put(ofNew, repository, secretsOfRelay(evening), wordsOfRelay(evening, which), environment, save)
+      await relay.put(ofNew, repository, startOf(evening, which), save)
       await relay.start(ofNew)
       await relay.isReady(ofNew)
+      if (https) await relay.isOpen(ofNew, https).catch((error: unknown) => console.log(reason(error)))
     })
     else {
       await putMachine(evening, which as 0 | 1, save)
@@ -460,7 +549,7 @@ async function replace(name: string, by: string): Promise<void> {
     // Relays that call the machines have to know where the new one is. Each starts again with its rooms, the second one first: when the first one is away for a moment everybody may go there.
     for (const [i, one] of [...relays.entries()].reverse()) {
       if (!one) continue
-      const change = url !== old.url ? relay.change(one.name, secretsOfRelay(evening), wordsOfRelay(evening, i), environment) : Promise.resolve()
+      const change = url !== old.url ? relay.change(one.name, startOf(evening, i)) : Promise.resolve()
       await change.then(() => stamp(evening, one.name, relay.PLACE, commit)).catch((error: unknown) => console.log(`${one.name}: ${reason(error)}`))
     }
     for (const one of machines) if (one) await stamp(evening, one.name, machine.PLACE, machine.packedCommit()).catch(() => {})
@@ -550,7 +639,7 @@ const options = () => parseArgs({
   allowPositionals: true,
   options: {
     pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '47090' },
-    lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, name: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
+    https: { type: 'boolean', default: false }, certificates: { type: 'string', default: '' }, lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, name: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
   },
 })
 if (process.argv[1] === import.meta.filename) {
@@ -558,6 +647,7 @@ if (process.argv[1] === import.meta.filename) {
   try {
     if (command === 'up') await up(words, values)
     else if (command === 'look') look()
+    else if (command === 'worth' && words.length > 0) await tellWorth(words, values.ssh)
     else if (command === 'try' && words[0]) await tryBy(words[0])
     else if (command === 'stay' && words[0] === 'inside') await stay()
     else if (command === 'stay') {
@@ -567,7 +657,7 @@ if (process.argv[1] === import.meta.filename) {
       console.log('It watches, also when this window is closed.')
     } else if (command === 'replace' && words.length === 2) await replace(words[0]!, words[1]!)
     else if (command === 'wipe') await wipe()
-    else throw new Error('usage: node tools/evening-side.ts up ... | try ADDRESS | look | stay | replace OLD NEW | wipe, see its head')
+    else throw new Error('usage: node tools/evening-side.ts up ... | worth NAME... | try ADDRESS | look | stay | replace OLD NEW | wipe, see its head')
   } catch (error) {
     console.error(reason(error))
     process.exitCode = 1

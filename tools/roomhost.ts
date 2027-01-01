@@ -6,6 +6,7 @@
 //   --people N          he starts as soon as so many sit there and are ready
 //   --patience SECONDS  or after so many without those who are not
 //   --hosted            a machine plays for all (docs/hosted.md), if the relay has one
+//   --pass WORD         with which the host gets it, where not everybody does (--pass in tools/relay.ts)
 // tools/crowd.ts brings the people.
 
 import { readFileSync } from 'node:fs'
@@ -17,7 +18,7 @@ import { addressesIn, Ways } from '../src/net/either.ts'
 import { ANTI_MAPHACK, COLORS, GAME, SLOTS } from '../src/net/protocol.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  map: { type: 'string', default: 'Meridian' }, people: { type: 'string', default: '64' }, patience: { type: 'string', default: '300' }, hosted: { type: 'boolean', default: false }, matches: { type: 'string', default: '1' },
+  map: { type: 'string', default: 'Meridian' }, people: { type: 'string', default: '64' }, patience: { type: 'string', default: '300' }, hosted: { type: 'boolean', default: false }, pass: { type: 'string', default: '' }, matches: { type: 'string', default: '1' },
 } })
 if (!given) throw new Error('usage: node tools/roomhost.ts ADDRESS [--map Meridian] [--people 64], see the head of this file')
 const address = new URL(given), began = performance.now(), say = (text: string): void => console.log(`${((performance.now() - began) / 1000).toFixed(1).padStart(6)}  ${text}`)
@@ -29,7 +30,8 @@ const facts = readFileSync(join(import.meta.dirname, '../maps', values.map, 'Map
 const fact = (name: string): string => new RegExp(`^ *${name} = (\\d+)`, 'm').exec(facts)![1]!
 const starts = Number(fact('numPlayers')), name = values.map.toLowerCase()
 
-const come = (): Client => new Client({ connect: new Ways(lines.map(line => abreast(line))).connect, code: '', token: crypto.getRandomValues(new Uint8Array(16)), name: 'Host' })
+const token = crypto.getRandomValues(new Uint8Array(16))
+const come = (): Client => new Client({ connect: new Ways(lines.map(line => abreast(line))).connect, code: '', token, name: 'Host' })
 let client = come()
 let hasRoom = false, game = 0, askedAt = -Infinity, isOn = false, over = 0, openedAt = 0, toldAt = 0, tries = 0, waitsUntil = 0
 const clock = setInterval(() => {
@@ -56,6 +58,8 @@ const clock = setInterval(() => {
       cash: '10000', limit: '0', rules: '1', reach: '100', mapCRC: `${fact('fileCRC')} 0 0`, mapSize: fact('fileSize'), map: `maps\\${name}\\${name}.map`, [COLORS]: Array.from({ length: starts }, (_, i) => i).join(), ...(values.hosted && { [ANTI_MAPHACK]: '1' }),
     })) client.tell({ kind: 'set', place: GAME, name: name_, value })
     client.tell({ kind: 'move', from: room.me, to: SLOTS })
+    // As his page does it: src/browser/page/pass.ts
+    if (values.pass) void fetch(new URL(`/${room.code.slice(0, 2)}/room/${room.code}`, address), { headers: { seat: Buffer.from(token).toString('hex'), pass: values.pass } }).then(answer => answer.text(), String).then(said => say(`a machine for the word: ${said}`))
     say(`LINK ${new URL(`/${room.code}`, address).href}`)
   }
   const sitting = room.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player'), ready = sitting.filter(({ isReady, isHere }) => isReady && isHere)

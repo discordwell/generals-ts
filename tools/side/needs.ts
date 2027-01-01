@@ -10,6 +10,17 @@ const PROGRAMS = { git: 'git', curl: 'curl', pgrep: 'procps', ss: 'iproute2' }
 /** It goes without these too, but not as quickly, or not where the certificates of others count. */
 const BETTER = { zstd: 'zstd', 'update-ca-certificates': 'ca-certificates' }
 const NODE = 24
+/** For HTTPS before a relay (relays.ts). Both systems have the program in a package, of which nothing but the program is taken: as a service it would take the ports for a page of its own. Whoever is not root has to let it have the ports below 1024. */
+const CADDY = `[ -x "$HOME/${TOOLS}/bin/caddy" ] && exit 0
+PATH=$PATH:/usr/sbin:/sbin
+taken=$(ss -Hltn 'sport = :443 or sport = :80')
+[ -z "$taken" ] || { echo "another program listens at port 80 or 443 already. Lead its address to the relay yourself, and leave --https out" >&2; exit 1; }
+if [ "$EUID" = 0 ]; then as=; else as='sudo -n'; fi
+at=$(mktemp -d) && cd "$at" && $as apt-get update -q > /dev/null && apt-get download -q caddy > /dev/null 2> said && dpkg -x caddy_*.deb . && mkdir -p "$HOME/${TOOLS}/bin" && cp usr/bin/caddy "$HOME/${TOOLS}/bin/" || { echo "caddy cannot be fetched: $(tail -1 said)" >&2; exit 1; }
+cd / && rm -rf "$at"
+[ -z "$as" ] && exit 0
+command -v setcap > /dev/null || $as env DEBIAN_FRONTEND=noninteractive apt-get install -q -y --no-install-recommends libcap2-bin > /dev/null
+$as setcap cap_net_bind_service=+ep "$HOME/${TOOLS}/bin/caddy"`
 /** As the machine says its processor, and as Node calls it. */
 const KINDS: { [machine: string]: string } = { x86_64: 'x64', aarch64: 'arm64' }
 const SECONDS = 600
@@ -68,5 +79,6 @@ export async function prepare(name: string, own: string): Promise<void> {
   await send(folder, name, TOOLS)
   await on(name, `cd ${TOOLS} && tar --no-same-owner --strip-components=1 -xzf node-*.tar.gz && rm -f node-*.tar.gz && node --version`, { seconds: 120 })
 }
+export const prepareHttps = (name: string): Promise<string> => on(name, CADDY, { seconds: SECONDS })
 /** What was brought goes. What was installed is the system's now. */
 export const takeAway = (name: string): Promise<string> => on(name, `rm -rf "$HOME/${TOOLS}"`)

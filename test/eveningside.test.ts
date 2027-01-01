@@ -340,7 +340,7 @@ test('before the evening everything that is missing is a sentence', () => {
   const relay: Beat = { ...beat, relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen }] } }, machine: Beat = { ...beat, machine: { leads: false, hasOther: true, wrote: null } }
   const beats = new Map<Who, Beat>([['relay1', relay], ['relay2', relay], ['machine1', machine], ['machine2', machine]]), isOpen = new Map<Who, boolean>(FOUR.map(who => [who, true])), until = 24 * 3600 * SECOND
   assert.deepEqual(lacking({ beats, isOpen, until, now: 0 }), [])
-  assert.equal(lacking({ beats, isOpen, until: null, now: 0 }).length, 1)
+  assert.deepEqual(lacking({ beats, isOpen, until: null, now: 0 }), [])
   assert.deepEqual(lacking({ beats, isOpen, until, now: 0, absent: ['relay2'] }), ['There is no second relay: when the first one dies the evening is over.'])
   beats.set('relay1', { ...relay, disk: { free: 900, all: 100_000 }, relay: { ...relay.relay!, warning: 'Everybody comes from one address.', processes: [{ sign: 'go', commit: 'c', seen: { ...seen, machines: [seen.machines[0]!, null], hasSecond: false } }] } })
   beats.delete('machine2')
@@ -351,7 +351,7 @@ test('before the evening everything that is missing is a sentence', () => {
   ])
 })
 
-const values: Parameters<typeof read>[1] = { pages: '', until: '', anew: false, port: '8080', 'machine-port': '8100', 'side-port': '47090', lead: '', ssh: '', name: '', environment: [], browser: '' }
+const values: Parameters<typeof read>[1] = { pages: '', until: '', anew: false, port: '8080', 'machine-port': '8100', 'side-port': '47090', lead: '', ssh: '', name: '', https: false, certificates: '', environment: [], browser: '' }
 test('an evening may have no second relay and no second machine, but none of the four twice', () => {
   const { relays, machines } = read(['r1=https://a', '-', 'm1', '-'], values)
   assert.deepEqual([relays, machines], [[{ name: 'r1', url: 'https://a' }, null], [{ name: 'm1' }, null]])

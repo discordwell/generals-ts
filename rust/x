@@ -4,7 +4,7 @@
 #   rust/x check [CRATE...]            what is wrong, by compiler and lints. Seconds after a change. It puts the form of the text right
 #   rust/x test [CRATE...] [-- WORDS]  tests, natively. WASM=1: as WebAssembly in Node, on one thread, but for crates that cannot be it: `wasm = false` in their Cargo.toml
 #                                      LOUD=1: each by its name, and not only to the first crate that has one that fails
-#   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build)
+#   rust/x run CRATE [WORDS...]        its program, natively, in the folder where one stands. FAST=1: as players get it (slower to build). STATIC=1: with all in it that it needs of this Linux, so that it runs on an older one too
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
 #                                      FAST=1 with web or drawpage: when rust/ is as main has it, what was built of it already comes from its branch. EXACT=1: compiled from just this source
 #   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
@@ -181,8 +181,14 @@ case $command in
   test) tests "$@" ;;
   run)
     unwinds "$1"
-    cargo build --quiet --profile "$profile" -p "$1"
-    program=$slot/target/$profile/$1; shift
+    target=
+    if [ -n "${STATIC:-}" ]; then
+      # Named as a target of its own, so that what runs while it is built stays as it is.
+      target=$(sed -n 's/^host: //p' <<< "$ENGINE_RUSTC") flags=$(tr a-z- A-Z_ <<< "$target")
+      export "CARGO_TARGET_${flags}_RUSTFLAGS=-C target-feature=+crt-static"
+    fi
+    cargo build --quiet --profile "$profile" ${target:+--target "$target"} -p "$1"
+    program=$slot/target/${target:+$target/}$profile/$1; shift
     exec 7>&-
     cd "$here" && exec "$program" "$@"
     ;;

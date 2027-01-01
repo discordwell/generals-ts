@@ -26,7 +26,7 @@ export type Part = 'keeper' | 'program' | 'tunnel' | 'child' | 'other'
 export interface Beat {
   /** The clock there. */
   at: number
-  /** What of ours runs, and for how many seconds. */
+  /** What of ours runs, and for how many seconds, but for what plays matches beside a large one. */
   programs: { pid: number; part: Part; age: number }[]
   /** Milliseconds until the program has answered, or null: it has not, for `silent` seconds. */
   answers: number | null
@@ -136,7 +136,7 @@ function look(options: EyeOptions): void {
     const now = performance.now(), isFresh = heardAt >= from, { bavail, blocks, bsize } = statfsSync(existsSync(place) ? place : homedir())
     const memory = (name: string): number => Math.round(Number(new RegExp(`^${name}: +(\\d+)`, 'm').exec(read('/proc/meminfo'))?.[1] ?? 0) / 1000)
     const line: Beat = {
-      at: Date.now(), programs: all().flatMap(({ pid, words, where, age }) => (where === place || where.startsWith(`${place}/`)) && !words.includes(MARK) ? [{ pid, part: partOf(words), age }] : []),
+      at: Date.now(), programs: all().flatMap(({ pid, words, where, age }) => (where === place || where.startsWith(`${place}/`)) && where !== join(place, 'beside') && !words.includes(MARK) ? [{ pid, part: partOf(words), age }] : []),
       answers: isFresh ? Math.round(took) : null, silent: isFresh ? 0 : Math.round((now - Math.max(began, heardAt)) / 1000),
       ...(isFresh && last?.relay && { relay: last.relay }), ...(isFresh && last?.machine && { machine: { ...last.machine, hasOther } }),
       log: newLines(), disk: { free: Math.round(bavail * bsize / 1e6), all: Math.round(blocks * bsize / 1e6) }, memory: { free: memory('MemAvailable'), all: memory('MemTotal') },
