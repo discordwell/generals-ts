@@ -345,10 +345,12 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   const { player, choose } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player; choose: (number: number | null) => void }
   const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
   const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!
-  const waiting = (): number => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0), most = Math.max(...numbers)
+  // Where pictures stay as they are nobody makes larger ones, and nobody waits for them.
+  const most = Math.max(...numbers), waiting = (): number => (most >> 8 & 15 ? player.larger?.waiting ?? 0 : 0) + (player.crate?.waiting ?? 0)
   if (most > 0) {
     choose(most)
-    for (let drawn = 0, end = performance.now() + 1000 * seconds; drawn < 4 || (waiting() > 0 && performance.now() < end); drawn++) {
+    // A model of ours that has come is taken in with the next picture, and only then the next one is asked for: so nothing more comes when nothing was on its way for four pictures.
+    for (let drawn = 0, quiet = 0, end = performance.now() + 1000 * seconds; drawn < 4 || (quiet < 4 && performance.now() < end); drawn++, quiet = waiting() > 0 ? 0 : quiet + 1) {
       player.enhance = most
       player.draw(1)
       // A picture sends the card only a little of the larger ones, and a card that is none shows one or two in a second.

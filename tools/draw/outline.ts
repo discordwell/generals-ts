@@ -421,9 +421,9 @@ for (const { map, maps, time, fields } of places) {
         await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true)')
         const spots = await run(look)
         await run(show, true, false)
-        // Whose each point is the shapes alone say, our own models among them. Ground of ours has powder in the wind, breath before mouths and marks of tracks, and light falls on the ground beside a unit too.
+        // Whose each point is the shapes alone say, our own models among them, when they have come: the first screen once took the outline of the game's man for that of ours. Ground of ours has powder in the wind, breath before mouths and marks of tracks, and light falls on the ground beside a unit too.
         const forms = [0, ...enhances.map(enhance => enhance & 0xf0)]
-        const plain = readPng(await shoot(forms))
+        const plain = readPng(await shoot(forms, 240))
         await run(show, false, false)
         const empty = readPng(await shoot([...forms, ...enhances], 240))
         await run(show, true, true)
