@@ -1,0 +1,16 @@
+# Makes one of our vehicles: python3 tools/models/vehicles/make.py NAME OUT.glb [--damaged] [--look FOLDER] [--grey]
+#   NAME is a file beside this one (crusader). Needs numpy, Pillow and a C compiler (docs/vehicles.md).
+import importlib, os, sys, time
+sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:1] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), 'men')]           # so `kit` is that of the men, and ours is `vehicles.kit`
+import numpy as np
+from vehicles import kit
+
+words = sys.argv[1:]; name, out = words[:2]; start = time.time(); who = importlib.import_module(f'vehicles.{name}'); damaged = '--damaged' in words
+v = who.make(damaged); picture = kit.finish(v, '--grey' in words); parts = kit.meshes(v); kit.write(out, parts, picture, name, who.DAMAGED if damaged else who.REPLACES)
+at = np.concatenate([q[0] for q in parts.values()]); print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(len(q[3]) for q in parts.values()), {k: len(q[3]) for k, q in parts.items()}); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
+
+if '--look' in words:
+    import stage
+    look = words[words.index('--look') + 1]; os.makedirs(look, exist_ok=True); tall = max(2, int(at[:, 2].max())); mid = (at.min(0) + at.max(0)) / 2; far = np.linalg.norm(np.ptp(at, axis=0)) * 1.35
+    things = lambda army: [(*[q[0], q[3], q[2], q[1]], picture[..., :3] * (1 - picture[..., 3:] * (1 - np.array(army)))) for q in parts.values()]; blue, red = (.19, .38, 1), (1, .16, .09)
+    stage.sheet(f'{look}/{name}{"_d" if damaged else ""}.png', [[stage.quick(things(c), mid, a, d, p, (760, 560)) for c, a, d, p in row] for row in (((blue, 35, far, 28), (red, 205, far, 30)), ((red, 90, far, 8), (blue, 35, far * 1.9, 37.5)))])
