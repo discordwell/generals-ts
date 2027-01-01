@@ -366,7 +366,12 @@ export class Robot {
     this.say(`chosen: ${chosen.join(', ')}`)
     const lot = ofGame(options.lots, game, -1)
     if (lot >= 0) {
-      await this.ask(lot => Engine.G.TheSkirmishGameInfo!.setSeed(lot), lot)
+      // The place too: the menu behind the button takes some of these numbers before the game does, now more and now fewer.
+      await this.ask(lot => {
+        const info = Engine.G.TheSkirmishGameInfo!
+        info.setSeed(lot)
+        info.getSlot(0)!.setStartPos(lot % Engine.G.TheMapCache!.findMap(info.getMap())!.m_numPlayers)
+      }, lot)
       this.say(`lot ${lot}`)
     }
     await this.shot('menu')
@@ -1002,6 +1007,7 @@ export class Robot {
     const home = start.mine.find(({ role }) => role === 'center') ?? start.mine[0]!
     const foe = this.nearestFoe(start, home) ?? home
     const length = Math.max(1, distance(home, foe))
+    this.say(`begins with ${start.mine.map(who).join(', ')}`)
     this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 })
     await this.ask(() => eyes.slowest(), null)
     await this.shot('start')
