@@ -463,7 +463,7 @@ fn clipToTerrainExtent(w: &W, at: Coord3D) -> Coord3D {
     Coord3D { x: clip(at.x, extent.lo.x, extent.hi.x), y: clip(at.y, extent.lo.y, extent.hi.y), z: at.z }
 }
 
-fn getDelayBetweenShots(w: &mut W, t: &WeaponTemplate, bonus: &WeaponBonus) -> i32 {
+pub(crate) fn getDelayBetweenShots(w: &mut W, t: &WeaponTemplate, bonus: &WeaponBonus) -> i32 {
     // yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter we want the delay time to be. Random number thing doesn't like it when both are the same.
     let (lo, hi) = (t.m_minDelayBetweenShots, t.m_maxDelayBetweenShots);
     let delayToUse = if lo == hi { lo } else { w.int(lo, hi) };
@@ -552,13 +552,13 @@ fn estimateWeaponTemplateDamage(w: &W, t: &WeaponTemplate, source: Obj, victim: 
 }
 
 /// WeaponStore::createAndFireTempWeapon and handleProjectileDetonation: by the one whose turn it is.
-pub fn fireTempWeapon(w: &mut W, template: WeaponTemplateRef, pos: Coord3D, how: Firing) {
+pub fn fireTempWeapon(w: &mut W, template: WeaponTemplateRef, slot: WeaponSlotType, target: Target, how: Firing) {
     if template.is_none() {
         return;
     }
-    let mut weapon = Weapon::new(w, template, WeaponSlotType::PRIMARY_WEAPON);
+    let mut weapon = Weapon::new(w, template, slot);
     reloadWithBonus(w, &mut Gun::Temp(&mut weapon), true);
-    privateFireWeapon(w, Gun::Temp(&mut weapon), Target::Pos(pos), how);
+    privateFireWeapon(w, Gun::Temp(&mut weapon), target, how);
 }
 
 /// Weapon::privateFireWeapon: return true if we auto-reloaded our clip after firing.
@@ -580,7 +580,7 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
     }
     match t.m_damageType {
         // Lets the passengers of a transport out, who attack then
-        DamageType::DAMAGE_DEPLOY => notYet("AssaultTransportAIUpdate.beginAssault"),
+        DamageType::DAMAGE_DEPLOY => AssaultTransportAIUpdate_beginAssault(w, target.object()),
         DamageType::DAMAGE_DISARM => {
             if let Target::Object(victim) = target {
                 w.then(rank::DAMAGE, victim, move |w| disarm(w, me, victim))
@@ -746,7 +746,7 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
     let mut damagePos = if t.m_damageDealtAtSelfPosition { sourcePos } else { victimPos };
     let mut isAtOnce = delayInFrames < 1.0;
     if !t.m_laserName.is_empty() {
-        notYet("Weapon.createLaser");
+        let mut laserVictim = victimObj;
         if !RTS::GENERALS() {
             if scatterRadius <= t.getPrimaryDamageRadius(bonus) || scatterRadius <= t.getSecondaryDamageRadius(bonus) {
                 // The laser is close enough to damage the object, so just hit it directly.
@@ -755,10 +755,13 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
                 }
             } else {
                 // We are missing our intended target, so now we want to aim at the ground at the projectile offset.
-                damageID = ObjectID::INVALID_ID
+                (damageID, laserVictim) = (ObjectID::INVALID_ID, None)
             }
             (damagePos, isAtOnce) = (projectileDestination, true)
         }
+        // Handle a laser; the one of Generals goes where the shot was meant to go.
+        let to = if RTS::GENERALS() { victimPos } else { projectileDestination };
+        w.then(rank::MAKE, me, move |w| createLaser(w, template, me, laserVictim, to))
     }
     if how.isHarmless {
         return;
@@ -819,7 +822,7 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
 
     // The actual logic weapon needs to know this was created.
     if weapon.is_some() && !t.m_projectileStreamName.is_empty() {
-        notYet("ProjectileStreamUpdate.addProjectile")
+        newProjectileFired(w, t, source, weapon, projectile, shot)
     }
     let (mut destination, mut scatters) = (shot.destination, shot.scatters);
     if RTS::GENERALS() {
@@ -840,6 +843,41 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
     }
 }
 
+/// Weapon::createLaser: a thing that is only seen, and ends after a while by itself
+fn createLaser(w: &mut Now, template: WeaponTemplateRef, source: Obj, victim: Option<Obj>, victimPos: Coord3D) {
+    let t = &rules(w).TheWeaponStore[template];
+    if t.m_laserTmpl.is_none() {
+        return;
+    }
+    let team = Object::getControllingPlayer(w, source).and_then(|player| w[player].m_defaultTeam);
+    let laser = TheThingFactory_newObject(w, t.m_laserTmpl, team);
+    let start = *w[source].getPosition();
+    // Give it a good basis in reality to ensure it can draw when on screen.
+    if !RTS::GENERALS() {
+        setPosition(&mut w.be(laser), &start)
+    }
+    let isOnGround = |it: Obj| !Object::isKindOf(w, it, KindOfType::KINDOF_PROJECTILE) && (RTS::GENERALS() || !w[it].isAirborneTarget());
+    // Targets are positioned on the ground, so raise the beam up so we're not shooting their feet. Projectiles are a different story, target their exact position.
+    let end = if victim.is_some_and(isOnGround) { Coord3D { z: victimPos.z + 10.0, ..victimPos } } else { victimPos };
+    let (from, to) = (w.getID(source), victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it)));
+    let seen = Seen::Laser { laser: w.getID(laser), from, to, start, end, bone: t.m_laserBoneName.clone() };
+    show(&mut w.be(source), Audience::Thing, seen)
+}
+/// Weapon::newProjectileFired: If I have a stream, I need to tell it about this new guy
+fn newProjectileFired(w: &mut Now, t: &WeaponTemplate, source: Obj, weapon: Option<Idx<Weapon>>, projectile: Obj, shot: &Launch) {
+    let Some(weapon) = weapon else { return };
+    let stream = w.findObjectByID(w[weapon].m_projectileStreamID).unwrap_or_else(|| {
+        let team = Object::getControllingPlayer(w, source).and_then(|player| w[player].m_defaultTeam);
+        let stream = TheThingFactory_newObject(w, t.m_projectileStreamTmpl, team);
+        w[weapon].m_projectileStreamID = w.getID(stream);
+        stream
+    });
+    // It needs to exist at the place where it is to be drawn.
+    let pos = *w[source].getPosition();
+    setPosition(&mut w.be(stream), &pos);
+    ProjectileStreamUpdate::addProjectile(w, stream, source, projectile, shot.victim, &shot.destination)
+}
+
 /// DAMAGE_DISARM of privateFireWeapon
 fn disarm(w: &mut Now, source: Obj, victim: Obj) {
     let is = |w: &Now, kind: KindOfType| Object::isKindOf(w, victim, kind);
@@ -854,8 +892,20 @@ fn disarm(w: &mut Now, source: Obj, victim: Obj) {
 }
 
 /// Weapon::processRequestAssistance: tell everyone like us within our assistance range who is free to do so to assist us on this shot.
-fn processRequestAssistance(_: &mut Now, _: WeaponTemplateRef, _: Obj, _: Obj) {
-    notYet("AssistedTargetingUpdate.assistAttack")
+fn processRequestAssistance(w: &mut Now, template: WeaponTemplateRef, requestingObject: Obj, victim: Obj) {
+    let range = rules(w).TheWeaponStore[template].m_requestAssistRange;
+    let Some(ourPlayer) = Object::getControllingPlayer(w, requestingObject) else { return };
+    let mine = w[requestingObject].m_template;
+    let free: Vec<_> = Player::objects(w, ourPlayer)
+        .filter(|it| {
+            *it != requestingObject
+                && rules(w).isEquivalentTo(w[*it].m_template, mine)
+                && getDistanceSquared(w, *it, requestingObject, DistanceCalculationType::FROM_CENTER_2D) <= range * range
+        })
+        .collect();
+    for it in free {
+        AssistedTargetingUpdate::assist(w, it, requestingObject, victim)
+    }
 }
 /// WeaponStore::allocateNewWeapon and loadAmmoNow: a weapon that a module of `owner` has for itself
 pub fn newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> Option<Idx<Weapon>> {

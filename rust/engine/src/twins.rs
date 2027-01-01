@@ -340,6 +340,7 @@ mod kind {
     pub const MISSING: u32 = 9;
     pub const FLOATING: u32 = 10;
     pub const LASER: u32 = 11;
+    pub const STREAM: u32 = 19;
     pub const PARTICLES: u32 = 12;
     pub const LOOP: u32 = 13;
     pub const ANIMATION: u32 = 14;
@@ -443,11 +444,17 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend(coord(pos));
             text(to, label)
         }
-        Seen::Laser { laser, from, to: target, start, end } => {
+        Seen::Stream { stream, source, projectile, victim, pos } => {
+            begin(to, kind::STREAM);
+            to.extend([stream, source, projectile, victim].map(|id| id.0 as u32));
+            to.extend(coord(pos))
+        }
+        Seen::Laser { laser, from, to: target, start, end, bone } => {
             begin(to, kind::LASER);
             to.extend([laser.0 as u32, from.0 as u32, target.0 as u32]);
             to.extend(coord(start));
-            to.extend(coord(end))
+            to.extend(coord(end));
+            text(to, bone)
         }
         Seen::Particles { system, who, offset, frames } => {
             begin(to, kind::PARTICLES);

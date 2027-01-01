@@ -296,10 +296,13 @@ impl MissileAIUpdate {
                 return Self::switchToState(w, this, State::KILL);
             }
         }
-        // Am I close enough to the target to ignore my preferred height setting?
-        if AIUpdateInterface::getCurLocomotor(w, this.up()).is_some_and(|loco| loco.m_preferredHeight > 0.0)
-            && getDistanceSquaredToPos(w, me, &goalPos, DISTANCE) < d.m_diveDistance * d.m_diveDistance
-        {
+        // Am I close enough to the target to ignore my preferred height setting? A repair: the original dives where its target was when it was fired, and misses whoever drives on.
+        let farSqr = match goal {
+            Some(goal) if isTracking && w.isOptimized() => getDistanceSquared(w, me, goal, DISTANCE),
+            _ => getDistanceSquaredToPos(w, me, &goalPos, DISTANCE),
+        };
+        let hasHeight = AIUpdateInterface::getCurLocomotor(w, this.up()).is_some_and(|loco| loco.m_preferredHeight > 0.0);
+        if hasHeight && farSqr < d.m_diveDistance * d.m_diveDistance {
             AIUpdateInterface::withCurLocomotor(w, this.up(), |loco, _| loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, true));
         }
         if w[this].m_noTurnDistLeft <= 0.0 {

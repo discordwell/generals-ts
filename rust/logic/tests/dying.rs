@@ -69,9 +69,8 @@ impl Files {
     }
     fn begin(self, (order, steps): (Order, u32)) -> Game {
         let threads = Arc::new(Threads::new(if order == Order::Exact { 1 } else { 3 }));
-        let mut w = logic::begin(order, 7, Arc::new(self.0.finish(steps)), 3, threads);
-        let teams =
-            (0..3).map(|player| w.now(Obj::default(), |w| w.add_free(Team { m_id: player + 1, m_player: player as u8, ..Default::default() }))).collect();
+        let w = logic::begin(order, 7, Arc::new(self.0.finish(steps)), 3, threads);
+        let teams = w.the::<PlayerList>().m_players.iter().filter_map(|player| w[*player].m_defaultTeam).collect();
         Game { w, steps, teams }
     }
 }

@@ -156,6 +156,8 @@ calls! {
     fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
     /// Whom an idle unit takes by itself
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
+    /// Of whose turn it is, if he attacks with the soldiers inside: he is near enough to let them out.
+    fn AssaultTransportAIUpdate_beginAssault(w: &mut W, designatedTarget: Option<Obj>);
     /// AttackPriorityInfo of a script: more than 0 if one of this kind may be attacked, the higher the sooner
     fn AttackPriorityInfo_getPriority(w: &W, info: AttackPriorityInfoRef, victim: Obj) -> i32 = 1;
     fn StealthUpdate_isGrantedBySpecialPower(w: &W, this: Obj) -> bool = false;

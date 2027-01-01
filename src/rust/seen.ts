@@ -1,13 +1,13 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
+  AudioEventRTS, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
 } from '../engine/all.ts'
 
 /** What logic.ts reads the words with */
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18
-const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate')
+const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18, STREAM = 19
+const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate'), key_ProjectileStreamUpdate = new StaticNameKey('ProjectileStreamUpdate')
 const NOT_SHARED = 0xffffffff
 
 const laserOf = (id: DrawableID): LaserUpdate | null => (G.TheGameClient!.findDrawableByID(id)?.findClientUpdateModule(key_LaserUpdate.key()) ?? null) as LaserUpdate | null
@@ -53,9 +53,16 @@ export function readMore(kind: number, audience: number, player: number, words: 
       return true
     }
     case LASER: {
-      const laser = logic.findObjectByID(words.int), from = logic.findObjectByID(words.int), to = logic.findObjectByID(words.int), start = words.coord(), end = words.coord()
+      const laser = logic.findObjectByID(words.int), from = logic.findObjectByID(words.int), to = logic.findObjectByID(words.int), start = words.coord(), end = words.coord(), bone = words.text
       const draw = laser?.getDrawable()
-      if (draw) laserOf(draw.getID())?.initLaser(from, to, start, end, '')
+      if (draw) laserOf(draw.getID())?.initLaser(from, to, start, end, bone)
+      return true
+    }
+    case STREAM: {
+      const stream = logic.findObjectByID(words.int), source = words.int, projectile = words.int, victim = words.int, pos = words.coord()
+      const update = stream?.findUpdateModule(key_ProjectileStreamUpdate.key()) as ProjectileStreamUpdate | null | undefined
+      update?.addProjectile(source, projectile, victim, pos)
+      update?.cullFrontOfList()
       return true
     }
     case PARTICLES: {

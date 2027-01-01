@@ -16,11 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ProjectileStreamUpdate.cpp and ProjectileStreamUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ProjectileStreamUpdate.cpp: a stream of fire, poison or water. The drops fly as projectiles, and this thing knows which of them hang together.
 
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 
 fields! {
@@ -39,5 +39,43 @@ fields! {
 class!(ProjectileStreamUpdate = classes::PROJECTILE_STREAM_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl ProjectileStreamUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ProjectileStreamUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), ..ModuleClass::of::<Self>() };
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        // cullFrontOfList: Chew off the front if they are gone.  Don't chew on the middle, as bad ones there are just a break in the chain
+        while w[this].m_firstValidIndex != w[this].m_nextFreeIndex && w.findObjectByID(w[this].m_projectileIDs[w[this].m_firstValidIndex as usize]).is_none() {
+            w[this].m_firstValidIndex = (w[this].m_firstValidIndex + 1) % MAX_PROJECTILE_STREAM
+        }
+        // considerDying: If I have no projectiles to watch, and my master is dead, then yes, I want to die
+        let it = &w[this];
+        if it.m_firstValidIndex == it.m_nextFreeIndex && it.m_owningObject != ObjectID::INVALID_ID && w.findObjectByID(it.m_owningObject).is_none() {
+            damage::destroyMyself(w)
+        }
+        UPDATE_SLEEP_NONE
+    }
+    /// This projectile was just shot, so keep track of it.
+    pub fn addProjectile(w: &mut Now, stream: Obj, source: Obj, projectile: Obj, victim: Option<Obj>, victimPos: &Coord3D) {
+        let Some(this) = w[stream].m_behaviors.iter().find_map(|module| w.down::<_, Self>(*module)) else { return };
+        let (sourceID, newID, victimID) = (w.getID(source), w.getID(projectile), victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it)));
+        let it = &mut w[this];
+        if it.m_owningObject == ObjectID::INVALID_ID {
+            it.m_owningObject = sourceID
+        }
+        // Keep track of target, and insert a hole if the target has changed. The stream of Generals has no holes.
+        if !RTS::GENERALS() {
+            let isObject = victimID != ObjectID::INVALID_ID;
+            if if isObject { victimID != it.m_targetObject } else { *victimPos != it.m_targetPosition } {
+                it.put(ObjectID::INVALID_ID)
+            }
+            (it.m_targetObject, it.m_targetPosition) = (victimID, if isObject { Coord3D::default() } else { *victimPos })
+        }
+        it.put(newID);
+        let seen = Seen::Stream { stream: w.getID(stream), source: sourceID, projectile: newID, victim: victimID, pos: *victimPos };
+        show(&mut w.be(stream), Audience::Thing, seen)
+    }
+    /// Keep track of the id in a circular array
+    fn put(&mut self, id: ObjectID) {
+        self.m_projectileIDs[self.m_nextFreeIndex as usize] = id;
+        self.m_nextFreeIndex = (self.m_nextFreeIndex + 1) % MAX_PROJECTILE_STREAM
+    }
 }

@@ -62,7 +62,9 @@ impl PhysicsBehavior {
     const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
             let data = data(w, this);
-            w[own::<PhysicsBehavior>(this)].construct(data)
+            w[own::<PhysicsBehavior>(this)].construct(data);
+            // Not in the frame in which it is made: a missile leaves the muzzle in the next one.
+            constructAsleep(w, this, UPDATE_SLEEP_NONE)
         }),
         // getPui
         onObjectCreated: Some(|w, this| {

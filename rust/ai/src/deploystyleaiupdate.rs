@@ -16,11 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DeployStyleAIUpdate.cpp and DeployStyleAIUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DeployStyleAIUpdate.cpp: who has to unfold before he shoots and to fold up before he drives.
 
+use crate::*;
+use DeployStateTypes as State;
+use ModelConditionFlagType as Seen;
 use enums::*;
 use fields::fields;
 use object::*;
+use weapons::WeaponMembers;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
@@ -42,7 +46,120 @@ impl Snapshot for DeployStyleAIUpdate {
 }
 class!(DeployStyleAIUpdate = classes::DEPLOY_STYLE_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
+type Deploying = Mine<DeployStyleAIUpdate>;
+
 impl DeployStyleAIUpdate {
-    pub const MODULE: ModuleClass =
-        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "DeployStyleAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), ..ModuleClass::of::<Self>() };
+
+    fn update(w: &mut W, this: Deploying) -> SleepTime {
+        let (ai, me, now): (Ai, _, _) = (this.up(), w.me(), w.getFrame());
+        // Are we attempting to move? If so we can't do it unless we are undeployed.
+        let isTryingToMove = w[ai].m_waitingForPath || w[ai].m_hasPath;
+        // Are we trying to attack something. If so, we need to be in range before we can do so.
+        let weapon = w[me].getCurrentWeapon().filter(|_| AIUpdateInterface::isAttacking(w, ai));
+        let target = AIUpdateInterface::getCurrentTarget(w, ai);
+        let isInRange = weapon.zip(target).is_some_and(|(weapon, target)| Weapon::isTargetWithinAttackRange(w, weapon, me.idx(), target));
+        // Are we in guard mode? If so, are we idle... idle guarders deploy for fastest response against attackers.
+        let isInGuardIdleState = AIStateMachine::isInGuardIdleState(w, ai);
+
+        let waits = w[this].m_frameToWaitForDeploy != 0;
+        if waits && now >= w[this].m_frameToWaitForDeploy {
+            match w[this].m_state {
+                State::DEPLOY => Self::setMyState(w, this, State::READY_TO_ATTACK, false),
+                State::UNDEPLOY => Self::setMyState(w, this, State::READY_TO_MOVE, false),
+                _ => {}
+            }
+        }
+        let waits = w[this].m_frameToWaitForDeploy != 0;
+        // A repair: they stop where their goal comes into reach, and deploy there, whatever they have been told.
+        if (isInRange || isInGuardIdleState) && !(w.isOptimized() && isTryingToMove) {
+            match w[this].m_state {
+                // We're need to deploy before we can attack.
+                State::READY_TO_MOVE => Self::setMyState(w, this, State::DEPLOY, false),
+                // Reverse the undeploy at it's current frame!
+                State::UNDEPLOY if waits => Self::setMyState(w, this, State::DEPLOY, true),
+                // If turrets are aligning, we are able to attack right now.
+                State::ALIGNING_TURRETS => Self::setMyState(w, this, State::READY_TO_ATTACK, false),
+                _ => {}
+            }
+        } else if isTryingToMove {
+            let tur = AIUpdateInterface::getWhichTurretForCurWeapon(w, ai.idx());
+            let isCentering = data::<DeployStyleAIUpdateModuleData>(w, this.idx()).m_turretsMustCenterBeforePacking;
+            match w[this].m_state {
+                // Turrets need to center before we can undeploy.
+                State::READY_TO_ATTACK if tur.is_some() && isCentering => Self::setMyState(w, this, State::ALIGNING_TURRETS, false),
+                // Start undeploying.
+                State::READY_TO_ATTACK => Self::setMyState(w, this, State::UNDEPLOY, false),
+                // Reverse the deploy at it's current frame!
+                State::DEPLOY if waits => Self::setMyState(w, this, State::UNDEPLOY, true),
+                // Turrets are centers, so now we can undeploy.
+                State::ALIGNING_TURRETS if tur.is_some_and(|tur| AIUpdateInterface::isTurretInNaturalPosition(w, ai, tur)) => {
+                    Self::setMyState(w, this, State::UNDEPLOY, false)
+                }
+                _ => {}
+            }
+        }
+
+        match w[this].m_state {
+            State::READY_TO_MOVE if isTryingToMove => w[me].m_modelCondition.set(Seen::MODELCONDITION_MOVING, true),
+            State::DEPLOY | State::UNDEPLOY | State::ALIGNING_TURRETS => {
+                AIStateMachine::setTemporaryState(w, ai, AIStateType::AI_BUSY, UPDATE_SLEEP_NONE);
+                w[ai].setLocomotorGoalNone()
+            }
+            _ => {}
+        }
+        AIUpdateInterface::update(w, ai);
+        // We can't sleep the deploy AI because any new commands need to be caught and sent into busy state during the update.
+        UPDATE_SLEEP_NONE
+    }
+
+    fn setMyState(w: &mut W, this: Deploying, stateID: State, reverseDeploy: bool) {
+        let (ai, me, now, d): (Ai, _, _, _) = (this.up(), w.me(), w.getFrame(), data::<DeployStyleAIUpdateModuleData>(w, this.idx()));
+        let show = |w: &mut W, goes: &[Seen], comes: Option<Seen>| {
+            goes.iter().for_each(|it| w[me].m_modelCondition.set(*it, false));
+            comes.into_iter().for_each(|it| w[me].m_modelCondition.set(it, true))
+        };
+        w[this].m_state = stateID;
+        // From the middle of the other movement it takes as long as that has lasted.
+        let framesLeft = w[this].m_frameToWaitForDeploy.wrapping_sub(now);
+        let until = |whole: u32| now.wrapping_add(if reverseDeploy { d.m_unpackTime.wrapping_sub(framesLeft) } else { whole });
+        let tur = AIUpdateInterface::getWhichTurretForCurWeapon(w, ai.idx());
+        let itsTurret = tur.filter(|_| d.m_turretsFunctionOnlyWhenDeployed);
+        w[this].m_frameToWaitForDeploy = match stateID {
+            State::DEPLOY => until(d.m_unpackTime),
+            State::UNDEPLOY => until(d.m_packTime),
+            _ => 0,
+        };
+        match stateID {
+            State::DEPLOY => {
+                // Tell our object to deploy (so it can continue the same attack later).
+                show(w, &[Seen::MODELCONDITION_PACKING], Some(Seen::MODELCONDITION_UNPACKING));
+                unitSound(w, "Deploy")
+            }
+            State::UNDEPLOY => {
+                w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_DEPLOYED, false);
+                // Tell our object to pack up (so it can continue the same move later).
+                show(w, &[Seen::MODELCONDITION_UNPACKING, Seen::MODELCONDITION_DEPLOYED], Some(Seen::MODELCONDITION_PACKING));
+                if let Some(tur) = itsTurret {
+                    AIUpdateInterface::setTurretEnabled(w, ai, tur, false)
+                }
+                unitSound(w, "Undeploy")
+            }
+            State::READY_TO_MOVE => show(w, &[Seen::MODELCONDITION_PACKING], None),
+            State::READY_TO_ATTACK => {
+                // This status will tell the approach AI state to succeed automatically. This prevents twitching on deploy.
+                w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_DEPLOYED, true);
+                show(w, &[Seen::MODELCONDITION_UNPACKING], Some(Seen::MODELCONDITION_DEPLOYED));
+                if let Some(tur) = itsTurret {
+                    AIUpdateInterface::setTurretEnabled(w, ai, tur, true)
+                }
+            }
+            State::ALIGNING_TURRETS => {
+                if let Some(tur) = tur {
+                    AIUpdateInterface::recenterTurret(w, ai, tur)
+                }
+            }
+            _ => {}
+        }
+    }
 }

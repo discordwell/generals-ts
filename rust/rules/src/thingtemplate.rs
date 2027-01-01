@@ -629,6 +629,11 @@ impl Rules {
         self.TheThingFactory.find(self.TheNameKeyGenerator.nameToKey(name))
     }
 
+    /// The same in a game, where no name is new any more
+    pub fn knownTemplate(&self, name: &[u8]) -> ThingTemplateRef {
+        self.TheNameKeyGenerator.findKey(name).map_or(Ref::NONE, |key| self.TheThingFactory.find(key))
+    }
+
     pub fn isEquivalentTo(&self, this: ThingTemplateRef, tt: ThingTemplateRef) -> bool {
         if tt.is_none() {
             return false;

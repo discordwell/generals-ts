@@ -116,6 +116,9 @@ fields! {
         m_projectileTmpl: ThingTemplateRef;
         m_fireOCLNames: [AsciiString; LEVEL_COUNT], "FireOCL": parseAllVetLevelsAsciiString, "VeterancyFireOCL": parsePerVetLevelAsciiString;
         m_projectileDetonationOCLNames: [AsciiString; LEVEL_COUNT], "ProjectileDetonationOCL": parseAllVetLevelsAsciiString, "VeterancyProjectileDetonationOCL": parsePerVetLevelAsciiString;
+        /// What the names of these things stand for, as above
+        m_laserTmpl: ThingTemplateRef;
+        m_projectileStreamTmpl: ThingTemplateRef;
         /// What these names stand for, as above
         m_fireOCLs: [ObjectCreationListRef; LEVEL_COUNT];
         m_projectileDetonationOCLs: [ObjectCreationListRef; LEVEL_COUNT];
@@ -267,10 +270,13 @@ impl WeaponStore {
         for at in all {
             let weapon = &rules.TheWeaponStore[at];
             let (name, fire, burst) = (weapon.m_projectileName.clone(), weapon.m_fireOCLNames.clone(), weapon.m_projectileDetonationOCLNames.clone());
-            let projectile = if name.is_empty() { Ref::NONE } else { rules.TheThingFactory.find(rules.TheNameKeyGenerator.nameToKey(&name)) };
+            let (laser, stream) = (weapon.m_laserName.clone(), weapon.m_projectileStreamName.clone());
+            let mut thing = |name: &[u8]| if name.is_empty() { Ref::NONE } else { rules.findTemplate(name) };
+            let (projectile, laser, stream) = (thing(&name), thing(&laser), thing(&stream));
             let mut lists = |names: [AsciiString; LEVEL_COUNT]| names.map(|name| if name.is_empty() { Ref::NONE } else { rules.findObjectCreationList(&name) });
             let (fire, burst) = (lists(fire), lists(burst));
             let weapon = &mut rules.TheWeaponStore[at];
+            (weapon.m_laserTmpl, weapon.m_projectileStreamTmpl) = (laser, stream);
             (weapon.m_projectileTmpl, weapon.m_fireOCLs, weapon.m_projectileDetonationOCLs) = (projectile, fire, burst)
         }
     }

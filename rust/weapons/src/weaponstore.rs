@@ -111,12 +111,13 @@ pub fn updateWeaponStore(w: &mut World) {
 /// WeaponStore::createAndFireTempWeapon, as `source`. Without one nothing is fired.
 pub fn createAndFireTempWeapon(w: &mut Now, weapon: WeaponTemplateRef, source: Option<Obj>, pos: &Coord3D) {
     if let Some(source) = source {
-        fireTempWeapon(&mut w.be(source), weapon, *pos, Firing::default())
+        fireTempWeapon(&mut w.be(source), weapon, WeaponSlotType::PRIMARY_WEAPON, Target::Pos(*pos), Firing::default())
     }
 }
 /// WeaponStore::handleProjectileDetonation: `source` is the projectile.
 pub fn handleProjectileDetonation(w: &mut Now, weapon: WeaponTemplateRef, source: Obj, pos: &Coord3D, extraBonusFlags: u32, inflictDamage: bool) {
-    fireTempWeapon(&mut w.be(source), weapon, *pos, Firing { isProjectileDetonation: true, extraBonusFlags, isHarmless: !inflictDamage, ..Default::default() })
+    let how = Firing { isProjectileDetonation: true, extraBonusFlags, isHarmless: !inflictDamage, ..Default::default() };
+    fireTempWeapon(&mut w.be(source), weapon, WeaponSlotType::PRIMARY_WEAPON, Target::Pos(*pos), how)
 }
 
 fn affects(mask: u32, what: WeaponAffectsMaskType) -> bool {

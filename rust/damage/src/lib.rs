@@ -64,6 +64,7 @@ pub use death::*;
 pub use deletionupdate::*;
 pub use destroydie::*;
 pub use dieapplicable::*;
+pub use dying::destroyMyself;
 pub(crate) use dying::*;
 pub use dynamicgeometryinfoupdate::*;
 pub use ejectpilotdie::*;

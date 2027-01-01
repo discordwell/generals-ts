@@ -541,7 +541,7 @@ impl SpecialAbilityUpdate {
         let start = Object::getSingleLogicalBonePosition(w, me, bone).pos;
         let end = w[target].m_geometryInfo.getCenterPosition(w[target].getPosition());
         let (laser, from, to) = (w.getID(specialObject), w.getID(me), w.getID(target));
-        show(w, Audience::Thing, Seen::Laser { laser, from, to, start, end })
+        show(w, Audience::Thing, Seen::Laser { laser, from, to, start, end, bone: Default::default() })
     }
 
     /// Updates the preparation of ability -- like recalculating tracer lines. False: it has failed.

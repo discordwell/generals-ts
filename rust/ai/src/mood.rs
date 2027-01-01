@@ -209,6 +209,13 @@ impl AIUpdateInterface {
         // AIStateMachine::isInAttackState: the attack itself, or a state with one inside
         w[this].m_attackState.is_some_and(|attack| w[w.mine(attack)].m_isActive)
     }
+    /// getCurrentVictim and getCurrentVictimPos: whom, or what place, an attack is at
+    pub fn getCurrentTarget(w: &W, this: Ai) -> Option<Target> {
+        let (ai, me) = (&w[this], w.me());
+        let isAtPlace = ai.m_currentVictimID == ObjectID::INVALID_ID && w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING);
+        let victim = w.findObjectByID(ai.m_currentVictimID).map(Target::Object);
+        victim.or_else(|| isAtPlace.then_some(Target::Pos(ai.m_stateMachine.m_goalPosition)))
+    }
 }
 
 /// AI::findClosestEnemy: the closest enemy, according to the qualifiers.

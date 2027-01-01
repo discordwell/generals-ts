@@ -192,6 +192,13 @@ impl AIStateMachine {
         w[ai].m_isMovingOutOfTheWay = false
     }
     /// Change the temporary state of the machine, and number of frames limit.
+    /// It guards, and nothing happens there.
+    pub fn isInGuardIdleState(w: &W, ai: Ai) -> bool {
+        use AIStateType as S;
+        let states = Self::states(w, ai);
+        let isGuarding = [S::AI_GUARD, S::AI_GUARD_TUNNEL_NETWORK, S::AI_GUARD_RETALIATE].iter().any(|state| w[ai].isInState(*state));
+        isGuarding && w[states].m_hasMachine && w[states].m_machine.m_currentState == AI_GUARD_IDLE as u32
+    }
     pub fn setTemporaryState(w: &mut W, ai: Ai, newStateID: AIStateType, frameLimit: u32) -> StateReturn {
         let states = Self::states(w, ai);
         if w[states].m_temporaryState != INVALID_STATE_ID {

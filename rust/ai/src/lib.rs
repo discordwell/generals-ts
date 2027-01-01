@@ -38,6 +38,7 @@ pub fn fill() {
     slots::AIUpdateInterface_getGoalObject.fill(AIStateMachine::getGoalObject);
     slots::AIUpdateInterface_doPathfind.fill(AIUpdateInterface::doPathfind);
     slots::AIUpdateInterface_processCollision.fill(AIUpdateInterface::processCollision);
+    slots::AssaultTransportAIUpdate_beginAssault.fill(AssaultTransportAIUpdate::beginAssault);
     slots::AIUpdateInterface_getNextMoodTarget.fill(AIUpdateInterface::getNextMoodTarget);
     slots::AIUpdateInterface_getMoodMatrixActionAdjustment.fill(AIUpdateInterface::getMoodMatrixActionAdjustment);
     slots::AIUpdateInterface_getMoodMatrixValue.fill(AIUpdateInterface::getMoodMatrixValue);

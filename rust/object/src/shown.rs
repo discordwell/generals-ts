@@ -40,7 +40,9 @@ pub enum Seen {
     /// A number that rises from a place and fades: what somebody has earned or lost. `label` is that of the text around it, the colour has red in its highest byte but one, as GameMakeColor.
     Floating { label: AsciiString, amount: i32, pos: Coord3D, color: u32 },
     /// A thing that is a laser goes from one thing, or from `start`, to another one, or to `end`, from now on.
-    Laser { laser: ObjectID, from: ObjectID, to: ObjectID, start: Coord3D, end: Coord3D },
+    Laser { laser: ObjectID, from: ObjectID, to: ObjectID, start: Coord3D, end: Coord3D, bone: AsciiString },
+    /// ProjectileStreamUpdate::addProjectile: one more drop of a stream
+    Stream { stream: ObjectID, source: ObjectID, projectile: ObjectID, victim: ObjectID, pos: Coord3D },
     /// A particle system by its name, on a thing for so many frames
     Particles { system: NameKeyType, who: ObjectID, offset: Coord3D, frames: u32 },
     /// A sound that goes on from a thing until the same comes with `isOn` false
