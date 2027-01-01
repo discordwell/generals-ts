@@ -49,6 +49,8 @@ class Javelin:
             def rubber(c): c.lay(c.all, RUBBER, .9); c.H += .015 * np.sin(c.s * 42)
             on(n, pipe([(-.03, y, .62), (0, y, .34), (0, y, 0), (-.03, y, -.34), (-.08, y, -.56)], [.21, .165, .165, .17, .19], 8, up=(0, 1, 0)), rubber, fine=.6)
 
+STOUT = V(1, 1.55, 1.18)          # as in 2003 what a man holds is stouter than life, or nobody sees it from above
+def stout(net, axis=.55): return (np.asarray(net, float) - V(0, 0, axis)) * STOUT + V(0, 0, axis)
 def gunmetal(m, k=1.): return lambda c: (c.lay(c.all, m.look['gun'] * k, .6), light(c, .16))
 def grip_and_magazine(m, metal, grip, curve_, height=1.15):
     """What all rifles have alike: the pistol grip at 0, the guard, and the magazine on `load` at x 1, z .2."""
@@ -58,7 +60,7 @@ def grip_and_magazine(m, metal, grip, curve_, height=1.15):
     q = np.linspace(0, 1, 5); m.add('magazine', pipe([(curve_ * t * t, 0, .15 - height * t) for t in q], [(.11, .25)] * 5, 6, up=(0, 1, 0), turn=30), solid('load'), metal if m.look.get('magazine') is None else plain(m.look['magazine'], .7), space='load', fine=.9)
 def carbine(m):
     """The American one: short barrel with a ribbed hand guard, a sight on the rail, a stock that slides."""
-    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); grip_and_magazine(m, metal, plain(L['gun'] * .8, .8), .16, 1.05); seat('muzzle', 'weapon', (6., 0, .55))
+    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, stout(net), solid('weapon'), paint, space='weapon', **k); grip_and_magazine(m, metal, plain(L['gun'] * .8, .8), .16, 1.05); seat('muzzle', 'weapon', (6., 0, .55))
     on('receiver', block([-.62, .5, 1.95], -.17, .17, .24, .84, .07), metal, flat=3)
     def guard(c): c.lay(c.all, L['gun'] * .92, .75); light(c, .14); c.H += .014 * np.sin(c.a * 13) * band(2.05, 4.3, c.a, .02); c.col = c.col * (1 - .05 * step(.1, -.3, np.sin(c.a * 13)) * band(2.05, 4.3, c.a, .02))[..., None]
     on('handguard', turned([(1.93, .20), (1.97, .29), (4.34, .26), (4.40, .15)], 8, (0, 0, .55), start=-67.5), guard, flat=3)
@@ -70,7 +72,7 @@ def carbine(m):
     S = block([-2.6, -1.55], -.11, .11, .16, .78, .05); S[..., 2] += np.where(S[..., 2] < .4, .34 * step(-2.5, -1.5, S[..., 0]), 0) ; S[..., 2] -= np.where(S[..., 2] < .4, .22 * step(-1.9, -2.6, S[..., 0]), 0); on('stock', S, plain(L['gun'] * .88, .8), flat=3)
 def kalashnikov(m, bayonet=False, folding=False):
     """The Russian one, and China's after it: wooden furniture and a long curved magazine."""
-    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k)
+    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, stout(net), solid('weapon'), paint, space='weapon', **k)
     def wood(c): c.lay(c.all, L['wood'], .75); n = noise(c.L * V(1.2, 5, 5), 1.6, 3); c.col = c.col * (.90 + .18 * n)[..., None]; light(c, .12)
     grip_and_magazine(m, metal, wood, .62, 1.30); seat('muzzle', 'weapon', (6., 0, .55))
     on('receiver', block([-.72, .4, 1.75], -.16, .16, .24, .80, .08), metal, flat=2); on('handguard', turned([(1.72, .18), (1.80, .27), (3.35, .24), (3.45, .15)], 8, (0, 0, .50)), wood, flat=2); on('gastube', turned([(1.75, .12), (4.05, .12), (4.10, .07)], 6, (0, 0, .80)), wood, fine=.8)

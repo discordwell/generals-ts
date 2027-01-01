@@ -2,7 +2,7 @@
 from body import *
 
 GREEN = (rgb(110, 138, 60), rgb(134, 158, 78), rgb(90, 116, 50))
-COLOURS = dict(cloth=GREEN, canvas=rgb(122, 100, 72), vest=rgb(150, 132, 92), web=rgb(108, 86, 58), leather=rgb(78, 84, 84), lace=rgb(120, 124, 118), sole=rgb(50, 50, 48), skin=rgb(218, 168, 124), hair=rgb(58, 52, 50), wood=rgb(158, 100, 58))
+COLOURS = dict(cloth=GREEN, canvas=rgb(96, 74, 50), vest=rgb(150, 132, 92), web=rgb(108, 86, 58), leather=rgb(54, 60, 62), lace=rgb(92, 98, 94), sole=rgb(34, 34, 34), skin=rgb(218, 168, 124), hair=rgb(58, 52, 50), wood=rgb(108, 66, 38))
 FACES = dict(beard=.1, jaw=.92, mood=-.2), dict(beard=.15, jaw=1.14, mood=.1), dict(beard=.5, jaw=1.0, mood=-.4)
 
 def tunic(m, to=6.75, hem=None):

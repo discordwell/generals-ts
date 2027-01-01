@@ -260,6 +260,10 @@ def standing(c, N, pose):
         up = up + unit(R).reshape(N.shape) / len(c.p.places)
     return up
 
+DEPTH = [float(x) for x in os.environ.get('DEPTH', '.30,.85,1').split(',')]
+def depth(col, team):
+    """Cloth, leather and metal get darker, the darker they are, and what is light stays: so light and dark lie far apart on a man, and one finds him on sand, grass and snow. The army's colour stays as it is."""
+    light = np.clip(col @ V(.3, .59, .11), 0, 1); k = np.minimum(DEPTH[0] + DEPTH[1] * light, DEPTH[2] if len(DEPTH) > 2 else 1); return col * (k + (1 - k) * team)[..., None]
 def finish(cs, pose):
     """Shade and put all pieces into the picture: colour, the army's share, roughness."""
     ao = occlusion(cs); C = np.zeros((SIZE, SIZE, 3)) + rgb(96, 98, 70); T = np.zeros((SIZE, SIZE)); R = np.full((SIZE, SIZE), .9)
@@ -268,7 +272,7 @@ def finish(cs, pose):
         fold = np.clip((up - up0) @ sun, -.8, .8); dent = np.clip((c.H - blur(c.H, 5)) * 9, -.35, .2)
         shade = (.62 + .57 * a) * (.80 + .27 * sky) * (1 + .75 * fold) * (1 + .5 * dent)
         if not c.p.space: shade = shade * (.93 + .10 * step(0, 12, c.z))                       # lighter above, heavier below
-        deep = np.clip(1 - shade, 0, 1)[..., None]; col = c.col * shade[..., None] * (1 - deep * V(.02, .05, .0) * 1.5) + c.glow * (.4 + .6 * a[..., None])
+        deep = np.clip(1 - shade, 0, 1)[..., None]; col = depth(c.col * shade[..., None] * (1 - deep * V(.02, .05, .0) * 1.5), c.team) + c.glow * (.4 + .6 * a[..., None])
         x, y, h, w, rot = c.p.rect; wrap = lambda q: np.pad(q, [(PAD, PAD)] * 2 + [(0, 0)] * (q.ndim - 2), 'edge'); put = lambda q: wrap(q.swapaxes(0, 1) if rot else q); H, W = ((w, h) if rot else (h, w)); sl = (slice(y - PAD, y + H + PAD), slice(x - PAD, x + W + PAD))
         C[sl] = put(np.clip(col, 0, 1)); T[sl] = put(c.team); R[sl] = put(c.rough)
     return C, T, R

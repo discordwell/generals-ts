@@ -3,8 +3,8 @@ from kit import *
 
 PALETTE = dict(
     cloth=(rgb(118, 144, 80), rgb(154, 164, 106), rgb(86, 112, 60)), cover=(rgb(148, 158, 112), rgb(190, 186, 146), rgb(106, 122, 80)),          # base, light, dark
-    vest=rgb(140, 121, 86), web=rgb(112, 96, 69), canvas=rgb(140, 129, 92), pad=rgb(108, 106, 76), leather=rgb(142, 114, 80), lace=rgb(150, 142, 102), sole=rgb(70, 62, 52),
-    glove=rgb(134, 110, 77), palm=rgb(88, 74, 56), skin=rgb(212, 160, 122), hair=rgb(92, 72, 52), strap=rgb(84, 92, 62), iron=rgb(98, 102, 82), rubber=rgb(74, 74, 64), olive=rgb(95, 103, 67), gun=rgb(84, 86, 82), wood=rgb(146, 98, 60), scarf=(rgb(176, 166, 138), rgb(200, 190, 160), rgb(140, 128, 102)))
+    vest=rgb(140, 121, 86), web=rgb(112, 96, 69), canvas=rgb(140, 129, 92), pad=rgb(108, 106, 76), leather=rgb(96, 72, 54), lace=rgb(128, 112, 84), sole=rgb(44, 38, 32),
+    glove=rgb(134, 110, 77), palm=rgb(88, 74, 56), skin=rgb(212, 160, 122), hair=rgb(92, 72, 52), strap=rgb(84, 92, 62), iron=rgb(98, 102, 82), rubber=rgb(74, 74, 64), olive=rgb(95, 103, 67), gun=rgb(64, 70, 76), wood=rgb(146, 92, 50), scarf=(rgb(176, 166, 138), rgb(200, 190, 160), rgb(140, 128, 102)))
 
 # ---------------------------------------------------------------- weights, on his left side
 def W_TRUNK(P):

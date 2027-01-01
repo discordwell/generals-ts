@@ -8,7 +8,7 @@ CHOICES = {'a': ('head', 'a narrow face', 'a broad face', 'an older one')}
 
 # The owner, 2027-01-01: the army's colour a little stronger from the usual camera than on the game's man.
 def make():
-    m = Man(**{**china.COLOURS, 'leather': rgb(112, 84, 62), 'lace': rgb(140, 118, 88), 'skin': rgb(206, 154, 112)}); L = m.look; china.tunic(m, 7.25, hem='army'); m.neck(); m.hands(glove=False); m.sleeves(until=3.75, army=False); m.forearms(3.4); china.armband(m, 2.05, 3.2)
+    m = Man(**{**china.COLOURS, 'leather': rgb(86, 62, 46), 'lace': rgb(140, 118, 88), 'skin': rgb(206, 154, 112)}); L = m.look; china.tunic(m, 7.25, hem='army'); m.neck(); m.hands(glove=False); m.sleeves(until=3.75, army=False); m.forearms(3.4); china.armband(m, 2.05, 3.2)
     m.trousers(); old = m.leg.paint
     def army(c): old(c); c.lay(c.all, ARMY * .84, .9, team=True)
     m.leg.paint = army; china.puttees(m, rgb(118, 126, 82)); m.boots()
