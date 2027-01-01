@@ -422,7 +422,11 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   brush?.on('borne', rememberBorne)
   painter?.addEventListener('error', () => link.send('no painter')) // Then the engine draws by itself.
   ended.signal.addEventListener('abort', () => painter?.terminate())
+  /** The engine loads something behind the picture that stands there. */
+  let isStill = false
+  link.on<boolean>('still', is => void (isStill = is))
   const showPicture = (picture: ImageBitmap): void => {
+    if (isStill) return picture.close()
     if (!progress.hidden) undress()
     progress.hidden = true
     // The player can choose another resolution in the options of the game.

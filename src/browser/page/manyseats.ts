@@ -74,14 +74,16 @@ function armies(): Armies {
   return all
 }
 
-/** Milliseconds that the list is there before the battle behind it is loaded, for which the page stands still for a moment */
-const CALM = 2000
+/** Milliseconds that somebody has nothing to do before the battle behind the list is loaded, and that the picture stands still for it at most */
+const CALM = 2000, LOADS = 30_000
 
 export class ManySeats {
   /** Whoever waits in a room for many does so for half an hour. So the battle behind the menu goes on there, which a page that comes by a link leaves out at first to be there sooner. */
   hasBattle = false
-  private shownAt = Infinity
-  private isDark = false
+  private waitsSince = Infinity
+  private stillSince: number | null = null
+  /** The frame of the battle behind the menu up to which its ground is known to be seen. -1: none of it */
+  private lit = -1
   private readonly link: Link
   private room: Room | null = null
   private box = ''
@@ -95,12 +97,7 @@ export class ManySeats {
 
   /** In each round */
   tell(): void {
-    // A page for many keeps of the fog what one alone sees (COLUMNS in src/engine/partitionmanager.ts), and behind the menu several look and look away.
-    if (this.isDark && G.TheGameLogic!.isInShellGame() && !G.TheGameLogic!.m_startNewGame && G.TheGameLogic!.getFrame() > 1) {
-      this.isDark = false
-      G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-      G.ThePartitionManager!.refreshShroudForLocalPlayer()
-    }
+    this.light()
     const lan = G.TheLAN, isMany = MAX_SLOTS > ROWS && (lan?.isMany() ?? false)
     const room = isMany ? lan!.getRoom() : null
     this.place(lan && MAX_SLOTS > ROWS ? roomForMany(room ? slotsIn(room) : 0) : null, isMany)
@@ -115,17 +112,34 @@ export class ManySeats {
     const isFree = corners !== null && isMany && G.TheWindowManager!.m_modalHead === null
     const width = G.TheDisplay!.getWidth(), height = G.TheDisplay!.getHeight()
     const box: Box = isFree ? { left: corners.left / width, top: corners.top / height, right: corners.right / width, bottom: corners.bottom / height } : null
-    if (box) this.shownAt = Math.min(this.shownAt, performance.now())
-    if (box && this.hasBattle && performance.now() - this.shownAt > CALM) {
-      this.hasBattle = false
-      this.isDark = true
-      G.TheWritableGlobalData!.m_shellMapOn = true
-      G.TheShell!.showShellMap(true)
-    }
+    if (box) this.showBattle()
     const text = JSON.stringify(box)
     if (text === this.box) return
     this.box = text
     this.link.send('many box', box)
+  }
+  /** It takes the page some seconds, in which no button answers: so only when he has nothing to do but wait, and the picture of before stays. */
+  private showBattle(): void {
+    const room = G.TheLAN!.getRoom()!, waits = room.me === room.host || room.me >= SLOTS || room.seats[room.me]!.isReady, now = performance.now()
+    this.waitsSince = waits ? Math.min(this.waitsSince, now) : Infinity
+    if (!this.hasBattle || now - this.waitsSince < CALM) return
+    this.hasBattle = false
+    this.stillSince = now
+    this.link.send('still', true)
+    G.TheWritableGlobalData!.m_shellMapOn = true
+    G.TheShell!.showShellMap(true)
+  }
+  /** A page for many keeps of the fog what one alone sees (COLUMNS in src/engine/partitionmanager.ts), and behind the menu several look and look away: the ground would be black. */
+  private light(): void {
+    const logic = G.TheGameLogic!, frame = MAX_SLOTS > ROWS && logic.isInShellGame() && !logic.m_startNewGame ? logic.getFrame() : -1
+    if (frame > 1 && (this.lit < 0 || frame < this.lit)) {
+      G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+      G.ThePartitionManager!.refreshShroudForLocalPlayer()
+    }
+    this.lit = frame > 1 ? frame : -1
+    if (this.stillSince === null || (this.lit < 4 && performance.now() - this.stillSince < LOADS)) return
+    this.stillSince = null
+    this.link.send('still', false)
   }
   private seatsOf(room: Room): Seats {
     const { seats, values, host, me, phase } = room, deal = dealt(slotsIn(room), values), settings = G.TheMultiplayerSettings!
