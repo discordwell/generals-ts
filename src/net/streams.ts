@@ -203,8 +203,13 @@ export class Inflow {
   get confirmed(): number {
     return Math.min(this.end, this.end - (this.stop - this.start) + UNREAD)
   }
-  add({ at, bytes }: Piece): void {
-    if (at + bytes.length > this.confirmed + WINDOW) throw new Malformed('window')
+  /** Whether the sender may have sent it by what it knows of this side. What lies farther was for an earlier try, when this one has begun anew. */
+  isWithin({ at, bytes }: Piece): boolean {
+    return at + bytes.length <= this.confirmed + WINDOW
+  }
+  add(piece: Piece): void {
+    const { at, bytes } = piece
+    if (!this.isWithin(piece)) throw new Malformed('window')
     if (at > this.end) {
       if (bytes.length === 0 || this.late.has(at) || this.late.size === MOST_LATE || this.lateBytes + bytes.length > WINDOW) return
       this.late.set(at, bytes.slice())

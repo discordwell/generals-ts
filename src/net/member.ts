@@ -102,6 +102,8 @@ export class Member {
   said = 0
   /** So many times he has gone on from the state of another one in this game, or has thrown one away. */
   took = 0
+  /** So many states have been sent to him, or begun to be. */
+  deliveries = 0
   /** He goes on from the state of another one, and until then he has time to run what has come since. */
   takesUpUntil = -Infinity
   /** He knows that it is over. */

@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 24
+export const PROTOCOL = 25
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -360,10 +360,10 @@ const protocol: Field<number> = {
 /** `at` is the place of the first byte in the stream. */
 const piece = record({ at: uint, bytes: blob(MOST.packet) })
 
-/** A part of a state, and when it was sent, in milliseconds of the sender's clock. `size` is that of all of it. */
-const ofState = record({ game: uint, frame: uint, size: upTo(MOST.state), at: uint, stamp: word, bytes: blob(MOST.packet) })
-/** So many bytes of it are here. The stamp is that of the last packet, which has waited for so many milliseconds. */
-const hasState = record({ game: uint, frame: uint, has: uint, stamp: word, held: uint })
+/** A part of a state, and when it was sent, in milliseconds of the sender's clock. `size` is that of all of it. To a page each delivery has a number of its own, from 1 on: the same state may come again, and parts of an earlier delivery late. To the relay it is 0. */
+const ofState = record({ game: uint, frame: uint, delivery: uint, size: upTo(MOST.state), at: uint, stamp: word, bytes: blob(MOST.packet) })
+/** So many bytes of it are here. The stamp is that of the last packet, which has waited for so many milliseconds, and for so many at most before the page has heard it. */
+const hasState = record({ game: uint, frame: uint, delivery: uint, has: uint, stamp: word, held: uint, unheard: uint })
 export type OfState = ValueOf<typeof ofState>
 export type HasState = ValueOf<typeof hasState>
 

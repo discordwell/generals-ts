@@ -185,12 +185,14 @@ export class Client implements Line, States {
   private readonly asked = new Map<number, number>()
   private giving: { frame: number; size: number; freight: Freight } | null = null
   /** The state that comes, what was said of it, and the last packet of it that the relay has not been told of. */
-  private coming: { frame: number; size: number; have: number; inflow: Inflow; bytes: Uint8Array } | null = null
+  private coming: { delivery: number; frame: number; size: number; have: number; inflow: Inflow; bytes: Uint8Array } | null = null
   /** The engine has had the first frame of this very game. */
   private hasBegun = false
   private promised: Extract<DownLetter, { kind: 'state' }> | null = null
   private hasTaken: number = 0
-  private owesState: { stamp: number; at: number } | null = null
+  private owesState: Omit<HasState, 'game' | 'held'> & { at: number } | null = null
+  /** The state of this delivery has been taken or refused, or this page has come farther without it. Parts of it may still be on their way, and come twice. */
+  private needless = 0
   /** When the orders went that have not run. */
   private orders: number[] = []
   private measured: { delay: number; at: number } = { delay: 0, at: -Infinity }
@@ -359,7 +361,8 @@ export class Client implements Line, States {
     // When all go on from an earlier moment the engine still has the game before for a while, and would take the state for that one.
     if (!this.hasBegun || !coming || coming.have < coming.size || promised?.game !== this.game || promised.frame !== coming.frame) return null
     if (coming.frame > this.hasRun || this.differsAt < Infinity || this.isStuck) return coming
-    this.coming = this.promised = null // He has been quicker himself.
+    this.needless = coming.delivery // He has been quicker himself.
+    this.coming = this.promised = null
     return null
   }
   took(sum: number): void {
@@ -367,6 +370,7 @@ export class Client implements Line, States {
     const isRight = sum >>> 0 === wanted
     ++this.hasTaken
     this.tell({ kind: 'took', game, frame, isRight })
+    this.needless = this.coming?.delivery ?? this.needless
     this.coming = this.promised = null
     if (!isRight) return this.begin(game)
     if (frame > this.have + 1) this.given = [] // In frames that he never sees they may be already.
@@ -531,33 +535,45 @@ export class Client implements Line, States {
   }
   /** Beside all else, and only as much as the line has left over. */
   private flushState(now: number): void {
-    const { line, coming, owesState, giving, game } = this
+    const { line, owesState, giving, game } = this
     if (!line || !this.isOpen || !this.isAnswered) return
-    if (owesState && coming) line.send(toBytes(upPacket, { hasState: { game, frame: coming.frame, has: coming.have, stamp: owesState.stamp, held: Math.round(now - owesState.at) } }))
+    if (owesState) {
+      const { at, ...state } = owesState
+      line.send(toBytes(upPacket, { hasState: { ...state, game, held: Math.round(now - at) } }))
+    }
     this.owesState = null
     if (!giving) return
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const piece = giving.freight.next(now, line.most - HEAD)
       if (!piece) return
-      line.send(toBytes(upPacket, { state: { game, frame: giving.frame, size: giving.size, stamp: Math.floor(now) % 0x100000000, ...piece } }))
+      line.send(toBytes(upPacket, { state: { game, frame: giving.frame, delivery: 0, size: giving.size, stamp: Math.floor(now) % 0x100000000, ...piece } }))
     }
   }
-  private hearState({ game, frame, size, at, stamp, bytes }: OfState, now: number): void {
+  private hearState({ game, frame, delivery, size, at, stamp, bytes }: OfState, now: number): void {
     if (game !== this.game || at + bytes.length > size) return
-    if (this.coming?.frame !== frame) this.coming = { frame, size, have: 0, inflow: new Inflow(), bytes: new Uint8Array(size) }
+    const owes = (has: number): void => {
+      this.owesState = { frame, delivery, has, stamp, at: now, unheard: Math.round(now - this.heardFrom(now)) }
+      this.flushState(now)
+    }
+    if (delivery <= Math.max(this.needless, (this.coming?.delivery ?? 0) - 1)) return owes(size)
+    if (this.coming?.delivery !== delivery) this.coming = { delivery, frame, size, have: 0, inflow: new Inflow(), bytes: new Uint8Array(size) }
     const { coming } = this
+    if (!coming.inflow.isWithin({ at, bytes })) return owes(coming.have)
     coming.inflow.add({ at, bytes })
     const fresh = coming.inflow.take()
     if (coming.have + fresh.length > coming.size) throw new Malformed('state')
     coming.bytes.set(fresh, coming.have)
     coming.have += fresh.length
-    this.owesState = { stamp, at: now }
-    this.flushState(now)
+    owes(coming.have)
+  }
+  /** What is heard now may have come since then: the page was busy. */
+  private heardFrom(now: number): number {
+    return this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now
   }
   private hearHasState({ game, frame, has, stamp, held }: HasState, now: number): void {
     const { giving } = this
     if (!giving || game !== this.game || frame !== giving.frame) return
-    giving.freight.confirm(has, Math.floor(now) % 0x100000000 - stamp - held, now)
+    giving.freight.confirm(has, Math.floor(now) % 0x100000000 - stamp - held, now, now - this.heardFrom(now))
     if (giving.freight.isOver) this.giving = null
     else this.flushState(now)
   }
@@ -626,6 +642,7 @@ export class Client implements Line, States {
     this.up = new Outflow(new Store(), 2)
     this.down = new Inflow()
     this.sending = this.giving = this.coming = this.promised = null
+    this.needless = 0
     this.wanted.clear()
     this.orders = []
     if (this.isIn) {
@@ -754,6 +771,7 @@ export class Client implements Line, States {
       this.hasTaken = 0
     }
     this.owesConfirm = true
+    if (!this.stream.isWithin(piece)) return
     this.stream.add(piece)
     const before = this.have
     for (let block = this.stream.block(); block; block = this.stream.block()) {
@@ -779,7 +797,7 @@ export class Client implements Line, States {
     }
     this.past.forget(this.past.length - MOST.packet)
     this.giveAgain()
-    if (this.pace.heard(now, this.isBusy || now - this.freeAt < HEARS ? this.busyFrom : now, closed, stamp, early, speed, this.have > before ? before + 1 : 0)) this.losses.push(now)
+    if (this.pace.heard(now, this.heardFrom(now), closed, stamp, early, speed, this.have > before ? before + 1 : 0)) this.losses.push(now)
   }
   /** From its first frame on. */
   private begin(game: number): void {

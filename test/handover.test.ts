@@ -198,7 +198,7 @@ test('a state that is not right is not taken, and the next one comes from somebo
 })
 
 test('when whoever gives it is gone in the middle, another one gives it', () => {
-  const evening = new Evening(3, { kind: { up: new Narrow(4) } })
+  const evening = new Evening(3, { kind: { up: new Narrow(3) } })
   evening.wait(300)
   let giver = -1
   for (const [i, robot] of evening.robots.entries()) {

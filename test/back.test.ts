@@ -288,3 +288,29 @@ test('whoever stays on his page while the relay ends is heard again behind it, a
   company.wait(40) // The invented players say it when something that they order does not count.
   assert.ok(company.isSame() && stays.delays.length > before + 30)
 })
+
+test('a part of a state that comes once more after the page has taken it does not take the page out of the match', () => {
+  const company = new Company(3, { size: 1 << 20 })
+  company.begin()
+  company.wait(70)
+  const { code } = company.room, late: Uint8Array[] = []
+  company.kill(1)
+  company.wait(2)
+  company.reload(1, { code })
+  const { client } = company.robots[1]!, receive = client['receive'].bind(client), took = client.took.bind(client)
+  client['receive'] = bytes => {
+    late.push(bytes.slice())
+    receive(bytes)
+  }
+  // The relay sends again what nobody has confirmed for a second, as when the page was busy, and then all of it is there twice.
+  let takes = 0
+  client.took = sum => {
+    ++takes
+    took(sum)
+    for (const bytes of late.slice(-20)) receive(bytes)
+  }
+  company.wait(30)
+  assert.equal(takes, 1)
+  assert.deepEqual([client.closed, company.isSame()], [null, true])
+  assert.ok(Math.max(...company.frames()) - Math.min(...company.frames()) < 60)
+})

@@ -293,7 +293,7 @@ test('a state that hardly comes is given up, and another one gives his', () => {
     ++asked
     let at = 0
     const look = (): void => {
-      if (at < 200) liar.client['line']?.send(toBytes(upPacket, { state: { game: 1, frame, size: 200_000, at: at++, stamp: 0, bytes: new Uint8Array(1) } }))
+      if (at < 200) liar.client['line']?.send(toBytes(upPacket, { state: { game: 1, frame, delivery: 0, size: 200_000, at: at++, stamp: 0, bytes: new Uint8Array(1) } }))
       company.world.at(company.world.now + 1000, look)
     }
     look()
@@ -437,7 +437,7 @@ function anyPacket(random: () => number, frames: number): Uint8Array {
   const game = 1 + number(2), bytes = new Uint8Array(number(30)), word = number(0xFFFFFFFF)
   return toBytes(upPacket, {
     ...(is() && { ping: { id: number(9), delay: word } }), ...(is() && { confirmed: number(3000) }), ...(is() && { frames: { game, took: number(2), confirmed: number(3000), ran: near(), behind: number(60) } }),
-    ...(is() && { loses: { more: number(2), isMissing: is() } }), ...(is() && { state: { game, frame: near(), size: [0, 30, 20_000, 32 << 20][number(3)]!, at: number(40), stamp: word, bytes } }), ...(is() && { hasState: { game, frame: near(), has: number(20_000), stamp: word, held: number(100) } }),
+    ...(is() && { loses: { more: number(2), isMissing: is() } }), ...(is() && { state: { game, frame: near(), delivery: number(3), size: [0, 30, 20_000, 32 << 20][number(3)]!, at: number(40), stamp: word, bytes } }), ...(is() && { hasState: { game, frame: near(), delivery: number(3), unheard: number(5000), has: number(20_000), stamp: word, held: number(100) } }),
   })
 }
 

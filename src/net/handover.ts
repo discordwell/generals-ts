@@ -70,6 +70,7 @@ interface State {
   isKept: boolean
 }
 interface Flow {
+  delivery: number
   since: number
   state: State
   freight: Freight
@@ -141,7 +142,7 @@ export class Handover {
       state.usedAt = now
       if (state.sum === null) continue
       member.tell({ kind: 'state', game: game.number, frame: state.frame, sum: state.sum, at: state.at, before: state.before })
-      this.flows.set(member, { since: now, state, freight: new Freight(state.store, state.size) })
+      this.flows.set(member, { delivery: ++member.deliveries, since: now, state, freight: new Freight(state.store, state.size) })
     }
   }
   private begin({ frame, at }: { frame: number; at: number }, now: number): State {
@@ -259,13 +260,13 @@ export class Handover {
     if (fresh.length > 0) state.movedAt = now
     state.store.append(fresh)
     if (fresh.length > 0) this.game.saves.take(frame, fresh, state.store.length === fresh.length)
-    member.connection?.send(toBytes(downPacket, { hasState: { game, frame, has: state.store.length, stamp, held: 0 } }))
+    member.connection?.send(toBytes(downPacket, { hasState: { game, frame, delivery: 0, has: state.store.length, stamp, held: 0, unheard: 0 } }))
     return true
   }
-  confirm(member: Member, { game, frame, has, stamp, held }: HasState, now: number): void {
+  confirm(member: Member, { game, frame, delivery, has, stamp, held, unheard }: HasState, now: number): void {
     const flow = this.flows.get(member)
-    if (!flow || game !== this.game.number || frame !== flow.state.frame) return
-    flow.freight.confirm(has, (Math.floor(now) % 0x100000000) - stamp - held, now)
+    if (!flow || game !== this.game.number || frame !== flow.state.frame || delivery !== flow.delivery) return
+    flow.freight.confirm(has, (Math.floor(now) % 0x100000000) - stamp - held, now, unheard)
     this.send(member, now)
   }
   /** He goes on from it, or it was not right. False: it is no longer the one that he is to have. */
@@ -291,12 +292,12 @@ export class Handover {
   send(member: Member, now: number): void {
     const flow = this.flows.get(member), { connection } = member
     if (!flow || !connection) return
-    const { state: { frame, size }, freight } = flow
+    const { state: { frame, size }, freight, delivery } = flow
     freight.isAwaited = this.game.phase === 'loading'
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const piece = freight.next(now, connection.most - HEAD)
       if (!piece) return
-      connection.send(toBytes(downPacket, { state: { game: this.game.number, frame, size, stamp: Math.floor(now) % 0x100000000, ...piece } }))
+      connection.send(toBytes(downPacket, { state: { game: this.game.number, frame, delivery, size, stamp: Math.floor(now) % 0x100000000, ...piece } }))
     }
   }
 }

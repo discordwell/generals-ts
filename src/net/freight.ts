@@ -63,11 +63,14 @@ export class Freight {
     this.sent = to
     return piece
   }
-  /** The other side has so many bytes, and the last of them took so long to get there and back. */
-  confirm(has: number, trip: number, now: number): void {
+  /**
+   * The other side has so many bytes, and the last of them took so long to get there and back. So much of it, at most, it may have lain there unheard, since that page was busy with its map or its game: nobody knows then whether the line
+   * was full, and it does not count as that.
+   */
+  confirm(has: number, trip: number, now: number, unheard = 0): void {
     if (has > this.store.length) return
     this.quickest.add(trip, now)
-    this.usual = Math.min(this.usual, trip)
+    this.usual = Math.min(this.usual, Math.max(trip - unheard, this.quickest.value))
     if (has <= this.confirmed) return
     this.confirmed = has
     this.sent = Math.max(this.sent, has)

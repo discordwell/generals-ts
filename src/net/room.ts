@@ -828,7 +828,7 @@ export class RelayRoom {
       member.isBehind(frames.behind, now)
     }
     // When nobody needs it any more he hears that all of it is here, or he would send it for ever.
-    if (state && !this.handover?.take(member, state, now)) member.connection?.send(toBytes(downPacket, { hasState: { game: state.game, frame: state.frame, has: state.size, stamp: state.stamp, held: 0 } }))
+    if (state && !this.handover?.take(member, state, now)) member.connection?.send(toBytes(downPacket, { hasState: { game: state.game, frame: state.frame, delivery: 0, has: state.size, stamp: state.stamp, held: 0, unheard: 0 } }))
     if (hasState) this.handover?.confirm(member, hasState, now)
     member.loses(loses?.isMissing ?? false, this.isSmall ? (loses ? 2 : 1) : loses?.more ?? 0)
     if (letters) {
