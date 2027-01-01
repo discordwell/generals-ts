@@ -24,6 +24,11 @@ export type Change =
   | { does: '-'; kind: Kind; name: string }
   /** So many of these together a player may have at once. */
   | { does: '<'; most: number; things: readonly string[] }
+  /** What is seen or heard of it is a file of the pack (docs/packs.md). No state goes by it: it is for the client alone, `Looks`. */
+  | { does: '^'; kind: Kind; name: string; what: string; file: string }
+
+/** The pack out of which a list was made. `address`: author/pack, where others can get it, or ''. `sum`: SHA-256 of its one file */
+export interface PackMark { address: string; version: string; sum: string }
 
 export interface Changes {
   name: string
@@ -31,12 +36,16 @@ export interface Changes {
   all: readonly Change[]
   /** What its author has written. It is for people. */
   text: string
+  pack?: PackMark | null
 }
 
 /** The first word of a list: another form gets another number. */
 const FORM = 'B1'
 /** What a set can have at most, also one that comes from somebody else. */
 export const MOST = { text: 0x10000, list: 0x40000, changes: 5000, name: 60 } as const
+
+/** As `?pack=` and the list say where a pack lies: that is a repository at GitHub, and its names have no other letters */
+export const PACK_ADDRESS = /^[A-Za-z\d](?:[A-Za-z\d-]{0,38})\/(?!\.)[\w.-]{1,100}$/
 
 const utf8 = new TextEncoder()
 /** Stands in the settings of a game behind its slots, so nothing of it means something there or here. */
@@ -58,11 +67,12 @@ const wordsOf = (change: Change): string[] => {
     case "'": return [change.label, change.text]
     case '-': return [change.kind, change.name]
     case '<': return [String(change.most), ...change.things]
+    case '^': return [change.kind, change.name, change.what, change.file]
   }
 }
 /** As the settings of a game, recordings, saved games and rooms say it, in one line of ASCII. */
-export const writeChanges = ({ name, version, all, text }: Changes): string =>
-  [[FORM, name, version], ...(text === '' ? [] : [['~', text]]), ...all.map(change => [change.does, ...wordsOf(change)])].map(words => words.map(plain).join('*')).join('|')
+export const writeChanges = ({ name, version, all, text, pack }: Changes): string =>
+  [[FORM, name, version], ...(pack ? [['@', pack.address, pack.version, pack.sum]] : []), ...(text === '' ? [] : [['~', text]]), ...all.map(change => [change.does, ...wordsOf(change)])].map(words => words.map(plain).join('*')).join('|')
 
 /** null when it is none that this program knows: such a game cannot be played here. Whether what it says can be is another question: `mayBe` in src/packs/check.ts. */
 export function readChanges(list: string): Changes | null {
@@ -70,24 +80,26 @@ export function readChanges(list: string): Changes | null {
   const lines = list.split('|').map(line => line.split('*').map(again)), [form, name, version, ...more] = lines.shift()!
   if (form !== FORM || name == null || version == null || more.length > 0 || name.length > MOST.name || version.length > MOST.name || lines.length > MOST.changes + 1) return null
   const all: Change[] = []
-  let text = ''
+  let text = '', pack: PackMark | null = null
   for (const [does, ...words] of lines as string[][]) {
     if (words.some(word => word === null)) return null
     const [a = '', b = '', c = '', d = '', e = ''] = words, kind = a as Kind
-    const count = { '=': 5, '+': 3, '#': words.length === 5 ? 5 : 3, '>': 4, "'": 2, '-': 2, '~': 1 }[does!]
+    const count = { '=': 5, '+': 3, '#': words.length === 5 ? 5 : 3, '>': 4, "'": 2, '-': 2, '~': 1, '^': 4, '@': 3 }[does!]
     if (does !== '<' && words.length !== count) return null
-    if (['=', '+', '>', '-'].includes(does!) && !KINDS.includes(kind)) return null
+    if (['=', '+', '>', '-', '^'].includes(does!) && !KINDS.includes(kind)) return null
     if (does === '=') all.push({ does, kind, name: b, module: c, field: d, value: e })
     else if (does === '+') all.push({ does, kind, name: b, like: c })
     else if (does === '#') all.push({ does, thing: a, class: b, tag: c, ...(words.length === 5 ? { from: d, old: e } : {}) })
     else if (does === '>') all.push({ does, kind, thing: b, old: c, new: d })
     else if (does === "'") all.push({ does, label: a, text: b })
     else if (does === '-') all.push({ does, kind, name: b })
+    else if (does === '^') all.push({ does, kind, name: b, what: c, file: d })
     else if (does === '~') text = a
+    else if (does === '@' && (a === '' || PACK_ADDRESS.test(a)) && /^[\da-f]{64}$/.test(c) && b.length <= MOST.name) pack = { address: a, version: b, sum: c }
     else if (does === '<' && /^\d{1,4}$/.test(a) && words.length > 1) all.push({ does, most: Number(a), things: words.slice(1) })
     else return null
   }
-  return { name, version, all, text }
+  return { name, version, all, text, pack }
 }
 
 /** So that two sets of one name can be told apart: sixteen letters that follow from all that is in it. */
@@ -136,6 +148,9 @@ function found<T>(it: T | null | undefined, name: string): T {
   return it
 }
 const isFree = (it: unknown, name: string): void => { if (it) throw new Error(`INI_INVALID_DATA: there is one already: ${name}`) }
+
+/** Whoever shows things takes the files of the pack from it (src/packs/looks.ts), and gives the way back. Without it, and where a file is of no use, the game's own stay. */
+export const Looks = { put: null as ((look: Extract<Change, { does: '^' }>) => (() => void) | null) | null }
 
 const thingNamed = (name: string): ThingTemplate => found(G.TheThingFactory!.findTemplate(name, false), name).friend_getFinalOverride()
 /**
@@ -351,6 +366,11 @@ function changeOne(change: Change): void {
     case '<':
       Bans.limits.push({ most: change.most, things: new Set(change.things.map(thingToChange)) })
       Bans.on = true
+      return
+    case '^': {
+      const back = Looks.put?.(change)
+      if (back) undo.push(back)
+    }
   }
 }
 

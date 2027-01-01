@@ -190,6 +190,8 @@ It is one line of ASCII and stands in the settings of a game behind the slots, a
 | `-*kind*name` | Banned: an Object, Upgrade, SpecialPower or Science |
 | `<*most*thing*thing...` | So many of these together at once |
 | `~*text` | What its author has written. No engine looks at it |
+| `@*author/pack*version*sum` | The [pack](packs.md) that the list comes from: where others can get it, or nothing, and the SHA-256 of its one file. Only a page looks at it |
+| `^*kind*name*what*file` | The look or a sound of this thing is a file of that pack. Only a page looks at it, and what it does not have, or cannot read, stays as in the game |
 
 `kind` is the word with which a block begins in the files: Object, Weapon, Armor, Locomotor, SpecialPower, Upgrade, Science, CommandButton, CommandSet.
 

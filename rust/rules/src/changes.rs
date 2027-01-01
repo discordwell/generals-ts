@@ -136,6 +136,9 @@ impl Changes {
                 }
                 // What its author has written. It is for people.
                 [b"~", _] => continue,
+                // The pack out of which the list was made, and what is seen or heard of a thing, which is for the page.
+                [b"@", _, _, _] => continue,
+                [b"^", it, _, _, _] if kind(it).is_some() => continue,
                 _ => None,
             };
             match change {

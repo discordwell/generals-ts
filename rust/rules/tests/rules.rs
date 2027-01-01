@@ -144,7 +144,7 @@ fn a_list_makes_new_things_out_of_those_that_are_there() {
         WeaponSet\n Conditions = None\n Weapon = PRIMARY Gun\n End\n ArmorSet\n Conditions = None\n Armor = Skin\n End\nEnd\n\
         CommandButton Button_1\n Command = UNIT_BUILD\n Object = Soldier\nEnd\nCommandSet Buttons\n 1 = Button_1\nEnd\n";
     load(&mut rules, text, FILES).unwrap();
-    let list = "B1*A test %2A %7C*2|~*what its author has written|+*Object*Mage*Soldier|+*Weapon*Gun.1*Gun|=*Weapon*Gun.1**PrimaryDamage*25|>*Weapon*Mage*Gun*Gun.1|+*Armor*Skin.1*Skin|\
+    let list = "B1*A test %2A %7C*2|@*somebody/wizards*1.2*0123|~*what its author has written|+*Object*Mage*Soldier|^*Object*Mage*model*mage.glb|+*Weapon*Gun.1*Gun|=*Weapon*Gun.1**PrimaryDamage*25|>*Weapon*Mage*Gun*Gun.1|+*Armor*Skin.1*Skin|\
         =*Armor*Skin.1**Armor*FLAME 10%25|>*Armor*Mage*Skin*Skin.1|+*Locomotor*Feet.1*Feet|=*Locomotor*Feet.1**Speed*60|>*Locomotor*Mage*Feet*Feet.1|#*Mage*AutoHealBehavior*Heals|\
         =*Object*Mage*Heals*HealingAmount*5|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut|+*CommandButton*Button_2*Button_1|=*CommandButton*Button_2**Object*Mage|\
         =*CommandSet*Buttons**2*Button_2|'*Name:Mage*M%C3%A4ge|-*Object*Hut|<*2*Mage*Soldier";
@@ -171,7 +171,19 @@ fn a_list_makes_new_things_out_of_those_that_are_there() {
 
 #[test]
 fn a_list_that_is_broken_is_refused_and_stops_nothing() {
-    for list in ["", "B2*a*1", "B1*a", "B1*a*1|", "B1*a*1|=*Object*x", "B1*a*1|+*Wings*a*b", "B1*a*1|'*a*%G", "B1*a*1|'*a*%2", "B1*a*1|<*many*a", "P1"] {
+    for list in [
+        "",
+        "B2*a*1",
+        "B1*a",
+        "B1*a*1|",
+        "B1*a*1|=*Object*x",
+        "B1*a*1|+*Wings*a*b",
+        "B1*a*1|'*a*%G",
+        "B1*a*1|'*a*%2",
+        "B1*a*1|<*many*a",
+        "B1*a*1|^*Wings*a*model*b.glb",
+        "P1",
+    ] {
         assert!(Changes::read(list.as_bytes()).is_err(), "{list}")
     }
     let text = "Object Tank\nEnd\nWeapon Gun\nEnd\n";

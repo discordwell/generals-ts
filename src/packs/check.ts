@@ -1,6 +1,7 @@
 // A list of changes that came from somebody else: whether a set could say each of its lines, with numbers between the same ends. So whoever has made it by hand can do no more with it than whoever writes a set.
 
 import { applyChanges, type Change, type Changes, G, type Kind, KINDS, readChanges, withRulesOfFiles } from '../engine/all.ts'
+import { mayLook } from './assets.ts'
 import { SPELLS } from './births.ts'
 import { blockOfClass } from './cells.ts'
 import { ARMOR, BLOCKS, BODY, type Field, type Place, POWER, SCIENCE, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
@@ -81,6 +82,7 @@ function whyNotNow(list: string): string | null {
       case "'": return LABEL.test(change.label) && change.text.length <= 1000
       case '-': return NAME.test(change.name)
       case '<': return change.most >= 1 && change.things.length <= 1000 && change.things.every(name => NAME.test(name))
+      case '^': return NAME.test(change.name) && changes.pack != null && mayLook(change)
     }
   }
   const wrong = changes.all.find(change => !isFine(change))
