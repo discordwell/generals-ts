@@ -224,7 +224,7 @@ impl SlowDeathBehavior {
                 w[me].m_modelCondition.set(Flag::MODELCONDITION_EXPLODED_BOUNCING, false);
                 w[me].m_modelCondition.set(Flag::MODELCONDITION_PARACHUTING, true); // looks like he is snagged in a tree
                 let mut pos = *w[me].getPosition();
-                pos.z -= d.m_sinkRate * frames(w, 50) as Real; // make him sink faster
+                pos.z -= d.m_sinkRate * 50.0; // make him sink faster
                 setPosition(w, &pos);
                 if !Object::isAboveTerrain(w, me.idx()) {
                     destroyMyself(w)

@@ -504,6 +504,29 @@ fn a_death_without_delay_is_over_in_the_same_frame() {
     }
 }
 
+/// Whom a blast throws into a tree slides down in it, as fast with 60 steps as with 30.
+#[test]
+fn who_hangs_in_a_tree_comes_down_as_soon() {
+    let down = WAYS.map(|way| {
+        let mut files = Files::new();
+        let death = SlowDeathBehaviorModuleData { m_probabilityModifier: 10, m_sinkRate: 0.02, m_destructionDelay: 1000, ..Default::default() };
+        let (death, physics) = (files.data::<SlowDeathBehavior>(death), files.physics());
+        let tree = files.thing("tree", &[KindOfType::KINDOF_SHRUBBERY], 100.0, post(30.0), &[]);
+        let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[physics, death]);
+        let mut game = files.begin(way);
+        let (tree, soldier) = (game.put(tree, 2, 0.0, 0.0, 0.0), game.put(soldier, 0, 0.0, 0.0, 90.0));
+        let numbers = [tree, soldier].map(|it| game.w.number(it));
+        game.kill(soldier);
+        let death = game.w[soldier].m_behaviors.iter().find_map(|module| game.w.down::<_, SlowDeathBehavior>(*module)).unwrap();
+        let physics = game.module::<PhysicsBehavior>(soldier);
+        game.w[death].m_flags |= 1 << SlowDeathBehavior_FLUNG_INTO_AIR;
+        game.w[physics].m_lastCollidee = ObjectID(numbers[0] as i32);
+        game.until(|w| isGone(w, numbers[1]))
+    });
+    assert!((2.9..3.1).contains(&down[0]), "{down:?}");
+    same(&down, 0.1)
+}
+
 /// A closed fault: some units have no end for some kinds of death, and lie there for ever as an obstacle.
 #[test]
 fn who_has_no_end_for_his_death_is_gone_with_the_repairs() {

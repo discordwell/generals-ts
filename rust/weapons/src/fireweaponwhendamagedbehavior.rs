@@ -66,7 +66,8 @@ impl FireWeaponWhenDamagedBehavior {
                 data.m_continuousWeaponRubble,
             ];
             let owner = w.me().idx();
-            let weapons = templates.map(|template| TheWeaponStore_newLoadedWeapon(w, template, owner));
+            // None of them is ready before the time for a clip is over.
+            let weapons = templates.map(|template| newWeapon(w, template, owner, false));
             w[me].weapons().into_iter().zip(weapons).for_each(|(at, weapon)| *at = weapon);
             if data.m_initiallyActive {
                 giveSelfUpgrade(w, this);

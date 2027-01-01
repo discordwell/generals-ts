@@ -10,7 +10,7 @@ use field::{Field, GAMES, field};
 use ground::{TerrainLogic, Waypoint};
 use math::basetype::Coord3D;
 use object::*;
-use weapons::{CountermeasuresBehavior, ObjectWeapons, WeaponMembers};
+use weapons::{CountermeasuresBehavior, ObjectWeapons, ProjectileStreamUpdate, WeaponMembers};
 use world::Order;
 
 const GAME: &str = "
@@ -292,6 +292,60 @@ Object Recruit
   End
   Locomotor = SET_NORMAL Legs
 End
+Weapon Steam
+  PrimaryDamage = 1
+  PrimaryDamageRadius = 30
+  AttackRange = 1000
+  ClipSize = 1
+  ClipReloadTime = 2000
+End
+Object Boiler
+  KindOf = STRUCTURE IMMOBILE
+  Body = ActiveBody Tag_1
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = FireWeaponWhenDamagedBehavior Tag_2
+    StartsActive = Yes
+    ContinuousWeaponPristine = Steam
+  End
+End
+Object Drop
+  KindOf = PROJECTILE
+  Behavior = DumbProjectileBehavior Tag_1
+  End
+End
+Object Jet_of_water
+  KindOf = IMMOBILE
+  Behavior = ProjectileStreamUpdate Tag_1
+  End
+End
+Weapon Hose
+  PrimaryDamage = 1
+  AttackRange = 300
+  WeaponSpeed = 60
+  ScatterRadius = 20
+  DelayBetweenShots = 100
+  ProjectileObject = Drop
+  ProjectileStreamName = Jet_of_water
+End
+Object Fireman
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Hose
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+End
 ";
 
 fn hit(game: &mut Field, it: Obj, m_damageType: DamageType, m_deathType: DeathType, m_amount: Real, source: Option<Obj>) {
@@ -547,6 +601,41 @@ fn a_laser_of_a_point_defense_shoots_as_often_with_60_steps() {
         run(&mut game, 30.0);
         let shots = 1000.0 - health(&mut game, balloon);
         assert!((99.0..=101.0).contains(&shots), "{way:?}: {shots} shots in 30 s")
+    }
+}
+
+/// What fires where it stands has to load first: it is made with empty weapons, as a soldier is with full ones.
+#[test]
+fn a_boiler_has_to_get_hot_first() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        game.put(b"Boiler", 1, 300.0, 300.0);
+        let balloon = game.put(b"Balloon", 1, 310.0, 300.0);
+        for (seconds, blows) in [(1.9, 0.0), (0.3, 1.0), (1.7, 1.0), (0.3, 2.0)] {
+            run(&mut game, seconds);
+            assert_eq!(1000.0 - health(&mut game, balloon), blows, "{way:?}")
+        }
+    }
+}
+
+/// A stream breaks where its aim changes, and not with each drop that goes astray.
+#[test]
+fn a_stream_that_scatters_hangs_together() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let man = game.put(b"Fireman", 1, 300.0, 300.0);
+        let aims = |game: &mut Field, y: Real| {
+            let at = Some(Coord3D { x: 400.0, y, z: 0.0 });
+            game.w.now(man, |w| AIGroup_groupAttackPosition(w, &[man], at, i32::MAX, CommandSourceType::CMD_FROM_PLAYER));
+            run(game, 1.0);
+            let stream = game.w.all::<ProjectileStreamUpdate>().next().unwrap();
+            let it = &game.w[stream];
+            let drops = &it.m_projectileIDs[..it.m_nextFreeIndex as usize];
+            [true, false].map(|isHole| drops.iter().filter(|id| (**id == ObjectID::INVALID_ID) == isHole).count())
+        };
+        let [holes, drops] = aims(&mut game, 300.0);
+        assert!(holes == 1 && drops > 4, "{way:?}: {holes} holes, {drops} drops");
+        assert_eq!(aims(&mut game, 320.0)[0], 2, "{way:?}")
     }
 }
 

@@ -780,6 +780,7 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
             slot: gun.get(w).m_wslot,
             barrel: gun.get(w).m_curBarrel,
             victim: victimObj,
+            victimPos,
             destination: projectileDestination,
             scatters: scatterRadius > 0.0,
         };
@@ -853,6 +854,8 @@ struct Launch {
     slot: WeaponSlotType,
     barrel: i32,
     victim: Option<Obj>,
+    /// Where it was meant to go, and where it goes
+    victimPos: Coord3D,
     destination: Coord3D,
     scatters: bool,
 }
@@ -895,11 +898,9 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
         // actually, this is ok, for things like Firestorm.... (srj)
         None => setPosition(&mut w.be(projectile), &destination),
     }
-    // Notify special tracking objects (like countermeasures)
-    if let Some(aircraft) = shot.victim.filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_AIRCRAFT))
-        && Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE)
-    {
-        CountermeasuresBehavior::reportMissile(w, aircraft, projectile)
+    // If we're launching a missile at a unit with valid countermeasures, then communicate it
+    if let Some(victim) = shot.victim.filter(|_| Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE)) {
+        CountermeasuresBehavior::reportMissile(w, victim, projectile)
     }
 }
 
@@ -935,7 +936,7 @@ fn newProjectileFired(w: &mut Now, t: &WeaponTemplate, source: Obj, weapon: Opti
     // It needs to exist at the place where it is to be drawn.
     let pos = *w[source].getPosition();
     setPosition(&mut w.be(stream), &pos);
-    ProjectileStreamUpdate::addProjectile(w, stream, source, projectile, shot.victim, &shot.destination)
+    ProjectileStreamUpdate::addProjectile(w, stream, source, projectile, shot.victim, &shot.victimPos)
 }
 
 /// DAMAGE_DISARM of privateFireWeapon
@@ -970,8 +971,8 @@ fn processRequestAssistance(w: &mut Now, template: WeaponTemplateRef, requesting
         AssistedTargetingUpdate::assist(w, it, requestingObject, victim)
     }
 }
-/// WeaponStore::allocateNewWeapon and loadAmmoNow: a weapon that a module of `owner` has for itself
-pub fn newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> Option<Idx<Weapon>> {
+/// WeaponStore::allocateNewWeapon and loadAmmoNow or reloadAmmo: a weapon that a module of `owner` has for itself
+pub fn newWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj, isLoaded: bool) -> Option<Idx<Weapon>> {
     if template.is_none() {
         return None;
     }
@@ -979,6 +980,9 @@ pub fn newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> 
     let weapon = w.add(weapon, owner);
     let mut w = w.be(owner);
     let mine = w.mine(weapon);
-    Weapon::loadAmmoNow(&mut w, mine);
+    reloadWithBonus(&mut w, &mut Gun::His(mine), isLoaded);
     Some(weapon)
+}
+pub fn newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> Option<Idx<Weapon>> {
+    newWeapon(w, template, owner, true)
 }
