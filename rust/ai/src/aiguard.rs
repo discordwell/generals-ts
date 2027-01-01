@@ -403,7 +403,8 @@ fn watch(w: &mut W, this: States, kind: Kind) -> StateReturn {
     if w[aiOf(w)].m_crateCreated != ObjectID::INVALID_ID {
         let machine = if kind == Guard { guardMachine() } else { &RETALIATE };
         machine.setState(w, this, AI_GUARD_GET_CRATE as u32);
-        return Sleep(rate);
+        // If it is gone already he is in this state again, with another time by chance.
+        return Sleep(w[this].m_guard.m_nextEnemyScanTime - now);
     }
     // if anyone is in the inner area, return success.
     if lookForInnerTarget(w, this, kind) {

@@ -208,7 +208,8 @@ fn watch(w: &mut W, this: States) -> StateReturn {
     // Check to see if we have created a crate we need to pick up.
     if w[ai].m_crateCreated != ObjectID::INVALID_ID {
         MACHINE.setState(w, this, AI_TN_GUARD_GET_CRATE as u32);
-        return Sleep(rate);
+        // If it is gone already he is in this state again, with another time by chance.
+        return Sleep(w[this].m_guard.m_nextEnemyScanTime - now);
     }
     let isInside = w[me].m_containedBy.is_some();
     if lookForInnerTarget(w, this) {
