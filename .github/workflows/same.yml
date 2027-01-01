@@ -1,0 +1,61 @@
+# Whether the engine in Rust comes to the same bits on a processor of another kind: the invented battles of its tests on a PC, on an ARM with Linux and on a Mac with Apple's own, and the small fight in the browsers there.
+# NOTHING OF THE GAME COMES HERE: the things in these battles stand in the tests themselves. It has no secrets and may only read. By hand, and by git alone: git push origin HEAD:refs/heads/same
+name: the same bits on other machines
+on:
+  workflow_dispatch:
+  push:
+    branches: [same]
+permissions:
+  contents: read
+env:
+  # Those whose tests have a field of battle (rust/logic/tests/field), and the sums of the arithmetic below them.
+  CRATES: math logic orders line cheater
+  FIGHT: fight time 1000 400 1
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: The battles of the tests
+        run: |
+          mkdir -p "$RUNNER_TEMP/said"
+          SUMS=$RUNNER_TEMP/said/battles LOUD=1 rust/x test $CRATES
+          sort -o "$RUNNER_TEMP/said/battles" "$RUNNER_TEMP/said/battles"
+          echo "::notice title=$(uname -sm)::$(wc -l < "$RUNNER_TEMP/said/battles") battles"
+      - name: The small fight, natively, in Node and in three browsers
+        run: |
+          FAST=1 THREADS=3 BROWSERS='chromium firefox webkit' rust/x same $FIGHT | tee said
+          cut -d: -f1 said | sort -u > "$RUNNER_TEMP/said/fight"
+          while IFS= read -r line; do echo "::notice title=$(uname -sm)::$line"; done < said
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.machine }}
+          path: ${{ runner.temp }}/said
+          retention-days: 3
+  compare:
+    needs: play
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - run: |
+          for machine in ubuntu-24.04-arm macos-latest; do
+            for what in battles fight; do
+              [ -s "$machine/$what" ] || { echo "::error title=$machine::$what: it has said nothing"; bad=1; continue; }
+              if diff "ubuntu-latest/$what" "$machine/$what" > other; then echo "::notice title=$machine::$what: the same as on a PC, $(wc -l < "$machine/$what") lines"
+              else echo "::error title=$machine::$what: $(grep -c '^>' other) lines are others. $(head -c 1500 other | tr '\n' '|')"; bad=1; fi
+            done
+          done
+          exit ${bad:-0}
