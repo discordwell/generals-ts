@@ -8,8 +8,8 @@ use ai::AIUpdateInterfaceMembers;
 use air::{ChinookAIUpdate, JetAIUpdate};
 use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
-    BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectID, ObjectStatusTypes,
-    ProductionType, TransitionStatus,
+    BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectID,
+    ObjectStatusTypes, ProductionType, TransitionStatus,
 };
 use ground::TerrainLogic;
 use line::stepsInFrame;
@@ -362,7 +362,8 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     let work = if kind.isDozer { workOf(w, object) } else { None };
     let healed = Object::getActiveBody(w, object).map(|body| w[body].m_lastHealingTimestamp).filter(|frame| *frame != u32::MAX);
     let isNear = |flight: &ChinookFlightStatus| !matches!(*flight, ChinookFlightStatus::CHINOOK_FLYING | ChinookFlightStatus::CHINOOK_DOING_COMBAT_DROP);
-    let (lands, hunted) = (kind.chinook.map(|it| w[it].m_flightStatus).filter(isNear), kind.jet.map(|it| w[it].m_untargetableExpireFrame).filter(|until| *until != 0));
+    let (lands, hunted) =
+        (kind.chinook.map(|it| w[it].m_flightStatus).filter(isNear), kind.jet.map(|it| w[it].m_untargetableExpireFrame).filter(|until| *until != 0));
     if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() && lands.is_none() && hunted.is_none() {
         return Vec::new();
     }
@@ -594,17 +595,24 @@ impl Twins {
     fn sift(&mut self, w: &World, (audience, seen): (Audience, Seen)) -> Option<(Audience, Seen)> {
         let Some((who, lasts)) = seen.about() else {
             // A voice from somebody whom the page does not know comes from where he stands.
-            return Some((audience, match seen {
-                Seen::Sound { name, who, pos, owner: 0 } if self.isUnknown(w, who) => {
-                    let team = w.find::<Object>(who.0 as u32).and_then(|it| w[it].m_team);
-                    Seen::Sound { name, who: ObjectID::INVALID_ID, pos, owner: team.map_or(0, |team| w[team].m_player) }
-                }
-                seen => seen,
-            }))
+            return Some((
+                audience,
+                match seen {
+                    Seen::Sound { name, who, pos, owner: 0 } if self.isUnknown(w, who) => {
+                        let team = w.find::<Object>(who.0 as u32).and_then(|it| w[it].m_team);
+                        Seen::Sound { name, who: ObjectID::INVALID_ID, pos, owner: team.map_or(0, |team| w[team].m_player) }
+                    }
+                    seen => seen,
+                },
+            ));
         };
         match self.twinOf(w, who) {
             // The camera that looks for a fight by itself goes there.
-            Some(twin) if twin.isUnknown && twin.kind.isOfCrowd && matches!(seen, Seen::Shot { .. }) && self.eyes.as_ref().is_some_and(|eyes| eyes.hearsAll) => Some((audience, seen)),
+            Some(twin)
+                if twin.isUnknown && twin.kind.isOfCrowd && matches!(seen, Seen::Shot { .. }) && self.eyes.as_ref().is_some_and(|eyes| eyes.hearsAll) =>
+            {
+                Some((audience, seen))
+            }
             Some(twin) if twin.isUnknown => {
                 if lasts {
                     self.held.push((who, audience, seen))
@@ -671,7 +679,8 @@ impl Twins {
         // Then whom it has not seen for long, with all that are in him. It does not know of them any more, as if they had gone.
         if let Some(eyes) = self.eyes.as_ref().filter(|eyes| eyes.leavesOut && self.turn.is_multiple_of(32)) {
             let hasSlept = |it: &&Twin| it.told.id != 0 && !it.isUnknown && !it.told.isAwake && self.turn - it.sleepsSince > FORGOTTEN;
-            let mut left: Vec<Obj> = self.twins.iter().filter(hasSlept).filter_map(|it| w.find::<Object>(it.told.id)).filter(|it| isLeftOut(w, *it, self.fog.seat, eyes)).collect();
+            let mut left: Vec<Obj> =
+                self.twins.iter().filter(hasSlept).filter_map(|it| w.find::<Object>(it.told.id)).filter(|it| isLeftOut(w, *it, self.fog.seat, eyes)).collect();
             while let Some(who) = left.pop() {
                 left.extend(w[who].m_contain.iter().flat_map(|it| &w[*it].m_containList));
                 let twin = self.of(who);
@@ -751,12 +760,7 @@ impl Twins {
                 continue;
             }
             if isOther {
-                *twin = Twin {
-                    template: w[object].m_template,
-                    kind: kindOf(w, object),
-                    told: Told::nothing(number),
-                    ..Default::default()
-                };
+                *twin = Twin { template: w[object].m_template, kind: kindOf(w, object), told: Told::nothing(number), ..Default::default() };
                 twin.kind.isSlave = w.ask(|w| Object::getSlavedUpdate(w, object).is_some())
             }
             let isNew = isOther || twin.isUnknown;
@@ -765,7 +769,11 @@ impl Twins {
             let at = w[object].getPosition();
             let place = if isNew { [at.x, at.y] } else { [3, 7].map(|at| f32::from_bits(told.transform[at])) };
             // Of thousands whom nobody sees hardly one comes into sight in a frame, and whoever becomes his who sits there waits half a second.
-            let isFar = *isUnknown && !isOther && kind.isOfCrowd && !isDue(number, turn) && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y));
+            let isFar = *isUnknown
+                && !isOther
+                && kind.isOfCrowd
+                && !isDue(number, turn)
+                && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y));
             let isAwake = !isFar && (!kind.sleeps.0 || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.sleeps.1.then_some(seat))));
             *isUnknown = isFar || isNew && (!isAwake && kind.isUnasked || eyes.as_ref().is_some_and(|eyes| isLeftOut(w, object, seat, eyes)));
             if *isUnknown {

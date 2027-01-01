@@ -323,7 +323,11 @@ impl Cells {
         if self.m_hasLimits {
             let mut all = self.m_blockedByAlly.all();
             for (cell, isBlocked) in searched.filter(|it| self.hasInfo(it.0)) {
-                if isBlocked { all.insert(cell.0) } else { all.remove(&cell.0) };
+                if isBlocked {
+                    all.insert(cell.0)
+                } else {
+                    all.remove(&cell.0)
+                };
             }
         }
     }

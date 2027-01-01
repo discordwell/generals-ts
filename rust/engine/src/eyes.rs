@@ -28,7 +28,13 @@ impl Eyes {
         let [x, y, farX, farY, bits, chosen @ ..] = words else { return None };
         let mut chosen = chosen.to_vec();
         chosen.sort_unstable();
-        Some(Eyes { lo: [x, y].map(|it| f32::from_bits(*it)), hi: [farX, farY].map(|it| f32::from_bits(*it)), chosen, hearsAll: bits & 1 != 0, leavesOut: bits & 2 != 0 })
+        Some(Eyes {
+            lo: [x, y].map(|it| f32::from_bits(*it)),
+            hi: [farX, farY].map(|it| f32::from_bits(*it)),
+            chosen,
+            hearsAll: bits & 1 != 0,
+            leavesOut: bits & 2 != 0,
+        })
     }
     pub fn hasPlace(&self, x: f32, y: f32) -> bool {
         x >= self.lo[0] && x <= self.hi[0] && y >= self.lo[1] && y <= self.hi[1]
