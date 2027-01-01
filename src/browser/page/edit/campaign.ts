@@ -38,15 +38,15 @@ const STYLE = `
 const PEOPLE = [['1 1', 'one'], ['1 2', 'one or two'], ['2 2', 'two'], ['1 4', 'one to four']] as const
 
 /** A map of his as it is now, with all that he has done to it */
-export async function mapOnShelf(shelf: Shelf, id: string): Promise<{ on: OnShelf; map: MapData } | null> {
+export async function mapOnShelf(shelf: Shelf, id: string, isGenerals: boolean): Promise<{ on: OnShelf; map: MapData } | null> {
   const on = (await shelf.all()).find(one => one.id === id)
   if (!on) return null
   const deeds = await shelf.deeds(id)
-  return { on, map: new MapDoc(readMap(on.bytes, on.beside), deeds, Math.min(on.at, deeds.length)).map }
+  return { on, map: new MapDoc(readMap(on.bytes, on.beside, isGenerals), deeds, Math.min(on.at, deeds.length)).map }
 }
 
 /** A pack with a campaign, as a file that somebody opens: his maps and a draft. Throws with a word when it is none. Gives the map of its first mission. */
-export async function takeCampaign(shelf: Shelf, file: Uint8Array<ArrayBuffer>, ofGame: (folder: string) => Promise<Pick<OnShelf, 'path' | 'bytes' | 'beside'> | null>): Promise<string> {
+export async function takeCampaign(shelf: Shelf, file: Uint8Array<ArrayBuffer>, isGenerals: boolean, ofGame: (folder: string) => Promise<Pick<OnShelf, 'path' | 'bytes' | 'beside'> | null>): Promise<string> {
   const maps: OnShelf[] = [], changed: { id: string; title: string; bytes: Uint8Array }[] = [], files: Files = await unpackFile(file)
   const { draft, mistakes } = draftOfPack(files, () => crypto.randomUUID(), (title, all) => {
     const own = all.find(({ name }) => name.toLowerCase() === `${title}.map`.toLowerCase()), id = crypto.randomUUID()
@@ -55,15 +55,16 @@ export async function takeCampaign(shelf: Shelf, file: Uint8Array<ArrayBuffer>, 
     if (own) maps.push({ id, title, path: '', isOfGame: false, bytes: own.bytes, beside: all.filter(one => one !== own).map(({ name, bytes }) => ({ name, bytes })), at: 0, changed: Date.now() })
     return id
   })
+  if (draft && (draft.isGenerals ?? false) !== isGenerals) throw new Error(`it is a campaign for ${isGenerals ? 'Zero Hour' : 'Generals'}, the other game`)
   if (!draft) throw new Error(mistakes.length > 0 ? `${mistakes[0]!.file}, line ${mistakes[0]!.line}: ${mistakes[0]!.text}` : 'there is no campaign in it')
   for (const map of maps) await shelf.put(map)
   for (const { id, title, bytes } of changed) {
     const changes = readChanges(bytes), found = await ofGame(changes.of.map)
     if (!found) throw new Error(`your copy of the game has no map ${changes.of.map}`)
-    const old = readMap(found.bytes, found.beside), { made, lacks, pieces } = makeWhole(old, changes)
+    const old = readMap(found.bytes, found.beside, isGenerals), { made, lacks, pieces } = makeWhole(old, changes)
     if (!made) throw new Error(`your copy of the game has another ${changes.of.map}: ${lacks} of ${pieces} pieces that were changed are not in it`)
     // It lies there like any map of the game that he has changed, and the first step back is the map as it was.
-    const map: OnShelf = { id, title, ...found, isOfGame: true, at: 0, changed: Date.now() }, doc = new MapDoc(readMap(found.bytes, found.beside))
+    const map: OnShelf = { id, title, ...found, isOfGame: true, at: 0, changed: Date.now() }, doc = new MapDoc(readMap(found.bytes, found.beside, isGenerals))
     await shelf.put(map)
     await new Promise<void>((kept, fail) => {
       const stop = shelf.keep(map, doc, error => { stop(); error ? fail(error) : kept() })
@@ -76,8 +77,8 @@ export async function takeCampaign(shelf: Shelf, file: Uint8Array<ArrayBuffer>, 
 
 const folderOfGame = (path: string): string => path.split('\\').at(-2) ?? ''
 /** What of a map goes into a pack: all of it if it is his own, and only the changes of one of the game's */
-const filesOf = (on: OnShelf, map: MapData, folder: string): { name: string; bytes: Uint8Array }[] => on.isOfGame
-  ? [{ name: CHANGES, bytes: writeChanges(changesOf(readMap(on.bytes, on.beside), map, folderOfGame(on.path), sha256(unpacked(on.bytes)))) }]
+const filesOf = (on: OnShelf, map: MapData, folder: string, isGenerals: boolean): { name: string; bytes: Uint8Array }[] => on.isOfGame
+  ? [{ name: CHANGES, bytes: writeChanges(changesOf(readMap(on.bytes, on.beside, isGenerals), map, folderOfGame(on.path), sha256(unpacked(on.bytes)))) }]
   : [{ name: `${folder}.map`, bytes: writeMap(map) }, ...besideOf(map, on.beside)]
 
 class CampaignTab implements Panel {
@@ -104,7 +105,9 @@ class CampaignTab implements Panel {
   private async load(): Promise<void> {
     const { shelf, kept } = this.desk
     if (!shelf) return this.left.replaceChildren(make('p', { textContent: 'This browser keeps nothing, and a campaign has to be kept. A private window is mostly the reason.' }))
-    ;[this.all, this.maps] = await Promise.all([allDrafts(), shelf.all()])
+    const [all, maps] = await Promise.all([allDrafts(), shelf.all()])
+    this.all = all.filter(({ isGenerals }) => isGenerals === true === this.desk.isGenerals)
+    this.maps = maps
     this.draft = this.all.find(({ missions }) => missions.some(({ map }) => map === kept.id)) ?? this.all[0] ?? null
     this.key = this.draft?.missions.find(({ map }) => map === kept.id)?.key ?? this.draft?.missions[0]?.key ?? ''
     await this.read()
@@ -113,7 +116,7 @@ class CampaignTab implements Panel {
   private async read(): Promise<void> {
     const mission = this.draft?.missions.find(({ key }) => key === this.key), { shelf, kept } = this.desk
     if (mission && mission.map !== kept.id && !this.known.has(mission.map)) {
-      const found = await mapOnShelf(shelf!, mission.map).catch(() => null)
+      const found = await mapOnShelf(shelf!, mission.map, this.desk.isGenerals).catch(() => null)
       if (found) this.known.set(mission.map, found.map)
     }
     this.draw()
@@ -153,7 +156,7 @@ class CampaignTab implements Panel {
   // ---- Left: the campaign
 
   private begin(): void {
-    const { kept } = this.desk, empty: Draft = { id: crypto.randomUUID(), name: 'My campaign', author: this.all[0]?.author ?? '', says: '', version: 1, missions: [], files: {}, changed: Date.now() }
+    const { kept } = this.desk, empty: Draft = { id: crypto.randomUUID(), name: 'My campaign', author: this.all[0]?.author ?? '', says: '', version: 1, missions: [], files: {}, changed: Date.now(), ...this.desk.isGenerals && { isGenerals: true } }
     this.before.length = 0
     this.keep(withMission(empty, kept.title, kept.id))
   }
@@ -202,8 +205,8 @@ class CampaignTab implements Panel {
   private async pack(draft: Draft): Promise<Uint8Array<ArrayBuffer> | null> {
     const maps = new Map<string, MapFolder>(), { shelf, kept, doc } = this.desk
     for (const id of new Set(draft.missions.map(({ map }) => map))) {
-      const found = id === kept.id ? { on: kept, map: doc.map } : await mapOnShelf(shelf!, id)
-      if (found) maps.set(id, { title: found.on.title, files: folder => filesOf(found.on, found.map, folder) })
+      const found = id === kept.id ? { on: kept, map: doc.map } : await mapOnShelf(shelf!, id, this.desk.isGenerals)
+      if (found) maps.set(id, { title: found.on.title, files: folder => filesOf(found.on, found.map, folder, this.desk.isGenerals) })
     }
     const lost = draft.missions.filter(({ map }) => !maps.has(map)).map(({ name }): Said => ({ file: name, line: 1, text: 'its map is no longer in this browser' }))
     const { files, mistakes } = packOfDraft(draft, maps)

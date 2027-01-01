@@ -18,6 +18,8 @@ export interface Desk {
   /** The armies there are, as America or GLA */
   readonly sides: readonly string[]
   readonly names: GameNames
+  /** The first game */
+  readonly isGenerals: boolean
   /** What does he click on next on the map? Null when he does something else. `ask(null)` takes the question back. */
   ask(what: 'thing' | 'area' | 'way point' | 'place' | null): Promise<Answer | null>
   /** Shows it on the map as chosen, and the camera goes there. */

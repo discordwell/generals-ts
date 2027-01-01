@@ -279,7 +279,7 @@ class Happens implements Panel {
     }
     let found: Kind[] = []
     const draw = (): void => {
-      found = find(table, search.value)
+      found = find(table, search.value, this.desk.isGenerals)
       list.replaceChildren(...found.slice(0, 120).map(kind => make('button', { type: 'button', title: kind.menu.join(' / '), onclick: () => take(kind) }, sayAll(table, say(table, kind.name)))), ...found.length === 0 ? [make('p', { textContent: 'No sentence has these words.' })] : [])
     }
     search.oninput = draw

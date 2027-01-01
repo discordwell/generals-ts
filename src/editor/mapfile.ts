@@ -1,10 +1,11 @@
 // From a map's file to the map that is edited, and back. The file (src/formats/map.ts) has its things in lists, and here each has a number by which the document knows it: they are given in the order of the file, so the same file always gives the same ones.
 
-import { type GameMap, type Group, Kind, type Properties, readMap as readFile, type Script as InFile, writeMap as writeFile } from '../formats/map.ts'
+import { aboutSentence, type Kind, THEN, WHEN } from './blanks.ts'
+import { type GameMap, type Group, Kind as Sort, type Properties, readMap as readFile, type Script as InFile, writeMap as writeFile } from '../formats/map.ts'
 import { inOrder } from './doc.ts'
 import { readTexts, writeTexts } from './texts.ts'
 import { isCliff } from '../../tools/maps/cliffs.ts'
-import type { Build, Folder, Ground, MapData, Props, Script, Value } from './map.ts'
+import type { Build, Folder, Ground, MapData, Props, Script, Sentence, Value } from './map.ts'
 
 /** What the file says besides, for the way back. `closed` is as it stands there, and `wide` what the ground had in its place when the map was read. */
 type Rest = Pick<GameMap, 'file'> & { readonly tileCount: number; readonly edgeCount: number; readonly noCliffs: number; readonly closed: Uint8Array; readonly wide: Uint8Array; readonly blendKinds: Ground['blendKinds']; readonly cliffKinds: Ground['cliffKinds'] }
@@ -19,11 +20,11 @@ function closedOf({ ground: { width, height, heights }, tiles: { closed }, file 
   return wide
 }
 
-const valueOf = ({ kind, value }: Properties[number]): Value => (kind === Kind.real ? { real: value as number } : kind === Kind.unicode ? { text: value as string } : value)
+const valueOf = ({ kind, value }: Properties[number]): Value => (kind === Sort.real ? { real: value as number } : kind === Sort.unicode ? { text: value as string } : value)
 const propsOf = (all: Properties): Props => Object.fromEntries(all.map(one => [one.name, valueOf(one)]))
 const listOf = (props: Props): Properties => Object.entries(props).map(([name, value]) =>
-  typeof value === 'string' ? { name, kind: Kind.ascii, value } : typeof value === 'number' ? { name, kind: Kind.int, value } : typeof value === 'boolean' ? { name, kind: Kind.bool, value }
-    : 'real' in value ? { name, kind: Kind.real, value: value.real } : { name, kind: Kind.unicode, value: value.text })
+  typeof value === 'string' ? { name, kind: Sort.ascii, value } : typeof value === 'number' ? { name, kind: Sort.int, value } : typeof value === 'boolean' ? { name, kind: Sort.bool, value }
+    : 'real' in value ? { name, kind: Sort.real, value: value.real } : { name, kind: Sort.unicode, value: value.text })
 
 /** A file in the folder of the map */
 type Beside = { readonly name: string; readonly bytes: Uint8Array }
@@ -32,8 +33,18 @@ const isTexts = ({ name }: Beside): boolean => name.toLowerCase() === TEXTS
 /** What lies beside the map, with its texts as they are now */
 export const besideOf = <T extends Beside>(map: MapData, beside: readonly T[]): (T | Beside)[] => [...beside.filter(file => !isTexts(file)), ...map.texts.size > 0 ? [{ name: TEXTS, bytes: writeTexts(map.texts) }] : []]
 
-export function readMap(bytes: Uint8Array, beside: readonly Beside[] = []): MapData {
-  const file = readFile(bytes)
+/** In the map that is edited each sentence has its name, also where the file has its number alone. Such a file is written without the names again. */
+const nameIn = (all: ReadonlyMap<string, Kind>) => (one: Sentence): Sentence => one.name === '' ? { ...one, name: aboutSentence(all, one)?.name ?? '' } : one
+const [condition, deed] = [nameIn(WHEN), nameIn(THEN)]
+const named = (script: InFile): InFile => ({ ...script, when: script.when.map(all => all.map(condition)), then: script.then.map(deed), otherwise: script.otherwise.map(deed) })
+
+/** The first game knows a sentence by its number alone. A file that says its name too holds nothing but sentences that do nothing there. */
+const BY_NUMBER = { Condition: 3, ScriptAction: 1, ScriptActionFalse: 1 } as const
+
+/** `isGenerals`: for the first game, which reads what comes out of it again */
+export function readMap(bytes: Uint8Array, beside: readonly Beside[] = [], isGenerals = false): MapData {
+  const read = readFile(bytes), { versions } = read.file
+  const file = !isGenerals ? read : { ...read, file: { ...read.file, versions: { ...versions, ...Object.fromEntries(Object.entries(BY_NUMBER).map(([name, most]) => [name, Math.min(most, versions[name] ?? most)])) } } }
   let last = 0
   const numbered = <T, U extends { id: number }>(all: readonly T[], make: (one: T, id: number) => U): Map<number, U> => new Map(all.map(one => { const made = make(one, ++last); return [made.id, made] }))
   const folders = new Map<number, Folder>(), scripts = new Map<number, Script>(), { tiles } = file
@@ -41,7 +52,7 @@ export function readMap(bytes: Uint8Array, beside: readonly Beside[] = []): MapD
   ;[...sides.keys()].forEach((side, n) => {
     const add = (one: InFile, folder: number, at: number): void => {
       const id = ++last
-      scripts.set(id, { ...one, id, side, folder, at })
+      scripts.set(id, { ...named(one), id, side, folder, at })
     }
     file.sides[n]!.scripts.forEach((one, at) => {
       if (!('scripts' in one)) return add(one, 0, at)

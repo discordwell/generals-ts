@@ -1,8 +1,8 @@
 // The five minutes of docs/five-minutes.md in a browser without a window: the nine steps with mouse and keys, as the card says them, and then the mission is played and won.
 //
-//   node tools/lessonpages.ts FOLDER [--out .audit/lesson] [--rust 0]
+//   node tools/lessonpages.ts FOLDER [--out .audit/lesson] [--rust 0] [--generals]
 //
-// FOLDER holds Zero Hour and Generals. Pictures of each step go to --out.
+// FOLDER holds Zero Hour and Generals. --generals: with the first game. Pictures of each step go to --out.
 
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -15,10 +15,10 @@ import { openGame } from './play.ts'
 declare const editor: Editor
 declare const Engine: typeof import('../src/engine/all.ts')
 
-const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/lesson' }, rust: { type: 'string' } } })
+const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/lesson' }, rust: { type: 'string' }, generals: { type: 'boolean', default: false } } })
 mkdirSync(values.out, { recursive: true })
 const began = performance.now(), since = (): string => `${((performance.now() - began) / 1000).toFixed(1)} s`
-const game = await openGame(folder, { edit: true, width: 1280, height: 800, rust: values.rust, onMessage: text => console.log(`  page: ${text}`) }), { page } = game
+const game = await openGame(folder, { edit: true, width: 1280, height: 800, rust: values.rust, ...values.generals && { isGenerals: true }, onMessage: text => console.log(`  page: ${text}`) }), { page } = game
 const button = (name: string) => page.locator('.edit').getByRole('button', { name, exact: true }).first()
 const clicks = async (...spots: readonly (readonly [x: number, y: number])[]): Promise<void> => {
   for (const [x, y] of spots) {

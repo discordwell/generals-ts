@@ -24,8 +24,11 @@ const wordsOf = ({ name, menu, pieces }: Kind): string => {
 const isInner = ({ menu }: Kind): boolean => /^\{/.test(menu[0]!)
 const known = new Map([WHEN, THEN].map(all => [all, [...all.values()].filter(kind => !isInner(kind)).map(kind => ({ kind, words: wordsOf(kind), rank: (OFTEN.get(all)!.indexOf(kind.name) + 1 || 1000) }))]))
 
+/** From these numbers on a sentence came with Zero Hour (Scripts.h of both games). */
+const OF_ZERO_HOUR = new Map([[WHEN, 108], [THEN, 330]])
+
 /** Without a wish the ones that one needs most. Each word has to be there, or the beginning of one. */
-export function find(all: ReadonlyMap<string, Kind>, wish: string): Kind[] {
-  const words = wish.toLowerCase().split(/\s+/).filter(word => word !== ''), list = known.get(all)!
+export function find(all: ReadonlyMap<string, Kind>, wish: string, isGenerals = false): Kind[] {
+  const words = wish.toLowerCase().split(/\s+/).filter(word => word !== ''), list = known.get(all)!.filter(({ kind }) => !isGenerals || kind.number < OF_ZERO_HOUR.get(all)!)
   return list.filter(one => words.length === 0 ? one.rank < 1000 : words.every(word => one.words.includes(word))).sort((a, b) => a.rank - b.rank || a.kind.menu.join().localeCompare(b.kind.menu.join())).map(({ kind }) => kind)
 }

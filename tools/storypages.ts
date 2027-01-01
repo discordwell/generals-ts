@@ -1,6 +1,6 @@
 // A campaign of four small missions in a browser without a window, played as somebody does who gets it from a friend: what stands before a mission, won early, lost, what goes along, back to the list, and the end.
 //
-//   node tools/storypages.ts FOLDER [--out .audit/story] [--rust 0]
+//   node tools/storypages.ts FOLDER [--out .audit/story] [--rust 0] [--generals]
 //   node tools/storypages.ts --make [--out FOLDER]      only makes the pack, with more time in each mission: for two in a room, node tools/crew.ts FOLDER --pack wolves --packs FOLDER/packs
 //
 // FOLDER holds Zero Hour and Generals. The missions are made here (src/editor) and decide themselves by a clock. Pictures go to --out.
@@ -13,7 +13,7 @@ import { say, THEN, WHEN } from '../src/editor/blanks.ts'
 import { COUNTRIES } from '../src/editor/countries.ts'
 import { inOrder, MapDoc } from '../src/editor/doc.ts'
 import type { Sentence } from '../src/editor/map.ts'
-import { writeMap } from '../src/editor/mapfile.ts'
+import { readMap, writeMap } from '../src/editor/mapfile.ts'
 import { newMap } from '../src/editor/newmap.ts'
 import { NEW } from '../src/editor/patterns.ts'
 import { playerOf, setCount } from '../src/editor/people.ts'
@@ -23,7 +23,7 @@ import { openGame } from './play.ts'
 
 declare const Engine: typeof EngineModule
 
-const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/story' }, rust: { type: 'string' }, size: { type: 'string', default: '1280x800' }, make: { type: 'boolean', default: false } } })
+const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/story' }, rust: { type: 'string' }, size: { type: 'string', default: '1280x800' }, make: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false } } })
 const [width = 1280, height = 800] = values.size.split('x').map(Number), MAN = 'AmericaInfantryRanger', MEN = "Ines's men"
 
 // ---- The campaign
@@ -45,7 +45,7 @@ function mission(name: string, wait: number, then: readonly Sentence[], men = 3)
   const script = (name: string, when: Sentence, then: readonly Sentence[]): void => doc.do('', [{ in: 'scripts', was: null, is: { ...NEW, name, when: [[when]], then, id: newId(), side: side.id, folder: 0, at: inOrder(map.scripts).length } }])
   script('clock', say(WHEN, 'CONDITION_TRUE'), [say(THEN, 'SET_MILLISECOND_TIMER', 'end', seconds)])
   script('end', say(WHEN, 'TIMER_EXPIRED', 'end'), then)
-  put(`maps/${name}/${name}.map`, writeMap(map))
+  put(`maps/${name}/${name}.map`, values.generals ? writeMap(readMap(writeMap(map), [], true)) : writeMap(map))
 }
 const plain: Omit<Mission, 'key' | 'name' | 'map'> = { people: [1, 1], armies: 'one', briefing: { text: '', picture: '', voice: '' }, won: '', early: '', lost: '', carries: { units: '', money: false, counters: [] } }
 const all: Mission[] = [
@@ -55,7 +55,7 @@ const all: Mission[] = [
   { ...plain, key: 'hill', name: 'Over the Hill', map: 'Hill', briefing: { text: 'The village has to flee.', picture: '', voice: '' } },
 ]
 const campaign: Campaign = { first: 'gate', missions: new Map(all.map(one => [one.key, one])) }
-put('pack.json5', 'name: "Two Wolves", author: "somebody", version: 1, for: "Zero Hour", says: "A village between two bands."\n')
+put('pack.json5', `name: "Two Wolves", author: "somebody", version: 1, for: "${values.generals ? 'Generals' : 'Zero Hour'}", says: "A village between two bands."\n`)
 put('campaign.json5', writeCampaign(campaign))
 put('assets/gate.jpg', readFileSync('packs/hill/assets/title.jpg'))
 put('assets/ines.ogg', readFileSync('packs/hill/assets/snowman-hello.ogg'))
@@ -68,7 +68,7 @@ if (values.make) process.exit()
 // ---- And whoever plays it
 
 const began = performance.now(), since = (): string => `${((performance.now() - began) / 1000).toFixed(1)} s`
-const game = await openGame(folder, { width, height, rust: values.rust, asked: { pack: 'examples/wolves' }, packs: resolve(packs), onMessage: text => console.log(`  page: ${text}`) })
+const game = await openGame(folder, { width, height, rust: values.rust, ...values.generals && { isGenerals: true }, asked: { pack: 'examples/wolves' }, packs: resolve(packs), onMessage: text => console.log(`  page: ${text}`) })
 let shots = 0
 const shot = async (name: string): Promise<void> => {
   await game.page.waitForTimeout(300)

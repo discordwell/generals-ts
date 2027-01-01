@@ -39,6 +39,7 @@ const PANELS: readonly PanelKind[] = [HAPPENS, CAMPAIGN_TAB]
 export class Editor implements Desk {
   private declare readonly link: Link
   private declare readonly canvas: HTMLCanvasElement
+  declare readonly isGenerals: boolean
   private readonly root = make('div', { className: 'edit' })
   private readonly top = make('div', { className: 'top' })
   private readonly left = make('div', { className: 'left' })
@@ -75,7 +76,8 @@ export class Editor implements Desk {
   private wanted = ''
   private asks: ((answer: Answer | null) => void) | null = null
 
-  constructor(link: Link, canvas: HTMLCanvasElement) {
+  constructor(link: Link, canvas: HTMLCanvasElement, isGenerals: boolean) {
+    this.isGenerals = isGenerals
     this.link = link
     this.canvas = canvas
     dress()
@@ -200,7 +202,7 @@ export class Editor implements Desk {
     const files = await unpackFile(bytes)
     if ([...files.keys()].some(path => /(^|\/)campaign\.json5$/i.test(path))) {
       if (!this.shelf) throw new Error('this browser keeps nothing, as in a private window, and a campaign has several maps')
-      return this.openMap(await takeCampaign(this.shelf, bytes, folder => this.mapOfGame(folder)), CAMPAIGN_TAB)
+      return this.openMap(await takeCampaign(this.shelf, bytes, this.isGenerals, folder => this.mapOfGame(folder)), CAMPAIGN_TAB)
     }
     const [path, map] = [...files].find(([path]) => /\.map$/i.test(path)) ?? []
     if (!path || !map) throw new Error('there is no map in it')
@@ -269,7 +271,7 @@ export class Editor implements Desk {
     this.say(`Opening ${map.title}`)
     let data: MapData
     try {
-      data = readMap(map.bytes, map.beside)
+      data = readMap(map.bytes, map.beside, this.isGenerals)
     } catch (error) {
       return this.say(`${map.title} cannot be read: ${error instanceof Error ? error.message : error}`, true)
     }

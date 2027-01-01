@@ -13,6 +13,10 @@ import { enemyOf, groupOf, membersOf, nameOf, newSide, playerOf, setCount } from
 import { readTexts, writeTexts } from '../src/editor/texts.ts'
 import { clock, endOf, Trace, traced } from '../src/editor/trace.ts'
 import { empty } from './emptymap.ts'
+import { readFileSync } from 'node:fs'
+import { readMap, writeMap } from '../src/editor/mapfile.ts'
+import { find } from '../src/editor/search.ts'
+import { readMap as readFile, type Script as InFile } from '../src/formats/map.ts'
 import { getStringCount, parseStringFile, type Readable, StringInfo } from '../src/formats/csf.ts'
 
 /** A map with somebody who plays, and somebody against him */
@@ -190,4 +194,23 @@ test('the lesson goes on by what stands on the map, and not back when something 
   assert.equal(at(map, true), LESSON.length)
   doc.undo()
   assert.equal(at(map, false, 8), 8)
+})
+
+test('the first game gets sentences by their numbers, and is offered none that came later', () => {
+  const file = readFileSync(new URL('../maps/Reedwater/Reedwater.map', import.meta.url))
+  for (const isGenerals of [false, true]) {
+    const doc = new MapDoc(readMap(file, [], isGenerals)), { map } = doc, newId = (): number => doc.newId()
+    doc.do('', newSide(map, newId, 'You', 'You', 'FactionOne', true))
+    doc.do('', PATTERNS.lost.make({ map, newId, soldierOf: () => 'Man' }, []).changes)
+    const back = readMap(writeMap(map)), script = inOrder(back.scripts).find(({ name }) => name === 'Lost 1')!
+    const inFile = readFile(writeMap(map)).sides.flatMap(({ scripts }) => scripts).find(({ name }) => name === 'Lost 1') as InFile
+    assert.deepEqual([inFile.when[0]![0]!.name, inFile.then[0]!.name], isGenerals ? ['', ''] : ['PLAYER_ALL_DESTROYED', 'DEFEAT'])
+    // In the editor both are the same.
+    assert.equal(script.then[0]!.name, 'DEFEAT')
+    assert.equal(sayAll(THEN, script.then[0]!), "Show 'Defeated' window and end game")
+    assert.equal(missing(back).some(({ says }) => /when this mission is lost|nobody knows/.test(says)), false)
+  }
+  assert.ok(find(THEN, 'weather').length > 0)
+  assert.equal(find(THEN, 'weather', true).length, 0)
+  assert.ok(find(THEN, '', true).length > 30)
 })

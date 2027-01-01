@@ -11,6 +11,8 @@ export interface Draft {
   readonly name: string
   readonly author: string
   readonly says: string
+  /** Of the first game, and no longer playable with the other one */
+  readonly isGenerals?: boolean
   /** Goes up each time that it is put out */
   readonly version: number
   /** In the order in which they stand in the list. The first one is where it begins. */
@@ -63,7 +65,7 @@ export function packOfDraft(draft: Draft, maps: ReadonlyMap<string, MapFolder>):
   }
   for (const name of usedFiles(draft)) if (draft.files[name]) files.set(`assets/${name}`, draft.files[name])
   const campaign: Campaign = { first: draft.missions[0]?.key ?? '', missions: new Map(draft.missions.map(mission => [mission.key, { ...mission, map: folders.get(mission.map) ?? mission.name }])) }
-  const words: [string, string | number][] = [['name', draft.name], ['author', draft.author], ['version', draft.version], ['for', 'Zero Hour'], ['says', draft.says || `A campaign of ${draft.missions.length} ${draft.missions.length === 1 ? 'mission' : 'missions'}.`]] // A pack with an address has to say something.
+  const words: [string, string | number][] = [['name', draft.name], ['author', draft.author], ['version', draft.version], ['for', draft.isGenerals ? 'Generals' : 'Zero Hour'], ['says', draft.says || `A campaign of ${draft.missions.length} ${draft.missions.length === 1 ? 'mission' : 'missions'}.`]] // A pack with an address has to say something.
   files.set('pack.json5', text(`{\n${words.filter(([, value]) => value !== '').map(([word, value]) => `  ${word}: ${JSON.stringify(value)},\n`).join('')}}\n`))
   files.set(CAMPAIGN, text(writeCampaign(campaign)))
   return { files, mistakes: openPack(files).mistakes }
@@ -76,6 +78,6 @@ export function draftOfPack(given: Files, newId: () => string, keepMap: (title: 
   const { missions, first } = pack.campaign, numbers = new Map<string, string>()
   const mapOf = (folder: string): string => numbers.get(folder) ?? numbers.set(folder, keepMap(folder, [...pack.maps].flatMap(([path, bytes]) => path.startsWith(`${folder}/`) ? [{ name: path.slice(folder.length + 1), bytes }] : []))).get(folder)!
   const all = [...missions.values()].sort((a, b) => Number(b.key === first) - Number(a.key === first)).map((mission): DraftMission => ({ ...mission, map: mapOf(mission.map) }))
-  const draft: Draft = { id: newId(), name: pack.name, author: pack.author, says: pack.says, version: Number(pack.version) || 1, missions: all, files: {}, changed: Date.now() }
+  const draft: Draft = { id: newId(), name: pack.name, author: pack.author, says: pack.says, version: Number(pack.version) || 1, missions: all, files: {}, changed: Date.now(), ...pack.for === 'Generals' && { isGenerals: true } }
   return { draft: { ...draft, files: Object.fromEntries([...usedFiles(draft)].flatMap(name => pack.assets.has(name) ? [[name, pack.assets.get(name)!]] : [])) }, mistakes }
 }

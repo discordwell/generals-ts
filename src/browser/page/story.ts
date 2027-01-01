@@ -1,7 +1,7 @@
 // The campaign of a pack in the engine's worker (docs/campaigns.md): an entry in the game's own list of campaigns, whose missions lie as maps in a folder in memory. Where it goes on, what goes along and what stands before a mission is
 // said here and shown by the page (storypage.ts). The game itself knows nothing of it but the seams of `Story` in campaignmanager.ts.
 
-import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, setOwnPlace, mostArmies, type Story, toLower } from '../../engine/all.ts'
+import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, setOwnPlace, mostArmies, RTS, type Story, toLower } from '../../engine/all.ts'
 import { type Along, type Carried, carryInto, MOST_ALONG, NOTHING } from '../../editor/carry.ts'
 import { CHANGES, makeWhole, type MapChanges, readChanges, sumOf } from '../../editor/changes.ts'
 import type { MapData } from '../../editor/map.ts'
@@ -36,7 +36,7 @@ const SECOND = 'Second'
 function ofGame(changes: MapChanges): { map: MapData; beside: { name: string; bytes: Uint8Array }[] } {
   const { of: { map: title, sum } } = changes, found = readMapFolder(`${G.TheMapCache!.getMapDir()}\\${title}\\${title}.map`)
   if (!found) throw new Error(`your copy of the game has no map ${title}`)
-  const { made, lacks, pieces } = makeWhole(readMap(found.bytes, found.beside), changes), isSame = sha256(unpacked(found.bytes)) === sum
+  const { made, lacks, pieces } = makeWhole(readMap(found.bytes, found.beside, RTS.GENERALS), changes), isSame = sha256(unpacked(found.bytes)) === sum
   if (!made) throw new Error(`your copy of the game has another ${title}: ${lacks} of ${pieces} pieces that were changed are not in it`)
   if (isSame && sumOf(made) !== changes.sum) throw new Error(`the changes of ${title} are broken`)
   return { map: made, beside: found.beside }
@@ -174,7 +174,7 @@ export class StorySeat implements Story {
     if (!own && !changes) throw new Error(`there is no ${map}.map in maps/${map}`)
     let bytes = own?.bytes, beside = files.filter(file => file !== own && file !== changes && !/^mapcache\.ini$/i.test(file.name))
     if (!bytes || !isAlone) {
-      const whole = own ? { map: readMap(own.bytes, beside), beside } : ofGame(readChanges(changes!.bytes)), made = isAlone ? whole.map : carryInto(whole.map, carried)
+      const whole = own ? { map: readMap(own.bytes, beside, RTS.GENERALS), beside } : ofGame(readChanges(changes!.bytes)), made = isAlone ? whole.map : carryInto(whole.map, carried)
       bytes = writeMap(made)
       beside = besideOf(made, whole.beside) as typeof beside
     }

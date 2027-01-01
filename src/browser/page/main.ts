@@ -534,7 +534,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     hasBegun = true
     rememberRead(read, start.isGenerals)
     input?.refit()
-    if (start.edit) editor = new Editor(link, canvas)
+    if (start.edit) editor = new Editor(link, canvas, start.isGenerals ?? false)
     if (DEVELOPMENT) Object.assign(window, { editor })
   })
   // What this game has asked the engine in Rust for and nobody has written yet. It stands in the corner for whoever works on it, and for a player in the file of a fault alone.
