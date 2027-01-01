@@ -24,7 +24,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
-import { Sparing, TELLS } from '../sparing.ts'
+import { isUnseen, Sparing, TELLS } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
@@ -935,8 +935,7 @@ function ownRound(): void {
   clearTimeout(nextRound)
   run(running => {
     const now = performance.now()
-    const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
-    const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
+    const isStill = isUnseen(running.isIconic(), quiet * STEP) || !hasCard, pacer = G.TheFramePacer!
     if (isStill) { // Alone the game stands still meanwhile. In a room it goes on: `updateUnseen` below.
       if (!G.TheNetwork?.isInGame()) rules?.rest()
       pacer.forgive()
@@ -1050,7 +1049,7 @@ export interface Tick {
 let ahead = Infinity
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on<Tick>('tick', ({ time, step }) => {
-  if (!isDivided && quiet * STEP > 2 * UNSEEN) G.TheFramePacer?.forgive()
+  if (!isDivided && isUnseen(false, quiet * STEP)) G.TheFramePacer?.forgive()
   quiet = 0
   try {
     const begun = performance.now()
@@ -1086,5 +1085,6 @@ link.on<boolean>('hidden', isHidden => {
     }
   }
   WinMainFile.IsIconic = isHidden
+  if (!isHidden) G.TheFramePacer?.forgive() // What a game alone has not played meanwhile it need not catch up.
   focus(hasFocus)
 })

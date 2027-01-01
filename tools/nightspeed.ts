@@ -4,11 +4,12 @@
 //
 //   hackers   10,000 who sit and earn, and beside them 1,000 against 1,000
 //   strikes   200 superweapons fired in one frame, over two armies of 300
-//   laptop    8 armies on two slow processors, the same as `tools/laptop.ts --slow`, from the third minute on
+//   laptop    8 armies at war on Meridian, from minute 10 to 20, on two slow processors, the same as `tools/laptop.ts --slow`: a laptop of 2018, or --of 0.18 for an older one. It gets slow half a minute before it is measured
 //   armies    64 armies, from minute 5 to 15
 //   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
 // --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
+// --beats: for each ten seconds a line, and what each thread of the browser had of a processor.
 // --note FILE: a line for each, with a line above the first that says what is what, and tabs between. Below full speed in the worst ten seconds it ends with 1, and when more than 2 % of its time was taken from a rented machine meanwhile: then the line is no figure. Nor is it when the match was over before half of the scene's seconds; what comes behind the end of a match is never counted.
 
 import { execFileSync } from 'node:child_process'
@@ -19,9 +20,9 @@ import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { lookAtFight, middleOfMap, placeArmies, placeHackers } from './armies.ts'
-import { below } from './laptop/processes.ts'
+import { below, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { partOfLaptop } from './laptop/speed.ts'
+import { LAPTOP, partOfLaptop } from './laptop/speed.ts'
 import { describeProfile, type Game, openGame } from './play.ts'
 import { fire, placeWeapons } from './superweapons.ts'
 
@@ -31,7 +32,7 @@ declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   only: { type: 'string', default: 'hackers,strikes,laptop,armies' }, threads: { type: 'string', default: '4' }, seconds: { type: 'string' }, enhance: { type: 'string' }, note: { type: 'string' }, out: { type: 'string', default: '.audit' }, from: { type: 'string' }, size: { type: 'string', default: '1440x900' },
-  'settings-of': { type: 'string' }, hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' },
+  'settings-of': { type: 'string' }, hackers: { type: 'string', default: '10000' }, army: { type: 'string', default: '1000' }, called: { type: 'boolean', default: false }, profile: { type: 'string' }, of: { type: 'string', default: String(LAPTOP) }, beats: { type: 'boolean', default: false },
 } })
 if (!folder) throw new Error('usage: node tools/nightspeed.ts FOLDER [options], see the head of this file')
 mkdirSync(values.out, { recursive: true })
@@ -135,10 +136,10 @@ const SCENES: Record<string, Scene> = {
     await game.evaluate(`void (${fire})(Engine)`)
   } },
   // Its second processor is the second thread of the only core that is left beside the page and who draws.
-  laptop: { threads: '', isSlow: true, seconds: 600, open: { asked: { cores: '4', engine: 'rust' }, ...skirmish('Twilight Flame', ['HPlayer,0,0,TT,-1,-1,-1,-1,1', ...new Array<string>(7).fill('CM,-1,-1,-1,-1')].join(':')), width: 1366, height: 768 }, async prepare(game) {
+  laptop: { threads: '', isSlow: true, seconds: 600, open: { asked: { cores: '4', engine: 'rust' }, ...skirmish('Meridian', ['HPlayer,0,0,TT,-1,-1,-1,-1,1', ...new Array<string>(7).fill('CM,-1,-1,-1,-1')].join(':')), width: 1366, height: 768 }, async prepare(game) {
     await game.until(30)
     await game.evaluate(reveal)
-    await game.until(3 * 1800)
+    await game.until(10 * 1800 - 900)
     await followFight(game)
   } },
   armies: { seconds: 600, open: { asked: { armies: '64', seed: '1', map: 'Meridian' } }, prepare: game => game.until(5 * 1800) },
@@ -185,6 +186,8 @@ const taken = (): [taken: number, all: number] => {
   return [times[7] ?? 0, times.slice(0, 8).reduce((sum, time) => sum + time, 0)]
 }
 const MOST_TAKEN = 2
+/** Milliseconds of the processor of each thread of the browser so far */
+const spentBy = (): Map<number, { name: string; milliseconds: number }> => new Map(below(process.pid).flatMap(({ id, kind }) => [...threadsOf(id)].map(([thread, { name, milliseconds }]) => [thread, { name: `${kind} ${name} ${thread}`, milliseconds }] as const)))
 const commit = (() => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim() } catch { return '?' } })()
 let isRed = false
 if (values['settings-of']) {
@@ -197,11 +200,10 @@ if (values['settings-of']) {
 for (const name of values.only.split(',')) {
   const scene = SCENES[name]
   if (!scene) throw new Error(`there is no scene ${name}: ${Object.keys(SCENES).join(', ')}`)
-  const threads = scene.threads ?? values.threads, part = scene.isSlow ? partOfLaptop() : 1
+  const threads = scene.threads ?? values.threads, part = scene.isSlow ? partOfLaptop(Number(values.of)) : 1
   const machine: { slow: SlowCores | null } = { slow: null }, missing = new Set<string>()
   const game = await openGame(folder, {
     isAsPlayed: true, width, height, rust: threads, isCardIdle: true, cardTakes: 4, pictures: 60, settings: { ...BEST }, enhance: values.enhance, ...scene.open,
-    onBrowser: async () => void (machine.slow = scene.isSlow ? new SlowCores(2, part, () => below(process.pid).map(({ id }) => id)) : null),
     onMessage: text => {
       if (/^\s*$|Not there yet|DevTools/.test(text) || missing.has(text) || missing.size > 20) return
       missing.add(text)
@@ -211,10 +213,14 @@ for (const name of values.only.split(',')) {
   try {
     await scene.prepare(game)
     if (values.called) await game.evaluate('void (rust.isCalled = true)')
+    if (scene.isSlow) {
+      machine.slow = new SlowCores(2, part, () => below(process.pid).map(({ id }) => id))
+      await sleep(30_000)
+    }
     const load = loadavg()[0]!
     await game.evaluate(`(${watch})()`)
     await game.screen()?.evaluate(watchScreen)
-    const seconds = Number(values.seconds ?? scene.seconds), before = taken()
+    const seconds = Number(values.seconds ?? scene.seconds), before = taken(), had = spentBy()
     if (values.profile) {
       const profile = await game.profile(Number(values.profile))
       if (profile) {
@@ -223,6 +229,7 @@ for (const name of values.only.split(',')) {
       }
     }
     await sleep(1000 * seconds)
+    const spent = [...spentBy()].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / seconds / 10 })).filter(({ part }) => part >= 1).sort((a, b) => b.part - a.part)
     const after = taken(), lost = (after[0] - before[0]) / Math.max(1, after[1] - before[1]) * 100
     const looks = JSON.parse(await game.evaluate<string>('JSON.stringify(looks)')) as Look[], seen = (await game.screen()?.evaluate('seen') ?? []) as Seen[]
     const ran = JSON.parse(await game.evaluate<string>('JSON.stringify(ran)')) as [number, number][], rules = worstOf(ran), heard = worst(looks), first = looks[0]!, last = looks.at(-1)!, lasted = (last.at - first.at) / 1000, isOver = lasted < seconds - 1, isShort = lasted < seconds / 2, isNone = lost > MOST_TAKEN || isShort, mean = (last.frame - first.frame) / (last.at - first.at) / 0.0003
@@ -231,19 +238,24 @@ for (const name of values.only.split(',')) {
       if (!one || !two || one === two) return 'no pictures'
       return `${a((two.pictures - one.pictures) / (two.at - one.at) * 1000)} pictures a second of ${a((two.took - one.took) / (two.pictures - one.pictures))} ms, the page at work for ${a(own.reduce((sum, { busy }) => sum + busy, 0) / (to - from) * 100)} %, the rules for ${a(own.reduce((sum, { worked }) => sum + worked, 0) / (to - from) * 100)} % (telling ${a(own.reduce((sum, { telling }) => sum + telling, 0) / (to - from) * 100)}), their longest frame ${a(Math.max(...own.map(({ ruled }) => ruled)))} ms and its telling ${a(Math.max(...own.map(({ told }) => told)))}, at most ${a(Math.max(...own.map(({ late }) => late)))} late, the longest round ${a(Math.max(...own.map(({ longest }) => longest)))}`
     }
-    const at = looks.findLast(look => look.at <= rules.at) ?? first, whole = (ran.length - 1) / (ran.at(-1)![0] - ran[0]![0]) / 0.0003, shown = (from: number): Seen | undefined => seen.find(it => it.at >= from), thirty = looks.filter(({ steps }) => steps === 30).length / looks.length * 100
+    // With what came right behind them: the frame that held up the last ones in there is told of when it has ended.
+    const at = looks.findLast(look => look.at <= rules.at) ?? first, upTo = (looks.find(look => look.at > rules.at + SPAN + 250) ?? last).at, whole = (ran.length - 1) / (ran.at(-1)![0] - ran[0]![0]) / 0.0003, shown = (from: number): Seen | undefined => seen.find(it => it.at >= from), thirty = looks.filter(({ steps }) => steps === 30).length / looks.length * 100
     const given = `${isOver ? `the match was over after ${a(lasted)} s of ${seconds}${isShort ? ', too soon for a figure' : ''}; ` : ''}enhance ${shown(first.at)?.enhance.toString(16)} to ${shown(at.at + SPAN)?.enhance.toString(16)}, level ${looks.find(look => look.at >= at.at + SPAN)?.spared} of what gives way, ${looks.map(({ spared }) => spared).sort().at(-1)} at most, 30 steps for ${a(thirty)} % of the time`
     console.log(`${name}, ${threads || 'as many as it takes'} threads, ${last.units} units that the page knows, load ${a(load)}, ${a(lost)} % of its time taken from the machine${isOver ? `, the match was over after ${a(lasted)} s of ${seconds}` : ''}${isNone ? ': SO THIS IS NO FIGURE' : ''}${scene.isSlow ? `, each thread with ${part.toFixed(2)} of a processor` : ''}
-  WORST TEN SECONDS ${a(rules.speed)} % with ${a(rules.steps)} steps a second by the clock of the rules, ${a((at.at - first.at) / 1000)} s after the beginning (the page heard of ${a(heard.speed)} % in its worst ones): ${between(at.at, at.at + SPAN)}
+  WORST TEN SECONDS ${a(rules.speed)} % with ${a(rules.steps)} steps a second by the clock of the rules, ${a((at.at - first.at) / 1000)} s after the beginning (the page heard of ${a(heard.speed)} % in its worst ones): ${between(at.at, upTo)}
   the whole ${a(whole)} % (heard of: ${a(mean)}): ${between(first.at, last.at)}
   ${given}`)
     const stood = looks.flatMap((look, i) => { const before = looks[i - 1]; return before && look.frame - before.frame < (look.at - before.at) * 0.015 ? [`${a((look.at - first.at) / 1000)}: ${look.frame - before.frame} frames in ${a(look.at - before.at)} ms ${look.why}`] : [] })
     if (stood.length > 0) console.log(`  it stood or went at less than half its speed ${stood.length} times: ${stood.slice(0, 12).join('; ')}`)
+    if (values.beats) {
+      console.log(`  of a processor: ${spent.map(({ name, part }) => `${name} ${a(part)} %`).join(', ')}`)
+      for (let from = first.at; from + SPAN <= last.at; from += SPAN) console.log(`  ${a((from - first.at) / 1000)} s, ${a(ran.filter(([at]) => at >= from && at < from + SPAN).length / SPAN / 0.0003)} %, ${looks.find(look => look.at >= from)?.steps} steps, level ${looks.find(look => look.at >= from)?.spared}: ${between(from, from + SPAN)}`)
+    }
     isRed ||= isNone || rules.speed < FULL
     if (values.note) {
       const head = 'time\tcommit\tscene\tthreads\tworst ten seconds, %\tsteps a second in them\tmean, %\tthe page heard of, worst and mean\tin the worst ones\tin the mean\tgiven way\tload\ttaken from the machine, %\n'
       if (!statSync(values.note, { throwIfNoEntry: false })?.size) appendFileSync(values.note, head)
-      appendFileSync(values.note, `${new Date().toISOString().slice(0, 16)}Z\t${commit}\t${name}\t${threads}\t${a(rules.speed)}\t${a(rules.steps)}\t${a(whole)}\t${a(heard.speed)}, ${a(mean)}\t${between(at.at, at.at + SPAN)}\t${between(first.at, last.at)}\t${given}\t${a(load)}\t${a(lost)}\n`)
+      appendFileSync(values.note, `${new Date().toISOString().slice(0, 16)}Z\t${commit}\t${name}\t${threads}\t${a(rules.speed)}\t${a(rules.steps)}\t${a(whole)}\t${a(heard.speed)}, ${a(mean)}\t${between(at.at, upTo)}\t${between(first.at, last.at)}\t${given}\t${a(load)}\t${a(lost)}\n`)
     }
     await game.check()
   } catch (error) {
