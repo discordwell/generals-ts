@@ -81,7 +81,7 @@ pub fn puff(kind: Kind, variant: usize, size: usize) -> Points {
     match kind {
         Kind::Smoke => body(seed, size, Body { radius: 0.46, lumps: 0.46, fine: 0.16, dense: 5.0, sharp: 2.4, is_hot: false }),
         Kind::Dust => body(seed, size, Body { radius: 0.40, lumps: 0.50, fine: 0.30, dense: 3.2, sharp: 2.2, is_hot: false }),
-        Kind::Fire => body(seed, size, Body { radius: 0.48, lumps: 0.50, fine: 0.22, dense: 7.0, sharp: 5.0, is_hot: true }),
+        Kind::Fire => body(seed, size, Body { radius: 0.54, lumps: 0.46, fine: 0.20, dense: 14.0, sharp: 6.0, is_hot: true }),
         Kind::Earth => earth(seed, size),
     }
 }
@@ -140,8 +140,8 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
             clear -= seen;
             middle += seen * z;
             weight += seen;
-            // The hottest lies inside, and where the lumps part one sees it.
-            glow += seen * smooth(-0.25, 1.0, 0.75 * (1.0 - from / (radius + 0.35)) + 0.35 * grain - 0.25 * hill + 0.25);
+            // The lumps are cooler, and where they part one sees how hot it is inside.
+            glow += seen * (0.14 + 0.86 * smooth(-0.75, 0.80, 0.75 - 1.25 * hill - 0.45 * grain - 0.55 * from));
             if clear < 0.01 {
                 break;
             }
@@ -155,7 +155,7 @@ fn body(seed: u32, size: usize, body: Body) -> Points {
         }
     }
     // Where there is nothing the surface goes on as it stood.
-    let soft = depth.blurred(size / if is_hot { 128 } else { 36 });
+    let soft = depth.blurred(size / if is_hot { 128 } else { 50 });
     let around = soft.blurred(size / 24);
     let strong = size as f32 * 0.5 * 0.5;
     (0..size * size)

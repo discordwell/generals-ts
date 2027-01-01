@@ -10,7 +10,7 @@ type Kind = (typeof KINDS)[number]
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
 const BY_WORDS: [RegExp, Kind | null][] = [
   // Ours for cliffs and for snow with grass in it are not good enough yet, so these stay the game's: 'cliff', 'snowy rock', 'thaw'.
-  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|cliff|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
+  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|cliff|leaves|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
   [/snow/i, 'snow'],
   [/cobble|pav(ing|ement)/i, 'cobbles'],
   [/rocks?|gravel|pebble|rubble/i, 'gravel'],

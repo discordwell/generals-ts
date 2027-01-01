@@ -16,7 +16,7 @@ const VARIANT: u32 = 27;
 const MOST: usize = 128;
 const UNIT: u32 = 9;
 /// How much of what is behind it the brightest fire hides
-const HIDES: &str = ".5";
+const HIDES: &str = ".34";
 /// Brightnesses of a point
 const STEPS: usize = 256;
 
@@ -155,10 +155,11 @@ uniform sampler2DArray puffs; // how much, where it looks to the side and up, ho
 vec4 ownAt(vec2 at) {
   vec2 to = (at - .5) * mine.y + .5;
   vec4 p = texture(puffs, vec3(to.x, 1. - to.y, mine.x));
-  if (hue.w == 0.) return vec4(pow(p.rrr, hue.rgb), 1.);
+  // A little brighter than the game's, since it hides some of what is behind it.
+  if (hue.w == 0.) return vec4(1.14 * pow(p.rrr, hue.rgb), 1.);
   vec2 side = p.gb * 2. - 1.;
   float lit = .5 + .5 * dot(vec3(side, sqrt(max(0., 1. - dot(side, side)))), sunward);
-  return vec4(hue.rgb * (.55 + .65 * lit) * (.72 + .56 * p.a), pow(p.r, mine.z));
+  return vec4(hue.rgb * (.35 + .95 * lit) * (.72 + .56 * p.a), pow(p.r, mine.z));
 }
 #endif
 ";

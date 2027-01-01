@@ -75,6 +75,51 @@ fn puffs(folder: &str) -> std::io::Result<()> {
     file.write_all(bytes.as_flattened())
 }
 
+/// Many of them over each other, as in an explosion and above a wreck: a picture of 640 points for each of fire, smoke and both
+fn heaps(folder: &str) -> std::io::Result<()> {
+    let (size, side) = (512usize, 640usize);
+    let puffs: Vec<_> = puff::KINDS.iter().map(|&kind| (0..puff::VARIANTS).map(|variant| puff::puff(kind, variant, size)).collect::<Vec<_>>()).collect();
+    let mut bytes = vec![[0u8; 3]; 3 * side * side];
+    for scene in 0..3 {
+        let mut dice = paint::field::Dice::new(7 + scene as u32);
+        let mut sheet = vec![[0.52f32, 0.36, 0.20]; side * side];
+        for number in 0..40 {
+            let is_fire = scene == 0 || (scene == 2 && number % 2 == 1);
+            let k = number as f32 / 40.0;
+            let (x, y) = (side as f32 * (0.5 + dice.between(-0.2, 0.2)), side as f32 * if scene == 1 { 0.9 - 0.8 * k } else { 0.5 + dice.between(-0.2, 0.2) });
+            let (wide, turn) = (side as f32 * dice.between(0.22, 0.4), dice.between(0.0, 6.28));
+            let points = &puffs[if is_fire { 2 } else { 0 }][number % puff::VARIANTS];
+            let (sine, cosine) = turn.sin_cos();
+            for (at, point) in sheet.iter_mut().enumerate() {
+                let (u, v) = (((at % side) as f32 - x) / wide, (y - (at / side) as f32) / wide);
+                let (u, v) = (u * cosine + v * sine + 0.5, v * cosine - u * sine + 0.5);
+                if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                    continue;
+                }
+                let [much, to_side, up, bright] = points[(v * size as f32) as usize * size + (u * size as f32) as usize].map(|k| k as f32 / 255.0);
+                let under = *point;
+                *point = if is_fire {
+                    let colour: [f32; 3] = [0.9, 1.9, 4.0].map(|power| 0.9 * much.powf(power));
+                    std::array::from_fn(|k| (colour[k] + under[k] * (1.0 - 0.55 * colour[0].min(1.0))).min(1.0))
+                } else {
+                    let (a, b) = (2.0 * to_side - 1.0, 2.0 * up - 1.0);
+                    let (a, b) = (a * cosine - b * sine, a * sine + b * cosine);
+                    let lit = 0.5 + 0.5 * (-0.55 * a + 0.55 * b + 0.62 * (1.0 - a * a - b * b).max(0.0).sqrt());
+                    let light = (0.35 + 0.95 * lit) * (0.72 + 0.56 * bright);
+                    let cover = 0.5 * much;
+                    std::array::from_fn(|k| under[k] * (1.0 - cover) + [0.40, 0.39, 0.38][k] * light * cover)
+                };
+            }
+        }
+        for at in 0..side * side {
+            bytes[at / side * 3 * side + scene * side + at % side] = sheet[at].map(|k| (k * 255.0).clamp(0.0, 255.0) as u8);
+        }
+    }
+    let mut file = std::fs::File::create(format!("{folder}/heaps.ppm"))?;
+    write!(file, "P6\n{} {side}\n255\n", 3 * side)?;
+    file.write_all(bytes.as_flattened())
+}
+
 fn main() -> std::io::Result<()> {
     let mut words = std::env::args().skip(1);
     let folder = words.next().expect("paint FOLDER [KIND...]");
@@ -82,6 +127,7 @@ fn main() -> std::io::Result<()> {
     std::fs::create_dir_all(&folder)?;
     if wanted.is_empty() || wanted.iter().any(|word| word == "puffs") {
         puffs(&folder)?;
+        heaps(&folder)?;
     }
     for kind in KINDS {
         let name = format!("{kind:?}").to_lowercase();

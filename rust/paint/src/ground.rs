@@ -175,7 +175,7 @@ impl Brush {
         self.scatter(&mut sheet, Stones { count: 2600, sizes: [0.18, 0.8], steep: 2.2, round: 0.4, value: [-0.5, 0.35], tone: [0.2, 1.3], seed: 19 }, |at| {
             0.05 + 0.9 * smooth(0.0, 0.55, flats.points[at])
         });
-        self.scatter(&mut sheet, Stones { count: 110, sizes: [0.7, 1.9], steep: 2.0, round: 0.15, value: [-0.35, 0.25], tone: [0.3, 1.2], seed: 20 }, |at| {
+        self.scatter(&mut sheet, Stones { count: 60, sizes: [0.6, 1.5], steep: 2.0, round: 0.15, value: [-0.35, 0.25], tone: [0.3, 1.2], seed: 20 }, |at| {
             smooth(-0.1, 0.5, flats.points[at])
         });
         sheet.shade(self.points(0.6) as usize, 0.08);
