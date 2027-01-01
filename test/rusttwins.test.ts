@@ -109,9 +109,9 @@ test('a hit is called an attack on the radar, and the one that kills is not: a j
   const me = {} as Player, events: Thing[] = []
   G.ThePlayerList = { getLocalPlayer: () => me } as unknown as typeof G.ThePlayerList
   G.TheRadar = { tryUnderAttackEvent: (it: Thing) => void events.push(it) } as unknown as typeof G.TheRadar
-  const jet = (health: number): Thing => ({ getControllingPlayer: () => me, getDrawable: () => null, friend_getRadarData: () => ({}), getBodyModule: () => ({ getHealth: () => health }) }) as unknown as Thing
-  const [hurt, dead] = [jet(50), jet(0)]
-  for (const it of [hurt, dead]) seeHit(it, null, DamageType.DAMAGE_UNRESISTABLE, 50)
+  const jet = (health: number, isGone = false): Thing => ({ isDestroyed: () => isGone, getControllingPlayer: () => me, getDrawable: () => null, friend_getRadarData: () => ({}), getBodyModule: () => ({ getHealth: () => health }) }) as unknown as Thing
+  const [hurt, dead, gone] = [jet(50), jet(0), jet(200, true)]
+  for (const it of [hurt, dead, gone]) seeHit(it, null, DamageType.DAMAGE_UNRESISTABLE, 50)
   assert.deepEqual(events, [hurt])
   G.TheRadar = null
   G.ThePlayerList = null
