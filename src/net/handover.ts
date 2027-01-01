@@ -94,6 +94,8 @@ export class Handover {
   private readonly given = new Map<Member, number>()
   /** How often somebody was asked because of each, and when last. */
   private readonly causes = new Map<Member, { times: number; at: number }>()
+  /** The frame of the state from which each has gone on last. When he parts again behind it, that one or an older one would only lead him there once more. */
+  private readonly had = new Map<Member, number>()
   /** Who has said of a state that it was not right. Alone he is believed only the first time. */
   private readonly refusers = new Set<Member>()
 
@@ -126,6 +128,7 @@ export class Handover {
   /** He has begun anew. */
   forget(member: Member): void {
     this.flows.delete(member)
+    this.had.delete(member)
   }
   restart(member: Member): void {
     this.flows.get(member)?.freight.restart()
@@ -164,7 +167,7 @@ export class Handover {
   private stateFor(member: Member, now: number): State | null {
     const frames = this.framesFor(member), { ran } = member
     const isLate = this.isLate(member)
-    const isGood = ({ frame }: { frame: number }, age: number): boolean => frame <= frames && frames - frame <= age && (frame > ran || member.isParted)
+    const isGood = ({ frame }: { frame: number }, age: number): boolean => frame <= frames && frames - frame <= age && (member.isParted ? frame > (this.had.get(member) ?? -1) : frame > ran)
     const state = this.states.findLast(state => isGood(state, isLate ? FAR : FRESH) && !state.refused.has(member))
     if (state) return state
     const kept = this.game.saves.states.findLast(({ frame }) => isGood({ frame }, Infinity) && !this.states.some(state => state.frame === frame && state.refused.has(member)))
@@ -290,9 +293,10 @@ export class Handover {
     const took = member.took + 1
     member.watch(this.game, isRight ? flow.state.at : 0)
     member.took = took
-    this.game.forgetSums(member, isRight ? frame : 0)
+    this.game.forgetSums(member)
     if (isRight) {
       ++flow.state.taken
+      this.had.set(member, frame)
       member.ran = member.sentFrames = frame
       member.takesUpUntil = now + TAKES_UP
     } else {

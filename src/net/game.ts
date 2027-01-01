@@ -73,6 +73,8 @@ const SUMS = 20
 const JUDGED = 200
 /** When he is so many frames behind, the others do not wait for his word. */
 const LATE = 10 * FRAMES_PER_SECOND
+/** When all were told that they differ, and have not come together again in so many frames, they are told once more: what one of them had to say of it may have been lost, or another one has parted meanwhile. */
+const TOLD_AGAIN = 60 * FRAMES_PER_SECOND
 /** Whoever has not said any for so many frames says none, and the others are compared without him. */
 const UNSAID = 20 * FRAMES_PER_SECOND
 
@@ -619,11 +621,11 @@ export class Game {
 
   /** Whether he can give his state of this game, and take another one's. */
   canTake({ hasStates }: Member): boolean { return this.hasStates && hasStates }
-  /** What he has said of the frames behind this one he has not worked out from the state that he has now. */
-  forgetSums({ seat }: Member, frame: number): void {
-    for (const [of, sums] of this.sums) if (of > frame) sums.delete(seat.place)
+  /** What he has said he has not worked out from the state that he has now, or another page of his has said it. Each wrong word would count against him once more, as soon as the slowest of the others says his. */
+  forgetSums({ seat }: Member): void {
+    for (const sums of this.sums.values()) sums.delete(seat.place)
   }
-  /** The checksums of all when they are there and differ. `parted` are those who get the state of the others, and nobody else has to hear of it. Without them it is for everybody, and only the first time. */
+  /** The checksums of all when they are there and differ. `parted` are those who get the state of the others, and nobody else has to hear of it. Without them it is for everybody, the first time and then once a minute. */
   compare(member: Member, frame: number, sum: number): Differing | null {
     if (frame > this.closed) return null
     const isPlayer = this.players.includes(member)
@@ -655,24 +657,25 @@ export class Game {
   private weigh(frame: number, sums: ReadonlyMap<number, number>): Differing | null {
     const its = this.judge ? this.judged.get(frame) : undefined
     if (this.judge && its === undefined && frame - this.judgedTo < LATE) return null // He will say it in a moment.
-    const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
-    if (here.some(player => !player.isParted && !sums.has(player.seat.place) && frame - player.said < UNSAID)) return null
-    const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, sum: sums.get(player.seat.place)! }] : [])
+    // Not whoever has left, or has no line: he cannot come to the same any more, and the others would be told of his word for ever.
+    const here = this.players.filter(({ connection }) => connection)
+    if (here.some(player => !player.seat.isLetGo && !player.isParted && !sums.has(player.seat.place) && frame - player.said < UNSAID)) return null
+    const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, slot: player.seat.place, sum: sums.get(player.seat.place)! }] : [])
     const right = its === undefined ? usual(said) : usual([...said, { isParted: false, sum: its }]) ?? its
     if (its !== undefined && its !== right) {
       this.judge!.end('wrong')
       this.referee = null
     }
     for (const { player, sum } of said) if (sum === right) player.isParted = false
-    if (new Set(sums.values()).size < 2 && (its !== right || sums.values().next().value === right)) {
+    if (new Set(said.map(({ sum }) => sum)).size < 2 && (its !== right || said.every(({ sum }) => sum === right))) {
       if (frame >= this.differsAt) this.differsAt = Infinity // They have worked it out again, and are together once more.
       return null
     }
     const parted = right === null ? [] : said.flatMap(({ player, isParted, sum }) => sum === right || isParted ? [] : [player])
-    const all = its === right && its !== undefined ? [{ slot: 0, sum: its }] : allOf(sums)
+    const all = its === right && its !== undefined ? [{ slot: 0, sum: its }] : said.map(({ slot, sum }) => ({ slot, sum }))
     if (parted.length > 0 && parted.every(player => this.canTake(player))) return { sums: all, parted }
     if (said.some(({ isParted }) => isParted)) return null
-    if (frame >= this.differsAt) return null
+    if (frame >= this.differsAt && (!this.hasStates || frame - this.differsAt < TOLD_AGAIN)) return null
     this.differsAt = frame
     this.stuckAt.clear()
     return { sums: all, parted: [] }

@@ -460,6 +460,7 @@ export class RelayRoom {
     if (isNew) {
       this.handover?.forget(member)
       member.watch(member.hasLeft ? null : this.running)
+      this.game?.forgetSums(member)
       if (this.phase !== 'room') member.seat.loaded = 0
       if (has) this.goOn(member, has)
       if (member.seat.place === this.host) this.askNewHost()
@@ -1031,6 +1032,7 @@ export class RelayRoom {
         if (letter.game !== member.game?.number || this.handover?.took(member, letter, now)) break
         // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has.
         if (member.connection) closeWith(member.connection, 'anew')
+        member.life = null // Over a bad line this word may be lost: then he hears it when he is back, and not never.
         return this.disconnect(member, now)
       case 'loaded':
         if (phase === 'room' || letter.game !== game?.number || letter.percent <= seat.loaded) return

@@ -89,6 +89,8 @@ const NOTHING: readonly FrameEntry[] = []
 const ONCE = new Set<UpLetter['kind']>(['order', 'loaded', 'want', 'file', 'piece', 'rest', 'took'])
 /** So many orders may be on their way. Those of somebody whose army others lead now may never come back. */
 const GIVEN = 1000
+/** When the relay says that he differs, and has said so before of some frames earlier, it means the same. So many frames later it is another time. */
+const DIFFERS_ANEW = 900
 
 export class Client implements Line, States {
   /** Null until the relay has answered. A new object after each change. */
@@ -140,7 +142,7 @@ export class Client implements Line, States {
   private up = new Outflow(new Store(), 2)
   private down = new Inflow()
   /** Those that the relay has not confirmed, with their ends in the stream. */
-  private letters: { end: number; bytes: Uint8Array }[] = []
+  private letters: { end: number; bytes: Uint8Array; isAnew: boolean }[] = []
   private happened: LineEvent[] = []
   private readonly offered = new Map<string, Uint8Array>()
   /** The file that somebody lacks, until it is there and goes. */
@@ -224,11 +226,12 @@ export class Client implements Line, States {
 
   /** Asks the relay for something, or tells it. What may be asked for stands in `upLetter`. The answer is the changed room. */
   tell(letter: UpLetter): void {
-    this.tellBytes(toBytes(upLetter, letter), !ONCE.has(letter.kind))
+    this.tellBytes(toBytes(upLetter, letter), !ONCE.has(letter.kind), letter.kind === 'late' || letter.kind === 'take')
   }
-  private tellBytes(bytes: Uint8Array, isKept: boolean): void {
+  /** `isAnew`: the relay begins the stream of the game once more for it, and counts that as this end does (hasTaken). */
+  private tellBytes(bytes: Uint8Array, isKept: boolean, isAnew: boolean): void {
     this.up.store.block(bytes)
-    if (isKept) this.letters.push({ end: this.up.store.length, bytes })
+    if (isKept) this.letters.push({ end: this.up.store.length, bytes, isAnew })
   }
   /** With the room as it is known here, or no longer. */
   ready(is = true): void {
@@ -648,6 +651,8 @@ export class Client implements Line, States {
     this.down = new Inflow()
     this.sending = this.giving = this.coming = this.promised = null
     this.needless = 0
+    this.differsAt = Infinity // This relay has told him nothing of that yet.
+    this.isStuck = false
     this.wanted.clear()
     this.orders = []
     if (this.isIn) {
@@ -656,7 +661,10 @@ export class Client implements Line, States {
       this.stream = new Inflow(this.past.length)
       this.tell({ kind: 'loaded', game: this.game, percent: this.percent })
     }
-    for (const { bytes } of this.letters.splice(0)) this.tellBytes(bytes, true)
+    for (const { bytes, isAnew } of this.letters.splice(0)) {
+      this.tellBytes(bytes, true, isAnew)
+      if (isAnew) ++this.hasTaken
+    }
     if (this.wants !== null) this.fetch(this.wants)
   }
   private stands({ right, frames, isOn }: Extract<DownLetter, { kind: 'stands' }>): void {
@@ -686,7 +694,7 @@ export class Client implements Line, States {
       case 'changed': return void (this.room && this.compare(changed(this.room, letter)))
       case 'chat': return void this.happened.push({ kind: 'chat', slot: letter.place < SLOTS ? letter.place : -1, name: letter.name, text: letter.text })
       case 'differs':
-        if (letter.game !== this.game || letter.frame >= this.differsAt) return
+        if (letter.game !== this.game || (letter.frame >= this.differsAt && letter.frame - this.differsAt < DIFFERS_ANEW)) return
         this.differsAt = letter.frame
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
       case 'muted':

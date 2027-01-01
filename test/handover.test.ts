@@ -318,3 +318,103 @@ test('whoever gives a state that nobody waits for any more stops giving it', () 
   assert.ok(evening.robots.every(({ client }) => client['giving'] === null))
   assert.ok(evening.isSame())
 })
+
+/** His words of the sums come so many milliseconds later than all else that he says: a machine that is some seconds behind. */
+function saysLate({ world, robots }: Evening, who: number, late: number): void {
+  const { client } = robots[who]!, tell = client.tell.bind(client)
+  client.tell = letter => (letter.kind === 'sum' ? world.at(world.now + late, () => tell(letter)) : tell(letter))
+}
+
+// Each of the wrong words that he had said before sent him back to the same state once more, as soon as the slowest one said his: ten times in ten seconds.
+test('whoever has the state of another one is not sent back for what he has said before, however late one of the others says his sums', () => {
+  const evening = new Evening(3), wrong = evening.robots[1]!
+  saysLate(evening, 2, 14_000)
+  wrong.partsAt = wrong.states.length + 70
+  evening.wait(60)
+  assert.equal(wrong.took.length, 1)
+  assert.ok(evening.isSame())
+})
+
+// The others were told that they differ, said their words of then again, and were told again by that, for ever.
+test('what somebody has said who has left the game is no reason to tell the others that they differ', () => {
+  const evening = new Evening(3), wrong = evening.robots[1]!
+  saysLate(evening, 2, 14_000)
+  wrong.partsAt = wrong.states.length + 70
+  evening.wait(8)
+  wrong.client.leave()
+  evening.wait(60)
+  assert.deepEqual([told(evening)[0], told(evening)[2]], [0, 0])
+})
+
+// Page and relay count how often he has begun the game anew, and what comes from a page that counts otherwise is taken for older: of a longer game he got no more frames than fit on the line at once.
+test('whoever wants to see the rest of the game while the relay is away sees all of it when that is there again', () => {
+  const evening = new Evening(3), [first, , late] = evening.robots as [Robot, Robot, Robot]
+  evening.wait(40)
+  evening.service.end()
+  evening.wait(0.5)
+  late.client.lookOn(10)
+  evening.wait(1)
+  evening.service.start()
+  evening.wait(20)
+  for (let i = 0; i < 60; ++i) {
+    first.give(new Uint8Array(4000).fill(i))
+    evening.wait(1)
+  }
+  evening.wait(20)
+  const [ran, , seen] = evening.frames() as [number, number, number], [room] = [...evening.service.relay!['rooms'].values()].map(({ room }) => room)
+  assert.ok(ran > 3500 && ran - seen < 330, `${evening.frames()}`)
+  assert.ok(ran - room!.members[2]!.ran < 400 && late.took.length < 2, `the relay thinks that he is at ${room!.members[2]!.ran}, and he has been given ${late.took.length} states`)
+})
+
+// He went back there every few seconds and saw the same part of the match again and again, as long as nobody else could give a newer one.
+test('whoever parts again behind the state that he was given does not get it once more, but waits for a newer one', () => {
+  const evening = new Evening(3), wrong = evening.robots[1]!
+  evening.wait(130)
+  const [room] = [...evening.service.relay!['rooms'].values()].map(({ room }) => room), may = (is: boolean): void => { for (const member of room!.members) member.isNotAskedUntil = is ? 0 : Infinity }
+  may(false)
+  const at = wrong.states.length + 10, took = wrong.client.took.bind(wrong.client)
+  wrong.partsAt = at
+  // Each time that he comes there it goes wrong again.
+  wrong.client.took = sum => {
+    took(sum)
+    if (wrong.took.at(-1)!.frame < at) wrong.partsAt = at
+  }
+  evening.wait(50)
+  assert.equal(wrong.took.length, 1)
+  may(true)
+  evening.wait(20)
+  assert.equal(wrong.took.length, 2)
+  assert.ok(evening.isSame())
+})
+
+test('two who have not come together again are told once more after a minute, for the first time may have been lost on one of them', () => {
+  const evening = new Evening(2)
+  evening.robots[1]!.partsAt = 400
+  evening.wait(70)
+  assert.deepEqual(told(evening), [1, 1])
+  evening.wait(20)
+  assert.deepEqual(told(evening), [2, 2])
+  workOutAgain(evening, true)
+  evening.wait(10)
+  assert.ok(evening.isSame())
+  evening.wait(70)
+  assert.deepEqual(told(evening), [2, 2])
+})
+
+test('whoever has taken a state that he was not to have any more begins anew, also when the word for that is lost on the way', () => {
+  const evening = new Evening(3), robot = evening.robots[1]!
+  robot.partsAt = robot.states.length + 70
+  const [room] = [...evening.service.relay!['rooms'].values()].map(({ room }) => room), hear = room!['hear'].bind(room)
+  let times = 0
+  room!['hear'] = (member, letter, now) => {
+    if (letter.kind === 'took' && ++times === 1) {
+      room!['handover']!['flows'].delete(member)
+      member.connection!.send = () => {}
+    }
+    hear(member, letter, now)
+  }
+  evening.wait(60)
+  const frames = evening.frames()
+  assert.ok(times > 0 && Math.max(...frames) - Math.min(...frames) < 30, `${times}, ${frames}`)
+  assert.ok(evening.isSame())
+})
