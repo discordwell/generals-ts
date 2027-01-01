@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::band::{Bands, Point, Strip};
 use crate::enhance_effects::{self, LUMP, Puffs};
 use crate::enhance_light::{FAR_AT, Light};
 use crate::enhance_powder::Powder;
@@ -13,7 +14,7 @@ use crate::format::{Plain, rows};
 use crate::gl;
 use crate::ground::Ground;
 use crate::particle::{Particle, Particles};
-use crate::pose::{Vector, add, cross, dot};
+use crate::pose::{Vector, add, dot};
 use crate::scene::{Item, View, cover};
 use crate::shader::{self, GLOWS, OWN, Program, Traits};
 use crate::store::Skin;
@@ -68,7 +69,7 @@ pub struct Puff {
     pub growth: f32,
     /// Red, green, blue and opacity
     pub colour: [u8; 4],
-    /// 65536 for the whole circle
+    /// 256 for each step of the original, which has 256 of them in a circle for what turns to the camera and 255 for what lies on the ground (`PointGroupClass::Update_Arrays`)
     pub turn: u16,
     /// So much of it since the frame before
     pub turned: i16,
@@ -146,12 +147,12 @@ pub const BEGINS: u8 = 1;
 
 /// `OPTIMUM_VOLUME_PARTICLE_DEPTH`
 const DEPTH: usize = 6;
-/// Where two parts of a band meet at a sharp angle their corner reaches out no farther than this. `MergeAbortFactor`
-const FARTHEST_CORNER: f32 = 1.5;
 /// Each run costs some calls.
 const MOST_RUNS: usize = 32;
 /// Steps of a whole circle
 const TURNS: usize = 1024;
+/// Of a `Puff` that lies on the ground, 255 steps of the original
+const FLAT_CIRCLE: f32 = 255.0 * 256.0;
 
 /// What the card gets: a quad between two edges.
 #[repr(C)]
@@ -420,6 +421,8 @@ pub struct Effects {
     /// The program of the snow, where its numbers go, an array and a buffer
     snow_card: Option<(u32, i32, u32, u32)>,
     // Of one picture
+    points: Vec<Point>,
+    bands: Bands,
     quads: Vec<(Way, Quad)>,
     /// How far each one is from the camera, then its number
     order: Vec<u64>,
@@ -446,6 +449,8 @@ impl Default for Effects {
             behind: 0,
             behind_size: [0; 2],
             snow_card: None,
+            points: Vec::new(),
+            bands: Bands::default(),
             quads: Vec::new(),
             order: Vec::new(),
             sorted: Vec::new(),
@@ -557,7 +562,7 @@ impl Effects {
             picture(&mut sight, &puff, &self.turns);
         }
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
-            strip(&mut sight, band);
+            strip(&mut sight, band, &mut self.points, &mut self.bands);
         }
         self.order.sort_unstable();
         self.sorted.clear();
@@ -794,8 +799,15 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     if !sight.has(place, half.abs() * std::f32::consts::SQRT_2) {
         return;
     }
-    let turn = puff.turn as f32 + puff.turned as f32 * left;
-    let [sine, cosine] = turns[(turn * (TURNS as f32 / 65536.0)) as i32 as usize % TURNS];
+    // The original has whole steps only. Who has chosen larger pictures sees it turn smoothly.
+    let steps = |turn: i32| if sight.own.is_chosen { turn } else { turn & !255 } as f32;
+    let now = steps(puff.turn as i32);
+    let turn = now + (now - steps(puff.turn as i32 - puff.turned as i32)) * left;
+    let [sine, cosine] = if is_flat {
+        (turn * (std::f32::consts::TAU / FLAT_CIRCLE)).sin_cos().into()
+    } else {
+        turns[(turn * (TURNS as f32 / 65536.0)) as i32 as usize % TURNS]
+    };
     let (right, up) = if is_flat {
         // They turn the other way, and are seen from above.
         ([-cosine * half, sine * half, 0.0], [sine * half, cosine * half, 0.0])
@@ -833,53 +845,34 @@ fn heat(sight: &mut Sight, puff: &Puff) {
     let on_screen = |row: &[f32; 4], way: Vector| {
         [row[0] * place[0] + row[1] * place[1] + row[2] * place[2] + row[3], row[0] * way[0] + row[1] * way[1] + row[2] * way[2]].map(|k| k / depth)
     };
-    let ([x, wide], [y, high]) = (on_screen(&camera[0], right), on_screen(&camera[1], up));
-    // Not where it would show what is beside the picture. Both ways take the same number, as in the original.
-    let shift = |at: f32, reach: f32, size: i32| if at.abs() + reach.abs() > 1.0 { 0.0 } else { puff.tremble * reach * size as f32 };
-    let along = [shift(x, wide, viewport[2]), -shift(y, high, viewport[3])];
+    let ([x, wide], [_, high]) = (on_screen(&camera[0], right), on_screen(&camera[1], up));
+    // Not where it would show what is to the left or the right of the picture. Both ways take the same number, as in the original, and so what is above or below counts for nothing.
+    let tremble = if x.abs() + wide.abs() > 1.0 { 0.0 } else { puff.tremble };
+    let along = [tremble * wide * viewport[2] as f32, -tremble * high * viewport[3] as f32];
     let colour = [0xff, 0xee, 0xdd, puff.colour[3]];
     sight.push(Way::Heat, depth, Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along, colours: [colour; 2], look: 0 });
 }
 
-/// The band's edges are where the sides of a round one would be seen: `SegLineRendererClass::Render`.
-fn strip(sight: &mut Sight, band: &[Joint]) {
+/// `SegLineRendererClass::Render` and `StreakRendererClass::RenderStreak`
+fn strip(sight: &mut Sight, band: &[Joint], points: &mut Vec<Point>, bands: &mut Bands) {
     let left = sight.view.phase - 1.0;
     let eye = sight.view.eye;
-    let place = |joint: &Joint| add(joint.place, times(joint.step, left));
-    let across = |from: Vector, to: Vector, at: Vector| unit(cross(minus(at, eye), minus(to, from)));
+    points.clear();
+    points.extend(band.iter().map(|joint| Point {
+        place: minus(add(joint.place, times(joint.step, left)), eye),
+        radius: 0.5 * joint.width,
+        along: joint.along + joint.flow * left,
+    }));
     let (way, look) = sight.look(band[0].picture, band[0].way);
-    let mut from = place(&band[0]);
-    let mut to = place(&band[1]);
-    let mut from_half = times(across(from, to, from), 0.5 * band[0].width);
-    for (number, pair) in band.windows(2).enumerate() {
-        let [a, b] = pair else { unreachable!() };
-        let half = 0.5 * b.width;
-        let own = across(from, to, to);
-        let next = band.get(number + 2).map(place);
-        let (to_half, next_half) = match next {
-            None => (times(own, half), [0.0; 3]),
-            Some(next) => {
-                let other = across(to, next, to);
-                if dot(own, other) <= 0.0 {
-                    (times(own, half), times(other, half)) // It folds back.
-                } else {
-                    let middle = unit(add(own, other));
-                    let far = 1.0 / dot(middle, own);
-                    let corner = times(middle, half * if far < FARTHEST_CORNER { far } else { FARTHEST_CORNER });
-                    (corner, corner)
-                }
-            }
-        };
+    bands.lay(points, sight.view.right, |Strip { from, to, along, colours }| {
+        let [(from, from_half), (to, to_half)] = [from, to].map(|[left, right]| (add(times(add(left, right), 0.5), eye), times(minus(right, left), 0.5)));
         let middle = times(add(from, to), 0.5);
-        let way_along = minus(to, from);
-        let reach = 0.5 * dot(way_along, way_along).sqrt() + 0.5 * FARTHEST_CORNER * if a.width > b.width { a.width } else { b.width };
-        if sight.has(middle, reach) {
-            let along = [a.along + a.flow * left, b.along + b.flow * left];
-            sight.push(way, sight.depth(middle), Quad { from, to, from_half, to_half, along, colours: [a.colour, b.colour], look });
+        let reach = [minus(to, from), from_half, to_half].map(|way| dot(way, way).sqrt());
+        if sight.has(middle, 0.5 * reach[0] + reach[1] + reach[2]) {
+            let colours = colours.map(|number| band[number].colour);
+            sight.push(way, sight.depth(middle), Quad { from, to, from_half, to_half, along, colours, look });
         }
-        (from, from_half) = (to, next_half);
-        to = next.unwrap_or(to);
-    }
+    });
 }
 
 #[cfg(test)]

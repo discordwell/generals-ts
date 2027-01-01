@@ -22,8 +22,10 @@ const BEGINS = 1
 const MOST_PARTICLES = 512
 /** A line that goes farther in one frame was put there and did not move. A tracer flies. */
 const LEAP = 400
-/** 65536 for the whole circle */
-const TURN = 65536 / (2 * Math.PI)
+/** An angle as `Puff` of effects.rs has it: 256 for each of the 255 steps that the original has for a whole circle, and below 0 a step more, since it cuts off towards 0 */
+const STEP = 256
+const TURN = (255 * STEP) / (2 * Math.PI)
+const turnOf = (angle: number): number => angle * TURN + (angle < 0 ? STEP : 0)
 /** What turns by itself or flies does it for so many frames at most, if more ran between two pictures. */
 const MOST_FRAMES = 4
 const NOTHING = new Float32Array(0)
@@ -221,7 +223,7 @@ export class EffectRows {
       f32[to + 7] = from[row + SIZE]! - from[row + SHOWN + 3]!
       from[row + SHOWN + 3] = from[row + SIZE]!
       u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
-      u32[to + 9] = ((from[row + ANGLE_Z]! * TURN) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
+      u32[to + 9] = (turnOf(from[row + ANGLE_Z]!) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
       u32[to + 10] = look
       f32[to + 11] = isHot && isIn(box, row, 0) ? tremble() : 0
       to += ROW
@@ -232,6 +234,7 @@ export class EffectRows {
   private streak(system: ParticleSystem, look: number, box: AABoxClass): void {
     const points: Particle[] = []
     for (let p = system.getFirstParticle(); p && points.length < MOST_PARTICLES; p = p.m_systemNext) if (isIn(box, p.m_row, 0)) points.push(p)
+    if (points.length === 1) this.system(system, (look | ((system.shouldBillboard() ? 0 : FLAT) << 24)) >>> 0, box) // One alone is a point like others.
     if (points.length < 2) return
     let to = this.joints.room(points.length)
     const { f32: from, POS, SIZE, SHOWN, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.joints

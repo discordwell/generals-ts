@@ -182,15 +182,15 @@ impl Particle {
     }
 
     fn puff(&self, steps: u32) -> Puff {
-        const TURN: f32 = 65536.0 / std::f32::consts::TAU;
         let turned = if self.is_turned_to_emitter != 0 { 0.0 } else { self.angular_rate * TURN * steps as f32 };
+        let turn = self.angle * TURN;
         Puff {
             place: self.place,
             size: self.size,
             step: self.way_gone(),
             growth: self.size - self.shown_size,
             colour: self.colour_bytes(),
-            turn: (self.angle * TURN) as i32 as u16,
+            turn: (if turn < 0.0 { turn + STEP } else { turn }) as i32 as u16,
             turned: turned as i32 as i16,
             picture: self.look as u16,
             way: self.way(),
@@ -199,6 +199,11 @@ impl Particle {
         }
     }
 }
+
+/// `W3DParticleSystemManager::doParticles` makes a byte of an angle: 255 steps for a whole circle, cut off towards 0. Here is more of it behind the point, and below 0 it is a step farther, so that whoever cuts off from
+/// above has the same byte.
+const STEP: f32 = 256.0;
+const TURN: f32 = 255.0 * STEP / std::f32::consts::TAU;
 
 /// `angleBetween` with the upper direction
 fn angle_from_up(x: f32, y: f32) -> f32 {
@@ -274,7 +279,11 @@ impl Particles {
         }
         self.bands.sort_unstable();
         // `StreakRendererClass::RenderStreak`: as broad as they are, and the picture lies on it there and back.
-        for band in self.bands.chunk_by(|a, b| a.0 == b.0).filter(|band| band.len() > 1) {
+        for band in self.bands.chunk_by(|a, b| a.0 == b.0) {
+            if let &[(_, at)] = band {
+                puffs.push(self.list[at as usize].puff(steps)); // One alone is a point like others.
+                continue;
+            }
             for (number, &(_, at)) in band.iter().enumerate() {
                 let particle = &self.list[at as usize];
                 let is_end = number == 0 || number == band.len() - 1;
@@ -331,6 +340,29 @@ mod tests {
         let (mut puffs, mut joints) = (Vec::new(), Vec::new());
         all.show(0, [[0.0; 3], [100.0; 3]], &mut puffs, &mut joints);
         assert_eq!(joints.iter().map(|joint| joint.place[0]).collect::<Vec<_>>(), [0.0, 20.0, 101.0]);
+    }
+
+    #[test]
+    fn a_trail_of_which_one_point_is_in_sight_is_seen_as_a_point() {
+        let point =
+            |number: u32, x: f32| Particle { number, left: 9, system: 7, look: (BAND as u32) << 24, place: [x, 0.0, 0.0], size: 1.0, ..Particle::default() };
+        let mut all = Particles::default();
+        all.go_on(0, &[], &[point(1, 30.0), point(2, 500.0)]);
+        let (mut puffs, mut joints) = (Vec::new(), Vec::new());
+        all.show(0, [[0.0; 3], [100.0; 3]], &mut puffs, &mut joints);
+        assert_eq!((puffs.iter().map(|puff| puff.place[0]).collect::<Vec<_>>(), joints.len()), (vec![30.0], 0));
+    }
+
+    #[test]
+    fn an_angle_is_cut_off_as_the_original_does_it() {
+        let step = |angle: f32| Particle { angle, ..Particle::default() }.puff(1).turn >> 8;
+        // (unsigned char)(angle * 255 / (2 * PI)) of the C++, for three circles there and back
+        for angle in (-2000..2000).map(|k| k as f32 * 0.01) {
+            let steps = angle * 255.0 / std::f32::consts::TAU;
+            if (steps - steps.round()).abs() > 0.01 {
+                assert_eq!(step(angle), steps as i32 as u8 as u16, "{angle}");
+            }
+        }
     }
 
     #[test]

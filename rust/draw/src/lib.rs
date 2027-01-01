@@ -1,6 +1,7 @@
 //! Drawing made for thousands: docs/rust-draw.md.
 #![allow(clippy::disallowed_methods)] // A picture may have other last bits on another machine.
 
+pub mod band;
 pub mod effects;
 pub mod enhance;
 pub mod enhance_curves;
