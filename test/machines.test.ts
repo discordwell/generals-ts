@@ -238,6 +238,31 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   assert.deepEqual(machines.hosts, [hex(machines.begun[5]!.seats[1]!.ticket)], 'and who becomes the host while it goes on, too')
 })
 
+// It counted them anew: whoever had been in the third match never saw the first one of the new count, and all others waited for him.
+test('a relay that starts again behind a match of the machine knows how many matches the room has had, and everybody is in the next one', () => {
+  const company = new Company(3, { size: 20_000 }), machines = new Trial()
+  company.service.relay!.machines = machines
+  for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines })
+  company.begin()
+  company.tell({ kind: 'end', game: 1 })
+  company.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
+  company.wait(1)
+  company.begin()
+  assert.deepEqual(machines.begun.map(({ name }) => name), [`${company.room.code}-2`])
+  machines.state = { seconds: 9, isOver: true, back: 0 }
+  company.wait(10)
+  assert.equal(company.room.phase, 'room')
+  company.service.end()
+  company.wait(1)
+  company.service.start()
+  company.wait(10)
+  company.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '0' })
+  company.wait(1)
+  company.begin(10)
+  assert.deepEqual([company.room.phase, company.room.game], ['playing', 3])
+  assert.ok(company.frames().every(ran => ran > 100) && company.isSame(), `${company.frames()}`)
+})
+
 test('whoever is sent away has no ticket for the match any more, nor has who watched and left, and one who played comes back to his army', () => {
   const company = new Company(4), machines = company.service.relay!.machines = new Trial()
   // The room was there before the machines.

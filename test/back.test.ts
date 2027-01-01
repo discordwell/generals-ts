@@ -407,3 +407,29 @@ test('a state that has come whole is still there when the relay ends right behin
   company.service.start()
   assert.deepEqual(states(), ['1800', '3600'])
 })
+
+// So much was given that the next letters had to wait for the next frame, and none came any more: nobody was heard in the room again, whatever he pressed.
+test('whoever gives many orders in a pause does not stop the room when the match ends in it, or while others still load', () => {
+  const company = new Company(3, { size: 20_000 }), many = (who: number): void => { for (let i = 0; i < 40; ++i) company.robots[who]!.give(new Uint8Array(4000).fill(i)) }
+  company.begin()
+  company.wait(130)
+  for (const { client } of company.robots) client.askPause(true)
+  company.wait(2)
+  assert.equal(company.room.held?.reason, 'pause')
+  many(0)
+  company.wait(5)
+  company.tell({ kind: 'end', game: 1 })
+  company.wait(2)
+  for (const { client } of company.robots) client.ready()
+  company.wait(1)
+  assert.deepEqual(company.room.seats.slice(0, 3).map(({ isReady }) => isReady), [true, true, true])
+
+  back(company)
+  for (const { machine } of company.robots.slice(1) as unknown as { machine: { load: number } }[]) machine.load = 15_000
+  company.wait(8)
+  assert.equal(company.room.phase, 'loading')
+  many(0)
+  company.wait(20)
+  assert.deepEqual([company.room.phase, company.room.seats.slice(0, 3).map(({ isLetGo }) => isLetGo)], ['playing', [false, false, false]])
+  assert.ok(company.isSame() && company.frames().every(ran => ran > 100), `${company.frames()}`)
+})

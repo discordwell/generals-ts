@@ -269,9 +269,9 @@ export class Game {
     return this.isPaused
   }
 
-  /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them. */
+  /** The next letters have to wait for the next frame. Not where none comes: while the clock stands still, or not all have loaded, the one that lets it go on may be among them, and behind the end they are about the next game. */
   get isFull(): boolean {
-    return this.openSize > FULL && !this.held
+    return this.openSize > FULL && this.phase === 'playing' && !this.held
   }
   /** What becomes of the army of somebody who is sent away. */
   get whenGone(): Waiting['then'] {

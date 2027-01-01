@@ -992,8 +992,8 @@ export class RelayRoom {
         break
       }
       case 'late': {
-        if (phase === 'room' || letter.game !== game!.number || member.game !== game) return
-        game!.leave(member)
+        if (phase === 'room' || letter.game !== game?.number || member.game !== game) return
+        game.leave(member)
         const took = member.took + 1
         member.watch(game)
         Object.assign(member, { took, late: letter.seconds * FRAMES_PER_SECOND })
@@ -1011,7 +1011,7 @@ export class RelayRoom {
         if (member.connection) closeWith(member.connection, 'anew')
         return this.disconnect(member, now)
       case 'loaded':
-        if (phase === 'room' || letter.game !== game!.number || letter.percent <= seat.loaded) return
+        if (phase === 'room' || letter.game !== game?.number || letter.percent <= seat.loaded) return
         seat.loaded = letter.percent
         break
       case 'leave':
@@ -1399,7 +1399,7 @@ export class RelayRoom {
    */
   private goBack(frame: number, now: number): void {
     if (this.over) this.machines!.end(this.nameOfMatch)
-    this.over = null
+    this.over = this.battle = null
     this.parted = []
     const old = this.game!, mark = old.saves.marks.find(mark => mark.frame === frame)!
     // Whoever has come behind that moment can come again.
@@ -1851,7 +1851,8 @@ export class RelayRoom {
   private asKept(): KeptRoom {
     const room = this.view(0), { game } = this
     return {
-      room: { ...room, held: null, slow: [], seats: room.seats.map(seat => ({ ...seat, isHere: false, loaded: seat.loaded === 100 ? 100 : 0, left: 0, without: [], delay: 0 })) },
+      // Behind a match that a machine has played there is no game here, and the next one needs a number that nobody has heard yet.
+      room: { ...room, game: this.games, held: null, slow: [], seats: room.seats.map(seat => ({ ...seat, isHere: false, loaded: seat.loaded === 100 ? 100 : 0, left: 0, without: [], delay: 0 })) },
       isUsualWait: this.wait === null, isStanding: this.isStanding, isPaused: game?.isPausedNow ?? false, isHalved: game?.isHalved ?? false, before: this.before,
       members: this.members.map(member => {
         const { seat, token, isOwner, hasLeft, bearsFull, lost, waited, hearsNobody } = member
