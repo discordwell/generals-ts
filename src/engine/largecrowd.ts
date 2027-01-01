@@ -314,6 +314,9 @@ export class LargeCrowd {
   /** At the end of each frame, when all have said where they are. */
   settle(): void {
     for (const i of this.moversBefore) if (this.movedIn[i] !== this.frame) this.goneX[i] = this.goneY[i] = 0
+    // Here and not behind `touching`: a page that only shows what the engine in Rust plays never asks who touches whom.
+    ;[this.movers, this.moversBefore] = [this.moversBefore, this.movers]
+    this.movers.length = 0
     for (let i = 0; i < this.size; i++) {
       const goes = this.onWay[i] === this.frame && this.nearestIn[i]! > this.frame - GOING
       this.goesX[i] = goes ? this.wishX[i]! : this.goneX[i]!
@@ -391,7 +394,7 @@ export class LargeCrowd {
   /** Calls `touch` for each two that touch and of which one can run over the other, or for whom a touch means something else. All others are kept apart by `steer`. */
   touching(touch: (a: Object, b: Object) => void): void {
     const { kind, player, crusher, crushable, reach, objects, movedIn, frame } = this
-    for (const i of this.movers) {
+    for (const i of this.moversBefore) {
       const obj = objects[i]
       if (!obj) continue
       const count = this.look(this.x[i]!, this.y[i]!, reach[i]! + 1)
@@ -404,10 +407,6 @@ export class LargeCrowd {
         if (runsOver || ((kind[i]! | kind[j]!) & TOUCHES) !== 0 || (target !== ObjectID.INVALID_ID && objects[j]!.getID() === target) || objects[j]!.getAIUpdateInterface()!.getIgnoredObstacleID() === obj.getID()) touch(obj, objects[j]!)
       }
     }
-    const before = this.moversBefore
-    this.moversBefore = this.movers
-    this.movers = before
-    before.length = 0
   }
 
   /**

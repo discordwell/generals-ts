@@ -88,6 +88,19 @@ test('of two units in a large battle that lock each other the one with less way 
   }
 })
 
+test('a page that shows a large battle for hours keeps no list of all who have ever moved', () => {
+  const crowd = new LargeCrowd(0, 0, 1000, 1000)
+  const places = Array.from({ length: 20 }, (_, i) => crowd.add(unitAt(40 * i, 500, i + 1), 0))
+  const plays = (frames: number): number => {
+    for (let frame = 0; frame < frames; frame++) {
+      for (const place of places) crowd.moved(place)
+      crowd.settle()
+    }
+    return Object.values(crowd).reduce<number>((sum, it) => sum + (Array.isArray(it) ? it.length : 0), 0)
+  }
+  assert.equal(plays(1000), plays(10))
+})
+
 test('whoever comes out of a factory in a large battle goes through those who stand before the door', () => {
   const before = G.TheAI
   G.TheAI = { pathfinder: () => ({ validMovementPosition_Bool_PathfindLayerEnum_LocomotorSet_Int_Int: () => false }) } as unknown as typeof G.TheAI
