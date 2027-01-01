@@ -20,7 +20,7 @@
 
 import {
   type AISideBuildList, BuildListInfo_MAX_RESOURCE_GATHERERS, BuildListInfo_UNLIMITED_REBUILDS, CachedFileInputStream, Coord2D, Coord3D, type DataChunkInfo, DataChunkInput, Dict,
-  type FieldParse, G, INI, MAX_PLAYER_COUNT, ObjectID, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName,
+  type FieldParse, G, INI, MAX_PLAYER_COUNT, ObjectID, Pro, type Ref, ScriptList, type Shadow, Snapshot, SubsystemInterface, TheKey_playerAllies, TheKey_playerDisplayName,
   TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOwner, type Xfer, nextToken, ref, refTo,
   translate_AsciiString,
 } from './all.ts'
@@ -187,7 +187,7 @@ export class TeamsInfoRec {
 }
 
 /** read players names data chunk. */
-function ParsePlayersDataChunk(file: DataChunkInput, info: DataChunkInfo, _userData: unknown): boolean {
+function ParsePlayersDataChunk(file: DataChunkInput, info: DataChunkInfo, userData: unknown): boolean {
   let readDicts = 0
   if (info.version >= K_PLAYERS_NAMES_FOR_SCRIPTS_VERSION_2) readDicts = file.readInt()
   const numNames = file.readInt()
@@ -196,6 +196,8 @@ function ParsePlayersDataChunk(file: DataChunkInput, info: DataChunkInfo, _userD
     SidesListFile.static_readPlayerNames[i] = file.readAsciiString()
     if (readDicts) file.readDict()
   }
+  // Ours. Their teams come behind this chunk.
+  ;(userData as SidesList).addMissingSides(SidesListFile.static_readPlayerNames)
   return true
 }
 
@@ -410,6 +412,18 @@ export class SidesList extends SubsystemInterface implements Snapshot {
 
   addTeam(d: Dict | null): void {
     this.m_teamrec.addTeam(d)
+  }
+
+  /** A map of the first game knows its three sides alone, and there a computer who plays a general does nothing at all. What the file of scripts has for a side is enough to play it (docs/repairs.md). */
+  addMissingSides(players: readonly string[]): void {
+    if (Pro.repairs < 4) return
+    for (const name of players) {
+      if (!name.startsWith('Skirmish') || this.findSkirmishSideInfo(name) || this.m_numSkirmishSides >= MAX_PLAYER_COUNT) continue
+      const d = new Dict()
+      d.setAsciiString(TheKey_playerName.key(), name)
+      d.setAsciiString(TheKey_playerFaction.key(), `Faction${name.slice('Skirmish'.length)}`)
+      this.m_skirmishSides[this.m_numSkirmishSides++]!.init(d)
+    }
   }
 
   addSkirmishTeam(d: Dict | null): void {

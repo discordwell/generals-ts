@@ -262,12 +262,11 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Given by an ally** who gives up, hackers stop and cars are empty. **The repair:** neither when the old owner is an ally of the new one.
 - **Saboteurs** get into what is being built or sold. **The repair:** they do not.
 - **A building that is only begun** goes off when it is taken back. **The repair:** `InstantDeathBehavior` fires no weapon then.
-- **Computers as generals on maps of the first game.** Such a map knows three sides only. Who plays one of the nine generals there gets no scripts, and stands still for the whole game. **The repair** (ours, in the Rust engine only): he has the side of his name in `SkirmishScripts.scb`, as on any other map.
 - **The computer player** leaves the crates that its units have made, forgets after ten frames that its supplies are attacked, and has each building whole again when it is finished. **The repair:** it fetches them (`AIPickUpCrateState`), remembers ten seconds, and keeps the damage.
 
 # The repairs of number 4
 
-Eight more (2027-01-01), found in Zero Hour. They hold in the first game too, wherever it has something that fits. A game that says 3 has none of them.
+Nine more (2027-01-01), found in Zero Hour. They hold in the first game too, wherever it has something that fits. A game that says 3 has none of them.
 
 **To take one back:** at its place `Pro.repairs >= 4` becomes `Pro.repairs === 4` (in Rust `w.repairs() == 4`), and `REPAIRS` one higher in both engines. Then games of number 4 go on with it, and new ones are without it.
 
@@ -277,6 +276,7 @@ Eight more (2027-01-01), found in Zero Hour. They hold in the first game too, wh
 - **Harm that nobody meant.** The field that a Toxin Terrorist leaves behind does damage of its own when it comes, 40 of 100 more than his charge, until the last anthrax upgrade, and he blows up his own kind with it. The note beside it in the files says that it does none. **The repair:** when one of the fields that somebody leaves behind when he dies (`FireWeaponWhenDeadBehavior` whose weapon has a `FireOCL`) does no damage of its own, the others do none either. The field and the charge itself stay as they are.
 - **ECM tanks that attack by themselves:** those of three generals, and not China's own. **The repair:** who has only weapons that disable vehicles (`SUBDUAL_VEHICLE`) does not look for enemies when somebody else with the same weapon does not (`AutoAcquireEnemiesWhenIdle = No`). On guard and on an attack-move they attack as before.
 - **The Stealth General's Saboteur** can do nothing to Internet centers and fake buildings. **The repair:** whoever sabotages has each module `Sabotage...` that somebody with the same `ButtonImage` has.
+- **Computers as generals on maps of the first game.** Such a map knows three sides only. Who plays one of the nine generals there gets no scripts, and stands still for the whole game. **The repair** (ours): he has the side of his name in `SkirmishScripts.scb`, as on any other map. *Place:* `addMissingSides` in `sideslist.ts` and `sideslist.rs`.
 - **What one leaves behind.** Nobody learns from what his fire, his poison, his radiation or his mines kill, as the fire of a Helix's bomb. **The repair:** what an `ObjectCreationList` makes, and a mine, hands its experience on to who made it, or to the one who learns from him (`ExperienceSink`), if he can learn and the thing has no AI. So a drone, or a soldier who is sent for, still learns for himself or not at all. The player's own points were counted before.
   *Place:* `learnFrom` in `knownfaults.ts` and `experiencetracker.rs`.
 - **Pilots who sit down.** A pilot who is sent into a Humvee beside him sits down in it and keeps his rank: of two who touch each other the vehicle is asked first. **The repair:** `OpenContain::onCollide` takes nobody in who has something to do to it himself (`wouldLikeToCollideWith`). In the fast order of the Rust engine this never happened, since there whoever claims something has his turn before those who get in, so nothing stands there. A helicopter and a vehicle without ranks still take a pilot for a ride.

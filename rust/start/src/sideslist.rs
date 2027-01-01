@@ -262,8 +262,8 @@ impl SidesList {
         Ok(SidesList { m_sides, m_teamrec, names, ..Default::default() })
     }
 
-    /// Saves off any player, and resets the sides so we can add the skirmish players. `skirmishScripts`: SkirmishScripts.scb, for a map without scripts of its own for those who play.
-    pub fn prepareForMP_or_Skirmish(&mut self, ground: &TerrainLogic, isOptimized: bool, skirmishScripts: impl FnOnce() -> Option<Vec<u8>>) -> Result<()> {
+    /// Saves off any player, and resets the sides so we can add the skirmish players. `skirmishScripts`: SkirmishScripts.scb, for a map without scripts of its own for those who play. `hasAllSides`: whoever it knows can be played.
+    pub fn prepareForMP_or_Skirmish(&mut self, ground: &TerrainLogic, hasAllSides: bool, skirmishScripts: impl FnOnce() -> Option<Vec<u8>>) -> Result<()> {
         self.m_skirmishTeamrec = std::mem::take(&mut self.m_teamrec);
         self.m_skirmishSides = self.m_sides.clone();
         // Don't remove FactionCivilian. And one can't remove the last side.
@@ -284,7 +284,7 @@ impl SidesList {
         self.m_skirmishTeamrec.clear();
         let Some(bytes) = skirmishScripts() else { return Ok(()) };
         let mut file = ScriptFile::read(&bytes, &self.names)?;
-        if isOptimized {
+        if hasAllSides {
             self.addMissingSides(&file.players)
         }
         for team in &file.teams {

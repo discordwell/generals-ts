@@ -210,7 +210,7 @@ export class Robot {
       await this.wait(4)
     }
     if (!isCombo) await this.find(name, true)
-    for (let tries = 0; tries < 60; tries++) {
+    for (let tries = 0; tries < 200; tries++) {
       const rows = await this.ask(name => eyes.rows(name), name)
       const row = rows.at(index)
       if (!row) throw new Error(`${name} has ${rows.length} rows, and no ${index}`)

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
 import {
-  ArmorSetType, AutoAcquireStates, type BodyModuleInterface, Coord3D, DamageType, ExperienceTracker, G, GeometryType, GeometryInfo, KindOfMaskType, KindOfType, learnFrom, MaxHealthUpgrade, type Object as GameObject, ObjectID, OpenContain, Pro, REPAIRS, repairFiles, type ThingTemplate, WeaponAffectsMaskType, WeaponTemplate,
+  ArmorSetType, AutoAcquireStates, type BodyModuleInterface, Coord3D, DamageType, Dict, ExperienceTracker, G, GeometryType, GeometryInfo, KindOfMaskType, KindOfType, learnFrom, MaxHealthUpgrade, NameKeyGenerator, type Object as GameObject, ObjectID, OpenContain, Pro, REPAIRS, repairFiles, SidesList, TheKey_playerFaction, TheKey_playerName, type ThingTemplate, WeaponAffectsMaskType, WeaponTemplate,
 } from '../src/engine/all.ts'
 
 afterEach(() => void (Pro.repairs = 0))
@@ -18,6 +18,18 @@ const both = <T>(play: () => T): [before: T, now: T] => [3, 4].map(repairs => (P
 test('both engines know the same newest number', () => {
   const [, number] = /pub const REPAIRS: i32 = (\d+);/.exec(readFileSync(new URL('../rust/rules/src/filerepairs.rs', import.meta.url), 'utf8'))!
   assert.equal(Number(number), REPAIRS)
+})
+
+test('a computer plays a general also on a map of the first game', () => {
+  G.TheNameKeyGenerator = new NameKeyGenerator()
+  const side = (name: string): Dict => { const d = new Dict(); d.setAsciiString(TheKey_playerName.key(), name); d.setAsciiString(TheKey_playerFaction.key(), 'FactionRed'); return d }
+  const names = both(() => {
+    const sides = new SidesList()
+    sides.m_skirmishSides[sides.m_numSkirmishSides++]!.init(side('SkirmishRed'))
+    sides.addMissingSides(['SkirmishRed', 'SkirmishRedGeneral', 'PlyrCivilian', ''])
+    return sides.m_skirmishSides.slice(0, sides.m_numSkirmishSides).map(({ m_dict }) => m_dict.getAsciiString(TheKey_playerFaction.key()))
+  })
+  assert.deepEqual(names, [['FactionRed'], ['FactionRed', 'FactionRedGeneral']])
 })
 
 test('what lies in the files is repaired by the number, and taken back', () => {
