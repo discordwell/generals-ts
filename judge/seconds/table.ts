@@ -54,7 +54,7 @@ export function print(all: readonly Measured[]): void {
   for (const { title, hows, text } of groups.values()) console.log(`${title}: ${hows.join('; ')}\n${text}`)
 }
 
-const HERE = ['by the rules Original, 30 steps', 'Optimized, 30 steps', 'Optimized, 60 steps', 'Optimized, 60 steps against 30']
+const HERE = ['by the rules Original', 'by Optimized with 30 steps', 'by Optimized with 60 steps', 'when 60 steps are held against 30, both by Optimized']
 /** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play, and in the last column how many stay the same when nothing but the steps is another. Null is what is not measured yet. */
 export function writeTable(path: string, isGenerals: boolean, comparisons: readonly (Comparison | null)[]): void {
   const columns = comparisons.flatMap((one, i) => (one ? [HERE[i]!] : [])), others = comparisons.filter(one => one !== null)
@@ -62,20 +62,19 @@ export function writeTable(path: string, isGenerals: boolean, comparisons: reado
   const count = (one: Comparison): number => one.same + one.differences.length, abouts = [...new Set(others.flatMap(({ about }) => [...about.keys()]))], [first] = others
   // What counts is a whole thing, and not each of its numbers: one with a single wrong number is wrong.
   const wrongs = (one: Comparison): number => new Set(one.differences.map(({ title }) => title)).size
-  const times = (by: number): string => (by >= 2 || by <= 0.5 ? `${(by >= 2 ? by : 1 / by) >= 10 ? 'more than ten' : (by >= 2 ? by : 1 / by).toFixed(1)} times as ${by >= 2 ? 'much' : 'little'}` : `${(100 * Math.abs(by - 1)).toFixed(0)} of 100`)
   const worst = (one: Comparison, name: string): string => {
-    const far = one.differences.filter(({ about, worth }) => about === name && Number.isFinite(worth)), [time] = far.filter(({ unit }) => unit === 's').sort((p, q) => Math.abs(q.there - q.here) - Math.abs(p.there - p.here)), [sum] = far.filter(({ unit, here }) => unit === 'x' && here !== 0)
-    return [time && `${Math.abs(time.there - time.here).toFixed(2)} s`, sum && times(Math.abs(sum.there / sum.here))].filter(Boolean).join(', ')
+    const far = one.differences.filter(({ about, unit, worth }) => about === name && unit === 's' && Number.isFinite(worth)).map(({ here, there }) => Math.abs(there - here))
+    return far.length ? `${Math.max(...far).toFixed(2)} s` : ''
   }
   const share = (one: Comparison, name: string): string => {
     const { same = 0, all = 0 } = one.about.get(name) ?? {}, far = worst(one, name)
     return `${part(same, all)}${far ? ` (${far})` : ''}`
   }
   const lines = [
-    `**In ${game} ${others.map((one, i) => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')} numbers are the same ${columns[i]}`).join('; ')}.** ${others.map((one, i) => `${wrongs(one).toLocaleString('en')} small games have a number that differs ${columns[i]}`).join('; ')}.`, '',
+    `**In ${game} ${others.map((one, i) => `${part(one.same, count(one))} numbers are the same ${columns[i]}`).join('; ')}.** That is ${others.map(one => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')}`).join('; ')}. A small game in which one number differs: ${others.map(one => wrongs(one).toLocaleString('en')).join('; ')}.`, '',
     `| What | Numbers | ${others.map((_, i) => columns[i]).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
     ...abouts.map(name => `| ${ABOUT[name] ?? name} | ${(first!.about.get(name)?.all ?? 0).toLocaleString('en')} | ${others.map(one => share(one, name)).join(' | ')} |`), '',
-    `In brackets the worst of each kind: a time, and a sum.${others.some(({ sooner }) => sooner) ? ` With 60 steps in a second ${others.reduce((sum, { sooner }) => sum + sooner, 0).toLocaleString('en')} things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.` : ''}`,
+    `In brackets the time that is farthest off in each kind.${others.some(({ sooner }) => sooner) ? ` With 60 steps in a second ${others.reduce((sum, { sooner }) => sum + sooner, 0).toLocaleString('en')} things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.` : ''}`,
   ]
   const text = readFileSync(path, 'utf8'), [before, rest] = text.split(begin) as [string, string | undefined]
   if (rest === undefined) throw new Error(`${path} has no place for the table: ${begin}`)

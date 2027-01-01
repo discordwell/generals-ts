@@ -7,6 +7,8 @@ It is there to hold engines against each other: the original (the engine in Type
 
 ## What is the same
 
+Everything of both games, at every rank and with every upgrade, was played in four small games each: by the rules Original in TypeScript, which counts as right, and in Rust in three ways. Optimized is another game on purpose where it mends a fault of the original (docs/repairs.md), so its last column says more: what the finer steps change by themselves.
+
 <!-- judge/seconds.ts --table writes from here: Zero Hour -->
 
 <!-- to here: Zero Hour -->
