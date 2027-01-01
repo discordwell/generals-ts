@@ -77,6 +77,9 @@ In a battle of 1,000 against 1,000 some 400 units are in the picture. For the ot
 The engine draws by itself with `?draw=old` behind the address of the page, when the worker that draws has no WebGL 2 (its first letter says so), and for whoever needs the picture back at once, such as `judge/pictures.ts`. It is the same
 engine with `installDirect3D` in place of `installRecorder`, and `FramePacer.m_between` for the pictures between.
 
+An error in the crate does not end the game. The worker that draws says `broken`, the engine takes everything back onto the tape (`removeRows` in `src/browser/rows.ts`) and makes anew what it had left out, as after a lost card, and the last picture stays until then.
+Behind each game the crate begins anew (`Crate.renew`), since the engine lets go of its textures then.
+
 ## How it is proven
 
 - **The picture, to the point** (`tools/held.ts`). Three pages play the same rounds with a clock that the test holds: twice with one thread and once with two. The first two have to be equal, or the test is worth nothing, and then the third has to be equal to them. A battle
