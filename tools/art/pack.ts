@@ -1,6 +1,7 @@
 // Makes the set of enlarged pictures as players get it (src/browser/artform.ts) from the pictures as they were made.
 //
-//   node tools/art/pack.ts MASTERS LIST OUT [--quality 50] [--half-quality 60] [--pieces FOLDER]
+//   node tools/art/pack.ts MASTERS LIST OUT [--quality 50] [--half-quality 60] [--speed 4] [--pieces FOLDER]
+//                                              with --pressed only what is pressed already
 //   node tools/art/pack.ts MASTERS LIST [...]   without OUT: only what takes long, so that several machines can share it, with --part 2/5 each a fifth
 //
 // MASTERS has a picture without loss for each file of the game, SUM.png by its checksum. LIST has a line for each: SUM, width and height of the player's own, then whatever says what it belongs to, with tabs between. Pictures with
@@ -10,6 +11,7 @@
 // Neither the pictures nor the list belong into this repository. docs/better-graphics.md
 
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -18,8 +20,11 @@ import { parseArgs, promisify } from 'node:util'
 import { type ArtPicture, INDEX, type IndexEntry, nameOf, type PackEntry, pathOf, type Sum, writeIndex, writePack } from '../../src/browser/artform.ts'
 import { checksum } from '../../src/browser/checksum.ts'
 
-/** A pack is full with so many bytes. What is larger has one of its own. */
-const PACK = 400_000
+/**
+ * A pack is full with so many bytes. What is larger has one of its own. Of two battles that were counted, a player with these gets a third more than the pictures that he needs, in two thirds of the questions that single pictures would
+ * take; with packs of 400 KB it was four times as much.
+ */
+const PACK = 64_000
 /** So many times as large as the player's own is a picture of the half set. */
 const HALF = 2
 
@@ -33,10 +38,11 @@ const sizeOf = (png: Uint8Array): { width: number; height: number } => {
   return { width: view.getUint32(16), height: view.getUint32(20) }
 }
 /** One picture in the form of the line, `part` as large as its master. */
-async function press({ sum, file, belongs }: Master, part: 1 | 0.5, quality: number, pieces: string): Promise<Piece> {
-  const png = readFileSync(file), base = join(pieces, `${sum}-${nameOf(checksum(png)).slice(0, 8)}-${part}-${quality}`), done = `${base}.json`
+async function press({ sum, file, belongs }: Master, part: 1 | 0.5, quality: number, speed: number | null, pieces: string): Promise<Piece | null> {
+  const png = readFileSync(file), base = join(pieces, `${sum}-${createHash('sha1').update(png).digest('hex').slice(0, 8)}-${part}-${quality}`), done = `${base}.json`
+  if (!existsSync(done) && speed === null) return null
   if (!existsSync(done)) {
-    const small = part === 1 ? [] : ['-filter', 'Box', '-resize', '50%'], form = ['-depth', '8', '-define', 'heic:speed=4', '-quality', String(quality)]
+    const small = part === 1 ? [] : ['-filter', 'Box', '-resize', '50%'], form = ['-depth', '8', '-define', `heic:speed=${speed}`, '-quality', String(quality)]
     const { stdout } = await run('convert', [file, '-format', '%[opaque]', 'info:']), hasCover = !/true/i.test(stdout)
     await run('convert', [file, '-alpha', 'off', ...small, ...form, '-define', 'heic:chroma=444', `avif:${base}.colour`])
     if (hasCover) await run('convert', [file, '-alpha', 'extract', ...small, ...form, `avif:${base}.cover`])
@@ -78,13 +84,15 @@ export function group(pieces: readonly Piece[]): Piece[][] {
   return groups
 }
 
-export interface Qualities { full: number; half: number }
+/** How near each comes, up to 100, and how quickly it is packed, up to 9: at 8 in a fifth of the time and a little larger than at 4. */
+export interface Qualities { full: number; half: number; /** Null: what is not packed yet is left out. */ speed: number | null }
 /** All in the form of the line. A picture that is at most twice as large is the same one in both sets. */
 async function pressAll(masters: readonly Master[], pieces: string, quality: Qualities): Promise<{ full: Piece[]; half: Piece[]; both: Piece[] }> {
   mkdirSync(pieces, { recursive: true })
   const isLarge = ({ file, width }: Master): boolean => sizeOf(readFileSync(file)).width > HALF * width
   const large = masters.filter(isLarge), small = masters.filter(master => !isLarge(master))
-  return { full: await each(large, one => press(one, 1, quality.full, pieces)), half: await each(large, one => press(one, 0.5, quality.half, pieces)), both: await each(small, one => press(one, 1, quality.half, pieces)) }
+  const all = async (masters: readonly Master[], part: 1 | 0.5, near: number): Promise<Piece[]> => (await each(masters, one => press(one, part, near, quality.speed, pieces))).filter(piece => piece !== null)
+  return { full: await all(large, 1, quality.full), half: await all(large, 0.5, quality.half), both: await all(small, 1, quality.half) }
 }
 
 export async function packSet(masters: readonly Master[], out: string, pieces: string, quality: Qualities): Promise<{ pictures: number; packs: number; full: number; half: number }> {
@@ -115,7 +123,7 @@ export async function packSet(masters: readonly Master[], out: string, pieces: s
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { values, positionals: [folder, list, out] } = parseArgs({
-    allowPositionals: true, options: { quality: { type: 'string', default: '50' }, 'half-quality': { type: 'string', default: '60' }, pieces: { type: 'string' }, part: { type: 'string', default: '1/1' } },
+    allowPositionals: true, options: { quality: { type: 'string', default: '50' }, 'half-quality': { type: 'string', default: '60' }, speed: { type: 'string', default: '4' }, pressed: { type: 'boolean', default: false }, pieces: { type: 'string' }, part: { type: 'string', default: '1/1' } },
   })
   if (!folder || !list) throw new Error('usage: node tools/art/pack.ts MASTERS LIST [OUT]')
   const [part, parts] = values.part.split('/').map(Number) as [number, number]
@@ -124,7 +132,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // Whose it is, then by name: a building and its ruins are beside each other.
     return existsSync(file) ? [{ sum, file, width: Number(width), height: Number(height), belongs: words.slice(-2).join('\t') }] : []
   }).filter((_, i) => i % parts === part - 1)
-  const pieces = values.pieces ?? join(dirname(fileURLToPath(import.meta.url)), '../../build/art/pieces'), quality = { full: Number(values.quality), half: Number(values['half-quality']) }
+  const pieces = values.pieces ?? join(dirname(fileURLToPath(import.meta.url)), '../../build/art/pieces'), quality = { full: Number(values.quality), half: Number(values['half-quality']), speed: values.pressed ? null : Number(values.speed) }
   if (!out) {
     await pressAll(masters, pieces, quality)
     console.log(`${masters.length} pictures`)

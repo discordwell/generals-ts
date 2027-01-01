@@ -73,6 +73,10 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 - **Recordings:** the players' pages send the recording of a game against others when it is decided and when it ends, and the longest one stays, in `recordings`, under the time and the names, whoever has won first. An order takes some 40 bytes, so an hour of eight busy players is about a megabyte, and a third of that goes over the line. Somebody opens
   one by "Saves", "Add" on the start page, and then LOAD REPLAY in the game.
 
+## Larger pictures
+
+"Graphics: Upscaled" shows larger pictures of the game, which come from GitHub ([enlarged-pictures.md](enlarged-pictures.md)). A guest from outside gets them from there and not over the host's line. For those in the same house the program fetches each one once, and keeps it in the folder `pictures` beside the start files: 10 to 40 MB for a battle, up to some 700 MB for all there are. It can be deleted at any time.
+
 ## How it is made
 
 `node tools/host.ts build` checks the types, says which tests fail, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has

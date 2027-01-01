@@ -27,8 +27,8 @@ export interface Store {
   remove(name: string): void
 }
 
-/** So many files are on their way at once: those that somebody waits for, and those that will be needed soon. */
-const LINES = 6, LINES_AHEAD = 2
+/** So many files that somebody waits for are on their way at once. What will only be needed some time comes alone, and the line rests behind it so many times as long as it took: a game over the same line must not wait for it. */
+const LINES = 6, RESTS = 2
 /** Twice, and then nobody waits for it any longer. */
 const TRIES = 2
 /** Milliseconds until the second time */
@@ -69,6 +69,8 @@ export class ArtSet {
   private busy = 0
   private busySince = 0
   private lines = 0
+  /** Until then nothing comes ahead of its time. */
+  private aheadAt = 0
 
   constructor(line: Line, store: Store) {
     this.line = line
@@ -132,6 +134,7 @@ export class ArtSet {
       void this.tidy(index)
     }).catch(() => {})
     const kept = read(await this.store.read(INDEX))
+    for (const name of await this.store.names()) this.there.add(name)
     this.index ??= kept
     if (!this.index) await fresh
     this.opensAgain = performance.now() + REST * 1000
@@ -145,10 +148,13 @@ export class ArtSet {
   private next(): void {
     for (;;) {
       const idle = [...this.jobs.values()].filter(job => !this.running.has(job))
-      const job = idle.find(({ waiting }) => waiting.length > 0) ?? idle[0]
-      if (!job || this.running.size >= (job.waiting.length > 0 ? LINES : LINES_AHEAD)) return
+      const urgent = idle.find(({ waiting }) => waiting.length > 0), job = urgent ?? idle[0], now = performance.now()
+      if (!job || this.running.size >= (urgent ? LINES : 1)) return
+      if (!urgent && now < this.aheadAt) return void setTimeout(() => this.next(), this.aheadAt - now)
+      const before = this.bytes
       this.running.add(job)
       void this.get(job).then(bytes => {
+        if (!urgent && this.bytes > before) this.aheadAt = performance.now() + RESTS * (performance.now() - now)
         this.running.delete(job)
         this.jobs.delete(job.name)
         for (const resolve of job.waiting) resolve(bytes)

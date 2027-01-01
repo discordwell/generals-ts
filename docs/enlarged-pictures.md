@@ -19,3 +19,42 @@ RUSTFLAGS="-C target-cpu=native" FAST=1 rust/x run artset make build/art/list.tx
 ```
 
 Several machines share the work when each is given its part, such as `0/3`, `1/3` and `2/3` behind the last line. What is there already, by the same way, is not made again. Words behind it take only what they name: a use, a side, a kind or a way. All of both games takes some thirty hours of a processor with eight threads. ImageMagick writes the files.
+
+## From the set to a player
+
+**Where it lies.** `package.json` has the addresses under `art`: GitHub's pages of the repository of the set first, its raw files when those do not answer. Both let a page from elsewhere read them (`access-control-allow-origin: *`), and take a question for a part of a file. Releases do not, and jsDelivr takes no repository above 50 MB. GitHub gives pages 1 GB of room and, as a soft limit, 100 GB a month, which is about 4,000 first battles. Whoever hands out a set of his own puts its address there, with a `/` at its end, before he builds the page; with an empty list the page asks nobody.
+
+**What comes over the line** are pictures as AVIF, which every browser unpacks by itself, with colours as fine as brightness (4:4:4) and how much hides what is behind as a grey picture of its own. Pictures made for cards are far larger. Tried on 19 enlarged pictures, in bits for each point and in decibels of nearness to what was packed, more being nearer:
+
+| | Bits | dB |
+|---|---:|---:|
+| UASTC, which can become the blocks of any card, packed once more by zstd | 7.1 | 42.6 |
+| the same, made to pack better | 5.9 | 36.8 |
+| ETC1S of the same makers | 1.5 | 33.1 |
+| WebP, quality 75 and 85 | 1.5 and 2.1 | 34.5 and 37.0 |
+| AVIF, quality 50, 60 and 70 | 0.8, 1.2 and 1.7 | 33.3, 35.3 and 37.5 |
+
+Most of the loss is in the grain of ground and leaves. Seen half as large, as the usual camera shows a picture of four times the size, quality 50 has 37 dB. The blocks that the card gets (BC7, or ASTC on phones and tablets) have 30 to 50 dB, 40 in the mean. `rust/enlarge` makes them on the player's machine: 26 million points a second on one processor in WebAssembly, on a busy rented machine.
+
+**Packs** (`src/browser/artform.ts`). Pictures that belong to the same sides lie together, up to 64 KB, each pack under the name of its checksum, and one index says which pack has which picture. So a pack never changes, a broken one is known, and a new set shares all that has not changed with the one before. There are two sets in one: as large as the pictures come, and at most twice as large as the game's. All 6,407 pictures will be about 400 MB and 260, and less than 700 together, since those that come at most twice as large are the same in both. By eye no more than quality 50 is needed for the large ones: laid beside the picture as it was made, point for point, one does not find the difference.
+
+```
+node tools/art/pack.ts MASTERS LIST OUT
+```
+
+**Who asks** (`src/browser/page/art.ts`, `artset.ts`) is a worker that does nothing else. It asks out of a second one without an address of its own, so that GitHub does not hear from which page it is asked: that would be the address of a friend at whose house the page comes from. It says no language, sends no cookie and sets none. What has come is kept in the browser's database, since a page without `https` has no files. Six files at once come for what is in sight. What the game has loaded and not shown yet comes one by one, with rests, so that a game over the same line does not wait for it.
+
+**When something is wrong** the game does not notice. A broken pack is asked for once more; a line on which no byte comes for 15 seconds is given up; after three failures, or when the server asks for it, nobody asks for a minute. What does not come the machine makes itself, as it does for mods. Whoever has told his browser to save data gets nothing from the net. Below 8 Mbit a second the smaller pictures come also where the large ones were wanted.
+
+**What a battle needs,** counted in two games of two players, with the sizes that the whole set will have. In sight at the start are 76 to 120 pictures.
+
+| | Pictures | On the line, MB | On the card, MB |
+|---|---:|---:|---:|
+| Loaded at the start, small map, at most twice as large | 285 | 7 | 72 |
+| the same, as large as they come | 285 | 11 | 212 |
+| Loaded after a fight, in a town, at most twice as large | 666 | 25 | 245 |
+| the same, as large as they come | 666 | 38 | 767 |
+
+Over a line of 10 Mbit a second all but one or two of those in sight were there 5 seconds after the game had begun, as over 50 and 250: unpacking took longer than the line there. Only what is seen goes to the card.
+
+**Who hosts at home** gives none of it away over his line: whoever comes from outside gets the pictures from GitHub. For the browsers of the same house the hosting program fetches each pack once, and keeps it in `pictures` beside its start files (`tools/host/pictures.ts`).
