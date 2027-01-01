@@ -192,7 +192,7 @@ case $command in
     exec 7>&-
     cd "$here" && exec "${QEMU:-qemu-aarch64}" "$program" "$@"
     ;;
-  all) check; tests; WASM=1 tests; exec 7>&-; same threads 500 20 ;;
+  all) check; tests; WASM=1 tests; exec 7>&-; same threads 500 20; same threads grow 800 ;;
   cargo) cargo "$@" ;;
   *) sed -n '2,/^$/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac

@@ -4,10 +4,10 @@
  *   node judge/rustways.ts <folder of Zero Hour, with Generals in ZH_Generals> <game>... [--steps 3000] [--ways 1,2,3,8,8b,node1,node4,page1,page4,arm1] [--keep DIR] [--jobs 3]
  *
  * <game> is a file that a page or a robot has kept, the settings of a battle ("US=1;M=07maps/...;S=...") or numbers of games of people who press whatever is there (`wild:1-40`, rust/line/src/wild.rs).
- * A way is so many threads natively, `b` from the end of every batch, `node` and `page` with so many, `arm` by qemu (rust/x arm). What parts says in which step, and the game is kept in DIR.
+ * A way is so many threads natively, `b` from the end of every batch, `node` and `page` with so many, `arm` by qemu (rust/x arm). What parts says in which step. The games are kept in DIR, and beside them what was said by a way that did not come to the end.
  */
 import { execFile, execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
@@ -85,6 +85,7 @@ await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
       const line = lastLine(text), sum = isGood ? /^[\da-f]{8} behind frame \d+, \d+ things/.exec(line)?.[0] : undefined
       first ??= sum
       if (!sum || sum !== first) answers.push(`${way}: ${sum ?? line.slice(0, 300)}`)
+      if (!sum) writeFileSync(join(folder, `${basename(file)}.${way}.txt`), text)
     }
     if (answers.length) bad++
     console.log(`${basename(file)}: ${first ?? 'nobody has come to the end'}${answers.length ? `, BUT ${answers.join('; ')}` : `, the same in ${ways.length} ways`}`)

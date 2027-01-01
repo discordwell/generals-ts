@@ -7,6 +7,8 @@
 mod beside;
 mod columns;
 mod gather;
+#[cfg(target_family = "wasm")]
+mod memory;
 
 pub use beside::Beside;
 pub use columns::Columns;
@@ -137,6 +139,8 @@ impl Threads {
         if self.helpers.is_empty() || parts < 2 || self.is_alone.load(Relaxed) || self.is_busy.swap(true, SeqCst) {
             return (0..parts).for_each(work);
         }
+        #[cfg(target_family = "wasm")]
+        memory::grow_ahead();
         let shared = &*self.shared;
         let work: Job = &work;
         // SAFETY: only the lifetime is another one. No thread holds the reference when this function returns: see the end of `inside` below.

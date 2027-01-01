@@ -1,10 +1,14 @@
 //! Many bodies that push each other: the first word it prints is the same on 1 to 8 threads, natively and in WebAssembly, and the rest says how fast it was.
 //! threads [BODIES] [STEPS], with THREADS=N
+//! threads grow [MEGABYTES]: all threads ask for memory at the same time and keep it, 8 MB in each job. Where one is told that what another has let grow is out of bounds, it stops (memory.rs).
 
 use std::time::Instant;
 use threads::{Gathered, Threads};
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("grow") {
+        return grow(std::env::args().nth(2).and_then(|rounds| rounds.parse().ok()).unwrap_or(1400));
+    }
     let word = |at: usize, usual: usize| std::env::args().nth(at).and_then(|word| word.parse().ok()).unwrap_or(usual);
     let (count, steps) = (word(1, 2000), word(2, 50));
     let threads = Threads::from_environment();
@@ -48,6 +52,26 @@ fn main() {
         times[0],
         times[times.len() / 2]
     );
+}
+
+fn grow(megabytes: usize) {
+    const PARTS: usize = 16;
+    const SIZE: usize = 8192;
+    let threads = Threads::from_environment();
+    let model: Vec<u8> = (0..SIZE).map(|i| (i * 7) as u8).collect();
+    let mut all: Vec<Vec<Vec<u8>>> = (0..PARTS).map(|_| Vec::new()).collect();
+    for _ in 0..megabytes / 8 {
+        threads.each(&mut all[..], 1, |_, mine| fill(&mut mine[0], &model));
+    }
+    let sum = all.iter().flatten().fold(0x811c_9dc5_u32, |sum, one| (sum ^ one[sum as usize % SIZE] as u32).wrapping_mul(0x0100_0193));
+    println!("{sum:08x}   {megabytes} MB on {} threads", threads.count())
+}
+/// Half a megabyte in small pieces, in one function: what it knows of the memory's end it knows from its beginning.
+#[inline(never)]
+fn fill(mine: &mut Vec<Vec<u8>>, model: &[u8]) {
+    for _ in 0..64 {
+        mine.push(model.to_vec())
+    }
 }
 
 /// Its own function for the browser's sake: WebAssembly gets its fast code at the next call, and a loop in `main` waits for that in vain.
