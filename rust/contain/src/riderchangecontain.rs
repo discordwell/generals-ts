@@ -171,6 +171,11 @@ impl RiderChangeContain {
 
 /// aiEvacuateInstantly: whoever sat on it is beside it at once.
 fn throwOut(w: &mut Now, this: Idx<OpenContain>, newRider: Option<Obj>) {
+    if w.isExact() {
+        // All on its list are ordered off, and so is the new one, who stands on it already: he is put beside it too, and then he sits on it.
+        let bike = owner(w, this);
+        return order(w, bike, |w, ai| AIUpdateInterface::aiEvacuateInstantly(w, ai, true, CommandSourceType::CMD_FROM_AI));
+    }
     let old: Vec<Obj> = w[this].m_containList.iter().copied().filter(|rider| Some(*rider) != newRider).collect();
     for rider in old {
         OpenContain::markAllPassengersDetected(w, this);

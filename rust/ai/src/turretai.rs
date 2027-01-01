@@ -518,13 +518,10 @@ impl AIUpdateInterface {
         Self::turret(w, this, tur).is_some_and(|turret| TurretAI::isTurretInNaturalPosition(w, turret))
     }
     /// True iff the turret that has this slot is trying to aim at the victim, BUT not yet pointing in the right dir.
-    pub fn isWeaponSlotOnTurretAndAimingAtTarget(w: &W, this: Ai, wslot: WeaponSlotType, victim: Obj) -> bool {
+    /// One that aims at somebody who is dead forgets him when it is asked.
+    pub fn isWeaponSlotOnTurretAndAimingAtTarget(w: &mut W, this: Ai, wslot: WeaponSlotType, victim: Obj) -> bool {
         let turret = AIUpdateInterface::getWhichTurretForWeaponSlot(w, this.idx(), wslot).and_then(|tur| Self::turret(w, this, tur));
-        turret.is_some_and(|turret| {
-            let it = &w[turret];
-            it.m_turretStateMachine.m_currentState == AIM
-                && it.m_target == TurretTargetType::TARGET_OBJECT
-                && it.m_turretStateMachine.m_goalObjectID == w.getID(victim)
-        })
+        let aims = turret.filter(|turret| w[*turret].m_turretStateMachine.m_currentState == AIM);
+        aims.is_some_and(|turret| TurretAI::getTurretTarget(w, turret, true).is_some_and(|it| matches!(it, Target::Object(it) if it == victim)))
     }
 }

@@ -23,6 +23,7 @@ mod mobmemberslavedupdate;
 mod mood;
 mod slavedupdate;
 mod turretai;
+pub use aidock::leaveDockForGood;
 pub use aienter::*;
 pub use aigroup::{groupDo, teamDo};
 pub use aiguard::*;

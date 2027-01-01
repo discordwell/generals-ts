@@ -76,6 +76,8 @@ impl CheckpointUpdate {
         let next = match open {
             true if radius > 0.0 => radius - step,
             false if radius < whole => radius + step,
+            // In the order of the original it is put into its cells anew in each step, before whoever else is in them.
+            _ if w.isExact() => radius,
             _ => return,
         };
         let me = me.idx();

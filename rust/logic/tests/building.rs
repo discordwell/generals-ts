@@ -461,6 +461,28 @@ fn a_truck_brings_money() {
     }
 }
 
+/// A truck that is gone at once, without dying, leaves its place before the warehouse to others.
+#[test]
+fn who_is_gone_keeps_no_place_at_a_dock() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let warehouse = b.put(b.warehouse, 0, 200.0, 0.0);
+        let truck = b.put(b.truck, 1, 30.0, 30.0);
+        let id = b.w.now(truck, |w| {
+            let ai = w.mine(w[truck].m_ai.unwrap());
+            let order = AICommandParms::new(AICommandType::AICMD_DOCK, CommandSourceType::CMD_FROM_PLAYER);
+            AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj: Some(warehouse), ..order });
+            w.getID(truck)
+        });
+        let dock = b.w[warehouse].m_behaviors.iter().find_map(|it| it.down::<SupplyWarehouseDockUpdate>()).unwrap();
+        let hasPlace = move |b: &Base| b.w[dock].m_approachPositionOwners.contains(&id);
+        b.until(10 * SECOND, hasPlace);
+        b.w.now(truck, |w| TheGameLogic_destroyObject(w, truck));
+        b.steps(2);
+        assert!(!hasPlace(&b), "{order:?}")
+    }
+}
+
 /// An upgrade costs, takes its time, and everybody who knows it is better at once, and so is whoever comes later.
 #[test]
 fn an_upgrade_is_for_all() {

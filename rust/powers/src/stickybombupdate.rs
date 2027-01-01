@@ -137,9 +137,10 @@ impl StickyBombUpdate {
                 m_damageStatusType: weapon.m_damageStatusType,
                 ..Default::default()
             };
+            let mut damageInfo = DamageInfo { in_: harm, ..Default::default() }; // One for all, as in the original
             for (victim, distance) in iterateObjectsInRange(w, Around::Pos(pos), radius, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D, |_| true) {
-                let m_amount = if distance <= primary * primary { weapon.m_primaryDamage } else { weapon.m_secondaryDamage };
-                Object_attemptDamage(w, victim, &mut DamageInfo { in_: DamageInfoInput { m_amount, ..harm }, ..Default::default() })
+                damageInfo.in_.m_amount = if distance <= primary * primary { weapon.m_primaryDamage } else { weapon.m_secondaryDamage };
+                Object_attemptDamage(w, victim, &mut damageInfo)
             }
             // And we make FX based on that size too.
             effectAt(&mut w.be(me), data.m_geometryBasedDamageFX, &pos)

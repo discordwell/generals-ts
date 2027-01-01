@@ -154,7 +154,7 @@ calls! {
     fn StealthUpdate_getDisguisedPlayerIndex(w: &W, this: Obj) -> Option<u8> = None;
     // ai
     /// Whether the turret that has this slot is still turning to him
-    fn AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w: &W, this: Mine<AIUpdateInterface>, wslot: WeaponSlotType, victim: Obj) -> bool = false;
+    fn AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w: &mut W, this: Mine<AIUpdateInterface>, wslot: WeaponSlotType, victim: Obj) -> bool = false;
     fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
     /// Whom an idle unit takes by itself
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;

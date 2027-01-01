@@ -88,6 +88,9 @@ impl NeutronMissileSlowDeathBehavior {
         let blast = &data::<NeutronMissileSlowDeathBehaviorModuleData>(w, this).m_blastInfo[which];
         let (missilePos, m_sourceID) = (*w[missile].getPosition(), w.getID(missile));
         let by = if w.isOptimized() { DistanceCalculationType::FROM_BOUNDINGSPHERE_3D } else { DistanceCalculationType::FROM_CENTER_2D };
+        // One DamageInfo for all, as in the original: what came of it for one stands there still for the next one.
+        let in_ = DamageInfoInput { m_damageType: DamageType::DAMAGE_EXPLOSION, m_deathType: DeathType::DEATH_EXPLODED, m_sourceID, ..Default::default() };
+        let mut damageInfo = DamageInfo { in_, ..Default::default() };
         for other in reached(w, missile, blast, by) {
             // compute vector from the missile to other object, and try to topple it
             let pos = *w[other].getPosition();
@@ -108,14 +111,8 @@ impl NeutronMissileSlowDeathBehavior {
                 if amount < blast.minDamage { blast.minDamage } else { amount }
             };
             if m_amount != 0.0 {
-                let in_ = DamageInfoInput {
-                    m_damageType: DamageType::DAMAGE_EXPLOSION,
-                    m_deathType: DeathType::DEATH_EXPLODED,
-                    m_sourceID,
-                    m_amount,
-                    ..Default::default()
-                };
-                Object::attemptDamage(w, other, &mut DamageInfo { in_, ..Default::default() });
+                damageInfo.in_.m_amount = m_amount;
+                Object::attemptDamage(w, other, &mut damageInfo);
                 // place a scorch mark if we haven't already
                 if !w[this].m_scorchPlaced {
                     let size = data::<NeutronMissileSlowDeathBehaviorModuleData>(w, this).m_scorchSize;

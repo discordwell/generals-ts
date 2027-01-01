@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, mountFolder, Object as Thing, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -47,6 +47,21 @@ const bits = (n: number): string => {
   const view = new DataView(new ArrayBuffer(4))
   view.setFloat32(0, n)
   return view.getUint32(0).toString(16).padStart(8, '0')
+}
+
+/** Alone at a machine the original moves those in a house to its windows in another frame when they hide from who sits there. In a room, and always in Rust, whoever sits there makes no difference. */
+function hideAsInRooms(): void {
+  const houses = OpenContain.prototype, { monitorConditionChanges } = houses
+  houses.monitorConditionChanges = function () {
+    const draw = this.getObject()?.getDrawable()
+    if (!draw || !this.isGarrisonable()) return monitorConditionChanges.call(this)
+    const looks = new ModelConditionFlags()
+    looks.assign(draw.getModelConditionFlags())
+    looks.set(ModelConditionFlagType.MODELCONDITION_GARRISONED, this.getContainCount() > 0)
+    draw.getModelConditionFlags = () => looks
+    monitorConditionChanges.call(this)
+    delete (draw as Partial<typeof draw>).getModelConditionFlags
+  }
 }
 
 /** Leaves out what no rule asks, as XferJudge in rust/xfer does: how a hidden unit glimmers, when somebody at a window has shot, where somebody went the last time that he was in this state, and whether somebody has asked a weapon if it has loaded. */
@@ -79,6 +94,13 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge) this.m_velMag = 0
     xferFlying.call(this, xfer)
     if (xfer instanceof XferJudge) this.m_velMag = m_velMag
+  }
+  const falling = StructureToppleUpdate.prototype, xferFalling = falling.xfer
+  falling.xfer = function (xfer) {
+    const { m_nextBurstFrame } = this
+    if (xfer instanceof XferJudge) this.m_nextBurstFrame = 0
+    xferFalling.call(this, xfer)
+    if (xfer instanceof XferJudge) this.m_nextBurstFrame = m_nextBurstFrame
   }
   const garrison = GarrisonContain.prototype, xferGarrison = garrison.xfer
   garrison.xfer = function (xfer) {
@@ -295,6 +317,7 @@ if (values.upgrades) {
 const isLoaded = values.start.startsWith('load '), isReplay = values.start.startsWith('replay ')
 if (values.turns || values.parts || values.holes) makeHoles(values, () => true)
 leaveOut()
+hideAsInRooms()
 const seed = (): string => Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')
 /** One number for all objects: of each its number and the sum of its fields, in the order of the list. And one for the heap of those who wait for their turns. Rust: `brief` in rust/saves/src/judge.rs */
 function sumOfAll(): string {

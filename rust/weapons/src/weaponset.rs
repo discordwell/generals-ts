@@ -633,7 +633,8 @@ impl Object {
             }
             let mut damage = Weapon::estimateWeaponDamage(w, weapon, me, victim);
             let mut attackRange = Weapon::getAttackRange(w, weapon, me);
-            let isTurretBusy = w[this].m_ai.is_some_and(|ai| AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w, w.mine(ai), slot, victim));
+            let ai = w[this].m_ai.map(|ai| w.mine(ai));
+            let isTurretBusy = ai.is_some_and(|ai| AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w, ai, slot, victim));
             let mut weaponIsReady = status == WeaponStatus::READY_TO_FIRE && !isTurretBusy;
             // weapon would do no damage against this target. exception: 'unresistable' weapons are allowed to do zero damage.
             if damage <= 0.0 && t.m_damageType != DamageType::DAMAGE_UNRESISTABLE {

@@ -423,10 +423,11 @@ impl ParticleUplinkCannonUpdate {
             m_deathType: data.m_deathType,
             ..Default::default()
         };
+        let mut damageInfo = DamageInfo { in_, ..Default::default() }; // One for all, as in the original
         let isAlive = |w: &W, it: Obj| !w[it].isEffectivelyDead();
         let range = radius * data.m_damageRadiusScalar;
         for (victim, _) in iterateObjectsInRange(w, Around::Pos(at), range, DistanceCalculationType::FROM_CENTER_2D, |it| isAlive(w, it)) {
-            Object::attemptDamage(w, victim, &mut DamageInfo { in_, ..Default::default() })
+            Object::attemptDamage(w, victim, &mut damageInfo)
         }
         // Create a remnant damaging object that will fade over time to represent the burning trail.
         let remnant = findTemplate(w, &data.m_damagePulseRemnantObjectName);
