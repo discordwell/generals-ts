@@ -4,6 +4,7 @@
 import { sha256 } from '../formats/sha256.ts'
 import { readZip, storeZip } from '../formats/zip.ts'
 import { sortOf, SORTS } from './assets.ts'
+import { type Campaign, readCampaign, unreached } from './campaign.ts'
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
 import { isLikeTheirs, tidy } from './words.ts'
 
@@ -48,6 +49,8 @@ export interface Pack {
   names: ReadonlyMap<string, readonly string[]>
   /** What the texts of the pack are in other languages: by 'de', and then as they stand in the rules and events */
   texts: ReadonlyMap<string, ReadonlyMap<string, string>>
+  /** campaign.json5: its missions, when it has some */
+  campaign: Campaign | null
 }
 export interface Opened { pack: Pack | null; mistakes: Said[]; notes: Said[] }
 
@@ -58,6 +61,7 @@ export const LARGEST = { pack: 64 * MB, files: 500, path: 120, text: 64 * KB, ma
 /** In this folder lies the pack on which it builds, and in that its own, so many deep at most. */
 const ON = 'on/', DEEPEST = 4
 const HEAD = 'pack.json5'
+export const CAMPAIGN = 'campaign.json5'
 /** tools/pack.ts writes it. Nobody has to. */
 export const NAMES = 'names.json5'
 export const namesFile = (names: ReadonlyMap<string, readonly string[]>): Bytes =>
@@ -158,7 +162,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
       return null
     }
   }
-  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map() }
+  const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map(), campaign: on?.campaign ?? null }
   // The pack on which it builds lies in it as a whole, so nobody has to get a second one, and no new version of that changes this one.
   const below = new Map([...files].filter(([path]) => path.startsWith(ON)).map(([path, bytes]) => [path.slice(ON.length), bytes]))
   if (below.size > 0 && !on) {
@@ -188,7 +192,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
       if (bytes.length > most) tell(path, `it has ${Math.ceil(bytes.length / KB)} KB, and ${most / KB} is the most`)
       return bytes.length <= most
     }
-    if (path === HEAD) isSmaller(LARGEST.text)
+    if (path === HEAD || path === CAMPAIGN) isSmaller(LARGEST.text)
     else if (path === NAMES) {
       const node = isSmaller(4 * LARGEST.text) ? reads(path) : null
       if (node?.is === 'group') for (const { name, line, value } of node.all) {
@@ -211,7 +215,7 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
         if (node?.is === 'group') for (const { name, line, value } of node.all) value.is === 'text' && value.text.length <= 1000 ? all.set(name, value.text) : tell(path, 'behind each text stands what it is in this language, in quotes', line)
         texts.set(language, all)
       }
-    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, rules/, events/, assets/, maps/, text/ and on/')
+    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, campaign.json5, rules/, events/, assets/, maps/, text/ and on/')
   }
   if (size > LARGEST.pack) tell(HEAD, `a pack has ${LARGEST.pack / MB} MB at most, and not ${Math.ceil(size / MB)}`)
 
@@ -230,6 +234,12 @@ export function openPack(given: Files, on?: Pack, depth = 0): Opened {
     for (const word of ['name', 'author'] as const) if (pack[word] === '' && !head.all.some(({ name }) => name === word)) tell(HEAD, `it says no ${word} yet, as ${word}: "${word === 'name' ? 'Wizard Wars' : 'somebody'}"`)
   }
   if (pack.on !== '' && !on) tell(HEAD, `it builds on ${pack.on}, and that is not here: put the folder of that pack into this one, as on/`)
+  const story = (files.get(CAMPAIGN)?.length ?? Infinity) <= LARGEST.text ? reads(CAMPAIGN) : null
+  if (story) {
+    const folders = new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/') + 1)))
+    pack.campaign = readCampaign(story, (text, line) => tell(CAMPAIGN, text, line), path => path.startsWith('maps/') ? folders.has(path.slice('maps/'.length)) : assets.has(path.slice('assets/'.length)))
+    for (const key of pack.campaign ? unreached(pack.campaign) : []) notes.push({ file: CAMPAIGN, line: 1, text: `nobody ever comes to the mission "${key}"` })
+  }
   Object.assign(pack, { assets, maps, names, texts, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
   const length = new TextEncoder().encode(pack.set).length
   if (length > LARGEST.text) tell(HEAD, `its rules and events have ${Math.ceil(length / KB)} KB together, and ${LARGEST.text / KB} is the most`)
