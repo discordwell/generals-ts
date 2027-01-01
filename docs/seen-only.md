@@ -293,7 +293,14 @@ outside. So there is no second client, and no rule of the game runs on that mach
 - **The first picture** waits until all has come that this player knows, four seconds at most. So loading the page again in the middle of a match is the same as coming for the first time.
 - **May I build here** and which pointer there is his own page answers by what it has, which is what he knows.
 
-`node tools/play.ts FOLDER --match ws://HOST:PORT/,TICKET` opens such a page. `judge/guesthost.ts` is a small host for trying it, with the engine in TypeScript.
+`node tools/play.ts FOLDER --match ws://HOST:PORT/play,TICKET` opens such a page, and `tools/robot.ts --match` plays in it. Three that find out whether it is right:
+
+- `node judge/guest.ts FOLDER --line 150/2` has the page's part in Node, over `rust/host` and a bad line, and somebody beside it who watches the same match: where each thing stands, how well it is, and whether anything of the player's own is missing. Two minutes, no browser.
+- `node tools/hosted.ts FOLDER --people 2 --lines 40/0,150/2` has pages with a robot at each mouse, every one over a line of its own that the kernel makes bad; `--still 1 --again 60` loads one of them again in the middle. It says kilobits, milliseconds, megabytes, and how evenly units move.
+- `judge/guesthost.ts` is a small host with the engine in TypeScript, for a day on which the other one does not stand.
+
+Measured on a busy worker (2027-01-01), a robot against a robot: 30 letters a second with 15 kbit/s, 45 with all heads. The letters take the page 0.3 ms a frame. With 150 ms there and back and 2 of 100 packets lost a unit's step is off its speed by 0.08 units of the map, 95 of 100 by 0.5: two points of the screen are one unit. A page that is
+loaded again is back in the match after 4.7 s; a browser that knew nothing yet is in it after 10 to 11.
 
 ## The first form that can be played
 

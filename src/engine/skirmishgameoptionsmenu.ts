@@ -346,15 +346,17 @@ export function updateMapStartSpots(myGame: GameInfo, buttonMapStartPositions: G
     const gs = myGame.getSlot(i)!
     if (onLoadScreen) {
       if (gs.getApparentStartPos() >= 0 && gs.getApparentStartPos() < Math.min(ROWS, mmd.m_numPlayers) && gs.getPlayerTemplate() > PLAYERTEMPLATE_MIN) {
-        const displayNumber = `NUMBER:${i + 1}`
-        GadgetButtonSetText(buttonMapStartPositions[gs.getApparentStartPos()]!, G.TheGameText!.fetch(displayNumber))
+        // A map for more than eight has places without a button.
+        const button = buttonMapStartPositions[gs.getApparentStartPos()], displayNumber = `NUMBER:${i + 1}`
+        if (button) GadgetButtonSetText(button, G.TheGameText!.fetch(displayNumber))
       }
     } else {
       if (gs.getStartPos() >= 0 && gs.getStartPos() < mmd.m_numPlayers && gs.getPlayerTemplate() > PLAYERTEMPLATE_MIN) {
-        const displayNumber = `NUMBER:${i + 1}`
-        GadgetButtonSetText(buttonMapStartPositions[gs.getStartPos()]!, G.TheGameText!.fetch(displayNumber))
+        const button = buttonMapStartPositions[gs.getStartPos()], displayNumber = `NUMBER:${i + 1}`
+        if (!button) continue
+        GadgetButtonSetText(button, G.TheGameText!.fetch(displayNumber))
         const temp = format(G.TheGameText!.fetch('TOOLTIP:StartPositionN'), i + 1)
-        buttonMapStartPositions[gs.getStartPos()]!.winSetTooltip(temp)
+        button.winSetTooltip(temp)
       }
     }
   }

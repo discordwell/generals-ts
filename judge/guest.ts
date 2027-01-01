@@ -1,0 +1,181 @@
+/**
+ * The page of a guest without a page: src/guest over a real host (rust/host) in Node, over a line as bad as one likes. Somebody who watches reads the same match beside him, and what the guest's twins are is held against what he is told.
+ *
+ *   node judge/guest.ts <folder of Zero Hour, with Generals in ZH_Generals> [--computers 3] [--map "Tournament Desert"] [--level M] [--seconds 120] [--line 150/2] [--program FILE] [--seed 3]
+ *
+ * --line 150/2   milliseconds there and back, and of 100 packets so many lost: what comes behind a lost one on the same of the three lines waits for it, as with TCP
+ * The guest gives orders too: his units go about the map, so that he sees others.
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { connect, createServer, type Socket } from 'node:net'
+import { createInterface } from 'node:readline'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { Clock, G, GameMessage_Type, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { GuestMatch } from '../src/guest/match.ts'
+import { abreast } from '../src/net/abreast.ts'
+import { HostedLine } from '../src/net/hosted.ts'
+import { Guest, type Shown } from '../src/seen/guest.ts'
+import { ahead, F, PLACE } from '../src/seen/row.ts'
+import { M } from '../src/seen/world.ts'
+import { Dice } from './dice.ts'
+import { nodeFolder } from './disk.ts'
+import { mountMaps } from './maps.ts'
+import { withOurMaps } from './ourmaps.ts'
+
+const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
+  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' },
+} })
+if (!given) throw new Error('usage: node judge/guest.ts <folder of Zero Hour> [--computers 3] [--line 150/2], see the head of this file')
+const root = resolve(import.meta.dirname, '..'), game = resolve(given), folder = withOurMaps(given), env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1', THREADS: '2' }
+const [delay, loss] = values.line.split('/').map(Number) as [number, number], dice = new Dice(Number(values.seed)), LATE = 200
+
+const program = values.program ? resolve(values.program) : spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
+const port = 8200 + Math.floor(Math.random() * 700), tickets = new Map<string, string>()
+const host = spawn(program, ['play', `port=${port}`, 'people=1', 'watchers=1', `computers=${values.computers}`, `level=${values.level}`, `map=${values.map}`, `seed=${values.seed}`, 'save=build/host-guest'], { env, cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
+process.on('exit', () => host.kill())
+createInterface(host.stdout).on('line', line => {
+  const [, slot, ticket] = /^ticket (\d+) ([0-9a-f]{32})/.exec(line) ?? []
+  if (ticket) tickets.set(slot!, ticket)
+  else console.log(`[host] ${line}`)
+})
+while (tickets.size < 2) await new Promise(done => setTimeout(done, 100))
+
+/** A bad line to the host, for the guest alone. */
+const proxy = createServer(from => {
+  const to = connect(port, '127.0.0.1')
+  const lead = (from: Socket, to: Socket): void => {
+    let free = 0
+    from.on('data', bytes => {
+      const now = performance.now()
+      free = Math.max(free, now + delay / 2 + (dice.chance(loss / 100) ? delay + LATE : 0))
+      setTimeout(() => to.destroyed || to.write(bytes), free - now)
+    })
+    from.on('close', () => to.destroy())
+    from.on('error', () => to.destroy())
+  }
+  from.setNoDelay(true)
+  to.setNoDelay(true)
+  lead(from, to)
+  lead(to, from)
+})
+const bad = await new Promise<number>(done => proxy.listen(0, '127.0.0.1', () => done((proxy.address() as { port: number }).port)))
+
+// The one who watches: he reads, and has no engine.
+const bytesOf = (ticket: string): Uint8Array => Uint8Array.from({ length: 16 }, (_, i) => parseInt(ticket.slice(2 * i, 2 * i + 2), 16))
+const WATCHER = 127, watches = new HostedLine([abreast(`ws://127.0.0.1:${port}/play`)], bytesOf([...tickets].find(([slot]) => slot !== '0')![1]))
+let truth: Guest | null = null
+function watch(now: number): void {
+  watches.step(now)
+  const { setup } = watches
+  // All of the map is in front of him, so places come as exactly as they are ever told.
+  if (setup) watches.look({ x: setup.across / 2, y: setup.across / 2, across: setup.across, up: setup.across })
+  watches.takeNews()
+  for (const letter of watches.letters()) {
+    if (!setup) continue
+    if (letter.isFirst) truth = new Guest(setup.across, setup.wide * setup.high, WATCHER)
+    truth?.read(letter.bytes)
+    watches.confirm(...truth!.confirmation())
+  }
+}
+
+GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
+Clock.QueryPerformanceCounter = () => performance.now()
+mountFolder('', nodeFolder(game))
+mountFolder('ZH_Generals', nodeFolder(join(game, 'ZH_Generals')))
+mountMaps(join(root, 'maps'))
+setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+G.TheVersion = new Version()
+G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+const engine = new HeadlessGameEngine()
+G.TheGameEngine = engine
+engine.init_int_char(2, ['guest', '-headless'])
+Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false })
+const guest = GuestMatch.at([`ws://127.0.0.1:${bad}/play`], tickets.get('0')!, () => {}), logic = G.TheGameLogic!
+
+interface Counts { frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[] }
+const counts: Counts = { frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [] }, times: number[] = []
+/** What he has against what there is: the same kind of the same player, as near as it can be. Houses in the fog are as he saw them last. */
+function compare(): void {
+  const frame = guest.letters!.before + guest.letters!.ran, all = truth!, near = new Map<number, Shown[]>()
+  if (Math.abs(all.frame - frame) > 12) return
+  counts.frames++
+  for (const shown of all.shown.values()) near.set(shown.row[F.LOOK]!, [...near.get(shown.row[F.LOOK]!) ?? [], shown])
+  const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE
+  const me = G.ThePlayerList!.getLocalPlayer()!
+  let own = 0
+  for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
+    const name = guest.twins.nameOf(it.getID())
+    if (name < 0) continue
+    const mine = guest.letters!.guest!.shown.get(name)!.row, pos = it.getPosition()!
+    if (it.getControllingPlayer() === me) own++
+    if (mine[F.MARKS]! & (M.BUILDING | M.SHOT)) continue
+    counts.twins++
+    let best = Infinity, other: Shown | null = null
+    for (const shown of near.get(mine[F.LOOK]!) ?? []) {
+      const far = Math.hypot(at(shown, 0) - pos.x, at(shown, 1) - pos.y)
+      if (far < best && shown.row[F.OWNER] === mine[F.OWNER]) [best, other] = [far, shown]
+    }
+    if (!other || best > 40) counts.lost++
+    else {
+      counts.far.push(best)
+      const body = it.getBodyModule(), ratio = body && body.getMaxHealth() > 0 ? body.getHealth() / body.getMaxHealth() : 0
+      if (best < 2 && Math.abs(ratio - other.row[F.HEALTH]! / 255) > 0.1) counts.health++
+    }
+  }
+  const index = me.getPlayerIndex(), there = [...all.shown.values()].filter(({ row }) => row[F.OWNER] === index).length
+  counts.own += there
+  counts.missing += Math.max(0, there - own)
+}
+/** All that can walk go somewhere else. */
+function send(): void {
+  const me = G.ThePlayerList!.getLocalPlayer()!, units: Thing[] = []
+  for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me && it.getAI() && !it.isKindOf(KindOfType.KINDOF_IMMOBILE) && guest.twins.nameOf(it.getID()) >= 0) units.push(it)
+  if (units.length === 0) return
+  const group = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+  group.appendBooleanArgument(true)
+  for (const unit of units) group.appendObjectIDArgument(unit.getID())
+  const place = units[0]!.getPosition()!.clone(), { across } = watches.setup!
+  place.x = dice.between(0.1, 0.9) * across
+  place.y = dice.between(0.1, 0.9) * across
+  G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_MOVETO).appendLocationArgument(place)
+}
+
+const began = performance.now(), end = began + Number(values.seconds) * 1000
+let ranAt = 0, stood = 0, sentAt = 0
+while (performance.now() < end) {
+  const now = performance.now()
+  watch(now)
+  guest.update(now)
+  const network = G.TheNetwork
+  G.TheGameClient!.updateHeadless()
+  G.TheMessageStream!.propagateMessages()
+  if (network?.isInGame()) {
+    network.liteupdate()
+    for (let due = network.framesDue(); due > 0; due--) {
+      network.UPDATE()
+      if (!network.isFrameDataReady()) break
+      const from = performance.now()
+      guest.logic.UPDATE()
+      times.push(performance.now() - from)
+      if (ranAt > 0) stood = Math.max(stood, from - ranAt)
+      ranAt = performance.now()
+      G.TheMessageStream!.propagateMessages()
+    }
+    if (truth && guest.letters!.ran > 30 && guest.letters!.ran % 10 === 0) compare()
+    if (now - sentAt > 5000 && guest.letters!.ran > 60) {
+      sentAt = now
+      send()
+    }
+  } else if (G.TheGameLogic!.isInGame() || G.TheWritableGlobalData!.m_pendingFile) {
+    network?.UPDATE()
+    guest.logic.UPDATE()
+  }
+  await new Promise(done => setTimeout(done, 4))
+}
+const part = (list: number[], of: number): string => (list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(of * list.length))] ?? NaN).toFixed(2)
+console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
+console.log(`of his own ${counts.own} things ${counts.missing} are not here; a frame takes ${part(times, 0.5)} ms, 95 of 100 ${part(times, 0.95)}, ${part(times, 1)} at most; the longest pause between two frames was ${stood.toFixed(0)} ms`)
+const isGood = counts.frames > 50 && counts.twins > 100 && counts.lost < 0.01 * counts.twins && counts.missing < 0.01 * counts.own
+console.log(isGood ? 'yes' : 'NO')
+process.exit(isGood ? 0 : 1)

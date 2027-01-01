@@ -8,11 +8,12 @@ import { fogWord } from '../rust/fog.ts'
 import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
 import { levelGround } from '../rust/twins.ts'
-import { FACT, KIND, NAMED, NOTE, textOf } from '../seen/kinds.ts'
+import { FACT, NOTE } from '../seen/kinds.ts'
 import { type Heard, keyOf } from '../seen/letter.ts'
 import { ahead, DRIFT, F, PLACE, TURN } from '../seen/row.ts'
 import type { Shown } from '../seen/guest.ts'
 import { M, NOBODY } from '../seen/world.ts'
+import { type Scene, sayHeard } from './heard.ts'
 import type { Letters } from './letters.ts'
 import { Lists } from './lists.ts'
 import { Out } from './out.ts'
@@ -20,11 +21,6 @@ import { Out } from './out.ts'
 /** `has` in twins.rs */
 const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21,
   DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25
-/** `Says` there */
-const SAY = {
-  SHOT: 1, BURST: 2, HIT: 3, EFFECT: 5, SOUND: 6, MESSAGE: 7, EVA: 8, FLOATING: 10, LASER: 11, PARTICLES: 12, LOOP: 13, ANIMATION: 14, FLASH: 15, SCRIPT: 16, UPLINK: 17, RADAR: 18, STREAM: 19, GRID: 21, ANIMATION_AT: 22, MISC_SOUND: 23, HEALED: 24, DETECTED: 25, PING: 26,
-  ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DEBRIS: 36, FADE: 37, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66,
-} as const
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
 const STATE = { STATUS: 0, DISABLED: 4, UPGRADES: 8, DEEDS: 12, BONUS: 13, WEAPON_SET: 14, MOST: 15, MAKER: 16, BUILDER: 17, COMMANDS: 18 } as const
 const SEEMS = { STATUS: 0, DISABLED: 4, BONUS: 8, TURRET: 9, PITCH: 10 } as const
@@ -72,7 +68,6 @@ export interface Puppet {
 const S = ObjectStatusTypes
 /** Of a mask with so many bits those that each of its words has. */
 const wordsFor = (count: number): number[] => [0, 1, 2, 3].map(word => (count >= 32 * (word + 1) ? -1 : count <= 32 * word ? 0 : (1 << (count - 32 * word)) - 1))
-const NOBODYS = 0x40000000
 const CONDITIONS = wordsFor(ModelConditionFlagType.MODELCONDITION_COUNT), STATUSES = wordsFor(S.OBJECT_STATUS_COUNT), DISABLEDS = wordsFor(DisabledType.DISABLED_COUNT)
 const settled = (off: number): number => (Math.abs(off) < SMALL ? 0 : off * LEFT)
 const short = (angle: number): number => angle - TURNS * Math.round(angle / TURNS)
@@ -194,7 +189,7 @@ export class LetterTwins {
   private keyAt(look: number, x: number, y: number): string { return `${look} ${Math.round(x)} ${Math.round(y)}` }
 
   private frame(): void {
-    const { out, letters } = this, logic = G.TheGameLogic!, guest = letters.guest!, now = letters.next()
+    const { out, letters } = this, logic = G.TheGameLogic!, guest = letters.guest!, now = letters.next(), lists = this.lists!
     out.clear()
     // It goes on, and stands so many frames behind the one in which it began here: the clocks of weapons and powers are those of the host.
     out.all([0, now - this.beganAt, 0, 0, 0])
@@ -261,6 +256,9 @@ export class LetterTwins {
     this.players()
     const events = out.later()
     count = 0
+    const scene: Scene = {
+      idOf: name => this.idOf(name), placeOf: id => this.byId.get(id) ?? null, text: number => guest.text(number), weaponOf: name => lists.weaponOf.get(name) ?? 0, onSuperweapon: (owner, look) => this.onSuperweapon(owner, look),
+    }
     const heard = [...this.early.splice(0), ...letters.takeEvents().map(event => ({ event, until: now + WAITS }))]
     for (const { event, until } of heard) {
       // What must not get lost may come before those of whom it is.
@@ -269,7 +267,7 @@ export class LetterTwins {
         continue
       }
       const at = out.length, size = out.later()
-      if (this.say(event)) {
+      if (sayHeard(event, out, scene)) {
         size(out.length - at - 1)
         count++
       } else out.length = at
@@ -538,265 +536,5 @@ export class LetterTwins {
     out.int(G.TheTerrainLogic!.m_activeBoundary)
     out.int(cells.length / 2)
     for (let i = 0; i < cells.length; i += 2) out.int(fogWord(cells[i]!, cells[i + 1] === 2, cells[i + 1]! > 0))
-  }
-
-  private begins(kind: number): void {
-    this.out.int(kind)
-    this.out.int(0)
-    this.out.int(0)
-  }
-  /** What can be seen or heard and is no thing. False: this page does not know it. */
-  private say(event: Heard): boolean {
-    const { out } = this, { kind, number, things, more, end } = event, text = NAMED.has(kind) ? this.letters.guest!.text(number) : '', terrain = G.TheTerrainLogic!
-    const id = (at: number): number => (things[at] === undefined || things[at]! < 0 ? 0 : this.byName.get(things[at]!)?.id ?? 0), who = id(0)
-    const at = (place: readonly [number, number, number]): void => out.place(place[0], place[1], terrain.getGroundHeight(place[0], place[1]) + place[2])
-    const his = who ? this.byId.get(who)! : null
-    const here = (): void => { if (his) out.place(his.x, his.y, his.z); else at([event.x, event.y, event.high]) }
-    const there = (): void => { if (end) at(end); else here() }
-    // A circle on the ground of somebody who is not seen is known by where it lies.
-    const whose = (): number => id(1) || NOBODYS + Math.round(event.x) * 0x1000 + Math.round(event.y)
-    const ints = (...from: number[]): void => { for (const n of from) out.int(more[n] ?? 0) }
-    // Of somebody who is not here any more there is nothing to show.
-    const needsHim = things.length > 0 && things[0]! >= 0 && !who
-    if (needsHim || (NAMED.has(kind) && text === '' && kind !== KIND.LASER)) return false
-    switch (kind) {
-      case KIND.EFFECT: case KIND.SOUND:
-        this.begins(kind === KIND.EFFECT ? SAY.EFFECT : SAY.SOUND)
-        out.int(who)
-        here()
-        out.text(text)
-        return true
-      case KIND.SHOT:
-        this.begins(SAY.SHOT)
-        out.int(who)
-        out.int(this.lists!.weaponOf.get(text) ?? 0)
-        ints(0, 1)
-        out.int(id(1))
-        there()
-        return true
-      case KIND.BURST:
-        this.begins(SAY.BURST)
-        out.int(id(1))
-        out.int(this.lists!.weaponOf.get(text) ?? 0)
-        here()
-        return true
-      case KIND.HIT:
-        this.begins(SAY.HIT)
-        out.int(who)
-        out.int(id(1))
-        out.int(number)
-        out.real(1)
-        return true
-      case KIND.MESSAGE:
-        this.begins(SAY.MESSAGE)
-        out.text(text)
-        return true
-      case KIND.FLOATING:
-        this.begins(SAY.FLOATING)
-        ints(0, 1)
-        here()
-        out.text(text)
-        return true
-      case KIND.MISC_SOUND:
-        this.begins(SAY.MISC_SOUND)
-        out.int(who)
-        out.text(text)
-        return true
-      case KIND.ICON:
-        this.begins(SAY.ICON)
-        here()
-        out.real((more[0] ?? 0) / 64)
-        out.real((more[1] ?? 0) / 64)
-        out.text(text)
-        return true
-      case KIND.DECAL:
-        this.begins(SAY.DECAL)
-        out.int(whose())
-        ints(0, 1)
-        here()
-        out.real(more[2] ?? 0)
-        out.real((more[3] ?? 0) / 1024)
-        out.real((more[4] ?? 0) / 1024)
-        ints(5, 6, 7, 8)
-        out.text(text)
-        return true
-      case KIND.GRID:
-        this.begins(SAY.GRID)
-        out.int(who)
-        ints(0)
-        out.real(more[1] ?? 0)
-        out.real(more[2] ?? 0)
-        ints(3)
-        return true
-      case KIND.PARTICLES_AT:
-        this.begins(SAY.PARTICLES_AT)
-        for (let n = 0; n < 12; n++) out.real(n % 4 === 3 ? [event.x, event.y, terrain.getGroundHeight(event.x, event.y) + event.high][n >> 2]! : (more[n - (n >> 2)] ?? 0) / 1024)
-        out.text(text)
-        return true
-      case KIND.SUB_OBJECTS: {
-        // How many are shown, and then the names, those that are hidden too.
-        const names: string[] = [], shown = more[0] ?? 0
-        for (let at = 1; at < more.length; at += 1 + Math.ceil(more[at]! / 4)) names.push(textOf(more, at))
-        this.begins(SAY.SUB_OBJECTS)
-        out.int(who)
-        for (const list of [names.slice(0, shown), names.slice(shown)]) {
-          out.int(list.length)
-          for (const name of list) out.text(name)
-        }
-        return true
-      }
-      case KIND.DEBRIS:
-        this.begins(SAY.DEBRIS)
-        out.int(who)
-        ints(0, 1)
-        for (let at = 2; at < more.length; at += 1 + Math.ceil(more[at]! / 4)) out.text(textOf(more, at))
-        return true
-      case KIND.FADE:
-        this.begins(SAY.FADE)
-        out.int(who)
-        ints(0, 1)
-        return true
-      case KIND.SCRIPT:
-        this.begins(SAY.SCRIPT)
-        out.int(number)
-        ints(0, 1)
-        for (let n = 0; n < 3; n++) out.int(0)
-        ints(2)
-        return true
-      case KIND.WAVE: case KIND.ANIMATION_AT:
-        this.begins(kind === KIND.WAVE ? SAY.WAVE : SAY.ANIMATION_AT)
-        out.int(who)
-        ints(0)
-        return true
-      case KIND.EVA:
-        this.begins(SAY.EVA)
-        out.int(number)
-        return true
-      case KIND.LASER:
-        this.begins(SAY.LASER)
-        for (let n = 1; n < 4; n++) out.int(id(n))
-        here()
-        there()
-        out.text(text)
-        return true
-      case KIND.STREAM:
-        this.begins(SAY.STREAM)
-        for (let n = 0; n < 4; n++) out.int(id(n))
-        there()
-        return true
-      case KIND.PARTICLES:
-        this.begins(SAY.PARTICLES)
-        out.int(who)
-        ints(0)
-        out.place((more[1] ?? 0) / 64, (more[2] ?? 0) / 64, (more[3] ?? 0) / 64)
-        out.text(text)
-        return true
-      case KIND.LOOP: case KIND.ONCE:
-        this.begins(kind === KIND.LOOP ? SAY.LOOP : SAY.ONCE)
-        out.int(who)
-        if (kind === KIND.LOOP) ints(0)
-        out.text(text)
-        return true
-      case KIND.ANIMATION:
-        this.begins(SAY.ANIMATION)
-        out.int(who)
-        ints(0, 1)
-        return true
-      case KIND.FLASH:
-        this.begins(SAY.FLASH)
-        out.int(who)
-        out.int(id(1))
-        return true
-      case KIND.UPLINK:
-        this.begins(SAY.UPLINK)
-        out.int(who)
-        out.int(number)
-        ints(0, 1)
-        there()
-        return true
-      case KIND.SMOKE:
-        this.begins(SAY.SMOKE)
-        out.int(who)
-        ints(0)
-        out.place((more[1] ?? 0) / 64, (more[2] ?? 0) / 64, (more[3] ?? 0) / 64)
-        out.text(text)
-        return true
-      case KIND.SMOKE_ENDS:
-        this.begins(SAY.SMOKE_ENDS)
-        out.int(who)
-        ints(0, 1)
-        return true
-      case KIND.DECAL_ENDS:
-        this.begins(SAY.DECAL_ENDS)
-        out.int(whose())
-        ints(0)
-        return true
-      case KIND.DECAL_MOVES:
-        this.begins(SAY.DECAL_MOVES)
-        out.int(id(1))
-        ints(0)
-        here()
-        return true
-      case KIND.STRAFED:
-        this.begins(SAY.STRAFED)
-        here()
-        out.text(text)
-        return true
-      case KIND.SCORCH:
-        this.begins(SAY.SCORCH)
-        here()
-        out.real(more[0] ?? 0)
-        return true
-      case KIND.TINT:
-        this.begins(SAY.TINT)
-        out.int(who)
-        out.int(number)
-        ints(0)
-        return true
-      case KIND.SELECTED: case KIND.DESELECTED: case KIND.HEALED:
-        this.begins(kind === KIND.SELECTED ? SAY.SELECTED : kind === KIND.HEALED ? SAY.HEALED : SAY.DESELECTED)
-        out.int(who)
-        return true
-      case KIND.OFFSET:
-        this.begins(SAY.OFFSET)
-        out.int(who)
-        out.place((more[0] ?? 0) / 64, (more[1] ?? 0) / 64, (more[2] ?? 0) / 64)
-        return true
-      case KIND.HIDDEN:
-        this.begins(SAY.HIDDEN)
-        out.int(who)
-        ints(0)
-        return true
-      case KIND.RADAR:
-        this.begins(SAY.RADAR)
-        out.int(number)
-        out.int(id(1))
-        here()
-        return true
-      case KIND.DONE:
-        // A superweapon stands: whose, and which kind. Where it is nobody is told.
-        if (things.length === 0) {
-          this.onSuperweapon(more[0] ?? 0, more[1] ?? 0)
-          return false
-        }
-        this.begins(SAY.DONE)
-        out.int(number)
-        out.int(who)
-        out.int(id(1))
-        ints(0)
-        return true
-      case KIND.DETECTED:
-        this.begins(SAY.DETECTED)
-        out.int(who)
-        out.int(number)
-        return true
-      case KIND.PING:
-        this.begins(SAY.PING)
-        out.int(who)
-        out.int(things.length - 1)
-        for (let n = 1; n < things.length; n++) out.int(id(n))
-        return true
-      default: return false
-    }
   }
 }

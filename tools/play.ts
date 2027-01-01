@@ -106,6 +106,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   rust?: string | undefined
   /** More words of the address, such as { armies: '64' }. */
   asked?: Record<string, string>
+  /** With room for 64 players (src/browser/page/many.ts) */
+  isForMany?: boolean
   /** What of the better graphics is on, as in src/rust/enhance.ts: 213 */
   enhance?: string | undefined
   /** 16 bytes, by which the relay knows this player again. */
@@ -334,12 +336,13 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, asked = {}, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
   if (draw) address.searchParams.set('draw', draw)
+  if (isForMany) address.searchParams.set('many', '')
   const isRust = rust ? rust !== '0' : (askedFor(address.searchParams) ?? USUAL_ENGINE) === 'rust'
   address.searchParams.set('engine', isRust ? 'rust' : 'ts')
   if (isRust && rust) address.searchParams.set('threads', rust)

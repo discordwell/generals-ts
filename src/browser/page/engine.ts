@@ -32,6 +32,8 @@ export function engineWorker(): Worker {
     if (armies !== null) script.searchParams.set('armies', armies)
     if (threads !== null) script.searchParams.set('threads', threads)
   }
+  // ?many: it has room for 64 players (many.ts), for a match that another machine plays (src/guest).
+  if (words.has('many')) script.searchParams.set('many', '')
   return new Worker(script, { type: 'module' })
 }
 

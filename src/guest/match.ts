@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -39,6 +39,8 @@ export class GuestMatch {
   line: GuestLine | null = null
   letters: Letters | null = null
   private readonly hosted: HostedLine
+  /** By this name its logic knows a game as its own (src/rust/line.ts). */
+  private readonly engine: string
   /** The room in which it was agreed on, or null: then all stands in what the host says. */
   private readonly room: RoomOfMatch | null
   /** The match that has been begun here. */
@@ -54,7 +56,11 @@ export class GuestMatch {
   constructor(hosted: HostedLine, room: RoomOfMatch | null = null) {
     this.hosted = hosted
     this.room = room
+    // What a page says of itself in rooms and recordings is who has the frames of its other games.
+    const own = PlayedBy.engine
     this.logic = new GuestLogic(this.twins)
+    this.engine = PlayedBy.engine
+    PlayedBy.engine = own
     this.twins.onSuperweapon = (owner, look) => this.warn(owner, look)
   }
   /** `ticket`: 32 hexadecimal digits. `then` is called when something has come. */
@@ -90,6 +96,8 @@ export class GuestMatch {
     this.line = new GuestLine(me?.slot ?? -1, this.hosted, this.letters, id => this.twins.nameOf(id), names)
     this.line.step(now)
 
+    // Both engines have 64 colours in a game of more than eight (src/engine/manycolours.ts).
+    if (setup.players.length > 8) G.TheMultiplayerSettings!.addColorsForMany()
     const game = this.room?.game ?? new LANGameInfo()
     if (!this.room) {
       game.enterGame()
@@ -105,6 +113,7 @@ export class GuestMatch {
       if (color > 0) place.setColor(color - 1)
       if (start > 0) place.setStartPos(start - 1)
     }
+    game.setEngine(this.engine)
     this.line.onLeave = () => this.room?.leave()
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
