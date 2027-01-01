@@ -18,6 +18,8 @@ export interface ShowOrder {
   men: Bytes | null
   wish: Omit<OwnWish, 'address' | 'men'>
   enhance: number
+  /** How high the even ground lies on which the shadows fall. Without it just below 0. */
+  ground?: number
   background: [number, number, number]
   /** Of one cell, in points of the screen */
   size: number
@@ -59,9 +61,9 @@ const textOf = (bytes: Uint8Array): Bytes => {
   return btoa(all)
 }
 
-/** Puts an even ground at the height 0 into the depth of each picture, for the shadows to lie on, and nobody sees it. Without one the shadow of each part hangs in the air, as far below it as the top of the model is above the
+/** Puts an even ground at this height into the depth of each picture, for the shadows to lie on, and nobody sees it. Without one the shadow of each part hangs in the air, as far below it as the top of the model is above the
  * ground: a wheel's lies beside that of the plate over it. The crate clears pictures of its own, so the ground comes with the clearing. Out: who is told how one looks at it, or null: there is none. */
-function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => void {
+function layGround(gl: WebGL2RenderingContext, height: number): (view: Float32Array | null) => void {
   const program = gl.createProgram(), nothing = gl.createVertexArray(), clear = gl.clear.bind(gl)
   const add = (kind: number, text: string): void => {
     const shader = gl.createShader(kind)!
@@ -71,7 +73,7 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => v
   }
   add(gl.VERTEX_SHADER, `uniform vec4 rows[4];
     void main() {
-      vec4 at = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 400. - 200., -.05, 1.), p = vec4(dot(rows[0], at), dot(rows[1], at), dot(rows[2], at), dot(rows[3], at));
+      vec4 at = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 400. - 200., ${height.toFixed(3)}, 1.), p = vec4(dot(rows[0], at), dot(rows[1], at), dot(rows[2], at), dot(rows[3], at));
       gl_Position = vec4(p.xy, 2. * p.z - p.w, p.w);
     }`)
   add(gl.FRAGMENT_SHADER, 'void main() {}')
@@ -101,12 +103,12 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => v
 /** Our model and the game's, as the crate has them. Several sheets may follow each other with the same ones. */
 interface Stage { key: string; canvas: OffscreenCanvas; gl: WebGL2RenderingContext; look: ReturnType<typeof layGround>; drawing: Drawing; said: string[]; isWarm: boolean }
 let stage: Stage | null = null
-async function stageOf({ wasm, model, animations, skins, file, men, wish, size }: ShowOrder): Promise<Stage> {
-  const key = JSON.stringify([wasm, model, animations, skins, file, men, wish])
+async function stageOf({ wasm, model, animations, skins, file, men, wish, size, ground = -0.05 }: ShowOrder): Promise<Stage> {
+  const key = JSON.stringify([wasm, model, animations, skins, file, men, wish, ground])
   if (stage?.key === key) return stage
   const said: string[] = [], canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
   console.warn = (...words: unknown[]) => said.push(words.join(' '))
-  const look = layGround(gl), drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
+  const look = layGround(gl, ground), drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
   for (const { number, bytes, ...skin } of skins) drawing.addSkin(number, { ...skin, bytes: bytesOf(bytes) })
   // Theirs, ours, and one more of theirs that stands before them
   for (let i = 0; i < 3; i++) {

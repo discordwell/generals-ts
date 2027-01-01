@@ -159,10 +159,12 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return textOf(isNight ? light.map((value, i) => (i < 84 && i % 4 < 3 && i % 28 >= 12 ? value * 0.35 : value)) : light)
   }
 
+  const lowest = poses[0]!.box[0][2]!
   const order: ShowOrder = {
     wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
-    enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
+    // What flies reaches below 0, and the ground would hide its belly and its tail.
+    ground: (lowest < -1 ? lowest : 0) - 0.05, enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }
   const page = new ShowPage()
   const { picture, cells, said } = await page.show(order)
