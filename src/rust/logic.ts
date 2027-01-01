@@ -51,6 +51,7 @@ export interface Exports {
   play_differs(step: number): void
   play_take(): number
   play_parted(): number
+  play_squads(): void
   play_spoil(number: number): number
   play_sums(): void
   play_history(): number
@@ -424,6 +425,7 @@ export class RustLogic {
       const words = this.call(() => { isRight = Boolean(this.exports.play_take()) })
       this.readAll(words, G.TheGameLogic!)
       if (isRight) this.kept.takes(this.frame - this.beganAt)
+      if (isRight) this.readSquads()
       return isRight
     },
     differs: (frame, sums) => {
@@ -432,6 +434,18 @@ export class RustLogic {
     },
     says: (step, sum) => this.kept.says(step, sum),
     parted: () => new TextDecoder().decode(this.bytesOf(this.exports.play_parted())),
+  }
+
+  /** The groups on the number keys: whoever has come in the middle of a game has heard none of the orders that made them. */
+  private readSquads(): void {
+    const words = this.call(() => this.exports.play_squads())
+    for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) {
+      for (const squad of G.ThePlayerList!.getNthPlayer(at)!.m_squads) {
+        const ids = Array.from({ length: words.int }, () => words.int as ObjectID)
+        squad?.clearSquad()
+        for (const id of ids) squad?.addObjectID(id)
+      }
+    }
   }
 
   /** Of ScriptEngine::update what is no script: the picture comes out of the dark, and a game that is decided ends. */

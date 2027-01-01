@@ -225,6 +225,7 @@ Where all who play have [the engine in Rust](rust.md) it has the logic of the ga
 `src/engine/takeover.ts`, and in the engine in Rust `rust/computer/src/standin.rs` (how he plays) and `rust/scripts/src/standin.rs` (how he comes and goes). Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.
 Between the two every order of this player is dropped by the logic. It may happen in any frame from the first one on, and again and again.
 
+0. In the engine in Rust he only holds the place for the first 15 seconds: whoever has an order goes on with it, nobody trains, builds or pays. Most who are gone are back by then, and find their money and their army as they have left them.
 1. The player becomes a computer player as in a skirmish, `StandInPlayer`, with copies of the scripts and teams of his side. His money, upgrades, sciences, powers, control groups and his default team stay his. What the scripts would give a computer for
    nothing is left out, and so is that it sells everything when it has lost.
 2. The list of what his side builds is laid around his command center. Each building that he has takes the nearest place of its kind in the list, at its own spot. What is left over comes to the list as well, also unfinished buildings and the holes of the

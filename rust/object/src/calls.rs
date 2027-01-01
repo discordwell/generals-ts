@@ -490,6 +490,8 @@ calls! {
     fn ScriptEngine_hasAction(w: &W, scriptName: &AsciiString) -> bool = false;
     fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, object: Option<Obj>);
     fn ScriptEngine_clearTeamFlags(w: &mut Now);
+    /// A computer that holds somebody's place begins to play: see scripts/src/standin.rs.
+    fn ScriptEngine_beginStandIn(w: &mut Now, player: Idx<Player>);
     /// The time of the scripts of somebody for whom a computer stands in goes on to that of the game: see scripts/src/standin.rs.
     fn ScriptEngine_windClock(w: &mut Now, player: Idx<Player>);
     fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;

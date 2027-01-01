@@ -12,6 +12,8 @@ const NO_MAX_SHOTS_LIMIT: i32 = 0x7fffffff;
 /// Who is no fighter who stands about
 const STAYS: [KindOfType; 5] =
     [KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_DOZER, KindOfType::KINDOF_HARVESTER, KindOfType::KINDOF_DRONE, KindOfType::KINDOF_IGNORED_IN_GUI];
+/// So many seconds he only holds the place. Most who are gone are back by then, and find their money and their army as they have left them: whoever has an order goes on with it.
+const HOLDING: i32 = 15;
 /// So many seconds he sees to his income first, at the most.
 const SETTLING: i32 = 90;
 /// What belongs to a base lies so near to its middle.
@@ -24,6 +26,8 @@ fields! {
         /// Whether the player could build before.
         m_couldBuildUnits: bool = true, state;
         m_couldBuildBase: bool = true, state;
+        /// Until then he only holds the place. 0: he has begun.
+        m_begins: u32, state;
         /// Until then at the latest he sees to his income first. 0: he has done so.
         m_settles: u32, state;
         /// While he has hardly enough for that he makes nobody, and the clock of the scripts stands at 0, as when a game begins. Then it is put to the time of the game: what a computer would have by now comes all at once.
@@ -95,8 +99,8 @@ impl StandInPlayer {
     pub fn install(w: &mut Now, player: Idx<Player>, level: GameDifficulty) -> Idx<Self> {
         let (m_couldBuildUnits, m_couldBuildBase) = (w[player].m_canBuildUnits, w[player].m_canBuildBase);
         let base = AIPlayer { m_difficulty: level, ..freshAIPlayer(w, player) };
-        let this =
-            w.add_free(StandInPlayer { base: AISkirmishPlayer { base, ..Default::default() }, m_couldBuildUnits, m_couldBuildBase, ..Default::default() });
+        let (m_begins, base) = (w.getFrame() + seconds(w, HOLDING) as u32, AISkirmishPlayer { base, ..Default::default() });
+        let this = w.add_free(StandInPlayer { base, m_couldBuildUnits, m_couldBuildBase, m_begins, ..Default::default() });
         let row = &mut w[player];
         (row.m_ai, row.m_playerType, row.m_isSkirmishAI, row.m_canBuildUnits) = (Some(this.up()), PlayerType::PLAYER_COMPUTER, true, true);
         this
@@ -113,6 +117,19 @@ impl StandInPlayer {
         w.give_back(this)
     }
 
+    /// Whether he only holds the place yet. When that is over his scripts come, and he looks around.
+    pub fn holds(w: &mut Now, this: Idx<Self>) -> bool {
+        let begins = w[this].m_begins;
+        if w.getFrame() < begins {
+            return true;
+        }
+        if begins != 0 {
+            w[this].m_begins = 0;
+            let player = w[this].m_player;
+            ScriptEngine_beginStandIn(w, player)
+        }
+        false
+    }
     /// Before all that a computer player does
     pub fn beforeTurn(w: &mut Now, this: Idx<Self>) {
         let (now, settles) = (w.getFrame(), w[this].m_settles);

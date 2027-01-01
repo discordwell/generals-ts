@@ -64,6 +64,7 @@ pub fn fill() {
     slots::ScriptEngine_removeAllSequentialScripts.fill(ScriptEngine::removeAllSequentialScripts);
     slots::ScriptEngine_clearTeamFlags.fill(ScriptEngine::clearTeamFlags);
     slots::ScriptEngine_windClock.fill(windClock);
+    slots::ScriptEngine_beginStandIn.fill(beginStandIn);
     slots::ScriptEngine_getGlobalDifficulty.fill(|w| engine(w).m_gameDifficulty);
     slots::ScriptEngine_isInSinglePlayerGame.fill(|w| engine(w).m_isSinglePlayerGame);
     slots::ScriptEngine_getSkirmishEnemyPlayer.fill(ScriptEngine::getSkirmishEnemyPlayer);

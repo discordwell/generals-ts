@@ -52,7 +52,12 @@ impl AIPlayer {
     /// Perform computer-controlled player AI
     pub fn update(w: &mut Now, this: Idx<AIPlayer>) {
         let standIn = w.down::<_, StandInPlayer>(this);
-        standIn.into_iter().for_each(|this| StandInPlayer::beforeTurn(w, this));
+        if let Some(this) = standIn {
+            if StandInPlayer::holds(w, this) {
+                return;
+            }
+            StandInPlayer::beforeTurn(w, this)
+        }
         w.timed("doBaseBuilding", |w| Self::doBaseBuilding(w, this)); // See if it's time to build another building.
         w.timed("checkReadyTeams", |w| Self::checkReadyTeams(w, this)); // See if any teams are ready to start.
         w.timed("checkQueuedTeams", |w| Self::checkQueuedTeams(w, this)); // See if any teams are complete.

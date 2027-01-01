@@ -4,6 +4,7 @@ use crate::twins::{Twins, text};
 use files::Disk;
 use line::{Game, Start};
 use logic::GameLogic;
+use object::PlayerList;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -93,6 +94,12 @@ impl Play {
     pub fn spoil(&mut self, number: u32) -> usize {
         self.bytes = (0..100).find_map(|at| self.game.world.spoil((number as u64) << 8 | at)).unwrap_or_default().into_bytes();
         self.bytes.len()
+    }
+    /// In the place of the rows: of each player his ten groups on the number keys, each with how many are in it and their numbers. A page that has come in the middle has heard none of the orders that made them.
+    pub fn squads(&mut self) {
+        let w = &self.game.world;
+        let all = w.the::<PlayerList>().m_players.iter().flat_map(|player| &w[*player].m_squads);
+        self.rows = all.flat_map(|squad| std::iter::once(squad.len() as u32).chain(squad.iter().map(|id| id.0 as u32))).collect()
     }
     /// What differed when this machine was last healed, a line each: for the file of a fault
     pub fn parted(&mut self) -> usize {

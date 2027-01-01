@@ -262,16 +262,21 @@ fn a_computer_takes_somebodys_place_and_gives_it_back_and_takes_it_again() {
         assert_eq!((counter(&w, "clock"), hasTanks(&mut w), w[him].m_ai.is_some()), (0, false, false), "{order:?} at {steps}");
 
         for times in 0..2 {
-            let now = w.frame / steps;
+            // Whoever is back after some seconds finds all as he has left it.
+            let before = (counter(&w, "clock"), flag(&w, "late"), false);
             w.now(him, |w| takeOver(w, him, 1));
-            assert_eq!((counter(&w, "clock"), flag(&w, "late"), hasTanks(&mut w)), (0, false, true), "{order:?} at {steps}, {times}");
             assert!(w.ask(|w| isOrderOfAbsent(w, 1, GameMessage_Type::MSG_DO_MOVETO) && !isOrderOfAbsent(w, 1, GameMessage_Type::MSG_SELF_DESTRUCT)));
+            run(&mut w, 14);
+            assert_eq!((counter(&w, "clock"), flag(&w, "late"), hasTanks(&mut w)), before, "{order:?} at {steps}, {times}");
+            w.now(him, |w| handBack(w, him));
+
+            w.now(him, |w| takeOver(w, him, 1));
+            run(&mut w, 15);
+            logic::update(&mut w);
+            assert!(hasTanks(&mut w) && !flag(&w, "late"), "{order:?} at {steps}, {times}: he has begun, and anew");
             run(&mut w, 10);
-            assert!(
-                (counter(&w, "clock") - now as i32 - 10).abs() <= 2,
-                "{order:?} at {steps}: {} s by the scripts after {now} s and 10",
-                counter(&w, "clock")
-            );
+            let now = (w.frame / steps) as i32;
+            assert!((counter(&w, "clock") - now).abs() <= 2, "{order:?} at {steps}: {} s by the scripts after {now} s", counter(&w, "clock"));
             assert!(flag(&w, "late"));
             assert_eq!(money(&w), 0, "what the scripts give a computer he does not get");
 
@@ -281,7 +286,7 @@ fn a_computer_takes_somebodys_place_and_gives_it_back_and_takes_it_again() {
             assert_eq!((counter(&w, "clock"), hasTanks(&mut w), w[him].m_ai.is_some()), (clock, false, false));
             assert!(w[him].m_playerType == PlayerType::PLAYER_HUMAN && !w.ask(|w| isOrderOfAbsent(w, 1, GameMessage_Type::MSG_DO_MOVETO)))
         }
-        assert!((counter(&w, "own") - 50).abs() <= 2, "his own scripts go on all the time: {}", counter(&w, "own"))
+        assert!((counter(&w, "own") - 108).abs() <= 3, "his own scripts go on all the time: {}", counter(&w, "own"))
     }
 }
 
@@ -301,7 +306,7 @@ fn who_takes_the_state_while_somebody_is_away_goes_on_as_the_others() {
         let him = him(&here);
         run(&mut here, 3);
         here.now(him, |w| takeOver(w, him, 2));
-        run(&mut here, 2);
+        run(&mut here, 17);
         let give = |here: &World, there: &mut World| {
             let mut state = Vec::new();
             here.put_state(&mut state);

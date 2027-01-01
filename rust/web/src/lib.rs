@@ -140,6 +140,11 @@ extern "C" fn play_spoil(number: u32) -> usize {
 extern "C" fn play_parted() -> usize {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").parted())
 }
+/// In the place of the rows: the groups on the number keys
+#[unsafe(no_mangle)]
+extern "C" fn play_squads() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").squads())
+}
 
 /// A saved game of this moment
 #[unsafe(no_mangle)]

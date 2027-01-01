@@ -63,13 +63,19 @@ impl ScriptEngine {
     }
 }
 
-/// A computer plays on for this player, from this frame on.
+/// A computer has the place of this player, from this frame on. It begins to play after some seconds (computer/src/standin.rs).
 pub fn takeOver(w: &mut Now, player: Idx<Player>, level: i32) {
     if w[player].m_playerType != PlayerType::PLAYER_HUMAN || !w[player].isPlayerActive() {
         return;
     }
     let isLevel = (GameDifficulty::DIFFICULTY_EASY.0..=GameDifficulty::DIFFICULTY_HARD.0).contains(&level);
-    let this = StandInPlayer::install(w, player, if isLevel { GameDifficulty(level) } else { GameDifficulty::DIFFICULTY_NORMAL });
+    StandInPlayer::install(w, player, if isLevel { GameDifficulty(level) } else { GameDifficulty::DIFFICULTY_NORMAL });
+    let index = w[player].m_playerIndex;
+    w.the_mut::<ScriptEngine>().m_isAway.set(index, true)
+}
+/// From now on he plays.
+pub(crate) fn beginStandIn(w: &mut Now, player: Idx<Player>) {
+    let Some(this) = StandInPlayer::of(w, player) else { return };
     wakeScripts(w, player);
     let start = waypoint(w, &format!("Player_{}_Start", w[player].m_mpStartIndex + 1));
     StandInPlayer::begin(w, this, start);
@@ -108,7 +114,6 @@ fn wakeScripts(w: &mut Now, player: Idx<Player>) {
     for group in all.standIns.get(index as usize).and_then(Option::as_ref).into_iter().flat_map(|list| list.groups.clone()) {
         engine.m_isGroupActive[group as usize] = all.groups[group as usize].m_isGroupActive
     }
-    engine.m_isAway.set(index, true);
     engine.leaveToPages()
 }
 fn addAreas(w: &mut Now, all: &Scripts, scripts: &[ScriptRef]) {
