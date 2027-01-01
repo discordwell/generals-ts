@@ -1267,7 +1267,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         this.updateLoadProgress(progressCount++)
       }
     }
-    if (Large.on && game && !loadingSaveGame && !this.m_onlyShows) this.prepareGrounds()
+    if (Large.on && game && !loadingSaveGame && !this.m_onlyShows && !G.TheGameEngine!.m_logicElsewhere) this.prepareGrounds()
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS)

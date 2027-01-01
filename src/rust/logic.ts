@@ -462,6 +462,7 @@ export class RustLogic {
     this.says = null
     if (this.exports.play_eyes) Crate.lender = this.lent
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
+    G.TheAI!.pathfinder()!.letUnitsGo()
   }
 
   private readonly orders = new Bytes()

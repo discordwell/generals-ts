@@ -321,3 +321,26 @@ test('every bridge of a map can be driven over in a large battle, not only the f
     assert.equal(pathfinder.addBridge(bridges[0]!), layers[0], 'the next map begins anew')
   } finally { Large.on = false }
 })
+
+test('where another engine has the units the cells keep nothing but the ground, and whoever asks for a way all the same gets the same one', t => {
+  const was = Large.on
+  t.after(() => void (Large.on = was))
+  Large.on = true
+  const { pathfinder, unit, locomotors, wall } = walled()
+  for (let i = 0; i < 40; i++) wall()
+  const ways = Array.from({ length: 40 }, () => [random(SIZE), random(SIZE), random(SIZE), random(SIZE)] as const)
+  const all = (): (number[] | null)[] => ways.map(([x, y, toX, toY]) => {
+    const path = largeFindPath(pathfinder, unit, locomotors, new Coord3D(x * 10 + 5, y * 10 + 5, 0), new Coord3D(toX * 10 + 5, toY * 10 + 5, 0)), places: number[] = []
+    for (let node = path?.getFirstNode(); node; node = node.getNext()) places.push(node.getPosition().x, node.getPosition().y)
+    return path && places
+  })
+  const ground = (): boolean[] => Array.from({ length: SIZE * SIZE }, (_, i) => isOpen(pathfinder, Math.floor(i / SIZE), i % SIZE))
+  const weight = (): number => globalThis.Object.values(pathfinder.m_blockOfMapCells!).reduce((sum, field) => sum + (ArrayBuffer.isView(field) ? field.byteLength : Array.isArray(field) ? 4 * globalThis.Object.keys(field).length : 0), 0) / (SIZE * SIZE)
+  for (const field of ['m_posUnit', 'm_goalUnit', 'm_known', 'm_onLine'] as const) assert.equal(pathfinder.m_blockOfMapCells![field]!.length, SIZE * SIZE)
+  const [waysBefore, groundBefore] = [all(), ground()]
+  assert.ok(weight() > 32)
+  pathfinder.letUnitsGo()
+  assert.ok(weight() < 18, `${weight()} bytes a cell`)
+  assert.deepEqual(ground(), groundBefore)
+  assert.deepEqual(all(), waysBefore)
+})

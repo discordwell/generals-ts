@@ -1179,7 +1179,7 @@ export class PathfindCellBlock {
   /** How many lie behind each other along y. So the cell at x, y is number x * m_height + y. */
   declare readonly m_height: number
   /** Made when somebody asks for the cell. Most have nobody who does, and a large map has two million. */
-  private declare readonly m_cells: (PathfindCell | undefined)[]
+  private declare m_cells: (PathfindCell | undefined)[]
   declare readonly m_info: Uint16Array
   declare readonly m_type: Uint8Array
   declare readonly m_flags: Uint8Array
@@ -1196,24 +1196,29 @@ export class PathfindCellBlock {
   /** What stands here, a second time for the repaired path finding, which needs no info for it: the object and INFO_... */
   declare readonly m_obstacleID: Int32Array
   declare readonly m_obstacleFlags: Uint8Array
+  /** Each of the next four is made when somebody asks for it: where the engine in Rust has the units nobody does, and the largest map has three million cells. See letUnitsGo. */
+  private declare m_knownNow: Int32Array | null
+  private declare m_onLineNow: Int32Array | null
+  private declare m_posUnitNow: Int32Array | null
+  private declare m_goalUnitNow: Int32Array | null
   /** What the running search knows of a cell: the number of the search in the upper half, KNOWN_... in the lower one. */
-  declare readonly m_known: Int32Array
+  get m_known(): Int32Array { return this.m_knownNow ??= new Int32Array(this.count) }
   /** What a straight line of the running search finds in a cell: ExamineCellsStruct::lineBase and the cost so far of the cell, which is on a list and may be passed, or LINE_BLOCKED. */
-  declare readonly m_onLine: Int32Array
+  get m_onLine(): Int32Array { return this.m_onLineNow ??= new Int32Array(this.count).fill(NOT_ON_LINE) }
   /** In a large battle: who has to know when m_type, m_pinched or m_connectsToLayer change */
   declare m_sheet: LargeSheet | null
   /** Of the map itself: whose zones these are */
   declare m_zones: PathfindZoneManager | null
   /** In a large battle: which unit stands in a cell and which one has its place there. The original keeps that in the infos, of which there are not enough for thousands. */
-  declare readonly m_posUnit: Int32Array | null
-  declare readonly m_goalUnit: Int32Array | null
+  get m_posUnit(): Int32Array | null { return this.m_hasUnits ? this.m_posUnitNow ??= new Int32Array(this.count) : null }
+  get m_goalUnit(): Int32Array | null { return this.m_hasUnits ? this.m_goalUnitNow ??= new Int32Array(this.count) : null }
+  declare readonly m_hasUnits: boolean
   constructor(width: number, height: number) {
     const count = width * height
     this.m_height = height
     this.m_sheet = null
     this.m_zones = null
-    this.m_posUnit = Large.on ? new Int32Array(count) : null
-    this.m_goalUnit = Large.on ? new Int32Array(count) : null
+    this.m_hasUnits = Large.on
     this.m_info = new Uint16Array(count)
     this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
     this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
@@ -1227,8 +1232,7 @@ export class PathfindCellBlock {
     this.m_pinched = new Uint8Array(count)
     this.m_obstacleID = new Int32Array(count)
     this.m_obstacleFlags = new Uint8Array(count)
-    this.m_known = new Int32Array(count)
-    this.m_onLine = new Int32Array(count).fill(NOT_ON_LINE)
+    this.m_knownNow = this.m_onLineNow = this.m_posUnitNow = this.m_goalUnitNow = null
     this.m_cells = new Array<PathfindCell | undefined>(count).fill(undefined)
   }
   get count(): number { return this.m_type.length }
@@ -1236,7 +1240,19 @@ export class PathfindCellBlock {
   cell(i: number): PathfindCell { return this.m_cells[i] ??= new PathfindCell(this, i) }
   at(x: number, y: number): PathfindCell { return this.cell(x * this.m_height + y) }
   /** delete []: the last one goes first. */
-  destroy(): void { for (let i = this.m_cells.length - 1; i >= 0; i--) this.m_cells[i]?.destroy() }
+  destroy(): void { for (let i = this.count - 1; i >= 0; i--) if (this.m_info[i]) this.cell(i).destroy() }
+  /** Nobody holds a cell, and no unit has its turn here any more. What is asked of the ground stays. */
+  letUnitsGo(): void {
+    this.m_knownNow = this.m_onLineNow = this.m_posUnitNow = this.m_goalUnitNow = this.m_sheet = null
+    this.m_cells = []
+  }
+  /** They are numbers of a search that is long over. */
+  forgetSearches(): void {
+    this.m_knownNow?.fill(0)
+    this.m_onLineNow?.fill(NOT_ON_LINE)
+  }
+  /** Nobody is here, and nobody has his place here. */
+  forgetUnitsOf(i: number): void { for (const units of [this.m_posUnitNow, this.m_goalUnitNow]) if (units) units[i] = ObjectID.INVALID_ID }
   typeChanges(i: number): void {
     this.m_sheet?.touch(i)
     this.m_zones?.typeChanged((i / this.m_height) | 0, i % this.m_height)
@@ -1314,7 +1330,7 @@ export class PathfindCell {
 
     this.m_connectsToLayer = PathfindLayerEnum.LAYER_INVALID
     this.m_layer = PathfindLayerEnum.LAYER_GROUND
-    if (this.m_block.m_posUnit) this.m_block.m_posUnit[this.m_index] = this.m_block.m_goalUnit![this.m_index] = ObjectID.INVALID_ID
+    this.m_block.forgetUnitsOf(this.m_index)
   }
   destroy(): void {
     if (this.m_info) {
@@ -1662,7 +1678,7 @@ export class PathfindCell {
     if (this.m_type === PathfindCell_CellType.CELL_OBSTACLE) {
       return
     }
-    if (this.m_flags !== PathfindCell_CellFlags.NO_UNITS && !this.m_block.m_posUnit) {
+    if (this.m_flags !== PathfindCell_CellFlags.NO_UNITS && !this.m_block.m_hasUnits) {
       return
     }
     if (this.m_aircraftGoal) {
@@ -3361,6 +3377,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   debugPath: Path | null = null
   m_ignoreObstacleID: ObjectID = 0
   m_zoneManager: PathfindZoneManager = new PathfindZoneManager()
+  /** Not in the C++: see letUnitsGo. */
+  m_hasNoUnits: boolean = false
   /** In a large battle a map with many bridges has more of them: see addBridge. */
   m_layers: PathfindLayer[] = Array.from({ length: PathfindLayerEnum.LAYER_LAST + 1 }, () => new PathfindLayer())
   m_wallPieces: ObjectID[] = Array.from({ length: MAX_WALL_PIECES }, () => 0)
@@ -4102,6 +4120,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     PathfindCellInfo.releaseCellInfos()
   }
   reset(): void {
+    this.m_hasNoUnits = false
     this.m_large = null
     this.m_largeQueue = new LargeQueue()
     if (this.m_blockOfMapCells) {
@@ -4676,6 +4695,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     this.removeGoal(obj)
   }
   updateGoal(obj: Object | null, newGoalPos: Coord3D | null, layer: PathfindLayerEnum): void {
+    if (this.m_hasNoUnits) return
     if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
       // Only consider mobile.
       return
@@ -4785,6 +4805,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
   }
   removeGoal(obj: Object | null): void {
+    if (this.m_hasNoUnits) return
     if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
       // Only consider mobile.
       return
@@ -4822,6 +4843,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
   }
   updatePos(obj: Object | null, newPos: Coord3D | null): void {
+    if (this.m_hasNoUnits) return
     if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
       // Only consider mobile.
       return
@@ -4882,6 +4904,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
   }
   removePos(obj: Object | null): void {
+    if (this.m_hasNoUnits) return
     if (obj!.isKindOf(KindOfType.KINDOF_IMMOBILE)) {
       // Only consider mobile.
       return
@@ -5240,12 +5263,16 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   forgetLastSearch(): void {
     if (this.m_search === LAST_SEARCH) {
       this.m_search = 0
-      for (const cells of [this.m_blockOfMapCells, ...this.m_layers.map(layer => layer.m_blockOfMapCells)]) {
-        cells?.m_known.fill(0)
-        cells?.m_onLine.fill(NOT_ON_LINE)
-      }
+      for (const cells of this.allCells()) cells.forgetSearches()
     }
     ++this.m_search
+  }
+  private allCells(): PathfindCellBlock[] { return [this.m_blockOfMapCells, ...this.m_layers.map(layer => layer.m_blockOfMapCells)].filter(cells => cells !== null) }
+  /** Not in the C++: another engine has the units from now on (src/rust/logic.ts), and here only the ground is asked where somebody may build and what he gets to. What only ways and units need goes, two thirds of all on the largest map. It is made anew for whoever asks all the same. */
+  letUnitsGo(): void {
+    this.m_hasNoUnits = true
+    this.m_large = null
+    for (const cells of this.allCells()) cells.letUnitsGo()
   }
   setIgnoreObstacleID(objID: ObjectID): void { this.m_ignoreObstacleID = objID }
   /** Return true if we can move onto this position */
