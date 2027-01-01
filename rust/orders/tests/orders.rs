@@ -131,6 +131,7 @@ fn a_number_key_selects_its_squad() {
 #[test]
 fn of_two_who_lead_an_army_each_has_a_choice_of_his_own() {
     use GameMessage_Type as T;
+    orders::fill();
     let (mut w, tanks) = scene(1, None);
     let give = |w: &mut World, seat: u8, kind: T, arguments: &[Argument]| dispatchOf(w, &Message { kind, player: 0, arguments: arguments.to_vec() }, seat);
     let choose = |w: &mut World, seat: u8, who: Obj| {

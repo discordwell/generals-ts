@@ -5,7 +5,6 @@ import { GAME_SHELL } from '../../engine/enums.ts'
 import type { Difference } from '../../engine/network.ts'
 import { RandomValue } from '../../engine/randomvalue.ts'
 import { joined, type News, type Played } from '../../rust/history.ts'
-import { toBase64 } from '../base64.ts'
 import type { Settings } from './settings.ts'
 
 /** So the names of these files end. .gitignore has it, since they hold a picture and texts of the game. */
@@ -164,7 +163,11 @@ export function seedSum(): number {
   return sum >>> 0
 }
 
-export { toBase64 }
+export function toBase64(bytes: Uint8Array): string {
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(text)
+}
 export const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), c => c.charCodeAt(0))
 
 /** All that the worker tells while the game runs, by the kinds of its messages. */
