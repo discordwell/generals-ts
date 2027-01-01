@@ -404,7 +404,8 @@ export abstract class GameEngine extends SubsystemInterface {
       const network = G.TheNetwork
       // In a game over a network the one before may have run in a round of its own.
       const isBehindAnother = network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : this.m_isFrameUndrawn
-      if ((isUnseen || network?.isCatchingUp() ? i > 0 : isBehindAnother) && isLong()) {
+      // What scripts do with the camera counts pictures: one that is sent somewhere has to be there before the next frame turns it, or it never comes there.
+      if ((isUnseen || network?.isCatchingUp() ? i > 0 : isBehindAnother) && (isLong() || (!network && G.TheFramePacer!.isCoupled()))) {
         if (!network) G.TheFramePacer!.leftOver(frames - i)
         break
       }

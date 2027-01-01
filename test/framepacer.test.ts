@@ -42,6 +42,29 @@ test('logic and picture take turns also when a script begins to fly the camera a
   assert.deepEqual(order, Array.from({ length: 20 }, () => ['logic', 'picture']).flat())
 })
 
+test('no frame of the logic comes between a script that sends the camera somewhere and the picture that shows it there, however late the machine is', () => {
+  const order: string[] = [], quiet = { UPDATE() {}, update() {}, propagateMessages() {} }, usual = { ...G }, clock = Clock.QueryPerformanceCounter
+  let time = 0, frame = 0, isThere = true
+  Clock.QueryPerformanceCounter = () => time
+  const pacer = new FramePacer()
+  pacer.m_isElsewhere = true
+  Object.assign(G, {
+    TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: quiet, TheNetwork: null, TheInGameUI: { isCameraTrackingDrawable: () => false },
+    TheTacticalView: { getTimeMultiplier: () => 1, isTimeFrozen: () => false, isCameraMovementFinished: () => isThere, getViewFilterType: () => FilterTypes.FT_VIEW_DEFAULT, getCameraLock: () => 0 },
+    TheGameLogic: { isGamePaused: () => false, isInReplayGame: () => false, UPDATE: () => { if (++frame === 5) isThere = false; order.push(`logic ${frame}`) } },
+    TheGameClient: { UPDATE: () => { isThere = true; order.push('picture') }, moveCamera() {} },
+  })
+  const engine = new (GameEngine as unknown as new () => GameEngine)()
+  for (let i = 0; i < 4; i++) {
+    time += 100
+    pacer.update(0.1, 30)
+    engine.update()
+  }
+  Object.assign(G, usual)
+  Clock.QueryPerformanceCounter = clock
+  assert.deepEqual(order.slice(0, 7), ['logic 1', 'logic 2', 'logic 3', 'picture', 'logic 4', 'logic 5', 'picture'])
+})
+
 test('whoever is a second behind in a room, on a machine that is quick enough, is back within a second', t => {
   const quiet = { UPDATE() {}, update() {}, propagateMessages() {} }, usual = { ...G }, clock = Clock.QueryPerformanceCounter, began = 1000
   t.after(() => {
@@ -135,7 +158,8 @@ test('a window that slides in is there after the same time on a slow graphics ca
 })
 
 test('movements go on by as many steps as the logic has gone between two pictures', () => {
-  const usual = { ...G }, display = Object.assign(Object.create(W3DDisplay.prototype) as W3DDisplay, { updateAverageFPS() {}, getFirstView: () => null, renderFrame() {} })
+  const usual = { ...G }, display = Object.create(W3DDisplay.prototype) as W3DDisplay
+  Object.assign(display, { updateAverageFPS() {}, getFirstView: () => null, renderFrame() {} })
   let frame = 0
   const pacer = new FramePacer()
   pacer.m_isElsewhere = true
