@@ -31,6 +31,12 @@ pub fn fill() {
     slots::TerrainLogic_update.fill(update);
     slots::TerrainLogic_getLayerHeight.fill(|w, x, y, layer| ground(w).getLayerHeight(w, x, y, layer));
     slots::TerrainLogic_isUnderwater.fill(|w, x, y| ground(w).isUnderwater(x, y));
+    slots::TerrainLogic_getGroundNormal.fill(|w, x, y| ground(w).m_map.getNormal(x, y));
+    slots::TerrainLogic_getExtentIncludingBorder.fill(|w| ground(w).getExtentIncludingBorder());
+    slots::TerrainLogic_getClosestWaypointOnPath.fill(|w, pos, label| {
+        let ways = &ground(w).m_waypoints;
+        ways.getClosestWaypointOnPath(pos, label).map(|at| ways.0[at].m_location)
+    });
     slots::TerrainLogic_isCliffCell.fill(|w, x, y| ground(w).m_map.isCliffCell(x, y));
     slots::TerrainLogic_getHighestLayerForDestination.fill(|w, pos| ground(w).getHighestLayerForDestination(w, pos, false));
     slots::TerrainLogic_getLayerForDestination.fill(|w, pos| ground(w).getLayerForDestination(w, pos));

@@ -494,9 +494,6 @@ calls! {
     fn PartitionManager_revealMapForPlayer(w: &mut Now, player: u8);
     /// Whether this player has it selected
     fn InGameUI_isSelected(w: &W, player: u8, object: Obj) -> bool = false;
-    /// The middle of the nearest cell where the enemies of this player have things for so much money
-    fn PartitionManager_getNearestGroupWithValue(w: &W, player: u8, from: &Coord3D, valueRequired: i32) -> Option<Coord3D> = None;
-    fn TerrainLogic_setActiveBoundary(w: &mut Now, newActiveBoundary: i32);
     // players
     /// The object belongs to somebody else from now on: his power, his counts. Without a team when it goes for good.
     fn Object_setTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
@@ -536,6 +533,12 @@ calls! {
     fn PartitionManager_revealMapForPlayerPermanently(w: &mut Now, player: u8);
     fn PartitionManager_undoRevealMapForPlayerPermanently(w: &mut Now, player: u8);
     fn PartitionManager_shroudMapForPlayer(w: &mut Now, player: u8);
+    /// Another part of the map is the whole of it from now on.
+    fn TerrainLogic_setActiveBoundary(w: &mut Now, newActiveBoundary: i32);
+    /// Where the enemies of a player have most
+    fn PartitionManager_getMostValuableLocation(w: &mut Now, player: u8) -> Option<Coord3D> = None;
+    /// The nearest place where his enemies have things worth more than this
+    fn PartitionManager_getNearestGroupWithValue(w: &mut Now, player: u8, from: &Coord3D, valueRequired: i32) -> Option<Coord3D> = None;
     /// The bombs that stick to this one stick to that one.
     /// Object::defect: he belongs to somebody else from now on, and his old comrades do not see it for so many frames.
     fn Object_defect(w: &mut Now, this: Obj, newTeam: Option<Idx<Team>>, detectionTime: u32);

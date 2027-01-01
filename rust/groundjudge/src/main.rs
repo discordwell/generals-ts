@@ -83,7 +83,9 @@ fn places(w: &W, from: &mut Words, tally: &mut Tally) {
         tally.same("cliff", from.int() != 0, ground.m_map.isCliffCell(x, y), of);
         let (isUnder, waterZ) = (from.int() != 0, from.real());
         tally.same("water", isUnder.then_some(waterZ), ground.isUnderwater(x, y), of);
-        let (other, isClear) = (from.pos(), from.int() != 0);
+        let (other, highest, isClear) = (from.pos(), from.real(), from.int() != 0);
+        let along = PartitionManager_highestTerrainAlongLine(w, &Coord3D { x, y, z: 0.0 }, &other);
+        tally.same("highest ground on the way", highest, along.unwrap_or(-1e6), || format!("from {x} {y} to {other:?}"));
         tally.same("line of sight", isClear, ground.m_map.isClearLineOfSight(&Coord3D { x, y, z: height + 10.0 }, &other), || {
             format!("from {x} {y} to {other:?}")
         });
@@ -95,6 +97,13 @@ fn places(w: &W, from: &mut Words, tally: &mut Tally) {
             |layer: enums::PathfindLayerEnum| if layer == enums::PathfindLayerEnum::LAYER_GROUND { 0.0 } else { ground.getLayerHeight(w, x, y, layer) };
         tally.same("layer", near, heightOf(ground.getLayerForDestination(w, &pos)), of);
         tally.same("highest layer", high, heightOf(ground.getHighestLayerForDestination(w, &pos, false)), of)
+    }
+    let (countX, countY) = (from.int(), from.int());
+    for (y, x) in (0..countY).flat_map(|y| (0..countX).map(move |x| (y, x))) {
+        let cells = &w.the::<PartitionManager>().cells;
+        let at = cells.getCellCenterPos((x, y));
+        let highest = PartitionManager_highestTerrainAlongLine(w, &at, &at);
+        tally.same("highest ground in a cell", Some(from.real()), highest, || format!("{x} {y}"))
     }
     let ways = &ground.m_waypoints.0;
     let ours =
@@ -161,7 +170,8 @@ fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
 }
 
 fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
-    for _ in 0..3 {
+    for _ in 0..from.int() {
+        w.frame = from.int() as u32;
         for _ in 0..from.int() {
             let (it, pos, angle) = (from.int() as u32, from.pos(), from.real());
             let mut mtx = logic::at(pos.x, pos.y, pos.z);
@@ -179,15 +189,23 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
             tally.same("who touches whom, where", Some((me, other, loc, normal)), ours, || format!("the {i}th"))
         }
         let (round, cells, players) = (from.int(), from.int(), from.int() as u8);
-        if round == 1 {
-            w.frame += 40;
-            partition::touched(w);
-        }
         let p = w.the::<PartitionManager>();
         for cell in 0..cells as usize {
             let theirs: Vec<[i32; 2]> = (0..players).map(|_| [from.int(), from.int()]).collect();
             let ours = (0..players).map(|player| p.sight.levels(player, cell).map(i32::from)).collect();
             tally.same("who looks at a cell", theirs, ours, || format!("{:?} in round {round}", p.cells.xy(cell as u32)))
+        }
+        for player in 0..players {
+            let (most, pos, value) = ([from.real(), from.real()], [from.real(), from.real()], from.int());
+            let nearest = [from.real(), from.real()];
+            let (ours, near) = w.now_nobody(|w| {
+                let from = Coord3D { x: pos[0], y: pos[1], z: 0.0 };
+                (PartitionManager_getMostValuableLocation(w, player), PartitionManager_getNearestGroupWithValue(w, player, &from, value))
+            });
+            let xy = |it: Option<Coord3D>| it.map_or([-1.0, -1.0], |it| [it.x, it.y]);
+            let of = || format!("for {player} from {pos:?} with {value} in round {round}");
+            tally.same("where his enemies have most", most, xy(ours), of);
+            tally.same("the nearest that is worth something", nearest, xy(near), of)
         }
         for _ in 0..from.int() {
             let (it, whose, lastLook) = (from.int(), from.int(), from.int());

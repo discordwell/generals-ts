@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: of PartitionManager.cpp what others call.
 
 use crate::areas::reactToTransformChange;
-use crate::{PartitionManager, Shape, geomCollidesWithGeom, handlePartitionCellMaintenance, registerObject, unRegisterObject, update, updatePlayer};
+use crate::{PartitionManager, Shape, geomCollidesWithGeom, handlePartitionCellMaintenance, registerObject, unRegisterObject, update, updatePlayer, values};
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -44,6 +44,10 @@ pub fn fill() {
     fn manager<'a>(w: &'a mut Now) -> &'a mut PartitionManager {
         w.the_mut()
     }
+    slots::PartitionManager_highestTerrainAlongLine.fill(|w, from, to| w.the::<PartitionManager>().highestTerrainAlongLine(from, to));
+    slots::PartitionManager_getMostValuableLocation.fill(values::getMostValuableLocation);
+    slots::PartitionManager_getNearestGroupWithValue.fill(values::getNearestGroupWithValue);
+    slots::TerrainLogic_setActiveBoundary.fill(values::setActiveBoundary);
     slots::Object_handlePartitionCellMaintenance.fill(handlePartitionCellMaintenance);
     slots::Object_onPartitionCellChange.fill(handlePartitionCellMaintenance);
     slots::Object_getShroudedStatus.fill(|w, it, player| w.the::<PartitionManager>().getShroudedStatus(w, it, player));

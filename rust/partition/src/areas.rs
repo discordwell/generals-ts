@@ -25,7 +25,7 @@ use math::basetype::{ICoord3D, REAL_TO_INT};
 use object::*;
 use world::W;
 
-const OFF_MAP: u8 = Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
+pub(crate) const OFF_MAP: u8 = Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
 
 /// Of the one whose turn it is: he stands elsewhere, or has turned.
 pub fn reactToTransformChange(w: &mut W, me: Mine<Object>) {

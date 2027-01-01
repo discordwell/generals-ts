@@ -34,10 +34,12 @@ mod few;
 mod search;
 mod sight;
 mod slots;
+mod values;
 pub use cells::Cells;
 pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
 pub use sight::{Sight, handlePartitionCellMaintenance, xferPartition};
 pub use slots::fill;
+pub use values::setActiveBoundary;
 
 use cells::NONE;
 use columns::{Columns, MOVED, SLACK, STRAY, Standing, TOUCHED, placeOf, setOf};
@@ -78,6 +80,7 @@ pub struct PartitionManager {
     lists: Lists,
     contacts: contacts::Contacts,
     pub sight: Sight,
+    highest: values::Highest,
     /// In which cell it was when it looked around last, in the fast order
     looksFrom: Vec<u32>,
 }
@@ -354,6 +357,7 @@ fn endLooks(w: &mut World) {
 pub fn touched(w: &mut World) -> Vec<(Obj, Obj, Contact)> {
     let mut all = Vec::new();
     exact::update(w, |w, other, contact| all.push((w.me().idx(), other, *contact)));
+    endLooks(w);
     all
 }
 /// Everybody can be found, before the first frame of a game that did not begin here.

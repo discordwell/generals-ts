@@ -127,7 +127,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
 pub fn newMap(w: &mut World, ground: TerrainLogic) {
     let (isExact, cellSize) = (w.isExact(), w.rules::<Rules>().TheGlobalData.m_partitionCellSize);
     let here = w.the::<PartitionManager>().registered();
-    w.put(PartitionManager::new(ground.getExtent(), cellSize, isExact));
+    w.put(PartitionManager::on(&ground, cellSize, isExact));
     w.put(ground);
     for object in here {
         w.now(object, |w| {

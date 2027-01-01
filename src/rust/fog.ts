@@ -9,8 +9,10 @@ export function seeThroughRust(is: boolean): void {
   Thing.prototype.handlePartitionCellMaintenance = is ? () => {} : handlePartitionCellMaintenance
 }
 
-/** As `Twins::write` has them: how many cells, and of each its number, the players who look at it and the players who know it. */
+/** As `Twins::write` has them: which part of the map is the whole of it, how many cells, and of each its number, the players who look at it and the players who know it. */
 export function readFog(words: { readonly int: number }): void {
+  // Does nothing when it is the same one.
+  G.TheTerrainLogic!.setActiveBoundary(words.int)
   const { m_cells } = G.ThePartitionManager!, players = G.ThePlayerList!.getPlayerCount()
   for (let left = words.int; left > 0; left--) {
     const cell = m_cells[words.int]!, sees = words.int

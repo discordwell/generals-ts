@@ -179,6 +179,30 @@ impl Sight {
             .map(|all| all.get(it.place()).map_or(Players::NONE, |[low, high]| Players(low.load(Relaxed) as u128 | (high.load(Relaxed) as u128) << 64)))
     }
 
+    // ---- when the map grows
+
+    /// Of each cell who knows it and does not look at it
+    pub(crate) fn fogged(&self) -> Vec<Players> {
+        self.clear.iter().zip(&self.explored).map(|(clear, explored)| Players(explored.0 & !clear.0)).collect()
+    }
+    /// What others have asked for holds for the new map too.
+    pub(crate) fn goesOnAskingAs(&mut self, before: &Sight) {
+        self.asksWhoSees = before.asksWhoSees;
+        if !before.changed.is_empty() {
+            self.changed = vec![u64::MAX; self.clear.len().div_ceil(64)]
+        }
+    }
+    pub(crate) fn seeForGood(&mut self, cell: usize, players: Players) {
+        let set = self.lookers.setFor(players, self.clear.len());
+        self.lookers.of[set].1 += 1;
+        self.look(players, cell..cell + 1)
+    }
+    /// It lies in the fog for them, and not in the dark, where nobody shrouds it.
+    pub(crate) fn know(&mut self, cell: usize, players: Players) {
+        self.explored[cell] = self.explored[cell] | Players(players.0 & !self.shrouders.players(cell).0);
+        self.mark(cell)
+    }
+
     fn look(&mut self, players: Players, cells: Range<usize>) {
         let set = self.lookers.setFor(players, self.clear.len());
         let mut new = Vec::new();
@@ -283,7 +307,7 @@ impl PartitionManager {
         self.circle(Act::Uncover, pos, radius, players)
     }
     /// keep popping and processing until you get to one that is in the future
-    fn processPendingUndoShroudRevealQueue(&mut self, before: u32) {
+    pub(crate) fn processPendingUndoShroudRevealQueue(&mut self, before: u32) {
         while let Some(last) = self.sight.m_pendingUndoShroudReveals.pop_front_if(|it| it.m_data < before) {
             self.undoShroudReveal(&last.m_where, last.m_howFar, last.m_forWhom)
         }
@@ -292,10 +316,7 @@ impl PartitionManager {
     /// Reveals the map for the given player, but does not override Shroud generation.
     pub fn revealMapForPlayer(&mut self, player: u8) {
         for cell in 0..self.cells.count() {
-            if !self.sight.shrouders.players(cell).has(player) {
-                self.sight.explored[cell].set(player, true);
-                self.sight.mark(cell)
-            }
+            self.sight.know(cell, Players::of(player))
         }
     }
     /// Reveals the map for the given player, AND permanently disables all Shroud generation (Observer Mode).

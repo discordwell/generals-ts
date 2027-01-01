@@ -1,7 +1,7 @@
 /**
  * Asks both engines the same of the same saved games: how high the ground is, which way it leans, where cliffs, water and areas are, who is near, and who touches whom.
  *
- *   node judge/rustground.ts <folder of Zero Hour, with Generals in ZH_Generals> [<file.sav> ...] [--maps "NAME,NAME"] [--places 100000] [--searches 3000]
+ *   node judge/rustground.ts <folder of Zero Hour, with Generals in ZH_Generals> [<file.sav> ...] [--maps "NAME,NAME"] [--places 100000] [--searches 3000] [--rounds 3]
  *
  * --maps begins a skirmish on each of these maps and saves it at once; --maps some takes twelve of the game's own. Searches are asked in the original's order, and the answers have to come in the same one.
  * rust/groundjudge is the other half.
@@ -12,14 +12,14 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  type Bridge, Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk, ref,
+  AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder } from './disk.ts'
 import { Dice } from './dice.ts'
 import { start } from './start.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { maps: { type: 'string', default: '' }, places: { type: 'string', default: '100000' }, searches: { type: 'string', default: '3000' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { maps: { type: 'string', default: '' }, places: { type: 'string', default: '100000' }, rounds: { type: 'string', default: '3' }, searches: { type: 'string', default: '3000' } } })
 const [game, ...files] = positionals
 if (!game) throw new Error('usage: node judge/rustground.ts <folder of Zero Hour> [<file.sav> ...] [--maps NAME,NAME]')
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -39,9 +39,6 @@ const step = (): void => {
 }
 /** Lets only odd ones through: some rule that both engines know */
 class Odd extends PartitionFilter { override allow(it: Thing): boolean { return it.getID() % 3 === 1 } }
-
-/** So many are asked what they see. */
-const PLAYERS = 6
 
 class Words {
   private data = new Int32Array(1 << 20)
@@ -74,11 +71,13 @@ function ask(): Uint8Array {
     const x = real(-400, hi.x + 400), y = real(-400, hi.y + 400), other = new Coord3D(Math.fround(x + real(-300, 300)), Math.fround(y + real(-300, 300)), 0)
     const height = ground.getGroundHeight(x, y, normal)
     other.z = Math.fround(ground.getGroundHeight(other.x, other.y) + 10)
+    const highest = ref(0), isOnMap = partition.estimateTerrainExtremesAlongLine(new Coord3D(x, y, 0), other, null, highest, null, null)
     to.reals(x, y, height, normal.x, normal.y, normal.z)
     to.int(ground.isCliffCell(x, y) ? 1 : 0)
     const isUnder = ground.isUnderwater(x, y, waterZ)
     to.int(isUnder ? 1 : 0)
     to.reals(isUnder ? waterZ.value : 0, other.x, other.y, other.z)
+    to.reals(isOnMap ? highest.value : -1e6)
     to.int(ground.isClearLineOfSight(new Coord3D(x, y, Math.fround(height + 10)), other) ? 1 : 0)
     at.x = REAL_TO_INT(x)
     at.y = REAL_TO_INT(y)
@@ -88,6 +87,8 @@ function ask(): Uint8Array {
     to.reals(pos.z)
     for (const layer of [ground.getLayerForDestination(pos), ground.getHighestLayerForDestination(pos)]) to.reals(layer === PathfindLayerEnum.LAYER_GROUND ? 0 : ground.getLayerHeight(x, y, layer))
   }
+  to.int(partition.m_cellCountX, partition.m_cellCountY)
+  to.reals(...partition.m_cells.map(cell => cell.getHiTerrain()))
   const ways: number[] = []
   for (let way = ground.getFirstWaypoint(); way; way = way.getNext()) ways.push(way.getID(), way.getNumLinks(), ...Array.from({ length: way.getNumLinks() }, (_, n) => way.getLink(n)!.getID()))
   to.int(ways.length, ...ways)
@@ -134,13 +135,16 @@ function ask(): Uint8Array {
     to.int(touched.length, ...touched)
   }
 
-  // Everybody goes a little, three times, and hears who touches him.
+  const PLAYERS = G.ThePlayerList!.getPlayerCount()
+  // Everybody goes a little, and hears who touches him.
+  to.int(Number(values.rounds))
   const heard: [number, number, Coord3D, Coord3D][] = []
   const { onCollide } = Thing.prototype
   Thing.prototype.onCollide = function (this: Thing, other, loc, normal) { heard.push([this.getID(), other!.getID(), loc!.clone(), normal!.clone()]) }
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < Number(values.rounds); round++) {
     const moved = things.filter(it => !it.isDestroyed() && it.getContainedBy() === null && dice.below(3) > 0)
-    to.int(moved.length)
+    G.TheGameLogic!.m_frame += 20
+    to.int(G.TheGameLogic!.getFrame(), moved.length)
     for (const it of moved) {
       const pos = it.getPosition()!, angle = real(-3, 3), mtx = new Matrix3D()
       const to3 = [Math.fround(pos.x + real(-12, 12)), Math.fround(pos.y + real(-12, 12)), pos.z] as const
@@ -155,13 +159,17 @@ function ask(): Uint8Array {
     partition.update()
     to.int(heard.length)
     for (const [me, other, loc, normal] of heard) { to.int(me, other); to.reals(loc.x, loc.y, loc.z, normal.x, normal.y, normal.z) }
-    // And who sees what. Behind the second round what was seen before has gone.
-    if (round === 1) {
-      G.TheGameLogic!.m_frame += 40
-      partition.update()
-    }
+    // And who sees what. What was seen before goes after a while.
     to.int(round, partition.m_totalCellCount, PLAYERS)
     for (let cell = 0; cell < partition.m_totalCellCount; cell++) to.int(...partition.m_shroudLevels.subarray(partition.m_cells[cell]!.levelOf(0), partition.m_cells[cell]!.levelOf(PLAYERS)))
+    for (let player = 0; player < PLAYERS; player++) {
+      const most = new Coord3D(-1, -1, 0), nearest = new Coord3D(-1, -1, 0), from = new Coord3D(real(0, hi.x), real(0, hi.y), 0), value = dice.one([0, 1, 500, 2000, 9000])
+      partition.getMostValuableLocation(player, AllowPlayerRelationship.ALLOW_ENEMIES, ValueOrThreat.VOT_CashValue, most)
+      partition.getNearestGroupWithValue(player, AllowPlayerRelationship.ALLOW_ENEMIES, ValueOrThreat.VOT_CashValue, from, value, true, nearest)
+      to.reals(most.x, most.y, from.x, from.y)
+      to.int(value)
+      to.reals(nearest.x, nearest.y)
+    }
     const there = things.filter(it => !it.isDestroyed())
     to.int(there.length)
     for (const it of there) to.int(it.getID(), it.getControllingPlayer()?.getPlayerIndex() ?? -1, it.m_partitionLastLook!.m_forWhom, ...Array.from({ length: PLAYERS }, (_, player) => it.getShroudedStatus(player)))

@@ -3,6 +3,7 @@
 
 use economy::{ProductionUpdate, workOf};
 use enums::{KindOfType, ProductionType};
+use ground::TerrainLogic;
 use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
@@ -326,7 +327,8 @@ impl Twins {
             text(to, missing.join("\n").as_bytes())
         }
 
-        // The cells that others see than before: their number, who looks at them, and above these 16 bits who knows them.
+        // Which part of the map is the whole of it, and the cells that others see than before: their number, who looks at them, and above these 16 bits who knows them.
+        to.push(w.the::<TerrainLogic>().m_activeBoundary as u32);
         let count = to.len();
         to.push(0);
         w.the_mut::<PartitionManager>()
