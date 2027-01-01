@@ -280,7 +280,9 @@ export function ReplayMenuSystem(window: GameWindow, msg: number, mData1: Window
 
           const asciiFilename = translate_UnicodeString(GetReplayFilenameFromListbox(file.listboxReplayFiles, selected))
 
-          if (G.TheRecorder!.testVersionPlayback(asciiFilename)) MessageBoxOkCancel(fetch('GUI:OlderReplayVersionTitle'), fetch('GUI:OlderReplayVersion'), reallyLoadReplay, null)
+          const isOther = G.TheRecorder!.testVersionPlayback(asciiFilename)
+          if (isOther === 'engine') MessageBoxOk(fetch('GUI:OlderReplayVersionTitle'), 'Only the engine in Rust plays this recording: Settings, Engine.', null)
+          else if (isOther) MessageBoxOkCancel(fetch('GUI:OlderReplayVersionTitle'), fetch('GUI:OlderReplayVersion'), reallyLoadReplay, null)
           else playReplay(asciiFilename)
         }
       } else if (controlID === file.buttonBackID) {

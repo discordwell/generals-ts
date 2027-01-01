@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { line, type LineKind, Narrow, Robot, Service, World } from '../judge/lines.ts'
 import { Client } from '../src/net/client.ts'
-import { SLOTS } from '../src/net/protocol.ts'
+import { SLOTS, STATES } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
 
@@ -14,10 +14,10 @@ class Evening {
   readonly tokens: Uint8Array[] = []
   private code = ''
 
-  constructor(players: number, { size = MEGABYTE, watch = 0, kind = {} }: { size?: number; watch?: number; kind?: Partial<LineKind> } = {}) {
+  constructor(players: number, { size = MEGABYTE, watch = 0, kind = {}, says = [] }: { size?: number; watch?: number; kind?: Partial<LineKind>; says?: boolean[] } = {}) {
     this.world = new World(players)
     this.service = new Service(this.world)
-    for (let i = 0; i < players; ++i) this.come(size, kind)
+    for (let i = 0; i < players; ++i) this.come(size, kind, says[i])
     this.robots[0]!.client.tell({ kind: 'watch', seconds: watch })
     this.wait(1)
     for (const { client } of this.robots) client.ready()
@@ -30,10 +30,11 @@ class Evening {
     const { world, service } = this
     return new Client({ connect: line(world, service, { roundTrip: 60, loss: 0, sockets: 3, ...kind }), code: this.code, token, name: `P${this.robots.length}`, now: () => world.now, life: Math.floor(world.random() * 1e9), hasStates })
   }
-  come(size: number, kind: Partial<LineKind> = {}): Robot {
+  /** `says`: whether his page says that it could give its state, whatever the engine of this game can. */
+  come(size: number, kind: Partial<LineKind> = {}, says = size > 0): Robot {
     const token = this.world.bytes(16)
     this.tokens.push(token)
-    const robot = new Robot(this.world, this.page(token, size > 0, kind))
+    const robot = new Robot(this.world, this.page(token, says, kind))
     robot.stateSize = size
     this.robots.push(robot)
     this.wait(2)
@@ -191,6 +192,18 @@ test('engines that cannot give their state play the whole game again, as ever', 
   evening.wait(60)
   assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0, 0])
   assert.ok(evening.isSame())
+})
+
+test('where one of the players has an engine that cannot give its state the others play that one too, and nobody is asked', () => {
+  const evening = new Evening(3, { size: 0, says: [true, true, false] })
+  evening.wait(200)
+  const { robots } = evening, before = robots.map(({ client }) => client.room!.values.get(STATES))
+  evening.robots[0]!.client['line']?.close()
+  evening.wait(40)
+  assert.deepEqual(before, [undefined, undefined, undefined])
+  assert.ok(evening.isSame())
+  assert.ok(evening.robots.every(({ client }) => client.setup!.values.get(STATES) === undefined))
+  assert.equal(new Evening(2).robots[0]!.client.setup!.values.get(STATES), '1')
 })
 
 test('beside a state orders come as quickly as ever, also over a line that it fills', () => {

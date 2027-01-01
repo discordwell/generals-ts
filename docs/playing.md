@@ -15,9 +15,12 @@ Steam puts the games into one of these unless you tell it otherwise. Choose the 
 
 Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
 
+There are two engines, and a browser that cannot take the newer one plays with the older one by itself: the same game, slower in large battles. In a room all play the engine that everybody has, and the room says so before the game.
+
 ## Settings
 
 What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again, but in a room by the rules "Optimized" nobody goes higher than its host allows.
+"Engine" says which of the two plays, for whoever wants to compare them: [two-engines.md](two-engines.md).
 While you play, the settings are in the corner as long as the game's Escape menu is open.
 
 "Simple player colors" shows your own units in blue, your allies' in turquoise and all enemies in red, on the map and on the radar; whoever has just hit you is orange for a quarter of a minute. Only your own screen changes. It helps when many play, and whoever sees red and green alike.

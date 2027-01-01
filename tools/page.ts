@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { findGames, type GameFile, type Games } from '../src/browser/page/folders.ts'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
 import type { PageModels } from '../src/browser/page/pagemodels.ts'
+import { USUAL } from '../src/browser/page/which.ts'
 import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { shareFiles } from './host/files.ts'
 import { Rooms } from './relay/rooms.ts'
@@ -153,6 +154,8 @@ export async function serve(port: number, games: string | null = null, maps?: st
 
 /** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. With `hasEyes` tools can look into it (tools/evening.ts). */
 export async function writeDist(dist = join(root, 'dist'), hasRelay = false, from = origin(), hasEyes = false): Promise<void> {
+  const rust = built('web')
+  if (!rust && USUAL === 'rust') throw new Error('This page would be without the engine in Rust, and everybody would play the other one and not know it. See above how to get it.')
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
   const write = async (name: string, file: string, names: Names): Promise<string> => {
@@ -167,7 +170,6 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
   const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net'), art: await write('art', ENTRIES.art, {}) } : {}
   const names: Names = { ...own, search: await write('search', ENTRIES.search, {}), picture: await write('picture', ENTRIES.picture, own) }
-  const rust = built('web')
   if (rust) {
     Object.assign(names, { build: hashOf(rust[0]!), one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })
     names.rust = await write('rust', RUST_ENTRIES.rust, names)

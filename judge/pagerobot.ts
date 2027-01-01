@@ -2,7 +2,7 @@
  * The robot of judge/netplayer.ts inside a real page: the whole game runs with its windows, drawing and pace, and this gives orders, keeps the dump and measures. tools/netrobot.ts bundles it, with the page's own engine in place of
  * src/engine/all.ts, and puts it into the worker while the page is in the room.
  */
-import { G, NAMEKEY, NetworkFile, orderToBytes, RandomValue, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
+import { G, NAMEKEY, NetworkFile, orderToBytes, RandomValue, ParseAsciiStringToGameInfo, PlayedBy, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
 import type { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line } from '../src/net/line.ts'
@@ -164,6 +164,7 @@ export function playAgain({ settings, frames }: Stream, slot: number, { last, de
   info.reset()
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
+  info.setEngine(PlayedBy.engine)
   const line: Line = {
     slot, delay: 33, due: () => 1, wait: () => 0, time: () => frame, send() {}, ran() {}, loaded() {}, chat() {}, askPause() {}, leave() {}, events: () => [],
     take: frame => frames[frame - 1]?.map((entry): FrameEntry => ('change' in entry ? entry : { slot: entry.slot, bytes: Uint8Array.from(atob(entry.bytes), letter => letter.charCodeAt(0)) })) ?? (frame <= last ? [] : null),

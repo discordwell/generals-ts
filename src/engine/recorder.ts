@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -382,8 +382,8 @@ export class RecorderClass extends SubsystemInterface {
     writeInt(file, G.TheWritableGlobalData!.m_exeCRC)
     writeInt(file, G.TheWritableGlobalData!.m_iniCRC)
 
-    // Write the slot list.
-    ;(G.TheNetwork?.getGameInfo() ?? G.TheSkirmishGameInfo ?? this.m_gameInfo).setEngine(PlayedBy.engine)
+    // Write the slot list. Of a game in a room the room has said who plays it.
+    if (!G.TheNetwork) (G.TheSkirmishGameInfo ?? this.m_gameInfo).setEngine(PlayedBy.engine)
     let theSlotList: string
     let localIndex = -1
     if (G.TheNetwork) {
@@ -602,8 +602,8 @@ export class RecorderClass extends SubsystemInterface {
     }
   }
 
-  /** Whether the file is from another version of the game. The C++'s comment says the opposite. */
-  testVersionPlayback(filename: string): boolean {
+  /** Whether the file is from another version of the game. The C++'s comment says the opposite. 'engine': it cannot be played here at all. */
+  testVersionPlayback(filename: string): boolean | 'engine' {
     const header = new RecorderClass_ReplayHeader()
     header.forPlayback = true
     header.filename = filename
@@ -613,8 +613,10 @@ export class RecorderClass extends SubsystemInterface {
     const versionTimeStringDiff = header.versionTimeString !== G.TheVersion!.getUnicodeBuildTime()
     const versionNumberDiff = header.versionNumber !== G.TheVersion!.getVersionNumber()
     const exeCRCDiff = header.exeCRC !== G.TheWritableGlobalData!.m_exeCRC
-    const isOfAnotherEngine = this.m_gameInfo.getEngine() !== '' && this.m_gameInfo.getEngine() !== PlayedBy.engine
-    const exeDifferent = isOfAnotherEngine || versionStringDiff || versionTimeStringDiff || versionNumberDiff || exeCRCDiff
+    // Not in the C++: this engine is on every page, and the one in Rust plays none of its recordings otherwise than it did. But a recording of that one is nothing for a page that has it not.
+    const engine = this.m_gameInfo.getEngine()
+    if (engine !== '' && !isSameEngine(engine, PlayedBy.engine)) return 'engine'
+    const exeDifferent = (engine !== '' && engine !== PlayedBy.engine) || versionStringDiff || versionTimeStringDiff || versionNumberDiff || exeCRCDiff
     const iniDifferent = header.iniCRC !== G.TheWritableGlobalData!.m_iniCRC
 
     if (exeDifferent || iniDifferent) return true

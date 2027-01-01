@@ -1,7 +1,7 @@
 // "Are you ready?": a page that somebody opens some days before an evening with others, by the link of the room with #ready behind it. In a minute it says whether his game, his computer and his line are good enough, and if
 // not what he can do. It tries them as they will be used: the battle is the game itself with the player's own files (trial.ts). Nothing of what it finds goes anywhere.
 
-import { hasSimd } from './engine.ts'
+import { lackingForRust } from './which.ts'
 import type { Games } from './folders.ts'
 import { copyText, linkForOthers } from './room.ts'
 import type { Trial } from './trial.ts'
@@ -17,7 +17,7 @@ export let isCheck = asked !== null
 const TRIAL: Trial = { units: 250, seconds: 15 }
 const QUESTIONS = 20
 
-const isNew = (): boolean => hasSimd() && 'OffscreenCanvas' in window && Array.prototype.toSorted !== undefined
+const isNew = (): boolean => lackingForRust() === '' && 'OffscreenCanvas' in window && Array.prototype.toSorted !== undefined
 
 /** Null: there is no WebGL 2. */
 function cardName(): string | null {

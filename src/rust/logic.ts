@@ -6,8 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, TCounter, type ThingTemplate,
-  VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile, TCounter,
+  type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { seeAir, throb } from './air.ts'
@@ -17,12 +17,13 @@ import { forgetSmokes, readDying, sway } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
+import { Kept } from './history.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { beginsNow, type Healer, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
-import { stepsOfFile, withBlocksOf } from './saved.ts'
+import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
@@ -75,22 +76,42 @@ const GOES_ON = 0, HEALS = 2
 
 /** On how many threads the page has the frames of large battles worked out, if its address does not say. In one of 8,000 two halved the time of one, and eight won little more. The page, the picture, its helpers and the browser need theirs. */
 const threadsForMany = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 4, 1), 4)
+const countOf = (threads: number | null): number => (mayShare() ? threads ?? threadsForMany() : 1)
 
 export class RustLogic {
-  /** Begins the program, before the engine does: from then on it is called without a wait. */
-  static async load(built: Built, share: GameFile[][], threads: number | null, tellMissing: (names: string[]) => void): Promise<RustLogic> {
-    const count = mayShare() ? threads ?? threadsForMany() : 1
-    const module = await WebAssembly.compileStreaming(fetch(new URL(count > 1 ? built.several : built.one, self.location.href)))
+  /** The program, as soon as somebody knows that it will be needed: it has megabytes, and comes while the player still looks at the start page. */
+  static compile(built: Built, threads: number | null): Promise<WebAssembly.Module> {
+    const module = WebAssembly.compileStreaming(fetch(new URL(countOf(threads) > 1 ? built.several : built.one, self.location.href)))
+    module.catch(() => {}) // `load` hears of it.
+    return module
+  }
+  /** Begins the program, before the engine does: from then on it is called without a wait. On one thread where the browser does not give what more of them need. */
+  static async load(built: Built, share: GameFile[][], threads: number | null, tellMissing: (names: string[]) => void, module: Promise<WebAssembly.Module> = RustLogic.compile(built, threads)): Promise<RustLogic> {
+    const count = countOf(threads)
+    try {
+      return await RustLogic.start(await module, built, share, count, tellMissing, threads === null)
+    } catch (error) {
+      if (count === 1) throw error
+      console.warn(`The engine in Rust does not start on ${count} threads, and runs on one.`, error)
+      return RustLogic.start(await RustLogic.compile(built, 1), built, share, 1, tellMissing, false)
+    }
+  }
+  private static async start(module: WebAssembly.Module, built: Built, share: GameFile[][], count: number, tellMissing: (names: string[]) => void, isAuto: boolean): Promise<RustLogic> {
     const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
     const complaints: string[] = []
     const print = (line: string, isError: boolean): void => {
       ;(isError ? console.error : console.log)(line)
       if (isError && complaints.push(line) > 20) complaints.shift()
     }
-    const program = await load(module, { words: ['engine'], print }, helpers, {
-      share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
-    })
-    return new RustLogic(program, built.build, count, complaints, tellMissing, threads === null)
+    try {
+      const program = await load(module, { words: ['engine'], print }, helpers, {
+        share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+      })
+      return new RustLogic(program, built.build, count, complaints, tellMissing, isAuto)
+    } catch (error) {
+      for (const helper of helpers) helper.end()
+      throw error
+    }
   }
 
   /** For tests: the last seconds are played again, and what there is of the state is older. */
@@ -108,6 +129,8 @@ export class RustLogic {
   /** As Rust numbers them. */
   private kinds: Kinds = { templates: [], weapons: [], upgrades: [], ofLost: () => null }
 
+  /** For the file of a fault */
+  readonly kept = new Kept()
   /** Of the game that runs, a second: 30 or 60. The frames here are always 30. */
   steps = 30
   /** The file of a game that Rust has saved and that is just loaded. It goes on from there, and no frame runs here. */
@@ -132,14 +155,38 @@ export class RustLogic {
     this.exports = program.exports as unknown as Exports
   }
 
+  /** It has not been able to begin a game, and is not asked again. */
+  private hasGivenUp = false
+  /**
+   * For a game alone that Rust cannot begin, as with a mod that it cannot read: the engine in TypeScript has its map and its first frame, and simply goes on. Not in a room, where all have to come to the same, and not with a game that only Rust can go on with.
+   * Whoever has asked for this engine in the address hears of it.
+   */
+  onUnable: ((error: unknown) => void) | null = null
+  private beginOrGiveUp(logic: GameLogic, mission: ((to: Bytes) => void) | null): void {
+    const isOnlyOurs = this.loaded !== null && this.steps !== 30
+    try {
+      this.begin(logic, mission)
+    } catch (error) {
+      if (!this.onUnable || isOnlyOurs || isNetworkGame()) throw error
+      this.onUnable(error)
+      this.hasGivenUp = true
+      this.loaded = null
+      this.frame = -1
+      seeThroughRust(false)
+      nameEngine(null)
+    }
+  }
+
   /** In the place of GameLogic.UPDATE. */
   UPDATE(): void {
     const logic = G.TheGameLogic!
+    if (this.hasGivenUp) return logic.UPDATE()
+    if (!this.hasHooks) this.hook()
     if (beginsNow(logic, this.frame)) {
       this.steps = stepsOf(logic)
       this.begin(logic)
     }
-    if (this.loaded && isOurs(logic)) this.begin(logic)
+    if (this.loaded && isOurs(logic)) this.beginOrGiveUp(logic, null)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
     letRustDefeat(false)
@@ -148,7 +195,7 @@ export class RustLogic {
     if (this.frame !== -1) this.end()
     if (!isOurs(logic)) return
     this.steps = stepsOf(logic)
-    this.begin(logic, mission)
+    this.beginOrGiveUp(logic, mission)
   }
 
   /** For whoever watches (src/rust/match): where somebody fights, and how much of it that is. */
@@ -262,9 +309,10 @@ export class RustLogic {
   }
 
   private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
-    if (!this.hasHooks) this.hook()
     this.end()
-    this.put(handedOver(logic, this.steps, this.loaded, mission))
+    const handed = handedOver(logic, this.steps, this.loaded, mission)
+    this.kept.begins(handed)
+    this.put(handed)
     this.loaded = null
     this.isFirst = true
     const names = this.call(() => this.exports.play_begin(this.threads, this.areForMany))
@@ -314,6 +362,7 @@ export class RustLogic {
         orders.int(kind, G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), words.length / 4)
         orders.int(...words)
       }
+      this.kept.step(orders.done())
       this.put(orders.done())
       this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
       if (!this.readAll(this.call(() => this.exports.play_frame()), logic)) {
@@ -362,12 +411,14 @@ export class RustLogic {
       let isRight = false
       const words = this.call(() => { isRight = Boolean(this.exports.play_take()) })
       this.readAll(words, G.TheGameLogic!)
+      if (isRight) this.kept.takes(this.frame - this.beganAt)
       return isRight
     },
     differs: (frame, sums) => {
       this.put(sums)
       this.readAll(this.call(() => this.exports.play_differs(frame)), G.TheGameLogic!)
     },
+    says: (step, sum) => this.kept.says(step, sum),
     parted: () => new TextDecoder().decode(this.bytesOf(this.exports.play_parted())),
   }
 

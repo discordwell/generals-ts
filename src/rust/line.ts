@@ -1,17 +1,20 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, type GameLogic, type GameMessage, GameMessage_Type, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, type GameLogic, type GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
 import { Bytes, type Words } from './words.ts'
 
-/** In the head of a recording, and with the build in what a page says of itself in a room: the order within a frame (docs/fast-order.md). */
+/** In the head of a recording and in what a page says of itself in a room, with the build behind it: the order within a frame (docs/fast-order.md). */
 const ENGINE = 'rust1'
 
-export const nameEngine = (build: string): void => void Object.assign(PlayedBy, { engine: ENGINE, build })
+/** Null: it is not there any more. */
+export const nameEngine = (build: string | null): void => void (PlayedBy.engine = build === null ? '' : `${ENGINE}.${build}`)
 
-/** Whether the engine in Rust has the frames of this game. Not those of the map behind the menu, and not of a recording that the other engine has made. */
-export const isOurs = (logic: GameLogic): boolean =>
-  logic.isInGame() && !logic.isInShellGame() && !logic.m_startNewGame && !logic.m_isWaitingForOthers && (!logic.isInReplayGame() || G.TheRecorder!.m_gameInfo.getEngine() === ENGINE)
+/** A room and a recording say who has the frames of their game. */
+const isSaidToBeOurs = (logic: GameLogic): boolean =>
+  !logic.isInReplayGame() && !logic.isInMultiplayerGame() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : G.TheGameInfo!).getEngine(), ENGINE)
+/** Whether the engine in Rust has the frames of this game. Not those of the map behind the menu, and not where the other one has them. */
+export const isOurs = (logic: GameLogic): boolean => logic.isInGame() && !logic.isInShellGame() && !logic.m_startNewGame && !logic.m_isWaitingForOthers && isSaidToBeOurs(logic)
 
 /** In a game against others the first frame runs as soon as all have loaded the map, and not where the others run (GameEngine.update). */
 export const beginsNow = (logic: GameLogic, frame: number): boolean => logic.isInMultiplayerGame() && logic.getFrame() === 1 && frame !== 1 && isOurs(logic)
@@ -40,6 +43,8 @@ export interface Healer {
   take(state: Uint8Array): boolean
   /** The sums of this frame are not the same for all. */
   differs(frame: number, sums: Uint8Array): void
+  /** Behind so many steps this was the sum. */
+  says(step: number, sum: number): void
   /** What differed when this machine was last healed, a line each */
   parted(): string
 }
@@ -84,6 +89,7 @@ export class Together {
   hear(words: Words): void {
     const how = words.int, step = words.int, sums = Array.from({ length: words.int }, () => ({ frame: words.int, sum: words.int >>> 0 })), last = sums.at(-1)
     if (last) this.sum = last.sum
+    for (const { frame, sum } of sums) this.rust.says(frame, sum)
     const network = G.TheNetwork
     if (how !== 0) this.healed(how, step)
     if (!network) return

@@ -4,6 +4,7 @@
 import { GAME_SHELL } from '../../engine/enums.ts'
 import type { Difference } from '../../engine/network.ts'
 import { RandomValue } from '../../engine/randomvalue.ts'
+import { joined, type News, type Played } from '../../rust/history.ts'
 import type { Settings } from './settings.ts'
 
 /** So the names of these files end. .gitignore has it, since they hold a picture and texts of the game. */
@@ -110,6 +111,8 @@ export interface Log {
   /** seedSum() behind each round. In the file the bytes of a Uint32Array. */
   seeds: string
   end: Standing
+  /** When the engine in Rust has the frames: then there are no rounds, and this is what plays the game again. */
+  rust?: Played | undefined
 }
 
 /** Goes up when what is in the file changes. */
@@ -124,6 +127,7 @@ export interface Piece {
   saves?: number[]
   seeds: Uint32Array
   end: Standing
+  rust?: News | undefined
 }
 
 /** What does not change while the game runs. */
@@ -185,7 +189,7 @@ export class Told {
     },
     'fault begin': (begin: Beginning) => void this.games.push({ begin, orders: [], answers: [], sums: [], thefts: [], saves: [], seeds: [], end: { rounds: 0, frame: 0, camera: null } }),
     'fault seeds': (seeds: Seeds) => void (this.games.at(-1)!.begin.seeds = seeds),
-    'fault piece': ({ orders, answers, sums, thefts, saves = [], seeds, end }: Piece) => {
+    'fault piece': ({ orders, answers, sums, thefts, saves = [], seeds, end, rust }: Piece) => {
       const game = this.games.at(-1)
       if (game === undefined) return
       game.orders.push(...orders)
@@ -195,6 +199,7 @@ export class Told {
       game.saves.push(...saves)
       if (seeds.length > 0) game.seeds.push(new Uint8Array(seeds.buffer as ArrayBuffer))
       game.end = end
+      if (rust) game.rust = joined(game.rust, rust)
     },
     'fault details': (details: Details) => void (this.details = details),
   }

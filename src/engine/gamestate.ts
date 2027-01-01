@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, REPAIRS, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, startSoundsAfterLoad } from './all.ts'
+import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, REPAIRS, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -448,10 +448,18 @@ export class GameState extends SubsystemInterface implements Snapshot {
     return G.TheGameState!.saveGame('', desc, SaveFileType.SAVE_FILE_TYPE_MISSION)
   }
 
+  /** Not in the C++: the frames of this game are shorter than those of this engine, and only the one in Rust goes on with it, which is not there. */
+  isForRustAlone(filename: string): boolean {
+    const file = PlayedBy.engine === '' ? XferDisk.files.get(this.getFilePathInSaveDirectory(filename)) : undefined
+    return file !== undefined && stepsOfFile(file) > 30
+  }
+
   /** Load the save game pointed to by filename */
   loadGame(gameInfo: AvailableGameInfo): SaveCode {
     // sanity check for file
     if (!this.doesSaveGameExist(gameInfo.filename)) return SaveCode.SC_FILE_NOT_FOUND
+
+    if (this.isForRustAlone(gameInfo.filename)) return SaveCode.SC_INVALID_DATA
 
     // clear game data just like loading from the debug map load screen for mission saves
     if (gameInfo.saveGameInfo.saveFileType === SaveFileType.SAVE_FILE_TYPE_MISSION) {

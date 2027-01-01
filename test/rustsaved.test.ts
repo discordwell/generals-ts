@@ -1,9 +1,9 @@
-// Saved games with ?rust (src/rust/saved.ts).
+// Saved games of the engine in Rust (src/engine/savedblocks.ts).
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, type GameState, GameState_SnapshotBlock, type Snapshot, SnapshotType, type Xfer } from '../src/engine/all.ts'
-import { stepsOfFile, withBlocksOf } from '../src/rust/saved.ts'
+import { G, type GameState, GameState_SnapshotBlock, type Snapshot, SnapshotType, stepsOfFile, type Xfer } from '../src/engine/all.ts'
+import { withBlocksOf } from '../src/rust/saved.ts'
 
 const text = (words: string): number[] => [words.length, ...Buffer.from(words)]
 const block = (name: string, ...bytes: number[]): number[] => [...text(name), bytes.length, 0, 0, 0, ...bytes]

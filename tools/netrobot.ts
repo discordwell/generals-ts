@@ -20,7 +20,7 @@
 //   --room 17         with --rust: a whole game among 2 to 8 that follows from the number, people and computers, all armies, with one or several troubles. At its end a line says how it went
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
-//   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. Of each frame all parts of the state are compared
+//   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts). Of each frame all parts of the state are compared
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --behind 60       those who watch see the game so many seconds later
 //   --cut 1:40+20     the line of player 1 breaks off after 40 seconds, for 20
@@ -63,6 +63,7 @@ import { nodeFolder, textFile } from '../judge/disk.ts'
 import type { PlayerOptions, Report, Saying } from '../judge/netplayer.ts'
 import type { News, Stream } from '../judge/pagerobot.ts'
 import { BEST } from '../src/browser/page/settings.ts'
+import { USUAL } from '../src/browser/page/which.ts'
 import { Network, type Line } from './netns.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
@@ -88,6 +89,7 @@ const OPTIONS = {
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
 if (!given) throw new Error('usage: node tools/netrobot.ts FOLDER [--only NAME] [--lines 50/0,150/1] [--write]')
 const folder = resolve(given)
+values.rust ??= USUAL === 'rust' ? '1' : '0'
 
 // One player, in a process of its own on his own line
 
@@ -108,7 +110,7 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void): P
   G.TheVersion.setVersion(1, player.isGenerals ? 8 : 4, 0, 0, '', '', '', '')
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
-  if (player.rust) {
+  if (player.rust && player.rust !== '0') {
     const { rustLogic } = await import('./rust/node-logic.ts')
     engine.m_logicElsewhere = await rustLogic(player.isGenerals ? [join(folder, 'ZH_Generals')] : [folder, join(folder, 'ZH_Generals')], Number(player.rust))
   }
@@ -462,7 +464,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, sides: scene.sides, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, sides: scene.sides, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)

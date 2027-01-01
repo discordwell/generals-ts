@@ -127,6 +127,17 @@ const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
 if (EYES) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
 
+/** The engine in Rust, if the page has said that it has the frames (engine.ts). */
+const asked = new URLSearchParams(self.location.search)
+/** Without a number as many as are worth it: `threadsForMany` in logic.ts. */
+const threads = Number(asked.get('threads')) || null
+const rust = RUST && asked.has('rust') ? RustLogic.compile(RUST, threads) : null
+/** The engine in TypeScript plays in its place, and nobody has to know. Unless it was asked for in the address: then it is a fault. */
+function withoutRust(error: unknown): void {
+  if (EYES && asked.get('rust') === 'asked') throw error
+  console.error('The engine in TypeScript plays, since the one in Rust cannot.', error)
+}
+
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
 /** A match that another machine plays, and this page only shows. */
@@ -298,7 +309,6 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   applyComfort(settings, isFull)
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
-  const asked = new URLSearchParams(self.location.search)
   if (match) {
     guest = GuestMatch.at(match.addresses, match.ticket, runDue)
     starting.m_logicElsewhere = guest.logic
@@ -308,12 +318,14 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       Object.assign(self, { guest })
       measure(guest.logic, 'UPDATE', times.logic)
     }
-  } else if (RUST && asked.has('rust')) {
-    // Without a number as many as are worth it: `threadsForMany` in logic.ts.
-    const threads = Number(asked.get('threads')) || null
-    starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
-    if (EYES) Object.assign(self, { rust: starting.m_logicElsewhere })
-    if (EYES || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
+  } else if (RUST && rust) {
+    const logic = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names), rust).catch(withoutRust)
+    if (logic) {
+      starting.m_logicElsewhere = logic
+      logic.onUnable = withoutRust
+      if (EYES) Object.assign(self, { rust: logic })
+      if (EYES || trial) measure(logic, 'UPDATE', times.logic)
+    }
   }
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)

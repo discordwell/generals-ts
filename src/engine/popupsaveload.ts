@@ -23,7 +23,7 @@
 import {
   type AvailableGameInfo, DeleteFile, G, GAME_SINGLE_PLAYER, GadgetGameMessage, GadgetListBoxGetItemData, GadgetListBoxGetSelected, GadgetListBoxSetSelected, GadgetTextEntryGetText, GadgetTextEntrySetText,
   GameDifficulty, type GameWindow, GameWindowMessage, KEY_STATE_UP, KeyDefType, NAMEKEY, NameKeyType, type Ref, SaveCode, SaveFileType, SaveLoadLayoutType, ScoreScreenFile, type WindowLayout,
-  type WindowMsgData, WindowMsgHandledType, destroyQuitMenu, format, ref,
+  type WindowMsgData, WindowMsgHandledType, destroyQuitMenu, format, ref, MessageBoxOk,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -227,6 +227,11 @@ function doLoadGame(): void {
   // get selected game info
   const selectedGameInfo = getSelectedSaveFileInfo()
   if (selectedGameInfo === null) return
+  // Not in the C++. What runs or stands there stays.
+  if (G.TheGameState!.isForRustAlone(selectedGameInfo.filename)) {
+    MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), 'Only the engine in Rust goes on with this game: Settings, Engine.', null)
+    return
+  }
 
   // when loading a game we also close the quit/esc menu for the user when in-game
   if (G.TheShell!.isShellActive() === false) {

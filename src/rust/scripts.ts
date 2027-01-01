@@ -1,4 +1,4 @@
-import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, isNetworkGame, type ObjectID } from '../engine/all.ts'
+import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, NAMEKEY, type Player, isNetworkGame, type ObjectID } from '../engine/all.ts'
 import { Bytes } from './words.ts'
 
 /** What hangs on a chain of the C++ */
@@ -9,6 +9,12 @@ function chain<T>(first: T | null, next: (it: T) => T | null): T[] {
 }
 const conditionsOf = (script: Script): Condition[] => chain(script.getOrCondition(), or => or.getNextOrCondition()).flatMap(or => chain(or.getFirstAndCondition(), and => and.getNext()))
 const scriptsOf = (of: ScriptList | ScriptGroup): Script[] => chain(of.getScript(), it => it.getNext())
+
+/** In a recording of a game alone it is the player who made it, since the scripts that follow him belong to that game. Who looks at it is another one. */
+function whoPlays(): Player {
+  const players = G.ThePlayerList!, slot = G.TheGameLogic!.isInReplayGame() ? G.TheRecorder!.m_crcInfo!.getLocalPlayer() : -1
+  return (slot < 0 ? null : players.findPlayerWithNameKey(NAMEKEY(`player${slot}`))) ?? players.getLocalPlayer()!
+}
 
 /** All scripts of the game as they stand now, each side's with the names of its player: `Begin` in rust/scripts/src/engine.rs. Which script is which the engine in Rust says by its place in `allScripts`. */
 export function writeScripts(hasPage: boolean): Uint8Array {
@@ -56,7 +62,7 @@ export function writeScripts(hasPage: boolean): Uint8Array {
   out.boolean(G.TheGameLogic!.isInSinglePlayerGame())
   // Who sits here: in a game against others nobody, since all machines have to come to the same. The scripts that follow him have their turns in the page then (localscripts.ts).
   out.boolean(!isNetworkGame())
-  if (!isNetworkGame()) out.bytes(Uint8Array.of(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
+  if (!isNetworkGame()) out.bytes(Uint8Array.of(whoPlays().getPlayerIndex()))
   const waited = new Set<string>()
   for (const condition of allScripts().flatMap(conditionsOf)) {
     const type = condition.getConditionType()

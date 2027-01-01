@@ -71,7 +71,7 @@ export function bindBox(box: HTMLInputElement): void {
 /** The settings of the form, kept from one visit to the next. Each field has the name of what it sets. */
 export function bindSettings(form: HTMLFormElement, onChange: (settings: Settings) => void): Settings {
   const settings = read()
-  const fields = [...form.elements].filter((field): field is HTMLSelectElement | HTMLInputElement => field instanceof HTMLSelectElement || (field instanceof HTMLInputElement && field.type === 'checkbox'))
+  const fields = [...form.elements].filter((field): field is HTMLSelectElement | HTMLInputElement => (field instanceof HTMLSelectElement && field.name !== '') || (field instanceof HTMLInputElement && field.type === 'checkbox'))
   const values = settings as unknown as Record<string, string | number | boolean>
   const show = (): void => {
     for (const field of fields) {

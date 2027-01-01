@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { G, LANRoom, LANRoomFile, Money, enterRoom, sumOfMap } from '../src/engine/all.ts'
+import { G, LANRoom, LANRoomFile, Money, PlayedBy, enterRoom, ownProgram, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
-import { type Room, type Seat, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
+import { type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
 /** What the room asks of the engine when no menu is open and no game's files are there. */
 const files = new Map<string, Uint8Array>()
@@ -76,6 +76,47 @@ test('a program that does not know a rule of the room says that it is another on
   values.set('pro', 'noAuroras,aRuleOfTomorrow')
   says()
   assert.ok(!room.isSame())
+})
+
+test('a room plays the engine that all its players have, and says before the game who lacks the one in Rust', t => {
+  const programWith = (engine: string): string => {
+    PlayedBy.engine = engine
+    const program = ownProgram()
+    PlayedBy.engine = ''
+    return program
+  }
+  const both = programWith('rust1.AAAAAAAA'), old = programWith(''), newer = programWith('rust1.BBBBBBBB')
+  t.after(() => void (PlayedBy.engine = ''))
+  const enter = (...programs: string[]) => {
+    const { room } = roomOf(0, ...programs.map((_, place) => player(place, 'ABCDEFGHIJ'[place]!)))
+    const inside = room as unknown as { m_room: Room; fillGame(room: Room): void; sayEngines(): void }
+    programs.forEach((program, place) => inside.m_room.seats[place]!.values.set('program', program).set('files', '1 2'))
+    const said: string[] = []
+    Object.assign(room, { say: (text: string) => void said.push(text) })
+    const look = (): { engine: string; said: string[] } => {
+      inside.fillGame(inside.m_room)
+      inside.sayEngines()
+      return { engine: room.GetMyGame().getEngine(), said: said.splice(0) }
+    }
+    return { room, seats: inside.m_room.seats, look }
+  }
+  assert.deepEqual(enter(both, both).look(), { engine: 'rust1.AAAAAAAA', said: [] })
+  assert.deepEqual(enter(old, old).look(), { engine: '', said: [] }, 'nobody misses what nobody has')
+
+  const { room, seats, look } = enter(both, both, old)
+  assert.deepEqual(look(), { engine: '', said: ['C has only the older engine, so this room plays with it. It is slower in large battles.'] })
+  assert.ok(room.isSame(), 'and they can begin')
+  assert.deepEqual(look().said, [], 'once')
+  seats[2] = emptySeat(2)
+  assert.equal(look().engine, 'rust1.AAAAAAAA', 'as soon as he has gone')
+
+  seats[2] = { ...player(SLOTS, 'W'), values: new Map([['program', old], ['files', '1 2']]) }
+  assert.deepEqual(look(), { engine: 'rust1.AAAAAAAA', said: ['W has only the older engine, and cannot watch the games of this room.'] }, 'who only watches takes it from nobody')
+  assert.ok(room.isSame())
+
+  const other = enter(both, newer)
+  other.look()
+  assert.ok(!other.room.isSame(), 'a page from before has to be loaded again')
 })
 
 test('the same map with other rules beside it is another one', () => {

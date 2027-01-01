@@ -24,7 +24,7 @@ This is Command & Conquer Generals and Zero Hour (2003) in a browser, made from 
 
 ## Try it, check it
 
-- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?rust` starts the Rust engine as far as it is.
+- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?engine=rust` (or `?rust`) plays with the Rust engine: [docs/two-engines.md](docs/two-engines.md).
 - `rust/x check` and `rust/x all` for `rust/`; `pnpm check` and `pnpm test` for the rest.
 - `node judge/port.ts FOLDER recording.rep` plays a recording without a screen. [docs/compared.md](docs/compared.md) says how it is held against the original. Whoever changes a rule plays the battles again.
 

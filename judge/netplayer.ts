@@ -9,7 +9,7 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
-import { Clock, G, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { cheat } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
@@ -177,6 +177,7 @@ function gameOf(settings: string): SkirmishGameInfo {
   info.reset()
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, settings)) throw new Error('these settings are not understood')
+  info.setEngine(PlayedBy.engine)
   return info
 }
 
@@ -210,7 +211,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     const line = connect({ ...events, packet(bytes) { got += bytes.length; events.packet(bytes) } })
     return { ...line, send(bytes) { sent += bytes.length; line.send(bytes) } }
   }
-  const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name, hasStates: Boolean(options.rust) })
+  const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name, hasStates: PlayedBy.engine !== '' })
   // A worker's own timers wait four milliseconds, and in a page behind others a second.
   const { port1, port2 } = new MessageChannel()
   let wake = (): void => {}

@@ -6,6 +6,7 @@
 //
 // FOLDER holds Zero Hour, with Generals in ZH_Generals. For a fault in the first game Generals alone will do. Without options the game runs here without a screen up to where the file ends, and the tool says
 // in which frame it has parted from the page's, or which exception came, or where it hangs. After an error or a silence it goes on for ten seconds of the game, since the round that broke is not in the file.
+// When the engine in Rust had the frames (docs/two-engines.md) its own program plays the game, and says whether all sums are those of the page. It lies in --out as fault.game.
 // The file names the commit of its program. A later one may go another way with the same orders: git worktree add ../then COMMIT has the one that the player had.
 //   --client          runs the page's whole client here too, with a graphics card that does nothing. When the run without a screen parts from the page, the tool does that by itself: if it is the same
 //                     then, the client changes the simulation
@@ -27,6 +28,7 @@ import { gunzipSync } from 'node:zlib'
 import { FORM, fromBase64, type FaultFile } from '../src/browser/page/faultfile.ts'
 import { playHere } from './fault-here.ts'
 import { playInPage } from './fault-page.ts'
+import { playInRust } from './fault-rust.ts'
 
 const Modes = ['mission', 'network', 'skirmish', 'recording', 'battle behind the menu', 'internet', 'nothing']
 
@@ -42,10 +44,10 @@ function describe(file: FaultFile): void {
   }
   for (const text of file.said) if (!file.error || !text.includes(file.error.details.split('\n')[0]!)) console.log(`  ${text}`)
   if (file.error) console.log(`${file.error.message}\n${file.error.details}`)
-  file.games.forEach(({ begin, end, orders, thefts }, i) => {
+  file.games.forEach(({ begin, end, orders, thefts, rust }, i) => {
     const { camera } = end
     const what = begin.kind === 'load' ? 'saved game' : Modes[begin.mode]
-    console.log(`game ${i}: ${what} ${begin.kind === 'load' ? '' : begin.pendingFile || begin.mapName}, ${end.rounds} rounds up to frame ${end.frame}, ${orders.length} orders${
+    console.log(`game ${i}: ${what} ${begin.kind === 'load' ? '' : begin.pendingFile || begin.mapName}, ${rust ? `the engine in Rust, ${rust.steps} steps` : `${end.rounds} rounds`} up to frame ${end.frame}, ${rust ? rust.orders.length : orders.length} orders${
       camera ? `, camera at ${camera.x.toFixed(0)}, ${camera.y.toFixed(0)}` : ''}`)
     const [first] = thefts
     if (first) console.log(`  A fault of the port: before ${thefts.length} of these rounds, first before round ${first[0]}, the client had taken random numbers of the simulation.\n${first[2]}`)
@@ -69,6 +71,7 @@ if (file.picture !== '') writeFileSync(join(values.out, 'theirs.png'), fromBase6
 if (!values.look) {
   const log = file.games.at(Number(values.game))
   if (!log) throw new Error('there is no such game in the file')
+  if (log.rust) process.exit(playInRust(log.rust, folder!, values.out) ? 0 : 1)
   const [first = Infinity, end = 0] = values.watch?.split('-').map(Number) ?? []
   const played = playHere(file, log, folder!, values.client, values.past, [first, end])
   if (played.recording) writeFileSync(join(values.out, 'game.rep'), played.recording)

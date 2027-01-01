@@ -47,6 +47,8 @@ export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'a
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
 export const ANTI_MAPHACK = 'antimaphack'
+/** The game's value with this name is '1' when the machines of all who play it can give their state and take another one's (handover.ts). The relay writes it at the start, so it goes with the game, also to a relay that takes it over. */
+export const STATES = 'states'
 /** The game's value with this name names others, with commas between them, and from then on nobody changes any of them in this room, whoever is the host. */
 export const FIXED = 'fixed'
 

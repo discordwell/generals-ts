@@ -28,7 +28,7 @@
 //   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too, and --everything leaves one
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
 //   --draw old        with ?draw=old behind the address of the page
-//   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
+//   --rust 1          the logic is the engine in Rust, on so many threads. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts)
 //   --settings best   the settings of a player who has changed none. Without it all is as in the original
 //   --enhance 324     what of the better graphics is on, whatever the card can bear (src/rust/enhance.ts)
 //   --words=-quickstart    of the game's command line
@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { lookAtFight } from './armies.ts'
+import { USUAL } from '../src/browser/page/which.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
 import { openGame, type Game } from './play.ts'
 
@@ -67,6 +68,7 @@ let [width, height] = options.size.split('x').map(Number) as [number, number]
 /** Of the window of the browser, in which the picture lies as large as it fits. */
 const pageWidth = width
 const every = Number(options.every)
+const isRust = options.rust ? options.rust !== '0' : USUAL === 'rust'
 const deadline = isMain ? performance.now() + Number(options.minutes) * 60000 : Infinity
 /** Above this line of the picture is the world, below it the control bar. */
 let FLOOR = Math.round(height * 0.74)
@@ -1773,7 +1775,7 @@ if (isMain) {
       await robot.keep(how)
       await robot.leave(how)
       results.push(`army ${army} ${how} at frame ${frame}`)
-      if (options.rust) console.log(`not there yet: ${(await game.page.locator('#missing').getAttribute('data-all').catch(() => null)) ?? 'nothing'}`)
+      if (isRust) console.log(`not there yet: ${(await game.page.locator('#missing').getAttribute('data-all').catch(() => null)) ?? 'nothing'}`)
       console.log(await game.times())
     }
     console.log(results.join('; '))

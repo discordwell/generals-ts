@@ -246,7 +246,7 @@ is a small table of functions, `src/rust/system.ts`. `src/rust/program.ts` loads
 Memory that threads share has to say at once how far it may grow. `rust/x` says 2 GB (rustc alone says 1), and `src/rust/program.ts` asks the browser for it, and for less where it refuses. For more the page would have to read addresses as numbers without a sign.
 
 A page may share memory between workers only when it is alone in its process: with HTTPS or on the machine itself, and with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Elsewhere the
-program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. In one without it the engine in TypeScript plays.
+program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. In one without it the engine in TypeScript plays: [two-engines.md](two-engines.md).
 
 There is no wasm-bindgen: what page and engine say to each other are a few functions that both sides write down by hand, and nothing has to be generated or fit by its version.
 
@@ -287,7 +287,7 @@ for and nobody has written yet stands in the upper right corner of the page.
 - **Nobody tells 64 colours apart,** so each has a number too, at his base, at whatever the mouse points at, in the list and on the radar around the mouse (`signs.ts`).
 - `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it and says who has what, and with `--blind` plays it as fast as it goes.
 
-`?rust=show` starts this engine alone, and `src/browser/page/engine.ts` is the only place of the page that knows of the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
+`?rust=show` starts this engine alone, and `src/browser/page/which.ts` is the place where the page chooses between the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
 
 - `rust/engine` is the whole of it, and runs without a page too: `rust/x run engine 100`, or `rust/x node engine 100`, with the folders of the games in `ZEROHOUR` and `GENERALS`. `rust/web` has the functions that the page calls: `start`,
   `hear` for a letter, `picture` for each picture of the screen. `rust/page` has those that a program calls, from any thread: `say` for a letter, and the player's folders. What stands in a letter from the page are lines NAME=VALUE, and in one to it JSON, or bytes where `src/rust/page.ts` says so.

@@ -22,7 +22,7 @@
 //   --card            Chromium with the graphics card of this machine, still without a window and never the player's own browser: for whoever measures. Without a real card it refuses
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
 //   --draw old        with ?draw=old behind the address of the page: the engine's worker draws, and none of its own (src/browser/page/picture.ts)
-//   --rust 1          with ?rust behind it: the logic is the engine in Rust, on so many threads (src/rust/logic.ts)
+//   --rust 1          the logic is the engine in Rust, on so many threads (src/rust/logic.ts). 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts)
 //   --match ws://127.0.0.1:8123,1    shows a match that another machine plays (src/guest/match.ts): where that is, and the ticket
 //   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts)
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
@@ -63,6 +63,7 @@ import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit, type CDPSession, type Page, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { enhanceFrom, USUAL } from '../src/rust/enhance.ts'
+import { askedFor, USUAL as USUAL_ENGINE } from '../src/browser/page/which.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
@@ -101,7 +102,7 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   art?: string | undefined
   /** Who draws, a word of the page's address: 'old' is the engine's worker, all else src/browser/page/picture.ts. */
   draw?: string | undefined
-  /** The logic is the engine in Rust, on so many threads. */
+  /** The logic is the engine in Rust, on so many threads. '0': the one in TypeScript. Nothing: the usual one. */
   rust?: string | undefined
   /** More words of the address, such as { armies: '64' }. */
   asked?: Record<string, string>
@@ -339,10 +340,9 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
   if (draw) address.searchParams.set('draw', draw)
-  if (rust) {
-    address.searchParams.set('rust', '')
-    address.searchParams.set('threads', rust)
-  }
+  const isRust = rust ? rust !== '0' : (askedFor(address.searchParams) ?? USUAL_ENGINE) === 'rust'
+  address.searchParams.set('engine', isRust ? 'rust' : 'ts')
+  if (isRust && rust) address.searchParams.set('threads', rust)
   if (enhance) address.searchParams.set('enhance', enhance)
   for (const [word, value] of Object.entries(asked)) address.searchParams.set(word, value)
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')

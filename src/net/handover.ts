@@ -96,7 +96,7 @@ export class Handover {
     return this.game.viewOf(member).frames
   }
   private needs(member: Member): boolean {
-    return member.connection !== null && member.hasStates && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
+    return member.connection !== null && this.game.canTake(member) && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
   }
   /** As long as the state is on its way to him the frames before it would only take its place on the line. But over a bad line they may be there sooner. */
   holds(member: Member, now: number): boolean {
@@ -182,8 +182,8 @@ export class Handover {
     if (isWhole && !isForLater && now - state.usedAt > KEPT) this.drop(state)
   }
   private keepsUp(member: Member): boolean {
-    const { seat, connection, hasStates, game, ran, isParted } = member
-    return connection !== null && hasStates && game === this.game && !isParted && !seat.isOut && !this.isLate(member) && ran > 0 && this.game.closed - ran <= NEAR
+    const { seat, connection, game, ran, isParted } = member
+    return connection !== null && this.game.canTake(member) && game === this.game && !isParted && !seat.isOut && !this.isLate(member) && ran > 0 && this.game.closed - ran <= NEAR
   }
   /**
    * The place of whoever shall give the state behind the next frame. Who only watches loses nothing by it. Of the others the one with the quickest line and machine, but not always the same, and the one whose room it is only when there

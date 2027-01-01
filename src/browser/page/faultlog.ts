@@ -3,6 +3,7 @@
 import { type AudioEventRTS, CRC_RECALC, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GameInfoToAsciiString, type GameMessage, GameMessage_Type, NetworkFile, parentPath, pathKey, RandomValue, RecorderFile, ViewLocation, WouldMapTransfer, XferDisk } from '../../engine/all.ts'
 import type { Link } from '../link.ts'
 import type { RunningFile } from '../storage.ts'
+import type { RustLogic } from '../../rust/logic.ts'
 import { type Answer, type Beginning, type Details, listen, musicQuestion, type Order, type KeptFile, type Piece, type Place, seedSum, type Seeds, GlobalSettings, type Standing, type Sum, type Theft, toBase64, toLine } from './faultfile.ts'
 import { behindReset, firstNew, Trail } from './faulttrail.ts'
 
@@ -68,9 +69,11 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
     return { rounds, frame, camera }
   }
 
+  const inRust = (): RustLogic['kept'] | null => (G.TheGameEngine?.m_logicElsewhere as RustLogic | null)?.kept ?? null
   function send(): void {
     if (rounds < 0) return
-    say('fault piece', { orders, answers, sums, thefts, saves, seeds: seeds.slice(0, waiting), end: standing() } satisfies Piece)
+    frame = Math.max(frame, G.TheGameLogic!.getFrame())
+    say('fault piece', { orders, answers, sums, thefts, saves, seeds: seeds.slice(0, waiting), end: standing(), rust: inRust()?.news() } satisfies Piece)
     orders = []
     answers = []
     sums = []
@@ -246,6 +249,8 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
     watch() {
       watchRounds()
       watchQuestions()
+      const rust = inRust()
+      if (rust) rust.onNews = send
       say('fault details', details()) // Without a game yet, for the case that it never answers.
     },
     round() {

@@ -1,0 +1,66 @@
+// Two engines on one page: which one plays (src/browser/page/which.ts), who can play with whom, and which files of the one the other takes. docs/two-engines.md
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { isSameEngine } from '../src/engine/all.ts'
+import { askedFor, chooseEngine, chosenEngine, lackingForRust, USUAL } from '../src/browser/page/which.ts'
+import { joined, Kept, type Played } from '../src/rust/history.ts'
+import { gameOf } from '../tools/fault-rust.ts'
+
+test('the address says which engine plays, in each of its words', () => {
+  const says = (words: string) => askedFor(new URLSearchParams(words))
+  assert.equal(says(''), null)
+  assert.equal(says('?map=Meridian'), null)
+  for (const words of ['?rust', '?rust&threads=4', '?engine=rust']) assert.equal(says(words), 'rust')
+  for (const words of ['?engine=ts', '?engine=typescript', '?engine=ts&rust']) assert.equal(says(words), 'typescript')
+})
+
+test('a browser without WebAssembly, or without its SIMD, is known before anything is fetched', t => {
+  assert.equal(lackingForRust(), '')
+  const { WebAssembly } = globalThis, { validate } = WebAssembly
+  t.after(() => Object.assign(globalThis, { WebAssembly: Object.assign(WebAssembly, { validate }) }))
+  WebAssembly.validate = () => false
+  assert.equal(lackingForRust(), 'SIMD')
+  Object.assign(globalThis, { WebAssembly: undefined })
+  assert.equal(lackingForRust(), 'WebAssembly')
+})
+
+test('only who has chosen the other engine keeps his choice, so that all others go along when the usual one changes', t => {
+  const kept = new Map<string, string>()
+  Object.assign(globalThis, { localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } })
+  t.after(() => void delete (globalThis as { localStorage?: unknown }).localStorage)
+  assert.equal(chosenEngine(), USUAL)
+  const other = USUAL === 'rust' ? 'typescript' : 'rust'
+  chooseEngine(other)
+  assert.equal(chosenEngine(), other)
+  chooseEngine(USUAL)
+  assert.equal(kept.size, 0)
+})
+
+test('two builds of the engine in Rust are one engine, and the one in TypeScript is another', () => {
+  assert.ok(isSameEngine('rust1.5D0C41AA', 'rust1.00000000'))
+  assert.ok(!isSameEngine('rust1.5D0C41AA', ''))
+})
+
+test('the file of a fault has all that plays a game of the engine in Rust again, also after the state of another machine', () => {
+  const kept = new Kept()
+  let game: Played | undefined
+  kept.onNews = () => { game = joined(game, kept.news()) }
+  kept.begins(Uint8Array.of(1, 2, 3))
+  kept.step(new Uint8Array())
+  kept.step(Uint8Array.of(7)) // Told before it is carried out.
+  assert.deepEqual(game, { handed: 'AQID', orders: [[1, 'Bw==']], sums: [], steps: 2, tookAt: 0 })
+  for (let step = 2; step < 40; ++step) kept.step(new Uint8Array())
+  kept.says(20, 5)
+  kept.says(40, 6)
+  kept.step(Uint8Array.of(8))
+  assert.deepEqual([game!.orders, game!.sums, game!.steps], [[[1, 'Bw=='], [40, 'CA==']], [[20, 5], [40, 6]], 41])
+  kept.takes(30)
+  assert.deepEqual([game!.orders, game!.sums, game!.steps, game!.tookAt], [[[1, 'Bw==']], [[20, 5]], 30, 0], 'what the others have not played goes')
+  kept.takes(900)
+  assert.equal(game!.tookAt, 900, 'and whoever comes late says that he has not seen the beginning')
+  // As `History` of rust/line/src/game.rs reads it.
+  const numbers = (...values: number[]): number[] => [...new Uint8Array(Uint32Array.from(values).buffer)]
+  assert.deepEqual([...gameOf({ handed: 'AQID', orders: [[1, 'Bw==']], sums: [[20, 5]], steps: 41, tookAt: 0 })], [0, ...numbers(3), 1, 2, 3, ...numbers(1, 1, 1), 7, ...numbers(1, 20, 5, 41)])
+  kept.begins(Uint8Array.of(9))
+  assert.deepEqual(game, { handed: 'CQ==', orders: [], sums: [], steps: 0, tookAt: 0 })
+})

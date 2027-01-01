@@ -9,7 +9,7 @@ import { closeWith, type Connection, emptySeat, Member } from './member.ts'
 import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import { type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { Saves } from './saves.ts'
 import { cleanLine, cleanName } from './words.ts'
 import { HEAD } from './streams.ts'
@@ -612,7 +612,11 @@ export class RelayRoom {
     this.game?.saves.forget()
     this.reached = 0
     this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
-    this.game = new Game({ ...this.view(0), phase: 'loading', game: ++this.games, back: null }, players, null, this.shelf ?? undefined)
+    const values = new Map(this.values)
+    if (players.every(({ hasStates }) => hasStates)) values.set(STATES, '1')
+    else values.delete(STATES)
+    const setup: Room = { ...this.view(0), values, phase: 'loading', game: ++this.games, back: null }
+    this.game = new Game(setup, players, null, this.shelf ?? undefined)
     // Who still watches the end of the game before comes to this one when he has seen it.
     for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.game)
     this.isChanged = true

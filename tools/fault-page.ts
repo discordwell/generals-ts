@@ -133,7 +133,7 @@ export async function playInPage(file: FaultFile, log: Log, folder: string, befo
   const last = parted.round === null ? log.end.rounds - before : parted.round + 1
   const said = new Set<string>()
   const game = await openGame(folder, {
-    draw: 'old', // Each round has its picture then.
+    rust: '0', draw: 'old', // Each round has its picture then.
     width: details?.width || 1024, height: details?.height || 768, words: ['-noshellmap', '-quickstart'], fast: true, isGenerals: file.isGenerals, settings: { ...file.browser.settings, pictures: 30 },
     onMessage(text) {
       if (!said.has(text) && said.size < 40) console.log(`[page] ${text.slice(0, 1000)}`)

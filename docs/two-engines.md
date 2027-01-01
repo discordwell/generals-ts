@@ -1,0 +1,55 @@
+# Two engines on one page
+
+The page has both: the one in Rust (`rust/`, [rust.md](rust.md)) and the one in TypeScript (`src/engine`). This page says which of them has the frames of a game, and what goes from the one to the other.
+
+## Which one plays
+
+`src/browser/page/which.ts`. The first of these that says something counts:
+
+1. The address: `?engine=rust` (or `?rust`) and `?engine=ts`. The link of a room keeps it, so it holds for whoever comes.
+2. "Engine" in the settings of the start page. Only the choice of the one that is not the usual is kept, so whoever has never chosen goes along when the usual one changes.
+3. `USUAL` in that file.
+
+**The engine in TypeScript plays by itself, without a question, where the one in Rust cannot:**
+
+| | How it is known |
+|---|---|
+| The browser has no WebAssembly, as with "strict" security in Edge and in Apple's lockdown mode, or none of its SIMD: Chrome before 91, Firefox before 89, Safari before 16.4, and processors from before 2008 | asked before anything is fetched |
+| Its program does not come, does not compile, or gets no memory | the error, before the game's own start |
+| It cannot begin a game, as with a mod whose rules it does not read | the error, behind the first frame. The engine in TypeScript has that frame already and goes on with it. Not in a room |
+| The page was built without it | `tools/page.ts` |
+
+A tool that has asked for it in the address gets the error instead. **Threads are no condition:** where a page may not share memory, or gets too little for several threads, the engine in Rust runs on one and comes to the same states. **WebGL 2 in a worker is a condition for both,** so a Safari from before macOS 14 and iOS 17 plays neither, and the start page says so.
+
+What is fetched: the program of the engine in Rust (10 MB, 3 packed) only where it plays, and as soon as the start page is there. The one in TypeScript is always there, since windows, control bar, pointer and sound are still its own. It can become a build of its own when the engine in Rust has a client.
+
+## Who can play with whom
+
+Each page tells its room what it has: the number of its rules in TypeScript, which every page has, and the name and the build of the engine in Rust, if that is there (`ownProgram` in `src/engine/room.ts`).
+
+- **All who play have the same engine in Rust:** it plays.
+- **Somebody has it not:** the whole room plays the one in TypeScript, and everybody reads so before the game, with his name. So nobody is left out for his browser.
+- **Somebody only watches and has it not:** he cannot see the games of this room, and everybody reads that. The others play on as they are.
+- **Two builds of the engine in Rust:** one of them has an old page open. The game does not start until he has loaded it again.
+
+States that go from one machine to another ([multiplayer.md](multiplayer.md)) are only there when all who play have the engine in Rust. The relay says so in the game's values, `STATES`.
+
+## Saved games and recordings
+
+| | In Rust | In TypeScript |
+|---|---|---|
+| A saved game from TypeScript, or from the original | goes on | goes on |
+| from Rust, by the rules Original (all missions) | goes on | goes on |
+| from Rust, by Optimized | goes on | no: its clock has 60 steps a second. The menu says so, and what runs goes on |
+| A recording from TypeScript, or from the original | the engine in TypeScript plays it, on the same page | plays |
+| from Rust | plays. One of another build first asks, as the original does with another version | no, and the menu says so |
+
+## Tools
+
+`tools/play.ts`, `robot.ts`, `netrobot.ts`, `netpages.ts` and all that open the page by `openGame` play the usual engine, as a player does. `--rust 1` is the one in Rust on one thread, `--rust 0` the one in TypeScript, and `netrobot.ts --rust 1,0` a room of both. What compares the engine in TypeScript with the original always plays that one (`judge/port.ts`, `judge/pictures.ts`).
+
+F10 and the file of a fault (`tools/fault.ts`) go by the engine that had the frames: of a game in Rust the file has how it began, all orders and the sums (`src/rust/history.ts`), and `rust/x run line again` plays it natively.
+
+## The day on which everybody plays the engine in Rust
+
+One word: `USUAL` in `src/browser/page/which.ts`, and the same word takes it back. From then on `tools/page.ts build` refuses to make a page without the engine in Rust, since all would fall back without a word.

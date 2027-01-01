@@ -201,8 +201,7 @@ line and not into the logic, and `GameEngine.update` runs a frame of the logic w
 
 ## The engine in Rust
 
-With `?rust` in the address of all pages of a room the logic of the game is [the engine in Rust](rust.md), and everything else is as above: the relay, the line, the windows. The link of such a room has the word in it. A room is of one engine: what a page says of itself in the room (`ownProgram`) is the
-name of the engine and the build of its program, so pages that differ do not start a game. A recording says in its head which engine has made it, and the other one does not play it.
+Where all who play have [the engine in Rust](rust.md) it has the logic of the game, and everything else is as above: the relay, the line, the windows. Where somebody lacks it all play the one in TypeScript: [two-engines.md](two-engines.md) says who can play with whom, and which recordings and saved games go where.
 
 - Each page starts the map with the engine in TypeScript, and hands the same start over to the one in Rust (`src/rust/line.ts` has what is different from a skirmish). What a machine keeps for its own picture, such as numbers of particles, is left out of it (`src/rust/looks.ts`). From then on only the orders of the frames go over, and nothing that a machine says to itself.
 - One frame of the line is two steps of a game with 60 in a second (Optimized), and one of a game with 30. So the line carries as many packets as before, and an order waits 8 ms longer in the middle than with 60.

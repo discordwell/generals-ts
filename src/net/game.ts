@@ -6,7 +6,7 @@ import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
 import { Patience } from './patience.ts'
-import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, type Waiting } from './protocol.ts'
+import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting } from './protocol.ts'
 import { beginning, EACH, Memory, Saves } from './saves.ts'
 import type { Shelf } from './shelf.ts'
 import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
@@ -74,6 +74,8 @@ export class Game {
   readonly number: number
   /** The room as it was at the start, and behind it a block for each frame. */
   readonly stream = new Store(0x10000)
+  /** Whether its state may go from one machine to another. */
+  readonly hasStates: boolean
   private readonly slots: number
   /** Null when this is the game of a relay that has ended, as long as no frame has come to it here. */
   private pack: Pack | null
@@ -134,6 +136,7 @@ export class Game {
     this.wait = { ...setup.wait, each: setup.wait.each * 1000, inAll: setup.wait.inAll * 1000 }
     this.players = players
     this.patience = new Patience(setup)
+    this.hasStates = setup.values.get(STATES) === '1'
     this.slots = slotsIn(setup)
     this.isWhole = past?.isWhole ?? true
     this.began = setup.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').map(({ place }) => place)
@@ -466,6 +469,8 @@ export class Game {
     for (; view.frames < until; ++view.frames) view.end = this.stream.after(this.anew.has(view.end) ? this.stream.after(view.end) : view.end)
   }
 
+  /** Whether he can give his state of this game, and take another one's. */
+  canTake({ hasStates }: Member): boolean { return this.hasStates && hasStates }
   /** What he has said of the frames behind this one he has not worked out from the state that he has now. */
   forgetSums({ seat }: Member, frame: number): void {
     for (const [of, sums] of this.sums) if (of > frame) sums.delete(seat.place)
@@ -476,7 +481,7 @@ export class Game {
     const isPlayer = this.players.includes(member)
     const sums = this.sums.get(frame) ?? new Map<number, number>()
     const all = (): { slot: number; sum: number }[] => [...sums].map(([slot, sum]) => ({ slot, sum }))
-    if (!isPlayer) return !member.isParted && sums.size > 0 && all().every(other => other.sum !== sum) ? { sums: all(), parted: member.hasStates ? [member] : [] } : null
+    if (!isPlayer) return !member.isParted && sums.size > 0 && all().every(other => other.sum !== sum) ? { sums: all(), parted: this.canTake(member) ? [member] : [] } : null
     if (sums.size === 0 && this.sums.size * SUMS > this.closed + 1000) return null
     sums.set(member.seat.place, sum)
     this.sums.set(frame, sums)
@@ -490,7 +495,7 @@ export class Game {
       return null
     }
     const parted = right === null ? [] : said.flatMap(({ player, isParted, sum }) => sum === right || isParted ? [] : [player])
-    if (parted.length > 0 && parted.every(player => player.hasStates)) return { sums: all(), parted }
+    if (parted.length > 0 && parted.every(player => this.canTake(player))) return { sums: all(), parted }
     if (said.some(({ isParted }) => isParted)) return null
     if (frame >= this.differsAt) return null
     this.differsAt = frame
@@ -502,7 +507,7 @@ export class Game {
     if (frame !== this.differsAt || !this.players.includes(member)) return
     this.stuckAt.add(member)
     const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
-    if (!here.every(player => this.stuckAt.has(player) && player.hasStates)) return
+    if (!here.every(player => this.stuckAt.has(player) && this.canTake(player))) return
     const sums = this.sums.get(frame), [first, ...others] = here.sort((a, b) => a.seat.place - b.seat.place)
     for (const other of others) if (sums?.get(other.seat.place) !== sums?.get(first!.seat.place)) other.isParted = true
     this.differsAt = Infinity

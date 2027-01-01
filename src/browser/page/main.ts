@@ -10,7 +10,7 @@ import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
-import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
+import { canTakeRust, engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
 import { type Games, inShort, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
@@ -31,6 +31,7 @@ import type { Trial, Tried } from './trial.ts'
 import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
+import { chosenEngine, chooseEngine, type Which } from './which.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -122,7 +123,9 @@ const dialog = element<HTMLDialogElement>('settings')
 // What is done in it is not for the game.
 for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
 function openSettings(): void {
-  element('change').hidden = element('start').hidden // A game that runs stays with its folder.
+  // A game that runs stays with its folder and its engine.
+  element('change').hidden = element('start').hidden
+  element('engine').hidden = element('start').hidden || !canTakeRust
   const channels = channelsOfMachine()
   for (const option of dialog.querySelector<HTMLSelectElement>('[name=speakers]')!.options) option.hidden = option.disabled = CHANNELS[option.value as Layout] > channels
   dialog.showModal()
@@ -162,6 +165,14 @@ function prepare(): { worker: Worker; link: Link; error: Promise<ErrorEvent> } {
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })) }
 }
 let prepared = prepare()
+
+const engines = element('engine').querySelector('select')!
+engines.value = chosenEngine()
+engines.addEventListener('change', () => {
+  chooseEngine(engines.value as Which)
+  prepared.worker.terminate()
+  prepared = prepare()
+})
 
 /** From the start page to the game and back. */
 function toStage(is: boolean): void {

@@ -103,8 +103,22 @@ export function timeOfFrame(frame: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-/** What this program says of itself: rooms compare it, and what the files say (roomfiles.ts). */
-export const ownProgram = (): string => RULES_NUMBERS.map(number => (PlayedBy.engine ? `${PlayedBy.engine} ${PlayedBy.build}` : `${number}.${REPAIRS}.${STAND_IN}`)).join()
+/** What this program says of itself: rooms compare it, and what the files say (roomfiles.ts). For each of the rules the number of this engine, which every page has, and behind it, where it is there, the one in Rust with its build. */
+export const ownProgram = (): string => RULES_NUMBERS.map(number => `${number}.${REPAIRS}.${STAND_IN}${PlayedBy.engine && `+${PlayedBy.engine}`}`).join()
+/** `rust` is '' where that engine is not there. */
+function programOf({ values }: Pick<Seat, 'values'>, rules: number): { number: string; rust: string } {
+  const [number = '', rust = ''] = (values.get('program')?.split(',')[rules] ?? '').split('+')
+  return { number, rust }
+}
+const rulesOf = ({ values }: Room): number => Math.max(RULES_ORIGINAL, numberOf(values.get('rules'), RULES_ORIGINAL, RULES_COUNT))
+/** Whether this page has the engine of that game. Whoever comes to watch may lack it. */
+const canPlay = (setup: Room): boolean => ['', PlayedBy.engine].includes(rustOf(setup))
+const isPlayer = ({ kind, place }: Seat): boolean => kind === 'player' && place < SLOTS
+/** The name of the one in Rust when it has the frames of a game in this room: when all who play have it. Else '', and this engine has them, which is on every page. So whoever has an old browser plays with the others. */
+function rustOf(room: Room): string {
+  const all = room.seats.filter(isPlayer).map(seat => programOf(seat, rulesOf(room)).rust)
+  return all.includes('') ? '' : all[0] ?? ''
+}
 /** Which of the two games a room in the list is for. */
 export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')
 
@@ -141,6 +155,9 @@ export class LANRoom {
   private m_isMapHere = false
   /** Whether this machine has the map as the host has it. */
   private m_hasMap = false
+  /** Those of whom it was said that they have not the engine in Rust, by their places. */
+  private m_lacking = new Map<number, string>()
+  private m_hasEnginesToSay = false
   /** The number of the game in this room that this machine has begun, and the room as it was at its start. */
   private m_begun = 0
   private m_setup: Room | null = null
@@ -205,12 +222,17 @@ export class LANRoom {
     if (this.m_currentGame.isGameInProgress()) this.OnGameState(old)
     else if (old !== room || this.m_isStale) this.OnGameOptions(old)
     this.m_isStale = false
+    // Whoever has just come has no window yet in which he could read it.
+    if (this.m_hasEnginesToSay && LANGameOptionsMenuFile.listboxChatWindowLanGame) {
+      this.m_hasEnginesToSay = false
+      this.sayEngines()
+    }
     if (old !== room) this.sayWhoWatches(old)
     this.lookAtLine()
     this.moveMap()
     const { setup } = this.m_lobby
     // Who watches with a delay may come to a game when it is over for those who have played it.
-    if (setup && (room.me >= SLOTS || (room.phase !== 'room' && setup.game === room.game)) && setup.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap) {
+    if (setup && (room.me >= SLOTS || (room.phase !== 'room' && setup.game === room.game)) && setup.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap && canPlay(setup)) {
       this.m_begun = setup.game
       this.OnGameStart(setup)
     }
@@ -515,7 +537,8 @@ export class LANRoom {
   }
 
   /** Makes the game out of what the room says, the same on each machine. */
-  private fillGame({ seats, values, host }: Room): void {
+  private fillGame(room: Room): void {
+    const { seats, values, host } = room
     const { m_currentGame: game } = this
     const { me } = this.m_room!
     game.m_hostSlot = host
@@ -549,7 +572,8 @@ export class LANRoom {
       game.setStartingCash(cash)
       game.setSuperweaponRestriction(atoi(values.get('limit') ?? '0'))
     }
-    game.setRules(Math.max(RULES_ORIGINAL, numberOf(values.get('rules'), RULES_ORIGINAL, RULES_COUNT)))
+    game.setRules(rulesOf(room))
+    game.setEngine(rustOf(room))
     const proRules = values.get('pro') ?? ''
     game.setProRules(readProRules(proRules) === null ? '' : proRules)
     game.setReach(withinReach(atoi(values.get('reach') ?? '')))
@@ -562,11 +586,24 @@ export class LANRoom {
 
   /** What differs from the host's: a word for how the program works out the rules of this room, or for the files with the rules. */
   private differenceOf({ kind, values }: Seat): '' | 'version' | 'files' {
-    const { seats, host } = this.m_room!
+    const { seats, host } = this.m_room!, rules = rulesOf(this.m_room!)
     const other = seats.find(({ place }) => place === host)?.values
     if (kind !== 'player' || !other?.has('files') || !values.has('files')) return ''
-    const numberOf = (values: Seat['values']): string | undefined => values.get('program')?.split(',')[this.m_currentGame.getRules()]
-    return numberOf(values) !== numberOf(other) ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
+    const his = programOf({ values }, rules), hosts = programOf({ values: other }, rules)
+    return his.number !== hosts.number || (his.rust !== '' && hosts.rust !== '' && his.rust !== hosts.rust) ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
+  }
+
+  /** Before the game: who has not the engine in Rust, as in an old browser, and what comes of it for the others. Nothing where nobody has it. */
+  private sayEngines(): void {
+    const room = this.m_room!, isRust = rustOf(room) !== ''
+    const programs = room.seats.filter(({ kind, values }) => kind === 'player' && values.has('program')).map(seat => ({ seat, ...programOf(seat, rulesOf(room)) }))
+    const host = programs.find(({ seat }) => seat.place === room.host), hasAny = programs.some(({ rust }) => rust !== '')
+    const lacking = new Map(programs.filter(({ seat, number, rust }) => hasAny && rust === '' && number === host?.number && (isPlayer(seat) || isRust)).map(({ seat }) => [seat.place, seat.name]))
+    for (const [place, name] of lacking) {
+      if (this.m_lacking.get(place) === name) continue
+      this.say(`${name} has only the older engine, ${place < SLOTS ? 'so this room plays with it. It is slower in large battles.' : 'and cannot watch the games of this room.'}`)
+    }
+    this.m_lacking = lacking
   }
 
   /** Whether all play the same program with the same files. */
@@ -615,6 +652,8 @@ export class LANRoom {
       if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.say(G.TheGameText!.fetch('GUI:HostWantsToStart'))
       if (values.get('timer') && values.get('timer') !== old.values.get('timer')) this.OnGameStartTimer(atoi(values.get('timer')!))
     }
+
+    this.m_hasEnginesToSay = true
 
     lanUpdateSlotList()
     updateGameOptions()
