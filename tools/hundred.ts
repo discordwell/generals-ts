@@ -33,14 +33,14 @@ declare const Engine: EngineType
 declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const KINDS = ['particle cannon', 'nuclear missile', 'SCUD storm'] as const
-interface Weapon { id: ObjectID; player: number; kind: number; power: number; options: number; x: number; y: number; isReady: boolean; fired: number; shots: number; struck: number }
+interface Weapon { id: ObjectID; player: number; kind: number; power: number; options: number; x: number; y: number; why: string; elsewhere: number; shots: number; struck: number }
 /** `begun` and `ended` by the clock that both workers have. */
 interface Second { begun: number; ended: number; frames: number; logic: number; most: number; rust: number; drawing: number; things: number; particles: number; lights: number; words: number }
 /** One picture on the screen, in the worker that draws: when it was done, its milliseconds there, its calls that draw, and what of the better graphics it had. */
 type Picture = [at: number, took: number, draws: number, enhance: number]
 interface Pictures { pictures: Picture[]; card: [at: number, took: number][] }
 interface Missile { weapon: Weapon; x: number; y: number; height: number }
-interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; ready: number; fire(): void; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
+interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; ready: number; countAt?: number; things?: { [name: string]: number }; fire(): void; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
 declare const strike: Strike
 
 /** All of it runs in the worker, as tools/armies.ts does. Who has no power for his gets plants. */
@@ -84,10 +84,11 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
     thing.getSpecialPowerModule(power)!.setReadyFrame(logic.getFrame() + readyIn)
     // The blows lie around the middle, each a little further out than the one before, so that one can count them.
     const turn = i * 2.399, out = 22 * Math.sqrt(i)
-    weapons.push({ id: thing.getID(), player: player.getPlayerIndex(), kind, power: power.getID(), options: optionsOf(template), x: middle.x + out * Math.cos(turn), y: middle.y + out * Math.sin(turn), isReady: false, fired: 0, shots: 0, struck: 0 })
+    weapons.push({ id: thing.getID(), player: player.getPlayerIndex(), kind, power: power.getID(), options: optionsOf(template), x: middle.x + out * Math.cos(turn), y: middle.y + out * Math.sin(turn), why: '', elsewhere: 0, shots: 0, struck: 0 })
   }
-  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0, ready: Infinity } satisfies Omit<Strike, 'now' | 'fire'> })
-  G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0, ready: logic.getFrame() + readyIn } satisfies Omit<Strike, 'now' | 'fire'> })
+  // Nobody can aim at what he has never seen.
+  for (const player of new Set([...players, G.ThePlayerList!.getLocalPlayer()!])) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
   rust.again()
   return plants
 }
@@ -120,7 +121,8 @@ function watch(Engine: EngineType): void {
   /** A missile that bursts at the place it was sent to has struck. One that somebody shoots down or that never leaves has not. A storm has nine, each of which comes down a little beside it. */
   const ends = (id: ObjectID, { weapon, x, y, height }: Missile): void => {
     strike.missiles.delete(id)
-    if (Math.hypot(x - weapon.x, y - weapon.y) > 300 || height > 200) return
+    if (height > 200) return
+    if (Math.hypot(x - weapon.x, y - weapon.y) > 300) return void (weapon.elsewhere ||= logic.getFrame())
     weapon.struck ||= logic.getFrame()
     weapon.shots++
   }
@@ -149,6 +151,7 @@ function watch(Engine: EngineType): void {
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) {
       things++
       register(thing)
+      if (frame === strike.countAt) strike.things![thing.getTemplate()!.getName()] = (strike.things![thing.getTemplate()!.getName()] ?? 0) + 1
     }
     follow()
     for (const weapon of strike.weapons) {
@@ -156,6 +159,7 @@ function watch(Engine: EngineType): void {
       const cannon = logic.findObjectByID(weapon.id)?.findUpdateModule(key.key()) as ParticleUplinkCannonUpdate | null | undefined
       if (!cannon || cannon.m_laserStatus === LaserStatus.LASERSTATUS_NONE) continue
       if (Math.hypot(cannon.m_currentTargetPosition.x - weapon.x, cannon.m_currentTargetPosition.y - weapon.y) < 300) weapon.struck = frame
+      else weapon.elsewhere ||= frame
     }
     if (strike.began !== 0 && frame > strike.began) {
       const { now } = strike
@@ -183,8 +187,8 @@ function fire(Engine: EngineType): void {
   const { Coord3D, G, GameMessage, GameMessage_Type, INVALID_ANGLE } = Engine
   strike.began = G.TheGameLogic!.getFrame()
   for (const weapon of strike.weapons) {
-    const thing = G.TheGameLogic!.findObjectByID(weapon.id), power = G.TheSpecialPowerStore!.findSpecialPowerTemplateByID(weapon.power)
-    weapon.isReady = thing?.getSpecialPowerModule(power)?.isReady() ?? false
+    const thing = G.TheGameLogic!.findObjectByID(weapon.id), module = thing?.getSpecialPowerModule(G.TheSpecialPowerStore!.findSpecialPowerTemplateByID(weapon.power)), energy = thing?.getControllingPlayer()?.getEnergy()
+    if (!module?.isReady()) weapon.why = !module ? 'it is gone' : `ready in frame ${module.getReadyFrame()} and not in ${strike.began}, ${thing!.isDisabled() ? 'disabled' : 'not disabled'}, power ${energy!.getProduction()} of ${energy!.getConsumption()}`
     const order = new GameMessage(GameMessage_Type.MSG_DO_SPECIAL_POWER_AT_LOCATION)
     order.friend_setPlayerIndex(weapon.player)
     order.appendIntegerArgument(weapon.power)
@@ -197,7 +201,6 @@ function fire(Engine: EngineType): void {
   }
 }
 
-interface Count { frame: number; things: { [name: string]: number } }
 /** Of which effects the puffs are: name, priority, how many systems, how many puffs */
 function puffs(): string {
   const all = new Map<string, [systems: number, puffs: number]>()
@@ -207,24 +210,24 @@ function puffs(): string {
   }
   return [...all].sort(([, a], [, b]) => b[1] - a[1]).slice(0, 14).map(([name, [systems, count]]) => `${name} ${count} of ${systems}`).join(', ')
 }
-function saveIt(): Count {
-  const { G, SaveFileType } = Engine, things: Count['things'] = {}
-  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) things[it.getTemplate()!.getName()] = (things[it.getTemplate()!.getName()] ?? 0) + 1
-  strike.saved = { struck: strike.weapons.map(it => [it.struck, it.shots]), missiles: [...strike.missiles].map(([id, it]) => [id, { ...it }]), known: [...strike.known], seconds: [...strike.seconds] }
-  G.TheGameState!.saveGame('hundred.sav', 'hundred', SaveFileType.SAVE_FILE_TYPE_NORMAL)
-  return { frame: G.TheGameLogic!.getFrame(), things }
+/** How many things of each name there are in the third frame from now: behind a game that was loaded the page puts away first what its twins have brought with them. */
+function countSoon(): void {
+  strike.countAt = Engine.G.TheGameLogic!.getFrame() + 3
+  strike.things = {}
 }
-function loadIt(): Count {
-  const { AvailableGameInfo, G } = Engine, info = new AvailableGameInfo(), things: Count['things'] = {}
+function saveIt(): void {
+  strike.saved = { struck: strike.weapons.map(it => [it.struck, it.shots]), missiles: [...strike.missiles].map(([id, it]) => [id, { ...it }]), known: [...strike.known], seconds: [...strike.seconds] }
+  Engine.G.TheGameState!.saveGame('hundred.sav', 'hundred', Engine.SaveFileType.SAVE_FILE_TYPE_NORMAL)
+}
+function loadIt(): void {
+  const { AvailableGameInfo, G } = Engine, info = new AvailableGameInfo()
   info.filename = 'hundred.sav'
   G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory(info.filename), info.saveGameInfo)
   G.TheGameState!.loadGame(info)
-  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) things[it.getTemplate()!.getName()] = (things[it.getTemplate()!.getName()] ?? 0) + 1
   // What has struck meanwhile has to do so again.
   const { struck, missiles, known, seconds } = strike.saved!
   for (const [at, it] of strike.weapons.entries()) [it.struck, it.shots] = struck[at]!
   Object.assign(strike, { missiles: new Map(missiles), known: new Set(known), seconds: [...seconds] })
-  return { frame: G.TheGameLogic!.getFrame(), things }
 }
 
 /** In the worker that draws. */
@@ -276,14 +279,13 @@ const game = await openGame(folder, {
 try {
   await game.until(30)
   const middle = `(${middleOfMap})(Engine)`, READY = 450
-  const plants = await game.evaluate<number>(`(${placeWeapons})(Engine, ${count}, ${middle}, ${READY})`), ready = (await game.frame()) + READY
+  const plants = await game.evaluate<number>(`(${placeWeapons})(Engine, ${count}, ${middle}, ${READY})`), ready = await game.evaluate<number>('strike.ready')
   console.log(`${count} superweapons, ${plants} power plants`)
   await game.until(ready - 60)
   await game.evaluate(`void ((${placeArmies})(Engine, ${Number(options.army)}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), rust.again())`)
   if (options.far !== '1') await game.evaluate(`void ((view, height) => (view.m_maxHeightAboveGround = height, view.setHeightAboveGround(height)))(Engine.G.TheTacticalView, Engine.G.TheTacticalView.m_maxHeightAboveGround * ${options.far})`)
   if (options.room) await game.evaluate(`void (Engine.G.TheWritableGlobalData.m_maxParticleCount = ${Number(options.room)})`)
-  await game.evaluate(`void (${watch})(Engine)`)
-  await game.evaluate(`void (strike.fire = () => (${fire})(Engine), strike.ready = ${ready})`)
+  await game.evaluate(`void (strike.fire = () => (${fire})(Engine), (${watch})(Engine))`)
   await game.screen()?.evaluate(watchPictures)
   const shots = options.shots === '' ? [] : options.shots.split(',').map(Number)
   if (shots.includes(0)) await game.shot(join(options.out, '00.png'))
@@ -295,19 +297,23 @@ try {
     if (shots.includes(second)) await game.shot(join(options.out, `${String(second).padStart(2, '0')}.png`))
     if (options.puffs) console.log(`puffs in second ${second}: ${await game.ask(puffs)}`)
     if (second !== save) continue
-    const begun = performance.now(), before = await game.ask(saveIt), sum = ({ things }: Count): number => Object.values(things).reduce((a, b) => a + b, 0)
-    console.log(`saved in second ${second}, frame ${before.frame}, ${sum(before)} things, ${(performance.now() - begun).toFixed()} ms`)
-    await game.until(before.frame + 60)
+    // Both in one go, or the game goes on in between.
+    const saving = performance.now()
+    await game.evaluate(`void ((${saveIt})(), (${countSoon})())`)
+    const saved = performance.now() - saving, wanted = await game.evaluate<number>('strike.countAt')
+    await game.until(wanted + 1)
+    const before = await game.evaluate<{ [name: string]: number }>('strike.things'), sum = (things: { [name: string]: number }): number => Object.values(things).reduce((a, b) => a + b, 0)
+    console.log(`saved in second ${second}, ${sum(before)} things, ${saved.toFixed()} ms`)
+    await game.until(wanted + 60)
     const loading = performance.now()
-    let after = before
     const load = async (): Promise<void> => {
-      after = await game.ask(loadIt)
-      await game.until(after.frame + 2)
+      await game.evaluate(`void ((${loadIt})(), (${countSoon})())`)
+      await game.until(wanted + 1)
     }
     if (options.profile === 'load') say(await game.profile(load), 1, 'loading')
     else await load()
-    const other = Object.keys({ ...before.things, ...after.things }).filter(name => before.things[name] !== after.things[name])
-    console.log(`loaded: frame ${after.frame}, ${sum(after)} things, ${(performance.now() - loading).toFixed()} ms. ${other.length === 0 ? 'The same as before' : `NO: ${other.map(name => `${name} ${before.things[name] ?? 0} before and ${after.things[name] ?? 0} now`).join(', ')}`}`)
+    const after = await game.evaluate<{ [name: string]: number }>('strike.things'), other = Object.keys({ ...before, ...after }).filter(name => before[name] !== after[name])
+    console.log(`loaded: ${sum(after)} things, ${(performance.now() - loading).toFixed()} ms. ${other.length === 0 ? 'The same as before' : `NO: ${other.map(name => `${name} ${before[name] ?? 0} before and ${after[name] ?? 0} now`).join(', ')}`}`)
   }
   const { profile } = options
   if (/^\d+-\d+$/.test(profile)) {
@@ -321,9 +327,10 @@ try {
   console.log(`clocks at the edge of the screen: ${timers}`)
   const { weapons, seconds: all } = await game.evaluate<Pick<Strike, 'weapons' | 'seconds'>>(`({ weapons: strike.weapons, seconds: strike.seconds })`)
   for (const [kind, name] of KINDS.entries()) {
-    const own = weapons.filter(it => it.kind === kind), struck = own.filter(it => it.struck)
-    console.log(`${name}: ${own.length} fired, ${own.filter(it => it.isReady).length} of them were ready, ${struck.length} struck, the first after ${((Math.min(...struck.map(it => it.struck)) - began) / 30).toFixed(1)} s, the last after ${((Math.max(...struck.map(it => it.struck)) - began) / 30).toFixed(1)} s, missiles that came down ${own.reduce((sum, it) => sum + it.shots, 0)}`)
+    const own = weapons.filter(it => it.kind === kind), struck = own.filter(it => it.struck), elsewhere = own.filter(it => !it.struck && it.elsewhere).length
+    console.log(`${name}: ${own.length} fired, ${own.filter(it => it.why === '').length} of them were ready, ${struck.length} struck, the first after ${((Math.min(...struck.map(it => it.struck)) - began) / 30).toFixed(1)} s, the last after ${((Math.max(...struck.map(it => it.struck)) - began) / 30).toFixed(1)} s, missiles that came down ${own.reduce((sum, it) => sum + it.shots, 0)}${elsewhere === 0 ? '' : `; ${elsewhere} more struck elsewhere: the scripts of a computer come before all orders, and had fired them in the same frame`}`)
   }
+  for (const { kind, player, why, struck } of weapons.filter(it => it.why !== '').slice(0, 12)) console.log(`  ${KINDS[kind]} of player ${player}: ${why}${struck ? ', and it struck' : ''}`)
   const { pictures, card } = (await game.screen()?.evaluate<Pictures>('hundred')) ?? { pictures: [], card: [] }
   console.log('second | speed % | pictures a second | longest gap ms | logic of a frame ms | its slowest | in Rust | scene of a frame ms | picture ms | its slowest | card ms | its slowest | draws | graphics | things | puffs | lights | KB from Rust')
   const rows = all.map((it, at) => {

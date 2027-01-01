@@ -77,6 +77,8 @@ impl Strike {
     fn place(&mut self, w: &mut World, count: usize) {
         *self = Strike::default();
         let (players, middle) = (players(w), middle(w));
+        // Nobody can aim at what he has never seen.
+        w.now_nobody(|w| players.iter().for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, *player)));
         let all = &w.rules::<Rules>().TheThingFactory;
         let buildable = |kind| all.iter().filter(move |(_, it)| it.isBuildableItem() && it.m_kindof.test(kind));
         let superweapons: Vec<ThingTemplateRef> = buildable(KindOfType::KINDOF_FS_SUPERWEAPON).map(|(at, _)| at).collect();
