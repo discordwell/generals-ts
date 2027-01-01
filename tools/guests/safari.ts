@@ -1,7 +1,7 @@
 // What Safari itself does on a Mac, where no other browser of a test can say it: which keys with Command it keeps, what full screen and Escape do there, what stays of memory in a tab behind another, what the page may store.
 // Nobody steers this Safari from inside: it is opened as a person opens it, the keys and the mouse are those of the system, and the page tells what it hears. NOTHING OF THE GAME COMES HERE.
 //
-//   node tools/guests/safari.ts [OUT]       on a Mac; for a program in a terminal macOS has to allow keys and clicks. GitHub's do (.github/workflows/safari.yml)
+//   node tools/guests/safari.ts [OUT] [PART ...]       on a Mac; for a program in a terminal macOS has to allow keys and clicks. GitHub's do (.github/workflows/safari.yml)
 
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { join, resolve } from 'node:path'
 import { ALONE } from '../relay/server.ts'
 
-const root = resolve(import.meta.dirname, '../..'), out = resolve(process.argv[2] ?? '.audit/safari'), file = (path: string): string => JSON.stringify(join(root, 'src', path))
+const root = resolve(import.meta.dirname, '../..'), [, , to = '.audit/safari', ...wanted] = process.argv, out = resolve(to), file = (path: string): string => JSON.stringify(join(root, 'src', path))
 mkdirSync(out, { recursive: true })
 const wait = (seconds: number): Promise<void> => new Promise(done => setTimeout(done, seconds * 1000))
 const say = (what: string, answer: unknown): void => console.log(`${what}: ${typeof answer === 'string' ? answer : JSON.stringify(answer)}`)
@@ -133,20 +133,6 @@ async function hears(what: string, act: () => unknown, seconds = 1.2): Promise<s
   return all
 }
 
-// What it can ------------------------------------------------------------------------------------------------------------------------------------------------
-
-open('/other')
-await wait(8)
-open('/?who=game')
-await wait(5)
-say('browser', await run('return navigator.userAgent', 'game', 90))
-say('this Mac', spawnSync('sh', ['-c', 'sw_vers -productVersion; sysctl -n hw.memsize machdep.cpu.brand_string'], { encoding: 'utf8' }).stdout.trim().replaceAll('\n', ', '))
-say('screen', await run('return { screen: [screen.width, screen.height], free: [screen.availWidth, screen.availHeight], page: [innerWidth, innerHeight], points: devicePixelRatio, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null }'))
-say('what it has', await run(`return Object.fromEntries(Object.entries({ threads: crossOriginIsolated, 'keyboard.lock': navigator.keyboard?.lock, 'full screen': document.fullscreenEnabled, 'holds the mouse': document.body.requestPointerLock, 'stays awake': navigator.wakeLock, WebGPU: navigator.gpu, 'folder picker': window.showDirectoryPicker, GestureEvent: window.GestureEvent, 'move of a file': window.FileSystemFileHandle?.prototype.move, 'pointers with fine points': CSS.supports('cursor', 'image-set(url(a.png) 2x) 1 1, default'), 'worker without an address': await new Promise(done => { const worker = new Worker('data:text/javascript,postMessage(1)'); worker.onmessage = () => done(true); worker.onerror = () => done(false) }) }).map(([name, it]) => [name, Boolean(it)]))`))
-say('pictures a second', await run(`let count = 0; const begun = performance.now(); for (; performance.now() - begun < 3000; count++) await new Promise(requestAnimationFrame); return Math.round(count / 3)`))
-say('the card, from a worker', await run(`return new Promise(done => { const worker = new Worker(URL.createObjectURL(new Blob([\`
-  const gl = new OffscreenCanvas(1, 1).getContext('webgl2'), name = gl && gl.getExtension('WEBGL_debug_renderer_info')
-  postMessage(gl && { card: gl.getParameter(name ? name.UNMASKED_RENDERER_WEBGL : gl.RENDERER), size: gl.getParameter(gl.MAX_TEXTURE_SIZE), samples: gl.getParameter(gl.MAX_SAMPLES), layers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS), packed: gl.getSupportedExtensions().filter(name => /compress|timer|aniso|float|provoking/.test(name)) })\`]))); worker.onmessage = ({ data }) => done(data ?? 'no WebGL 2'); worker.onerror = ({ message }) => done(message) })`))
 const STORES = `const kept = await openStorage(), { quota, usage } = await navigator.storage.estimate()
   let isLocal = false; try { localStorage.setItem('a', 'b'); isLocal = localStorage.getItem('a') === 'b' } catch {}
   if (!kept) return { files: false, localStorage: isLocal, quotaGB: quota / 1e9 }
@@ -161,111 +147,141 @@ const STORES = `const kept = await openStorage(), { quota, usage } = await navig
   })().catch(error => postMessage(String(error)))\`]))); worker.onmessage = ({ data }) => done(data) })
   const long = await kept.files.getFileHandle('x'.repeat(255), { create: true }).then(() => true, String)
   return { files: true, localStorage: isLocal, quotaGB: Math.round(quota / 1e9), usage, 'for good': await navigator.storage.persisted(), 'for good when asked': await navigator.storage.persist(), writes: speed, 'names of 255 bytes': long }`
-say('what it stores', await run(STORES))
-
-// What is left of threads that wait ----------------------------------------------------------------------------------------------------------------------------
 
 /** Of Safari's processes with pages in them: how much each holds, and how many threads. */
 const held = (): string => spawnSync('sh', ['-c', 'top -l 1 -o mem -n 30 -stats command,mem,threads | grep -i web'], { encoding: 'utf8' }).stdout.trim().split('\n').map(line => line.replace(/\s+/g, ' ')).join('; ')
+const ALL = -1n, SECOND = 1_000_000_000n
+const leb = (value: bigint): number[] => value === ALL ? [0x7f] : value < 64n ? [Number(value)] : [Number(value & 127n) | 128, ...leb(value >> 7n)]
+/** A program whose function waits again and again in the memory, `time` nanoseconds each time, and calls the page in between when `calls` says so. */
+function waiting(time: bigint, calls: boolean): number[] {
+  const part = (kind: number, content: number[]): number[] => [kind, content.length, ...content]
+  const body = [0, 3, 64, 65, 0, 65, 0, 66, ...leb(time), 254, 1, 2, 0, 26, ...(calls ? [16, 0] : []), 12, 0, 11, 11]
+  return [0, 97, 115, 109, 1, 0, 0, 0, ...part(1, [1, 96, 0, 0]), ...part(2, [2, 1, 101, 1, 102, 0, 0, 1, 101, 1, 109, 2, 3, 1, 128, 128, 1]), ...part(3, [1, 0]), ...part(7, [1, 1, 119, 0, 1]), ...part(10, [1, body.length, ...body])]
+}
 /**
- * A game of several threads, as the page has one: a worker with shared memory of 1 GB, and three of its own that wait for work in it, two in JavaScript and one in a program.
- * Until Safari 27.3 worker.terminate() does not end such a one (WebKit 147482360).
+ * A game of several threads, as the page has one: a worker with shared memory of half a gigabyte, and three of its own that wait for work in it: in JavaScript, each time so many milliseconds, or in a program.
+ * Until Safari 27.3 worker.terminate() does not end a thread that waits (WebKit 147482360).
  */
-const GAME = `const program = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 2, 11, 1, 1, 101, 1, 109, 2, 3, 1, 128, 128, 1, 3, 2, 1, 0, 7, 5, 1, 1, 119, 0, 0, 10, 15, 1, 13, 0, 65, 0, 65, 0, 66, 127, 254, 1, 2, 0, 26, 11])
-  const waits = 'onmessage = ({ data: { memory, program } }) => { postMessage(1); if (program) new WebAssembly.Instance(new WebAssembly.Module(program), { e: { m: memory } }).exports.w(); else Atomics.wait(new Int32Array(memory.buffer), 0, 0) }'
-  window.game = new Worker(URL.createObjectURL(new Blob(['onmessage = async ({ data: { program, waits } }) => { const memory = new WebAssembly.Memory({ initial: 16384, maximum: 16384, shared: true }), all = new Uint8Array(memory.buffer), part = new Uint8Array(65536); for (let at = 65536; at < all.length; at += 65536) { crypto.getRandomValues(part); all.set(part, at) } const address = URL.createObjectURL(new Blob([waits])); for (const own of [null, null, program]) await new Promise(done => { const helper = new Worker(address); helper.onmessage = done; helper.postMessage({ memory, program: own }) }); postMessage(1) }'])))
-  await new Promise(done => { game.onmessage = done; game.postMessage({ program, waits }) })
+const game = (milliseconds: string, program: number[] | null): string => `
+  const waits = 'onmessage = ({ data: { memory, program } }) => { postMessage(1); if (program) new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(program)), { e: { m: memory, f: () => {} } }).exports.w(); else for (;;) Atomics.wait(new Int32Array(memory.buffer), 0, 0, ${milliseconds}) }'
+  window.game = new Worker(URL.createObjectURL(new Blob(['onmessage = async ({ data: { program, waits } }) => { const memory = new WebAssembly.Memory({ initial: 8192, maximum: 16384, shared: true }), all = new Uint8Array(memory.buffer), part = new Uint8Array(65536); for (let at = 65536; at < all.length; at += 65536) { crypto.getRandomValues(part); all.set(part, at) } const address = URL.createObjectURL(new Blob([waits])); for (let i = 0; i < 3; i++) await new Promise(done => { const helper = new Worker(address); helper.onmessage = done; helper.postMessage({ memory, program }) }); postMessage(1) }'])))
+  await new Promise(done => { game.onmessage = done; game.postMessage({ program: ${JSON.stringify(program)}, waits }) })
   return 'there'`
-say('before a game', held())
-for (let i = 1; i <= 3; i++) {
-  await run(GAME, 'game', 90)
-  await wait(3)
-  say(`game ${i}`, held())
-  await run('game.terminate()')
-  await wait(15)
-  say(`and behind it`, held())
+
+const PARTS: Record<string, () => Promise<void>> = {
+  /** What it can */
+  async abilities() {
+    say('browser', await run('return navigator.userAgent', 'game', 90))
+    say('this Mac', spawnSync('sh', ['-c', 'sw_vers -productVersion; sysctl -n hw.memsize machdep.cpu.brand_string'], { encoding: 'utf8' }).stdout.trim().replaceAll('\n', ', '))
+    say('screen', await run('return { screen: [screen.width, screen.height], free: [screen.availWidth, screen.availHeight], page: [innerWidth, innerHeight], points: devicePixelRatio, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null }'))
+    say('what it has', await run(`return Object.fromEntries(Object.entries({ threads: crossOriginIsolated, 'keyboard.lock': navigator.keyboard?.lock, 'full screen': document.fullscreenEnabled, 'holds the mouse': document.body.requestPointerLock, 'stays awake': navigator.wakeLock, WebGPU: navigator.gpu, 'folder picker': window.showDirectoryPicker, GestureEvent: window.GestureEvent, 'move of a file': window.FileSystemFileHandle?.prototype.move, 'pointers with fine points': CSS.supports('cursor', 'image-set(url(a.png) 2x) 1 1, default'), 'worker without an address': await new Promise(done => { const worker = new Worker('data:text/javascript,postMessage(1)'); worker.onmessage = () => done(true); worker.onerror = () => done(false) }) }).map(([name, it]) => [name, Boolean(it)]))`))
+    say('pictures a second', await run(`let count = 0; const begun = performance.now(); for (; performance.now() - begun < 3000; count++) await new Promise(requestAnimationFrame); return Math.round(count / 3)`))
+    say('the card, from a worker', await run(`return new Promise(done => { const worker = new Worker(URL.createObjectURL(new Blob([\`
+      const gl = new OffscreenCanvas(1, 1).getContext('webgl2'), name = gl && gl.getExtension('WEBGL_debug_renderer_info')
+      postMessage(gl && { card: gl.getParameter(name ? name.UNMASKED_RENDERER_WEBGL : gl.RENDERER), size: gl.getParameter(gl.MAX_TEXTURE_SIZE), samples: gl.getParameter(gl.MAX_SAMPLES), layers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS), packed: gl.getSupportedExtensions().filter(name => /compress|timer|aniso|float|provoking/.test(name)) })\`]))); worker.onmessage = ({ data }) => done(data ?? 'no WebGL 2'); worker.onerror = ({ message }) => done(message) })`))
+    say('what it stores', await run(STORES))
+  },
+  /** What is left of an ended game */
+  async threads() {
+    say('before', held())
+    for (const [kind, code] of Object.entries({
+      'JavaScript that waits a second at a time': game('1000', null), 'a program that waits a second at a time': game('Infinity', waiting(SECOND, false)), 'the same, and calls the page in between': game('Infinity', waiting(SECOND, true)),
+      'JavaScript that waits for ever': game('Infinity', null), 'a program that waits for ever': game('Infinity', waiting(ALL, false)),
+    })) {
+      say(`a game: ${kind}`, [await run(code, 'game', 60), held()])
+      await run('game.terminate()')
+      await wait(10)
+      say('behind its end', held())
+    }
+    await run(game('1000', null))
+    await run('setTimeout(() => location.reload(), 200)')
+    await wait(15)
+    say('one that waits a second at a time, and the page is loaded again', held())
+  },
+  /** Keys and mouse */
+  async keys() {
+    script('AppleScript', 'tell application "Safari" to activate')
+    await wait(1)
+    await hears('a click on the picture', () => click(500, 400))
+    await hears('a click with Control', () => click(500, 400, { isControl: true }))
+    await hears('a click of the right button', () => click(500, 400, { isRight: true }))
+    await hears('two fingers up', () => scroll(12))
+    await hears('two fingers sideways', () => scroll(0, 30))
+    say('the page is where it was', await run('return [location.pathname, visualViewport.scale, scrollX, scrollY]'))
+    for (const keys of ['1', 'Control 1', 'Command 1', 'Command A', 'Command S', 'Command D', 'Command F', 'Command =', 'Command -', 'Command R', 'Command [', 'Command Left', 'Command I', 'Command Shift Left', 'Tab', 'Space', 'F10', 'Escape', 'Option 1']) {
+      const all = await hears(keys, () => press(keys))
+      if (!all.some(line => line.includes('HIDDEN') || line.includes('LEFT'))) continue
+      shot()
+      // The first tab is before this one.
+      open('/?who=game')
+      await wait(4)
+      await click(500, 400)
+    }
+    shot()
+  },
+  /** Full screen, and a mouse that is held */
+  async full() {
+    await hears('a click on Full screen', () => click(140, 70), 3)
+    say('the screen and the page then', await run('return { screen: [screen.width, screen.height], page: [innerWidth, innerHeight], isFull: document.fullscreenElement !== null }'))
+    shot()
+    await hears('1 there', () => press('1'))
+    await hears('Command 1 there', () => press('Command 1'))
+    await hears('Escape there', () => press('Escape'), 3)
+    await hears('the click that shuts the menu', () => click(500, 500), 3)
+    await hears('Escape once more', () => press('Escape'), 3)
+    await hears('and the same key shuts the menu', () => press('Escape'), 3)
+    await hears('the next click', () => click(500, 500), 3)
+    await run('if (full.isFull) full.turn()')
+    await wait(3)
+    await run(`document.querySelector('canvas').addEventListener('mouseup', () => document.querySelector('canvas').requestPointerLock()?.catch?.(error => tell('the mouse is not held: ' + error)), { once: true }); document.addEventListener('pointerlockchange', () => tell(document.pointerLockElement ? 'the mouse is held' : 'the mouse is free'))`)
+    await hears('a click that wants to hold the mouse', () => click(500, 500), 2)
+    shot()
+    await hears('Escape then', () => press('Escape'), 4)
+    await hears('and once more', () => press('Escape'), 2)
+    await hears('a click', () => click(500, 500), 2)
+  },
+  /** A window that keeps nothing */
+  async private() {
+    press('Command Shift N')
+    await wait(3)
+    script('AppleScript', `tell application "System Events" to keystroke "${address}/?who=private" & return`)
+    await wait(5)
+    say('a private window', await run(STORES, 'private'))
+    shot()
+    press('Command W')
+    await wait(2)
+  },
+  /** A tab behind another one */
+  async behind() {
+    open('/?who=behind')
+    await wait(4)
+    await run(`window.say = (what, begun) => tell(what + ' after ' + Math.round((performance.now() - begun) / 1000) + ' s')
+      document.addEventListener('visibilitychange', () => { const begun = performance.now(); if (document.hidden) for (const seconds of [5, 30, 60, 120]) setTimeout(() => say('a timer of ' + seconds + ' s', begun), seconds * 1000) })
+      const worker = new Worker(URL.createObjectURL(new Blob(['onmessage = () => setTimeout(() => postMessage(1), 60000)']))); worker.onmessage = () => tell('a letter of a worker, whose timer was one of 60 s, has come')
+      document.addEventListener('visibilitychange', () => document.hidden && worker.postMessage(1))`, 'behind')
+    await hears('the page behind another one, its own timers', () => open('/other'), 200)
+
+    // What WebKit publishes is 4 GB there, and no more than nine tenths of what the Mac has (MemoryPressureHandler.cpp)
+    for (const gigabytes of [3, 5]) {
+      const who = `of${gigabytes}`
+      open(`/?who=${who}`)
+      await wait(4)
+      say(`a tab takes ${gigabytes} GB`, await run(`window.kept = []; for (let i = 0; i < ${gigabytes * 4}; i++) { const part = new Uint8Array(1 << 28); for (let at = 0; at < part.length; at += 65536) crypto.getRandomValues(part.subarray(at, at + 65536)); kept.push(part); await new Promise(done => setTimeout(done)) } return kept.length / 4`, who, 120))
+      say('in front', held())
+      open('/other')
+      for (const minute of [1, 2]) {
+        await wait(60)
+        say(`behind another one, after ${minute} min`, held())
+      }
+    }
+    shot()
+  },
 }
-await run(GAME, 'game', 90)
-await run('setTimeout(() => location.reload(), 200)')
-await wait(20)
-say('a fourth, and the page is loaded again', held())
 
-// Keys and mouse ---------------------------------------------------------------------------------------------------------------------------------------------
-
-script('AppleScript', 'tell application "Safari" to activate')
-await wait(1)
-await hears('a click on the picture', () => click(500, 400))
-await hears('a click with Control', () => click(500, 400, { isControl: true }))
-await hears('a click of the right button', () => click(500, 400, { isRight: true }))
-await hears('two fingers up', () => scroll(12))
-await hears('two fingers sideways', () => scroll(0, 30))
-say('the page is where it was', await run('return [location.pathname, visualViewport.scale, scrollX, scrollY]'))
-for (const keys of ['1', 'Control 1', 'Command 1', 'Command A', 'Command S', 'Command D', 'Command F', 'Command =', 'Command -', 'Command R', 'Command [', 'Command Left', 'Command I', 'Command Shift Left', 'Tab', 'Space', 'F10', 'Escape', 'Option 1']) {
-  const all = await hears(keys, () => press(keys))
-  if (!all.some(line => line.includes('HIDDEN') || line.includes('LEFT'))) continue
-  shot()
-  // The first tab is before this one.
-  open('/?who=game')
-  await wait(4)
-  await click(500, 400)
-}
-shot()
-
-// Full screen ------------------------------------------------------------------------------------------------------------------------------------------------
-
-await hears('a click on Full screen', () => click(140, 70), 3)
-say('the screen and the page then', await run('return { screen: [screen.width, screen.height], page: [innerWidth, innerHeight], isFull: document.fullscreenElement !== null }'))
-shot()
-await hears('1 there', () => press('1'))
-await hears('Command 1 there', () => press('Command 1'))
-await hears('Escape there', () => press('Escape'), 3)
-await hears('the click that shuts the menu', () => click(500, 500), 3)
-await hears('Escape once more', () => press('Escape'), 3)
-await hears('and the same key shuts the menu', () => press('Escape'), 3)
-await hears('the next click', () => click(500, 500), 3)
-await run('if (full.isFull) full.turn()')
-await wait(3)
-await run(`document.querySelector('canvas').addEventListener('mouseup', () => document.querySelector('canvas').requestPointerLock()?.catch?.(error => tell('the mouse is not held: ' + error)), { once: true }); document.addEventListener('pointerlockchange', () => tell(document.pointerLockElement ? 'the mouse is held' : 'the mouse is free'))`)
-await hears('a click that wants to hold the mouse', () => click(500, 500), 2)
-shot()
-await hears('Escape then', () => press('Escape'), 4)
-await hears('and once more', () => press('Escape'), 2)
-await hears('a click', () => click(500, 500), 2)
-
-// A window that keeps nothing ------------------------------------------------------------------------------------------------------------------------------------
-
-press('Command Shift N')
-await wait(3)
-script('AppleScript', `tell application "System Events" to keystroke "${address}/?who=private" & return`)
+open('/other')
+await wait(8)
+open('/?who=game')
 await wait(5)
-say('a private window', await run(STORES, 'private'))
-shot()
-press('Command W')
-await wait(2)
-
-// A tab behind another one --------------------------------------------------------------------------------------------------------------------------------------
-
-open('/?who=behind')
-await wait(4)
-await run(`window.say = (what, begun) => tell(what + ' after ' + Math.round((performance.now() - begun) / 1000) + ' s')
-  document.addEventListener('visibilitychange', () => { const begun = performance.now(); if (document.hidden) for (const seconds of [5, 30, 60, 120]) setTimeout(() => say('a timer of ' + seconds + ' s', begun), seconds * 1000) })
-  const worker = new Worker(URL.createObjectURL(new Blob(['onmessage = () => setTimeout(() => postMessage(1), 60000)']))); worker.onmessage = () => tell('a letter of a worker, whose timer was one of 60 s, has come')
-  document.addEventListener('visibilitychange', () => document.hidden && worker.postMessage(1))`, 'behind')
-await hears('the page behind another one, its own timers', () => open('/other'), 200)
-
-// What WebKit publishes is 4 GB there, and no more than nine tenths of what the Mac has (MemoryPressureHandler.cpp)
-for (const gigabytes of [3, 5]) {
-  const who = `of${gigabytes}`
-  open(`/?who=${who}`)
-  await wait(4)
-  say(`a tab takes ${gigabytes} GB`, await run(`window.kept = []; for (let i = 0; i < ${gigabytes * 4}; i++) { const part = new Uint8Array(1 << 28); for (let at = 0; at < part.length; at += 65536) crypto.getRandomValues(part.subarray(at, at + 65536)); kept.push(part); await new Promise(done => setTimeout(done)) } return kept.length / 4`, who, 120))
-  say('in front', held())
-  open('/other')
-  for (const minute of [1, 2]) {
-    await wait(60)
-    say(`behind another one, after ${minute} min`, held())
-  }
-}
-shot()
+for (const [name, part] of Object.entries(PARTS)) if (wanted.length === 0 || wanted.includes(name)) await part()
 server.close()
 process.exit(0)

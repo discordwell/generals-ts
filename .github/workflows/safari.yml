@@ -27,15 +27,21 @@ jobs:
       # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
       - env: { BROWSER: '${{ matrix.browser }}' }
         run: |
-          node judge/hiddentab.ts 8123 > hidden & sleep 2
+          node judge/hiddentab.ts 8123 | while read -r line; do echo "$(date -u +%T) $line"; done >> hidden & sleep 2
           open -a "$BROWSER" http://localhost:8123/; sleep 45
-          echo Another page > /tmp/other.html; open -a "$BROWSER" /tmp/other.html; sleep 200
-          osascript -e "tell application \"System Events\" to set miniaturized of window 1 of process \"$BROWSER\" to true" || true; echo 'And now its window is put away.' >> hidden; sleep 60
-          kill %1
-          echo "::notice title=a tab behind another::$(sed 's/%/%25/g' hidden | cut -c1-210 | awk 'NR < 4 || NR % 3 == 0 || /put away/ { printf "%s%%0A", $0 }' | head -c 3800)"
-  keys:
+          echo Another page > /tmp/other.html; open -a "$BROWSER" /tmp/other.html; sleep 420
+          echo "$(date -u +%T) and now its window is put away" >> hidden
+          perl -e 'alarm 20; exec @ARGV' osascript -e "tell application \"System Events\" to set value of attribute \"AXMinimized\" of window 1 of process \"$BROWSER\" to true" || echo 'it was not' >> hidden; sleep 90
+          pkill -f hiddentab
+          sed -E 's/%/%25/g; s/ \(sent: 30\)//; s/ a second//g; s/IN THE BACKGROUND/BEHIND/; s/ between two at most//; s/, those of the page/ and/; s/the same work takes/work/; s/[0-9]+ over 50 ms, //' hidden | split -l 28 - part.
+          for part in part.*; do echo "::notice title=a tab behind another::$(awk '{ printf "%s%%0A", $0 }' $part)"; done
+  asks:
     runs-on: macos-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [threads, abilities keys full private, behind]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -43,9 +49,9 @@ jobs:
         with: { node-version: 24 }
       - run: npx --yes pnpm@10 install --frozen-lockfile
       - run: |
-          node tools/guests/safari.ts pictures > said 2>&1 || true
+          node tools/guests/safari.ts pictures ${{ matrix.parts }} > said 2>&1 || true
           cat said; split -b 3600 said part.
           for part in part.*; do echo "::notice title=Safari::$(sed 's/%/%25/g' $part | awk '{ printf "%s%%0A", $0 }')"; done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: pictures, path: pictures, retention-days: 7 }
+        with: { name: 'pictures, ${{ matrix.parts }}', path: pictures, retention-days: 7 }
