@@ -412,9 +412,20 @@ random numbers are compared, every 100 frames the relay compares the checksums, 
 
 <!-- tools/netrobot.ts --night writes from here -->
 
+| Games | Hours | Players in Node, Chromium, Firefox, on whole pages; watching | Lines broken off, pages loaded again, gone for good | The others waited in an hour: times, seconds; longest | More than a second without a word: times, longest s | From order to frame, ms, in the first and the last third | MB of a player, after 5 minutes and at the end | The relay: percent of a processor, MB | Did not come back | States that differed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6 of Zero Hour | 3.9 | 24, 4, 1, 2; 3 | 19, 6, 5 | 8, 94; 59 s | 17, 2.4 | 227, 267 | 1077, 1165 | 2.2, 174 | 0 | 0 |
+| 3 by the rules for large battles | 1.9 | 9, 0, 3, 3; 4 | 17, 2, 1 | 13, 122; 60 s | 27, 2.1 | 145, 124 | 1057, 1290 | 2.9, 180 | 0 | 0 |
+| 2 of the first game | 1.2 | 7, 0, 2, 1; 2 | 7, 3, 2 | 10, 115; 40 s | 0 | 78, 77 | 835, 937 | 2.8, 168 | 0 | 0 |
+
 <!-- the nights to here -->
 
+The column of waiting counts what somebody saw who was there all the time. What says nothing for a second and more is mostly Firefox, which was twice as slow here as the others, and single frames that took a second on a full machine.
+
 Whoever loads his page again plays the whole game from its first frame, as fast as his machine can: after 15 minutes of a game for seven that took about five minutes here. Meanwhile a computer plays for him.
+
+`judge/netplay.ts` has played fourteen more of 10 to 30 minutes in invented time, by both rules and in both games, with up to eight people who gave some three orders a second each, in one game also nine a second that made no sense, beside computer players, and with players who were gone,
+lost, came back or left their army to others. Each player's engine, one that watches, one that had played another map with other rules before, one with somebody at its windows, and the recording came to the same state in every frame.
 
 What such games have found, each repaired where it began: a push by a slow train gave a vehicle another speed on the machine that showed it; an order to a group broke off when a unit left the group by it; a game that was won ended a moment earlier for
 whoever was told first, and watchers read "Out of sync" in its last seconds; a map of the first game did not load; and where a battle was too much for all machines, one player after the other lost his army to a computer, and the clock ran away from all but the
