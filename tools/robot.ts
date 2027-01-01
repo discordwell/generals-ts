@@ -293,7 +293,7 @@ export class Robot {
         state.saveGame('robot.sav', 'robot', Engine.SaveFileType.SAVE_FILE_TYPE_NORMAL)
         add('sav', Engine.XferDisk.files.get(state.getFilePathInSaveDirectory('robot.sav'))!)
       }
-      if (typeof rust !== 'undefined') add('game', rust.history())
+      if (typeof rust !== 'undefined' && rust.isPlaying) add('game', rust.history())
       return files
     }, isOver)
     for (const [ending, text] of Object.entries(files)) writeFileSync(join(options.out, `${this.name}-${name}.${ending}`), Buffer.from(text, 'base64'))
