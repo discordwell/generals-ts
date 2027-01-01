@@ -1,9 +1,9 @@
 // Our own models (docs/own-models.md) in other browsers and on other cards, where there is no file of the game: does each come, is it seen, does it move, and does it look the same everywhere? Of the game's model it makes up what the page
 // would say of it: bones where ours has them, and a flash at the muzzle. The rest goes the way of the page, in a worker.
 //
-//   node tools/models/anywhere.ts [--browser chromium,webkit] [--only airngr,avleopard] [--size 160] [--out .audit/anywhere]
+//   node tools/models/anywhere.ts [--browser chromium,webkit] [--only airngr,avleopard] [--folder models/towns] [--size 160] [--out .audit/anywhere]
 //
-// The first browser is the one with which the others are compared. In --out lies a sheet of all for each of them. `.github/workflows/models.yml` has it done by a Mac whenever a model is new.
+// --folder: those that lie there, as the houses of the store when `store.ts get` has brought them. The first browser is the one with which the others are compared. In --out lies a sheet of all for each of them. `.github/workflows/models.yml` has it done by a Mac whenever a model is new.
 
 import { build } from 'esbuild'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -20,8 +20,8 @@ import { asAddresses } from './beside.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 import { viewOf } from './view.ts'
 
-const { values } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' }, only: { type: 'string', default: '' }, size: { type: 'string', default: '160' }, out: { type: 'string', default: '.audit/anywhere' } } })
-const SIZE = Number(values.size), root = resolve(import.meta.dirname, '../..'), folder = join(root, 'models'), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
+const { values } = parseArgs({ options: { browser: { type: 'string', default: 'chromium' }, only: { type: 'string', default: '' }, folder: { type: 'string', default: '' }, size: { type: 'string', default: '160' }, out: { type: 'string', default: '.audit/anywhere' } } })
+const SIZE = Number(values.size), root = resolve(import.meta.dirname, '../..'), folder = values.folder ? resolve(values.folder) : join(root, 'models'), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 /** `state` of rust/draw/src/men_play.rs */
 const MOVING = 1, DYING = 2, ATTACKING = 64, FIRING = 256
 /** So much of what it covers may be other than in the first browser. */
@@ -100,7 +100,7 @@ function orderOf(file: string, own: OwnModel, wasm: string, movements: string): 
 
 const program = built('drawpage')
 if (!program) throw new Error('the crate that draws is not built: rust/x wasm drawpage')
-const wasm = Buffer.from(program[0]!).toString('base64'), movements = readFileSync(join(folder, 'men/movements.glb')).toString('base64')
+const wasm = Buffer.from(program[0]!).toString('base64'), movements = readFileSync(join(root, 'models/men/movements.glb')).toString('base64')
 const files = readdirSync(folder).filter(name => name.endsWith('.glb') && values.only.split(',').some(part => name.includes(part))).sort()
 const models = new Map(files.map(file => [file, readOwnModel(readFileSync(join(folder, file)), file)]))
 const { outputFiles } = await build({ stdin: { contents: `import './show.ts'\nonmessage = ({ data }) => show(data).then(postMessage, error => postMessage(String(error.stack ?? error)))`, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' }, bundle: true, format: 'iife', target: 'es2022', write: false, logLevel: 'error' })

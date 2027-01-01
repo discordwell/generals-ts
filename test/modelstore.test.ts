@@ -112,3 +112,8 @@ test('the list has each model once, with its pictures, and no picture that nobod
   assert.match(listWith([barn, walls], [{ ...plain, name: 'towns/other.glb' }]).wrong.join(), /same model of the game, barn/)
   assert.match(listWith([], [walls]).wrong.join(), /no model names this picture/)
 })
+
+test('no house of the store lies in the repository itself, where each version of it would stay for ever', () => {
+  const { status, stdout } = spawnSync('git', ['-C', root, 'ls-files', 'models/towns'], { encoding: 'utf8' })
+  assert.ok(status !== 0 || stdout === '', `Take them out of the commit, and put them where they belong with tools/models/store.ts:\n${stdout}`)
+})
