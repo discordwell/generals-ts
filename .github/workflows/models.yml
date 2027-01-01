@@ -16,7 +16,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    runs-on: macos-latest
+    # Macs of both kinds: now and then GitHub has none of one of them.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,7 +32,8 @@ jobs:
       - run: npx playwright install chromium webkit firefox
       - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
       # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
-      - run: |
+      - shell: bash
+        run: |
           node tools/models/anywhere.ts --browser chromium,webkit,firefox --out pictures 2>&1 | tee said || touch failed
           grep -E 'WRONG|wrong|shown in|, ' said | grep -v covers | head -c 3800 | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 } BEGIN { printf "::notice title=models::" } END { print "" }'
           [ -z "$(grep 'things are wrong' said)" ] && [ ! -e failed ]
@@ -38,4 +44,4 @@ jobs:
           base64 -i few/webkit.jpg | tr -d '\n' | fold -w 3900 | head -10 | awk '{ print "::notice title=picture " NR "::" $0 }'
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: pictures, path: pictures, retention-days: 7 }
+        with: { name: 'pictures of ${{ matrix.machine }}', path: pictures, retention-days: 7 }

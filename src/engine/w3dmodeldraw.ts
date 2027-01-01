@@ -1865,18 +1865,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   /**
-   * Not in the C++, where a flash is hidden by the barrel to which it belongs. When the first one of a kind was made outside of a step of the logic nobody knows its barrels, and the fire stayed at the muzzle of the living and the dead.
-   */
-  private hideUnknownFlashes(state: ModelConditionInfo): void {
-    const robj = this.m_renderObject
-    if (!robj || state.m_validStuff & ModelConditionInfo.BARRELS_VALID) return
-    for (let i = 0; i < robj.Get_Num_Sub_Objects(); i++) {
-      const part = robj.Get_Sub_Object(i)!, name = part.Get_Name()
-      if (state.m_weaponMuzzleFlashName.includes(toLower(name.slice(name.indexOf('.') + 1)).replace(/\d+$/, ''))) part.Set_Hidden(true)
-    }
-  }
-
-  /**
    * Change the model for this drawable. If color is non-zero, it will also apply team color to the model.
    * `inConstructor`: there the C++ calls this class's own onRenderObjRecreated, which is empty, and not the heir's.
    */
@@ -1928,6 +1916,10 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       }
     }
 
+    // Not in the C++, which looks at a state in a step of the logic or not at all: of a thing that was made elsewhere, or that shows a state which is not for this hour and weather, nobody knew the barrels and turrets then. So the fire stayed at
+    // the muzzle of the living and the dead, and a gun neither turned nor flashed.
+    const draw = this.getDrawable()!
+    newState.validateLater(draw.getScale(), this.getW3DModelDrawModuleData().m_extraPublicBones)
     newState.settle()
 
     // get this here, before we change anything... we'll need it to pass to adjustAnimation (srj)
@@ -1938,7 +1930,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     // will never allow the placement of new ones if the status bit is set that tells us
     // we should not automatically create particle systems for the model condition states
     //
-    const draw = this.getDrawable()!
     if (draw.testDrawableStatus(DrawableStatus.DRAWABLE_STATUS_NO_STATE_PARTICLES) === false) this.m_needRecalcBoneParticleSystems = true
 
     // always stop particle systems now
@@ -2042,7 +2033,6 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
       this.doHideShowSubObjs(newState.m_hideShowVec)
     }
-    this.hideUnknownFlashes(newState)
     this.hideAllHeadlights(this.m_hideHeadlights)
 
     const prevState = this.m_curState // save, to pass to adjustAnimation (could be null)
