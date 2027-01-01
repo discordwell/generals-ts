@@ -78,3 +78,9 @@ pub fn maskOf(w: &W, names: &[AsciiString]) -> UpgradeMaskType {
     names.iter().filter_map(|name| findUpgrade(w, name)).for_each(|(_, it)| mask.set_BitFlags(it.m_upgradeMask));
     mask
 }
+/// What fires or is seen at a death, and has been turned on: not if an upgrade that stands against it is there, of the thing itself or of its player.
+pub fn isInConflict(w: &W, obj: Obj, data: &UpgradeMuxData) -> bool {
+    let conflicting = maskOf(w, &data.m_conflictingUpgradeNames);
+    w[obj].m_objectUpgradesCompleted.testForAny(conflicting)
+        || Object::getControllingPlayer(w, obj).is_some_and(|player| w[player].m_upgradesCompleted.testForAny(conflicting))
+}

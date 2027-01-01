@@ -37,6 +37,7 @@ pub fn fill() {
     slots::Player_scoreTheKill.fill(Player::scoreTheKill);
     slots::Player_onDisabledEdge.fill(Object::adjustPowerOnDisabledEdge);
     slots::Object_updateUpgradeModules.fill(Object::updateUpgradeModules);
+    slots::Object_removeUpgrade.fill(Object::removeUpgrade);
     slots::Player_attemptToPurchaseScience.fill(|w, player, science| {
         let player = getNthPlayer(w, player);
         Player::attemptToPurchaseScience(w, player, science);

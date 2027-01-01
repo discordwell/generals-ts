@@ -94,6 +94,8 @@ pub fn fill() {
         }
         show(&mut w.be(object), Audience::Player(player), Seen::Selected { who })
     });
+    slots::InGameUI_isSelected
+        .fill(|w, player, object| w.the::<Selections>().0.get(player as usize).is_some_and(|selected| selected.contains(&w.getID(object))));
     slots::GameLogic_deselectObject.fill(|w, object| {
         let id = w.getID(object);
         w.the_mut::<Selections>().0.iter_mut().for_each(|selected| selected.retain(|it| *it != id));

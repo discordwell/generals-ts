@@ -43,6 +43,13 @@ pub fn fill() {
     slots::Object_chooseBestWeaponForTarget.fill(Object::chooseBestWeaponForTarget);
     slots::Object_getAbleToAttackSpecificObject.fill(Object::getAbleToAttackSpecificObject);
     slots::Object_setWeaponSetFlag.fill(Object::setWeaponSetFlag);
+    slots::ActionManager_canAttackObject.fill(canAttackObject);
+    slots::CountermeasuresBehavior_reloadCountermeasures.fill(|w, this| {
+        if let Some(it) = Object::findModule::<CountermeasuresBehavior>(w, this) {
+            let d = object::data::<object::CountermeasuresBehaviorModuleData>(w, it);
+            w[it].reloadCountermeasures(d)
+        }
+    });
     slots::Object_setWeaponBonusCondition.fill(Object::setWeaponBonusCondition);
     slots::Object_adjustModelConditionForWeaponStatus.fill(Object::adjustModelConditionForWeaponStatus);
     slots::TheWeaponStore_newLoadedWeapon.fill(newLoadedWeapon);

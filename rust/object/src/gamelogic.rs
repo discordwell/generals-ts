@@ -107,6 +107,9 @@ impl State for GameLogic {
 }
 
 impl GameLogic {
+    pub fn getHulkMaxLifetimeOverride(&self) -> Option<u32> {
+        u32::try_from(self.m_scriptHulkMaxLifetimeOverride).ok()
+    }
     /// ThingTemplate::getBuildable
     pub fn getBuildable(&self, template: &ThingTemplate) -> BuildableStatus {
         self.m_thingTemplateBuildableOverrides.get(&template.m_nameString).copied().unwrap_or(template.m_buildable)

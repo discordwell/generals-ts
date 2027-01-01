@@ -44,7 +44,10 @@ impl LifetimeUpdate {
         constructor: Some(|w, this| {
             let data = data::<LifetimeUpdateModuleData>(w, this);
             let me = own::<Self>(this);
-            let delay = lifetime(w, data.m_minFrames, data.m_maxFrames);
+            let isHulk = w.owner::<_, Object>(this).is_some_and(|obj| Object::isKindOf(w, obj, enums::KindOfType::KINDOF_HULK));
+            let forHulks = w.the::<GameLogic>().getHulkMaxLifetimeOverride().filter(|_| isHulk);
+            let (least, most) = forHulks.map_or((data.m_minFrames, data.m_maxFrames), |frames| (frames, frames));
+            let delay = lifetime(w, least, most);
             w[me].m_dieFrame = w.getFrame() + delay;
             constructAsleep(w, this, delay)
         }),

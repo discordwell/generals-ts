@@ -118,7 +118,7 @@ impl SlowDeathBehavior {
         }
         let (d, now) = (data::<SlowDeathBehaviorModuleData>(w, this), w.getFrame());
         let (mut sink, mut midpoint, mut destruction);
-        if Object::isKindOf(w, obj, KindOfType::KINDOF_HULK) && w.the::<GameLogic>().m_scriptHulkMaxLifetimeOverride != -1 {
+        if Object::isKindOf(w, obj, KindOfType::KINDOF_HULK) && w.the::<GameLogic>().getHulkMaxLifetimeOverride().is_some() {
             // Scripts don't want hulks around, so start sinking immediately!
             let second = frames(w, LOGICFRAMES_PER_SECOND);
             (sink, midpoint, destruction) = (1, second / 2 + 1, second + 1)

@@ -22,7 +22,8 @@ use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
 /// fn main() {
 ///     slots::Object_kill.fill(damage::kill);
 ///     assert_eq!(TerrainLogic_getGroundHeight(3.0, 4.0), 0.0);
-///     assert_eq!(world::missing(), ["TerrainLogic_getGroundHeight"])
+///     assert_eq!(world::missing(), ["TerrainLogic_getGroundHeight"]);
+///     assert_eq!(slots::empty(), ["TerrainLogic_getGroundHeight"])
 /// }
 /// ```
 /// One that nobody has put in is written down by its name (`missing`), and the game goes on without it. If it has an answer, the answer stands behind its type, `-> Real = 0.0`, or there is no going on.
@@ -47,6 +48,11 @@ macro_rules! calls {
             #[allow(unused_imports)]
             use super::*;
             $( pub static $name: $crate::Slot<fn($($type),*) $(-> $result)?> = $crate::Slot::new(stringify!($name)); )*
+            /// Those into which nobody has put anything, whether somebody asks for them or not
+            pub fn empty() -> Vec<&'static str> {
+                let all = [$( (stringify!($name), $name.get().is_none()) ),*];
+                all.into_iter().filter(|(_, isEmpty)| *isEmpty).map(|(name, _)| name).collect()
+            }
         }
     };
 }

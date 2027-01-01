@@ -145,6 +145,12 @@ use object::*;
 pub fn fill() {
     use object::slots;
     slots::AutoHealBehavior_undoUpgrade.fill(AutoHealBehavior::undoUpgrade);
+    slots::AutoHealBehavior_stopHealing.fill(|w, this| {
+        if let Some(heal) = Object::findModule::<AutoHealBehavior>(w, this) {
+            AutoHealBehavior::stopHealing(w, heal)
+        }
+    });
+    slots::StealthDetectorUpdate_setSDEnabled.fill(StealthDetectorUpdate::setSDEnabled);
     slots::StealthUpdate_markAsDetected.fill(StealthUpdate::beDetected);
     slots::StealthUpdate_receiveGrant.fill(StealthUpdate::beGranted);
     slots::StealthUpdate_disguiseAsObject.fill(|w, this, target| {

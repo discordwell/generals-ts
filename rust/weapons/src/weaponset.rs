@@ -659,3 +659,27 @@ fn weaponSetOnWeaponBonusChange(w: &mut W) {
         Weapon::onWeaponBonusChange(w, weapon)
     }
 }
+
+/// ActionManager::getCanAttackObject: whether he can, at once or when he has gone there
+pub fn canAttackObject(w: &W, obj: Obj, objectToAttack: Obj, commandSource: CommandSourceType, attackType: AbleToAttackType) -> bool {
+    if obj == objectToAttack || w[obj].isEffectivelyDead() || w[objectToAttack].isEffectivelyDead() || !Object::isAbleToAttack(w, obj) {
+        return false;
+    }
+    let can = |it: Obj| Object::getAbleToAttackSpecificObject(w, it, attackType, Some(objectToAttack), commandSource);
+    let result = can(obj);
+    if result != CanAttackResult::ATTACKRESULT_NOT_POSSIBLE {
+        // None of his weapons may have been made for anybody to choose.
+        let isValid = || Object::getWeaponTemplateSet(w, obj).is_some_and(|set| set.m_autoChooseMask.iter().any(|sources| *sources != 0));
+        return isPossible(result) && (RTS::GENERALS() || commandSource != CommandSourceType::CMD_FROM_PLAYER || isValid());
+    }
+    if !Object::isKindOf(w, obj, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+        return false;
+    }
+    let pos = w[objectToAttack].getPosition();
+    let one = match SpawnBehavior_getClosestSlave(w, obj, pos) {
+        Some(slave) => slave,
+        None if RTS::GENERALS() => None,
+        None => w[obj].m_contain.and_then(|contain| ContainModuleInterface::getClosestRider(w, contain, pos)),
+    };
+    one.is_some_and(|one| isPossible(can(one)))
+}

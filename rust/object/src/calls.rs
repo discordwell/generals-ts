@@ -92,10 +92,6 @@ calls! {
     /// Whether it was disabled in this way
     fn Object_clearDisabled(w: &mut Now, this: Obj, kind: DisabledType) -> bool = false;
     // players: the object's player, if it has one
-    fn Player_addRadar(w: &mut Now, whose: Obj, disableProof: bool);
-    fn Player_removeRadar(w: &mut Now, whose: Obj, disableProof: bool);
-    /// Energy::adjustPower
-    fn Player_adjustPower(w: &mut Now, whose: Obj, powerDelta: i32, adding: bool);
     /// Player::getOrStartSpecialPowerReadyFrame, without the start: of a power that all command centers of a player share
     fn Player_getSpecialPowerReadyFrame(w: &W, whose: Obj, power: &SpecialPowerTemplate) -> Option<u32> = None;
     fn Player_resetOrStartSpecialPowerReadyFrame(w: &mut Now, whose: Obj, power: &SpecialPowerTemplate);
@@ -166,8 +162,6 @@ calls! {
     // what a death leaves behind
     /// Whoever attacks the one attacks the other from now on.
     fn AIUpdateInterface_transferAttack(w: &mut Now, from: Obj, to: Obj);
-    fn SlavedUpdate_onEnslave(w: &mut Now, this: Obj, slaver: Obj);
-    fn OpenContain_addToContain(w: &mut Now, container: Idx<OpenContain>, rider: Obj);
     /// Nobody has it selected any more.
     fn GameLogic_deselectObject(w: &mut Now, this: Obj);
     /// GameLogic::selectObject: this player has it and nothing else selected.
@@ -555,8 +549,6 @@ calls! {
     /// The bombs that stick to this one stick to that one.
     /// Object::defect: he belongs to somebody else from now on, and his old comrades do not see it for so many frames.
     fn Object_defect(w: &mut Now, this: Obj, newTeam: Option<Idx<Team>>, detectionTime: u32);
-    /// Whatever stands on it has the new owner too.
-    fn ParkingPlaceBehavior_defectAllParkedUnits(w: &mut Now, airfield: Obj, newTeam: Idx<Team>, detectionTime: u32);
     /// A power plant that gives more than it can for long
     fn OverchargeBehavior_isOverchargeActive(w: &W, this: Obj) -> bool = false;
     /// AutoHealBehavior::stopHealing: it does not grow again by itself any more.

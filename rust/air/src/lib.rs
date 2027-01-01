@@ -37,6 +37,10 @@ pub fn fill() {
         isJet && JetAIUpdate::isOutOfSpecialReloadAmmo(w, it)
     });
     slots::DeliverPayloadNugget_create.fill(DeliverPayloadNugget_create);
+    slots::Object_getCarrierDeckHeight.fill(|w, jet| {
+        let parking = w.findObjectByID(w[jet].m_producerID).and_then(|producer| Object::getParkingPlaceBehaviorInterface(w, producer));
+        parking.map_or(0.0, |it| ParkingPlaceBehaviorInterface::getLandingDeckHeightOffset(w, it))
+    });
     slots::DeliverPayloadAIUpdate_deliverPayloadViaModuleData.fill(|w, pos| {
         let plane = Object::findModule::<DeliverPayloadAIUpdate>(w, w.me().idx()).map(|it| w.mine(it));
         if let Some(plane) = plane {

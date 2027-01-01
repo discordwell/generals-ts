@@ -19,7 +19,6 @@
 //! Translated to Rust and changed: FireWeaponWhenDeadBehavior.cpp: whoever dies fires a weapon where he stands, as long as the upgrade for it is there and none that takes it away.
 
 use crate::*;
-use bitflags::UpgradeMaskType;
 use enums::*;
 use fields::fields;
 use object::*;
@@ -54,9 +53,7 @@ impl FireWeaponWhenDeadBehavior {
             return;
         }
         // This will never apply until built.  Otherwise canceling construction sets it off, and killing a one hitpoint one percent building will too.
-        if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
-            || hasAnyUpgrade(w, obj, maskOf(w, &d.m_upgradeMuxData.m_conflictingUpgradeNames))
-        {
+        if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || isInConflict(w, obj, &d.m_upgradeMuxData) {
             return;
         }
         if d.m_deathWeapon.is_some() {
@@ -64,9 +61,4 @@ impl FireWeaponWhenDeadBehavior {
             TheWeaponStore_createAndFireTempWeapon(w, d.m_deathWeapon, Some(obj), &pos)
         }
     }
-}
-/// One of these upgrades is there, of the thing itself or of its player.
-fn hasAnyUpgrade(w: &W, obj: Obj, mask: UpgradeMaskType) -> bool {
-    w[obj].m_objectUpgradesCompleted.testForAny(mask)
-        || Object::getControllingPlayer(w, obj).is_some_and(|player| w[player].m_upgradesCompleted.testForAny(mask))
 }

@@ -48,9 +48,14 @@ impl FXListDie {
     fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
         let Some(obj) = whoDies(w, this, damageInfo) else { return };
         let d = data::<FXListDieModuleData>(w, this);
-        // Those that an upgrade turns on or off wait for the upgrades.
-        if d.m_initiallyActive {
+        if !w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted || isInConflict(w, obj, &d.m_upgradeMuxData) {
+            return;
+        }
+        if d.m_orientToObject {
             effectOn(&mut w.be(obj), d.m_defaultDeathFX, obj)
+        } else {
+            let pos = *w[obj].getPosition();
+            effectAt(&mut w.be(obj), d.m_defaultDeathFX, &pos)
         }
     }
 }

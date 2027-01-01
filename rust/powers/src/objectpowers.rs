@@ -133,7 +133,9 @@ impl Object {
             OpenContain::removeAllContained(w, contain, true)
         }
         // if it has parking places, defect anything parked there.
-        ParkingPlaceBehavior_defectAllParkedUnits(w, this, newTeam, detectionTime);
+        if let Some(parking) = Object::getParkingPlaceBehaviorInterface(w, this) {
+            ParkingPlaceBehaviorInterface::defectAllParkedUnits(w, parking, newTeam, detectionTime)
+        }
         // defect any mines that are owned by this structure, right now. unfortunately, structures don't keep list of mines they own
         let id = w.getID(this);
         let isMine = |w: &W, it: Obj| w[it].m_producerID == id && Object::isKindOf(w, it, KindOfType::KINDOF_MINE);

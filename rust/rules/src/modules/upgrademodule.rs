@@ -29,10 +29,6 @@ fields! {
         m_conflictingUpgradeNames: Vec<AsciiString>, "ConflictsWith": INI::parseAsciiStringVector;
         m_removalUpgradeNames: Vec<AsciiString>, "RemovesUpgrades": INI::parseAsciiStringVector;
         m_fxListUpgrade: FXListRef, "FXListUpgrade": parseFXList;
-        /// Activation only supports a single name currently
-        m_activationMask: UpgradeMaskType;
-        /// Conflicts support multiple listings, and they are an OR
-        m_conflictingMask: UpgradeMaskType;
         m_requiresAllTriggers: bool, "RequiresAllTriggers": INI::parseBool;
     }
 }

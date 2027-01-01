@@ -23,7 +23,6 @@ use fields::fields;
 use math::real::toInt;
 use object::*;
 use players::*;
-use text::AsciiString;
 
 fields! {
     /// Of UpgradeMux only the conditions are used: this module does not say that it is an upgrade, so nobody ever gives it one, in the original either.
@@ -77,14 +76,9 @@ impl FireOCLAfterWeaponCooldownUpdate {
     }
     /// UpgradeMux::testUpgradeConditions: without a name this *upgrade* is relying only on not having conflicts.
     fn testUpgradeConditions(w: &W, data: &UpgradeMuxData, keyMask: UpgradeMaskType) -> bool {
-        let mask = |names: &[AsciiString]| {
-            let mut mask = UpgradeMaskType::default();
-            names.iter().filter_map(|name| findUpgrade(w, name)).for_each(|(_, it)| mask.set_BitFlags(it.m_upgradeMask));
-            mask
-        };
-        let activation = mask(&data.m_activationUpgradeNames);
+        let (activation, conflicting) = (maskOf(w, &data.m_activationUpgradeNames), maskOf(w, &data.m_conflictingUpgradeNames));
         let isTriggered = if data.m_requiresAllTriggers { keyMask.testForAll(activation) } else { keyMask.testForAny(activation) };
-        !keyMask.testForAny(mask(&data.m_conflictingUpgradeNames)) && (!activation.any() || isTriggered)
+        !keyMask.testForAny(conflicting) && (!activation.any() || isTriggered)
     }
     fn resetStats(w: &mut W, this: Mine<Self>) {
         (w[this].m_consecutiveShots, w[this].m_startFrame) = (0, 0)

@@ -357,7 +357,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 - **Is it a turn or a deed?** What stands in `rust/` already says it, for the others `judge/deeds.ts` and what a function writes. Where it is wrong: `--deed onCollide,topple` or `--turn applyForce`.
 - **What a deed answers.** In a turn it writes `w.then(rank::.., whom, move |w| ..)`; the lines behind it that look at the victim again have to go into `w.again`. Ranks are a proposal, from the kinds in `judge/deeds.ts`.
 - **`// ALIAS`** stands where the TypeScript keeps the thing itself and Rust a copy, and something is called in between.
-- **What is not there yet** is listed on stderr, with how often it is called. Calls to it stand as they would if it were: `Object::getCarrierDeckHeight(w, obj)`. What lies in an area above goes into `calls!`.
+- **What is not there yet** is listed on stderr, with how often it is called. Calls to it stand as they would if it were: `Object::getCarrierDeckHeight(w, obj)`. What lies in an area above goes into `calls!`; `rust/orders/tests/slots.rs` sees that somebody has put each function in.
 
 | crate | |
 |---|---|

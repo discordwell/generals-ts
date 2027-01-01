@@ -175,7 +175,7 @@ fn reallyCreate(w: &mut Now, d: &GenericObjectCreationNugget, at: &At) -> Option
             }
         }
         if let Some(contain) = container.and_then(|it| w[it].m_contain).filter(|it| ContainModuleInterface::isValidContainerFor(w, *it, debris, true)) {
-            OpenContain_addToContain(w, contain, debris)
+            ContainModuleInterface::addToContain(w, contain, debris)
         }
         // if we want the objects being created to appear in a spread formation
         let mut at = *at;
@@ -237,8 +237,8 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
     }
     if let Some(source) = at.source {
         // If they have a SlavedUpdate, then I have to tell them who their daddy is from now on.
-        if w[obj].m_behaviors.iter().any(|module| module.class() == classes::SLAVED_UPDATE || module.class() == classes::MOB_MEMBER_SLAVED_UPDATE) {
-            SlavedUpdate_onEnslave(w, obj, source)
+        if let Some(slaved) = Object::getSlavedUpdate(w, obj) {
+            SlavedUpdateInterface::onEnslave(w, slaved, source)
         }
         if d.m_inheritsVeterancy && ExperienceTracker::isTrainable(w, obj) {
             let level = w[source].m_experienceTracker.m_currentLevel;
@@ -351,7 +351,7 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
     if d.m_containInsideSourceObject {
         // The Obj has been totally made, so stuff it inside ourselves if desired. If we fail to contain it, we can't just leave it.  Stillborn it.
         match at.source.and_then(|it| w[it].m_contain).filter(|it| ContainModuleInterface::isValidContainerFor(w, *it, obj, true)) {
-            Some(contain) => OpenContain_addToContain(w, contain, obj),
+            Some(contain) => ContainModuleInterface::addToContain(w, contain, obj),
             None => TheGameLogic_destroyObject(w, obj),
         }
     }

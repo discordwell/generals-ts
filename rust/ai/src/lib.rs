@@ -49,6 +49,10 @@ pub use turretai::*;
 pub fn fill() {
     use object::{AIUpdateInterface, TurretAI, slots};
     slots::AIUpdateInterface_transferAttacks.fill(AIUpdateInterface::transferAttacks);
+    slots::AIUpdateInterface_transferAttack.fill(|w, from, to| {
+        use object::Turn;
+        AIUpdateInterface::transferAttacks(w, w.getID(from), to)
+    });
     slots::AIUpdateInterface_joinTeam.fill(|w, unit| {
         if let Some(ai) = w[unit].m_ai {
             let mut w = w.be(unit);

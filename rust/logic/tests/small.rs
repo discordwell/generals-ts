@@ -551,3 +551,72 @@ fn getting_in_to_do_something() {
         near(g.until(6.0, powered), 5.0, 0.1, way)
     }
 }
+
+/// A thing with variations comes as one of them, and each of them comes.
+#[test]
+fn variations() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        for name in ["cart", "red cart", "blue cart"] {
+            m.thing(name, &[KindOfType::KINDOF_VEHICLE], vec![])
+        }
+        let named = |m: &Maker, name: &[u8]| m.rules.knownTemplate(name);
+        let (cart, red, blue) = (named(&m, b"cart"), named(&m, b"red cart"), named(&m, b"blue cart"));
+        m.rules.TheThingFactory[cart].m_buildVariations = vec!["red cart".into(), "blue cart".into()];
+        let mut g = m.begin(way);
+        let they: Vec<_> = (0..20)
+            .map(|i| {
+                let it = g.put("cart", 1, 40.0 * i as Real, 0.0);
+                g.w[it].m_template
+            })
+            .collect();
+        assert!(they.contains(&red) && they.contains(&blue) && !they.contains(&cart), "{way:?}")
+    }
+}
+
+/// What dies fires another weapon when an upgrade is there: the one that the upgrade turns on, and not the one that it stands against.
+#[test]
+fn another_end_by_an_upgrade() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let mut gun = |name: &str, damage| {
+            let gun = WeaponTemplate {
+                m_primaryDamage: damage,
+                m_primaryDamageRadius: 50.0,
+                m_attackRange: 50.0,
+                m_antiMask: WeaponAntiMaskType::WEAPON_ANTI_GROUND.0 as u32,
+                ..Default::default()
+            };
+            m.rules.TheWeaponStore.put(m.rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), gun, false)
+        };
+        let (weak, strong) = (gun("weak", 10.0), gun("strong", 30.0));
+        let upgrade =
+            UpgradeTemplate { m_name: "strong".into(), m_type: UpgradeType::UPGRADE_TYPE_OBJECT, m_upgradeMask: UpgradeMaskType::bit(5), ..Default::default() };
+        let upgrade = m.rules.TheUpgradeCenter.put(m.rules.TheNameKeyGenerator.nameToKey(b"strong"), upgrade, false);
+        let by = |names: &[&str]| names.iter().map(|name| AsciiString::from(*name)).collect::<Vec<_>>();
+        let first = UpgradeMuxData { m_conflictingUpgradeNames: by(&["strong"]), ..Default::default() };
+        let then = UpgradeMuxData { m_activationUpgradeNames: by(&["strong"]), ..Default::default() };
+        let first = FireWeaponWhenDeadBehaviorModuleData { m_upgradeMuxData: first, m_initiallyActive: true, m_deathWeapon: weak, ..Default::default() };
+        let then = FireWeaponWhenDeadBehaviorModuleData { m_upgradeMuxData: then, m_deathWeapon: strong, ..Default::default() };
+        let ends = vec![m.module::<damage::FireWeaponWhenDeadBehavior>(first), m.module::<damage::FireWeaponWhenDeadBehavior>(then)];
+        m.thing("barrel", &[KindOfType::KINDOF_VEHICLE], ends);
+        m.thing("neighbour", &[KindOfType::KINDOF_VEHICLE], vec![]);
+        let mut g = m.begin(way);
+        // The last one is made when its player has the upgrade already.
+        for (x, hasIt, harm) in [(0.0, false, 10.0), (400.0, true, 30.0), (800.0, false, 30.0)] {
+            if x == 800.0 {
+                let player = g.w.the::<PlayerList>().getNthPlayer(2);
+                g.w.now(player, |w| Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE))
+            }
+            let (barrel, neighbour) = (g.put("barrel", 2, x, 0.0), g.put("neighbour", 1, x + 25.0, 0.0));
+            if hasIt {
+                g.w.now(barrel, |w| Object::giveUpgrade(w, barrel, upgrade))
+            }
+            g.seconds(0.2);
+            let before = health(&g.w, neighbour);
+            g.hurt(barrel, 100_000.0);
+            g.seconds(0.5);
+            assert_eq!(before - health(&g.w, neighbour), harm, "{way:?}")
+        }
+    }
+}

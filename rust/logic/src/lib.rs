@@ -25,7 +25,7 @@ pub use modules::MODULES;
 pub use object::GameLogic;
 pub use thingfactory::*;
 
-use economy::BuildAssistant;
+use economy::{BuildAssistant, SpawnBehavior};
 use enums::*;
 use ground::TerrainLogic;
 use math::basetype::{Coord3D, Region3D};
@@ -36,7 +36,7 @@ use players::{Side, VictoryConditions, updatePlayers};
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::{Gathered, Threads};
-use weapons::WeaponStoreState;
+use weapons::{ObjectWeapons, WeaponStoreState, isPossible};
 use world::{Class, Done, Order, Sees, World};
 
 fn fill() {
@@ -63,6 +63,15 @@ fn fill() {
         powers::fill();
         paths::fill();
         large::fill();
+        slots::SpawnBehavior_canAnySlavesAttack.fill(|w, hive| SpawnBehavior::slaves(w, hive).into_iter().any(|it| Object::isAbleToAttack(w, it)));
+        slots::SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget.fill(|w, hive, attackType, victim, pos, source| {
+            let target = victim.map_or(Target::Pos(*pos), Target::Object);
+            let slaves = SpawnBehavior::slaves(w, hive).into_iter();
+            let results: Vec<_> = slaves.map(|it| Object::getAbleToUseWeaponAgainstTarget(w, it, attackType, target, source, None)).collect();
+            let first = |is: fn(CanAttackResult) -> bool| results.iter().copied().find(|result| is(*result));
+            // Prioritize the reasonings!
+            first(isPossible).or_else(|| first(|it| it == CanAttackResult::ATTACKRESULT_INVALID_SHOT)).unwrap_or(CanAttackResult::ATTACKRESULT_NOT_POSSIBLE)
+        });
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
