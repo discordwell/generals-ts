@@ -97,13 +97,15 @@ class Robot {
   /** What the building costs that is needed first: units have to leave him that much. */
   private saving = 0
   /** When each unfinished building has grown last. */
-  private readonly begun = new Map<number, { health: number; frame: number }>()
+  private readonly begun = new Map<number, { built: number; frame: number }>()
   private refused = new Map<string, number>()
   private tried = new Map<string, number>()
   /** Where each unit stands that has something to do, and since when. */
   private readonly stood = new Map<number, { x: number; y: number; frame: number }>()
   /** All that he has had in this game, by name. */
   private readonly had = new Map<string, Set<number>>()
+  /** Buildings of nobody's that he has gone for. */
+  private readonly goals = new Map<number, string>()
 
   constructor(game: Game) {
     this.game = game
@@ -284,7 +286,7 @@ class Robot {
 
   private async forget(): Promise<void> {
     await this.ask(() => eyes.witnessed(), null)
-    for (const kept of [this.rallied, this.begun, this.refused, this.tried, this.stood, this.had]) kept.clear()
+    for (const kept of [this.rallied, this.begun, this.refused, this.tried, this.stood, this.had, this.goals]) kept.clear()
     this.lastAttack = this.lastBuilding = this.saving = 0
   }
 
@@ -544,11 +546,11 @@ class Robot {
       return this.gather(now, idle[0]!)
     }
     // Whoever was called away from his building has left it as it is.
-    const left = now.mine.find(({ id, health, isBuilding, isReady }) => {
-      if (!isBuilding || isReady) return false
+    const left = now.mine.find(({ id, built, builder, isBuilding, isReady }) => {
+      if (!isBuilding || isReady || now.mine.some(other => other.id === builder && !other.isIdle)) return false // He may have a long way to it.
       const before = this.begun.get(id)
-      if (!before || health > before.health) this.begun.set(id, { health, frame: now.frame })
-      return before !== undefined && health <= before.health && now.frame - before.frame > 450 && !this.isRefused(`go on with ${id}`)
+      if (!before || built > before.built) this.begun.set(id, { built, frame: now.frame })
+      return before !== undefined && built <= before.built && now.frame - before.frame > 450 && !this.isRefused(`go on with ${id}`)
     })
     if (left && idle.length > 0) {
       this.refuse(`go on with ${left.id}`, 600)
@@ -628,9 +630,11 @@ class Robot {
     if (!(await this.select(dozer))) return false
     const at = await this.bring(building.x, building.y, building.z)
     if (!at) return false
+    const met = await this.ask(({ x, y }) => eyes.pick(x, y), at)
     await this.click(at.x, at.y)
     await this.wait(8)
-    if ((await this.look()).mine.find(({ id }) => id === dozer.id)?.isIdle) this.fault('nobody goes on with a building', `${building.name} ${building.id}, ${dozer.name} ${dozer.id}`)
+    const after = (await this.look()).mine, site = after.find(({ id }) => id === building.id)
+    if (site && !site.isReady && after.find(({ id }) => id === dozer.id)?.isIdle) this.fault('nobody goes on with a building', `${building.name} ${building.id}, built ${site.built} of 100, ${dozer.name} ${dozer.id}, the click met ${met}`)
     else this.count('go on with a building')
     return true
   }
@@ -776,6 +780,67 @@ class Robot {
     return true
   }
 
+  /** What lies about on the map: a soldier takes the oil and the other buildings of nobody's, somebody fetches the crates, and somebody goes into a house. */
+  private async seek(now: Look): Promise<boolean> {
+    if (this.isRefused('seek')) return false
+    this.refuse('seek', 500)
+    const home = now.mine.find(({ role }) => role === 'center') ?? now.mine[0]
+    const soldiers = now.mine.filter(({ isInfantry, role, isInside, isReady, isIdle }) => isInfantry && role === 'fighter' && !isInside && isReady && isIdle)
+    if (!home || soldiers.length === 0) return false
+    const treasures = await this.ask(({ x, y }) => eyes.treasures(x, y), home)
+    const crate = treasures.find(({ isCrate, id }) => isCrate && !this.isRefused(`crate ${id}`))
+    if (crate) {
+      this.refuse(`crate ${crate.id}`, 2000)
+      const one = soldiers.toSorted((a, b) => distance(a, crate) - distance(b, crate))[0]!
+      if (!(await this.select(one))) return true
+      const at = await this.bring(crate.x, crate.y)
+      if (at) await this.click(at.x, at.y)
+      this.count('sent for a crate')
+      return true
+    }
+    const goal = treasures.find(({ isCrate, id }) => !isCrate && !this.isRefused(`take ${id}`))
+    if (goal) {
+      const barracks = now.mine.find(({ role, isReady }) => role === 'barracks' && isReady)
+      const capture = (buttons: Button[]): Button | undefined => buttons.find(({ row, power }) => row === 'bar' && /capture/i.test(power))
+      for (const one of soldiers.toSorted((a, b) => distance(a, goal) - distance(b, goal)).slice(0, 2)) {
+        if (!(await this.select(one))) continue
+        const button = capture((await this.look()).buttons)
+        if (!button) continue
+        if (!button.isEnabled) {
+          if (!barracks || !(await this.select(barracks))) return true
+          const seen = await this.look(), upgrade = seen.buttons.find(({ command, upgrade, isEnabled }) => command === 'PLAYER_UPGRADE' && /capture/i.test(upgrade) && isEnabled)
+          if (upgrade) await this.use(upgrade)
+          return true
+        }
+        this.refuse(`take ${goal.id}`, 2500)
+        if (goal.isKnown) await this.use(button) // Else he goes and looks first.
+        const at = await this.bring(goal.x, goal.y, goal.z + 4)
+        if (at) await this.click(at.x, at.y)
+        await this.wait(6)
+        this.count(goal.isKnown ? 'sent to take' : 'sent to look')
+        this.goals.set(goal.id, goal.name)
+        if ((await this.look()).pendingCommand !== '') this.count(`refused to take ${goal.name}`)
+        await this.cancel()
+        return true
+      }
+    }
+    if (dice() < 0.5) return false
+    const one = oneOf(soldiers)!, door = (await this.ask(id => eyes.doors(id), one.id)).find(({ isMine, id }) => !isMine && !this.isRefused(`house ${id}`))
+    if (!door || distance(door, home) > 900 || !(await this.select(one))) return false
+    this.refuse(`house ${door.id}`, 4000)
+    const at = await this.bring(door.x, door.y, door.z + 8)
+    if (at) await this.click(at.x, at.y)
+    this.count('sent into a house')
+    return true
+  }
+
+  /** What has become of those he wanted to take. */
+  async tellGoals(): Promise<void> {
+    if (this.goals.size === 0) return
+    const mine = new Set((await this.look()).mine.map(({ id }) => id))
+    this.say(`wanted ${this.goals.size} buildings of nobody's: ${[...this.goals].map(([id, name]) => `${name} ${id}${mine.has(id) ? ' is ours' : ''}`).join(', ')}`)
+  }
+
   /** Tries something that he has not tried so often. */
   private async explore(now: Look): Promise<boolean> {
     const kinds = new Map<string, Thing>()
@@ -824,6 +889,7 @@ class Robot {
     const foe = this.nearestFoe(start, home) ?? home
     const length = Math.max(1, distance(home, foe))
     this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 })
+    await this.ask(() => eyes.slowest(), null)
     await this.shot('start')
     let lastSaid = 0
     let halfway = false
@@ -840,6 +906,7 @@ class Robot {
           list.set(what, (list.get(what) ?? 0) + 1)
         }
         this.say(`money ${now.money}, earned ${now.earned}, trained ${now.trained}, lost ${now.lost}, killed ${now.killed}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
+        await this.tellGoals()
         if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
         const still = now.mine.filter(({ id }) => now.frame - (this.stood.get(id)?.frame ?? now.frame) > 1800)
         if (still.length > 0) this.say(`have something to do and have stood for a minute: ${still.map(({ id, name, x, y }) => `${name} ${id} at ${Math.round(x)},${Math.round(y)}`).join('; ')}`)
@@ -860,7 +927,7 @@ class Robot {
         await this.sellAll(now)
         continue
       }
-      const acts = options.peace ? [this.build, this.train] : [this.build, this.train, this.fight, this.science, this.powers, ...(dice() < 0.4 ? [this.explore] : [])]
+      const acts = options.peace ? [this.build, this.train] : [this.build, this.train, this.fight, this.science, this.powers, this.seek, ...(dice() < 0.4 ? [this.explore] : [])]
       for (const act of acts) {
         await act.call(this, now)
         const { hasWon, hasLost, isInGame } = await this.look()
@@ -993,6 +1060,7 @@ class Robot {
     await this.checkTexts()
     await this.shot('score')
     await this.press('ScoreScreen.wnd:ButtonOk', 60)
+    this.say(`the longest steps of the logic: ${await this.ask(() => eyes.slowest(), null)}`)
     const size = { ...(await this.game.memory()), ...(await this.ask(() => eyes.size(), null)) }
     this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}. Copies: ${await this.ask(() => eyes.copies(), null)}`)
   }
@@ -1646,6 +1714,7 @@ try {
   hasFailed = !(error instanceof OutOfTime)
   console.log(hasFailed ? error : 'The time is up.')
   await game.shot(join(options.out, 'end.png')).catch(() => {})
+  await robot.keep('fault').catch(() => {})
   console.log(await game.state().catch(() => 'the engine has stopped'))
 } finally {
   robot.report()

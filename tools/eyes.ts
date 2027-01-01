@@ -7,6 +7,8 @@ type GameObject = import('../src/engine/all.ts').Object
 type Command = import('../src/engine/all.ts').CommandButton
 /** What the worker of a served page has in its global object. */
 declare const Engine: EngineType
+/** Milliseconds of the last rounds, src/browser/page/worker.ts. */
+declare const times: import('../src/browser/page/worker.ts').Times
 
 export type Role =
   | 'center' | 'fake' | 'power' | 'supply' | 'barracks' | 'factory' | 'airfield' | 'superweapon' | 'tech' | 'money' | 'defense' | 'building' | 'dozer' | 'harvester' | 'aircraft' | 'fighter' | 'other'
@@ -27,6 +29,10 @@ export interface Thing {
   isSelected: boolean
   isStealthed: boolean
   health: number
+  /** How much of a building stands, of 100: somebody who shoots at it takes only from its health. */
+  built: number
+  /** Who builds it, or has made it. */
+  builder: number
   /** What it makes at this moment. */
   queue: number
   /** How many are inside. */
@@ -158,6 +164,7 @@ export function makeEyes() {
       isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(),
       isStealthed: object.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED),
       health: body ? body.getHealth() / Math.max(1, body.getMaxHealth()) : 0,
+      built: object.getConstructionPercent(), builder: object.getBuilderID(),
       queue: production ? production.getProductionCount() : 0,
       load: object.getContain()?.getContainCount() ?? 0,
       hasRallyPoint: (object.getObjectExitInterface()?.getRallyPoint() ?? null) !== null,
@@ -245,7 +252,11 @@ export function makeEyes() {
   const waited = { asked: 0, came: 0 }
   const display = G.TheDisplay!
   const draw = display.DRAW
+  /** The rounds of this game whose logic took the longest, the longest first. */
+  let slow: { took: number; frame: number }[] = []
   display.DRAW = () => {
+    const took = times.logic.at(-1) ?? 0, frame = G.TheGameLogic!.getFrame()
+    if (took > (slow[4]?.took ?? 0) && frame > 5 && slow.every(other => other.took !== took)) slow = [...slow, { took, frame }].sort((a, b) => b.took - a.took).slice(0, 5)
     G.TheWritableGlobalData!.m_disableRender = ++rounds % every !== 0
     if (every > 1) G.TheWritableGlobalData!.m_useFpsLimit = false
     draw.call(display)
@@ -476,6 +487,19 @@ export function makeEyes() {
       return places.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
     },
 
+    /** What lies about for whoever comes first, the nearest to `x`, `y` first: crates in sight, and buildings of nobody's that one can take. */
+    treasures(x: number, y: number): { id: number; name: string; isCrate: boolean; isKnown: boolean; x: number; y: number; z: number }[] {
+      const player = me(), found: { id: number; name: string; isCrate: boolean; isKnown: boolean; x: number; y: number; z: number }[] = []
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        const isCrate = object.isKindOf(K.KINDOF_CRATE), at = object.getPosition()!
+        if (!isCrate && !(object.isKindOf(K.KINDOF_CAPTURABLE) && object.isKindOf(K.KINDOF_STRUCTURE) && player.getRelationship(object.getTeam()!) === Relationship.NEUTRAL)) continue
+        const shroud = G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(player.getPlayerIndex(), at)
+        if (object.isEffectivelyDead() || (isCrate && shroud !== Engine.CellShroudStatus.CELLSHROUD_CLEAR)) continue
+        found.push({ id: object.getID(), name: object.getTemplate()!.getName(), isCrate, isKnown: shroud !== Engine.CellShroudStatus.CELLSHROUD_SHROUDED, x: at.x, y: at.y, z: at.z })
+      }
+      return found.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+    },
+
     /** Buildings and vehicles that `id` may enter, the nearest first. */
     doors(id: number): { id: number; name: string; x: number; y: number; z: number; isMine: boolean }[] {
       const who = G.TheGameLogic!.findObjectByID(id as 0)
@@ -613,6 +637,13 @@ export function makeEyes() {
         counts.set(own, (counts.get(own) ?? 0) + 1)
       }
       return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, count]) => `${count} ${name}`).join(', ')
+    },
+
+    /** The five longest rounds of the logic since the last question, each with its frame. */
+    slowest(): string {
+      const all = slow.map(({ took, frame }) => `${took.toFixed(0)} ms at ${frame}`).join(', ')
+      slow = []
+      return all
     },
 
     /** Draws only every nth picture, for a robot that is in a hurry, and holds the game while the robot thinks. 1 draws all of them. */
