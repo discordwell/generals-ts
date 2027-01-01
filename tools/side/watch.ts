@@ -64,6 +64,8 @@ interface Known {
   /** Whether it answers where the guests come, and since when it does not. */
   isShut: boolean
   shutAt: number
+  /** It has an address, so somebody knows that. One that calls the relays has none, and there these say whether it is there. */
+  hasDoor: boolean
 }
 interface Trouble {
   since: number
@@ -127,7 +129,7 @@ export class Watch {
   constructor(options: WatchOptions, now: number) {
     this.options = options
     this.all = FOUR.filter(who => !options.absent?.includes(who))
-    const fresh = (): Known => ({ beat: null, heardAt: now, answeredAt: now, ranAt: now, wellSince: now, isShut: false, shutAt: now })
+    const fresh = (): Known => ({ beat: null, heardAt: now, answeredAt: now, ranAt: now, wellSince: now, isShut: false, shutAt: now, hasDoor: false })
     this.four = { relay1: fresh(), relay2: fresh(), machine1: fresh(), machine2: fresh() }
   }
 
@@ -147,6 +149,7 @@ export class Watch {
   /** Whether it answers at the address by which guests come, or the relays. */
   door(who: Who, isOpen: boolean, now: number): void {
     const known = this.four[who]
+    known.hasDoor = true
     if (known.isShut === isOpen) Object.assign(known, { isShut: !isOpen, shutAt: now })
   }
   /** Whether the name by which people come leads here, where there is one before the relays. */
@@ -168,6 +171,11 @@ export class Watch {
 
   // What is seen in it
 
+  /** A machine without an address, which the relay where the room is does not hear. */
+  private isMissedByRelays(who: Who, now: number): boolean {
+    if (isRelay(who) || this.four[who].hasDoor) return false
+    return this.processes(this.roomAt === 'relay2' ? 'relay2' : 'relay1', now).some(({ machines }) => machines[who === 'machine1' ? 0 : 1] === null)
+  }
   private processes(who: 'relay1' | 'relay2', now: number): RoomsSeen[] {
     const { beat, heardAt } = this.four[who]
     return now - heardAt < DEAF ? beat?.relay?.processes.flatMap(({ seen }) => seen ?? []) ?? [] : []
@@ -222,7 +230,7 @@ export class Watch {
       const helped = !isOtherWell ? '' : isInUse ? ' The other one takes over.' : isRelay(who) ? ' The room is at the other one.' : isPlaying ? ' The match goes on with the other one.' : ' The other one can play.'
       const is = (worst: number, since: number, now: string, over: (time: string) => string, isQuiet = false): void => void all.push({ key: who, worst, since, now, over, isQuiet })
       if (isSilent) is(3, answeredAt, `${name} is gone.${helped} We are starting it again.`, time => `${name} was gone for ${time} and is back.`)
-      else if (isDeaf && isShut) is(3, heardAt, `${name} cannot be reached.${helped}`, time => `${name} could not be reached for ${time} and is back.`)
+      else if (isDeaf && (isShut || this.isMissedByRelays(who, now))) is(3, heardAt, `${name} cannot be reached.${helped}`, time => `${name} could not be reached for ${time} and is back.`)
       else if (isDeaf && who === 'relay1' && this.tried.has('lead')) is(3, heardAt, 'The first relay is gone, and the address of the evening leads to the second one.', time => `The first relay is back after ${time}. Is the address of the evening to lead there again?`, true)
       // The guests come all the same.
       else if (isDeaf) is(1, heardAt, `We cannot see ${name.toLowerCase()}, but it answers.`, time => `We could not see ${name.toLowerCase()} for ${time}, but it answered.`, true)
@@ -338,7 +346,7 @@ export class Watch {
     }
     if (lostFor('machine1', 'machine2') > MINUTE) {
       return this.room?.phase === 'playing'
-        ? { colour: 'act', text: 'No machine plays the match any more. The host presses Escape and End match, takes the tick from Anti-maphack in the room, and starts anew.', button: { kind: 'again', text: 'Start the machines again' } }
+        ? { colour: 'act', text: 'No machine plays the match any more. It is kept here, and goes on when a machine is there again: whoever looks after them can put another one in its place. To give the match up the host presses Escape and End match, and takes the tick from Anti-maphack in the room.', button: { kind: 'again', text: 'Start the machines again' } }
         : { colour: 'act', text: 'There is no machine for the match. The host takes the tick from Anti-maphack in the room, and everybody can play.', button: { kind: 'again', text: 'Start the machines again' } }
     }
     // When the name of the evening has been led to the second one the old links are good again.

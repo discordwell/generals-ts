@@ -21,12 +21,13 @@ test('the relay and a machine that plays mean the same', () => {
     host: ticket(0), map: Uint8Array.of(80, 75, 5, 6),
   }
   const lines = [
-    toBytes(toMachine, { kind: 'begin', setup }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
+    toBytes(toMachine, { kind: 'begin', setup, absent: [3] }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
     toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true, back: 240 }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }), toBytes(toMachine, { kind: 'unseat', match: 'abc-2', ticket: new Uint8Array(16).fill(7) }),
     toBytes(toMachine, { kind: 'over', match: 'abc-2' }), toBytes(toMachine, { kind: 'back', match: 'abc-2', seconds: 240 }), toBytes(toMachine, { kind: 'host', match: 'abc-2', ticket: ticket(255) }),
     toBytes(toMachine, { kind: 'name', match: 'abc-2', ticket: ticket(0), name: 'Player 12' }), toBytes(toMachine, { kind: 'sit', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë', slot: 12 }),
     toBytes(fromMachine, { kind: 'armies', match: 'abc-2', armies: [{ slot: 12, side: 4, units: 300, buildings: 9 }] }),
     toBytes(toMachine, { kind: 'again', match: 'abc-2', was: new Uint8Array(16).fill(7), ticket: new Uint8Array(16).fill(8) }),
+    toBytes(toMachine, { kind: 'save', match: 'abc-2' }), toBytes(toMachine, { kind: 'saved', match: 'abc-2', at: 300, bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'saved', match: 'abc-2', seconds: 7200, size: 3, at: 0, bytes: Uint8Array.of(1, 2, 3) }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -70,6 +71,8 @@ class Trial implements Machines {
   back(match: string, seconds: number): void { this.ended.push(`${match} back to ${seconds}`) }
   readonly hosts: string[] = []
   host(_: string, ticket: Uint8Array): void { this.hosts.push(hex(ticket)) }
+  save(): void {}
+  savedOf(): null { return null }
   readonly moved: string[] = []
   again(match: string, was: Uint8Array, ticket: Uint8Array): void { this.moved.push(`${match} ${hex(was)} ${hex(ticket)}`) }
   readonly named: string[] = []
@@ -248,7 +251,7 @@ test('whoever is sent away has no ticket for the match any more, nor has who wat
 
 test('a relay that cannot know whether its rooms have gone on at another one ends no match when nobody is left in them', () => {
   for (const isSure of [true, false]) {
-    const world = new World(4), relay = new Relay(world.bytes, { empty: 20_000 }), machines = relay.machines = new Trial()
+    const world = new World(4), relay = new Relay(world.bytes, { empty: 20_000, inMatchOfMachine: 20_000 }), machines = relay.machines = new Trial()
     relay.beside = { ask: () => 'none', knows: () => false, isSure }
     runRelay(world, relay)
     let isDead = false

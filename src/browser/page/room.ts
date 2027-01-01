@@ -6,6 +6,7 @@ import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
 import type { Asking } from '../../net/claims.ts'
 import type { Gone } from '../../engine/room.ts'
+import { saveFile } from '../desktop-page.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { COUNTS } from './manyroom.ts'
@@ -165,6 +166,12 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
+/** So many who have not come to a saved battle are called by their names. */
+const MOST_MISSING = 5
+/** Milliseconds until the button to save can be pressed again when nothing has come. */
+const SAVES = 60_000
+const nameOfBattle = (seconds: number): string => `battle-${new Date().toLocaleDateString('sv')}-${Math.floor(seconds / 3600)}h${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}.generals`
+
 /** So many slow players have a line of their own, or with many of them the bar covers the game. */
 const MOST_SLOW = 3
 
@@ -203,6 +210,8 @@ export interface InRoom {
   gone: readonly Gone[]
   /** These say at the start page that they were playing, and he, as the host or for him, knows whether it is so. */
   asking: readonly Asking[]
+  /** The next match is one that was saved, so far in, and these have not come yet. */
+  battle: { time: string; missing: readonly string[] } | null
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
   slow: { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
@@ -478,6 +487,38 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   }, 'End match')
   over.element.hidden = true
   menu.append(back.element, over.element)
+  const save = button('Save this battle', () => {
+    save.textContent = 'Saving'
+    save.disabled = true
+    link.send('save battle')
+    setTimeout(() => saves('Save this battle'), SAVES) // Should it never come.
+    canvas.focus()
+  })
+  save.title = 'Everybody can go on with it another day. Whoever has the file could read in it what each side has.'
+  save.hidden = true
+  const saves = (text: string): void => {
+    save.textContent = text
+    save.disabled = text !== 'Save this battle'
+  }
+  link.on<{ bytes: Uint8Array; seconds: number }>('battle', ({ bytes, seconds }) => {
+    saveFile(nameOfBattle(seconds), new Blob([bytes as Uint8Array<ArrayBuffer>]))
+    saves('Saved')
+    setTimeout(() => saves('Save this battle'), 2000)
+  })
+  const file = Object.assign(document.createElement('input'), { type: 'file' })
+  file.addEventListener('change', async () => {
+    const [chosen] = file.files ?? []
+    file.value = ''
+    if (chosen) link.send('open battle', new Uint8Array(await chosen.arrayBuffer()))
+    canvas.focus()
+  })
+  const open = button('Go on with a saved battle', () => file.click())
+  const ofBattle = document.createElement('span')
+  ofBattle.className = 'slow'
+  ofBattle.append('', button('Play another one', () => {
+    link.send('no battle')
+    canvas.focus()
+  }))
   const late = document.createElement('select')
   late.append(...[0, 60, LATE].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))))
   late.addEventListener('change', () => {
@@ -499,13 +540,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   hide.hidden = true
-  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = notReady.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = true
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = notReady.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = open.hidden = ofBattle.hidden = true
   plate.prepend(tournament)
-  plate.append(counts, wait.element, watching, hide, own)
-  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, notReady, lookingOn)
+  menu.append(save)
+  plate.append(counts, wait.element, watching, hide, own, open)
+  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -531,6 +573,11 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     back.element.hidden = now.back === null
     back.name(`Back to ${now.back}`)
     over.element.hidden = !now.canEnd
+    save.hidden = !now.canEnd || now.back === null || now.back === '0:00'
+    open.hidden = now.code === '' || now.isPlaying || now.isBeside || !now.isHost
+    ofBattle.hidden = now.battle === null || now.isPlaying
+    ofBattle.lastElementChild!.toggleAttribute('hidden', !now.isHost)
+    if (now.battle) ofBattle.firstChild!.nodeValue = `A saved battle goes on from ${now.battle.time}. ${now.battle.missing.length === 0 ? 'All are here.' : `Not here: ${some(now.battle.missing, MOST_MISSING)}. ${now.battle.missing.length === 1 ? 'A computer plays' : 'Computers play'} for them.`} `
     // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
     if (now.isPlaying && now.isDown) without.before(back.element)
     else (now.isPlaying ? menu : plate).append(back.element)

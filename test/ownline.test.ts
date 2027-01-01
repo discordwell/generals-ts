@@ -8,7 +8,7 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   let now = 1_000_000
   Clock.timeGetTime = () => now
   const seat = (place: number) => ({ place, kind: 'player' as const, id: place + 1, name: `P${place}`, isHere: true, isReady: false, loaded: 100, isOut: false, isLetGo: false, left: 30_000, asksPause: false, isBeside: false, without: [], delay: 0, values: new Map() })
-  const roomWith = (held: Held | null): Room => ({ code: 'x', host: 0, phase: 'playing', game: 1, seed: 1, held, slow: [], wait: usualWaiting(4), watch: 0, isLocked: false, beside: null, main: null, back: null, changes: 0, values: new Map(), seats: Array.from({ length: 8 }, (_, place) => seat(place)), me: 0 })
+  const roomWith = (held: Held | null): Room => ({ code: 'x', host: 0, phase: 'playing', game: 1, seed: 1, held, slow: [], wait: usualWaiting(4), watch: 0, isLocked: false, beside: null, main: null, back: null, battle: null, changes: 0, values: new Map(), seats: Array.from({ length: 8 }, (_, place) => seat(place)), me: 0 })
   const told: object[] = []
   const lobby = { room: roomWith(null), isLost: false, setup: roomWith(null), closed: null, step() {}, events: () => [], tell: (letter: object) => void told.push(letter) }
   G.TheGameLogic = { isInMultiplayerGame: () => true, isInGame: () => true } as unknown as typeof G.TheGameLogic
@@ -71,7 +71,7 @@ test('whoever has his army led by a computer is told that it is his, and the oth
 test('whoever sees a match three minutes late is told why it has not begun yet', () => {
   let now = 1_000_000
   Clock.timeGetTime = () => now
-  const roomWith = (phase: Room['phase']): Room => ({ code: 'x', host: 0, phase, game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 180, isLocked: false, beside: null, main: null, back: null, changes: 0, values: new Map(), seats: [], me: SLOTS })
+  const roomWith = (phase: Room['phase']): Room => ({ code: 'x', host: 0, phase, game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 180, isLocked: false, beside: null, main: null, back: null, battle: null, changes: 0, values: new Map(), seats: [], me: SLOTS })
   const lobby = { room: roomWith('loading'), isLost: false, setup: null, closed: null, progress: { ran: 0, closed: 0 }, step() {}, events: () => [], tell() {} }
   const room = new LANRoom(lobby as unknown as Lobby), inner = room as unknown as { m_room: Room; countDown(isNews: boolean): void }
   const at = (phase: Room['phase'], seconds: number): string => {
@@ -113,7 +113,7 @@ test('in a match of many all read who has paused and how long it still lasts, al
 test('whoever still looks at the score of a match beside a large one does not count as one who only waits there, and is not taken away from it', () => {
   const main = { code: 'y', isPlaying: false, isMany: true, starts: '', needs: [] }
   const room = new LANRoom({ room: null, isLost: false, closed: null, step() {}, events: () => [] } as unknown as Lobby)
-  Object.assign(room, { m_room: { code: 'x', host: 0, phase: 'room', game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 0, isLocked: false, beside: null, main, back: null, changes: 0, values: new Map(), seats: [], me: 0 } satisfies Room })
+  Object.assign(room, { m_room: { code: 'x', host: 0, phase: 'room', game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 0, isLocked: false, beside: null, main, back: null, battle: null, changes: 0, values: new Map(), seats: [], me: 0 } satisfies Room })
   room.m_currentGame.m_inProgress = true
   assert.equal(room.getBeside()!.isPlaying, true)
   room.m_currentGame.m_inProgress = false

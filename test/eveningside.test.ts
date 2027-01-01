@@ -30,6 +30,8 @@ class Trial {
   isOver = false
   /** The name of the evening leads to the second relay. */
   isLed = false
+  /** The machines that play have no address, and call the relays. */
+  isCalling = false
 
   private readonly absent: readonly Who[]
 
@@ -61,7 +63,7 @@ class Trial {
       for (const who of FOUR) {
         if (this.absent.includes(who)) continue
         if (this.is[who] !== 'cut') this.watch.hear(who, this.beat(who), this.now)
-        this.watch.door(who, this.is[who] === 'well' || (who === 'relay1' && this.isLed), this.now)
+        if (!this.isCalling || who.startsWith('relay')) this.watch.door(who, this.is[who] === 'well' || (who === 'relay1' && this.isLed), this.now)
       }
       said = this.watch.look(this.now)
       const deed = this.watch.next(this.now)
@@ -234,6 +236,19 @@ test('when nobody can play the page says what to do, and behind a while it has a
   machines.is.machine1 = machines.is.machine2 = 'cut'
   machines.leads = null
   assert.match(machines.run(90).text, /takes the tick from Anti-maphack/)
+})
+
+test('both machines that play are gone for good, and have no address at which somebody could knock: the page says what to do, and that the match is kept', () => {
+  const trial = new Trial()
+  trial.isCalling = true
+  trial.run(5)
+  Object.assign(trial.is, { machine1: 'cut', machine2: 'cut' })
+  trial.leads = null
+  trial.run(30)
+  const { colour, text } = trial.run(60)
+  assert.equal(colour, 'act')
+  assert.match(text, /^No machine plays the match any more\. It is kept here/)
+  assert.ok(!trial.log.some(line => /but it answer/.test(line)), trial.log.join('\n'))
 })
 
 test('a match whose clock stands, or goes too slowly, is seen', () => {

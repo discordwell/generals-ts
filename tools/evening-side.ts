@@ -9,6 +9,8 @@
 //   node tools/evening-side.ts try ADDRESS   the short match once more, by this address: when a name leads to the first relay now
 //   node tools/evening-side.ts look     what it sees now, and what has been
 //   node tools/evening-side.ts stay     goes on looking, when this computer has started again
+//   node tools/evening-side.ts replace M1 M3   one of the four is gone for good, and M3 stands in its place from now on, at the same address: a tunnel or a name leads there now. A machine that plays may have another one, M3=https://E. M3 may have the
+//                                       same name for ssh as the old one. When its other half is gone too the match, or the rooms, go on there with what this computer has of them, which is some seconds old
 //   node tools/evening-side.ts wipe     when all is over: fetches the matches that were played, ends everything, takes it away, and looks whether anything is left
 //
 //   --pages NAME:FOLDER   a fifth machine, which has the game in FOLDER, with Chromium: the two pages of the short match are there. Without NAME: on this one. Without --pages nobody has tried the evening
@@ -22,7 +24,7 @@
 //   --environment NAME=VALUE, --browser=WORDS    for the relays and for the browser of the short match, where the certificates are your own
 //
 // It needs build/machine: node tools/machine.ts pack FOLDER, on a machine like those and with this commit. The four have Linux, Node 24, git and bash, and a proxy for HTTPS before the ports that says who comes, in x-forwarded-for.
-// It makes no machine, pays for none and writes to nobody. All that it knows lies in build/evening-side: the log, and the secrets.
+// It makes no machine, pays for none and writes to nobody. All that it knows lies in build/evening-side: the log, the secrets, and in `kept` what the four have on their disks of the match and of the rooms.
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -32,6 +34,7 @@ import { parseArgs } from 'node:util'
 import * as machine from './machine.ts'
 import type { Beat, EyeOptions } from './side/eye.ts'
 import { answer } from './side/page.ts'
+import { Copies, youngest, youngestRooms } from './side/copies.ts'
 import * as relay from './side/relays.ts'
 import { Bridge, bringHome, Eye, on, send } from './side/there.ts'
 import { CANNOT, type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who } from './side/watch.ts'
@@ -60,7 +63,7 @@ interface Evening {
 }
 
 const root = resolve(import.meta.dirname, '..'), own = join(root, 'build/evening-side')
-const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper')
+const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper'), KEPT = join(own, 'kept')
 /** In the home folder of the machine with the two pages. */
 const PAGES = 'evening-pages'
 const SECOND = 1000, HOUR = 3600 * SECOND
@@ -93,6 +96,25 @@ function log(line: string): void {
   const text = `${new Date().toISOString().slice(0, 19).replace('T', ' ')}Z ${line}`
   console.log(text)
   appendFileSync(LOG, `${text}\n`)
+}
+
+/** By what a machine was made of. Anything else is put there anew. */
+const stampOf = ({ relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name }: Evening, of: string): string =>
+  createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name])).digest('hex')
+const stamp = (evening: Evening, name: string, place: string, of: string): Promise<string> => on(name, `echo ${stampOf(evening, of)} > ${place}/stamp`)
+/** What a relay is started with. */
+function wordsOfRelay(evening: Evening, i: number): string[] {
+  const { relays: [first, second], machines, port, machinePort, sidePort, secrets, name } = evening, those = machines.flatMap(one => one ? [one] : [])
+  const places = areCalling(evening) ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)
+  return [String(port), '--proxy', ...name ? [`--own=${evening.relays[i]!.url}`, `--name=${name}`] : [], `--side=${sidePort}`, `--machines=${places}`, ...(i === 1 ? [`--first=${first.url}`] : second ? [`--second=${second.url}`] : [])]
+}
+/** A relay that calls the machines and knows a second one has one key for both. One that is called has none, unless there is a second one. */
+const keyOfRelay = (evening: Evening): string | null => !areCalling(evening) ? evening.key : evening.relays[1] ? evening.relayKey : null
+async function putMachine(evening: Evening, which: 0 | 1, save = ''): Promise<void> {
+  const { machines, key, machinePort, environment, secrets } = evening, one = machines[which]!, other = machines[1 - which] ?? undefined
+  await machine.put(other && areCalling(evening) ? { ...one, other: besideOf(evening, which) } : one, other, key, machinePort, environment, areCalling(evening) ? { relays: urlsOf(evening), secret: secrets[which] } : undefined, save)
+  await stamp(evening, one.name, machine.PLACE, machine.packedCommit())
+  await machine.start(one.name)
 }
 
 // Looking
@@ -192,40 +214,36 @@ function read(words: readonly string[], values: ReturnType<typeof options>['valu
   }
 }
 
+/** Whether what lies in build/machine is of the same rules as the page. */
+const isPacked = (commit: string): boolean => {
+  const packed = machine.packedCommit()
+  return packed !== '' && spawnSync('git', ['-C', root, 'diff', '--quiet', packed, commit, '--', 'rust', 'maps', 'tools/machine']).status === 0
+}
 /** What runs there already is left alone, when it is this commit. */
 async function bring(evening: Evening, isAnew: boolean): Promise<void> {
-  const { relays, machines, port, machinePort, sidePort, key, relayKey, secrets, commit, environment } = evening, isCalled = areCalling(evening), [first, second] = relays
-  /** A relay that calls the machines and knows a second one has one key for both. One that is called has none, unless there is a second one. */
-  const ofRelay = !isCalled ? key : second ? relayKey : null
-  const calls = isCalled ? { relays: urlsOf(evening), secret: '' } : undefined, those = machines.flatMap(one => one ? [one] : [])
-  /** By what it was made of. Anything else is put there anew. */
-  const stamp = (of: string): string => createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, evening.name])).digest('hex')
-  const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stamp(of)
-  const put = (name: string, place: string, of: string): Promise<string> => on(name, `echo ${stamp(of)} > ${place}/stamp`)
-  const packed = machine.packedCommit(), isPacked = packed !== '' && spawnSync('git', ['-C', root, 'diff', '--quiet', packed, commit, '--', 'rust', 'maps', 'tools/machine']).status === 0
-  if (!isPacked) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
+  const { relays, machines, commit, environment } = evening
+  const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stampOf(evening, of)
+  const packed = machine.packedCommit(), isReady = isPacked(commit)
+  if (!isReady) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
   await relay.withRepository(async repository => {
-    const words = (of: string, own: string): string[] => [String(port), '--proxy', ...evening.name ? [`--own=${own}`, `--name=${evening.name}`] : [], `--side=${sidePort}`, `--machines=${isCalled ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)}`, ...of ? [of] : []]
     // Each of them for itself, and all at the same time.
     const results = await Promise.allSettled([
       ...relays.flatMap(relay => relay ? [relay] : []).map(async ({ name }, i) => {
         if (!(await runs(name, relay.PLACE, commit))) {
           console.log(`${name}: puts the relay there, and makes the page`)
-          await relay.put(name, repository, ofRelay, words(i === 1 ? `--first=${first.url}` : second ? `--second=${second.url}` : '', relays[i]!.url), environment)
-          await put(name, relay.PLACE, commit)
+          await relay.put(name, repository, keyOfRelay(evening), wordsOfRelay(evening, i), environment)
+          await stamp(evening, name, relay.PLACE, commit)
         }
         await relay.start(name)
         await relay.isReady(name)
         console.log(`${name}: the relay hands out the page`)
       }),
-      ...those.map(async (one, i) => {
+      ...machines.flatMap(one => one ? [one] : []).map(async (one, i) => {
         if (!(await runs(one.name, machine.PLACE, packed))) {
-          if (!isPacked) throw new Error(`${one.name}: there is nothing of this commit to put there`)
+          if (!isReady) throw new Error(`${one.name}: there is nothing of this commit to put there`)
           console.log(`${one.name}: puts the program there that plays`)
-          await machine.put(those.length > 1 && isCalled ? { ...one, other: besideOf(evening, i as 0 | 1) } : one, those[1 - i], key, machinePort, environment, calls && { ...calls, secret: secrets[i]! })
-          await put(one.name, machine.PLACE, packed)
-        }
-        await machine.start(one.name)
+          await putMachine(evening, i as 0 | 1)
+        } else await machine.start(one.name)
         console.log(`${one.name}: the program that plays runs`)
       }),
     ])
@@ -359,6 +377,45 @@ async function tryBy(address: string): Promise<void> {
   process.exitCode = wrong.length === 0 ? 0 : 1
 }
 
+/** One of the four is gone, and another machine stands in its place. Whoever plays over the other half notices nothing. */
+async function replace(name: string, by: string): Promise<void> {
+  const evening = load(), { relays, machines, commit, environment, port, machinePort } = evening, pair = relays.some(one => one?.name === name) ? relays : machines
+  const isOfRelays = pair === relays, which = pair.findIndex(one => one?.name === name), old = pair[which], other = pair[1 - which], [, ofNew = '', address = ''] = /^([^=]+)=?(.*)$/.exec(by) ?? []
+  const all = [...relays, ...machines].flatMap(one => one?.name ?? []), url = address ? new URL(address).origin : old?.url
+  if (!old) throw new Error(`${name} is none of the four. They are ${all.join(', ')}.`)
+  if (ofNew === '' || (ofNew !== name && all.includes(ofNew))) throw new Error(`usage: node tools/evening-side.ts replace ${name} NEW`)
+  // The pages that are open know both relays by their addresses.
+  if (isOfRelays && url !== old.url) throw new Error(`Whoever plays looks for this relay at ${old.url}. Lead that address to ${ofNew}, and say: replace ${name} ${ofNew}`)
+  if (!isOfRelays && Boolean(url) === areCalling(evening)) throw new Error('These machines call the relays, and the new one has no address either.')
+  if (!isOfRelays && !isPacked(commit)) throw new Error('There is nothing in build/machine to put there, or it has other rules.')
+  endKeeper()
+  try {
+    const copy = (isOfRelays ? youngestRooms : youngest)(pair.flatMap(one => one ? [join(KEPT, one.name)] : [])), age = copy ? Math.round(copy.age / SECOND) : 0
+    const said = other ? await on(other.name, `curl -s -m 3 http://127.0.0.1:${isOfRelays ? port : machinePort}/health; true`, { seconds: 15 }).catch(() => '') : ''
+    // The other half has all of it, and the new one gets it from there.
+    const isLed = isOfRelays ? said.startsWith('{') : said === 'leads', save = isLed ? undefined : copy?.folder
+    pair[which] = { name: ofNew, ...(url && { url }) } as Named
+    console.log(isLed ? `${other!.name} goes on with it, and ${ofNew} stands by.` : save ? `${ofNew} goes on with what was there ${age} seconds ago.` : `Nothing is kept here, and ${ofNew} begins anew.`)
+    if (isOfRelays) await relay.withRepository(async repository => {
+      await relay.put(ofNew, repository, keyOfRelay(evening), wordsOfRelay(evening, which), environment, save)
+      await relay.start(ofNew)
+      await relay.isReady(ofNew)
+    })
+    else await putMachine(evening, which as 0 | 1, save)
+    writeFileSync(FILE, JSON.stringify(evening, null, 1), { mode: 0o600 })
+    // Relays that call the machines have to know where the new one is. Each starts again with its rooms, the second one first: when the first one is away for a moment everybody may go there.
+    for (const [i, one] of [...relays.entries()].reverse()) {
+      if (!one) continue
+      const change = url !== old.url ? relay.change(one.name, keyOfRelay(evening) !== null, wordsOfRelay(evening, i), environment) : Promise.resolve()
+      await change.then(() => stamp(evening, one.name, relay.PLACE, commit)).catch((error: unknown) => console.log(`${one.name}: ${reason(error)}`))
+    }
+    for (const one of machines) if (one) await stamp(evening, one.name, machine.PLACE, machine.packedCommit()).catch(() => {})
+    log(`${ofNew} stands in the place of ${name}${save ? `, and goes on with what was there ${age} seconds before` : ''}.`)
+  } finally {
+    keep()
+  }
+}
+
 // Staying
 
 /** In a session of its own, and started again after a fault. */
@@ -374,10 +431,24 @@ function endKeeper(): void {
   // After a restart of this computer it may be the number of another program.
   if (pid > 1 && spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout.includes('evening-side')) process.kill(-pid, 'SIGKILL')
 }
+/** So long nothing may come of the match, or of the rooms, until the log says so. */
+const OLD = 120 * SECOND
 async function stay(): Promise<void> {
+  const began = Date.now()
   const side = new Side(load())
   process.on('uncaughtException', error => log(`A fault of the program that watches: ${reason(error)}`))
   log('Somebody watches from now on.')
+  const { relays, machines, commit } = load()
+  for (const [what, all, place] of [['rooms', relays, relay.roomsAt(commit)], ['match', machines, `${machine.PLACE}/save`]] as const) {
+    const copies = new Copies(KEPT, all.flatMap(one => one ? [one.name] : []), place)
+    let isTold = false
+    setInterval(() => {
+      // Of both of them, or nobody need know it.
+      const isOld = copies.all.every(({ copy }) => Date.now() - copy.heardAt > OLD) && Date.now() - began > OLD
+      if (isOld !== isTold) log(isOld ? `For two minutes nothing of the ${what} has come to us. What is kept here gets older.` : `The ${what} ${what === 'match' ? 'comes' : 'come'} to us again.`)
+      isTold = isOld
+    }, 5 * SECOND)
+  }
   setInterval(() => {
     writeFileSync(`${NOW}.new`, JSON.stringify({ at: Date.now(), ...side.saying, ...side.watch.state }))
     renameSync(`${NOW}.new`, NOW)
@@ -407,6 +478,7 @@ async function wipe(): Promise<void> {
   const hasKey = (name: string): boolean => relays[1] !== null && relays.some(one => one?.name === name)
   for (const [name, text] of left) console.log(`${name}: ${text === '' ? `nothing is left${hasKey(name) ? ', and the key between the two relays is gone' : ''}` : `STILL THERE: ${text}`}`)
   console.log(`The matches that were played, without names, and the log: ${own}`)
+  rmSync(KEPT, { recursive: true, force: true })
   if (left.some(([, text]) => text !== '')) process.exitCode = 1
   else rmSync(FILE)
 }
@@ -430,8 +502,9 @@ if (process.argv[1] === import.meta.filename) {
       endKeeper()
       keep()
       console.log('It watches, also when this window is closed.')
-    } else if (command === 'wipe') await wipe()
-    else throw new Error('usage: node tools/evening-side.ts up ... | try ADDRESS | look | stay | wipe, see its head')
+    } else if (command === 'replace' && words.length === 2) await replace(words[0]!, words[1]!)
+    else if (command === 'wipe') await wipe()
+    else throw new Error('usage: node tools/evening-side.ts up ... | try ADDRESS | look | stay | replace OLD NEW | wipe, see its head')
   } catch (error) {
     console.error(reason(error))
     process.exitCode = 1

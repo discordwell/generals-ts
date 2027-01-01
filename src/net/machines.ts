@@ -31,11 +31,13 @@ export const setup = record({
   map: blob(MOST.file),
 })
 export type Match = ValueOf<typeof setup>
+/** Bytes of a match that go at once. */
+export const PIECE = 1 << 16
 
 /** From the relay to a machine. The first thing is the key that both have. */
 export const toMachine = message({
   /** Nothing else is played there. */
-  begin: { setup },
+  begin: { setup, absent: list(upTo(SLOTS - 1), SLOTS) },
   /** Somebody more who watches. */
   seat: { match: text(40), ticket: exactly(16), name: text(60) },
   /** The room is no more, or its host ends the match. */
@@ -54,6 +56,10 @@ export const toMachine = message({
   sit: { match: text(40), ticket: exactly(16), name: text(60), slot: upTo(SLOTS - 1) },
   /** Who had the ticket `was` has this one from now on, since he comes from another computer. With the old one nobody gets in any more. */
   again: { match: text(40), was: exactly(16), ticket: exactly(16) },
+  /** The host wants to go on another day: the machine gives what it takes, in pieces ('saved'). */
+  save: { match: text(40) },
+  /** Before the match of this name begins: a piece of what a machine has given then, from this place on. */
+  saved: { match: text(40), at: uint, bytes: blob(PIECE) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -63,6 +69,8 @@ export const fromMachine = message({
   cannot: { match: text(40) },
   /** What its computers have, now and then: those whom nobody has taken, and who are not beaten. */
   armies: { match: text(40), armies: list(army, SLOTS) },
+  /** A piece of the match as it was at this second, from this place on. `size` is that of all of it. */
+  saved: { match: text(40), seconds: uint, size: uint, at: uint, bytes: blob(PIECE) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
@@ -93,8 +101,12 @@ export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, se
 
 /** Whoever can play matches for the rooms of this relay. */
 export interface Machines {
-  /** A match of this name begins. False: no machine is free. `isBeside`: it is one beside a large match, and only a machine that is there for such ones plays it. */
-  begin(match: Match, isBeside?: boolean): boolean
+  /** A match of this name begins. False: no machine is free. `isBeside`: it is one beside a large match, and only a machine that is there for such ones plays it. `saved`: it goes on with what a machine has given of it, and the people of these slots have not come. */
+  begin(match: Match, isBeside?: boolean, saved?: { bytes: Uint8Array; absent: number[] }): boolean
+  /** The match as it is, for another day: it comes into `savedOf`. */
+  save(match: string): void
+  /** Null: it has not come yet. Asked for once it is gone. */
+  savedOf(match: string): { seconds: number; bytes: Uint8Array } | null
   /** Whether one of those is free. */
   readonly canPlayBeside: boolean
   /** Somebody more who watches, or takes the army of the computer in this slot. */

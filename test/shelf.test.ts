@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { Disk } from '../tools/relay/shelf.ts'
+import type { Relay } from '../src/net/relay.ts'
+import { COPIED, Disk } from '../tools/relay/shelf.ts'
 
 test('when there is no room for more states of games, the room that has the most of them gives one up, and no other', context => {
   const folder = mkdtempSync(join(tmpdir(), 'shelf-'))
@@ -18,4 +19,16 @@ test('when there is no room for more states of games, the room that has the most
   assert.deepEqual(disk.names().sort(), ['few-1-1800', 'few-1-3600', 'many-1-3600', 'many-1-5400'])
   assert.equal(disk.read('few-1-3600')?.length, 20)
   assert.equal(disk.read('many-1-1800'), null)
+})
+
+test('rooms that were copied from a relay that is gone stand as those of which the players have more, and only once', context => {
+  const folder = mkdtempSync(join(tmpdir(), 'shelf-')), told: (boolean | undefined)[] = []
+  context.after(() => rmSync(folder, { recursive: true }))
+  const relay = { saved: new Set(), again(bytes: Uint8Array, _: number, { isWhole }: { isWhole?: boolean }) { told.push(isWhole); return bytes.length } } as unknown as Relay
+  for (const code of ['abcode', 'abother']) writeFileSync(join(folder, `${code}.room`), 'a room')
+  writeFileSync(join(folder, COPIED), '')
+  assert.equal(new Disk(folder).bringBack(relay, 0), 2)
+  assert.deepEqual(readdirSync(folder).sort(), ['abcode.room', 'abother.room'])
+  assert.equal(new Disk(folder).bringBack(relay, 0), 2)
+  assert.deepEqual(told, [false, false, true, true])
 })

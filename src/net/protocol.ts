@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 25
+export const PROTOCOL = 26
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -37,6 +37,8 @@ export const MOST = {
   packet: 0x10000,
   /** The state of an engine, packed as it likes. */
   state: 32 << 20,
+  /** A battle that was saved (battle.ts), which only the host and the relay send each other. */
+  battle: 64 << 20,
 } as const
 
 /** What the players have chosen, or what their machines say of themselves. The relay does not understand it, but for the two lists below. */
@@ -149,6 +151,8 @@ export interface Room {
   main: Main | null
   /** Behind this frame of the last game the host can let it go on, when something has gone wrong with it. Null: there has been none yet. In the room as it was at the start of a game: that one goes on from there. */
   back: number | null
+  /** The next match is this battle that was saved, so far in, and these are to sit in their places again. All that is agreed on is as it was. */
+  battle: { seconds: number; people: { place: number; name: string }[] } | null
   /** Is counted up with each change of what all players agree on: the map and the rules. */
   changes: number
   /** The game's. */
@@ -198,7 +202,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 const head = {
-  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots, left: uint })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value, needs: places })), back: orNull(uint), changes: uint, values,
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots, left: uint })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value, needs: places })), back: orNull(uint), battle: orNull(record({ seconds: uint, people: list(record({ place: slot, name }), SLOTS) })), changes: uint, values,
 }
 export const roomHead = record(head)
 export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me })
@@ -271,6 +275,8 @@ export const upLetter = message({
   renew: {},
   /** The game goes on from an earlier moment, by the host: the one that Room.back says. */
   back: { game: uint, frame: uint },
+  /** The match as it is now becomes a file, by the host: it comes to him as one that he has asked for, under the name of battle.ts. */
+  save: { game: uint },
   /** The running game is over for all, by the host, and everybody sees the score. He can still let it go on from an earlier moment. */
   end: { game: uint },
   /** This one is the host from now on, as if the room were his too, by the host. Whoever had it keeps it beside him: each of them stands in for the other. */
@@ -294,7 +300,7 @@ export const upLetter = message({
   /** Asks for a file that somebody in the room has. */
   want: { name },
   /** A file, as an answer to 'wanted'. Its pieces follow, all of them as large as they may be but the last. */
-  file: { name, size: upTo(MOST.file) },
+  file: { name, size: upTo(MOST.battle) },
   piece: { bytes: blob(MOST.piece) },
   /** Out of the room. The place is free. */
   bye: {},
@@ -326,7 +332,7 @@ export const downLetter = message({
   armies: { armies: list(army, ARMIES) },
   /** Somebody lacks this file: whoever has it sends it. */
   wanted: { name },
-  file: { name, size: upTo(MOST.file) },
+  file: { name, size: upTo(MOST.battle) },
   piece: { bytes: blob(MOST.piece) },
   /**
    * To somebody who has said in `hello` what he has of this game: so many bytes of it are right. If he has more he gives the rest. If none are right the game comes to him from the beginning.

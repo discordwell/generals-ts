@@ -942,7 +942,7 @@ test('the room of an evening goes on counting its games after everybody has gone
     player.tell(0, { kind: 'start', isWithout: false })
     assert.equal(relay.list[0]!.game, game)
     relay.closed(player['connection'], 0)
-    relay.step(game * 3600_000)
+    relay.step(game * 3 * 3600_000)
     assert.equal(relay.counts.rooms, 0)
   }
 })

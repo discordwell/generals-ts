@@ -7,7 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { address, browserWords, commandOf, cut, type FOUR, game, hasPage, inside, join_, type Name, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
+import { address, browserWords, commandOf, cut, type FOUR, game, hasPage, inside, join_, leadToNew, type Name, NEW, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
 import type { Saying, Who } from './watch.ts'
 
 const { values } = parseArgs({ options: { only: { type: 'string', default: '' }, people: { type: 'string', default: '2' }, out: { type: 'string', default: '' } } })
@@ -41,7 +41,7 @@ const leads = (): Four => {
   throw new Error('nobody knows which machine plays')
 }
 const follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
-interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1' }
+interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1'; /** So many seconds it may take in all. */ within?: number }
 const once = (pick: () => Four): (() => Four) => {
   let name: Four | undefined
   return () => name ??= pick()
@@ -76,9 +76,22 @@ const breaks: (() => Break)[] = [
     const name = once(follows)
     return { what: 'the other machine: no line for 40 s', hurt: () => cut(name()), heal: [40, () => join_(name())] }
   },
+  // One of these two is the last one of its evening: the four are other ones then. Later the second one of them is there again.
+  () => ({ what: 'both machines that play are gone for good, and after 30 s another one is put in the place of the first', hurt: () => (['m1', 'm2'] as const).forEach(powerOff), heal: [30, () =>
+    replace('m1', written('evening.json').includes('https://m1') ? `${NEW}=https://${NEW}.evening.test` : NEW, () => powerOn('m2'))], within: 600 }),
+  () => ({ what: 'both relays are gone for good, and after 30 s another one is put in the place of the first', hurt: () => (['r1', 'r2'] as const).forEach(powerOff), heal: [30, () => {
+    leadToNew('r1')
+    replace('r1', NEW, () => powerOn('r2'))
+  }], needs: 'relay1', within: 900 }),
   () => ({ what: 'our own computer: the program that watches is killed', hurt: () => kill('side', 'evening-side.ts stay') }),
   () => ({ what: 'our own computer: no line for 40 s', hurt: () => cut('side'), heal: [40, () => join_('side')] }),
 ]
+
+/** By our own command, and twenty seconds after it has ended something else. */
+function replace(name: Four, by: string, then: () => void): void {
+  const [program, rest] = commandOf('side', 'bash', '-c', `cd /repository && exec node tools/evening-side.ts replace ${name} ${by}`)
+  spawn(program, rest, { stdio: 'inherit' }).once('close', () => setTimeout(then, 20_000))
+}
 
 let pages: ChildProcess | null = null
 /** Two people begin a match, at the first relay. */
@@ -121,7 +134,7 @@ async function calm(seconds: number): Promise<boolean> {
 
 if (written('evening.json') === '') throw new Error('No evening stands in the lab: node tools/side/lab.ts side up')
 const rows: string[][] = []
-async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
+async function trial({ what, hurt, heal, needs, within = 180 }: Break): Promise<void> {
   if (!pages || pages.exitCode !== null || (needs && now()?.roomAt !== needs)) {
     await play().catch(error => {
       pages = null
@@ -141,7 +154,7 @@ async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
     if (is && is.at > began && is.colour !== 'well') sentence = is.text
     if (page === '' && time > 8) page = hasPage('r1') ? 'r1' : hasPage('r2') ? 'r2' : 'NOWHERE'
     isWell = isCalm()
-    if ((!heal || isHealed) && time > (heal ? heal[0] : 0) + 15 && (isWell || time > 180)) break
+    if ((!heal || isHealed) && time > (heal ? heal[0] : 0) + 15 && (isWell || time > within)) break
   }
   const lines = log().slice(logged), over = lines.findLast(line => /is back|well again|for \d/.test(line)), mended = over ? (Date.parse(over.slice(0, 20).replace(' ', 'T')) - began) / 1000 : null
   const endedAt = Date.now(), seen = beats().filter(({ at }) => at > began - 2000), players = [...new Set(seen.map(({ name }) => name))].map(name => {

@@ -99,6 +99,19 @@ When something has gone wrong with a game all the same, the host lets it go on f
 
 `node judge/net.ts --disasters 1000` invents evenings in which the relay, the host's page and the others end again and again, one by one and at once, and the host goes back: at the end everybody is in the same game.
 
+## Another day
+
+A long battle need not end the evening on which it began. The host presses "Save this battle" in the Escape menu, from the second minute on, and has a file (`src/net/battle.ts`). On another day he makes a room, presses More, "Go on with a saved battle", and gives the link to the others.
+
+- **Everybody has his place again** by the name that he had then, and with it his army and its colour. Who has another name today chooses a free place, as in any room. All else is as it was then, and nobody can change it. Everybody in the room reads from which minute it goes on and who is missing.
+- **For who does not come a computer plays.** When he comes later he says on the start page "I was playing", and the host lets him in ([above](#what-the-host-can-do-about-somebody)).
+- **What is in the file:** how the room was, who sat where, and the last full minute of the match. Where each page works the match out that is its stream of frames up to there and the state of an engine (`Saves`). With an engine that cannot give one all play the match again from its beginning, as fast as it goes. Where a machine plays it is
+  what that one gives: how the match began and its state at this moment (`forAnotherDay` in `rust/host/src/log.rs`). A map, a balance set or a pack that the host alone had goes with it. Of people it has the names that they gave themselves, and no address and no word with which somebody comes in.
+- **The same version of the program has to open it**, since a state is as the engine has it in memory. Another one says so. Whoever hosts at home keeps the folder that he has unpacked. A relay can hand out an older version (`node tools/relay.ts update COMMIT`).
+- **Whoever has the file could read in it what each side has**, with a program of his own. Nothing can prevent that where the file lies with somebody who plays.
+
+`node --test test/battle.test.ts` does all of it with invented engines.
+
 ## What the host can do about somebody
 
 - **Lock the room:** nobody new comes in, whatever link he has. Whoever has a place comes back to it, but not who was sent away.

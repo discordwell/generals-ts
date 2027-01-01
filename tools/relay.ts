@@ -133,6 +133,8 @@ function run(folder: string, ...words: string[]): Promise<void> {
 const folderOf = (commit: string): string => join(place, commit)
 /** In the folder of a version the process with this sign keeps its running games. */
 const roomsOf = (folder: string, sign = ''): string => join(folder, 'build/rooms', sign)
+/** The rooms of another relay of the same version that is gone. They stand here from the first moment on (tools/evening-side.ts replace). */
+const GIVEN = join(place, 'given')
 /** The signs of those that have left some. */
 function leftIn(folder: string): string[] {
   const rooms = roomsOf(folder)
@@ -164,6 +166,7 @@ async function make(commit: string): Promise<void> {
     }
     await run(folder, process.execPath, 'tools/relay/version.ts', 'try')
     rmSync(roomsOf(folder), { recursive: true, force: true })
+    if (existsSync(GIVEN)) renameSync(GIVEN, roomsOf(folder))
   } catch (error) {
     drop(commit)
     throw error

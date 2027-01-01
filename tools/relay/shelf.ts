@@ -13,6 +13,8 @@ const OLD_ROOM = 3600_000
 const NAME = /^([a-z0-9]+)\.room$/
 const STATE = /^([a-z0-9]+-[0-9-]+)\.state$/
 const TURNS = /^([a-z0-9]+)\.turns$/
+/** A file of this name says that the others here are a copy of those of a relay that is gone, some seconds old: the players have more than that (tools/evening-side.ts replace). */
+export const COPIED = 'copied'
 /** All states together have so many bytes at most. Anybody can say that his engine has one, so the room that has the most of them gives one up for another room. */
 const STATES = 4 * 2 ** 30
 
@@ -92,6 +94,8 @@ export class Disk implements Shelf {
    */
   bringBack(relay: Relay, now: number, { isWhole }: { isWhole?: boolean } = {}): number {
     const names = namesIn(this.folder).filter(name => !this.has(name))
+    const isCopy = names.includes(COPIED)
+    if (isCopy) rmSync(join(this.folder, COPIED))
     const rooms = names.filter(name => NAME.test(name)).map(name => ({ code: NAME.exec(name)![1]!, path: join(this.folder, name), time: statSync(join(this.folder, name)).mtimeMs }))
     let count = 0
     // The newest first: there may be more than have room.
@@ -99,7 +103,7 @@ export class Disk implements Shelf {
       try {
         const bytes = readFileSync(path)
         const age = Date.now() - time
-        const size = age > OLD ? null : relay.again(bytes, now, { isWhole: isWhole ?? age < uptime() * 1000, isOld: age > OLD_ROOM })
+        const size = age > OLD ? null : relay.again(bytes, now, { isWhole: isWhole ?? (!isCopy && age < uptime() * 1000), isOld: age > OLD_ROOM })
         if (size === null) rmSync(path)
         else {
           if (size < bytes.length) truncateSync(path, size)

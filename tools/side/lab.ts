@@ -1,4 +1,4 @@
-// Six small machines out of one, to try our side of an evening (docs/evening.md) and to break it: two relays, two that play, one with two browsers, and ours, each with a disk, an address and programs of its own, and with a door for HTTPS
+// Seven small machines out of one, to try our side of an evening (docs/evening.md) and to break it: two relays, two that play, one more on which nothing is yet, one with two browsers, and ours, each with a disk, an address and programs of its own, and with a door for HTTPS
 // before it as a proxy is. Lines can be cut and disks filled here without hurting anybody. Linux with Docker, and sudo for the disks.
 //
 //   node tools/side/lab.ts up FOLDER [r1,side]   makes them, or only these, where others are on other machines: in the place of each of those something stands that leads to the files build/evening-lab/lab/far/NAME-443 and NAME-22, to which
@@ -14,14 +14,18 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 export const FOUR = ['r1', 'r2', 'm1', 'm2'] as const
-const ALL = [...FOUR, 'pages', 'side'] as const
+/** In the place of one that is gone: evening-side.ts replace. */
+export const NEW = 'm3'
+const DOORS = [...FOUR, NEW] as const
+type Doors = (typeof DOORS)[number]
+const ALL = [...DOORS, 'pages', 'side'] as const
 export type Name = (typeof ALL)[number]
 const root = resolve(import.meta.dirname, '../..')
 export const LAB = join(root, 'build/evening-lab')
 const NET = 'evening-lab', IMAGE = 'evening-lab:empty'
 /** Megabytes of each disk. */
 const DISK = 7000
-const PORTS = { r1: 8080, r2: 8080, m1: 8100, m2: 8100 }
+const PORTS = { r1: 8080, r2: 8080, m1: 8100, m2: 8100, m3: 8100 }
 
 export const run = (program: string, ...words: string[]): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const docker = (...words: string[]): string => run('docker', ...words)
@@ -59,17 +63,25 @@ export function tryInside(name: Name, ...words: string[]): string {
 }
 
 /** What stands before the port, as a web server or a tunnel does. */
-export const openDoor = (name: (typeof FOUR)[number]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/side/proxy.ts', String(PORTS[name]), '/lab/key.pem', '/lab/cert.pem')
-export const shutDoor = (name: (typeof FOUR)[number]): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
+export const openDoor = (name: Doors, port = PORTS[name]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/side/proxy.ts', String(port), '/lab/key.pem', '/lab/cert.pem')
+export const shutDoor = (name: Doors): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
 /** Nothing leaves it any more, and nobody is told. */
 const line = (name: Name, ...words: string[]): void => void runAt(name, 'sudo', '-n', 'nsenter', '-t', runAt(name, 'docker', 'inspect', '-f', '{{.State.Pid}}', box(name)), '-n', 'tc', 'qdisc', ...words)
 export const cut = (name: Name): void => line(name, 'replace', 'dev', 'eth0', 'root', 'netem', 'loss', '100%')
 export const join_ = (name: Name): void => line(name, 'del', 'dev', 'eth0', 'root')
 /** The whole machine, as when its power goes, and when it is on again. */
 export const powerOff = (name: Name): void => void runAt(name, 'docker', 'kill', box(name))
-export const powerOn = (name: (typeof FOUR)[number]): void => {
+export const powerOn = (name: Doors): void => {
   runAt(name, 'docker', 'start', box(name))
   openDoor(name)
+}
+
+/** The address of this one, which is gone, leads to the new machine. */
+export function leadToNew(old: (typeof FOUR)[number]): void {
+  runAt(NEW, 'docker', 'network', 'disconnect', NET, box(NEW))
+  runAt(NEW, 'docker', 'network', 'connect', ...[`${old}.evening.test`, `${NEW}.evening.test`, NEW].flatMap(alias => ['--alias', alias]), NET, box(NEW))
+  shutDoor(NEW)
+  openDoor(NEW, PORTS[old])
 }
 
 function down(): void {
@@ -103,7 +115,7 @@ function up(folder: string, here: readonly string[] = ALL): void {
   // Where the repository borrows its objects from another one.
   const alternates = join(root, '.git/objects/info/alternates'), others = existsSync(alternates) ? readFileSync(alternates, 'utf8').split('\n').filter(Boolean) : []
   for (const name of ALL) {
-    const isFour = (FOUR as readonly string[]).includes(name), called = ['-d', '--init', '--name', box(name), '--hostname', name, '--network', NET, '--network-alias', `${name}.evening.test`, '--network-alias', name, '--user', user]
+    const isFour = (DOORS as readonly string[]).includes(name), called = ['-d', '--init', '--name', box(name), '--hostname', name, '--network', NET, '--network-alias', `${name}.evening.test`, '--network-alias', name, '--user', user]
     if (!here.includes(name)) {
       if (isFour) docker('run', ...called, '-v', '/usr:/usr:ro', '-v', `${node}:/node:ro`, '-v', `${keys}:/lab`, IMAGE, '/node/bin/node', '-e', `const net = require('node:net')
 for (const port of [443, 22]) net.createServer(from => {
@@ -113,7 +125,7 @@ for (const port of [443, 22]) net.createServer(from => {
 }).listen(port)`)
       continue
     }
-    const disk = join(LAB, 'disks', name), number = (FOUR as readonly string[]).indexOf(name)
+    const disk = join(LAB, 'disks', name), number = (DOORS as readonly string[]).indexOf(name)
     mkdirSync(disk, { recursive: true })
     run('truncate', '-s', `${DISK}M`, `${disk}.img`)
     run('mkfs.ext4', '-q', '-m', '0', `${disk}.img`)
@@ -122,14 +134,14 @@ for (const port of [443, 22]) net.createServer(from => {
     const mounts = [['/usr', '/usr'], ['/etc', '/etc'], [node, '/node'], [keys, '/lab'], [root, '/repository', name === 'side' ? 'rw' : 'ro'], [resolve(folder), '/game'], [join(home, '.cache/ms-playwright'), '/browsers'], [disk, home, 'rw'], ...others.map(path => [path, path])]
     docker('run', ...called, ...(here.length < ALL.length && isFour ? ['-p', `127.0.0.1:${47443 + number}:443`, '-p', `127.0.0.1:${47022 + number}:22`] : []), '--shm-size', '1g', '--tmpfs', `/run/user/${process.getuid!()}:uid=${process.getuid!()}`, '-w', home,
       '-e', `HOME=${home}`, '-e', 'PATH=/node/bin:/usr/local/bin:/usr/bin:/bin', ...mounts.flatMap(([from, to, how = 'ro']) => ['-v', `${from}:${to}:${how}`]), IMAGE, '/usr/sbin/sshd', '-D', '-e', '-f', '/lab/sshd')
-    if (isFour) openDoor(name as (typeof FOUR)[number])
+    if (isFour) openDoor(name as Doors)
   }
   if (here.includes('side')) inside('side', 'bash', '-c', 'mkdir -m 700 ~/.ssh && cp /lab/config ~/.ssh/config')
 }
 /** A certificate for the doors, and keys for ssh. */
 export function makeKeys(keys: string): void {
   mkdirSync(keys, { recursive: true })
-  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${FOUR.map(name => `DNS:${name}.evening.test`).join(',')}`)
+  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${DOORS.map(name => `DNS:${name}.evening.test`).join(',')}`)
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'id'))
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'host'))
   writeFileSync(join(keys, 'sshd'), ['HostKey /lab/host', 'AuthorizedKeysFile /lab/id.pub', 'StrictModes no', 'UsePAM no', 'PidFile none', 'Port 22', 'SetEnv PATH=/node/bin:/usr/local/bin:/usr/bin:/bin PLAYWRIGHT_BROWSERS_PATH=/browsers'].join('\n'))

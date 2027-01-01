@@ -1,0 +1,185 @@
+/**
+ * A battle that is saved and goes on another day, with real pages (docs/multiplayer.md, "Another day"): two people play, the host saves it by his button, and everything ends. Then there is another relay, another machine and new browsers. The host opens
+ * the file, whoever comes has his army by his name, and a third one, who had played too, comes only when the match is on and is let in by the host.
+ *
+ *   node tools/anotherday.ts <folder of Zero Hour, with Generals in ZH_Generals> [--minutes 2] [--hosted] [--program FILE] [--engine ts] [--pictures]
+ *
+ * --hosted    a machine plays the match for all (rust/host), which this builds, or FILE. Else each page works it out: with the engine in Rust where 'rust/x wasm web' has made it, or with --engine ts
+ * --pictures  draws, and keeps a picture of each place in --out .audit/anotherday
+ */
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { parseArgs } from 'node:util'
+import { withOurMaps } from '../judge/ourmaps.ts'
+import { BEST } from '../src/browser/page/settings.ts'
+import { makeEyes } from './eyes.ts'
+import { serve } from './page.ts'
+import { type Game, openGame } from './play.ts'
+import { Robot } from './robot.ts'
+
+const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
+  minutes: { type: 'string', default: '2' }, hosted: { type: 'boolean', default: false }, program: { type: 'string' }, engine: { type: 'string', default: '' }, pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/anotherday' },
+} })
+if (!given) throw new Error('usage: node tools/anotherday.ts <folder of Zero Hour> [--minutes 2] [--hosted], see the head of this file')
+const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = [800, 600], file = join(out, 'saved.generals')
+rmSync(out, { recursive: true, force: true })
+mkdirSync(out, { recursive: true })
+const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', FAST: '1' }
+const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
+function build(): string {
+  const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (built.status !== 0) throw new Error('rust/host cannot be built')
+  return built.stdout.trim().split('\n').at(-1)!
+}
+const program = values.hosted ? values.program ? resolve(values.program) : build() : ''
+
+declare const Engine: typeof import('../src/engine/all.ts')
+declare const eyes: import('./eyes.ts').Eyes
+
+/** What somebody has, by his own page. */
+interface Army { frame: number; money: number; things: number; buildings: number }
+class Player {
+  readonly game: Game
+  readonly robot: Robot
+  readonly name: string
+  private hasEnough = false
+  private playing: Promise<unknown> = Promise.resolve()
+  constructor(game: Game, name: string) {
+    this.game = game
+    // Two cannot have the same mouse: he lets go of it when somebody else wants it.
+    this.robot = new Robot(Object.create(game, { check: { value: async (): Promise<void> => { if (this.hasEnough) throw new Error('enough') } } }) as Game)
+    this.name = name
+  }
+  play(): void { this.playing = this.robot.play().catch(() => {}) }
+  async letGo(): Promise<void> {
+    this.hasEnough = true
+    await this.playing
+    this.hasEnough = false
+  }
+  async until(what: string, is: () => Promise<unknown>, seconds: number): Promise<void> {
+    for (const end = performance.now() + seconds * 1000; !(await is().catch(() => false)); await sleep(200)) if (performance.now() > end) throw new Error(`${this.name}: ${what} does not come. He sees ${await this.game.ask(() => eyes.layouts().join()).catch(String)}`)
+  }
+  async shot(name: string): Promise<void> {
+    if (values.pictures) await this.game.shot(join(out, `${name}-${this.name}.png`)).catch(() => {})
+  }
+  async army(): Promise<Army> {
+    const { frame, money, mine } = await this.game.ask(() => eyes.look())
+    return { frame, money, things: mine.length, buildings: mine.filter(({ isBuilding }) => isBuilding).length }
+  }
+  async plays(): Promise<void> { await this.until('his army', async () => (await this.army()).things > 0, 180) }
+  /** In the line that stands beside the window of the room, or over the picture. */
+  reads(text: RegExp): Promise<void> { return this.until(`"${text.source}"`, () => this.game.page.getByText(text).first().isVisible(), 30) }
+}
+
+/** One evening: its own relay, and its own machine. */
+class Day {
+  readonly players: Player[] = []
+  private readonly number: number
+  private machine: ChildProcess | null = null
+  private served: Awaited<ReturnType<typeof serve>> | null = null
+  constructor(number: number) { this.number = number }
+  async begin(): Promise<void> {
+    if (values.hosted) {
+      const port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex'), keyFile = join(out, 'key')
+      writeFileSync(keyFile, key)
+      this.machine = spawn(program, ['stand', `port=${port}`, `key=${keyFile}`, `save=${join(out, `host-${this.number}`)}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] })
+      createInterface(this.machine.stdout!).on('line', line => console.log(`[machine ${this.number}] ${line.slice(0, 200)}`))
+      Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
+    }
+    this.served = await serve(0, resolve(folder))
+  }
+  get code(): Promise<string> { return this.players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) }
+  async come(name: string): Promise<Player> {
+    const { address, ticket } = this.served!, code = this.players.length > 0 ? await this.code : '', words = values.engine ? `?engine=${values.engine}` : ''
+    const game = await openGame(folder, { width, height, link: `${address}${code}${words}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, onMessage: text => { if (/rror/.test(text)) console.log(`${name}: ${text.slice(0, 200)}`) } })
+    const player = new Player(game, name)
+    await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 180)
+    await game.evaluate(`void (self.eyes = (${makeEyes})())`)
+    if (code === '') await game.ask(() => Engine.enterRoom(''))
+    await player.until('the room', () => game.ask(() => Engine.G.TheLAN!.m_lobby.room !== null && Engine.G.TheLAN!.hasSettings()), 60)
+    await game.ask(name => Engine.G.TheLAN!.RequestNameChange(name), name)
+    this.players.push(player)
+    return player
+  }
+  async end(): Promise<void> {
+    await Promise.all(this.players.map(({ game }) => game.close().catch(() => {})))
+    this.machine?.kill('SIGKILL')
+    this.served?.server.close()
+  }
+}
+const say = (text: string): void => console.log(text)
+const days = [new Day(1), new Day(2)]
+try {
+  const [first, second] = days as [Day, Day]
+  await first.begin()
+  const fred = await first.come('Fred')
+  await fred.until('a map for three', () => fred.game.ask(() => {
+    const four = [...Engine.G.TheMapCache!].find(([, { m_numPlayers, m_isMultiplayer }]) => m_isMultiplayer && m_numPlayers === 4)
+    if (four) Engine.G.TheLAN!.RequestMap(four[0])
+    return four !== undefined
+  }), 30)
+  const people = [fred, await first.come('Ann'), await first.come('Bob')]
+  if (values.hosted) await fred.game.page.locator('.shield input').check({ timeout: 20_000 })
+  await Promise.all(people.map((player, i) => player.robot.sit(i + 2, people.length)))
+  say(`first day: the match runs, ${values.hosted ? 'played by a machine' : `by ${await fred.game.ask(() => Engine.PlayedBy.engine) || 'the engine in TypeScript'}`}`)
+  for (const player of people) player.play()
+  const { page } = fred.game, save = page.getByRole('button', { name: 'Save this battle' })
+  await sleep(Number(values.minutes) * 60_000)
+  await Promise.all(people.map(player => player.letGo()))
+  for (let tries = 0; tries < 6 && !(await save.isVisible()); ++tries) await fred.robot.openMenu()
+  const armies = await Promise.all(people.map(player => player.army())), coming = page.waitForEvent('download', { timeout: 60_000 })
+  await fred.shot('1-before')
+  await save.click({ timeout: 20_000 })
+  const download = await coming
+  await download.saveAs(file)
+  say(`first day: saved as ${download.suggestedFilename()}, ${(statSync(file).size / 1000).toFixed(0)} KB. ${armies.map((army, i) => `${people[i]!.name} ${JSON.stringify(army)}`).join(', ')}`)
+  await first.end()
+
+  await second.begin()
+  // The guest is there before the host has opened the file.
+  const host = await second.come('Fred')
+  const open = host.game.page.getByRole('button', { name: 'Go on with a saved battle' }), chooser = host.game.page.waitForEvent('filechooser', { timeout: 60_000 })
+  if (!(await open.isVisible())) await host.game.page.locator('.fold summary').click()
+  await open.click({ timeout: 20_000 })
+  await (await chooser).setFiles(file)
+  await host.reads(/A saved battle goes on from \d+:\d\d/)
+  const ann = await second.come('Ann')
+  await host.reads(/Not here: Bob\. A computer plays/)
+  await host.shot('2-room')
+  for (const player of [ann, host]) {
+    await player.until('that he sits', () => player.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.me < 8), 30)
+    await player.robot.press('LanGameOptionsMenu.wnd:ButtonStart', 20)
+    await sleep(2000)
+  }
+  const began = performance.now()
+  await Promise.all([host.plays(), ann.plays()])
+  const after = await Promise.all([host.army(), ann.army()])
+  say(`second day: the match runs after ${((performance.now() - began) / 1000).toFixed(0)} s. ${after.map((army, i) => `${[host, ann][i]!.name} ${JSON.stringify(army)}`).join(', ')}`)
+  await host.shot('3-goes-on')
+  for (const [i, army] of after.entries()) {
+    const then = armies[i]!
+    if (army.buildings < then.buildings - 2 || army.things < then.things / 2 || army.things > then.things * 2 + 3) throw new Error(`${[host, ann][i]!.name} has another army than on the first day`)
+  }
+  // Bob comes late. He is not known here, and the host lets him in.
+  const code = await second.code, token = randomBytes(16), { address } = days[1]!['served']!
+  const ask = async (): Promise<string> => (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address), { headers: { seat: token.toString('hex'), name: 'Bob' } })).text()
+  if (await ask() !== 'asked') throw new Error(`Bob asks, and hears ${await ask()}`)
+  await host.game.page.getByRole('button', { name: 'Yes, that is Bob' }).click({ timeout: 20_000 })
+  await host.shot('4-after-bob')
+  for (let tries = 0; await ask() !== 'yes'; ++tries, await sleep(500)) if (tries > 20) throw new Error('Bob is not let in')
+  say('second day: Bob has his place')
+  await sleep(10_000)
+  const last = await Promise.all([host.army(), ann.army()])
+  if (last.some(({ frame }, i) => frame < after[i]!.frame + 150)) throw new Error('the clock stands')
+  say('yes: the battle went on another day, each with his own army')
+} catch (error) {
+  console.log(`NO: ${String(error)}`)
+  process.exitCode = 1
+  for (const player of days.flatMap(({ players }) => players)) await player.shot('stuck')
+} finally {
+  await Promise.all(days.map(day => day.end().catch(() => {})))
+}
+process.exit()

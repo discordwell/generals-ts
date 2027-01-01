@@ -11,10 +11,24 @@ use std::time::{Duration, Instant};
 /// So often the relay hears how the match stands.
 const TELLS: Duration = Duration::from_secs(1);
 
+/// Bytes of a match that go to the relay at once, and as often: then nothing else waits behind them.
+const PIECE: usize = 1 << 16;
+/// So large may one be that was saved.
+const MOST_SAVED: usize = 1 << 28;
+
+/// A match that shall begin
+#[derive(Debug, Default, PartialEq)]
+pub struct Next {
+    pub setup: Setup,
+    /// The slots of those who have a place in it and are not there. Only where it goes on with one that was saved.
+    pub absent: Vec<u8>,
+    /// That one, as `log::forAnotherDay` has made it, or nothing
+    pub saved: Vec<u8>,
+}
 /// What the relay wants: src/net/machines.ts has the same forms.
 #[derive(Debug, PartialEq)]
 pub enum Wish {
-    Begin(Setup),
+    Begin(Next),
     Seat {
         of: String,
         ticket: Ticket,
@@ -61,12 +75,26 @@ pub enum Wish {
         was: Ticket,
         ticket: Ticket,
     },
+    /// The host wants to go on another day.
+    Save {
+        of: String,
+    },
+    /// A piece of a match that begins soon, from this place on
+    Saved {
+        of: String,
+        at: usize,
+        bytes: Vec<u8>,
+    },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
         let from = &mut bytes;
         let wish = match byte(from)? {
-            0 => Wish::Begin(Setup::read(from)?),
+            0 => {
+                let (setup, count) = (Setup::read(from)?, upTo(from, 64)?);
+                let absent = (0..count).map(|_| Ok(upTo(from, 63)? as u8)).collect::<Read<_>>()?;
+                Wish::Begin(Next { setup, absent, saved: Vec::new() })
+            }
             1 => Wish::Seat { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             2 => Wish::End { of: text(from, 40)? },
             3 => Wish::Unseat { of: text(from, 40)?, ticket: exactly(from)? },
@@ -76,6 +104,8 @@ impl Wish {
             7 => Wish::Name { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             8 => Wish::Sit { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)?, slot: upTo(from, 63)? as u8 },
             9 => Wish::Again { of: text(from, 40)?, was: exactly(from)?, ticket: exactly(from)? },
+            10 => Wish::Save { of: text(from, 40)? },
+            11 => Wish::Saved { of: text(from, 40)?, at: uint(from)? as usize, bytes: blob(from, PIECE as u32)?.to_vec() },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -158,10 +188,14 @@ pub struct Ours {
     key: Vec<u8>,
     all: BTreeMap<Number, One>,
     told: Option<(Stands, Instant)>,
+    /// What has come of a match that was saved, and which one it is
+    saved: (String, Vec<u8>),
+    /// What goes to the relay of this one: its name, the second of it, all of it, and how much has gone
+    gives: Option<(String, u32, Vec<u8>, usize)>,
 }
 impl Ours {
     pub fn new(key: &str) -> Ours {
-        Ours { key: key.into(), all: BTreeMap::new(), told: None }
+        Ours { key: key.into(), all: BTreeMap::new(), told: None, saved: Default::default(), gives: None }
     }
     pub fn hear(&mut self, net: &Net, event: Event) -> Heard {
         match event {
@@ -192,6 +226,19 @@ impl Ours {
                     return Heard::OfFriend(bytes);
                 }
                 match Wish::read(&bytes) {
+                    Ok(Wish::Saved { of, at, bytes }) => {
+                        if at == 0 {
+                            self.saved = (of.clone(), Vec::new())
+                        }
+                        if self.saved.0 == of && self.saved.1.len() == at && at + bytes.len() <= MOST_SAVED {
+                            self.saved.1.extend(bytes)
+                        }
+                        Heard::Nothing
+                    }
+                    Ok(Wish::Begin(next)) => {
+                        let (of, saved) = std::mem::take(&mut self.saved);
+                        Heard::Wish(Wish::Begin(Next { saved: if of == next.setup.name { saved } else { Vec::new() }, ..next }))
+                    }
                     Ok(wish) => Heard::Wish(wish),
                     Err(_) => {
                         net.close(link);
@@ -221,6 +268,25 @@ impl Ours {
             net.send(self.known(Kind::Relay).map(|link| (link, bytes.clone())));
             self.told = Some((stands, Instant::now()))
         }
+    }
+    /// The match as it was at this second, for another day. It goes in pieces, one with each call of `goOnGiving`.
+    pub fn give(&mut self, of: &str, seconds: u32, bytes: Vec<u8>) {
+        self.gives = Some((of.into(), seconds, bytes, 0))
+    }
+    /// The next one
+    fn piece(&self) -> Option<Vec<u8>> {
+        let (of, seconds, all, at) = self.gives.as_ref()?;
+        let to = &mut Writer::default();
+        to.byte(3);
+        to.text(of);
+        [*seconds, all.len() as u32, *at as u32].into_iter().for_each(|it| to.uint(it));
+        to.blob(&all[*at..all.len().min(*at + PIECE)]);
+        Some(std::mem::take(&mut to.0))
+    }
+    pub fn goOnGiving(&mut self, net: &Net) {
+        let Some(piece) = self.piece() else { return };
+        net.send(self.known(Kind::Relay).map(|link| (link, piece.clone())));
+        self.gives = self.gives.take().map(|(of, seconds, all, at)| (of, seconds, all, at + PIECE)).filter(|(.., all, at)| *at < all.len())
     }
     pub fn armies(&self, net: &Net, of: &str, all: &[Army]) {
         net.send(self.known(Kind::Relay).map(|link| (link, armies(of, all))))
@@ -264,7 +330,11 @@ mod tests {
             host: std::array::from_fn(|i| i as u8),
             map: vec![80, 75, 5, 6],
         };
-        let all = [Wish::Begin(setup), Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() }, Wish::End { of: "abc-2".into() }];
+        let all = [
+            Wish::Begin(Next { setup, absent: vec![3], saved: Vec::new() }),
+            Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() },
+            Wish::End { of: "abc-2".into() },
+        ];
         all.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(i)).as_ref(), Ok(wish)));
         assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true, back: 240 }.write(), line(3));
         assert_eq!(cannot("abc-2"), line(4));
@@ -280,6 +350,14 @@ mod tests {
         more.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(6 + i)).as_ref(), Ok(wish)));
         assert_eq!(armies("abc-2", &[Army { slot: 12, side: 4, units: 300, buildings: 9 }]), line(11));
         assert_eq!(Wish::read(&line(12)), Ok(Wish::Again { of: of(), was: [7; 16], ticket: [8; 16] }));
+        assert_eq!(Wish::read(&line(13)), Ok(Wish::Save { of: of() }));
+        assert_eq!(Wish::read(&line(14)), Ok(Wish::Saved { of: of(), at: 300, bytes: vec![1, 2, 3] }));
+        let net = crate::tests::Table::new().net;
+        let mut ours = Ours::new("key");
+        ours.give("abc-2", 7200, vec![1, 2, 3]);
+        assert_eq!(ours.piece(), Some(line(15)));
+        ours.goOnGiving(&net);
+        assert_eq!(ours.piece(), None);
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

@@ -134,7 +134,7 @@ test('where a machine plays the match it hears of his new ticket, more than once
   const evening = new Evening(3), begun: Match[] = [], moved: string[] = []
   let state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false, back: 0 }
   const machines: Machines = {
-    areThere: true, canPlayBeside: false, begin: match => begun.push(match) > 0, stateOf: () => state, armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
+    areThere: true, canPlayBeside: false, begin: match => begun.push(match) > 0, stateOf: () => state, armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, save() {}, savedOf: () => null,
     again: (match, was, ticket) => void moved.push(`${match} ${hex(was)} ${hex(ticket)}`),
   }
   evening.relay.machines = machines
@@ -167,4 +167,27 @@ test('where a machine plays the match it hears of his new ticket, more than once
   const { length } = moved
   evening.wait(10)
   assert.equal(moved.length, length, 'and not for ever')
+})
+
+test('a house without power for an hour loses no battle, and somebody who has another computer then has his army back', () => {
+  const evening = new Evening(2)
+  evening.begin(40)
+  const { code } = evening.room
+  for (const who of [0, 1]) evening.kill(who)
+  evening.wait(3600)
+  evening.reload(0, { code })
+  evening.wait(20)
+  const token = evening.world.bytes(16)
+  assert.equal(evening.says(token, 'P1'), 'asked')
+  evening.wait(1)
+  evening.answers(true)
+  evening.tokens[1] = token
+  evening.reload(1)
+  evening.wait(60)
+  const { seats, phase, game } = evening.room
+  assert.deepEqual([phase, game, ...seats.slice(0, 2).map(({ isHere, isLetGo, isOut }) => [isHere, isLetGo, isOut])], ['playing', 1, [true, false, false], [true, false, false]])
+  const before = evening.frames()
+  evening.wait(5)
+  assert.ok(evening.frames().every((frame, i) => frame - before[i]! > 130), 'and the clock goes')
+  assert.ok(evening.isSame())
 })

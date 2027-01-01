@@ -62,13 +62,15 @@ export const otherOf = (one: Playing, other: Playing, port: number): string => o
 const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}$2" ] && echo "$pid"; done; }
 all='host (keep|stand) |tunnel[.]|calls[.]|run[.]sh'
 `
-/** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. `calls`: the relays that it calls, when nobody calls it, and the secret that it has for them. */
-export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = [], calls: { relays: readonly string[]; secret: string } = { relays: [], secret: '' }): Promise<void> {
+/** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. `calls`: the relays that it calls, when nobody calls it, and the secret that it has for them. `save`: a folder
+ * with a match, as another machine had it on its disk (tools/side/copies.ts). It goes on with that. */
+export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = [], calls: { relays: readonly string[]; secret: string } = { relays: [], secret: '' }, save = ''): Promise<void> {
   const { relays, secret } = calls
   if (packedCommit() === '') throw new Error('node tools/machine.ts pack FOLDER comes first')
   const words = [`port=${port}`, ...ofCaller(relays), 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
   await on(one.name, `${end}mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
   await send(packed, one.name, PLACE)
+  if (save) await send(save, one.name, `${PLACE}/save`)
   // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
   await on(one.name, `set -e
 cd ${PLACE}

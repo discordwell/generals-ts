@@ -347,10 +347,17 @@ impl Log {
         file.set_len(size)?;
         Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries)))
     }
-    /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step
+    /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step. What is written down of one that goes on since another day begins with a state, and then that one is the earliest moment of it that there is.
     pub fn read(folder: &Path, step: u32) -> std::io::Result<(Vec<Entry>, Option<Entry>)> {
         let (entries, _, states) = Log::found(folder)?;
-        Ok((entries, states.into_iter().rev().filter(|it| *it <= step).find_map(|step| Log::state(folder, step))))
+        let first = entries.iter().find_map(Entry::step).unwrap_or(u32::MAX);
+        let state = states
+            .iter()
+            .rev()
+            .filter(|it| **it <= step)
+            .chain(states.first().filter(|it| **it > 0 && **it <= first))
+            .find_map(|step| Log::state(folder, *step));
+        Ok((entries, state))
     }
 }
 /// So many matches that are over stay.
@@ -359,6 +366,19 @@ const PAST: usize = 10;
 pub fn past(folder: &Path) -> PathBuf {
     let name = folder.file_name().map_or("match".into(), |it| it.to_string_lossy().into_owned());
     folder.with_file_name(format!("{name}-past"))
+}
+/// A match for another day, as one piece: how it began and its state, without a ticket.
+pub fn forAnotherDay(setup: &Setup, step: u32, rate: u32, bytes: Vec<u8>) -> Vec<u8> {
+    let mut setup = Setup { name: "saved".into(), host: NOBODY, ..setup.clone() };
+    setup.seats.iter_mut().for_each(|seat| seat.ticket = NOBODY);
+    [framed(&Entry::Begin(setup).write()), framed(&Entry::State { step, rate, stands: Vec::new(), bytes }.write())].concat()
+}
+/// How it began, and the state before this step, with so many of them in a second
+pub fn ofAnotherDay(saved: &[u8]) -> Option<(Setup, u32, u32, Vec<u8>)> {
+    let from = &mut &saved[..];
+    let Ok(Entry::Begin(setup)) = Entry::read(unframed(from)?) else { return None };
+    let Ok(Entry::State { step, rate, bytes, .. }) = Entry::read(unframed(from)?) else { return None };
+    Some((setup, step, rate, bytes))
 }
 fn hide(seat: &mut Seat) {
     (seat.ticket, seat.name) = (NOBODY, if seat.slot == crate::form::WATCHER { "Watcher".into() } else { format!("Player {}", seat.slot + 1) })
@@ -418,6 +438,31 @@ mod tests {
         log.add(&Entry::End.write()).expect("there is room");
         assert!(Log::again(&folder).expect("it can be read").is_none());
         Log::remove(&folder).expect("it is ours")
+    }
+    #[test]
+    fn who_watches_later_begins_with_the_first_state_of_a_match_that_goes_on_since_another_day() {
+        let folder = std::env::temp_dir().join(format!("host-day-{}", std::process::id()));
+        let setup = Setup { steps: 60, settings: "S=H:;".into(), ..Default::default() };
+        let state = |step| Entry::State { step, rate: 60, stands: Vec::new(), bytes: vec![1] };
+        for (firstStep, found) in [(7201, Some(7200)), (0, None)] {
+            let mut log = Log::begin(&folder, &setup).expect("there is room");
+            log.keep(7200, &state(7200).write()).expect("there is room");
+            log.add(&Entry::Ran(firstStep).write()).expect("there is room");
+            let (_, state) = Log::read(&folder, 7200 - 600).expect("it is there");
+            assert_eq!(state.and_then(|it| it.step()), found)
+        }
+        Log::remove(&folder).expect("it is ours")
+    }
+    #[test]
+    fn a_match_for_another_day_has_everything_but_the_tickets() {
+        let seat = |ticket, slot| Seat { ticket: [ticket; 16], slot, name: format!("P{slot}") };
+        let setup =
+            Setup { name: "room-3".into(), steps: 60, settings: "S=H:H:;".into(), seats: vec![seat(4, 2), seat(5, 0)], host: [4; 16], ..Default::default() };
+        let saved = forAnotherDay(&setup, 7200, 30, vec![1, 2, 3]);
+        assert!(!saved.windows(16).any(|it| it == [4; 16] || it == [5; 16]));
+        let (then, step, rate, bytes) = ofAnotherDay(&saved).expect("it is whole");
+        assert_eq!((&then.settings, then.steps, then.seats.len(), step, rate, &bytes[..]), (&setup.settings, 60, 2, 7200, 30, &[1, 2, 3][..]));
+        assert!(ofAnotherDay(&saved[..saved.len() - 1]).is_none() && ofAnotherDay(&[]).is_none())
     }
     #[test]
     fn a_match_that_went_back_is_read_as_it_went_on_and_stays_without_names_when_it_is_over() {

@@ -10,9 +10,9 @@ use crate::form::Is;
 use crate::game::Game;
 use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
-use crate::ours::{Heard, Ours, Stands, Wish};
+use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
+use crate::play::{Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
@@ -214,7 +214,7 @@ impl Beside {
 
 impl Stand {
     /// Whatever comes: follows the other machine when that one leads, goes on with what lies on the disk, or plays `first`. With `isOnce` it ends with the match.
-    pub fn run(&self, mut net: Net, mut first: Option<Setup>, isOnce: bool) -> Result<(), String> {
+    pub fn run(&self, mut net: Net, mut first: Option<Next>, isOnce: bool) -> Result<(), String> {
         let mut ours = Ours::new(&self.key);
         loop {
             net.leads(false);
@@ -226,18 +226,18 @@ impl Stand {
                     first = self.wait(&net, &mut ours);
                     continue;
                 }
-                (None, None, Some(setup)) => {
-                    let game = match Game::begin(&self.files, &setup, self.threads.clone()) {
-                        Ok(game) => game,
+                (None, None, Some(next)) => {
+                    let name = next.setup.name.clone();
+                    let (setup, game, before, log) = match self.begin(next) {
+                        Ok(it) => it,
                         Err(error) if isOnce => return Err(error),
                         Err(error) => {
                             println!("a match cannot begin: {error}");
-                            ours.cannot(&net, &setup.name);
+                            ours.cannot(&net, &name);
                             continue;
                         }
                     };
-                    let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
-                    Play::new(net, ours, setup, game, None, Some(log), self.place())
+                    Play::new(net, ours, setup, game, before, Some(log), self.place())
                 }
                 (line, found, _) => {
                     let Some(Leads { setup, game, before, log }) = self.follow(&net, &mut ours, line, found)? else {
@@ -264,6 +264,25 @@ impl Stand {
             }
         }
     }
+    /// A match from its first frame, or one that was saved from where it was: then the rules, the map and the places are those of then, and only who sits there and who may come is new.
+    fn begin(&self, Next { setup, absent, saved }: Next) -> Result<(Setup, Game, Option<Before>, Log), String> {
+        let begin = |setup: &Setup| Log::begin(&self.save, setup).map_err(|error| error.to_string());
+        if saved.is_empty() {
+            let game = Game::begin(&self.files, &setup, self.threads.clone())?;
+            let log = begin(&setup)?;
+            return Ok((setup, game, None, log));
+        }
+        let (then, step, rate, bytes) = crate::log::ofAnotherDay(&saved).ok_or("what was saved of it is damaged")?;
+        let setup = Setup { settings: then.settings, steps: then.steps, map: then.map, ..setup };
+        let mut game = Game::begin(&self.files, &setup, self.threads.clone())?;
+        // As in Play::new
+        game.step(&[]);
+        game.take(&bytes, rate)?;
+        // Without the state on the disk nobody could go on with it after a fault: these orders alone are not the whole match.
+        let mut log = begin(&setup)?;
+        log.keep(step, &Entry::State { step, rate, stands: Vec::new(), bytes }.write()).map_err(|error| error.to_string())?;
+        Ok((setup, game, Some(Before { step, stands: Vec::new(), absent: Some(absent) }), log))
+    }
     fn place(&self) -> Place<'_> {
         Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
     }
@@ -271,12 +290,12 @@ impl Stand {
         connect(self.other.as_ref()?, &self.key).ok()
     }
     /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants.
-    fn wait(&self, net: &Net, ours: &mut Ours) -> Option<Setup> {
+    fn wait(&self, net: &Net, ours: &mut Ours) -> Option<Next> {
         ours.tell(net, Stands::default());
         let until = Instant::now() + Duration::from_millis(300);
         while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match ours.hear(net, event) {
-                Heard::Wish(Wish::Begin(setup)) => return Some(setup),
+                Heard::Wish(Wish::Begin(next)) => return Some(next),
                 Heard::Friend(_) => ours.sendAway(net),
                 Heard::Other(Event::Message { link, .. }) => net.close(link),
                 _ => {}

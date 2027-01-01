@@ -256,7 +256,7 @@ function withMachine(evening: Evening): { begun: [match: Match, isBeside: boolea
   const machines = {
     begun: [] as [Match, boolean][], canPlayBeside: true, areThere: true, isOver: false,
     begin(match: Match, isBeside = false) { return machines.canPlayBeside && (machines.begun.push([match, isBeside]), true) },
-    stateOf: () => ({ seconds: 1, isOver: machines.isOver, back: 0 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
+    stateOf: () => ({ seconds: 1, isOver: machines.isOver, back: 0 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {}, savedOf: () => null,
   }
   evening.service.relay!.machines = machines
   return machines

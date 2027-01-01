@@ -1,6 +1,7 @@
 // A room of the relay: who is in it, what they have chosen, and what goes to each of them. It knows no sockets, no time of its own and nothing of what is played.
 
 import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
+import { BATTLE, type Battle, fileOfBattle, fromFile, toFile } from './battle.ts'
 import { Claims, type Answer } from './claims.ts'
 import { Countdown, type Neighbours, NEXT, sameIn, startsIn } from './beside.ts'
 import { blocksOf, type Differing, Game, type View } from './game.ts'
@@ -13,7 +14,7 @@ import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
 import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, letsLatecomersPlay, LISTED, type Main, MOST, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
-import { Saves } from './saves.ts'
+import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import { HEAD } from './streams.ts'
 
@@ -80,6 +81,10 @@ const BEFORE = 20
 /** When the engines of more than half have ended within so many frames of each other, it was the game and not a machine, and it would end there again. So it goes back by itself, but only so often: then the host has to look. */
 const TOGETHER = 60
 const FALLS = 3
+
+/** What belongs to a place of a battle that was saved, whoever sits there. */
+const OF_PLACE = ['side', 'color', 'start', 'team']
+const cutInPieces = (bytes: Uint8Array): Uint8Array[] => Array.from({ length: Math.ceil(bytes.length / MOST.piece) }, (_, i) => bytes.subarray(i * MOST.piece, (i + 1) * MOST.piece))
 
 /** What somebody is called who has no name. */
 const numbered = (place: number): string => `Player ${place + 1}`
@@ -216,6 +221,10 @@ export class RelayRoom {
   private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number; host: string } | null = null
   /** These have another ticket there since a moment ago. */
   private moved: { was: Uint8Array; ticket: Uint8Array; until: number; at: number }[] = []
+  /** The next match is this one, which was saved on another day. */
+  private battle: Battle | null = null
+  /** The host waits for what the machine gives of the match. */
+  private saves = false
   /** Who says at the start page that he was playing in this match */
   private claims = new Claims()
   private readonly machines: Machines | null
@@ -368,7 +377,7 @@ export class RelayRoom {
       isOwner ||= token === this.owner?.token
       if (!isOwner && this.staysAway(token, address)) return 'removed'
       if (!isOwner && !this.lets(token)) return 'locked'
-      const place = (this.phase === 'room' ? this.slotForOneMore : undefined) ?? this.watchersPlace() ?? (isOwner ? this.emptyPlace() : null)
+      const place = (this.phase === 'room' ? (this.battle ? this.placeOf(name) : this.slotForOneMore) : undefined) ?? this.watchersPlace() ?? (isOwner ? this.emptyPlace() : null)
       if (place === null) return 'full'
       member = this.absent.find(member => member.token === token && member.life === life)
       this.absent = this.absent.filter(other => other !== member)
@@ -383,7 +392,7 @@ export class RelayRoom {
       if (this.running && member.game !== this.running) member.watch(this.running)
       this.members.push(member)
       this.sit(member, place)
-      member.waitsForSeat = this.phase === 'room' && place >= SLOTS
+      member.waitsForSeat = this.phase === 'room' && place >= SLOTS && !this.battle
       if (this.members.length === 1) this.host = place
       else if (isOwner && !this.members.some(({ isOwner }) => isOwner)) {
         this.host = place
@@ -541,9 +550,16 @@ export class RelayRoom {
   }
   private sit(member: Member, place: number): void {
     const from = member.seat.place
-    if (from < SLOTS && this.slots[from] === member.seat) this.slots[from] = emptySeat(from)
+    if (from < SLOTS && this.slots[from] === member.seat) this.slots[from] = this.vacant(from)
     member.seat.place = place
-    if (place < SLOTS) this.slots[place] = member.seat
+    if (place >= SLOTS) return
+    // In a battle that was saved the army, the colour and the team belong to the place.
+    for (const name of this.battle ? OF_PLACE : []) {
+      const value = this.battle!.room.seats[place]!.values.get(name)
+      if (value === undefined) member.seat.values.delete(name)
+      else member.seat.values.set(name, value)
+    }
+    this.slots[place] = member.seat
   }
   private sendAway(member: Member): void {
     if (member.connection) closeWith(member.connection, 'removed')
@@ -565,7 +581,7 @@ export class RelayRoom {
     if (member.seat.place >= SLOTS) this.unseat(member)
     this.members = this.members.filter(other => other !== member)
     const { place } = member.seat
-    if (place < SLOTS) this.slots[place] = emptySeat(place)
+    if (place < SLOTS) this.slots[place] = this.vacant(place)
     if (this.host === place) {
       this.host = -1
       this.passOn(this.members)
@@ -873,6 +889,7 @@ export class RelayRoom {
     const { phase, game } = this
     const isHost = seat.place === this.host
     const isPlaying = game !== null && game.players.includes(member)
+    if (this.battle && (letter.kind === 'slots' || letter.kind === 'slot' || letter.kind === 'fill')) return
     switch (letter.kind) {
       case 'order': return game?.order(member, letter.bytes)
       case 'sum': {
@@ -938,7 +955,11 @@ export class RelayRoom {
       }
       case 'rename':
         // In a game nobody becomes somebody else.
-        if (phase === 'room' && !this.nameless.has(member.token)) seat.name = this.nameFor(letter.name, member) || seat.name
+        if (phase === 'room' && !this.nameless.has(member.token)) {
+          seat.name = this.nameFor(letter.name, member) || seat.name
+          const place = seat.place >= SLOTS ? this.placeOf(seat.name) : undefined
+          if (place !== undefined) this.reseat(member, place)
+        }
         break
       case 'ready':
         if (phase === 'room' && letter.changes === this.changes) seat.isReady = letter.is
@@ -1016,6 +1037,13 @@ export class RelayRoom {
         if (this.played) this.machines?.back(this.played.name, letter.frame / FRAMES_PER_SECOND)
         else this.goBack(letter.frame, now)
         return
+      case 'save':
+        if (!this.mayRule(member, now) || phase !== 'playing' || letter.game !== (this.played ? this.games : game?.number)) return
+        if (this.played) {
+          this.saves = true
+          this.machines?.save(this.played.name)
+        } else this.giveBattle(member, this.battleOfGame())
+        break
       case 'end':
         if (!this.mayRule(member, now) || phase === 'room' || letter.game !== (this.played ? this.games : game?.number)) return
         if (this.played && this.machines?.stateOf(this.played.name)) this.machines.over(this.played.name)
@@ -1045,7 +1073,7 @@ export class RelayRoom {
         if (!this.files.has(letter.name) && this.isOfRoom(letter.name)) this.askFor(letter.name)
         return
       case 'file':
-        if (!isHost) return
+        if (!isHost || letter.size > (letter.name === fileOfBattle(this.values.get(BATTLE) ?? '') ? MOST.battle : MOST.file)) return
         this.sent = { name: letter.name, size: letter.size, have: 0, pieces: [], usedAt: now }
         this.files.delete(letter.name)
         this.files.set(letter.name, this.sent)
@@ -1059,6 +1087,7 @@ export class RelayRoom {
         this.sent.have += letter.bytes.length
         this.sent.pieces.push(letter.bytes)
         this.sent.usedAt = now
+        if (this.sent.have === this.sent.size && this.sent.name === fileOfBattle(this.values.get(BATTLE) ?? '')) return this.openBattle(this.sent)
         if (this.startsWithFiles && this.lacking.length === 0) this.start(member, this.startsWithFiles.isWithout)
         return
       case 'rest':
@@ -1083,10 +1112,15 @@ export class RelayRoom {
     if (SOLE.has(name) && value !== '' && (!WHOLE.test(value) || this.hasAnother(seat, name, value))) return
     const values = place === GAME ? this.values : seat!.values
     if (values.get(name) === value) return
+    if (this.battle && !FACTS.has(name) && !(place === GAME && (name === BATTLE || name === LISTED))) return // All of that is as it was.
     if (place === GAME && values.has(FIXED) && (name === FIXED || values.get(FIXED)!.split(',').includes(name))) return
     const size = [...values].reduce((sum, [other, value]) => other === name ? sum : sum + (other.length + value.length) * 3, (name.length + value.length) * 3)
     if (size > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
     values.set(name, value)
+    if (place === GAME && name === BATTLE) {
+      this.battle = null
+      this.need(fileOfBattle(value))
+    }
     if (place === GAME && name === 'balance') this.need(this.nameOfSet())
     if (place === GAME && name === 'pack') this.need(this.nameOfPack())
     if (place === GAME && (name === 'map' || name === 'mapOf' || name === ANTI_MAPHACK)) this.need(this.nameOfMap())
@@ -1104,7 +1138,7 @@ export class RelayRoom {
     if (from === member.seat.place) this.reseat(member, to)
     else {
       const seat = this.slots[from]
-      if (!isHost || seat?.kind !== 'computer' || to >= SLOTS) return
+      if (!isHost || seat?.kind !== 'computer' || to >= SLOTS || this.battle) return
       this.slots[from] = emptySeat(from)
       this.slots[to] = Object.assign(seat, { place: to })
     }
@@ -1178,7 +1212,7 @@ export class RelayRoom {
     })
   }
   /** The map that is chosen now, the balance set, or the pack. What else somebody asks for the host does not hear of. */
-  private isOfRoom(name: string): boolean { return name === this.values.get('mapCRC') || name === this.nameOfSet() || name === this.nameOfPack() }
+  private isOfRoom(name: string): boolean { return name === fileOfBattle(this.values.get(BATTLE) ?? '') || name === this.values.get('mapCRC') || name === this.nameOfSet() || name === this.nameOfPack() }
   private isNeeded(name: string): boolean { return name === this.nameOfSet() || name === this.nameOfPack() || name === this.nameOfMap() }
   private need(name: string): void {
     if (name !== '' && !this.files.has(name)) this.askFor(name)
@@ -1194,7 +1228,7 @@ export class RelayRoom {
     const late = sitting.filter(player => (this.mainCode === '' ? player !== host && !(player.seat.isReady && player.connection) : !this.canBegin(player)))
     if (sitting.length === late.length || (!isWithout && late.some(({ beside }) => beside === ''))) return
     // It begins as soon as the machine can have the map and the balance set.
-    const { lacking } = this
+    const lacking = this.battle ? [] : this.lacking
     this.startsWithFiles = lacking.length === 0 ? null : { isWithout }
     if (this.startsWithFiles) return lacking.forEach(name => this.need(name))
     for (const member of late) {
@@ -1203,6 +1237,7 @@ export class RelayRoom {
       member.sitsOut = place
     }
     const players = sitting.filter(player => !late.includes(player))
+    if (this.battle) return this.goOnWith(this.battle)
     const [a, b, c, d] = this.random(4) as Uint8Array & [number, number, number, number]
     this.seed = (a | b << 8 | c << 16 | d << 24) >>> 0
     this.forgetFiles()
@@ -1295,18 +1330,123 @@ export class RelayRoom {
     this.changeSetup()
   }
 
+  // Another day (battle.ts)
+
+  private vacant(place: number): Seat {
+    const values = this.battle?.room.seats[place]?.values
+    return { ...emptySeat(place), ...(values && { values: new Map(OF_PLACE.flatMap(name => values.has(name) ? [[name, values.get(name)!]] : [])) }) }
+  }
+  /** Who has had a place in the battle that was saved has it again by his name, and everybody else chooses a free one. */
+  private placeOf(name: string): number | undefined {
+    const wanted = looks(cleanName(name, MOST.player))
+    return this.battle?.people.find(person => looks(person.name) === wanted && this.slots[person.place]?.kind === 'open')?.place
+  }
+  /** Who has a place in the match, and is not out of it for good. */
+  private get peopleNow(): Battle['people'] {
+    return [...this.began].map(([token, place]) => ({ place, name: this.members.find(member => member.token === token)?.seat.name ?? this.slots[place]!.name }))
+  }
+  private get ownFiles(): Battle['files'] {
+    return [...this.files.values()].filter(({ name, size, have }) => have === size && this.isNeeded(name)).map(({ name, pieces }) => ({ name, bytes: joined(pieces) }))
+  }
+  /** As it was at the last full minute, the newest of those of which there is a state: with it nobody has to play the whole match again. */
+  private battleOfGame(): Battle | null {
+    const { stream, saves, from } = this.game!, state = saves.states.at(-1), mark = saves.marks.findLast(({ frame }) => frame === state?.frame) ?? saves.marks.at(-1)!
+    if (mark.frame === 0) return null
+    const first = stream.after(0), bytes = state?.frame === mark.frame ? saves.read(state) : null
+    const before = fromBytes(roomField, blocksOf(stream.read(0, first)).next().value!.block)
+    return {
+      room: { ...before, code: '', battle: null }, people: this.peopleNow.filter(({ place }) => !mark.isOut.includes(place) && from <= mark.frame), seconds: Math.floor(mark.frame / FRAMES_PER_SECOND),
+      stream: stream.read(first, mark.end), mark: { ...mark, end: mark.end - first }, states: bytes ? [{ state: { ...state!, name: '', at: state!.at - first }, bytes }] : [], match: new Uint8Array(0), files: this.ownFiles,
+    }
+  }
+  private battleOfMatch({ seconds, bytes }: { seconds: number; bytes: Uint8Array }): Battle {
+    const none = beginning(0).marks[0]!
+    return { room: { ...this.view(0), code: '' }, people: this.peopleNow, seconds, stream: new Uint8Array(0), mark: none, states: [], match: bytes, files: this.ownFiles }
+  }
+  /** As a file that he has asked for. */
+  private giveBattle(host: Member, battle: Battle | null): void {
+    if (!battle) return
+    const bytes = toFile(battle)
+    this.files.set(BATTLE, { name: BATTLE, size: bytes.length, have: bytes.length, pieces: cutInPieces(bytes), usedAt: this.next })
+    host.wants = { name: BATTLE, next: -1 }
+  }
+  /** The host has opened one: everybody sits where he sat then, and all that was agreed on is as it was. */
+  private openBattle(file: File): void {
+    this.files.delete(file.name)
+    this.sent = null
+    const battle = fromFile(joined(file.pieces)), word = this.values.get(BATTLE)!, online = this.values.get(LISTED)
+    this.isChanged = true
+    if (typeof battle === 'string') return void this.values.delete(BATTLE)
+    for (const member of this.members) if (member.seat.place < SLOTS) this.leaveSlot(member)
+    this.battle = battle
+    this.values.clear()
+    for (const [name, value] of battle.room.values) if (name !== LISTED && name !== STARTS) this.values.set(name, value)
+    this.values.set(BATTLE, word)
+    if (online !== undefined) this.values.set(LISTED, online)
+    const isOfSomebody = (place: number): boolean => battle.people.some(person => person.place === place)
+    this.slots = battle.room.seats.filter(({ place }) => place < SLOTS).map(({ place, kind, values }) => isOfSomebody(place) ? this.vacant(place) : { ...this.vacant(place), kind: kind === 'computer' ? 'computer' : 'closed', values: new Map(values) })
+    for (const { name, bytes } of battle.files) this.files.set(name, { name, size: bytes.length, have: bytes.length, pieces: cutInPieces(bytes), usedAt: this.next })
+    for (const member of this.members) {
+      const place = this.placeOf(member.seat.name)
+      if (place !== undefined) this.reseat(member, place)
+    }
+    this.changeSetup()
+  }
+  /** To the first free place behind all slots, where he waits for what becomes of them. */
+  private leaveSlot(member: Member): void { this.reseat(member, this.emptyPlace(PLACES)!) }
+  /** With those who are here. For each of the others there is somebody who is gone, and a computer plays for him until he comes and says who he is (claims.ts). */
+  private goOnWith(battle: Battle): void {
+    const { mark, people } = battle, now = this.next
+    this.battle = null
+    this.values.delete(BATTLE)
+    this.values.delete(STARTS)
+    for (const { place, name } of people) {
+      if (this.slots[place]!.kind === 'player') continue
+      const seat: Seat = { ...this.slots[place]!, kind: 'player', id: ++this.people, name, isLetGo: true }
+      this.slots[place] = seat
+      this.members.push(new Member(Array.from(this.random(16), byte => byte.toString(16).padStart(2, '0')).join(''), null, seat, now))
+    }
+    const players = this.members.filter(({ seat }) => seat.place < SLOTS)
+    this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
+    this.came.clear()
+    this.claims = new Claims()
+    this.handover = null
+    for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, left: 0, asksPause: false, without: [] })
+    for (const member of this.members) member.hasLeft = false
+    if (battle.match.length > 0) return this.haveItPlayed(players, { bytes: battle.match, absent: players.filter(({ connection }) => !connection).map(({ seat }) => seat.place) })
+    this.game?.saves.forget()
+    this.reached = this.falls = 0
+    const number = ++this.games, { shelf } = this, seats = battle.room.seats.filter(({ place }) => place < SLOTS).map(seat => ({ ...seat, name: this.slots[seat.place]!.name }))
+    const setup: Room = { ...battle.room, code: this.code, game: number, back: mark.frame, watch: this.watch, wait: this.wait ?? usualWaiting(players.length), seats }
+    const first = withLength(toBytes(roomField, setup)), saves = new Saves(shelf ?? new Memory(), `${this.code}-${number}`, beginning(first.length))
+    saves.marks.push({ ...mark, end: mark.end + first.length })
+    for (const { state, bytes } of battle.states) saves.bring({ ...state, at: state.at + first.length }, bytes)
+    const pending: FrameChange[] = []
+    for (const member of players) {
+      const { place, isHere } = member.seat, isLed = mark.isLetGo.includes(place)
+      if (!isHere && !isLed) pending.push({ slot: place, change: 'computer' })
+      member.seat.isLetGo = !isHere || isLed
+      if (battle.room.seats[place]!.kind === 'computer') this.came.set(member.token, 0)
+    }
+    this.seed = setup.seed
+    this.game = new Game(setup, players, { stream: joined([first, battle.stream]), isPaused: false, isHalved: mark.isHalved, pending, isWhole: true, from: mark.frame, saves })
+    for (const token of this.came.keys()) this.game.sits(this.began.get(token)!)
+    for (const member of this.members) member.watch(this.sees(member) ? this.game : null)
+    this.isChanged = true
+  }
+
   private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
   /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */
-  private haveItPlayed(players: Member[]): void {
+  private haveItPlayed(players: Member[], saved?: { bytes: Uint8Array; absent: number[] }): void {
     const { slots, values, machines } = this, members = this.members.filter(member => this.sees(member))
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
     const seats: Ticketed[] = members.map(({ token, seat }) => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name }))
     const hasBegun = machines?.begin({
       name, number: game, settings: settingsOf({ seats: slots, values }, this.seed, this.textOfSet()), steps: values.get('rules') === '1' ? 60 : 30,
       // Nobody waits here. So long somebody is gone until a computer plays for him, if the host has not said how long.
-      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats, host: tickets.get(this.hostsToken) ?? new Uint8Array(16), map: joined(this.files.get(this.nameOfMap())?.pieces ?? []),
-    }, this.mainCode !== '')
+      patience: this.wait?.each ?? (players.length < 32 ? 30 : 20), strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats, host: tickets.get(this.hostsToken) ?? new Uint8Array(16), map: saved ? new Uint8Array(0) : joined(this.files.get(this.nameOfMap())?.pieces ?? []),
+    }, this.mainCode !== '', saved)
     if (!hasBegun && this.mainCode !== '') {
       // It has gone meanwhile: then each of them works it out.
       this.values.delete(ANTI_MAPHACK)
@@ -1346,6 +1486,11 @@ export class RelayRoom {
       played.host = this.hostsToken
       this.machines!.host(played.name, ticket)
     }
+    const saved = this.saves ? this.machines?.savedOf(played.name) : null, host = this.members.find(({ seat }) => seat.place === this.host)
+    if (saved) {
+      this.saves = false
+      if (host) this.giveBattle(host, this.battleOfMatch(saved))
+    }
     this.moved = this.moved.filter(({ until }) => now < until)
     for (const moved of state ? this.moved.filter(({ at }) => now - at > 1000) : []) {
       moved.at = now
@@ -1378,7 +1523,7 @@ export class RelayRoom {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
     const { code, host, phase, seed, watch, isLocked, back, changes, values, game } = this
     const wait = this.wait ?? usualWaiting(this.slots.filter(({ kind }) => kind === 'player').length)
-    return { code, me, host, phase, game: this.played ? this.games : game?.number ?? 0, seed: this.played ? 0 : seed, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, isLocked, beside: this.besideNow, main: this.mainNow, back, changes, values, seats: [...this.slots, ...watchers] }
+    return { code, me, host, phase, game: this.played ? this.games : game?.number ?? 0, seed: this.played ? 0 : seed, battle: this.battle && { seconds: this.battle.seconds, people: this.battle.people }, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, isLocked, beside: this.besideNow, main: this.mainNow, back, changes, values, seats: [...this.slots, ...watchers] }
   }
   private askFor(name: string): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)

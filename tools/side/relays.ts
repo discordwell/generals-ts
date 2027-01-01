@@ -44,10 +44,21 @@ export async function withRepository<T>(work: (folder: string) => Promise<T>): P
 /** In the shell of the machine: the programs that run in this folder. */
 const ours = (place: string): string => `ours() { for at in /proc/[0-9]*/cwd; do case "$(readlink $at)/" in "$HOME/${place}/"*) pid=\${at#/proc/}; echo "\${pid%/cwd}";; esac; done; }
 `
+/** What starts it, and again whenever it has ended */
+const loop = (hasKey: boolean, words: readonly string[], environment: readonly string[]): string => `cat > run.sh <<'END'
+#!/bin/bash
+cd "$(dirname "$0")/page"
+${environment.map(word => `export ${word}\n`).join('')}while :; do
+  node tools/relay.ts ${words.join(' ')}${hasKey ? ' --key=../key' : ''}
+  echo "it has ended ($?), and starts again"
+  sleep 1
+done
+END
+`
 /** A relay that runs there all year as a service (tools/relay.ts install) has the same port. It goes on when the evening is over. Nobody is thrown out of a room there. */
 const SERVICE = 'generals-relay', BEFORE = '.evening-before'
-/** Ends what of ours runs there and puts the repository and the key there. `words`: those behind `node tools/relay.ts`. */
-export async function put(name: string, repository: string, key: string | null, words: readonly string[], environment: readonly string[] = []): Promise<void> {
+/** Ends what of ours runs there and puts the repository and the key there. `words`: those behind `node tools/relay.ts`. `rooms`: a folder with those of another relay (copies.ts), which stand there then. */
+export async function put(name: string, repository: string, key: string | null, words: readonly string[], environment: readonly string[] = [], rooms = ''): Promise<void> {
   await on(name, `export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user is-active -q ${SERVICE} 2> /dev/null || exit 0
 port=$(systemctl --user show ${SERVICE} -p ExecStart --value | grep -o 'relay.ts [0-9]*' | grep -o '[0-9]*$')
@@ -56,6 +67,7 @@ people=$(curl -s -m 5 "http://127.0.0.1:$port/health" | grep -o '"players":[0-9]
 systemctl --user stop ${SERVICE} && touch ${BEFORE}`)
   await on(name, `${ours(PLACE)}cd "$HOME"; kill -9 $(ours) 2> /dev/null; rm -rf "$HOME/${PLACE}"; mkdir -p ${PLACE}/page; chmod 700 ${PLACE}`)
   await send(repository, name, `${PLACE}/page`)
+  if (rooms) await send(rooms, name, `${PLACE}/page/build/relay/given`)
   await on(name, `set -e
 cd ${PLACE}
 umask 077
@@ -63,16 +75,7 @@ git -C page reset -q --hard
 ${key === null ? '' : `cat > key <<'END'
 ${key}
 END
-`}cat > run.sh <<'END'
-#!/bin/bash
-cd "$(dirname "$0")/page"
-${environment.map(word => `export ${word}\n`).join('')}while :; do
-  node tools/relay.ts ${words.join(' ')}${key === null ? '' : ' --key=../key'}
-  echo "it has ended ($?), and starts again"
-  sleep 1
-done
-END
-chmod 700 run.sh`)
+`}${loop(key !== null, words, environment)}chmod 700 run.sh`)
 }
 /** Starts it, unless it runs. */
 export const start = async (name: string): Promise<void> => void await on(name, `${ours(PLACE)}pgrep -f 'tools/relay.ts [0-9]' | grep -qxFf <(ours) && exit 0
@@ -83,6 +86,18 @@ sleep 1
 kill -0 $!`)
 /** Ends the program, and the loop around it starts it again. For one that does not answer any more: its games lie on the disk. */
 export const restart = async (name: string): Promise<void> => void await on(name, `${ours(PLACE)}kill -9 $(pgrep -f 'tools/relay.ts [0-9]' | grep -xFf <(ours))`)
+/** Where the rooms lie, of this commit. */
+export const roomsAt = (commit: string): string => `${PLACE}/page/build/relay/${commit}/build/rooms`
+/** It runs with other words from now on. Its rooms lie on the disk, and stand again after some seconds. */
+export async function change(name: string, hasKey: boolean, words: readonly string[], environment: readonly string[] = []): Promise<void> {
+  await on(name, `set -e
+cd ${PLACE}
+umask 077
+rm -f run.sh # The one that runs is being read.
+${loop(hasKey, words, environment)}chmod 700 run.sh`)
+  await on(name, `${ours(PLACE)}kill -9 $(ours) 2> /dev/null; true`)
+  await start(name)
+}
 /** Waits until the page is made and the relay hands it out. */
 export async function isReady(name: string): Promise<void> {
   await on(name, `cd ${PLACE}/page

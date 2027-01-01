@@ -28,6 +28,7 @@ import {
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
+import { BATTLE, fileOfBattle, fromFile, wordOf } from '../net/battle.ts'
 import { dealt } from '../net/dealt.ts'
 import { startsIn } from '../net/beside.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
@@ -94,6 +95,8 @@ export const LANRoomFile = {
   },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
   showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void }) => void) | null,
+  /** Gets a battle that the host has saved, and how many seconds of it have been played. */
+  onBattle: null as ((bytes: Uint8Array, seconds: number) => void) | null,
   /** It is not played after all. */
   endMatch: null as (() => void) | null,
   /** Somebody in this room has other files than this player. */
@@ -291,6 +294,8 @@ export class LANRoom {
   /** The same of the line to the machine that plays the match for all. */
   private m_isMatchLost = false
   private m_matchLostAt = Infinity
+  /** The last one that has come as a file */
+  private m_battle: Lobby['file'] = null
   /** When this player was last gone himself. */
   private m_returnedAt = -Infinity
   /** Since when the clock stands still for a slot, or 0. */
@@ -367,6 +372,7 @@ export class LANRoom {
     const old = this.m_room
     this.m_room = room
     this.countDown(old !== room)
+    this.lookForBattle()
     const { aside } = this.m_lobby
     if (aside && aside !== this.m_aside) {
       this.m_aside = aside
@@ -889,6 +895,27 @@ export class LANRoom {
   /** All see the score. */
   RequestEnd(): void { this.m_lobby.tell({ kind: 'end', game: this.m_room!.game }) }
   /** Somebody else is the host from now on, and this player stands in for him. */
+  /** The match as it is now becomes a file for the host, and comes to LANRoomFile.onBattle. */
+  RequestSave(): void { this.m_lobby.tell({ kind: 'save', game: this.m_room!.game }) }
+  /** The next match of this room is the one in this file, by the host. */
+  RequestBattle(bytes: Uint8Array): void {
+    const battle = fromFile(bytes)
+    if (battle === 'other') return this.say('This file is no saved battle.')
+    // Of the one who was the host then. Guests of a match that a machine plays may have another browser.
+    if (battle === 'version' || battle.room.seats.find(({ place }) => place === battle.room.host)?.values.get('program') !== ownProgram()) return this.say('This battle was saved with another version of the game. Only that version can open it.')
+    const word = wordOf(bytes, battle.seconds)
+    this.m_lobby.offer(fileOfBattle(word), bytes)
+    this.m_lobby.tell({ kind: 'set', place: GAME, name: BATTLE, value: word })
+  }
+  /** It is not played after all. */
+  RequestNoBattle(): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: BATTLE, value: '' }) }
+  private lookForBattle(): void {
+    const { file } = this.m_lobby
+    if (file?.name !== BATTLE || !file.bytes || file === this.m_battle) return
+    this.m_battle = file
+    const battle = fromFile(file.bytes)
+    if (typeof battle !== 'string') LANRoomFile.onBattle?.(file.bytes, battle.seconds)
+  }
   /** Who asks for the place of somebody who is missing is he, or not. */
   RequestAnswer(id: number, is: boolean): void { this.m_lobby.tell({ kind: 'answer', id, is }) }
   RequestHost(id: number): void { this.m_lobby.tell({ kind: 'host', id }) }

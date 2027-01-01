@@ -26,6 +26,9 @@ export const LIMITS = {
   silent: 20_000,
   unknown: 5_000,
   empty: 10 * 60_000,
+  /** The same while a match runs in it: a house may have no line for a while, or no power. Where a machine plays it nobody else can have that one meanwhile (ALONE in rust/host/src/play.rs). */
+  inMatch: 2 * 3600_000,
+  inMatchOfMachine: 35 * 60_000,
   old: 24 * 3600_000,
   /** Packets of one connection, in a second and at once. */
   packets: 600,
@@ -365,7 +368,7 @@ export class Relay {
     return next
   }
   private look(now: number): void {
-    const { silent, unknown, empty, old, bytes, bytesOfAddress } = this.limits
+    const { silent, unknown, empty, inMatch, inMatchOfMachine, old, bytes, bytesOfAddress } = this.limits
     for (const [connection, peer] of this.peers) {
       if (now - peer.heardAt <= silent && (peer.member || now - peer.openedAt <= unknown)) continue
       connection.close()
@@ -373,7 +376,8 @@ export class Relay {
     }
     for (const kept of this.rooms.values()) {
       if (kept.room.members.some(({ connection, beside }) => connection || beside !== '')) kept.usedAt = now
-      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept, !kept.room.isLeft && this.beside?.isSure === false)
+      const { phase, isPlayed } = kept.room.now
+      if (kept.room.isLeft || now - kept.usedAt > (phase === 'room' ? empty : isPlayed ? inMatchOfMachine : inMatch) || now - kept.madeAt > old) this.end(kept, !kept.room.isLeft && this.beside?.isSure === false)
     }
     if (this.bytes > bytes || (this.largest?.ofAddress ?? 0) > bytesOfAddress) this.endLargest()
   }

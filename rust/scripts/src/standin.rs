@@ -28,6 +28,10 @@ const SQUARES: [(&str, Real); 2] = [("InnerPerimeter", 500.0), ("OuterPerimeter"
 pub fn isOrderOfAbsent(w: &W, player: u8, kind: GameMessage_Type) -> bool {
     engine(w).m_isAway.has(player) && ![MSG_TAKE_OVER, MSG_HAND_BACK, GameMessage_Type::MSG_SELF_DESTRUCT].contains(&kind)
 }
+/// A computer has his place now.
+pub fn isAway(w: &W, player: u8) -> bool {
+    engine(w).m_isAway.has(player)
+}
 /// Which team a script speaks of, whenever it says "this team"
 pub fn conditionTeamName(w: &W, script: &Script) -> AsciiString {
     let (mut single, mut multiple) = (None, None);

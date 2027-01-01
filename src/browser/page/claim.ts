@@ -11,7 +11,7 @@ const PATIENCE = 5000
 
 const WORDS: Readonly<Record<Answer, (name: string) => string>> = {
   asked: () => 'The host is asked. Stay on this page.', yes: () => 'The host has let you in.', no: () => 'The host has said no.',
-  nobody: name => `No ${name} is missing. Write the name that you had in the match.`, here: name => `${name} is still connected. Close the game on the other computer.`,
+  nobody: name => `Nobody called ${name} is missing. Write the name that you had in the match.`, here: name => `${name} is still connected. Close the game on the other computer.`,
 }
 
 export class Claim {

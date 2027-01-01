@@ -50,7 +50,7 @@ import { pageModels } from './pagemodels.ts'
 import { PackSeat } from './packseat.ts'
 import type { SaidBefore } from './packwork.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
-import { SLOTS, type Waiting } from '../../net/protocol.ts'
+import { FRAMES_PER_SECOND, SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
 import type { BesideNow } from './out.ts'
 import type { People } from './people.ts'
@@ -494,7 +494,7 @@ function tellRoom(): void {
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
-    waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
+    waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
@@ -550,6 +550,10 @@ link.on('back', () => G.TheLAN?.RequestGoBack())
 link.on('end', () => G.TheLAN?.RequestEnd())
 link.on('start without', () => StartPressed(true))
 link.on<{ id: number; is: boolean }>('answer', ({ id, is }) => G.TheLAN?.RequestAnswer(id, is))
+link.on('save battle', () => G.TheLAN?.RequestSave())
+link.on<Uint8Array>('open battle', bytes => G.TheLAN?.RequestBattle(bytes))
+link.on('no battle', () => G.TheLAN?.RequestNoBattle())
+LANRoomFile.onBattle = (bytes, seconds) => link.send('battle', { bytes, seconds })
 link.on<number>('make host', id => G.TheLAN?.RequestHost(id))
 link.on<number>('look on', seconds => G.TheLAN?.RequestLookOn(seconds))
 link.on<number>('look at', place => run(() => lookAtPlayer(place)))

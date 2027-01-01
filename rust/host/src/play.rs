@@ -7,7 +7,7 @@ use crate::late::{Late, Turn as LateTurn};
 use crate::letters::{Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
-use crate::ours::{Heard, Ours, Stands, Wish};
+use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
 use crate::rate::Load;
 use crate::setup::{self, Setup};
@@ -41,8 +41,8 @@ const PAUSES: u32 = 2;
 const WAITS_AGAIN: Duration = Duration::from_secs(10);
 /// For so long the match is still there when it is over, for those whose line has just broken off.
 const LINGERS: Duration = Duration::from_secs(60);
-/// With nobody there it ends after so long.
-const ALONE: Duration = Duration::from_secs(900);
+/// With nobody there it ends after so long: a house may have no line for a while, or no power.
+const ALONE: Duration = Duration::from_secs(1800);
 /// Lines of chat at once, and seconds until there is one more
 const LINES: f64 = 5.0;
 const LINE: f64 = 2.0;
@@ -148,7 +148,7 @@ pub struct Play {
     phase: Phase,
     /// The relay has ended it.
     isEnded: bool,
-    next: Option<Setup>,
+    next: Option<Next>,
     /// The host wants it to go on from this state. It lies here, or `wants`: the second machine has it, and sends it.
     back: Option<u32>,
     wants: Option<u32>,
@@ -187,7 +187,7 @@ pub struct Play {
 /// Why this machine plays no more
 pub enum End {
     /// And perhaps the next one of the room has to begin already.
-    Over(Option<Setup>),
+    Over(Option<Next>),
     /// The other machine has gone on with it.
     Led,
     /// The host has it go on from an earlier state.
@@ -215,6 +215,8 @@ pub struct Place<'a> {
 pub struct Before {
     pub step: u32,
     pub stands: Vec<Stand>,
+    /// It was saved, and begins on another day: these slots are of people who have not come, and all others are waited for as at the beginning of any match.
+    pub absent: Option<Vec<u8>>,
 }
 
 impl Play {
@@ -226,13 +228,21 @@ impl Play {
         let secret = u32::from_le_bytes(crate::chance());
         let seat = |person: &Person| Seat::new(game.players.get(usize::from(person.slot)).copied().flatten(), secret);
         let mut seats: Vec<Seat> = people.all.iter().map(seat).collect();
-        // It plays until whoever has come late is seen here.
-        if !place.isLed {
-            people.all.iter().zip(&mut seats).filter(|(person, _)| game.isComputers(usize::from(person.slot))).for_each(|(_, seat)| seat.is = Is::Computer)
+        // It plays until whoever has its place is seen here.
+        for (person, seat) in people.all.iter().zip(&mut seats) {
+            if !place.isLed && game.isLed(usize::from(person.slot)) {
+                seat.is = Is::Computer
+            }
+        }
+        let mut orders = Vec::new();
+        let absent = before.as_ref().and_then(|it| it.absent.as_deref()).unwrap_or_default();
+        for (_, seat) in people.all.iter().zip(&mut seats).filter(|(person, seat)| absent.contains(&person.slot) && seat.is == Is::Here) {
+            orders.extend(seat.player.map(|player| Message { kind: MSG_TAKE_OVER, player, arguments: vec![Argument([setup.strength, 0, 0, 0])] }));
+            seat.is = Is::Computer
         }
         let mut told = vec![None; seats.len()];
         let isNew = before.is_none();
-        let step = before.as_ref().map_or(0, |it| it.step);
+        let (step, gathers) = before.as_ref().map_or((0, true), |it| (it.step, it.absent.is_some()));
         for stand in before.into_iter().flat_map(|it| it.stands) {
             let who = usize::from(stand.who);
             let (Some(person), Some(seat)) = (people.all.get_mut(who), seats.get_mut(who)) else { continue };
@@ -270,7 +280,7 @@ impl Play {
         if later.is_some() {
             seats.iter_mut().filter(|it| it.player.is_none()).for_each(|it| it.isLate = true)
         }
-        let phase = if isNew { Phase::Gathering { since: now } } else { Phase::Playing };
+        let phase = if gathers { Phase::Gathering { since: now } } else { Phase::Playing };
         Play {
             watch: Watch::new(setup.steps, &net),
             outAt: vec![None; game.players.len()],
@@ -286,7 +296,7 @@ impl Play {
             secret,
             step,
             told,
-            orders: Vec::new(),
+            orders,
             phase,
             isEnded: false,
             next: None,
@@ -341,6 +351,7 @@ impl Play {
                 self.ours.send(&self.net, &Entry::Ran(self.step).write())
             }
             let ran = Instant::now();
+            self.ours.goOnGiving(&self.net);
             self.letters(goes, ran);
             self.lateLetters(ran);
             // The clock goes on by as much as the step has counted, which is two when there are half as many.
@@ -477,7 +488,11 @@ impl Play {
                 self.write(&Entry::Name(seat))
             }
             // Who still looks at the end of this one is told that it is over, and comes to the next.
-            Wish::Begin(setup) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(setup)),
+            Wish::Begin(next) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(next)),
+            Wish::Save { of } if of == self.setup.name && self.phase == Phase::Playing => {
+                let bytes = crate::log::forAnotherDay(&self.setup, self.step, self.game.rate(), self.game.state());
+                self.ours.give(&of, self.step / self.setup.steps, bytes)
+            }
             Wish::Seat { of, ticket, name } if of == self.setup.name => self.sit(setup::Seat { ticket, slot: WATCHER, name }),
             Wish::Sit { of, ticket, name, slot } if of == self.setup.name => {
                 let isFree = self.game.isComputers(usize::from(slot)) && self.nameOf(usize::from(slot)).is_none();
@@ -920,7 +935,7 @@ impl Play {
         self.ours.sendAway(&self.net);
         (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
         self.watch.say(&format!("goes back to second {}", step / self.setup.steps));
-        Ok(Some(Before { step, stands }))
+        Ok(Some(Before { step, stands, absent: None }))
     }
     /// Of whom something has changed since the log has heard of him last
     fn changed(&mut self) -> Vec<Stand> {

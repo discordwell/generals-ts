@@ -51,6 +51,9 @@ export async function bringHome(name: string, place: string, folder: string): Pr
   await ended(child, `${name}: to fetch ${place}`, 600)
 }
 
+/** A program there, for as long as the line holds. */
+export const lineTo = (name: string, words: string): Line => spawn('ssh', [...config(), ...QUICK, name, words], { stdio: ['pipe', 'pipe', 'ignore'] })
+
 const eye = Buffer.from(readFileSync(new URL('eye.ts', import.meta.url))).toString('base64')
 type Line = ChildProcessByStdio<Writable, Readable, null>
 
@@ -72,7 +75,7 @@ export class Eye {
   }
   private open(): void {
     const words = `exec node --disable-warning=ExperimentalWarning --input-type=module-typescript -e "$(echo ${eye} | base64 -d)" ${MARK} '${JSON.stringify(this.options)}'`
-    const line: Line = this.line = spawn('ssh', [...config(), ...QUICK, this.name, words], { stdio: ['pipe', 'pipe', 'ignore'] })
+    const line: Line = this.line = lineTo(this.name, words)
     line.stdin.on('error', () => {})
     line.once('error', () => {}).once('close', () => void (this.isClosed || setTimeout(() => this.open(), AGAIN)))
     createInterface(line.stdout).on('line', text => {

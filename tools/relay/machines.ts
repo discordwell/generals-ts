@@ -4,9 +4,10 @@
 import type { IncomingMessage } from 'node:http'
 import { connect as connectPlain, type Socket } from 'node:net'
 import { connect as connectSecurely } from 'node:tls'
+import { gunzip, gzip } from 'node:zlib'
 import { fromBytes, toBytes } from '../../src/net/bytes.ts'
 import type { Army } from '../../src/net/protocol.ts'
-import { type FromMachine, fromMachine, type Machines, type Match, type ToMachine, toMachine } from '../../src/net/machines.ts'
+import { type FromMachine, fromMachine, type Machines, type Match, PIECE, type ToMachine, toMachine } from '../../src/net/machines.ts'
 import { Called, type Hears, type Way } from './called.ts'
 import type { WebSocketLine } from './websocket.ts'
 
@@ -17,6 +18,8 @@ const QUIET = 1700
 const AGAIN = 1000
 /** So long a guest's line may take to a machine. */
 const REACHED = 2000
+/** So large may a match be that is saved, before it is packed. */
+const MOST_SAVED = 1 << 28
 /** What a page asks for: /play/MATCH/NAME, where the name is that of one of its three lines. */
 const PLAY = /^(?:\/[a-z0-9]+)?\/play\/([a-z0-9-]{1,40})\/([0-9a-f]{33})$/
 
@@ -91,6 +94,9 @@ class Machine {
   refuses = ''
   /** What the computers of the match have that it leads */
   armies: Extract<FromMachine, { kind: 'armies' }> | null = null
+  /** What comes of a match for another day, and what has come, packed. */
+  private coming: { match: string; have: number; pieces: Uint8Array[] } | null = null
+  saved: { match: string; seconds: number; bytes: Uint8Array } | null = null
 
   constructor(address: string, key: string) {
     const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null } }
@@ -99,9 +105,30 @@ class Machine {
   private hear(bytes: Uint8Array): void {
     const said = fromBytes(fromMachine, bytes)
     if (said.kind === 'armies') return void (this.armies = said)
+    if (said.kind === 'saved') return this.take(said)
     if (said.kind === 'cannot') this.refuses = said.match
     this.last = said.kind === 'state' ? { said, at: performance.now() } : null
     if (said.kind === 'state' && said.match !== '') [this.led, this.ledAt] = [said.match, performance.now()]
+  }
+  private take({ match, seconds, size, at, bytes }: Extract<FromMachine, { kind: 'saved' }>): void {
+    if (at === 0) this.coming = { match, have: 0, pieces: [] }
+    const { coming } = this
+    if (!coming || coming.match !== match || coming.have !== at || size > MOST_SAVED) return void (this.coming = null)
+    coming.pieces.push(bytes.slice())
+    coming.have += bytes.length
+    if (coming.have < size) return
+    this.coming = null
+    gzip(Buffer.concat(coming.pieces), { level: 5 }, (error, bytes) => { if (!error) this.saved = { match, seconds, bytes } })
+  }
+  /** What a machine has given of a match goes there before it begins. */
+  begin(setup: Match, { bytes, absent }: { bytes: Uint8Array; absent: number[] }): void {
+    gunzip(bytes, { maxOutputLength: MOST_SAVED }, (error, whole) => {
+      if (error) this.refuses = setup.name
+      else {
+        for (let at = 0; at < whole.length; at += PIECE) this.tell({ kind: 'saved', match: setup.name, at, bytes: whole.subarray(at, at + PIECE) })
+        this.tell({ kind: 'begin', setup, absent })
+      }
+    })
   }
   /** Null: it is not there. */
   get state(): State | null {
@@ -166,13 +193,14 @@ export class PlayingMachines implements Machines {
   }
   get canPlayBeside(): boolean { return this.pairs.some(pair => pair.isBeside && pair.isFree) }
   get areThere(): boolean { return this.pairs.some(pair => !pair.isBeside && pair.machines.some(({ state }) => state)) }
-  begin(match: Match, isBeside = false): boolean {
+  begin(match: Match, isBeside = false, saved?: { bytes: Uint8Array; absent: number[] }): boolean {
     const pair = this.pairs.find(pair => pair.isBeside === isBeside && pair.isFree)
     // The one that still shows the end of the match before plays the next one too.
     const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state }) => state)
     if (!pair || !machine) return false
     pair.match = match.name
-    machine.tell({ kind: 'begin', setup: match })
+    if (saved) machine.begin(match, saved)
+    else machine.tell({ kind: 'begin', setup: match, absent: [] })
     machine.begins(match.name)
     return true
   }
@@ -192,6 +220,12 @@ export class PlayingMachines implements Machines {
   host(match: string, ticket: Uint8Array): void { this.tell(match, { kind: 'host', match, ticket }) }
   name(match: string, ticket: Uint8Array, name: string): void { this.tell(match, { kind: 'name', match, ticket, name }) }
   again(match: string, was: Uint8Array, ticket: Uint8Array): void { this.tell(match, { kind: 'again', match, was, ticket }) }
+  save(match: string): void { this.tell(match, { kind: 'save', match }) }
+  savedOf(match: string): { seconds: number; bytes: Uint8Array } | null {
+    const machine = this.pairOf(match)?.machines.find(({ saved }) => saved?.match === match), saved = machine?.saved ?? null
+    if (machine) machine.saved = null
+    return saved
+  }
   end(match: string): void {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })

@@ -191,7 +191,7 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
     for Seat { ticket, slot, .. } in first.iter().flat_map(|it| &it.seats) {
         println!("ticket {slot} {}", hex(ticket as &Ticket))
     }
-    stand.run(net, first, isFirst)
+    stand.run(net, first.map(|setup| ours::Next { setup, ..Default::default() }), isFirst)
 }
 
 fn again(words: &Words) -> Result<(), String> {
@@ -209,7 +209,7 @@ fn again(words: &Words) -> Result<(), String> {
         Some(log::Entry::State { step, rate, bytes, .. }) => {
             game.step(&[]);
             game.take(&bytes, rate)?;
-            Some(play::Before { step, stands: Vec::new() })
+            Some(play::Before { step, stands: Vec::new(), absent: None })
         }
         _ => None,
     };

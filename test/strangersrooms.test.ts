@@ -451,7 +451,7 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
     // Where a machine plays the match of some rooms it may say anything too.
     const machines: Machines = {
       areThere: true, canPlayBeside: seed % 2 === 0, begin: () => random() < 0.9, stateOf: () => (random() < 0.3 ? null : { seconds: 100, isOver: random() < 0.02, back: random() < 0.5 ? 60 : 0, isRefused: random() < 0.02 }),
-      armiesOf: () => Array.from({ length: Math.floor(random() * 4) }, () => ({ slot: Math.floor(random() * 8), side: 2, units: 9, buildings: 2 })), seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
+      armiesOf: () => Array.from({ length: Math.floor(random() * 4) }, () => ({ slot: Math.floor(random() * 8), side: 2, units: 9, buildings: 2 })), seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {}, savedOf: () => null,
     }
     for (const robot of company.robots) robot.ordersInMinute = 0 // They count their orders, and here each of them has changed his page.
     const isPlayed = (): void => { if (seed % 3 === 0) for (const { room } of service.relay!['rooms'].values()) Object.assign(room, { machines }) }

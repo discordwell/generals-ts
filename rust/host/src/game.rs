@@ -7,7 +7,7 @@ use crate::ownmap::OwnMap;
 use crate::rate::FEW;
 use crate::setup::Setup;
 use door::Door;
-use enums::GameMessage_Type;
+use enums::{GameMessage_Type, PlayerType};
 use files::{Disk, FileSystem, Folder};
 use object::{Player as Side, PlayerList, Rules, Shown};
 use orders::Message;
@@ -186,6 +186,11 @@ impl Game {
     /// A computer plays here from the beginning on, whoever has its army now.
     pub fn isComputers(&self, slot: usize) -> bool {
         self.players.get(slot).is_some_and(|it| it.is_some()) && !self.info.m_slot[slot].isHuman()
+    }
+    /// A computer has the army of this slot now: its own, or that of somebody who is gone.
+    pub fn isLed(&mut self, slot: usize) -> bool {
+        let Some(player) = self.players.get(slot).copied().flatten() else { return false };
+        self.world.ask(|w| w[w.the::<PlayerList>().getNthPlayer(player)].m_playerType != PlayerType::PLAYER_HUMAN || scripts::isAway(w, player))
     }
     /// What the computers have that are not beaten
     pub fn armies(&mut self) -> Vec<Army> {

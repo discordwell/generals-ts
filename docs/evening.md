@@ -50,10 +50,25 @@ It looks at each machine from within, each second, and from outside, every three
 | A program has ended | On its machine something starts it again within a second. When that is gone too it is started from here. A match and a room lie on the disk and go on |
 | A program runs and does not answer, for 20 seconds | It is ended, and starts again: but only when nobody hears anything of it any more, so nobody is thrown out |
 | A disk is almost full | Our own old logs and older matches there are deleted |
-| A machine or its line is gone | Nothing. The second one has taken over by itself, and when the line is there again so is the first one |
+| A machine or its line is gone | Nothing. The second one has taken over by itself, and when the line is there again so is the first one. One that is gone for good you [replace](#a-machine-is-gone-for-good) |
 | The address of the evening leads nowhere, for a minute | With `--lead` it is led to the second relay |
 
 It never does what throws somebody out of a match. That is left to the red page and its button. It makes no machine, pays for none, and writes to nobody.
+
+## A machine is gone for good
+
+One command puts another machine in its place, with Linux and by `ssh` as the others:
+
+```
+node tools/evening-side.ts replace M1 M3                 # where the machines that play call the relays
+node tools/evening-side.ts replace M1 M3=https://E       # where they have addresses: each relay starts again once, and everybody is back after some seconds
+node tools/evening-side.ts replace R1 R3                 # a relay, when the address of R1 leads to R3: the pages that are open look for it there
+```
+
+- **Its other half still runs:** the new one stands by for it from then on, and nobody who plays notices anything.
+- **Both are gone:** the match goes on at the new one, as it was some ten seconds before the last one died. For that the computer that watches has all orders and the newest state in `build/evening-side/kept`, and the rooms of both relays. A match whose machines are gone waits for 20 minutes, and everybody reads "The game server is down. Your match is saved,
+  and goes on when the server is back." Most of these minutes go into renting a machine. The copying takes one or two.
+- **Nothing of a match goes to a relay by that.** What is kept has the names that people have called themselves and the words with which their pages come in. Only your user can read it, and `wipe` deletes it. Of a match that is over nothing stays there.
 
 ## After it
 
@@ -65,7 +80,7 @@ fetches the orders of the last ten matches into `build/evening-side/past`, witho
 
 ## What does not stand twice
 
-- What has taken over stands alone until the other one is there again. A machine that is gone for good nobody can start from here: then the evening goes on with one of its kind.
+- What has taken over stands alone until the other one is there again. When that is gone for good [another one](#a-machine-is-gone-for-good) has to take its place.
 - This program itself. When its computer ends nobody mends anything until somebody starts it again.
 
 ## Try it, and break it

@@ -115,6 +115,11 @@ export class Saves {
     this.states.push({ ...state, name })
     if (this.states.length > STATES) this.shelf.remove(this.states.shift()!.name)
   }
+  /** One of another day, which is whole and right. */
+  bring(state: Omit<SavedState, 'name'>, bytes: Uint8Array): void {
+    const name = this.nameOf(state.frame)
+    if (this.shelf.begin(name, bytes)) this.states.push({ ...state, name })
+  }
   read({ name, size }: SavedState): Uint8Array | null {
     const bytes = this.shelf.read(name)
     return bytes?.length === size ? bytes : null
