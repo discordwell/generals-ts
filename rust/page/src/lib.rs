@@ -25,11 +25,28 @@ unsafe extern "C" {
 }
 
 /// The folders of the player: of the game that is played, and of Generals beside Zero Hour. Outside of the page they are ZEROHOUR and GENERALS in the environment.
+///
+/// The page hands over what it has chosen of them. Natively a mod with other rules is left out too, or a referee and a machine that plays for all would go by other rules than every page: MODS=yes opens it.
+#[cfg(target_family = "wasm")]
 pub fn folders() -> [Arc<dyn Disk>; 2] {
-    #[cfg(target_family = "wasm")]
-    return [Arc::new(PlayersFolder(0)), Arc::new(PlayersFolder(1))];
-    #[cfg(not(target_family = "wasm"))]
-    ["ZEROHOUR", "GENERALS"].map(|name| -> Arc<dyn Disk> { files::Folder::new(std::env::var_os(name).unwrap_or_default()) })
+    [Arc::new(PlayersFolder(0)), Arc::new(PlayersFolder(1))]
+}
+#[cfg(not(target_family = "wasm"))]
+pub fn folders() -> [Arc<dyn Disk>; 2] {
+    static FOLDERS: std::sync::OnceLock<[Arc<dyn Disk>; 2]> = std::sync::OnceLock::new();
+    let open = |name: &str| -> Arc<dyn Disk> {
+        let folder = files::Folder::new(std::env::var_os(name).unwrap_or_default());
+        if std::env::var("MODS").is_ok_and(|mods| mods == "yes") {
+            return folder;
+        }
+        let (folder, out) = files::withoutMods(folder);
+        if !out.is_empty() {
+            let more = if out.len() > 5 { format!(" and {} more", out.len() - 5) } else { String::new() };
+            eprintln!("Without the mod in {name}, as every page that does not ask for it (MODS=yes opens it): {}{more}", out[..out.len().min(5)].join(", "))
+        }
+        folder
+    };
+    FOLDERS.get_or_init(|| ["ZEROHOUR", "GENERALS"].map(open)).clone()
 }
 
 #[cfg(target_family = "wasm")]

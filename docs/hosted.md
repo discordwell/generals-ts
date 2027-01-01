@@ -25,6 +25,8 @@ FAST=1 rust/x run host keep stand port=8100 key=KEY other=B:8100           # wai
 
 `KEY` is a file with 32 letters or more that nobody can guess, the same on all of them.
 
+A mod with other rules or models that lies in these folders is left out, as in every page that does not ask for it, and the program says at its start which: `MODS=yes` opens it. That holds for all programs that read the two folders natively.
+
 Whoever [hosts](hosting.md) at home gives the same two words in the environment, `MACHINES` and `MACHINES_KEY` (the key itself), before he starts the download.
 
 The room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.

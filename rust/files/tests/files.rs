@@ -220,3 +220,55 @@ fn the_first_game_may_be_in_another_language() {
     files.init(b"D:\\Old\\");
     assert_eq!(files.GetRegistryLanguage(), b"english");
 }
+
+/// The same cases as in test/mods.test.ts: what people have beside the game, as their patchers and mods name it.
+#[test]
+fn a_mod_with_other_rules_is_left_out_as_in_the_page() {
+    fn texts(language: &str) -> Vec<String> {
+        vec![format!("Data\\{language}\\generals.csf"), format!("Data\\{language}\\Language.ini")]
+    }
+    let pack = |names: &[String]| big(&names.iter().map(|name| (&name[..], "x")).collect::<Vec<_>>());
+    let of = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    let out = |beside: Vec<(&'static str, Option<Vec<String>>)>| {
+        let game = [
+            ("INIZH.big", of(&["Data\\INI\\GameData.ini", "Data\\INI\\Object\\x.ini"])),
+            ("W3DZH.big", of(&["Art\\W3D\\x.w3d"])),
+            ("EnglishZH.big", texts("English")),
+            ("W3DEnglishZH.big", [texts("English"), of(&["Data\\English\\Art\\W3D\\z.w3d"])].concat()),
+            ("AudioEnglishZH.big", of(&["Data\\Audio\\Sounds\\English\\x.wav"])),
+            ("Data/INI/INIZH.big", of(&["Data\\INI\\GameData.ini"])),
+            ("ZH_Generals/INI.big", of(&["Data\\INI\\GameData.ini"])),
+            ("ZH_Generals/English.big", texts("English")),
+        ];
+        let all = game.into_iter().map(|(name, inside)| (name, pack(&inside)));
+        let all = all.chain(beside.into_iter().map(|(name, inside)| (name, inside.map_or(b"x".to_vec(), |inside| pack(&inside)))));
+        let (disk, mut out) = files::withoutMods(Arc::new(Shelf(all.chain([("Data/Scripts/SkirmishScripts.scb", b"x".to_vec())]).collect())));
+        let mut files = FileSystem::default();
+        files.mount(b"", disk);
+        assert!(files.isLocal(b"INIZH.big") && out.iter().all(|path| !files.isLocal(path.as_bytes())));
+        out.sort();
+        out
+    };
+    let none: [&str; 0] = [];
+    assert_eq!(out(vec![]), none);
+    assert_eq!(
+        out(vec![
+            ("!HotkeysZH.big", Some(of(&["Data\\English\\generals.csf"]))),
+            ("340_ControlBarZH.big", Some(of(&["Window\\ControlBar.wnd", "Data\\INI\\ControlBarScheme.ini", "Data\\INI\\MappedImages\\x\\x.ini"]))),
+            ("Music2.big", Some(of(&["Data\\INI\\Music.ini"]))),
+            ("MyMaps.big", Some(of(&["Maps\\x\\x.map"]))),
+            ("Data/INI/Mouse.ini", None),
+        ]),
+        none
+    );
+    let hotkeys = || ("!HotkeysZH.big", Some(of(&["Data\\English\\generals.csf"])));
+    assert_eq!(out(vec![("!CameraZH.big", Some(of(&["Data/INI/GameData.ini"]))), hotkeys()]), ["!CameraZH.big"]);
+    assert_eq!(out(vec![("Data/INI/Weapon.ini", None), ("Art/W3D/x.W3D", None)]), ["Art/W3D/x.W3D", "Data/INI/Weapon.ini"]);
+    // Another game with units of its own goes with all its pictures and texts.
+    let mods = || vec![("!Mod_INI.big", Some(of(&["Data\\INI\\Object\\New.ini"]))), ("!Mod_Art.big", Some(of(&["Art\\Textures\\x.dds"]))), hotkeys()];
+    assert_eq!(out([mods(), vec![("GermanZH.big", Some(texts("German")))]].concat()), ["!HotkeysZH.big", "!Mod_Art.big", "!Mod_INI.big"]);
+    assert_eq!(out(vec![("Backup/INIZH.big", Some(of(&["Data\\INI\\Weapon.ini"])))]), ["Backup/INIZH.big"]);
+    // What an edition of the game brings in its own language is no mod, whatever it is.
+    let german = [texts("German"), of(&["Art\\W3D\\soldier.w3d"])].concat();
+    assert_eq!(out(vec![("GermanZH.big", Some(german.clone())), ("W3DGermanZH.big", Some(of(&["Art\\W3D\\soldier.w3d"])))]), none);
+}
