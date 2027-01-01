@@ -122,7 +122,12 @@ pub fn sum(bytes: &[u8]) -> u64 {
     };
     let (words, rest) = bytes.as_chunks::<8>();
     let sum = words.iter().fold(bytes.len() as u64, |sum, word| mix(sum, u64::from_le_bytes(*word)));
-    mix(sum, rest.iter().rev().fold(0, |word, &b| word << 8 | b as u64))
+    // Once more behind the last of them: whoever lays both halves over each other for a shorter number (`shorter`) would else undo the last step, and not see what differs in the upper half of the last word.
+    mix(mix(sum, rest.iter().rev().fold(0, |word, &b| word << 8 | b as u64)), 0)
+}
+/// The same in 32 bits, as it goes over the line to the others
+pub fn shorter(sum: u64) -> u32 {
+    (sum ^ sum >> 32) as u32
 }
 
 fn bytes<'a>(from: &mut &'a [u8], count: usize) -> Result<&'a [u8]> {

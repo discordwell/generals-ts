@@ -248,7 +248,7 @@ impl Game {
         self.sum = self.sum.rotate_left(7) ^ self.world.sum_of_share((self.step % SHARES) as usize, SHARES as usize);
         self.step.is_multiple_of(WORDS).then(|| {
             let sum = std::mem::take(&mut self.sum).rotate_left(7) ^ self.sum_of_what_is_seen();
-            (sum ^ sum >> 32) as u32
+            xfer::shorter(sum)
         })
     }
     /// While the map loads nobody minds a tenth of a second. Without it the rules for the other number of steps are read when they are needed first, and the game stands still for as long.
@@ -282,7 +282,7 @@ impl Game {
     /// The whole state in one number: what whoever gives a state and whoever takes it compare.
     pub fn sum(&self) -> u32 {
         let all = self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-        (all ^ all >> 32) as u32
+        xfer::shorter(all)
     }
 
     /// All that is needed to play it again up to here.

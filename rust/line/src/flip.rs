@@ -77,7 +77,7 @@ pub fn flip(history: &History, words: &Words) -> bool {
     let mut truth = begin(history, words);
     let (mut relay, mut done) = (Relay::default(), 0);
     let (mut noticed, mut without, mut stopped, mut given, mut wrong) = (Vec::new(), 0, 0, 0, 0);
-    let (mut healing, mut needs) = (Vec::new(), Vec::<usize>::new());
+    let (mut healing, mut needs, mut lost) = (Vec::new(), Vec::<usize>::new(), Vec::<usize>::new());
     /// A bit that has flipped: in which machine, when, what it was, and when somebody has noticed it
     struct Flipped {
         who: usize,
@@ -96,24 +96,18 @@ pub fn flip(history: &History, words: &Words) -> bool {
         }
         truth.frame(orders);
         truth.said();
-        for who in 0..count {
-            if let Err(what) = quietly(|| games[who].frame(orders)) {
+        for (who, game) in games.iter_mut().enumerate() {
+            if let Err(what) = quietly(|| game.frame(orders)) {
                 if verbose {
                     println!("step {step}, machine {who} has stopped: {what}")
                 }
-                // Its page is loaded anew, and gets the state of somebody else.
-                stopped += 1;
-                let mut anew = begin(history, words);
-                let giver = (0..count).find(|it| *it != who).expect("nobody plays alone");
-                anew.take(&games[giver].state()).unwrap_or_else(|error| panic!("{}", error.0));
-                games[who] = anew;
-                flipped = None;
-                next = step + 1 + dice.next(200) as u32;
+                lost.push(who);
+                continue;
             }
-            for (at, word) in games[who].said() {
+            for (at, word) in game.said() {
                 relay.hear(who, count, at, word, step)
             }
-            match games[who].healed() {
+            match game.healed() {
                 Some((Healed::NeedsState, _)) => needs.push(who),
                 Some((Healed::AsBefore, at)) => relay.stuck(who, count, at, &mut needs),
                 Some((Healed::Back, _)) if flipped.as_ref().is_some_and(|it| it.who == who) => {
@@ -127,13 +121,24 @@ pub fn flip(history: &History, words: &Words) -> bool {
                             it.noticed.unwrap_or(step) - it.step,
                             step - it.noticed.unwrap_or(step)
                         );
-                        games[who].differences.iter().take(5).for_each(|it| println!("    {} {}: {}: {} | {}", it.part, it.whose, it.field, it.mine, it.its))
+                        game.differences.iter().take(5).for_each(|it| println!("    {} {}: {}: {} | {}", it.part, it.whose, it.field, it.mine, it.its))
                     }
                     next = step + 1 + dice.next(200) as u32
                 }
                 _ => {}
             }
         }
+        // Its page is loaded anew, and gets the state of somebody else as soon as all have run this step.
+        for &who in &lost {
+            stopped += 1;
+            let giver = (0..count).find(|it| !lost.contains(it) && !games[*it].is_healing());
+            let state = giver.map_or(&truth, |giver| &games[giver]).state();
+            games[who] = begin(history, words);
+            games[who].take(&state).unwrap_or_else(|error| panic!("{}", error.0));
+            flipped = None;
+            next = step + 1 + dice.next(200) as u32
+        }
+        lost.clear();
         needs.retain(|who| {
             let Some(giver) = (0..count).find(|it| it != who && !games[*it].is_healing()) else { return true };
             given += 1;
