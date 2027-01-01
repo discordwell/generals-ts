@@ -100,7 +100,7 @@ const READING = 2
 const LEAST = 16, LARGEST = 2048
 /** From this step of the pictures on those of the set are as large as they come, on a screen that has so many points from top to bottom. */
 const FULL = 3, FINE = 1200
-/** What is read back at once */
+/** What is read back at once, if none is wider: pictures of our own models can be. */
 const WIDE = 1024, HIGH = 2048
 /** Points of the other side around a square: TILE_OFFSET / 2 in terraintex.ts */
 const AROUND = 4
@@ -140,7 +140,7 @@ export class Larger {
   private now = 0
   private last = 0
   private programs: { flat: WebGLProgram; layers: WebGLProgram } | null = null
-  private frame: WebGLFramebuffer | null = null
+  private frame: { name: WebGLFramebuffer; store: WebGLRenderbuffer; wide: number } | null = null
 
   /** Null where the card has no format for larger pictures. */
   static on(card: Card, workers: LargerWorkers, swap: (from: WebGLTexture, to: WebGLTexture) => void): Larger | null {
@@ -220,7 +220,7 @@ export class Larger {
   }
   /** Packs a picture that is on the card and no larger one of anything, as those of our own models are (ownmodels.ts): so it needs a quarter of the room there. `done` hears of the packed one. */
   readonly pack = (from: WebGLTexture, width: number, height: number, filters: number[], done: (packed: WebGLTexture) => void): void => {
-    if (width > WIDE || height > HIGH || width % 4 || height % 4) return
+    if (Math.max(width, height) > LARGEST || width % 4 || height % 4) return
     this.ask({ sum: [0, 0], colour: 0 }, { from, level: 0, x: 0, y: 0, width, height, layer: 0, square: null, target: { size: null, layers: 1, isFlat: true, filters, name: null, missing: 1, done, isGone: () => false } }, 1, Kind.THING)
   }
   /** The crate draws with this one: so it is in sight. */
@@ -339,16 +339,16 @@ export class Larger {
     if (wanted.target.isGone()) return void this.wanted.delete(wanted.order.id)
     const { gl } = this.card, { width, height, target } = wanted
     this.programs ??= { flat: program(gl, false), layers: program(gl, true) }
-    if (!this.frame) {
-      const store = gl.createRenderbuffer()
+    if (!this.frame || this.frame.wide < width) {
+      const { name, store } = (this.frame ??= { name: gl.createFramebuffer(), store: gl.createRenderbuffer(), wide: 0 })
+      this.frame.wide = Math.max(WIDE, width)
       gl.bindRenderbuffer(gl.RENDERBUFFER, store)
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, WIDE, HIGH)
-      this.frame = gl.createFramebuffer()
-      gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, this.frame.wide, HIGH)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, name)
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, store)
     }
     const used = target.isFlat ? this.programs.flat : this.programs.layers
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame.name)
     gl.viewport(0, 0, width, height)
     gl.disable(gl.CULL_FACE)
     gl.colorMask(true, true, true, true) // The world leaves out how much of it one sees through.
