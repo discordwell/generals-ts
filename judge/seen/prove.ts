@@ -95,8 +95,8 @@ function isShownByEngine(capture: Capture, i: number, player: number, isFirst: b
   if (thing.getStealth()?.calcStealthedStatusForPlayer(thing, who) === StealthLookType.STEALTHLOOK_INVISIBLE) return false
   const at = holder ? capture.rowOf.get(holder.getID()) : undefined
   if (at !== undefined) return isShownByEngine(capture, at, player, isFirst)
-  // It begins with the whole map beneath the fog, so all see its houses once.
+  // It begins with the whole map beneath the fog, so all see its houses once. They stand in its file, which everybody has, also those beyond its edge, of which no fog says anything.
+  if (isFirst && thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && who.getRelationship(thing.getTeam()) === Relationship.NEUTRAL) return true
   const status = thing.getShroudedStatus(who.getPlayerIndex())
-  const isHouse = isFirst && thing.isKindOf(KindOfType.KINDOF_IMMOBILE) && who.getRelationship(thing.getTeam()) === Relationship.NEUTRAL
-  return status !== ObjectShroudStatus.OBJECTSHROUD_INVALID && status <= (isHouse ? ObjectShroudStatus.OBJECTSHROUD_FOGGED : ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR)
+  return status !== ObjectShroudStatus.OBJECTSHROUD_INVALID && status <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
 }
