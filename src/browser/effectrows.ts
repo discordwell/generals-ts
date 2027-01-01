@@ -1,7 +1,7 @@
 // What burns, smokes, sparks and shines in this frame, as rows for the crate rust/draw (rust/draw/src/effects.rs), which draws it in the place of W3DParticleSystemManager, W3DSmudgeManager and SegLineRendererClass.
 
 import {
-  type AABoxClass, BESIDE, G, GameClientRandomValueReal, Line3DClass, type Particle, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
+  type AABoxClass, BESIDE, G, GameClientRandomValueReal, Line3DClass, type Particle, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DepthCompareType, ShaderClass_DstBlendFuncType,
   ShaderClass_SrcBlendFuncType, type SnowManager, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
 } from '../engine/all.ts'
 
@@ -275,6 +275,8 @@ export class EffectRows {
     }
     const { LineRenderer: renderer } = line, tile = tileOf(renderer), way = wayOf(renderer.Shader), texture = renderer.Texture
     if (way === 0 || tile < 0 || renderer.SubdivisionLevel > 0) return false
+    // The way of a unit and the line to a rally point lie over hills and below units, so they are drawn in their turn and not with the effects.
+    if (renderer.Shader.Get_Depth_Compare() === ShaderClass_DepthCompareType.PASS_ALWAYS) return false
     const { X, Y, Z } = renderer.Color, picture = texture ? this.picture(texture.Get_Texture_Name().toLowerCase(), texture) : 0, flow = moveTexture(renderer)
     this.band(line, line.PointLocations, line.NumPoints, renderer.Width, colourOf(X, Y, Z, renderer.Opacity), picture | (way << 16), tile, renderer.CurrentUVOffset.Y, flow)
     return true
