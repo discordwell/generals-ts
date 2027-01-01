@@ -837,12 +837,12 @@ pub(crate) fn doUnitGarrisonSpecificBuilding(w: &mut Now, p: &[Parameter]) {
         orderNormal(w, unit, to(AICommandType::AICMD_ENTER, building))
     }
 }
-/// PartitionFilterGarrisonableByPlayer: what this player's people could go into
-fn isGarrisonableBy(w: &W, building: Obj, player: Idx<Player>) -> bool {
-    let isStructure = Object::isKindOf(w, building, KindOfType::KINDOF_STRUCTURE) && !Object::isKindOf(w, building, KindOfType::KINDOF_FS_INTERNET_CENTER);
-    let Some(contain) = w[building].m_contain.filter(|contain| isStructure && ContainModuleInterface::isGarrisonable(w, *contain)) else { return false };
-    let entered = w[contain].m_playerEnteredMask;
-    (entered.isEmpty() || entered == Players::of(w[player].m_playerIndex)) && !w[building].isEffectivelyDead()
+/// ActionManager::canPlayerGarrison: what this player's people could go into: his own, or what is nobody's and empty
+fn canPlayerGarrison(w: &W, player: Idx<Player>, target: Obj) -> bool {
+    let isStructure = !w[target].isEffectivelyDead() && Object::isKindOf(w, target, KindOfType::KINDOF_STRUCTURE);
+    let Some(contain) = w[target].m_contain.filter(|contain| isStructure && ContainModuleInterface::isGarrisonable(w, *contain)) else { return false };
+    Object::getControllingPlayer(w, target) == Some(player)
+        || relationTo(w, player, target) == Relationship::NEUTRAL && ContainModuleInterface::getContainCount(w, contain) == 0
 }
 /// Each house gets as many as it has room for, the nearest first.
 pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {
@@ -853,7 +853,7 @@ pub(crate) fn doTeamGarrisonNearestBuilding(w: &mut Now, p: &[Parameter]) {
     // If the leader is a hacker, then look for an internet center instead of a normal building!
     let isHacker = Object::isKindOf(w, leader, KindOfType::KINDOF_MONEY_HACKER);
     let may = |w: &W, it: Obj| {
-        let is = if isHacker { Object::isKindOf(w, it, KindOfType::KINDOF_FS_INTERNET_CENTER) } else { isGarrisonableBy(w, it, player) };
+        let is = if isHacker { Object::isKindOf(w, it, KindOfType::KINDOF_FS_INTERNET_CENTER) } else { canPlayerGarrison(w, player, it) };
         is && isOffMap(w, it) == isOffMap(w, leader)
     };
     let canGo = |w: &W, obj: Obj| {

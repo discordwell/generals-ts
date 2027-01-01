@@ -130,6 +130,15 @@ class Pieces extends XferJudge {
 }
 const authorOf = (u: SleepyUpdate): string => `${u.m_module.constructor.name}#${u.m_object?.getID()}`
 
+/** Who waits for his turn, and for which frame, as the heap lies */
+function* heap(logic: GameLogic): Generator<string> {
+  const { m_sleepyHeap, m_sleepyUpdates, m_sleepyCount } = logic as unknown as { m_sleepyHeap: Int32Array; m_sleepyUpdates: (SleepyUpdate | null)[]; m_sleepyCount: number }
+  for (const number of m_sleepyHeap.subarray(0, m_sleepyCount)) {
+    const u = m_sleepyUpdates[number]!
+    yield `${authorOf(u)} ${u.friend_getNextCallFrame()}`
+  }
+}
+
 class Log {
   private text: string[] = []
   private readonly out: (text: string) => void
@@ -218,11 +227,7 @@ class Log {
   loaded(): void {
     this.watch(this.logic.getFrame())
     this.end()
-    const { m_sleepyHeap, m_sleepyUpdates, m_sleepyCount } = this.logic as unknown as { m_sleepyHeap: Int32Array; m_sleepyUpdates: (SleepyUpdate | null)[]; m_sleepyCount: number }
-    for (const number of m_sleepyHeap.subarray(0, m_sleepyCount)) {
-      const u = m_sleepyUpdates[number]!
-      this.write(`h ${authorOf(u)} ${u.friend_getNextCallFrame()}`)
-    }
+    for (const waits of heap(this.logic)) this.write(`h ${waits}`)
   }
   private watch(frame: number): void {
     this.watched = new Map((this.want.get(frame) ?? []).map(id => [id, []]))
@@ -282,7 +287,7 @@ const isLoaded = values.start.startsWith('load '), isReplay = values.start.start
 if (values.turns || values.parts || values.holes) makeHoles(values, () => true)
 leaveOut()
 const seed = (): string => Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')
-/** One number for all objects: of each its number and the sum of its fields, in the order of the list. Rust: `brief` in rust/saves/src/judge.rs */
+/** One number for all objects: of each its number and the sum of its fields, in the order of the list. And one for the heap of those who wait for their turns. Rust: `brief` in rust/saves/src/judge.rs */
 function sumOfAll(): string {
   let sum = 2166136261 | 0
   const judge = new XferJudge(text => {
@@ -295,7 +300,9 @@ function sumOfAll(): string {
   askAllWeapons()
   judge.frame()
   judge.finish()
-  return (sum >>> 0).toString(16)
+  let waiting = 2166136261 | 0
+  for (const line of heap(G.TheGameLogic as GameLogic)) for (let i = 0; i < line.length; i++) waiting = Math.imul(waiting ^ line.charCodeAt(i), 16777619)
+  return `${(sum >>> 0).toString(16)}.${(waiting >>> 0).toString(16)}`
 }
 const brief = values.brief ? textFile(values.brief) : null, EVERY = 30
 const tell = (): void => {

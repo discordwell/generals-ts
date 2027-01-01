@@ -7,6 +7,7 @@
 #   rust/x wasm CRATE                  its program for the page, once for one thread and once for several: build/rust/CRATE.wasm and CRATE-threads.wasm
 #   rust/x node CRATE [WORDS...]       that, and runs it in Node. THREADS=4: on so many threads. tools/rust.ts says more
 #   rust/x page CRATE [WORDS...]       the same in a browser without a window
+#   rust/x arm CRATE [WORDS...]        as the program of an ARM of 64 bits, by qemu-aarch64 (QEMU says where it is, in Ubuntu's package qemu-user): many times slower, and the numbers have to be the same
 #   rust/x all                         what has to go through before it lands
 #   rust/x cargo WORDS...              cargo itself
 #
@@ -170,6 +171,13 @@ case $command in
     wasm "$1" "$kind"
     exec 7>&-
     cd "$here" && exec node "$root/tools/rust.ts" "$command" "$@"
+    ;;
+  arm)
+    rustup target add --toolchain "$(rustup show active-toolchain | cut -d' ' -f1)" aarch64-unknown-linux-musl 2> /dev/null
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --quiet --profile "$profile" --target aarch64-unknown-linux-musl -p "$1"
+    program=$slot/target/aarch64-unknown-linux-musl/$profile/$1; shift
+    exec 7>&-
+    cd "$here" && exec "${QEMU:-qemu-aarch64}" "$program" "$@"
     ;;
   all) check; tests; WASM=1 tests; exec 7>&-; same threads 500 20 ;;
   cargo) cargo "$@" ;;

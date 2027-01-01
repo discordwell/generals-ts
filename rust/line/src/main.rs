@@ -22,7 +22,7 @@
 //!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
 //!     line wild 1-40 [rate=30] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [keep=FOLDER]
 //!                                         games of people who press whatever is there, each from its number, on three machines: one thread, four from the end of every batch, and one that every so many steps goes on from
-//!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops
+//!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game, and with all=yes every game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops
 //!     line where                          where this program lies
 //!
 //! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -56,7 +56,15 @@ impl Words {
 }
 use world::World;
 
+/// As WebAssembly it sees the player's two folders and nothing else: there the file lies in the one of Generals (judge/rustways.ts).
 fn read(path: &str) -> Vec<u8> {
+    if cfg!(target_family = "wasm") {
+        let (disk, (folder, name)) = (&page::folders()[1], path.rsplit_once('/').unwrap_or(("", path)));
+        let entry = disk.list(folder).into_iter().find(|entry| entry.name == name).unwrap_or_else(|| panic!("{path} is not there"));
+        let mut bytes = vec![0; entry.size as usize];
+        disk.read(path, 0, &mut bytes);
+        return bytes;
+    }
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
 }
 /// What the first word says, and how many steps of it are to be played

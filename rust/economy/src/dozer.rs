@@ -538,7 +538,8 @@ fn awaiting() -> ModelConditionFlags {
 
 /// The building grows by what a dozer does in one frame, and is finished when all is there.
 fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesToBuild: Real, isRebuild: bool) {
-    if w[goalObject].isDestroyed() || !w[goalObject].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+    // The original goes on with one that has just been shot and is gone at the end of the frame.
+    if w[goalObject].isDestroyed() && w.isOptimized() || !w[goalObject].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
         return;
     }
     let id = w.getID(dozer);

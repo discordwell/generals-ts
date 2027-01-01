@@ -47,8 +47,9 @@ impl RebuildHoleExposeDie {
         let team = w[us].m_team;
         let hole = TheThingFactory_newObject(w, rules(w).TheThingFactory.find(key), team);
         // put the hole at our position and angle
-        let at = *w[us].getTransformMatrix();
-        setTransformMatrix(&mut w.be(hole), &at);
+        let (pos, angle) = (*w[us].getPosition(), w[us].getOrientation());
+        setPosition(&mut w.be(hole), &pos);
+        setOrientation(&mut w.be(hole), angle);
         // modify the hole extents to be the same as ours because we need to preserve the same amount of space for the rebuilding process
         PartitionManager_unRegisterObject(w, hole);
         w[hole].m_geometryInfo = w[us].m_geometryInfo.clone();

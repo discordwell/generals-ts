@@ -575,6 +575,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
                 }
             }
             first.frame(&orders);
+            history.borrow_mut().words.append(&mut first.said());
             second.frame(&orders);
             third.frame(&orders);
             // All of the state takes longer to sum up than a step.
@@ -598,6 +599,9 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
         }
         let w = &first.world;
         println!("{seed}: good, {} things, {:08x}, rate {rate}, {text}", w.the::<GameLogic>().objects.len(), first.sum());
+        if words.get("all").is_some() {
+            keep();
+        }
         true
     }));
     match played {

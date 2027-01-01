@@ -133,8 +133,11 @@ pub fn listen(w: &mut World, rules: &Arc<Rules>, wanted: &BTreeMap<u32, Vec<u32>
     w.drawn = Some(Vec::new());
     *log() = Log { rules: Some(rules.clone()), ..Default::default() };
     watch(w, w.frame, wanted);
-    let heap: Vec<String> = w.heap().map(|(module, frame)| format!("h {} {frame}", authorOf(w, module))).collect();
-    format!("{}{}\n", stand(w, rules), heap.join("\n"))
+    let heap: String = heap(w).into_iter().map(|line| format!("h {line}\n")).collect();
+    stand(w, rules) + &heap
+}
+fn heap(w: &World) -> Vec<String> {
+    w.heap().map(|(module, frame)| format!("{} {frame}", authorOf(w, module))).collect()
 }
 fn authorOf(w: &World, module: Idx<UpdateModule>) -> String {
     let owner = w.owner::<_, Object>(module).map_or(0, |owner| w.number(owner));
@@ -203,7 +206,7 @@ fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
     text
 }
 
-/// A line that says little: the frame, its random numbers, and now and then one number for all objects.
+/// A line that says little: the frame, its random numbers, and now and then one number for all objects and one for the heap of those who wait for their turns.
 pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
     const EVERY: u32 = 30;
     let mut line = format!("x {} {}", w.frame, seed(w));
@@ -214,7 +217,8 @@ pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
             let own = sumOf(w, &mut names, object, false).map_or(0, |judge| judge.sum);
             [w.number(object), own].iter().fold(sum, |sum, word| (sum ^ word).wrapping_mul(16777619))
         });
-        let _ = write!(line, " {sum:x}");
+        let waiting = heap(w).iter().flat_map(|line| line.bytes()).fold(XferJudge::BASIS, |sum, byte| (sum ^ byte as u32).wrapping_mul(16777619));
+        let _ = write!(line, " {sum:x}.{waiting:x}");
     }
     line + "\n"
 }
