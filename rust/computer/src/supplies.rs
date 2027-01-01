@@ -40,7 +40,7 @@ pub(crate) fn isGathering(w: &W, truck: Idx<AIUpdateInterface>) -> bool {
 }
 /// Note - although this is the ai, we are sending in CMD_FROM_PLAYER. This causes the dock object to stick in the docking interface.
 /// The supply truck ai issues dock commands, and they become confused. Thus, player.  jba.  ;(
-fn sendTo(w: &mut Now, truck: Obj, dock: Obj) {
+pub(crate) fn sendTo(w: &mut Now, truck: Obj, dock: Obj) {
     orderTo(w, truck, AICommandType::AICMD_DOCK, dock, CommandSourceType::CMD_FROM_PLAYER)
 }
 /// The money that lies in a warehouse. None: it is none.
@@ -316,6 +316,9 @@ impl AIPlayer {
     }
     /// Is this location safe for building this thing? No enemy is near, but for those who gather and build.
     pub fn isLocationSafe(w: &W, this: Idx<AIPlayer>, pos: &Coord3D, thing: ThingTemplateRef) -> bool {
+        if StandInPlayer::buildsAllTheSame(w, this, pos) {
+            return true;
+        }
         let player = w[this].m_player;
         let radius = rules(w).TheAIData.m_supplyCenterSafeRadius + rules(w).thing(thing).m_geometryInfo.getBoundingCircleRadius();
         let isDanger = |obj: Obj| {

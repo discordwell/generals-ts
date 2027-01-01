@@ -222,7 +222,7 @@ Where all who play have [the engine in Rust](rust.md) it has the logic of the ga
 
 ## A computer in somebody's place
 
-`src/engine/takeover.ts`. Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.
+`src/engine/takeover.ts`, and in the engine in Rust `rust/computer/src/standin.rs` (how he plays) and `rust/scripts/src/standin.rs` (how he comes and goes). Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.
 Between the two every order of this player is dropped by the logic. It may happen in any frame from the first one on, and again and again.
 
 1. The player becomes a computer player as in a skirmish, `StandInPlayer`, with copies of the scripts and teams of his side. His money, upgrades, sciences, powers, control groups and his default team stay his. What the scripts would give a computer for
@@ -239,6 +239,9 @@ Between the two every order of this player is dropped by the logic. It may happe
 7. Handing back: the scripts, teams, the list, and what was queued for teams go. All units come back to the default team with the order that they have. Only whoever hunts, which would go on from one enemy to the next for the rest of the game, ends the attack that he is at and then stands. What the factories work at stays, since it is paid.
 8. How he plays has a number of its own, `STAND_IN`. A room compares it, since programs that play otherwise come to different games.
 9. A saved game has a block of its own for it, `CHUNK_TakeOver`, which stands before the teams and players: loading makes the scripts, teams and areas anew, and then their state is read as usual.
+
+In Rust the scripts and teams of a side stand ready from the first frame for each who can go, and sleep until then: so whoever takes the state of another machine has the same ones. `rust/x run start SETTINGS changes=take:2@900:1,back:2@9000` plays a game natively in which player 2 goes after 900 frames and comes
+back after 9000 (1: how hard the computer plays), and `rust/x run line hand`, `flip` and `again` take the same words.
 
 `node judge/takeover.ts <folder of the game>` plays whole games with it, and compares them with those of a computer that was there from the start.
 

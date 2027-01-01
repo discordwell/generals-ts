@@ -183,6 +183,13 @@ impl TerrainLogic {
         self.m_triggers = triggers;
         self.index()
     }
+    /// More areas, behind those that there are: a computer that takes somebody's place asks for some that a map may lack.
+    pub fn addAreas(&mut self, areas: Vec<PolygonTrigger>) {
+        if !areas.is_empty() {
+            self.m_triggers.extend(areas);
+            self.index()
+        }
+    }
     fn index(&mut self) {
         self.areas = Areas::new(&self.m_triggers, |_| true);
         self.waters = Areas::new(&self.m_triggers, |it| it.m_isWaterArea);

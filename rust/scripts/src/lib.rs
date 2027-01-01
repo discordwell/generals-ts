@@ -28,11 +28,13 @@ mod engine;
 mod local;
 mod page;
 mod scripts;
+mod standin;
 mod templates;
 pub use actions::{setReceivingDifficultyBonus, setScriptStatus};
 pub use engine::*;
 pub use page::{ActionRef, Answer};
 pub use scripts::*;
+pub use standin::*;
 pub use templates::*;
 
 use engine::of;
@@ -61,6 +63,7 @@ pub fn fill() {
     slots::ScriptEngine_removeAllSequentialScripts_Team.fill(ScriptEngine::notifyOfTeamDestruction);
     slots::ScriptEngine_removeAllSequentialScripts.fill(ScriptEngine::removeAllSequentialScripts);
     slots::ScriptEngine_clearTeamFlags.fill(ScriptEngine::clearTeamFlags);
+    slots::ScriptEngine_windClock.fill(windClock);
     slots::ScriptEngine_getGlobalDifficulty.fill(|w| engine(w).m_gameDifficulty);
     slots::ScriptEngine_isInSinglePlayerGame.fill(|w| engine(w).m_isSinglePlayerGame);
     slots::ScriptEngine_getSkirmishEnemyPlayer.fill(ScriptEngine::getSkirmishEnemyPlayer);

@@ -293,7 +293,7 @@ fields! {
         m_war: War, state;
     }
 }
-class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, is AIPlayer);
+class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, open, is AIPlayer);
 
 /// With more who play than this computer players think otherwise: of wars between neighbours, and not of one opponent on a map for two.
 pub const FEW_PLAYERS: usize = 8;

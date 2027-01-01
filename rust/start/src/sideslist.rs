@@ -24,7 +24,7 @@ use enums::*;
 use formats::datachunk::{DataChunkInfo, DataChunkInput, DataChunkParser, Dict, Result};
 use ground::{ParseSidesDataChunk, TerrainLogic};
 use object::*;
-use scripts::{ParseScriptsDataChunk, Qualify, ScriptList};
+use scripts::{ParseScriptsDataChunk, Qualify, ScriptList, StandIn};
 use text::{AsciiString, NameKeyGenerator, UnicodeString};
 
 /// SidesInfo: one who plays, or whom the map has
@@ -428,6 +428,30 @@ impl SidesList {
             }
         }
         name
+    }
+    /// What a computer needs that takes the place of who plays this side himself (scripts/src/standin.rs): what `giveScripts` gives a computer. None when the map has nobody of his side.
+    pub fn standInOf(&self, side: usize, player: u8, rules: &Rules) -> Option<StandIn> {
+        let sideOf = |faction: &AsciiString| {
+            let template = rules.TheNameKeyGenerator.findKey(faction).map(|key| rules.ThePlayerTemplateStore.find(key)).filter(|it| it.is_some());
+            template.map(|template| rules.ThePlayerTemplateStore[template].m_side.clone())
+        };
+        let me = &self.m_sides[side];
+        let wanted = sideOf(&me.playerFaction)?;
+        let from = self.m_skirmishSides.iter().find(|it| sideOf(&it.playerFaction).as_ref() == Some(&wanted))?;
+        let qualifier = AsciiString::from(&format!("{:0digits$}", me.multiplayerStartIndex, digits = self.m_digits)[..]);
+        let name: AsciiString = [&from.playerName[..], &qualifier].concat().into();
+        let how = Qualify { qualifier: qualifier.clone(), playerTemplateName: name.clone(), newPlayerName: me.playerName.clone() };
+        let list = from.m_scripts.as_ref().map(|scripts| scripts.duplicateAndQualify(&how)).unwrap_or_default();
+        let isHis = |team: &&TeamsInfo| team.teamOwner == from.playerName && team.teamName != teamOf(&from.playerName);
+        let kinds = self.m_skirmishTeamrec.iter().filter(isHis).map(|team| team.qualify(&me.playerName, &qualifier));
+        let kind = |team: TeamsInfo| TeamPrototype {
+            m_name: team.teamName,
+            m_isSingleton: team.teamIsSingleton,
+            m_owningPlayer: player,
+            m_teamTemplate: team.info,
+            ..Default::default()
+        };
+        Some(StandIn::new(list, kinds.map(kind).collect(), &name, &me.playerName))
     }
     /// Does a computer play him as in a skirmish? The map has to have somebody of his side: poorly-formed user maps might not.
     pub fn isSkirmishAI(&self, side: usize, rules: &Rules) -> bool {

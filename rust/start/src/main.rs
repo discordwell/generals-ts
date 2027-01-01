@@ -47,7 +47,9 @@ pub(crate) fn numberIn(words: &[String], name: &str, other: u32) -> Result<u32, 
     wordIn(words, name).map_or(Ok(other), number)
 }
 fn play(words: &[String]) -> Result<(), String> {
-    let settings = words.first().ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300]")?;
+    let settings = words
+        .first()
+        .ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300] [changes=take:1@900,back:1@9000]")?;
     let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
     let isEverybody = settings == "everybody";
     let settings = if isEverybody { everybody::settings(words)? } else { settings.clone() };
@@ -87,8 +89,11 @@ fn play(words: &[String]) -> Result<(), String> {
     if watch.is_none() {
         println!("{}", standing(&mut w))
     }
+    let mut changes = start::changesOf(word("changes").unwrap_or_default())?;
     let mut isOver = false;
     while w.frame < last && !isOver {
+        let now = w.frame;
+        changes.extract_if(.., |it| it.0 == now).for_each(|(_, change)| orders::dispatch(&mut w, &change));
         let began = Instant::now();
         if word("turns").is_some() {
             turns += &saves::frame(&mut w, &rules, &Default::default(), &Default::default())

@@ -32,6 +32,7 @@
 //!     rules=original                      of a battle: in the original's order, with rate=30 as the original plays it
 //!     rate=30                             of a battle: frames a second, 60 without it. A step is what the line to others has 30 times a second, so one or two of them
 //!     units=1000                          of a battle: so many units beside what the map has
+//!     changes=take:2@900:1,back:2@9000    behind so many steps a computer takes the place of the player with this number (how hard: 0, 1, 2), or gives it back
 //!     keep=FILE                           what is needed to play it again
 
 mod flip;
@@ -90,6 +91,15 @@ fn history(words: &Words) -> History {
         recording::callUpgrades(&mut history, &String::from_utf8_lossy(&read(file)), &rules)
     }
     history.steps = words.get("steps").map_or(history.steps, |_| words.number("steps", 0));
+    for (step, change) in start::changesOf(words.get("changes").unwrap_or_default()).unwrap_or_else(|error| panic!("{error}")) {
+        let words = [change.kind.0 as u32, change.player as u32, change.arguments.len() as u32];
+        let bytes = words.into_iter().chain(change.arguments.iter().flat_map(|it| it.0)).flat_map(u32::to_le_bytes);
+        let at = history.orders.partition_point(|(at, _)| *at < step);
+        if history.orders.get(at).is_none_or(|(at, _)| *at != step) {
+            history.orders.insert(at, (step, Vec::new()))
+        }
+        history.orders[at].1.extend(bytes)
+    }
     history
 }
 fn begin(history: &History, words: &Words) -> Game {

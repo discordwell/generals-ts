@@ -113,6 +113,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         Team::INFO,
         AIPlayer::INFO,
         AISkirmishPlayer::INFO,
+        computer::StandInPlayer::INFO,
         Player::INFO,
         TeamPrototype::INFO,
         Weapon::INFO,

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -182,6 +182,8 @@ export class RecorderClass extends SubsystemInterface {
   m_currentReplayFilename: string = ''
   /** Ours: a game against others, whose recording stays under a name of its own. The next game would write over it. */
   m_keptGame: { began: SYSTEMTIME; info: GameInfo } | null = null
+  /** Ours: this machine has come in the middle of that game and goes on from the state of another one, so the orders before it stand in no recording of its own. */
+  m_lacks: boolean = false
   m_gameInfo: ReplayGameInfo = new ReplayGameInfo()
   m_doingAnalysis: boolean = false
   /** valid in replays: a recording resets it when it starts */
@@ -390,6 +392,7 @@ export class RecorderClass extends SubsystemInterface {
       theSlotList = GameInfoToAsciiString(G.TheNetwork.getGameInfo())
       localIndex = G.TheNetwork.getLocalPlayerID()
       this.m_keptGame = { began: systemTime, info: G.TheNetwork.getGameInfo() }
+      this.m_lacks = false
     } else if (G.TheSkirmishGameInfo) {
       G.TheSkirmishGameInfo.setCRCInterval(RecorderFile.REPLAY_CRC_INTERVAL)
       theSlotList = GameInfoToAsciiString(G.TheSkirmishGameInfo)
@@ -426,8 +429,13 @@ export class RecorderClass extends SubsystemInterface {
       this.m_file = null
       if (this.m_keptGame) {
         const name = this.getReplayDir() + keptName(this.m_keptGame.began, this.m_keptGame.info)
-        for (let count = 1; !CopyFile(this.getReplayDir() + this.m_fileName, `${name}${count > 1 ? ` ${count}` : ''}${replayExtention}`, true) && count < 10;) ++count
-        LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))
+        if (this.m_lacks) {
+          XferDisk.files.delete(this.getReplayDir() + this.m_fileName)
+          LANRoomFile.recordedByOthers?.(name + replayExtention)
+        } else {
+          for (let count = 1; !CopyFile(this.getReplayDir() + this.m_fileName, `${name}${count > 1 ? ` ${count}` : ''}${replayExtention}`, true) && count < 10;) ++count
+          LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))
+        }
       }
     }
     this.m_fileName = ''
@@ -436,7 +444,7 @@ export class RecorderClass extends SubsystemInterface {
 
   /** The game is decided. Many close the page now and never come to its end. */
   recordedSoFar(): void {
-    if (this.m_file === null || !this.m_keptGame) return
+    if (this.m_file === null || !this.m_keptGame || this.m_lacks) return
     this.logGameEnd()
     this.m_file.flush()
     LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))

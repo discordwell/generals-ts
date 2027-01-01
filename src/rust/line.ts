@@ -50,6 +50,12 @@ export interface Healer {
 }
 const BACK = 1, AS_BEFORE = 2, NEEDS_STATE = 3
 
+/** The game ends in this frame, and with it the recording. */
+function isOverNow(): boolean {
+  for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) if (msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) return true
+  return false
+}
+
 /** What the file of a fault says of a machine that had parted from the others and is back: it is written by itself and goes nowhere. */
 export const Partings = {
   /** The newest last. */
@@ -66,9 +72,13 @@ export class Together {
   /** The last seconds are played again, and the state is none of this frame. */
   isHealing = false
   private differsAt = 0
+  /** The frame here in which the first one of the line runs, and the last one that the recording has. */
+  private readonly beganAt: number
+  private recordedTo = -1
 
-  constructor(rust: Healer) {
+  constructor(rust: Healer, beganAt: number) {
     this.rust = rust
+    this.beganAt = beganAt
     const network = G.TheNetwork
     if (!network) return
     network.onDiffers = event => this.differs(event)
@@ -82,7 +92,12 @@ export class Together {
       msg.appendIntegerArgument(this.sum | 0)
       msg.appendBooleanArgument(G.TheRecorder!.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK)
     }
-    G.TheRecorder!.UPDATE()
+    // The line says which frame it is. The game here may be behind it, while it plays the last seconds again or goes on from a state that was older: what came then stands in the recording already.
+    const network = G.TheNetwork, recorder = G.TheRecorder!, frame = logic.getFrame()
+    if (network) logic.m_frame = this.beganAt + network.getLastFrame() - 1
+    if (logic.m_frame > this.recordedTo || isOverNow()) recorder.UPDATE()
+    this.recordedTo = Math.max(this.recordedTo, logic.m_frame)
+    logic.m_frame = frame
   }
 
   /** The head of the rows behind a frame (`Play::tell` in rust/engine/src/play.rs), from its third word on. */
@@ -120,7 +135,10 @@ export class Together {
     const network = G.TheNetwork, line = network?.m_line as Partial<States> | undefined, coming = line?.state?.()
     if (!network || !line || !coming) return // It is over, or nothing has come.
     const slots = network.getStanding().length, isRight = this.rust.take(coming.bytes.subarray(slots))
-    if (isRight) network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
+    if (isRight) {
+      if (this.beganAt + coming.frame - 1 > this.recordedTo) G.TheRecorder!.m_lacks = true
+      network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
+    }
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')
   }

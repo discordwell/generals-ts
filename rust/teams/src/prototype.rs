@@ -89,6 +89,18 @@ impl TeamPrototype {
         isForHim && ScriptEngine_evaluateConditions(w, &name, None, Some(player))
     }
 
+    /// This kind of team is no more, and who is in one of them is his player's own from now on.
+    pub fn deletePrototype(w: &mut Now, this: Idx<TeamPrototype>) {
+        let player = w.the::<PlayerList>().getNthPlayer(w[this].m_owningPlayer);
+        for team in w[this].m_teamInstances.clone() {
+            if let Some(own) = w[player].m_defaultTeam {
+                Team::transferUnitsTo(w, team, own)
+            }
+            Team::deleteInstance(w, team)
+        }
+        TeamFactory::removePrototype(w, this)
+    }
+
     /// What has happened to its teams, and those without members go.
     pub fn updateState(w: &mut Now, this: Idx<TeamPrototype>) {
         // A script may end one of them, and one that it makes has its turn in the next frame.

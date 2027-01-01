@@ -232,6 +232,17 @@ impl TeamFactory {
         w[player].m_playerTeamPrototypes.push(this);
         this
     }
+    /// Once it has no teams any more
+    pub fn removePrototype(w: &mut Now, this: Idx<TeamPrototype>) {
+        let (name, player) = (w[this].m_name.clone(), w.the::<PlayerList>().getNthPlayer(w[this].m_owningPlayer));
+        let factory = w.the_mut::<TeamFactory>();
+        factory.m_prototypes.retain(|it| *it != this);
+        if factory.byName.get(&name) == Some(&this) {
+            factory.byName.remove(&name);
+        }
+        w[player].m_playerTeamPrototypes.retain(|it| *it != this);
+        w.give_back(this)
+    }
     /// Team's constructor. `id`: a saved game and the page say it, else it is the next one.
     pub fn addTeam(w: &mut Now, prototype: Idx<TeamPrototype>, id: Option<u32>) -> Idx<Team> {
         let factory = w.the_mut::<TeamFactory>();

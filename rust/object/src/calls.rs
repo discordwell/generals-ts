@@ -490,6 +490,8 @@ calls! {
     fn ScriptEngine_hasAction(w: &W, scriptName: &AsciiString) -> bool = false;
     fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, object: Option<Obj>);
     fn ScriptEngine_clearTeamFlags(w: &mut Now);
+    /// The time of the scripts of somebody for whom a computer stands in goes on to that of the game: see scripts/src/standin.rs.
+    fn ScriptEngine_windClock(w: &mut Now, player: Idx<Player>);
     fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
     /// TheGameLogic->isInSinglePlayerGame(): a mission
     fn ScriptEngine_isInSinglePlayerGame(w: &W) -> bool = false;

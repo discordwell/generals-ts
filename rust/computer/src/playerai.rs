@@ -51,12 +51,16 @@ impl Player {
         }
     }
     pub fn buildSpecificBuilding(w: &mut Now, this: Idx<Player>, thingName: &AsciiString) {
-        if let Some(ai) = skirmish(w, this) {
+        if let Some(ai) = skirmish(w, this).filter(|ai| !StandInPlayer::hasMore(w, ai.up(), thingName)) {
             AISkirmishPlayer::buildSpecificAIBuilding(w, ai, thingName)
         }
     }
     pub fn buildBySupplies(w: &mut Now, this: Idx<Player>, minimumCash: i32, thingName: &AsciiString) {
-        with(w, this, |w, ai| AIPlayer::buildBySupplies(w, ai, minimumCash, thingName))
+        with(w, this, |w, ai| {
+            if !StandInPlayer::hasMore(w, ai, thingName) {
+                AIPlayer::buildBySupplies(w, ai, minimumCash, thingName)
+            }
+        })
     }
     pub fn buildSpecificBuildingNearestTeam(w: &mut Now, this: Idx<Player>, thingName: &AsciiString, team: Idx<Team>) {
         with(w, this, |w, ai| AIPlayer::buildSpecificBuildingNearestTeam(w, ai, thingName, team))

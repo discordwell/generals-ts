@@ -29,6 +29,7 @@ use object::*;
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicU32;
 use world::World;
+use xfer::State;
 
 fields! {
     /// PartitionData
@@ -102,14 +103,15 @@ impl Lists {
     }
 }
 /// The lists are chance, so to go on exactly they are handed over as they are.
-impl xfer::State for Lists {
-    fn put(&self, to: &mut Vec<u8>) {
+impl Lists {
+    /// `count`: behind so many places nobody is here.
+    pub fn put(&self, to: &mut Vec<u8>, count: usize) {
         self.inCell.put(to);
-        self.of.put(to);
+        self.of[..count].to_vec().put(to);
         self.m_dirtyModules.put(to);
         self.all.put(to)
     }
-    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+    pub fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.inCell.take(from)?;
         self.of.take(from)?;
         self.m_dirtyModules.take(from)?;

@@ -334,8 +334,8 @@ export class RustLogic {
     letRustDefeat(true)
     this.scripts = new PageOfScripts()
     this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
-    this.together = new Together(this.healer)
     this.beganAt = logic.getFrame()
+    this.together = new Together(this.healer, this.beganAt)
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
   }
 

@@ -413,9 +413,10 @@ impl State for PartitionManager {
         let count = self.looksFrom.iter().rposition(|cell| *cell != NONE).map_or(0, |last| last + 1);
         self.looksFrom[..count].to_vec().put(to);
         if self.exact {
-            self.home.put(to);
-            self.standing.put(to);
-            return self.lists.put(to);
+            let count = self.home.iter().rposition(|it| *it != NONE).map_or(0, |last| last + 1);
+            self.home[..count].to_vec().put(to);
+            self.standing[..count].to_vec().put(to);
+            return self.lists.put(to, count);
         }
         for (set, columns) in self.sets.iter().enumerate() {
             let member = |(number, it): &(u32, Obj)| {

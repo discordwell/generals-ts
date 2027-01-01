@@ -1,10 +1,11 @@
 // A recording of each game that is played here, in a folder beside the start files. The players' pages write them (src/browser/page/recording.ts), and all of one game show the same, so the longest stays.
 
-import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createReadStream, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { gunzip } from 'node:zlib'
+import { createGzip, gunzip } from 'node:zlib'
 import type { Relay } from '../../src/net/relay.ts'
 
 interface Game {
@@ -78,6 +79,12 @@ export class Recordings {
     const game = this.games.get(key)
     const answer = (status: number): void => void response.writeHead(status, { 'cache-control': 'no-store', connection: 'close' }).end()
     if (!game?.seats.has(String(request.headers.seat))) return answer(404)
+    if (request.method === 'GET' && frames === undefined) {
+      // For somebody who came in the middle, and has seen only the end.
+      if (game.frames === 0) return answer(204)
+      response.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-store', connection: 'close' })
+      return pipeline(createReadStream(join(this.folder, game.file)), createGzip(), response)
+    }
     if (request.method === 'GET') return answer(Number(frames) >= SHORTEST && Number(frames) > game.frames ? 200 : 204)
     const pieces: Buffer[] = []
     let size = 0

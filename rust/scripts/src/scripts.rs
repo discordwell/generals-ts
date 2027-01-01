@@ -22,6 +22,7 @@ use bitflags::{KindOfMaskType, ObjectStatusMaskType};
 use enums::*;
 use formats::datachunk::{CorruptFile, DataChunkInfo, DataChunkInput, DataChunkParser, Result};
 use math::basetype::Coord3D;
+use object::TeamPrototype;
 use std::collections::BTreeMap;
 use std::ops::Range;
 use text::{AsciiString, equalNoCase};
@@ -229,6 +230,11 @@ impl Qualify {
     }
 }
 impl Script {
+    /// Of all conditions and then of all actions
+    pub fn allParameters(&self) -> impl Iterator<Item = &Parameter> {
+        let conditions = self.m_condition.iter().flatten().map(|it| &it.m_parms);
+        conditions.chain(self.m_action.iter().chain(&self.m_actionFalse).map(|it| &it.m_parms)).flatten()
+    }
     fn parameters(&mut self) -> impl Iterator<Item = &mut Parameter> {
         let conditions = self.m_condition.iter_mut().flatten().map(|it| &mut it.m_parms);
         let actions = self.m_action.iter_mut().chain(&mut self.m_actionFalse).map(|it| &mut it.m_parms);
@@ -253,6 +259,32 @@ impl ScriptList {
             m_firstScript: self.m_firstScript.iter().map(|it| it.duplicateAndQualify(how)).collect(),
             m_firstGroup: self.m_firstGroup.iter().map(|it| it.duplicateAndQualify(how)).collect(),
         }
+    }
+}
+
+/// What a computer needs that takes the place of somebody in the middle of a game: the scripts of his side and the kinds of teams that they speak of, all with his number behind their names. Whoever can go has them from the beginning, so that
+/// all machines know the same, also one that gets the state of another. They sleep as long as he is there: standin.rs.
+#[derive(Clone, Default)]
+pub struct StandIn {
+    pub list: ScriptList,
+    pub teams: Vec<TeamPrototype>,
+}
+impl StandIn {
+    /// `side`: the name of the one whom the scripts are made for, with the number behind it. `player`: his own.
+    pub fn new(mut list: ScriptList, teams: Vec<TeamPrototype>, side: &AsciiString, player: &AsciiString) -> StandIn {
+        let groups = list.m_firstGroup.iter_mut().flat_map(|group| &mut group.m_firstScript);
+        for script in list.m_firstScript.iter_mut().chain(groups) {
+            // They give a computer money now and then, and sell all when it has lost. Nobody shall have that from being away.
+            use ScriptAction_ScriptActionType as T;
+            let isKept = |it: &ScriptAction| ![T::PLAYER_GIVE_MONEY, T::PLAYER_SELL_EVERYTHING].contains(&it.m_actionType);
+            script.m_action.retain(isKept);
+            script.m_actionFalse.retain(isKept);
+            // His own default team stays.
+            let (from, to) = ([b"team", &side[..]].concat(), [b"team", &player[..]].concat());
+            let teams = script.parameters().filter(|it| it.m_paramType == Parameter_ParameterType::TEAM && *it.m_string == from[..]);
+            teams.for_each(|it| it.m_string = to[..].into())
+        }
+        StandIn { list, teams }
     }
 }
 
@@ -456,6 +488,8 @@ pub struct Scripts {
     pub groups: Vec<GroupOf>,
     /// By the number of the side
     pub lists: Vec<Option<ListOf>>,
+    /// What a stand-in of this player has, behind all of them
+    pub standIns: Vec<Option<ListOf>>,
     /// The names of counters and flags, which parameters know by their number here, from 1 on
     pub counters: Vec<AsciiString>,
     pub flags: Vec<AsciiString>,
@@ -465,22 +499,10 @@ pub struct Scripts {
     groupNamed: BTreeMap<AsciiString, u32>,
 }
 impl Scripts {
-    pub fn new(lists: Vec<Option<ScriptList>>) -> Scripts {
+    pub fn new(lists: Vec<Option<ScriptList>>, standIns: Vec<Option<ScriptList>>) -> Scripts {
         let mut all = Scripts::default();
-        for list in lists {
-            let list = list.map(|list| {
-                let scripts = all.add(list.m_firstScript);
-                let first = all.groups.len() as u32;
-                for group in list.m_firstGroup {
-                    let scripts = all.add(group.m_firstScript);
-                    all.groupNamed.entry(group.m_groupName.clone()).or_insert(all.groups.len() as u32);
-                    let ScriptGroup { m_groupName, m_isGroupActive, m_isGroupSubroutine, .. } = group;
-                    all.groups.push(GroupOf { m_groupName, m_isGroupActive, m_isGroupSubroutine, scripts })
-                }
-                ListOf { scripts, groups: first..all.groups.len() as u32 }
-            });
-            all.lists.push(list)
-        }
+        all.lists = lists.into_iter().map(|list| Some(all.addList(list?))).collect();
+        all.standIns = standIns.into_iter().map(|list| Some(all.addList(list?))).collect();
         let (mut counters, mut flags) = (BTreeMap::new(), BTreeMap::new());
         let number = |names: &mut BTreeMap<AsciiString, i32>, list: &mut Vec<AsciiString>, name: &AsciiString| {
             *names.entry(name.clone()).or_insert_with(|| {
@@ -505,6 +527,21 @@ impl Scripts {
             all.conditions += 1
         }
         all
+    }
+    fn addList(&mut self, list: ScriptList) -> ListOf {
+        let scripts = self.add(list.m_firstScript);
+        let first = self.groups.len() as u32;
+        for group in list.m_firstGroup {
+            let scripts = self.add(group.m_firstScript);
+            self.groupNamed.entry(group.m_groupName.clone()).or_insert(self.groups.len() as u32);
+            let ScriptGroup { m_groupName, m_isGroupActive, m_isGroupSubroutine, .. } = group;
+            self.groups.push(GroupOf { m_groupName, m_isGroupActive, m_isGroupSubroutine, scripts })
+        }
+        ListOf { scripts, groups: first..self.groups.len() as u32 }
+    }
+    /// All of them, those in groups too, in the order in which they run
+    pub(crate) fn of(&self, list: &ListOf) -> Vec<ScriptRef> {
+        list.scripts.clone().chain(list.groups.clone().flat_map(|group| self.groups[group as usize].scripts.clone())).collect()
     }
     fn add(&mut self, scripts: Vec<Script>) -> Range<ScriptRef> {
         let first = self.scripts.len() as ScriptRef;

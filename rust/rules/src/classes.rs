@@ -227,3 +227,4 @@ pub const FIRING_TRACKER: u16 = 241;
 pub const AI_PLAYER: u16 = 242;
 pub const AI_SKIRMISH_PLAYER: u16 = 243;
 pub const TEAM_PROTOTYPE: u16 = 244;
+pub const STAND_IN_PLAYER: u16 = 245;

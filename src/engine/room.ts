@@ -80,6 +80,8 @@ export const LANRoomFile = {
   note: '',
   /** The recording of a game against others lies there, and these have won, if that is known. */
   recorded: null as ((path: string, winners: string[]) => void) | null,
+  /** Of a game against others of which this machine has only the end: the whole recording comes to this path, if anybody has it. */
+  recordedByOthers: null as ((path: string) => void) | null,
 }
 
 /** Once. */

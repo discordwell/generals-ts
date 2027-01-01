@@ -31,7 +31,7 @@ use math::randomvalue::RandomValue;
 use math::trig::normalizeAngle;
 use object::*;
 use players::*;
-use scripts::{Begin, Script, ScriptEngine, ScriptList};
+use scripts::{Begin, Script, ScriptEngine, ScriptList, StandIn};
 use std::sync::Arc;
 use teams::{TeamFactoryMembers, TeamStates};
 use text::AsciiString;
@@ -104,6 +104,9 @@ pub fn startNewGame(
         w.the_mut::<ScriptEngine>().m_gameDifficulty = GameDifficulty(mission.m_difficulty);
         w.the_mut::<GameLogic>().m_rankPointsToAddAtGameStart = mission.m_rankPoints
     }
+    // Where there are several people one of them can go, and a computer takes his place.
+    let canGo = mission.is_none() && game.m_slot.iter().filter(|slot| slot.isHuman()).count() > 1;
+    let standIns = if canGo { standInsOf(&sides, &rules) } else { Vec::new() };
     newPlayers(&mut w, &mut sides, game, &rules, proRules.get(ProRule::startingMoney) as u32 * 1000);
     newTeams(&mut w, &sides);
     // if there are no other teams (happens for debugging) don't end the game immediately
@@ -117,7 +120,7 @@ pub fn startNewGame(
             first.m_firstScript.insert(0, script)
         }
     }
-    newScripts(&mut w, &sides, mission.as_ref());
+    newScripts(&mut w, &sides, standIns, mission.as_ref());
     enforceProRules(&mut w, proRules);
     if mission.is_none() {
         VictoryConditions::cachePlayerPtrs(&mut w)
@@ -338,8 +341,14 @@ fn newTeams(w: &mut World, sides: &SidesList) {
     })
 }
 
+/// By the numbers of the players, for each who can go
+fn standInsOf(sides: &SidesList, rules: &Rules) -> Vec<Option<StandIn>> {
+    let all = (0..sides.m_sides.len()).filter(|i| !sides.m_sides[*i].playerName.is_empty()).enumerate();
+    let canGo = |i: usize| sides.m_sides[i].playerIsHuman && sides.m_sides[i].playerFaction != *"FactionObserver";
+    std::iter::once(None).chain(all.map(|(at, i)| if canGo(i) { sides.standInOf(i, at as u8 + 1, rules) } else { None })).collect()
+}
 /// ScriptEngine::newMap
-fn newScripts(w: &mut World, sides: &SidesList, mission: Option<&Mission>) {
+fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, mission: Option<&Mission>) {
     let mut lists: Vec<Option<ScriptList>> = sides.m_sides.iter().map(|side| side.m_scripts.clone()).collect();
     w.now_nobody(|w| {
         for list in lists.iter_mut().flatten() {
@@ -352,7 +361,7 @@ fn newScripts(w: &mut World, sides: &SidesList, mission: Option<&Mission>) {
     let playerNames = std::iter::once(AsciiString::default()).chain(named.cloned()).collect();
     let mut players = sides.m_sides.iter().filter(|side| !side.playerName.is_empty());
     let localPlayer = players.clone().position(|side| side.multiplayerIsLocal).or_else(|| mission.and_then(|_| players.position(|side| side.playerIsHuman)));
-    let begin = Begin { lists, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
+    let begin = Begin { lists, standIns, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
     let mut engine = ScriptEngine::new(match mission {
         Some(mission) => Begin { isChallengeCampaign: mission.m_isChallengeCampaign, isSinglePlayerGame: true, ..begin },
         None => begin,
@@ -361,23 +370,11 @@ fn newScripts(w: &mut World, sides: &SidesList, mission: Option<&Mission>) {
     engine.m_gameDifficulty = w.the::<ScriptEngine>().m_gameDifficulty;
     w.put(engine)
 }
-/// Which team a script speaks of, whenever it says "this team"
+/// Which team a script speaks of, and when it is asked first
 fn checkConditionsForTeamNames(w: &mut Now, script: &mut Script) {
     // Offset by a random number of frames
     script.m_frameToEvaluateAt = if script.m_delayEvaluationSeconds > 0 { w.int(0, 2 * LOGICFRAMES_PER_SECOND) as u32 } else { 0 };
-    let (mut single, mut multiple) = (None, None);
-    for parameter in script.m_condition.iter().flatten().flat_map(|condition| &condition.m_parms) {
-        if parameter.m_paramType != Parameter_ParameterType::TEAM {
-            continue;
-        }
-        let Some(kind) = TeamFactory::findTeamPrototype(w, &parameter.m_string) else { continue };
-        if w[kind].m_isSingleton || w[kind].m_teamTemplate.m_maxInstances < 2 {
-            single = Some(&parameter.m_string) // use if it is the only one, but can have multiple of these.
-        } else {
-            multiple = multiple.or(Some(&parameter.m_string)) // Use one multiply defined team.  Good.
-        }
-    }
-    script.m_conditionTeamName = multiple.or(single).cloned().unwrap_or_default()
+    script.m_conditionTeamName = scripts::conditionTeamName(w, script)
 }
 
 /// What observers see, and everybody where there is no fog

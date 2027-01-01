@@ -40,7 +40,7 @@ import { nameOfMod, opened } from './mods.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
-import { sendRecording } from './recording.ts'
+import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
@@ -368,6 +368,10 @@ function openLines(rooms: Rooms): void {
     LANRoomFile.recorded = (path, winners) => {
       const { room, setup } = G.TheLAN?.m_lobby ?? {}
       if (room && setup) sendRecording(rooms, `${room.code}/${setup.game}`, kept.soFar(path), winners).catch(console.warn)
+    }
+    LANRoomFile.recordedByOthers = path => {
+      const { room, setup } = G.TheLAN?.m_lobby ?? {}
+      if (room && setup) fetchRecording(rooms, `${room.code}/${setup.game}`).then(recording => recording && kept.set(path, recording)).catch(console.warn)
     }
   }
   // A room in the list may be with another process of the relay, whose sign is in front of its code and of its line.

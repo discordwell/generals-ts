@@ -51,6 +51,7 @@ impl AISkirmishPlayer {
     /// Build our base.
     pub fn processBaseBuilding(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let ai = this.up::<AIPlayer>();
+        StandInPlayer::bringAllHome(w, ai);
         let player = w[this].m_player;
         let isUnderPowered = !w[player].m_energy.hasSufficientPower(w.getFrame());
         let mut powerUnderConstruction = false;
@@ -101,8 +102,10 @@ impl AISkirmishPlayer {
             next = power
         }
         // dozer-construct the building. only build one building per delay loop
-        if let Some((plan, i)) = next {
-            AIPlayer::buildStructureWithDozer(w, ai, plan, i);
+        if let Some((plan, i)) = next
+            && AIPlayer::buildStructureWithDozer(w, ai, plan, i).is_none()
+        {
+            StandInPlayer::buildLater(w, ai, plan, i)
         }
     }
     /// make sure dozer is working on him. False: there is none.
@@ -237,6 +240,9 @@ impl AISkirmishPlayer {
     /// pattern as front above.
     /// John A.
     pub fn buildAIBaseDefenseStructure(w: &mut Now, this: Idx<AISkirmishPlayer>, thingName: &AsciiString, flank: bool) {
+        if StandInPlayer::hasMore(w, this.up(), thingName) {
+            return;
+        }
         let Some(thing) = findTemplate(w, thingName) else { return };
         let (ai, template) = (this.up::<AIPlayer>(), rules(w).thing(thing));
         let (player, base) = (w[this].m_player, w[this].m_baseCenter);
@@ -373,7 +379,7 @@ fn isPowerPlant(w: &W, thing: ThingTemplateRef) -> bool {
     thing.isKindOf(KindOfType::KINDOF_FS_POWER) && !thing.isKindOf(KindOfType::KINDOF_CASH_GENERATOR)
 }
 /// A building of the list that the files have for a side
-fn ofRules(info: &AIBuildInfo) -> BuildListInfo {
+pub(crate) fn ofRules(info: &AIBuildInfo) -> BuildListInfo {
     BuildListInfo {
         m_templateName: info.m_templateName.clone(),
         m_buildingName: info.m_buildingName.clone(),

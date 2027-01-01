@@ -145,6 +145,9 @@ fields! {
     pub struct ScriptEngine, state {
         /// The scripts themselves, which are the same as long as the game goes on
         m_scripts: Arc<Scripts>, derived;
+        /// The kinds of teams of who stands in for a player, by his number, and for whom a computer does now: standin.rs
+        m_standInTeams: Arc<Vec<Vec<TeamPrototype>>>, derived;
+        m_isAway: Players, state;
         /// By the number of the side, which is that of the player: the name that the map has for him. Scripts call him so.
         m_playerNames: Vec<AsciiString>, state;
         /// One of the nine battles against generals: their maps mean him who sits at the screen where they say "ThePlayer".
@@ -238,9 +241,11 @@ impl One for ScriptEngine {
 }
 
 /// What a game begins with: the scripts of each side, as they stand for its player.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default)]
 pub struct Begin {
     pub lists: Vec<Option<ScriptList>>,
+    /// By the number of the player. Only games in which several people play have some, and they begin here and at no page.
+    pub standIns: Vec<Option<StandIn>>,
     pub playerNames: Vec<AsciiString>,
     pub isChallengeCampaign: bool,
     pub isSinglePlayerGame: bool,
@@ -289,7 +294,8 @@ pub fn takeFrom(list: &mut Vec<Vec<Named>>, player: u8, name: &AsciiString, sour
 impl ScriptEngine {
     /// A new game, or one that goes on: what stands in `begin` is as it was.
     pub fn new(begin: Begin) -> ScriptEngine {
-        let scripts = Scripts::new(begin.lists);
+        let (standIns, m_standInTeams) = begin.standIns.into_iter().map(|it| it.map_or((None, Vec::new()), |it| (Some(it.list), it.teams))).unzip();
+        let scripts = Scripts::new(begin.lists, standIns);
         let mut it = ScriptEngine {
             m_playerNames: begin.playerNames,
             m_isChallengeCampaign: begin.isChallengeCampaign,
@@ -306,8 +312,10 @@ impl ScriptEngine {
             m_flags: vec![TFlag::default()],
             m_attackPriorityInfo: vec![AttackPriorityInfo::default()],
             m_scripts: Arc::new(scripts),
+            m_standInTeams: Arc::new(m_standInTeams),
             ..Default::default()
         };
+        (0..it.m_standInTeams.len()).for_each(|player| it.letStandInSleep(player));
         it.fadeIn();
         it.knowCounters();
         it
@@ -451,12 +459,16 @@ impl ScriptEngine {
 
         // Evaluate the scripts.
         let all = it.m_scripts.clone();
-        for (player, list) in all.lists.iter().enumerate() {
-            let player = w.the::<PlayerList>().m_players.get(player).copied();
+        for (number, list) in all.lists.iter().enumerate() {
+            let player = w.the::<PlayerList>().m_players.get(number).copied();
             w.the_mut::<ScriptEngine>().m_currentPlayer = player;
-            let Some(list) = list else { continue }; // m_currentPlayer keeps this player, as in the C++
-            Self::executeScripts(w, &all, list.scripts.clone());
-            for group in list.groups.clone() {
+            let standIn = all.standIns.get(number).and_then(Option::as_ref).filter(|_| engine(w).m_isAway.has(number as u8));
+            if list.is_none() && standIn.is_none() {
+                continue; // m_currentPlayer keeps this player, as in the C++
+            }
+            let lists = || list.iter().chain(standIn);
+            lists().for_each(|list| Self::executeScripts(w, &all, list.scripts.clone()));
+            for group in lists().flat_map(|list| list.groups.clone()) {
                 // Don't execute inactive groups, nor subroutine groups.
                 if engine(w).m_isGroupActive[group as usize] && !all.groups[group as usize].m_isGroupSubroutine {
                     Self::executeScripts(w, &all, all.groups[group as usize].scripts.clone())
@@ -578,7 +590,7 @@ impl ScriptEngine {
             Self::executeAction(w, action, ActionRef { script: number, isFalse, place: place as u16 })
         }
     }
-    fn executeAction(w: &mut Now, action: &ScriptAction, which: ActionRef) {
+    pub(crate) fn executeAction(w: &mut Now, action: &ScriptAction, which: ActionRef) {
         let template = actionTemplate(action.m_actionType);
         let now = w.getFrame();
         if let Some(trace) = &mut w.the_mut::<ScriptEngine>().m_trace {

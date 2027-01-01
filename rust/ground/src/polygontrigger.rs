@@ -20,7 +20,7 @@
 
 use fields::fields;
 use formats::datachunk::{DataChunkInfo, DataChunkInput, Result};
-use math::basetype::{Coord3D, ICoord3D, IRegion2D, RTS};
+use math::basetype::{Coord3D, ICoord3D, IRegion2D, RTS, Region3D};
 use object::Real;
 use text::AsciiString;
 
@@ -79,6 +79,25 @@ impl PolygonTrigger {
         }
         all.iter_mut().for_each(|it| it.updateBounds(isOptimized));
         Ok(all)
+    }
+    /// One that no map has: a square around a place, as far as `map` goes.
+    pub fn square(m_triggerName: AsciiString, middle: (Real, Real), half: Real, map: &Region3D, isOptimized: bool) -> PolygonTrigger {
+        let corner = |right: Real, up: Real| {
+            let within = |at: Real, lo: Real, hi: Real| {
+                (if at < lo {
+                    lo
+                } else if at > hi {
+                    hi
+                } else {
+                    at
+                }) as i32
+            };
+            ICoord3D { x: within(middle.0 + right * half, map.lo.x, map.hi.x), y: within(middle.1 + up * half, map.lo.y, map.hi.y), z: 0 }
+        };
+        let m_points = vec![corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+        let mut it = PolygonTrigger { m_triggerName, m_points, ..Default::default() };
+        it.updateBounds(isOptimized);
+        it
     }
     /// updateBounds
     fn updateBounds(&mut self, isOptimized: bool) {

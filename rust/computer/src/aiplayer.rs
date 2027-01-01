@@ -26,19 +26,22 @@ use text::AsciiString;
 
 /// Who plays for a player from now on. Player::setPlayerType
 pub fn newAIPlayer(w: &mut Now, player: Idx<Player>, isSkirmish: bool) -> Idx<AIPlayer> {
-    let ai = AIPlayer {
+    let ai = freshAIPlayer(w, player);
+    // turn off ai production by default, and on in a skirmish.
+    w[player].m_canBuildUnits = isSkirmish;
+    let this = if isSkirmish { w.add_free(AISkirmishPlayer { base: ai, ..Default::default() }).up() } else { w.add_free(ai) };
+    w[player].m_ai = Some(this);
+    this
+}
+pub(crate) fn freshAIPlayer(w: &W, player: Idx<Player>) -> AIPlayer {
+    AIPlayer {
         m_player: player,
         m_playerIndex: w[player].m_playerIndex,
         m_frameLastBuildingBuilt: w.getFrame(),
         m_difficulty: ScriptEngine_getGlobalDifficulty(w),
         m_teamSeconds: REAL_TO_INT(rules(w).TheAIData.m_teamSeconds),
         ..Default::default()
-    };
-    // turn off ai production by default, and on in a skirmish.
-    w[player].m_canBuildUnits = isSkirmish;
-    let this = if isSkirmish { w.add_free(AISkirmishPlayer { base: ai, ..Default::default() }).up() } else { w.add_free(ai) };
-    w[player].m_ai = Some(this);
-    this
+    }
 }
 
 #[members]
@@ -48,13 +51,16 @@ impl AIPlayer {
     }
     /// Perform computer-controlled player AI
     pub fn update(w: &mut Now, this: Idx<AIPlayer>) {
+        let standIn = w.down::<_, StandInPlayer>(this);
+        standIn.into_iter().for_each(|this| StandInPlayer::beforeTurn(w, this));
         w.timed("doBaseBuilding", |w| Self::doBaseBuilding(w, this)); // See if it's time to build another building.
         w.timed("checkReadyTeams", |w| Self::checkReadyTeams(w, this)); // See if any teams are ready to start.
         w.timed("checkQueuedTeams", |w| Self::checkQueuedTeams(w, this)); // See if any teams are complete.
         w.timed("doTeamBuilding", |w| Self::doTeamBuilding(w, this)); // See if it's time to start another team.
         w.timed("doUpgradesAndSkills", |w| Self::doUpgradesAndSkills(w, this)); // See if it's time to build an upgrade or buy a skill.
         w.timed("grow", |w| Self::grow(w, this)); // Not in the C++: among more than eight it builds on.
-        Self::updateBridgeRepair(w, this) // Handle any bridge repairs.
+        Self::updateBridgeRepair(w, this); // Handle any bridge repairs.
+        standIn.into_iter().for_each(|this| StandInPlayer::leadRest(w, this))
     }
     /// Whom it is after. In a mission the scripts say it.
     pub fn getAiEnemy(w: &mut Now, this: Idx<AIPlayer>) -> Option<Idx<Player>> {
@@ -180,6 +186,12 @@ impl AIPlayer {
         if let Some(team) = queued.m_team.filter(|team| w.isThere(*team)) {
             Team::setActive(w, team)
         }
+    }
+    /// The computer player goes, and with him both queues.
+    pub(crate) fn dropQueues(w: &mut Now, this: Idx<AIPlayer>) {
+        let ai = &mut w[this];
+        let queued: Vec<TeamInQueue> = ai.m_teamBuildQueue.drain(..).chain(ai.m_teamReadyQueue.drain(..)).collect();
+        queued.into_iter().for_each(|queued| Self::drop(w, queued))
     }
     /// A team is about to be destroyed. The members of the team all got killed before we could finish building the team, or before we could activate it.
     /// A fault of the C++: behind one that has gone it goes on with the second one of the list.
@@ -307,6 +319,11 @@ impl AIPlayer {
 
     /// See if it is time to start another ai team building.
     pub fn doTeamBuilding(w: &mut Now, this: Idx<AIPlayer>) {
+        if let Some(this) = w.down::<_, StandInPlayer>(this)
+            && StandInPlayer::makesNobody(w, this)
+        {
+            return;
+        }
         if !w[w[this].m_player].m_canBuildUnits {
             return;
         }

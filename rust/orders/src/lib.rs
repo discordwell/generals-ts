@@ -184,6 +184,9 @@ pub fn dispatch(w: &mut World, msg: &Message) {
     }
     let player = msg.player;
     let Some(this) = w.the::<PlayerList>().m_players.get(player as usize).copied() else { return };
+    if w.ask(|w| scripts::isOrderOfAbsent(w, player, msg.kind)) {
+        return;
+    }
     let find = |w: &World, i: usize| w.find::<Object>(msg.getArgument(i).0[0]);
 
     // We can't issue commands to groups that contain units that don't belong the issuing player.
@@ -402,6 +405,11 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => specialPower(w, msg, group),
 
         Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| Player_selfDestruct(w, player, msg.getArgument(0).boolean())),
+        // Somebody has gone, and is back: what the relay writes into a frame.
+        scripts::MSG_TAKE_OVER | scripts::MSG_HAND_BACK => {
+            let him = w.the::<PlayerList>().getNthPlayer(player);
+            w.now(him, |w| if msg.kind == scripts::MSG_TAKE_OVER { scripts::takeOver(w, him, msg.getArgument(0).integer()) } else { scripts::handBack(w, him) })
+        }
         Type::MSG_PLACE_BEACON => w.now_nobody(|w| Player_placeBeacon(w, player, &at(0))),
         Type::MSG_REMOVE_BEACON => toGroup(w, &|w| Player_removeBeacons(w, player, group)),
         // In the original all subjects of the plan would go now, and nobody ever becomes one: each goes as soon as he has his first waypoint.

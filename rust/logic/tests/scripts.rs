@@ -212,3 +212,112 @@ fn armies_meet_where_the_map_says_so_for_their_start() {
     assert_eq!(meets(&["CombatZone1", "CombatZone12"]), "CombatZone12");
     assert_eq!(meets(&["CombatZone1", "CombatZone"]), "CombatZone")
 }
+
+/// Player 1 can go, and a computer has a clock of its own then, a flag and a kind of team.
+fn withStandIn(order: Order, steps: u32) -> World {
+    use Parameter_ParameterType as P;
+    let count = |name: &str| action(ScriptAction_ScriptActionType::INCREMENT_COUNTER, vec![parameter(P::INT, 1, 0.0, ""), parameter(P::COUNTER, 0, 0.0, name)]);
+    let each = |name: &str| Script { m_isOneShot: false, m_delayEvaluationSeconds: 1, ..script(name, always(), vec![count(name)]) };
+    let asks = vec![condition(
+        Condition_ConditionType::COUNTER,
+        vec![parameter(P::COUNTER, 0, 0.0, "clock"), parameter(P::COMPARISON, Parameter_GREATER, 0.0, ""), parameter(P::INT, 25, 0.0, "")],
+    )];
+    let gives = action(ScriptAction_ScriptActionType::PLAYER_GIVE_MONEY, vec![parameter(P::SIDE, 0, 0.0, "one"), parameter(P::INT, 1000, 0.0, "")]);
+    let list = ScriptList { m_firstScript: vec![each("clock"), script("late", asks, vec![gives, setFlag("late")])], ..Default::default() };
+    let team = TeamPrototype { m_name: "Tanks1".into(), m_owningPlayer: 1, ..Default::default() };
+    let standIn = StandIn::new(list, vec![team], &"Side1".into(), &"one".into());
+
+    let mut w = with(order, steps, vec![], vec![]);
+    let own = ScriptList { m_firstScript: vec![each("own")], ..Default::default() };
+    w.put(ScriptEngine::new(Begin {
+        lists: vec![None, Some(own)],
+        standIns: vec![None, Some(standIn)],
+        playerNames: vec!["".into(), "one".into()],
+        ..Default::default()
+    }));
+    let him = him(&w);
+    w.now_nobody(|w| w[him].m_playerType = PlayerType::PLAYER_HUMAN);
+    w
+}
+fn him(w: &World) -> world::Idx<Player> {
+    w.the::<PlayerList>().getNthPlayer(1)
+}
+fn run(w: &mut World, seconds: u32) {
+    (0..seconds * w.steps()).for_each(|_| logic::update(w))
+}
+fn counter(w: &World, name: &str) -> i32 {
+    w.the::<ScriptEngine>().getCounter(name.as_bytes()).map_or(0, |it| it.value)
+}
+fn hasTanks(w: &mut World) -> bool {
+    w.now_nobody(|w| TeamFactory::findTeamPrototype(w, b"Tanks1").is_some())
+}
+
+/// Somebody goes in the middle of a game: the scripts of his side begin anew, and their clock stands at the time of the game. When he is back nothing of it is left, and the next computer finds no flag of the one before.
+#[test]
+fn a_computer_takes_somebodys_place_and_gives_it_back_and_takes_it_again() {
+    for (order, steps) in GAMES {
+        let mut w = withStandIn(order, steps);
+        let (him, money) = (him(&w), |w: &World| w[w.the::<PlayerList>().getNthPlayer(1)].m_money.countMoney());
+        run(&mut w, 20);
+        assert_eq!((counter(&w, "clock"), hasTanks(&mut w), w[him].m_ai.is_some()), (0, false, false), "{order:?} at {steps}");
+
+        for times in 0..2 {
+            let now = w.frame / steps;
+            w.now(him, |w| takeOver(w, him, 1));
+            assert_eq!((counter(&w, "clock"), flag(&w, "late"), hasTanks(&mut w)), (0, false, true), "{order:?} at {steps}, {times}");
+            assert!(w.ask(|w| isOrderOfAbsent(w, 1, GameMessage_Type::MSG_DO_MOVETO) && !isOrderOfAbsent(w, 1, GameMessage_Type::MSG_SELF_DESTRUCT)));
+            run(&mut w, 10);
+            assert!(
+                (counter(&w, "clock") - now as i32 - 10).abs() <= 2,
+                "{order:?} at {steps}: {} s by the scripts after {now} s and 10",
+                counter(&w, "clock")
+            );
+            assert!(flag(&w, "late"));
+            assert_eq!(money(&w), 0, "what the scripts give a computer he does not get");
+
+            let clock = counter(&w, "clock");
+            w.now(him, |w| handBack(w, him));
+            run(&mut w, 5);
+            assert_eq!((counter(&w, "clock"), hasTanks(&mut w), w[him].m_ai.is_some()), (clock, false, false));
+            assert!(w[him].m_playerType == PlayerType::PLAYER_HUMAN && !w.ask(|w| isOrderOfAbsent(w, 1, GameMessage_Type::MSG_DO_MOVETO)))
+        }
+        assert!((counter(&w, "own") - 50).abs() <= 2, "his own scripts go on all the time: {}", counter(&w, "own"))
+    }
+}
+
+/// What two machines of a room have otherwise
+fn differences(here: &World, there: &World) -> String {
+    let mut state = Vec::new();
+    there.put_state(&mut state);
+    let all = here.differences(&state, 3).unwrap();
+    all.iter().map(|it| format!("{} {}: {}: {} | {}\n", it.part, it.whose, it.field, it.mine, it.its)).collect()
+}
+
+/// Whoever comes late knows who is away, and with which scripts and teams.
+#[test]
+fn who_takes_the_state_while_somebody_is_away_goes_on_as_the_others() {
+    for (order, steps) in GAMES {
+        let (mut here, mut there) = (withStandIn(order, steps), withStandIn(order, steps));
+        let him = him(&here);
+        run(&mut here, 3);
+        here.now(him, |w| takeOver(w, him, 2));
+        run(&mut here, 2);
+        let give = |here: &World, there: &mut World| {
+            let mut state = Vec::new();
+            here.put_state(&mut state);
+            there.take_state(&mut &state[..]).unwrap()
+        };
+        give(&here, &mut there);
+        for w in [&mut here, &mut there] {
+            run(w, 15);
+            w.now(him, |w| handBack(w, him));
+            run(w, 2)
+        }
+        assert_eq!(differences(&here, &there), "", "{order:?} at {steps}");
+        // And somebody who has seen him away takes the state of one where he is there.
+        let mut before = withStandIn(order, steps);
+        give(&before, &mut there);
+        [&mut before, &mut there].into_iter().for_each(|w| run(w, 5));
+        assert_eq!(differences(&before, &there), "", "{order:?} at {steps}")
+    }
+}

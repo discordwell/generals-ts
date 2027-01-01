@@ -68,6 +68,11 @@ impl CommandButtonHuntUpdate {
         }
     }
 
+    /// It sleeps, as when a player gives an order.
+    pub fn stop(w: &mut Now, this: Idx<Self>) {
+        (w[this].m_commandButton, w[this].m_commandButtonName) = (CommandButtonRef::NONE, AsciiString::default())
+    }
+
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         use GUICommandType as C;
         let me = w.me();

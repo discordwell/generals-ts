@@ -21,5 +21,6 @@ players = { path = "../players" }
 rules = { path = "../rules" }
 teams = { path = "../teams" }
 text = { path = "../text" }
+weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
