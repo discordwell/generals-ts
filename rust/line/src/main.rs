@@ -22,6 +22,7 @@
 //!                                         which scripts of its map are carried out, and what each does
 //!     line room GAME                      a game that a page has handed over, beside one that begins with its settings alone, as a referee has it: are they the same?
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
+//!     line beside GAME OTHER [later=1]    plays both at once, and says what differs first: a game that a page has kept, and the recording of it (NAME.rep), which begins a step earlier
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
 //!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
@@ -104,10 +105,7 @@ fn history(words: &Words) -> History {
     } else {
         History::read(&read(game)).unwrap_or_else(|error| panic!("{game}: {}", error.0))
     };
-    if let Some(file) = words.get("upgrades") {
-        let rules = line::rulesOf(&page::folders()).unwrap_or_else(|error| panic!("{error}"));
-        recording::callUpgrades(&mut history, &String::from_utf8_lossy(&read(file)), &rules)
-    }
+    callUpgrades(&mut history, game, words);
     history.steps = words.get("steps").map_or(history.steps, |_| words.number("steps", 0));
     for (step, change) in start::changesOf(words.get("changes").unwrap_or_default()).unwrap_or_else(|error| panic!("{error}")) {
         let words = [change.kind.0 as u32, change.player as u32, change.arguments.len() as u32];
@@ -124,6 +122,13 @@ fn history(words: &Words) -> History {
         giveAt(&mut history, at, rateOrder(to))
     }
     history
+}
+/// Only in a recording the orders call them by other numbers.
+fn callUpgrades(history: &mut History, file: &str, words: &Words) {
+    if let Some(names) = words.get("upgrades").filter(|_| file.ends_with(".rep")) {
+        let rules = line::rulesOf(&page::folders()).unwrap_or_else(|error| panic!("{error}"));
+        recording::callUpgrades(history, &String::from_utf8_lossy(&read(names)), &rules)
+    }
 }
 /// From this step on so many frames a second
 fn rateOrder(steps: u32) -> Vec<u8> {
@@ -471,6 +476,44 @@ fn late(history: &History, words: &Words) -> bool {
     found.is_empty()
 }
 
+fn beside(history: &History, other: &History, words: &Words) -> bool {
+    let (mut first, mut second) = (begin(history, words), begin(other, words));
+    let (ours, mut theirs) = (orders(history), orders(other));
+    for _ in 0..words.number("later", 1) {
+        second.frame(theirs.next().map_or(&[], |(_, orders)| orders));
+    }
+    // An army that somebody has left to chance is drawn here, and the page that kept the game had drawn it before. By Optimized nobody asks these numbers any more.
+    if !first.world.isExact() {
+        second.world.random = first.world.random
+    }
+    // Each order as its kind, its player and the first words of its arguments
+    let text = |mut orders: &[u8]| {
+        let mut all = Vec::new();
+        let word = |at: usize, orders: &[u8]| orders.get(at * 4..at * 4 + 4).map_or(0, |it| u32::from_le_bytes([it[0], it[1], it[2], it[3]]));
+        while orders.len() >= 12 {
+            let count = word(2, orders) as usize;
+            let arguments: Vec<String> = (0..count).map(|at| word(3 + 4 * at, orders).to_string()).collect();
+            all.push(format!("{} of {} ({})", word(0, orders), word(1, orders), arguments.join(" ")));
+            orders = orders.get(12 + 16 * count..).unwrap_or_default()
+        }
+        all.join(", ")
+    };
+    let mut last = (String::new(), String::new());
+    for ((step, ours), (_, theirs)) in ours.zip(theirs) {
+        if first.sum() != second.sum() {
+            println!("before step {step}, frame {} and {}:", first.world.frame, second.world.frame);
+            println!("  the orders of the last step: {}\n  and there: {}", last.0, last.1);
+            show(&first, &second.state());
+            return false;
+        }
+        last = (text(ours), text(theirs));
+        first.frame(ours);
+        second.frame(theirs);
+    }
+    println!("behind frame {} both are the same, {} things", first.world.frame, units(&first));
+    true
+}
+
 fn weigh(history: &History, words: &Words) -> bool {
     let Some(mut game) = play(history, words) else { return false };
     let was = game.state();
@@ -532,6 +575,11 @@ fn main() {
             .inspect_err(|error| eprintln!("{error}"))
             .is_ok(),
         ["weigh", _, ..] => weigh(&history(&words), &words),
+        ["beside", _, file, ..] => {
+            let mut other = History::read(&read(file)).unwrap_or_else(|error| panic!("{file}: {}", error.0));
+            callUpgrades(&mut other, file, &words);
+            beside(&history(&words), &other, &words)
+        }
         ["differ", _, a, b] => {
             let history = history(&words);
             let mut game = begin(&history, &words);

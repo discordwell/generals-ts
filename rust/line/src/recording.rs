@@ -11,6 +11,14 @@ pub const BEGINS: &[u8] = b"GENREP";
 const GAME_SINGLE_PLAYER: u32 = 0;
 const GAME_LAN: u32 = 1;
 
+/// What the machine that has recorded said to itself. The page hands none of it over (src/rust/line.ts), and as an order without effect it would still give whatever comes behind it in its frame other random numbers.
+const ITS_OWN: [GameMessage_Type; 4] = [
+    GameMessage_Type::MSG_FRAME_TICK,
+    GameMessage_Type::MSG_LOGIC_CRC,
+    GameMessage_Type::MSG_SET_REPLAY_CAMERA,
+    GameMessage_Type::MSG_CLEAR_INGAME_POPUP_MESSAGE,
+];
+
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     fn bytes(&mut self, count: usize) -> Result<&'a [u8]> {
@@ -124,10 +132,42 @@ pub fn read(bytes: &[u8]) -> Result<History> {
             break;
         }
         steps = frame;
+        if ITS_OWN.contains(&GameMessage_Type(words[0] as i32)) {
+            continue;
+        }
         if orders.last().is_none_or(|(step, _)| *step != steps) {
             orders.push((steps, Vec::new()))
         }
         orders.last_mut().unwrap().1.extend(words.into_iter().flat_map(u32::to_le_bytes))
     }
     Ok(History { began, orders, steps, ..Default::default() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A recording with these orders, each of one number
+    fn recording(orders: &[(u32, GameMessage_Type, u32)]) -> Vec<u8> {
+        let mut file = BEGINS.to_vec();
+        let words = |file: &mut Vec<u8>, words: &[u32]| words.iter().for_each(|word| file.extend(word.to_le_bytes()));
+        file.extend([0; 22 + 2 + 16 + 2 + 2 + 12]);
+        file.extend(b"US=1;M=07maps/x;S=H:C:X:X:X:X:X:X:R1:F5:;\0me\0");
+        words(&mut file, &[1, GAME_LAN, 0, 30]);
+        for (frame, kind, number) in orders {
+            words(&mut file, &[*frame, kind.0 as u32, 2]);
+            file.extend([1, Kind::ARGUMENTDATATYPE_INTEGER.0 as u8, 1]);
+            words(&mut file, &[*number])
+        }
+        file
+    }
+    /// A page keeps them to itself. Here they were carried out without an effect, but whoever had an order behind them in the same frame drew other random numbers than in the game: a dozer went another way to his site.
+    #[test]
+    fn what_a_machine_has_said_to_itself_is_no_order() {
+        let orders = [(1, GameMessage_Type::MSG_LOGIC_CRC, 7), (1, GameMessage_Type::MSG_DO_STOP, 8), (100, GameMessage_Type::MSG_LOGIC_CRC, 9)];
+        let history = read(&recording(&orders)).unwrap_or_else(|error| panic!("{}", error.0));
+        let stop = [GameMessage_Type::MSG_DO_STOP.0 as u32, 2, 1, 8, 0, 0, 0].map(u32::to_le_bytes).concat();
+        assert_eq!(history.orders, [(1, stop)]);
+        assert_eq!(history.steps, 100)
+    }
 }

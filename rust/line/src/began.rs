@@ -121,6 +121,8 @@ impl Start {
                     let watcher = list.m_players.iter().position(|player| world[*player].m_playerName == "ReplayObserver").map(|at| at as u8);
                     world.the_mut::<ScriptEngine>().m_localPlayer = watcher
                 }
+                // As where a page begins it: among others nobody sits here, and the scripts that follow him have no turn.
+                world.the_mut::<ScriptEngine>().leaveToPages();
                 crowd(&mut world, *units);
                 Ok((world, rules, 0))
             }
