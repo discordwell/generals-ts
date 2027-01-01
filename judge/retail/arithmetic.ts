@@ -34,6 +34,13 @@ export function x87stored(x: number): number {
   const y = fround(x)
   return y >= 1.1754943508222875e-38 || y <= -1.1754943508222875e-38 || x === 0 ? y : fround(x87real(x))
 }
+/** a - b rounded once, where one of them is an angle that no float holds: a double in between makes a middle between two floats of what lies beside it. */
+export function x87less(a: number, b: number): number {
+  const d = a - b, y = fround(d), other = 2 * d - y
+  if (y === d || fround(other) !== other) return y
+  const c = d - a, rest = a - (d - c) - (b + c)
+  return rest > 0 ? Math.max(y, other) : rest < 0 ? Math.min(y, other) : y
+}
 export function x87deep<T>(x: T): T { return typeof x === 'number' && !Number.isInteger(x) ? x87real(x) as T : x }
 const other = (x: number): number => fround(Math.sqrt(fround(fround(1 + x) * fround(1 - x))))
 export const acos = (x: number): number => Math.atan2(other(x), x)
@@ -197,8 +204,8 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
     ts.forEachChild(node, visit)
   }
   visit(file)
-  if (!before.size && !instead.size) return text
-  let out = "import { x87, x87deep, x87real, x87stored } from './x87.ts'\n"
+  if (!before.size && !instead.size && !text.includes('x87less(')) return text
+  let out = "import { x87, x87deep, x87less, x87real, x87stored } from './x87.ts'\n"
   for (let at = 0; at <= text.length;) {
     out += (after.get(at) ?? '') + (before.get(at) ?? '')
     const other = instead.get(at)

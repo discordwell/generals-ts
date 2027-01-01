@@ -163,6 +163,10 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'xzy', 'xzy', 'xyz')"],
   ['supplycenterproductionexitupdate.ts', 'Transform_Vector(transform, p, p)', "Transform_Ordered(transform, p, p, 'yzx', 'xzy', 'xyz')"],
 
+  // The corners of a bridge, and with them its angle.
+  ['w3dbridgebuffer.ts', 'Transform_Vector(mtx, vert, vert)', "Transform_Ordered(mtx, vert, vert, 'zyx', 'zxy', 'zyx')"],
+  ['w3dbridgebuffer.ts', /fround\(fround\((vecNormal\.[XYZ]) \* y\) \* m_scale\)/g, 'KEEP(fround(fround($1 * y) * m_scale))'],
+
   // Sums and products that stay in the order of the source, or have another one.
   ['propagandatowerbehavior.ts', 'fround(fround(healthPercent / LOGICFRAMES_PER_SECOND) * body.getMaxHealth())', 'KEEP(fround(fround(body.getMaxHealth() * healthPercent) * fround(1 / LOGICFRAMES_PER_SECOND)))'],
   ['baseregenerateupdate.ts', /fround\(fround\(HEAL_RATE \* (fround\(body\.getMaxHealth\(\) \* .*?\))\) \/ LOGICFRAMES_PER_SECOND\)/, 'KEEP(fround($1 * fround(HEAL_RATE / LOGICFRAMES_PER_SECOND)))'],
@@ -202,7 +206,8 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   // Not arithmetic: when the game has been lost or won for the one who sits there, the program that was sold lets no script go on, also those of the computers. Ours does in a game over a network.
   ['scriptengine.ts', 'if (this.m_endGameTimer >= 0 && !isNetworkGame())', 'if (this.m_endGameTimer >= 0)'],
 
-  // The train's own angle stays on the stack.
+  // The train's own angle stays on the stack, as does that of many others: the difference is rounded once.
+  ['gamecommon.ts', 'normalizeAngle(Math.fround(a1 - a2))', 'normalizeAngle(x87less(a1, a2))'],
   ['railroadguideaiupdate.ts', 'stdAngleDiff(desiredAngle, obj.getTransformMatrix()!.Get_Z_Rotation())', 'stdAngleDiff(desiredAngle, Math.atan2(obj.getTransformMatrix()!.Row[4]!, obj.getTransformMatrix()!.Row[0]!))'],
 
   // A formation of planes: dx * c + dx is dx * (c + 1).
