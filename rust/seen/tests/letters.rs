@@ -209,3 +209,51 @@ fn whoever_begins_anew_is_told_the_whole_map_again() {
     assert_eq!(letter.cells.len(), 1400);
     assert!((0..1600).all(|cell| guest.cells[cell] == if cell < 500 { 1 } else { 2 * (cell < 1400) as u8 }))
 }
+/// Whoever sees all of a large battle hears of smoke, sounds and tints faster than letters can say it. What is old is no matter to him, and nothing may pile up: he had 150,000 of them waiting after four minutes of a war of sixty-four, which took a gigabyte in an hour.
+#[test]
+fn what_goes_on_with_the_things_of_a_large_battle_does_not_pile_up() {
+    const MANY: u32 = 600;
+    let mut world = World { across: 9600.0, cellsWide: 40, cellsHigh: 40, clear: vec![1; 1600], explored: vec![1; 1600], ..World::default() };
+    world.allies = vec![1, 2];
+    world.names = (0..40).map(|i| format!("Smoke{i}").into_bytes()).collect();
+    let (mut viewer, mut guest) = (Viewer::new(0, Settings::new(1)), Guest::new(world.across, 1600, 0));
+    let mut smoke: std::collections::BTreeMap<u16, i32> = Default::default();
+    let mut most = 0;
+    for step in 0..700u32 {
+        world.turn();
+        world.frame = step as i32 * 2;
+        // Two go with each step, and others come in their places, who burn a step later. At the end nothing changes any more, and all of it has to arrive.
+        let busy = step.min(390);
+        let idOf = |i: u32| 1 + i + MANY * ((busy + i) / 300);
+        for i in 0..MANY {
+            world.add(Thing { id: idOf(i), x: (i % 40) as f32 * 240.0, y: (i / 40) as f32 * 240.0, owner: 1, seemsOwner: 1, ..Thing::default() }, &[i])
+        }
+        world.events.clear();
+        for i in (0..MANY).filter(|i| step < 400 && (i + step) % 2 == 0) {
+            let number = (step / 7 % 40) as u16;
+            world.events.push(Event {
+                kind: KIND::SMOKE,
+                number,
+                things: vec![Some(i)],
+                cell: Some(i),
+                more: vec![2, i as i32],
+                to: For::Thing,
+                isSure: true,
+                ..Event::default()
+            })
+        }
+        world.see();
+        viewer.look(&world);
+        let letter = guest.read(&viewer.letter(&world, &VIEW)).unwrap().unwrap();
+        for event in letter.events.iter().filter(|it| it.kind == KIND::SMOKE) {
+            smoke.insert(event.things[0] as u16, event.more[1]);
+        }
+        let (newest, before) = guest.confirmation();
+        viewer.confirm(newest, before);
+        most = most.max(viewer.counts().iter().find(|(name, _)| *name == "events").unwrap().1)
+    }
+    assert!(most < 3 * MANY as usize, "{most} events were waiting");
+    // Each of those who are there has his smoke, and not that of somebody else.
+    let wrong = guest.shown.iter().filter(|(name, it)| smoke.get(name) != Some(&(it.row[seen::F::X] / 480 + it.row[seen::F::Y] / 480 * 40))).count();
+    assert!(guest.shown.len() == MANY as usize && wrong == 0, "{} things, of {wrong} he has not heard the last word", guest.shown.len())
+}

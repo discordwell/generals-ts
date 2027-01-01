@@ -237,7 +237,13 @@ impl Game {
     }
     /// What the computers have that are not beaten
     pub fn armies(&mut self) -> Vec<Army> {
-        let here = |slot: &usize| self.isComputers(*slot) && self.players[*slot].is_some_and(|it| !self.isDefeated(it));
+        let mut all = self.everybody();
+        all.retain(|it| self.isComputers(usize::from(it.slot)));
+        all
+    }
+    /// The same with the people
+    pub fn everybody(&mut self) -> Vec<Army> {
+        let here = |slot: &usize| self.players[*slot].is_some_and(|it| !self.isDefeated(it));
         let slots: Vec<usize> = (0..self.players.len()).filter(here).collect();
         let Game { world, players, info, .. } = self;
         world.ask(|w| slots.iter().filter_map(|slot| Self::armyOf(w, *slot, players[*slot]?, info)).collect())

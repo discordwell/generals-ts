@@ -50,6 +50,7 @@ impl Guests {
             who,
             viewer: viewer.clone(),
             series: 0,
+            becomes: None,
             confirmed: confirmed.into_iter().collect(),
             view: View { x: at(who + beat / 50), y: at(who / 9 + beat / 70), across: 300, up: 200 },
             room: Some(ROOM),

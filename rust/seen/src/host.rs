@@ -53,6 +53,33 @@ const UNSAID: i32 = -1;
 const SETTLED: i32 = -2;
 /// So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one.
 const FILLED: f64 = 0.9;
+/// By what two events of a kind are about the same, if they have the same thing
+enum Which {
+    Only,
+    Number,
+    /// By their first words: a place on the thing
+    Words,
+}
+/// Kinds that say how something goes on with a thing, not that something has happened: who meets the thing is told it then (`World::lasting`).
+const GOES_ON: [(u8, Which); 17] = [
+    (KIND::LOOP, Which::Number),
+    (KIND::LASER, Which::Only),
+    (KIND::ANIMATION_AT, Which::Only),
+    (KIND::DEBRIS, Which::Only),
+    (KIND::UPLINK, Which::Only),
+    (KIND::SMOKE, Which::Words),
+    (KIND::SMOKE_ENDS, Which::Words),
+    (KIND::DECAL, Which::Words),
+    (KIND::DECAL_MOVES, Which::Words),
+    (KIND::DECAL_ENDS, Which::Words),
+    (KIND::TINT, Which::Number),
+    (KIND::OFFSET, Which::Only),
+    (KIND::HIDDEN, Which::Only),
+    (KIND::GRID, Which::Only),
+    (KIND::GUNS, Which::Only),
+    (KIND::WAVE, Which::Only),
+    (KIND::ROPE, Which::Number),
+];
 /// So many notes and rows a letter has at least, when there are any, however much else is in it.
 const LEAST_NOTES: f64 = 4.0;
 const LEAST_ROWS: usize = 8;
@@ -380,8 +407,6 @@ impl Viewer {
                 heard.number = numberOf(&mut self.numbers, &mut self.texts, world, heard.number as u32)
             }
             if isSure {
-                heard.serial = Some(self.serial);
-                self.serial = self.serial.wrapping_add(1);
                 let ids = self.thingsOf(world, event).iter().map(|row| row.map_or(0, |row| world.things[row as usize].id)).collect();
                 self.sure.push(Sure { heard, ids, letter: UNSAID })
             } else {
@@ -794,13 +819,45 @@ impl Viewer {
         due.into_iter().map(|(_, key, words)| (key, words)).collect()
     }
 
+    /// More waits for him than one letter has room for. What goes on with a thing counts as it is now: of two words about the same the older one goes, and of a thing that he sees no more all of them, since he is told anew what goes on with it when he meets it again. Without this whoever sees
+    /// much of a large battle had a hundred thousand of them waiting here after some minutes, and more with each one.
+    fn tidy(&self, sure: &mut Vec<Sure>) {
+        let mut newer = BTreeSet::new();
+        let mut stays: Vec<bool> = Vec::with_capacity(sure.len());
+        for it in sure.iter().rev() {
+            let Heard { kind, number, more, .. } = &it.heard;
+            let id = it.ids.iter().copied().find(|id| *id != 0);
+            stays.push(match (id, GOES_ON.iter().find(|(of, _)| of == kind)) {
+                (Some(id), Some((_, which))) => {
+                    let which = match which {
+                        Which::Only => [0; 2],
+                        Which::Number => [i32::from(*number), 0],
+                        Which::Words => [more.first().copied().unwrap_or(0), more.get(1).filter(|_| *kind == KIND::SMOKE_ENDS).copied().unwrap_or(0)],
+                    };
+                    let isLast = newer.insert((*kind, which, id));
+                    it.letter >= 0 && !self.lost.contains(&it.letter) || isLast && self.byId.contains_key(&id)
+                }
+                _ => true,
+            })
+        }
+        sure.retain(|_| stays.pop().unwrap_or(true))
+    }
     /// What must not get lost, and of the rest what is nearest to his view, as far as there is room.
     fn takeEvents(&mut self, world: &World, view: &View) -> Vec<Heard> {
         // A third of a letter, for both together: in a large battle there is more to be seen and heard than anybody takes in, and who stands there comes before it.
         let room = larger(LEAST_ROWS as f64, (self.settings.most as f64 * 8.0 / 3.0 / self.bitsOf[EVENT_KIND]).floor()) as usize;
         let mut told = Vec::new();
         let mut sure = std::mem::take(&mut self.sure);
-        for it in sure.iter_mut().filter(|it| it.letter < 0 || self.lost.contains(&it.letter)).take(room) {
+        let waits = |it: &Sure| it.letter < 0 || self.lost.contains(&it.letter);
+        if sure.iter().filter(|it| waits(it)).count() > room {
+            self.tidy(&mut sure)
+        }
+        for it in sure.iter_mut().filter(|it| waits(it)).take(room) {
+            // Only what is told has one: the other side knows by it what it has had already, and forgets it half of all numbers later.
+            if it.heard.serial.is_none() {
+                it.heard.serial = Some(self.serial);
+                self.serial = self.serial.wrapping_add(1)
+            }
             it.letter = self.number;
             for (thing, id) in it.heard.things.iter_mut().zip(&it.ids) {
                 if *thing != self.nameOf(*id) {

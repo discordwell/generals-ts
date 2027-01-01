@@ -125,7 +125,7 @@ impl Seat {
     }
 }
 /// For whoever begins in the middle of a match: he knows what his player has seen before.
-fn newViewer(player: Option<u8>, secret: u32, door: &Door, world: &World) -> Viewer {
+pub fn newViewer(player: Option<u8>, secret: u32, door: &Door, world: &World) -> Viewer {
     let mut viewer = Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default());
     if let Some(player) = player {
         viewer.remember(&door.memories(world, player))

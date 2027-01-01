@@ -3,8 +3,10 @@
 
 use crate::game::{Game, files};
 use crate::log::{Entry, Log};
+use crate::play::newViewer;
+use crate::setup::Setup;
 use crate::{Words, made};
-use door::{Door, Limit, Viewer, Who};
+use door::{Door, Viewer};
 use orders::Message;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -46,14 +48,14 @@ struct Took {
     bytes: usize,
 }
 
-/// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `from=FILE`: it goes on from such a state. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
+/// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `from=FILE`: it goes on from such a state, and with `log=FOLDER` it is the match of a machine. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
 /// `host opens`. `memory=yes`: with each line who holds the memory. It takes longer then.
 pub fn hours(words: &Words) -> Result<(), String> {
     let isWatched = words.text("memory").is_some();
     if isWatched {
         start::memory::watch()
     }
-    let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
+    let (files, setup) = (files(words.text("maps").map(Path::new)), setupOf(words)?);
     let (steps, isLasting) = (setup.steps, words.text("lasting").is_some());
     let (last, every) = (words.number("minutes", 240)? * 60 * steps, words.number("every", 15)? * 60 * steps);
     let folder = Path::new(words.text("save").unwrap_or("build/host-hours"));
@@ -76,7 +78,7 @@ pub fn hours(words: &Words) -> Result<(), String> {
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
     let players: Vec<u8> = game.players.iter().flatten().copied().cycle().take(words.number("viewers", 64)? as usize).collect();
-    let mut viewers: Vec<(Viewer, i32, usize)> = players.iter().map(|it| (Viewer::new(Who::Player(*it), 7, Limit::default()), 0, 0)).collect();
+    let mut viewers: Vec<(Viewer, i32, usize)> = players.iter().map(|it| (newViewer(Some(*it), 7, &door, &game.world), 0, 0)).collect();
     let threads = game.world.threads.clone();
     let middle = f64::from(door.world.across) / 2.0;
     let (began, mut took, mut before) = (Instant::now(), Took::default(), BTreeMap::new());
@@ -150,7 +152,7 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
     written.map_err(|error| error.to_string())?;
     let (_, sums) = milliseconds(|| game.sum());
     let log = std::fs::metadata(folder.join("match")).map_or(0, |it| it.len());
-    let armies = game.armies();
+    let armies = game.everybody();
     println!(
         "minute {}: {} armies, {} units, {} buildings, {} things since the beginning; {:.1} ms a step for the rules, {:.1} in the middle, {:.1} of 99, {:.0} the longest; {:.1} to read the engine, {:.1} for letters of {:.0} kB a step; {now} MB, at most {most}; the state {:.1} MB: {puts:.0} ms to take it, {packs:.0} to pack, {writes:.0} to write, {sums:.0} for its sum; the log {:.1} MB; {:.0} s since the beginning",
         step / 60 / game.world.steps(),
@@ -179,18 +181,21 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
     Ok(())
 }
 
+/// That of the match whose log lies in `log=FOLDER`, or what the words say
+fn setupOf(words: &Words) -> Result<Setup, String> {
+    let Some(folder) = words.text("log") else { return made(words) };
+    match Log::read(Path::new(folder), 0).map_err(|error| format!("{folder}: {error}"))?.0.into_iter().next() {
+        Some(Entry::Begin(setup)) => Ok(setup),
+        _ => Err("a match without a beginning".into()),
+    }
+}
+
 /// `save=FOLDER`: each state that `host hours` has left there, with the words of its match, or `log=FOLDER`: those of a match that a machine plays or has played. How long it takes to read it and to go on with it, and what a step costs then, on `on=4,8` threads: how large a machine has to be
 /// for that hour of a match.
 pub fn opens(words: &Words) -> Result<(), String> {
     let files = files(words.text("maps").map(Path::new));
     let folder = Path::new(words.text("log").or(words.text("save")).unwrap_or("build/host-hours"));
-    let setup = match words.text("log").map(|_| Log::read(folder, 0)).transpose().map_err(|error| error.to_string())? {
-        Some((entries, _)) => match entries.into_iter().next() {
-            Some(Entry::Begin(setup)) => setup,
-            _ => return Err("a match without a beginning".into()),
-        },
-        None => made(words)?,
-    };
+    let setup = setupOf(words)?;
     let names = std::fs::read_dir(folder)
         .map_err(|error| error.to_string())?
         .flatten()

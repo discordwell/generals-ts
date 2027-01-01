@@ -86,7 +86,10 @@ const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,
 all.add(guests)
 let told = ''
 guests.stdout.setEncoding('utf8').on('data', (more: string) => { told += more })
-const over = new Promise<void>(done => guests.once('exit', () => done()))
+const over = new Promise<void>(done => guests.once('exit', (code, signal) => {
+  if (code !== 0) console.log(`the program of the guests has ended with ${code ?? signal}: what follows says nothing of the machines`)
+  done()
+}))
 
 if (!isLong) await sleep(15_000)
 for (let i = 0; i < kills; ++i) {

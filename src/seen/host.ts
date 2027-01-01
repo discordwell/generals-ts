@@ -170,7 +170,6 @@ export class Viewer {
       if (NAMED.has(one.kind)) one.number = this.numberOf(world, one.number)
       if (!isSure) this.waiting.push(one)
       else {
-        one.serial = this.serial++ & 0xffff
         this.sure.push({ heard: one, ids, letter: UNSAID })
       }
     }
@@ -381,8 +380,12 @@ export class Viewer {
 
   /** What must not get lost, and of the rest what is nearest to his view, as far as there is room. */
   private takeEvents(world: World, view: View): Heard[] {
-    const both = Math.max(LEAST_ROWS, Math.floor(this.settings.most * 8 / 3 / this.bitsOf[EVENT_KIND])), told = this.sure.filter(({ letter }) => letter < 0 || this.lost.has(letter)).slice(0, both), room = Math.max(LEAST_ROWS, both - told.length)
+    const both = Math.max(LEAST_ROWS, Math.floor(this.settings.most * 8 / 3 / this.bitsOf[EVENT_KIND])), waits = ({ letter }: Sure): boolean => letter < 0 || this.lost.has(letter)
+    if (this.sure.filter(waits).length > both) this.tidy()
+    const told = this.sure.filter(waits).slice(0, both), room = Math.max(LEAST_ROWS, both - told.length)
     for (const sure of told) {
+      // Only what is told has one: see `takeEvents` in rust/seen/src/host.rs.
+      if (sure.heard.serial < 0) sure.heard.serial = this.serial++ & 0xffff
       sure.letter = this.number
       sure.heard.things = sure.ids.map((id, i) => sure.heard.things[i] === this.nameOf(id) ? sure.heard.things[i]! : -1)
     }
@@ -394,6 +397,18 @@ export class Viewer {
     this.waiting = []
     const near = waiting.length <= room ? waiting : waiting.map((heard, i) => ({ heard, i, far: far(heard) })).sort((a, b) => a.far - b.far || a.i - b.i).slice(0, room).sort((a, b) => a.i - b.i).map(({ heard }) => heard)
     return [...told.map(({ heard }) => ({ ...heard, things: [...heard.things] })), ...near]
+  }
+
+  /** More waits for him than one letter has room for: see `tidy` in rust/seen/src/host.rs. */
+  private tidy(): void {
+    const newer = new Set<string>()
+    this.sure = this.sure.toReversed().filter(({ heard: { kind, number, more }, ids, letter }) => {
+      const id = ids.find(id => id !== 0), which = GOES_ON.get(kind)
+      if (id === undefined || which === undefined) return true
+      const key = `${kind} ${id} ${which === 'number' ? number : which === 'words' ? `${more[0] ?? 0} ${kind === KIND.SMOKE_ENDS ? more[1] ?? 0 : 0}` : ''}`, isLast = !newer.has(key)
+      newer.add(key)
+      return letter >= 0 && !this.lost.has(letter) || isLast && this.byId.has(id)
+    }).toReversed()
   }
 
   private takeCells(world: World): Int32Array {
@@ -421,6 +436,11 @@ const stateOf = (world: World, cell: number, player: number): number => has(worl
 
 /** So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one. */
 const FILLED = 0.9
+/** Kinds that say how something goes on with a thing, and by what two of them are about the same, if they have the same thing: GOES_ON in rust/seen/src/host.rs. */
+const GOES_ON = new Map<number, 'only' | 'number' | 'words'>([
+  [KIND.LOOP, 'number'], [KIND.LASER, 'only'], [KIND.ANIMATION_AT, 'only'], [KIND.DEBRIS, 'only'], [KIND.UPLINK, 'only'], [KIND.SMOKE, 'words'], [KIND.SMOKE_ENDS, 'words'], [KIND.DECAL, 'words'], [KIND.DECAL_MOVES, 'words'], [KIND.DECAL_ENDS, 'words'], [KIND.TINT, 'number'],
+  [KIND.OFFSET, 'only'], [KIND.HIDDEN, 'only'], [KIND.GRID, 'only'], [KIND.GUNS, 'only'], [KIND.WAVE, 'only'], [KIND.ROPE, 'number'],
+])
 /** So many notes and rows a letter has at least, when there are any, however much else is in it. */
 const LEAST_NOTES = 4, LEAST_ROWS = 8
 /** So many of a kind in one letter say as much of their length as any number of them. Each letter says something of it: see `learn` in rust/seen/src/host.rs. */
