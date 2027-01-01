@@ -326,7 +326,7 @@ export class Maker {
       const wide = (house.long * 2) / CELL, deep = (house.deep * 2) / CELL
       if (by + wide > length - 3.5) break
       const p = ahead(from, way, by + wide / 2, side * (3 + deep / 2))
-      if (this.chance.next() >= empty && !(this.taken[this.land.index(p)]! & Taken.House)) this.put(house.name, p, way + (side > 0 ? Math.PI : 0), { room: Math.max(wide, deep) / 2 + 0.5 })
+      if (this.chance.next() >= empty) this.put(house.name, p, way + (side > 0 ? Math.PI : 0), { room: Math.max(wide, deep) / 2 + 0.5 })
       by += wide + this.chance.from(0.8, 2.5)
     }
   }

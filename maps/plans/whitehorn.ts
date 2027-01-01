@@ -13,7 +13,7 @@ import { along, clamp, curve, lengthOf, type Place, soft } from '../../tools/map
 const A = 4900, B = 2700
 
 function make(): Scene {
-  const make = new Scene(27, { across: 12900, up: 8500 }, 330, 5000)
+  const make = new Scene(27, { across: 12900, up: 8500 }, 160, 5000)
   const { land, dice } = make
   // The valley: the starts stand along it at even distances, whatever its bends.
   const round = curve(Array.from({ length: 40 }, (_, k): Place => {

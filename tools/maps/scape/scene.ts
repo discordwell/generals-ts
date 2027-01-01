@@ -196,7 +196,8 @@ export class Scene extends Making {
         for (const at of this.near(part, width / 2 + 6)) taken[at] = taken[at]! | Taken.road
         if (worn) this.stripe(part, width + 2 * shoulder, worn)
       }
-      if (gap.deck !== null && !this.isBridged(all[gap.from]!, all[gap.to]!)) {
+      // A street that only grazes the bank needs none.
+      if (gap.deck !== null && between(all[gap.from]!, all[gap.to]!) > 140 && !this.isBridged(all[gap.from]!, all[gap.to]!)) {
         const p = all[gap.from]!, q = all[gap.to]!
         this.bridges.push({ kind: bridge, from: p, to: q })
         for (const at of this.near([p, q], width / 2 + 20)) taken[at] = taken[at]! | Taken.road

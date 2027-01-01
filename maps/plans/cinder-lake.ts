@@ -13,7 +13,7 @@ import { clamp, crests, curve, type Place, polar, soft, turn } from '../../tools
 const START = 3780, SHORE = 2820, WALL = 4420, LAKE = 22
 
 function make(): Scene {
-  const make = new Scene(16, { across: 10800, up: 10800 }, 260, 5200)
+  const make = new Scene(16, { across: 10800, up: 10800 }, 160, 5200)
   const { land, dice } = make
   const r = make.from([0, 0])
   const large = make.layers(2, 1500, 2), small = make.layers(1, 320, 3), bays = make.layers(3, 1000, 3)
