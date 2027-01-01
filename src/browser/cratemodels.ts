@@ -2,7 +2,7 @@
 
 import {
   AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
-  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
+  D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
   RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import type { Theirs } from '../formats/ownmodel.ts'
@@ -89,6 +89,8 @@ export interface Sink {
 
 /** Where a model of our own lies, and the movements of our men, if it is one: docs/own-models.md */
 export interface OwnAddress { address: string; men: string | null }
+/** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */
+export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
 
 export class CrateModels {
   private readonly known = new Map<string, Known>()
@@ -144,7 +146,7 @@ export class CrateModels {
       })
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
-    const words = new Words(), own = this.ours.get(robj.Get_Name().toLowerCase())
+    const words = new Words(), named = this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {

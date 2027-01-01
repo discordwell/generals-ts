@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import type { HAnimClass, RenderObjClass } from '../src/engine/all.ts'
 import type { Recorder } from '../src/browser/d3d8record.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
+import { fits } from '../src/browser/cratemodels.ts'
 import { CrateRows } from '../src/browser/rows.ts'
 
 test('a crate that has begun anew is told no animation of a model that it has learnt before', () => {
@@ -14,4 +15,11 @@ test('a crate that has begun anew is told no animation of a model that it has le
   const model = { Crate_Model: { by: before.models, look: 0, tree: {}, animations: new Map() } } as unknown as RenderObjClass
   now.learnAnimation(model, {} as HAnimClass)
   assert.ok(!told.includes(TELL.ANIMATION))
+})
+
+// The rebel on a combat bike has the model of the one on foot. Ours took its place, and ran on the saddle, since his thing moved.
+test('a rider is none of our men, and our vehicles ask for no soldier', () => {
+  const own = { address: 'rebel.glb', men: 'men.glb' }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
+  assert.ok(fits(own, soldier) && !fits(own, bike) && !fits(own, null))
+  assert.ok(fits({ address: 'tank.glb', men: null }, bike))
 })

@@ -49,8 +49,9 @@ with the models in a folder of one's own instead of those of the repository.
 A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself:
 
 - His bones have the names of our skeleton and lie where it has them, all times one number if he is larger or smaller. `muzzle`, `load`, `pack` and `bag` may lie elsewhere. A bone that no movement knows, in a scarf or a hose, goes with the one it hangs on.
-- **The game only says what he does:** he moves, aims, has fired, dies, hangs below a parachute; how long the logic wants that to last; and how fast he goes. Which movement that is, and how one passes over into the next, is `rust/draw/src/men_play.rs`.
+- **The game only says what he does:** he moves, aims, has fired, was hit (each blow, and not poison, fire or radiation), dies, hangs below a parachute; how long the logic wants that to last; and how fast he goes. Which movement that is, and how one passes over into the next, is `rust/draw/src/men_play.rs`.
   The logic hears nothing of it, and a shot leaves from where it always did.
+- **Only who is a soldier himself is one of our men.** The rider of a combat bike is a part of it, and does what the bike does: he stays the game's own until our men have a movement for riding.
 - **Differences between men of one kind:** of the meshes `a:1 head`, `a:2 head`, `a:3 head` each man has one, by the number of his thing, and so for each letter. What belongs to all has another name.
 - The flash at the game's muzzle hangs at the end of his barrel, the bone `muzzle`, whose X points where the barrel does.
 - All movements lie in one file, `models/men/movements.glb`, which is fetched with the first of them.
