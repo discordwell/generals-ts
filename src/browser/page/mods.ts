@@ -26,6 +26,9 @@ const hasUnits = (path: string): boolean => /^data\/ini\/object(\/.*)?\.ini$/.te
 
 const plain = (path: string): string => path.toLowerCase().replaceAll('\\', '/')
 
+/** Each archive is searched for each of them. */
+const MOST_LANGUAGES = 100
+
 /** Bytes that are read at first. The largest table of the game has 200 KB. */
 const HEAD = 1 << 18
 async function headOf(source: GameFile['source'], length: number): Promise<Uint8Array> {
@@ -59,9 +62,9 @@ export async function opened(files: readonly GameFile[], withMods: boolean): Pro
   }))
 
   const all = [...files.map(({ path }) => plain(path)), ...[...inArchives.values()].flat()]
-  const languagesWith = (name: string): string[] => [...new Set(all.flatMap(path => (path.startsWith('data/') && path.endsWith(`/${name}`) && path.split('/').length === 3 ? [path.split('/')[1]!] : [])))].sort()
+  const languagesWith = (name: string): string[] => [...new Set(all.flatMap(path => (path.startsWith('data/') && path.endsWith(`/${name}`) && path.split('/').length === 3 ? [path.split('/')[1]!] : [])))].sort().slice(0, MOST_LANGUAGES)
   // Whoever has another one beside the English has chosen that, and a mod may bring texts alone for a language that is not there.
-  const texts = languagesWith('generals.csf'), whole = texts.filter(language => languagesWith('language.ini').includes(language))
+  const texts = languagesWith('generals.csf'), settings = languagesWith('language.ini'), whole = texts.filter(language => settings.includes(language))
   const language = [whole, texts].flatMap(some => some.find(language => language !== 'english') ?? some).at(0) ?? null
 
   // The German edition has other soldiers, and plays with all others. Most archives have the language in their name, EnglishZH.big, SpeechGermanZH.big, and those with its texts are known by them.

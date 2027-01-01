@@ -168,6 +168,8 @@ export class GameStateMap extends SubsystemInterface implements Snapshot {
       saveGameInfo.saveGameMapName = G.TheGameState!.portableMapPathToRealMapPath(tmp.value)
 
       if (!G.TheGameState!.isInSaveDirectory(saveGameInfo.saveGameMapName)) throw new Error('SC_INVALID_DATA')
+      // Not in the C++: what the map is laid over may be another game of the player.
+      if (!endsWithNoCase(saveGameInfo.saveGameMapName, '.map')) throw new Error('SC_INVALID_DATA')
 
       // set this map as the map to load in the global data
       G.TheWritableGlobalData!.m_mapName = saveGameInfo.saveGameMapName

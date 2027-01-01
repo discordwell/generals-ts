@@ -254,6 +254,7 @@ function chunks(packed: Uint8Array, sink: Sink): void {
       return true
     },
     eof: () => pos === data.length,
+    bytesLeft: () => data.length - pos,
   })
   const head = (info: DataChunkInfo): void => {
     sink.put(info.label)

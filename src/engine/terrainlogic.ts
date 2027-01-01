@@ -901,10 +901,13 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
 
   parseWaypointData(file: DataChunkInput, info: DataChunkInfo | null, userData: unknown): boolean {
     const numWaypointLinks = file.readInt()
-    for (let i = 0; i < numWaypointLinks; i++) {
+    // Not in the C++, which goes through all waypoints for each link. Of several with one number the last one counts, as there.
+    const ways = new Map<number, Waypoint>()
+    for (let pWay = this.getFirstWaypoint(); pWay; pWay = pWay.getNext()) ways.set(pWay.getID() | 0, pWay)
+    for (let i = 0; i < numWaypointLinks && !file.atEndOfFile(); i++) {
       const waypoint1 = file.readInt()
       const waypoint2 = file.readInt()
-      this.addWaypointLink(waypoint1, waypoint2)
+      this.addWaypointLink(ways.get(waypoint1), ways.get(waypoint2))
     }
     return true
   }
@@ -925,14 +928,7 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
   }
 
   /** Add a directed link between waypoints. */
-  addWaypointLink(id1: number, id2: number): void {
-    let pWay1: Waypoint | null = null
-    let pWay2: Waypoint | null = null
-    // Traverse all waypoints.
-    for (let pWay = this.getFirstWaypoint(); pWay; pWay = pWay.getNext()) {
-      if (pWay.getID() >>> 0 === id1 >>> 0) pWay1 = pWay
-      if (pWay.getID() >>> 0 === id2 >>> 0) pWay2 = pWay
-    }
+  addWaypointLink(pWay1: Waypoint | undefined, pWay2: Waypoint | undefined): void {
     if (pWay1 && pWay2 && pWay1 !== pWay2) {
       for (let i = 0; i < pWay1.getNumLinks(); i++) {
         if (pWay1.getLink(i) === pWay2) return // already linked;
@@ -1824,9 +1820,9 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
 
         const iMin = new ICoord2D()
         const iMax = new ICoord2D()
-        iMin.x = REAL_TO_INT_FLOOR(fround(minX / MAP_XY_FACTOR))
-        iMax.x = REAL_TO_INT_FLOOR(fround(maxX / MAP_XY_FACTOR))
-        iMax.y = REAL_TO_INT_FLOOR(fround(maxY / MAP_XY_FACTOR))
+        iMin.x = cellOfGround(minX)
+        iMax.x = cellOfGround(maxX)
+        iMax.y = cellOfGround(maxY)
 
         const matches = (): boolean => {
           let match = false
@@ -1871,9 +1867,9 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
         const radiusSqr = sqr(radius)
         const iMin = new ICoord2D()
         const iMax = new ICoord2D()
-        iMin.x = REAL_TO_INT_FLOOR(fround(fround(pos.x - radius) / MAP_XY_FACTOR))
-        iMax.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + radius) / MAP_XY_FACTOR))
-        iMax.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + radius) / MAP_XY_FACTOR))
+        iMin.x = cellOfGround(fround(pos.x - radius))
+        iMax.x = cellOfGround(fround(pos.x + radius))
+        iMax.y = cellOfGround(fround(pos.y + radius))
 
         const matches = (): boolean => {
           const dx = fround(testPt.X - pos.x)
@@ -1918,9 +1914,9 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     // The reference cuts the crater off at the edge of the playable area. Electronic Arts' code digs behind it as well.
     const iMin = new ICoord2D()
     const iMax = new ICoord2D()
-    iMin.x = REAL_TO_INT_FLOOR(fround(fround(pos.x - radius) / MAP_XY_FACTOR))
-    iMax.x = REAL_TO_INT_FLOOR(fround(fround(pos.x + radius) / MAP_XY_FACTOR))
-    iMax.y = REAL_TO_INT_FLOOR(fround(fround(pos.y + radius) / MAP_XY_FACTOR))
+    iMin.x = cellOfGround(fround(pos.x - radius))
+    iMax.x = cellOfGround(fround(pos.x + radius))
+    iMax.y = cellOfGround(fround(pos.y + radius))
 
     for (let i = iMin.x; i <= iMax.x; i++) {
       for (let j = 0; j <= iMax.y; j++) {
@@ -2055,6 +2051,10 @@ function isObjectOnBridgeEnd(obj: Object, pBridge: Bridge): boolean {
   bounds.hi.y = fround(bounds.hi.y + radius)
   return pBridge.isCellOnEnd(bounds)
 }
+
+/** No map has more cells in a row. What lies farther is not ground, and the loops over the ground below a thing begin at 0. */
+const FARTHEST_CELL = 10_000
+const cellOfGround = (at: number): number => Math.max(-FARTHEST_CELL, Math.min(FARTHEST_CELL, REAL_TO_INT_FLOOR(fround(at / MAP_XY_FACTOR))))
 
 /** The part that both shapes of flattenTerrain have in common: the point and its eight neighbours */
 function setRawMapHeightAround(i: number, j: number, rawDataHeight: number): void {

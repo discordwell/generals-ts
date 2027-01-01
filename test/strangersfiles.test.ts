@@ -1,0 +1,197 @@
+// What a player opens that somebody else has made: whatever a file says of itself, it is read to its end, or it is not taken. None of these may take longer than a moment or more memory than the file is worth.
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { standIn } from '../judge/stand-in.ts'
+import { KeptFiles } from '../src/browser/stored.ts'
+import {
+  CachedFileInputStream, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WorldHeightMap,
+  XferDisk, XferLoad, normalizeAngle,
+} from '../src/engine/all.ts'
+import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
+import { crc32, readZip } from '../src/formats/zip.ts'
+
+G.TheNameKeyGenerator = new NameKeyGenerator()
+G.TheNameKeyGenerator.init()
+G.TheThingFactory = standIn<typeof G.TheThingFactory>({ findTemplate: () => null })
+G.TheWritableGlobalData = standIn<typeof G.TheWritableGlobalData>({ m_waterExtentX: 0, m_waterExtentY: 0 })
+const sides = (G.TheSidesList = new SidesList())
+
+const MANY = 0x7fffffff
+
+/** A file of chunks, as the map editor writes it. */
+function fileOf(write: (out: DataChunkOutput, chunk: (name: string, version: number, content: () => void) => void) => void): CachedFileInputStream {
+  const parts: Uint8Array[] = []
+  const out = new DataChunkOutput({ write: (data, length) => (parts.push(data.slice(0, length)), length) })
+  write(out, (name, version, content) => {
+    out.openDataChunk(name, version)
+    content()
+    out.closeDataChunk()
+  })
+  out.destroy()
+  return streamOf(Buffer.concat(parts))
+}
+function streamOf(bytes: Uint8Array): CachedFileInputStream {
+  const file = new CachedFileInputStream()
+  file.m_buffer = bytes
+  file.m_size = bytes.length
+  return file
+}
+/** The ground of 8 by 8 cells, and what follows it */
+const ground = (out: DataChunkOutput, chunk: Parameters<Parameters<typeof fileOf>[0]>[1], borders = [[8, 8]], count = borders.length): void => chunk('HeightMapData', 4, () => {
+  for (const value of [8, 8, 0, count, ...borders.flat(), 64]) out.writeInt(value)
+  out.writeArrayOfBytes(new Uint8Array(64), 64)
+})
+
+test('a file that promises more names than it has is read to its end', () => {
+  const file = new DataChunkInput(streamOf(Buffer.concat([Buffer.from('CkMp'), Buffer.from(Int32Array.of(MANY).buffer)])))
+  assert.equal(file.isValidFileType(), false)
+  assert.equal(file.parse(), false)
+})
+
+test('a file with many names and many chunks is not searched from the front for each of them', () => {
+  const COUNT = 60_000
+  const start = performance.now()
+  const stream = fileOf((out, chunk) => { for (let i = 0; i < COUNT; i++) chunk(`name ${i}`, 1, () => out.writeInt(i)) })
+  const file = new DataChunkInput(stream), seen: number[] = []
+  file.registerParser('name 0', '', inside => (seen.push(inside.readInt()), true))
+  file.registerParser(`name ${COUNT - 1}`, '', inside => (seen.push(inside.readInt()), true))
+  assert.equal(file.parse(), true)
+  assert.deepEqual(seen, [0, COUNT - 1])
+  assert.ok(performance.now() - start < 3000)
+})
+
+test('whoever registers his parser in each chunk of a kind is there once', () => {
+  const file = new DataChunkInput(fileOf((_, chunk) => { for (let i = 0; i < 100; i++) chunk('ObjectsList', 3, () => {}) }))
+  file.registerParser('ObjectsList', '', WorldHeightMap.ParseObjectsDataChunk)
+  file.parse()
+  let count = 0
+  for (let it = file.m_parserList; it; it = it.next) count++
+  assert.equal(count, 2)
+})
+
+test('lists of a map end with the file, and none is longer than that of any map by far', () => {
+  const FEW = 9999
+  const read = (name: string, version: number, parser: Parameters<DataChunkInput['registerParser']>[2], user: unknown, write: (out: DataChunkOutput) => void): void => {
+    const file = new DataChunkInput(fileOf((out, chunk) => chunk(name, version, () => write(out))))
+    file.registerParser(name, '', parser)
+    file.parse(user)
+  }
+  read('PolygonTriggers', 4, PolygonTrigger.ParsePolygonTriggersDataChunk, null, out => out.writeInt(FEW))
+  assert.equal(PolygonTrigger.getFirstPolygonTrigger(), null)
+  assert.throws(() => read('PolygonTriggers', 4, PolygonTrigger.ParsePolygonTriggersDataChunk, null, out => out.writeInt(MANY)), /CORRUPT/)
+  read('PolygonTriggers', 1, PolygonTrigger.ParsePolygonTriggersDataChunk, null, out => {
+    out.writeInt(1)
+    out.writeAsciiString('area')
+    for (const value of [1, MANY, 10, 10, 0, 20, 20, 0]) out.writeInt(value)
+  })
+  assert.equal(PolygonTrigger.getFirstPolygonTrigger()!.getNumPoints(), 2)
+
+  let ways = 0
+  read('WaypointsList', 1, TerrainLogic.parseWaypointDataChunk, { parseWaypointData: TerrainLogic.prototype.parseWaypointData, getFirstWaypoint: () => null, addWaypointLink: () => void ways++ }, out => { for (const value of [MANY, 1, 2]) out.writeInt(value) })
+  assert.equal(ways, 1)
+
+  const buildings = (count: number) => (out: DataChunkOutput): void => { out.writeInt(1); out.writeDict(new Dict()); out.writeInt(count) }
+  const teams = (count: number) => (out: DataChunkOutput): void => { out.writeInt(0); out.writeInt(count) }
+  for (const list of [buildings, teams]) {
+    read('SidesList', 3, SidesList.ParseSidesDataChunk, null, list(FEW))
+    assert.ok(sides.getNumTeams() < 100)
+    assert.throws(() => read('SidesList', 3, SidesList.ParseSidesDataChunk, null, list(MANY)), /CORRUPT/)
+  }
+})
+
+test('what is played on is no more than the largest map has', () => {
+  const read = (...of: [borders: number[][], count?: number]): WorldHeightMap => new WorldHeightMap(fileOf((out, chunk) => { ground(out, chunk, ...of); chunk('End', 1, () => out.writeInt(0)) }), true)
+  assert.deepEqual(read([[8, 8], [-8, 0]]).getAllBoundaries().map(({ x, y }) => [x, y]), [[8, 8], [-8, 0]])
+  for (const borders of [[[1_000_000, 8]], [[8, 1_000_000]], [[8192, 8192]]]) assert.throws(() => read(borders), /CORRUPT/)
+  assert.throws(() => read([[8, 8]], MANY), /CORRUPT/)
+})
+
+test('things stand on the map or beside it, and nowhere else', () => {
+  MapObject.TheMapObjectListPtr = null
+  const places = [[10, 20], [Infinity, 20], [10, NaN], [1e30, 20], [10, -1e9], [-3000, 900_000]]
+  new WorldHeightMap(fileOf((out, chunk) => {
+    ground(out, chunk)
+    chunk('ObjectsList', 3, () => {
+      for (const [x, y] of places) {
+        chunk('Object', 3, () => {
+          for (const value of [x!, y!, 0, 1e30]) out.writeReal(value)
+          out.writeInt(0)
+          out.writeAsciiString('thing')
+          out.writeDict(new Dict())
+        })
+      }
+    })
+    chunk('End', 1, () => out.writeInt(0))
+  }), true)
+  const there: number[][] = []
+  for (let it = MapObject.getFirstMapObject(); it; it = it.getNext()) there.push([it.getLocation().x, it.getLocation().y, it.getAngle()])
+  assert.deepEqual(there, [[10, 20, 0], [-3000, 900_000, 0]])
+})
+
+test('an angle that never comes back into the circle is none', () => {
+  for (const angle of [NaN, Infinity, -Infinity, 1e30, -3e8]) assert.equal(normalizeAngle(angle), 0)
+  assert.ok(Math.abs(normalizeAngle(7) - (7 - 2 * Math.PI)) < 1e-5)
+})
+
+test('a packed map that says it is larger than any map is not unpacked', () => {
+  for (const size of [-1, LARGEST_UNPACKED + 1, MANY]) {
+    const packed = Buffer.concat([Buffer.from('EAR\0'), Buffer.from(Int32Array.of(size).buffer), Buffer.alloc(64)])
+    assert.ok(CompressionManager.isDataCompressed(packed, packed.length))
+    G.TheFileSystem = standIn<typeof G.TheFileSystem>({ openFile: () => ({ size: () => packed.length, readEntireAndClose: () => packed, close: () => {} }) })
+    const file = new CachedFileInputStream()
+    assert.ok(file.open('a.map'))
+    assert.equal(file.m_size, packed.length)
+  }
+})
+
+const int = (value: number): Buffer => Buffer.from(Int32Array.of(value).buffer)
+const word = (text: string): Buffer => Buffer.concat([Buffer.of(text.length), Buffer.from(text)])
+
+test('a block of a saved game that is shorter than nothing or longer than the file ends the reading', () => {
+  const state = (G.TheGameState = new GameState())
+  state.addSnapshotBlock('CHUNK_Campaign', state, SnapshotType.SNAPSHOT_SAVELOAD)
+  for (const size of [-19, -1, 100, MANY]) {
+    XferDisk.files.set('game.sav', Buffer.concat([word('CHUNK_Campaign'), int(size)]))
+    assert.throws(() => state.getSaveGameInfoFromFile('game.sav', new SaveGameInfo()), /XFER_READ_ERROR/, String(size))
+  }
+})
+
+test('the map of a saved game takes no place but that of a map', () => {
+  const files = new KeptFiles(), mine = 'C:\\Documents\\Data\\Save\\00000001.sav'
+  const before = XferDisk.files
+  XferDisk.files = files
+  try {
+    files.set(mine, Buffer.from('mine'))
+    G.TheWritableGlobalData = standIn<typeof G.TheWritableGlobalData>({ getPath_UserData: () => 'C:\\Documents\\Data\\', m_mapName: '' })
+    G.TheGameState = new GameState()
+    G.TheGameLogic = standIn<typeof G.TheGameLogic>({ setGameMode: () => {} })
+    files.set('theirs', Buffer.concat([Buffer.of(2), word('Save\\00000001.sav'), word('Maps\\One\\One.map'), int(0), int(6), Buffer.from('theirs')]))
+    const xfer = new XferLoad()
+    xfer.open('theirs')
+    assert.throws(() => new GameStateMap().xfer(xfer), /SC_INVALID_DATA/)
+    assert.equal(Buffer.from(files.get(mine)!).toString(), 'mine')
+  } finally {
+    XferDisk.files = before
+  }
+})
+
+test('files of an archive that lie at one and the same place count each time', async () => {
+  const content = Buffer.alloc(1 << 20, 7), name = Buffer.from('a.map')
+  const head = Buffer.alloc(30)
+  head.writeUInt32LE(0x04034b50, 0)
+  head.writeUInt16LE(name.length, 26)
+  const entry = Buffer.alloc(46)
+  entry.writeUInt32LE(0x02014b50, 0)
+  entry.writeUInt32LE(crc32(content), 16)
+  entry.writeUInt32LE(content.length, 20)
+  entry.writeUInt32LE(content.length, 24)
+  entry.writeUInt16LE(name.length, 28)
+  const COUNT = 1000
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(COUNT, 10)
+  end.writeUInt32LE(head.length + name.length + content.length, 16)
+  const archive = new Blob([head, name, content, ...Array.from({ length: COUNT }, () => [entry, name]).flat(), end])
+  await assert.rejects(readZip(archive, 8 << 20), /too large/)
+})

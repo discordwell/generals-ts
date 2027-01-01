@@ -42,6 +42,8 @@ const ParameterChangesVer2: readonly Condition_ConditionType[] = [
 ]
 
 const AT_END = 0x00ffffff
+/** Not in the C++. So many scripts of a group, or actions of a script, at most: whoever adds one goes through all that are there. */
+const MOST_IN_A_ROW = 1 << 14
 
 /** The variables of Scripts.cpp. */
 export const ScriptsFile = {
@@ -202,7 +204,7 @@ export class ScriptGroup extends Snapshot {
     if (info.version === K_SCRIPT_GROUP_DATA_VERSION_2) pGroup.m_isGroupSubroutine = file.readByte() !== 0
     pList.addGroup(pGroup, AT_END)
     file.registerParser('Script', info.label, Script.ParseScriptFromGroupDataChunk)
-    return file.parse(pGroup)
+    return file.parse(pGroup, MOST_IN_A_ROW)
   }
 }
 
@@ -271,7 +273,7 @@ export class OrCondition {
     if (pFirst) pFirst.setNextOrCondition(pOrCondition)
     else pScript.setOrCondition(pOrCondition)
     file.registerParser('Condition', info.label, Condition.ParseConditionDataChunk)
-    return file.parse(pOrCondition)
+    return file.parse(pOrCondition, MOST_IN_A_ROW)
   }
 }
 
@@ -679,7 +681,7 @@ export class Script extends Snapshot {
     file.registerParser('OrCondition', 'Script', OrCondition.ParseOrConditionDataChunk)
     file.registerParser('ScriptAction', 'Script', ScriptAction.ParseActionDataChunk)
     file.registerParser('ScriptActionFalse', 'Script', ScriptAction.ParseActionFalseDataChunk)
-    if (!file.parse(pScript)) return null
+    if (!file.parse(pScript, MOST_IN_A_ROW)) return null
     return pScript
   }
 
@@ -1146,7 +1148,7 @@ export class ScriptList extends Snapshot {
     pInfo.numLists++
     file.registerParser('Script', info.label, Script.ParseScriptFromListDataChunk)
     file.registerParser('ScriptGroup', info.label, ScriptGroup.ParseGroupDataChunk)
-    return file.parse(pInfo.readLists[cur])
+    return file.parse(pInfo.readLists[cur], MOST_IN_A_ROW)
   }
 
   /** Add a script group to the current list of groups.  Offset to position ndx. */

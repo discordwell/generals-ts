@@ -25,6 +25,9 @@ import {
 
 const fround = Math.fround
 
+/** Not in the C++. Maps of the game have 130, and whoever moves asks each of them whether he is in it. */
+const MOST_AREAS = 10_000
+
 const newPoints = (count: number): ICoord3D[] => Array.from({ length: count }, () => new ICoord3D())
 
 /** An area of water, no matter whether it is a grid or a trigger area. */
@@ -100,7 +103,8 @@ export class PolygonTrigger extends Snapshot {
     let pPrevTrig: PolygonTrigger | null = null
     const loc = new ICoord3D()
     let count = file.readInt()
-    while (count > 0) {
+    if (count > MOST_AREAS) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
+    while (count > 0 && !file.atEndOfFile()) {
       count--
       const triggerName = file.readAsciiString()
       if (info.version >= K_TRIGGERS_VERSION_4) file.readAsciiString() // the layer that the editor keeps it in
@@ -114,7 +118,7 @@ export class PolygonTrigger extends Snapshot {
         riverStart = file.readInt()
       }
 
-      const numPoints = file.readInt()
+      const numPoints = Math.min(file.readInt(), Math.ceil(file.bytesLeft() / 12))
       const pTrig = new PolygonTrigger((numPoints + 1) | 0)
       pTrig.setTriggerName(triggerName)
       pTrig.setWaterArea(isWater)

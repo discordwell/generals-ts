@@ -160,14 +160,22 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
 }
 
 /** Lines of a name and a value, as UserPreferences writes them. */
-const isRecordFile = async (file: Blob): Promise<boolean> => /^\s*[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
+const isRecordFile = async (file: Blob): Promise<boolean> => /^[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
 /**
  * Which game's a data folder is, whose name is another one in each language: by the lines that Zero Hour alone writes into these files, by the saved games and recordings in it, and else by lines that both games write.
- * Null when nothing there says it.
+ * Null when nothing there says it. `sorted`: all files, by their paths.
  */
-async function isOfGenerals(folder: string, files: readonly { path: string; source: Blob }[]): Promise<boolean | null> {
-  const inside = files.filter(({ path }) => path.startsWith(folder)).map(({ path, source }) => ({ path: path.slice(folder.length), source }))
+async function isOfGenerals(folder: string, sorted: readonly { path: string; source: Blob }[]): Promise<boolean | null> {
+  // An archive can have tens of thousands of folders, and nobody goes through all its files for each.
+  let from = 0
+  for (let to = sorted.length; from < to;) {
+    const middle = (from + to) >> 1
+    if (sorted[middle]!.path < folder) from = middle + 1
+    else to = middle
+  }
+  const inside: { path: string; source: Blob }[] = []
+  for (; sorted[from]?.path.startsWith(folder); from++) inside.push({ path: sorted[from]!.path.slice(folder.length), source: sorted[from]!.source })
   const texts = (await Promise.all(inside.filter(({ path }) => recordName(path)).map(({ source }) => source.text()))).join('\n')
   if (/^(StartingCash|Retaliation|(USA|CHINA|GLA)Campaign_\d|ChallengeCampaign\d+_\d) *=/m.test(texts)) return false
   for (const { path, source } of inside) {
@@ -216,9 +224,10 @@ export async function takeIn(chosen: readonly GameFile[], mayReplace: (question:
     if (inside) inside.push(file)
     else folders.set(folderOf(file), [file])
   }
+  const sorted = files.toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const found = new Map<string, Promise<boolean | null>>()
   const isOfFirst = (folder: string): Promise<boolean | null> => {
-    if (!found.has(folder)) found.set(folder, isOfGenerals(folder, files))
+    if (!found.has(folder)) found.set(folder, isOfGenerals(folder, sorted))
     return found.get(folder)!
   }
   for (const [folder, inside] of folders) {

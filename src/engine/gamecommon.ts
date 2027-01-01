@@ -96,9 +96,11 @@ export class DLINK_ITERATOR<T> {
 }
 
 const TWO_PI = Math.fround(2 * PI)
-/** The angle in the range from -PI, which it never is, to PI. */
+/** From 2^27 on an angle stays what it is when a turn is taken from it, and the C++ never comes back. Nothing in a game turns so far, but a file can say so. */
+const FARTHEST_ANGLE = 65536
+/** The angle in the range from -PI, which it never is, to PI. 0 for what is no angle. */
 export function normalizeAngle(angle: number): number {
-  if (angle !== angle) return 0
+  if (!(Math.abs(angle) < FARTHEST_ANGLE)) return 0
   while (angle > PI) angle = Math.fround(angle - TWO_PI)
   while (angle <= -PI) angle = Math.fround(angle + TWO_PI)
   return angle

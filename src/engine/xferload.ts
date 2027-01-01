@@ -57,6 +57,8 @@ export class XferLoad extends Xfer {
   override beginBlock(): number {
     const blockSize = new Int32Array(1)
     if (this.m_fileFP!.fread(new Uint8Array(blockSize.buffer), 4) !== 1) return 0
+    // Not in the C++: whoever skips less than nothing comes by here again, for ever.
+    if (blockSize[0]! < 0 || blockSize[0]! > this.m_fileFP!.length - this.m_fileFP!.position) throw new Error('XFER_READ_ERROR')
     return blockSize[0]!
   }
   override endBlock(): void {}

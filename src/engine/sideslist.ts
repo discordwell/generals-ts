@@ -201,15 +201,24 @@ function ParsePlayersDataChunk(file: DataChunkInput, info: DataChunkInfo, userDa
   return true
 }
 
+/** Teams or buildings of a side. Maps of the game have 300 and 100, and whoever adds one goes through all that are there. */
+const MOST = 10_000
+function countOf(file: DataChunkInput): number {
+  const count = file.readInt()
+  if (count > MOST) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
+  return count
+}
+
 /** read teams data chunk. */
 function ParseTeamsDataChunk(file: DataChunkInput, _info: DataChunkInfo, userData: unknown): boolean {
   const sides = userData as SidesList
-  while (!file.atEndOfChunk()) {
+  while (!file.atEndOfChunk() && !file.atEndOfFile()) {
     const teamDict = file.readDict()
     teamDict.getAsciiString(TheKey_teamName.key()) // The C++ only logs this name, but the key gets its number here if it has none yet.
     const player = teamDict.getAsciiString(TheKey_teamOwner.key())
     // player exists, so just add it.
     if (sides.findSkirmishSideInfo(player)) sides.addSkirmishTeam(teamDict)
+    if (sides.getNumSkirmishTeams() > MOST) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
   }
   return true
 }
@@ -249,8 +258,8 @@ export class SidesList extends SubsystemInterface implements Snapshot {
       if (i >= MAX_PLAYER_COUNT) break
       const d = file.readDict()
       TheSidesList.addSide(d)
-      const count = file.readInt()
-      for (let j = 0; j < count; j++) {
+      const count = countOf(file)
+      for (let j = 0; j < count && !file.atEndOfFile(); j++) {
         const pBuildList = new BuildListInfo()
         pBuildList.setBuildingName(file.readAsciiString())
         pBuildList.setTemplateName(file.readAsciiString())
@@ -274,9 +283,9 @@ export class SidesList extends SubsystemInterface implements Snapshot {
       }
     }
     if (info.version >= K_SIDES_DATA_VERSION_2) {
-      count = file.readInt()
+      count = countOf(file)
       TheSidesList.emptyTeams()
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count && !file.atEndOfFile(); i++) {
         const d = file.readDict()
         TheSidesList.addTeam(d)
       }

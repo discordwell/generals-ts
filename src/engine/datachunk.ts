@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: DataChunk.h, DataChunk.cpp and MapReaderWriterInfo.h.
 // The destructors that only free memory are left out. DataChunkOutput writes in its destructor, so its destroy() has to be called.
 
-import { CompressionManager } from '../formats/compression.ts'
+import { CompressionManager, LARGEST_UNPACKED } from '../formats/compression.ts'
 import { text } from '../formats/struct.ts'
 import { Dict } from './dict.ts'
 import { Dict_DataType, type NameKeyType } from './enums.ts'
@@ -57,6 +57,7 @@ export interface ChunkInputStream extends InputStream {
   tell(): number
   absoluteSeek(pos: number): boolean
   eof(): boolean
+  bytesLeft(): number
 }
 
 function isSame(a: Uint8Array, b: Uint8Array): boolean {
@@ -95,8 +96,8 @@ export class CachedFileInputStream implements ChunkInputStream {
         return this.m_size !== 0
       }
       const uncompLen = CompressionManager.getUncompressedSize(this.m_buffer, this.m_size)
-      const uncompBuffer = new Uint8Array(uncompLen)
-      const actualLen = CompressionManager.decompressData(this.m_buffer, this.m_size, uncompBuffer, uncompLen)
+      const uncompBuffer = new Uint8Array(uncompLen >= 0 && uncompLen <= LARGEST_UNPACKED ? uncompLen : 0)
+      const actualLen = CompressionManager.decompressData(this.m_buffer, this.m_size, uncompBuffer, uncompBuffer.length)
       // decompression failed.  Maybe we invalidly thought it was compressed?
       if (actualLen === uncompLen) {
         this.m_buffer = uncompBuffer
@@ -138,6 +139,10 @@ export class CachedFileInputStream implements ChunkInputStream {
 
   eof(): boolean {
     return this.m_size === this.m_pos
+  }
+
+  bytesLeft(): number {
+    return this.m_size - this.m_pos
   }
 
   rewind(): void {
@@ -221,17 +226,27 @@ export class DataChunkTableOfContents {
   m_listLength = 0
   m_nextID = 1 // simple ID allocator
   m_headerOpened = false
+  /** Not in the C++, which goes through the list for each chunk and each property. Of several the last one counts, as there. */
+  readonly #byName = new Map<string, Mapping>()
+  readonly #byID = new Map<number, Mapping>()
+
+  /** prepend to list */
+  #prepend(m: Mapping): void {
+    m.next = this.m_list
+    this.m_list = m
+    this.m_listLength++
+    this.#byName.set(m.name, m)
+    this.#byID.set(m.id, m)
+  }
 
   /** return mapping data */
   findMapping(name: string): Mapping | null {
-    for (let m = this.m_list; m; m = m.next) if (name === m.name) return m
-    return null
+    return this.#byName.get(name) ?? null
   }
 
   /** convert integer identifier to name */
   getName(id: number): string {
-    for (let m = this.m_list; m; m = m.next) if (m.id === id) return m.name
-    return ''
+    return this.#byID.get(id)?.name ?? ''
   }
 
   /** create new ID for given name or return existing mapping */
@@ -242,13 +257,7 @@ export class DataChunkTableOfContents {
     m = new Mapping()
     m.id = this.m_nextID++
     m.name = name
-
-    // prepend to list
-    m.next = this.m_list
-    this.m_list = m
-
-    this.m_listLength++
-
+    this.#prepend(m)
     return m.id
   }
 
@@ -281,7 +290,7 @@ export class DataChunkTableOfContents {
     readBytes(s, 4)
     const count = view.getInt32(0, true)
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count && !s.eof(); i++) { // Behind the end there are only zeros, and none of them names anything.
       const m = new Mapping()
 
       readBytes(s, 1)
@@ -290,12 +299,7 @@ export class DataChunkTableOfContents {
 
       readBytes(s, 4)
       m.id = view.getUint32(0, true)
-
-      // prepend to list
-      m.next = this.m_list
-      this.m_list = m
-
-      this.m_listLength++
+      this.#prepend(m)
 
       // track max ID used
       if (m.id > maxID) maxID = m.id
@@ -484,6 +488,9 @@ export class UserParser {
   }
 }
 
+/** Ours has 37,000 at most, a thing of the map in each. */
+const MOST_CHUNKS = 1 << 19
+
 /** The header of a chunk has 10 bytes. The C++ counts 4 and so goes on into the 4 to 9 bytes that may be left over in a chunk. */
 const CHUNK_HEADER_BYTES = 4
 
@@ -501,6 +508,7 @@ export class DataChunkInput {
    */
   m_currentObject: unknown = null
   m_userData: unknown = null // user data hook
+  #opened = 0
 
   constructor(pStream: ChunkInputStream) {
     this.m_file = pStream
@@ -514,6 +522,11 @@ export class DataChunkInput {
 
   /** register a parser function for data chunks with labels matching "label", whose parent chunks labels match "parentLabel" ('' for global scope) */
   registerParser(label: string, parentLabel: string, parser: DataChunkParserPtr, userData: unknown = null): void {
+    // Not in the C++: whoever registers his parser in each chunk of a kind anew finds it there.
+    let known = this.m_parserList
+    while (known && (known.label !== label || known.parentLabel !== parentLabel)) known = known.next
+    if (known?.parser === parser) return
+
     const p = new UserParser(parser)
     p.label = label
     p.parentLabel = parentLabel
@@ -528,8 +541,9 @@ export class DataChunkInput {
    * parse the chunk stream using registered parsers
    * it is assumed that the file position is at the start of a data chunk (it can be inside a parent chunk) when parse is called.
    * The parsers get the `userData` of this call. The one that they were registered with is never read.
+   * `most`: not in the C++. So many chunks may lie here, for a parser who goes through all that it has for each new one.
    */
-  parse(userData: unknown = null): boolean {
+  parse(userData: unknown = null, most = MOST_CHUNKS): boolean {
     let parentLabel = ''
     const ver = ref(0)
     const info = new DataChunkInfo()
@@ -544,6 +558,7 @@ export class DataChunkInput {
       if (this.m_chunkStack) { // If we are parsing chunks in a chunk, check current length.
         if (this.m_chunkStack.dataLeft < CHUNK_HEADER_BYTES) break
       }
+      if (most-- === 0) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
       // open the chunk
       const label = this.openDataChunk(ver)
       if (this.atEndOfFile()) break // FILE * returns eof after you read past end of file, so check. An empty chunk at the very end is lost here.
@@ -578,6 +593,7 @@ export class DataChunkInput {
   /** reset the stream to just-opened state - ready to parse the first chunk */
   reset(): void {
     this.clearChunkStack()
+    this.#opened = 0
     this.m_file.absoluteSeek(this.m_fileposOfFirstChunk)
   }
 
@@ -587,6 +603,7 @@ export class DataChunkInput {
   }
 
   openDataChunk(ver: Ref<number>): string {
+    if (++this.#opened > MOST_CHUNKS) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
     // allocate a new chunk and place it on top of the chunk stack
     const c = new InputChunk()
     // read the chunk ID
@@ -632,6 +649,11 @@ export class DataChunkInput {
 
   atEndOfFile(): boolean {
     return this.m_file.eof()
+  }
+
+  /** Not in the C++: of the whole file. No count of things that follow can be right when there is no room for them. */
+  bytesLeft(): number {
+    return this.m_file.bytesLeft()
   }
 
   /** return label of current data chunk */

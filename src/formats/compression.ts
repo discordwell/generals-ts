@@ -44,6 +44,9 @@ export const CompressionType = {
 export type CompressionType = (typeof CompressionType)[keyof typeof CompressionType]
 const { COMPRESSION_NONE, COMPRESSION_REFPACK, COMPRESSION_NOXLZH, COMPRESSION_ZLIB1, COMPRESSION_BTREE, COMPRESSION_HUFF } = CompressionType
 
+/** Of a file that says itself how large it is when it is unpacked. The largest map that is read, 4096 by 4096 cells, has 153 MB. */
+export const LARGEST_UNPACKED = 256 << 20
+
 const viewOf = (mem: Uint8Array): DataView => new DataView(mem.buffer, mem.byteOffset, mem.byteLength)
 
 /**

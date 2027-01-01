@@ -39,6 +39,8 @@ export const NUM_SOURCE_TILES = 1024
 export const NUM_BLEND_TILES = 32768 // 16192 in the C++, where it is the size of an array. Our own large maps have more (tools/maps)
 export const FLAG_VAL = 0x7ada0000
 export const NUM_TEXTURE_CLASSES = 256
+/** More than any map has: the C++ has room for NUM_SOURCE_TILES and looks at nothing. */
+const MOST_TILES = 1 << 16
 export const NUM_ALPHA_TILES = 12
 
 export const WorldHeightMap_NORMAL_DRAW_WIDTH = 129
@@ -50,6 +52,11 @@ const PATHFIND_CLIFF_SLOPE_LIMIT_F = fround(9.8)
 /** Of the reference: 8192, since "The shroud texture spans the map and shoreline tiles pack each coordinate into 16 bits". */
 const MAX_MAP_DIMENSION = 8192
 const MAX_MAP_AREA = 4096 * 4096
+/** Maps of the game have things a million away. Who is farther, or at a place that is no number, is not there, as if he were too high. */
+const FARTHEST = 10_000_000
+const isNearMap = ({ x, y }: Coord3D): boolean => Math.abs(x) <= FARTHEST && Math.abs(y) <= FARTHEST
+/** How much of a map is played on. As many cells are made of it, so it is no more than the largest map has. Below 0 it is none at all, and maps of the game have such. */
+const isBoundary = ({ x, y }: ICoord2D): boolean => x <= MAX_MAP_DIMENSION && y <= MAX_MAP_DIMENSION && Math.max(x, 0) * Math.max(y, 0) <= MAX_MAP_AREA
 
 export class TXTextureClass {
   globalTextureClass = 0
@@ -121,6 +128,16 @@ class GDIFileStream implements InputStream {
 
 function isValidHeightDataSize(file: DataChunkInput, dataSize: number, width: number, height: number): boolean {
   return dataSize > 0 && dataSize === width * height && dataSize <= file.getChunkDataSizeLeft()
+}
+
+/** Where the tiles of a texture class lie among all. */
+function readPlace(file: DataChunkInput, texClass: TXTextureClass): void {
+  texClass.globalTextureClass = -1
+  texClass.firstTile = file.readInt()
+  texClass.numTiles = file.readInt()
+  texClass.width = file.readInt()
+  const { firstTile, numTiles, width } = texClass
+  if (firstTile >>> 0 > MOST_TILES || numTiles >>> 0 > MOST_TILES || width < 0) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
 }
 
 function readTerrainLighting(file: DataChunkInput, lighting: GlobalData_TerrainLighting): void {
@@ -677,10 +694,11 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     this.m_boundaries = []
     if (info.version >= K_HEIGHT_MAP_VERSION_4) {
       const numBorders = file.readInt()
-      for (let i = 0; i < numBorders; ++i) {
+      for (let i = 0; i < numBorders && !file.atEndOfFile(); ++i) {
         const boundary = new ICoord2D()
         boundary.x = file.readInt()
         boundary.y = file.readInt()
+        if (!isBoundary(boundary)) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
         this.m_boundaries.push(boundary)
       }
     } else {
@@ -816,7 +834,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     } else {
       this.initCliffFlagsFromHeights()
     }
-    this.m_numBitmapTiles = file.readInt()
+    this.m_numBitmapTiles = Math.min(file.readInt(), NUM_SOURCE_TILES)
     this.m_numBlendedTiles = file.readInt()
     if (info.version >= K_BLEND_TILE_VERSION_5) this.m_numCliffInfo = file.readInt()
     else this.m_numCliffInfo = 1 // cliffInfo[0] is the default info.
@@ -824,10 +842,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     this.m_numTextureClasses = file.readInt()
     for (let i = 0; i < this.m_numTextureClasses; i++) {
       const texClass = this.m_textureClasses[i]!
-      texClass.globalTextureClass = -1
-      texClass.firstTile = file.readInt()
-      texClass.numTiles = file.readInt()
-      texClass.width = file.readInt()
+      readPlace(file, texClass)
 
       // legacy GDF data
       // used to read "m_textureClasses[i].isGDF = file.readInt();"
@@ -838,14 +853,11 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     this.m_numEdgeTextureClasses = 0
     this.m_numEdgeTiles = 0
     if (info.version >= K_BLEND_TILE_VERSION_4) {
-      this.m_numEdgeTiles = file.readInt()
+      this.m_numEdgeTiles = Math.min(file.readInt(), NUM_SOURCE_TILES)
       this.m_numEdgeTextureClasses = file.readInt()
       for (let i = 0; i < this.m_numEdgeTextureClasses; i++) {
         const texClass = this.m_edgeTextureClasses[i]!
-        texClass.globalTextureClass = -1
-        texClass.firstTile = file.readInt()
-        texClass.numTiles = file.readInt()
-        texClass.width = file.readInt()
+        readPlace(file, texClass)
         texClass.name = file.readAsciiString()
       }
     }
@@ -884,6 +896,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     }
     if (info.version >= K_BLEND_TILE_VERSION_5) {
       for (let i = 1; i < this.m_numCliffInfo; i++) {
+        if (file.atEndOfFile()) throw new Error('ERROR_CORRUPT_FILE_FORMAT')
         const cliff = (this.m_cliffInfo[i] = new TCliffInfo())
         cliff.tileIndex = toShort(file.readInt())
         cliff.u0 = file.readReal()
@@ -945,7 +958,7 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     let d = new Dict()
     if (readDict) d = file.readDict()
 
-    if (loc.z < minZ || loc.z > maxZ) return true
+    if (loc.z < minZ || loc.z > maxZ || !isNearMap(loc)) return true
 
     // create the map object
     const pThisOne = new MapObject(loc, name, angle, flags, d, G.TheThingFactory!.findTemplate(name, false))
