@@ -1,6 +1,6 @@
 // A room in which all lead one army through a mission, in the worker of the engine: what the page's list of it says (crewroom.ts), and what is chosen there. docs/together.md
 
-import { type CrewMission, CREW_SEATS, G, roomForMany, toLower } from '../../engine/all.ts'
+import { type CrewMission, CREW_SEATS, G, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, toLower } from '../../engine/all.ts'
 import { type Room, SLOTS } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Box } from './manyseats.ts'
@@ -26,12 +26,13 @@ export interface CrewNow {
   /** Between two missions. */
   isOpen: boolean
   mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'>
+  isOptimized: boolean
   rows: CrewRow[]
 }
 /** To the page. `mayBegin`: he is the host of a room, and can have one. */
 export interface ToCrewRoom { now: CrewNow | null; mayBegin: boolean }
 /** From the page. `mission` null: a match as ever, and '' for the last one that was played, or the first. */
-export type CrewWish = { kind: 'mission'; mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'> | '' | null } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
+export type CrewWish = { kind: 'mission'; mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'> | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
 
 const TITLES: ReadonlyMap<string, string> = new Map([['usa', 'USA'], ['china', 'China'], ['gla', 'GLA'], ['training', 'Training']])
 
@@ -89,7 +90,7 @@ export class CrewSeat {
   private nowOf({ seats, me, host, phase }: Room): CrewNow {
     const lan = G.TheLAN!, { campaign, mission, difficulty } = lan.crew()!, parts = lan.parts()
     return {
-      me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty },
+      me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty }, isOptimized: lan.getRoom()!.values.get('rules') === String(RULES_LARGE_BATTLES),
       rows: seats.filter(({ place, kind }) => place < SLOTS && (kind === 'player' || (kind === 'open' && place < CREW_SEATS))).map(({ place, kind, name, isReady, isHere }) => ({
         place, isOpen: kind === 'open', name, color: lan.colorIn(place), isReady, isHost: place === host, isHere, part: parts[place] ?? '',
       })),
@@ -103,6 +104,7 @@ export class CrewSeat {
     if (room.phase !== 'room') return
     if (wish.kind === 'sit') return lan.RequestSlot(wish.place)
     if (room.me !== room.host) return
+    if (wish.kind === 'rules') return lan.isCrew() ? lan.RequestCrew(lan.crew(), wish.isOptimized ? RULES_LARGE_BATTLES : RULES_ORIGINAL) : undefined
     if (wish.mission === null) return lan.RequestCrew(null)
     if (wish.mission !== '') return lan.RequestCrew({ ...wish.mission, rankPoints: 0 })
     const [first] = campaigns()

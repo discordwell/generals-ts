@@ -1272,7 +1272,7 @@ export class LANRoom {
   }
   private nameIn(slot: number): string { return this.m_currentGame.getConstSlot(slot)?.getName() ?? '' }
   /** By the host: all lead one army through this mission, or null: a match as ever. */
-  RequestCrew(mission: CrewMission | null): void {
+  RequestCrew(mission: CrewMission | null, rules = this.isCrew() ? rulesOf(this.m_room!) : RULES_ORIGINAL): void {
     const pref = new LANPreferences(), { seats, values } = this.m_room!
     if (!mission) {
       if (!this.isCrew()) return
@@ -1289,7 +1289,7 @@ export class LANRoom {
     if (values.get(ANTI_MAPHACK) === '1') this.RequestAntiMaphack(false)
     if (slotsIn(this.m_room!) !== USUAL_SLOTS) this.m_lobby.tell({ kind: 'slots', count: USUAL_SLOTS })
     this.RequestGameSetting(CREW, wordOfCrew(mission))
-    this.RequestGameSetting('rules', RULES_ORIGINAL)
+    this.RequestGameSetting('rules', rules)
     for (const name of ['pro', 'balance', 'pack', 'mapOf'] as const) if (values.get(name)) this.RequestGameSetting(name, '')
     this.RequestGameSetting('mapCRC', sumOfMap(map))
     this.RequestGameSetting('mapSize', G.TheMapCache!.findMap(map)?.m_filesize ?? 0)

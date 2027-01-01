@@ -2,8 +2,9 @@
  * A mission that several lead together (docs/together.md), without a page: people whose choices follow from a number give orders from each seat, and what has come over the line is played again by engines in other seats, by both engines, by one who only watches and by one who
  * comes in the middle with the state of another. All have to draw the same random numbers in every hundredth frame.
  *
- *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2]
+ *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2] [--optimized]
  *
+ * --optimized: by the rules Optimized, which the engine in TypeScript has otherwise, so only engines in Rust play, and their whole states have to be the same.
  * --missions: a campaign by its name in the game's files and the place of a mission in it, from 1 on, or a campaign alone, or all. --generals: of the first game, out of ZH_Generals. 'rust/x wasm web' has to have made the engine in Rust before.
  */
 import { execFile } from 'node:child_process'
@@ -12,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import {
-  type Campaign, G, GameMessage, HeadlessGameEngine, mountFolder, MSG_POPUP_VOTE, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, playGenerals, RandomValue, setStringInRegistry, SkirmishGameInfo, startCrewGame, Version,
+  type Campaign, G, GameMessage, HeadlessGameEngine, mountFolder, MSG_POPUP_VOTE, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, playGenerals, RandomValue, RULES_LARGE_BATTLES, setStringInRegistry, SkirmishGameInfo, startCrewGame, Version,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line, LineEvent } from '../src/net/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
@@ -24,7 +25,7 @@ import { giveView, updateView } from './view.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   missions: { type: 'string', default: 'all' }, generals: { type: 'boolean', default: false }, people: { type: 'string', default: '2' }, level: { type: 'string', default: '1' }, last: { type: 'string', default: '6000' }, seed: { type: 'string', default: '1' }, pace: { type: 'string', default: '0.3' },
-  maker: { type: 'string', default: 'rust' }, 'at-once': { type: 'string', default: '2' },
+  maker: { type: 'string', default: 'rust' }, optimized: { type: 'boolean', default: false }, 'at-once': { type: 'string', default: '2' },
   // What this program says to itself
   plays: { type: 'string' }, file: { type: 'string' }, seat: { type: 'string' }, engine: { type: 'string' }, comes: { type: 'string' },
 } })
@@ -91,6 +92,7 @@ function room(): SkirmishGameInfo {
   info.enterGame()
   if (!ParseAsciiStringToGameInfo(info, `${values.generals ? '' : 'US=1;'}M=07maps/none;MC=0;MS=0;SD=${values.seed};C=100;${values.generals ? '' : 'SR=0;SC=10000;O=N;'}S=${slots.join(':')}:;`)) throw new Error('the room is not understood')
   info.setEngine(PlayedBy.engine)
+  if (values.optimized) info.setRules(RULES_LARGE_BATTLES)
   return info
 }
 const missionsOf = (campaign: Campaign): string[] => {
@@ -117,7 +119,7 @@ function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (f
     if (logic.getFrame() > 0 && G.TheNetwork?.isInGame()) behind(G.TheNetwork.getLastFrame())
   }
 }
-const numbersNow = (rust: RustLogic | null): string => (rust?.isPlaying ? rust.random() : [...RandomValue.theGameLogicSeed]).map(it => (it >>> 0).toString(16)).join(' ')
+const numbersNow = (rust: RustLogic | null): string => values.optimized && rust?.isPlaying ? rust.sums().join() : (rust?.isPlaying ? rust.random() : [...RandomValue.theGameLogicSeed]).map(it => (it >>> 0).toString(16)).join(' ')
 
 async function make(mission: string, file: string): Promise<void> {
   const rust = await begin(values.maker), line = new OwnLine(0, null), random: Stream['random'] = [], logic = G.TheGameLogic!, state = Math.round(last / 2)
@@ -176,7 +178,7 @@ else {
     return place ? all.slice(Number(place) - 1, Number(place)) : all
   })
   const run = promisify(execFile), own = (...words: string[]): Promise<string> =>
-    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...words], { maxBuffer: 1e9 })
+    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
       .then(({ stdout }) => stdout.trim().split('\n').at(-1) ?? '', error => `STOPPED: ${String(error.stderr ?? error).match(/^\w*(?:Error|panicked).*$/m)?.[0] ?? String(error).slice(0, 300)}`)
   let faults = 0
   const one = async (mission: string, number: number): Promise<void> => {
@@ -186,7 +188,7 @@ else {
       return console.log(`${mission}: ${stopped}`)
     }
     const said: [who: string, what: string][] = []
-    for (const [who, ...words] of [['Rust in the last seat', '--engine', 'rust', '--seat', String(people - 1)], ['Rust who watches', '--engine', 'rust', '--seat', '-1'], ['Rust from the middle on', '--engine', 'rust', '--seat', '1', '--comes', ''], ['TypeScript in the last seat', '--engine', 'ts', '--seat', String(people - 1)]] as const) said.push([who, await own('--file', file, ...words)])
+    for (const [who, ...words] of [['Rust in the last seat', '--engine', 'rust', '--seat', String(people - 1)], ['Rust who watches', '--engine', 'rust', '--seat=-1'], ['Rust from the middle on', '--engine', 'rust', '--seat', '1', '--comes', ''], ['TypeScript in the last seat', '--engine', 'ts', '--seat', String(people - 1)]] as const) if (!values.optimized || words[1] !== 'ts') said.push([who, await own('--file', file, ...words)])
     if (said.some(([, what]) => !what.startsWith('the same'))) faults++
     console.log(`${mission}: ${(JSON.parse(readFileSync(file, 'utf8')) as Stream).end}. ${said.map(words => words.join(' ')).join(', ')}`)
   }

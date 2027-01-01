@@ -81,7 +81,10 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   const style = make('style', '', STYLE), all = make('section', 'crew'), what = make('div', 'what'), list = make('ol'), parts = make('datalist')
   parts.id = 'crew-parts'
   parts.append(...PARTS.map(part => new Option(part)))
-  const campaign = choice('Campaign'), mission = choice('Mission'), level = choice('Difficulty')
+  const campaign = choice('Campaign'), mission = choice('Mission'), level = choice('Difficulty'), rules = choice('Rules')
+  rules.title = 'Original is the game as it was. Optimized has its known faults repaired and answers quicker, and not every mission has been played to its end by it.'
+  fill(rules, [['original', 'Original'], ['optimized', 'Optimized']])
+  rules.addEventListener('change', () => send({ kind: 'rules', isOptimized: rules.value === 'optimized' }))
   fill(level, LEVELS.map((text, i) => [String(i), text]))
   const chosen = (): void => {
     const its = campaigns.find(({ id }) => id === campaign.value), missions = its?.missions ?? []
@@ -94,7 +97,7 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     label.append(select)
     return label
   }
-  what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), back)
+  what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), labelled('Rules', rules), back)
   all.append(make('h2', '', 'Campaign together'), make('p', '', 'You all lead one army: the same units, the same base, one purse.'), what, list, parts)
   all.hidden = true
   canvas.after(style, all)
@@ -115,13 +118,14 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   }
   const show = (): void => {
     if (!now) return
-    const { rows, mission: { campaign: id, mission: its, difficulty }, isHost, isOpen } = now
+    const { rows, mission: { campaign: id, mission: its, difficulty }, isOptimized, isHost, isOpen } = now
     fill(campaign, campaigns.map(({ id, name, isChallenge }) => [id, isChallenge ? `Challenge: ${name}` : name]))
     fill(mission, (campaigns.find(campaign => campaign.id === id)?.missions ?? []).map(({ id, name }) => [id, name]))
     campaign.value = id
     mission.value = its
     level.value = String(difficulty)
-    for (const select of [campaign, mission, level]) select.disabled = !isHost || !isOpen
+    rules.value = isOptimized ? 'optimized' : 'original'
+    for (const select of [campaign, mission, level, rules]) select.disabled = !isHost || !isOpen
     back.hidden = !isHost || !isOpen
     while (lines.length < rows.length) lines.push(new Line(send, parts.id))
     for (const [i, row] of rows.entries()) lines[i]!.show(row, now)

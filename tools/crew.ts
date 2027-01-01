@@ -3,6 +3,7 @@
  *
  *   node tools/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--people 2] [--campaign usa] [--mission 1] [--level 1] [--engine rust] [--seconds 30] [--pictures] [--out .audit/crew]
  *
+ *   --generals       the first game
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room
  *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done
@@ -16,7 +17,7 @@ import { type Browser, chromium, type Page, type Worker } from 'playwright'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  people: { type: 'string', default: '2' }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
+  people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
   pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
@@ -30,6 +31,8 @@ function check(is: boolean, what: string): void {
   say(`yes  ${what}`)
 }
 const { address, ticket, server } = await serve(0, folder)
+/** The link of a room of the first game says so, and then there is no word for the files of this machine in it: a guest chooses the folder himself. */
+const linkOf = (code: string): string => `${address}${code}?engine=${values.engine}#${values.generals && code !== '' ? 'generals' : ticket}`
 const START = 'LanGameOptionsMenu.wnd:ButtonStart', OK = 'ScoreScreen.wnd:ButtonOk', NAMES = ['Fred', 'Anna', 'Omar', 'Ines'], PARTS = ['Army', 'Base', 'Scouts', 'Aircraft']
 
 /** What one of them knows of the mission. */
@@ -50,13 +53,16 @@ class Member {
     const member = new Member(name, page, browser)
     page.on('console', message => { if (message.type() === 'error') say(`[${name}'s page] ${message.text().slice(0, 400)}`) })
     page.on('pageerror', error => say(`[${name}'s page] ${String(error).slice(0, 400)}`))
-    await page.goto(`${address}${code}?engine=${values.engine}#${ticket}`)
+    await page.goto(linkOf(code))
     await member.enters()
     if (values.pictures) await member.until('the worker that draws', async () => await member.draws(true) > 0, 60).then(() => member.draws(false)).catch(error => say(String(error).slice(0, 120)))
     return member
   }
   /** A page that was in the room before goes in by itself. */
-  async enters(): Promise<void> { await this.until('the button or the game', async () => this.worker !== undefined && await this.ask(() => typeof Engine !== 'undefined') || await this.page.locator('#play').click({ timeout: 300 }).then(() => true, () => false), 60) }
+  async enters(): Promise<void> {
+    if (this.page.url().endsWith('#generals') && await this.page.locator('#folder').count() > 0) await this.page.locator('#folder').setInputFiles(join(folder, 'ZH_Generals'))
+    await this.until('the button or the game', async () => this.worker !== undefined && await this.ask(() => typeof Engine !== 'undefined') || await this.page.locator(values.generals ? '#first' : '#play').click({ timeout: 300 }).then(() => true, () => false), 120)
+  }
   private get worker(): Worker | undefined { return this.page.workers().findLast(one => /\/worker\.js/.test(one.url())) }
   async ask<T, A>(question: (argument: A) => T, argument?: A): Promise<T> {
     if (!this.worker) throw new Error(`${this.name} has no engine`)
@@ -255,7 +261,7 @@ try {
       const now = await host.now()
       check(now.line - before.line > (Number(values.lose) - 8) * 30, `the others play on: ${now.line - before.line} frames in ${values.lose} s`)
       await context.setOffline(false)
-      await last.page.goto(`${address}${await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}?engine=${values.engine}#${ticket}`)
+      await last.page.goto(linkOf(await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)))
       await last.enters()
       say(`${last.name} is back after ${await last.until('the mission', async () => await last.plays() && (({ without, behind }) => without === '' && behind < 90)(await last.now()), 400)}`)
       await sleep(4000)

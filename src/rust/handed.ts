@@ -1,7 +1,7 @@
 // What Rust gets of a map that this engine has started: rust/line/src/handed.rs reads it in the same order.
 
 import {
-  G, GAME_SINGLE_PLAYER, type GameInfo, GameInfoToAsciiString, type GameLogic, MAX_SLOTS, Pro, RandomValue, type VictoryConditions,
+  G, GAME_SINGLE_PLAYER, type GameInfo, GameInfoToAsciiString, isCrew, type GameLogic, MAX_SLOTS, Pro, RandomValue, type VictoryConditions,
 } from '../engine/all.ts'
 import { savedGame, savedRules } from './saved.ts'
 import { writeScripts } from './scripts.ts'
@@ -13,7 +13,7 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
   // Who goes at the end of the next frame would still be in the file.
   if (!isNew) logic.processDestroyList()
   const to = new Bytes()
-  to.int(G.TheGameInfo?.getSeed() ?? 0)
+  to.int((isCrew() ? G.TheNetwork!.getGameInfo() : G.TheGameInfo)?.getSeed() ?? 0)
   const game = isNew ? savedRules() : savedGame(loaded)
   to.int(game.length)
   to.bytes(game)
@@ -70,7 +70,7 @@ export const beginsThere = (logic: GameLogic): boolean => (logic.getFrame() === 
   logic.isInSkirmishGame() ? G.TheGameInfo === G.TheSkirmishGameInfo : logic.isInMultiplayerGame() || logic.isInReplayGame() && G.TheRecorder!.getGameMode() !== GAME_SINGLE_PLAYER
 )
 /** So many steps of the game a second: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
-export const stepsOf = (logic: GameLogic): number => beginsThere(logic) && Pro.repairs !== 0 ? 60 : 30
+export const stepsOf = (logic: GameLogic): number => (beginsThere(logic) || isCrew()) && Pro.repairs !== 0 ? 60 : 30
 
 /** What the game has made of its map: how high each point is */
 function handGround(to: Bytes): void {
