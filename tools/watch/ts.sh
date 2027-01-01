@@ -5,7 +5,7 @@ if wants types; then
 fi
 # The folder that whoever hosts a game downloads. A page that waited for a build of the engine would wait here for minutes (tools/rust/built.ts), and what is in it does not count here.
 if wants download; then
-  NODE_TEST_CONTEXT=none timeout 300 node tools/host.ts build --unchecked > "$out/host.txt" 2>&1 || bad download "$(grep -m3 Error "$out/host.txt" || tail -3 "$out/host.txt")"
+  NODE_TEST_CONTEXT=none timeout 300 node tools/host.ts build --unchecked > "$out/host.txt" 2>&1 || bad download "$(cut -c1-300 "$out/host.txt" | grep -m3 -E '^[A-Za-z]*Error|^ *at ' || tail -3 "$out/host.txt" | cut -c1-300)"
   took download
 fi
 if wants ts:; then
