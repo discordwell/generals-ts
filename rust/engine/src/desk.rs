@@ -137,9 +137,10 @@ impl Rules {
             page::say("told", &[])
         }
     }
-    /// What has been left untold, when nothing comes soon behind which it would be told. Whether there was something
+    /// What has been left untold, when nothing comes soon behind which it would be told. Whether there was something. Not over a letter that still lies there: the page would never hear of those frames, and count fewer than the rules from then on. Whoever takes that one away asks again.
     fn rest(&mut self, table: &Table) -> bool {
-        if self.frames == 0 && self.play().untold() == 0 {
+        let isRead = table.lock().expect("nobody fails with it in hand").is_none();
+        if !isRead || self.frames == 0 && self.play().untold() == 0 {
             return false;
         }
         self.play().catch_up();
@@ -157,7 +158,9 @@ impl Rules {
         });
         let play = self.play.as_mut().expect("the game was begun");
         let answers = self.asked.iter().map(|(question, _)| (question.clone(), question.ask(play))).collect();
-        *table.lock().expect("nobody fails with it in hand") = Some(Told { rows, stands, isHealing, answers, states: std::mem::take(&mut self.states) })
+        let told = Told { rows, stands, isHealing, answers, states: std::mem::take(&mut self.states) };
+        let unread = table.lock().expect("nobody fails with it in hand").replace(told);
+        debug_assert!(unread.is_none(), "the page has not read what lay there")
     }
 }
 
@@ -494,5 +497,55 @@ impl Desk {
     }
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use line::{Game, Start};
+    use object::Rules as RulesOfGame;
+    use threads::Threads;
+    use world::Order as OrderOfTurns;
+
+    /// A world with two players and nothing in it, on the thread of this test
+    fn rules() -> Rules {
+        let (rules, nothing) = (Arc::new(RulesOfGame::default()), || files::Folder::new(""));
+        let world = logic::begin(OrderOfTurns::Fast(1), 1, rules.clone(), 2, Arc::new(Threads::new(1)));
+        Rules { play: Some(Play::of(Game::of(&[nothing(), nothing()], world, rules, Start::default(), 0), false)), ..Default::default() }
+    }
+    fn come(rules: &mut Rules, frames: std::ops::RangeInclusive<u32>) {
+        rules.ahead.extend(frames.map(|frame| Ahead { orders: Vec::new(), due: 0.0, came: 0.0, frame, asks: (frame == 3) as u32 }))
+    }
+    /// As the page reads it (src/rust/logic.ts, `news`): of each frame how many times orders were said for it, whether the sum is there that somebody has asked for, and how many frames the game is farther. What has become of whom stands behind the last one.
+    fn read(table: &Table) -> Vec<(u32, bool, u32)> {
+        let Some(Told { rows, .. }) = table.lock().unwrap().take() else { return Vec::new() };
+        let (mut frames, mut at) = (Vec::new(), 1);
+        for _ in 0..rows[0] {
+            let (row, head) = rows[at..].split_at(7);
+            if row[0] == 1 {
+                frames.push((row[1], row[6] != 0, head[1]))
+            }
+            at += 7 + 7 + 2 * head[6] as usize
+        }
+        frames
+    }
+
+    /// The page had taken a letter away and was held up before it could ask for the rest, on a machine that was too full. Two frames ran meanwhile, and what was left of the second one was laid over the first. From then on the page was a frame behind its rules:
+    /// its sums belonged to no frame any more, and at each full minute it said 0 (an evening of eight, 1 January 2027).
+    #[test]
+    fn no_letter_is_laid_over_one_that_the_page_has_not_read() {
+        let (mut rules, table) = (rules(), Table::default());
+        come(&mut rules, 1..=3);
+        rules.frame(&table);
+        let first = read(&table);
+        rules.frame(&table);
+        rules.frame(&table);
+        assert!(!rules.rest(&table));
+        let second = read(&table);
+        assert!(rules.rest(&table));
+        let third = read(&table);
+        assert_eq!([first, second, third], [[(1, false, 1)], [(1, false, 2)], [(1, true, 3)]])
     }
 }

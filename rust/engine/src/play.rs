@@ -42,6 +42,9 @@ impl Play {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool) -> Play {
         let mut game = Game::begin(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
         game.readRulesForBothRates();
+        Play::of(game, areForMany)
+    }
+    pub fn of(game: Game, areForMany: bool) -> Play {
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);

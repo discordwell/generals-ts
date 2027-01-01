@@ -169,7 +169,8 @@ impl Game {
         game.passFirstFrames();
         Ok(game)
     }
-    fn of(folders: &[Arc<dyn Disk>; 2], world: World, rules: Arc<Rules>, began: Start, first: u32) -> Game {
+    /// Of a world that stands already. `first`: so many frames it has to run before anybody sees it.
+    pub fn of(folders: &[Arc<dyn Disk>; 2], world: World, rules: Arc<Rules>, began: Start, first: u32) -> Game {
         let history = History { began, ..Default::default() };
         Game {
             world,
