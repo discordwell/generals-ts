@@ -8,7 +8,7 @@
  *                                                                                             second, on one thread and on three. None may stop, and both have to come to the same
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -39,7 +39,9 @@ if (values.chance) {
     const dice = new Dice(seed), text = setByChance(dice, Number(values.things)), { list, mistakes } = compile(text)
     const said = (what: string): void => {
       failed++
-      console.log(`${seed}: ${what}\n${text}`)
+      mkdirSync('build/balance', { recursive: true })
+      writeFileSync(`build/balance/chance-${seed}.json5`, text)
+      console.log(`${seed}: ${what}. The set is in build/balance/chance-${seed}.json5`)
     }
     if (mistakes.length > 0) {
       said(`not fine: ${mistakes.map(({ line, text }) => `${line}: ${text}`).join('; ')}`)

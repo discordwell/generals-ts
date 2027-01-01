@@ -121,7 +121,8 @@ class Compiler {
   }
   private change(title: string, all: readonly Found[], { name, line, value }: Entry, before: string): void {
     if (before === '') {
-      const isGroup = (SLOTS as readonly string[]).includes(name) || name === 'armor' || BLOCKS.some(block => block.name === name)
+      // The second thing of a kind that it does has a number, as heals2.
+      const isGroup = (SLOTS as readonly string[]).includes(name) || name === 'armor' || BLOCKS.some(block => block.name === name.replace(/\d+$/, ''))
       if (isGroup) {
         if (value.is !== 'group') throw new Mistake(line, `behind ${name} belongs a { }`)
         const block = BLOCKS.find(block => block.name === name)

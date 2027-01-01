@@ -32,6 +32,23 @@ function putTargets({ x, y, farX, farY }: { x: number; y: number; farX: number; 
 }
 const isOf = (title: string) => ({ name }: { name: string }): boolean => new RegExp(`^Pack_${title}\\d*$`).test(name)
 
+/** A game with wizards on the map is saved and loaded: they are there again, and go on earning. */
+async function saved({ game, look, lookAround, wait, check }: Hands, gold: Thing): Promise<void> {
+  const count = async (): Promise<number> => (await lookAround()).mine.filter(({ name }) => name.startsWith('Pack_')).length, before = await count()
+  await game.ask(() => {
+    const { AvailableGameInfo, G, SaveFileType } = Engine, info = new AvailableGameInfo(), state = G.TheGameState!
+    state.saveGame('wizards.sav', 'wizards', SaveFileType.SAVE_FILE_TYPE_NORMAL)
+    info.filename = 'wizards.sav'
+    state.getSaveGameInfoFromFile(state.getFilePathInSaveDirectory('wizards.sav'), info.saveGameInfo)
+    state.loadGame(info)
+  }, null)
+  await wait(30)
+  const { money } = await lookAround()
+  await wait(300)
+  const earned = (await lookAround()).money - money
+  check(await count() === before && (await look(gold.id)) !== null && earned >= 100 && earned <= 150, `a saved game with them has all ${before} of them again, and the one of gold earns $${earned} in ten seconds as before`)
+}
+
 export async function wizards(hands: Hands): Promise<void> {
   const { game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said } = hands
   const barracks = (await lookAround()).mine.find(it => it.role === 'barracks' && it.isReady)
@@ -121,4 +138,5 @@ export async function wizards(hands: Hands): Promise<void> {
     for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (Math.hypot(it.getPosition()!.x - x, it.getPosition()!.y - y) < 300) near.push(it.getTemplate()!.getName())
     return near.join()
   }, far)}`}`)
+  await saved(hands, gold)
 }

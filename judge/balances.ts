@@ -39,7 +39,8 @@ export function setByChance(dice: Dice, count: number): string {
     }
     const words = [...groups].map(([group, its]) => (group === '' ? its.join(', ') : `${group}: { ${its.join(', ')} }`))
     if (found.kind === 'Object' && dice.below(6) === 0) words.push('needs: []')
-    if (found.kind === 'Object' && dice.below(8) === 0) words.push(dice.one(['earns: { cash: 100, every: 1 }', 'heals: { amount: 20, range: 200 }', 'hides: { after: 1 }', 'detects: { range: 300 }', 'lives: { for: 60 }']))
+    const more = dice.one(['earns: { cash: 100, every: 1 }', 'heals: { amount: 20, range: 200 }', 'hides: { after: 1 }', 'detects: { range: 300 }', 'lives: { for: 60 }'])
+    if (found.kind === 'Object' && dice.below(8) === 0 && !groups.has(more.split(':')[0]!)) words.push(more)
     if (words.length > 0) lines.push(`  "${found.name}": { ${words.join(', ')} },`)
   }
   const things = all.filter(({ kind }) => kind === 'Object')

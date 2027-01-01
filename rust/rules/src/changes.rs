@@ -275,16 +275,25 @@ impl Rules {
         if changes.is_empty() {
             return Ok(());
         }
-        changes.iter().try_for_each(|it| self.changeOne(it).map_err(|e| e.inside(format!("{it:?}\n"))))?;
+        let mut own = Vec::new();
+        changes.iter().try_for_each(|it| self.changeOne(it, &mut own).map_err(|e| e.inside(format!("{it:?}\n"))))?;
         WeaponStore::postProcessLoad(self);
         Ok(())
     }
-    fn changeOne(&mut self, it: &Change) -> Result<()> {
+    /// `own`: the things that have their modules for themselves already
+    fn changeOne(&mut self, it: &Change, own: &mut Vec<ThingTemplateRef>) -> Result<()> {
         match it {
-            Change::Line { kind, name, module, field, value } => self.changeLine(*kind, name, module, field, value),
-            Change::New { kind, name, like } => self.newLike(*kind, name, like),
+            Change::Line { kind, name, module, field, value } => self.changeLine(*kind, name, module, field, value, own),
+            Change::New { kind, name, like } => {
+                self.newLike(*kind, name, like)?;
+                // What the other one is from now on does not touch it.
+                if *kind == Kind::Object {
+                    self.withOwnData(name, own)?;
+                }
+                Ok(())
+            }
             Change::Module { thing, class, tag, like } => self.addModule(thing, class, tag, like.as_ref()),
-            Change::Use { kind, thing, old, new } => self.useInstead(*kind, thing, old, new),
+            Change::Use { kind, thing, old, new } => self.useInstead(*kind, thing, old, new, own),
             Change::Words { label, text } => {
                 self.TheGameText.add(label.clone(), text.clone());
                 Ok(())
@@ -319,7 +328,7 @@ impl Rules {
         }
     }
 
-    fn changeLine(&mut self, kind: Kind, name: &[u8], module: &[u8], field: &[u8], value: &[u8]) -> Result<()> {
+    fn changeLine(&mut self, kind: Kind, name: &[u8], module: &[u8], field: &[u8], value: &[u8], own: &mut Vec<ThingTemplateRef>) -> Result<()> {
         if [field, value].iter().any(|text| text.iter().any(|c| matches!(c, b'\n' | b';' | 0))) {
             return error("INI_INVALID_DATA", "more than a line");
         }
@@ -367,7 +376,7 @@ impl Rules {
                 Ok(())
             }
             Kind::Object => {
-                let at = self.withOwnData(name)?;
+                let at = self.withOwnData(name, own)?;
                 let info =
                     self.TheThingFactory[at].m_behaviorModuleInfo.iter().find(|info| info.m_moduleTag.as_bytes() == module || info.first.as_bytes() == module);
                 let Some(module) = info.map(|info| info.data) else { return error("INI_INVALID_DATA", "it has no such module") };
@@ -385,8 +394,12 @@ impl Rules {
         info.map_or_else(|| error("INI_INVALID_DATA", "it has no such module"), |info| Ok(info.first))
     }
     /// Things that began as copies of one share the data of their modules: this one gets its own.
-    fn withOwnData(&mut self, name: &[u8]) -> Result<ThingTemplateRef> {
+    fn withOwnData(&mut self, name: &[u8], own: &mut Vec<ThingTemplateRef>) -> Result<ThingTemplateRef> {
         let at = last(self, THINGS, name)?;
+        if own.contains(&at) {
+            return Ok(at);
+        }
+        own.push(at);
         let mut modules = std::mem::take(&mut self.TheThingFactory[at].m_behaviorModuleInfo);
         for info in &mut modules {
             let copy = self.moduleDatas.whole(info.data).copy();
@@ -450,7 +463,7 @@ impl Rules {
         });
         Ok(())
     }
-    fn useInstead(&mut self, kind: Kind, thing: &[u8], old: &[u8], new: &[u8]) -> Result<()> {
+    fn useInstead(&mut self, kind: Kind, thing: &[u8], old: &[u8], new: &[u8], own: &mut Vec<ThingTemplateRef>) -> Result<()> {
         // What stands in a thing is the first template of a name and not its last override.
         fn first<T>(rules: &mut Rules, store: fn(&mut Rules) -> &mut Overridables<T>, name: &[u8]) -> Result<Ref<T>> {
             last(rules, store, name)?;
@@ -470,7 +483,7 @@ impl Rules {
                 replace(self.TheThingFactory[at].m_armorTemplateSets.iter_mut().map(|set| &mut set.m_template), old, new)
             }
             Kind::Locomotor => {
-                let (old, new, at) = (first(self, LOCOMOTORS, old)?, first(self, LOCOMOTORS, new)?, self.withOwnData(thing)?);
+                let (old, new, at) = (first(self, LOCOMOTORS, old)?, first(self, LOCOMOTORS, new)?, self.withOwnData(thing, own)?);
                 let Some(ai) = self.TheThingFactory[at].friend_getAIModuleInfo(self) else { return error("INI_INVALID_DATA", "it does not move") };
                 let data = self.moduleDatas.get_mut::<AIUpdateModuleData>(ai);
                 replace(data.m_locomotorTemplates.iter_mut().flat_map(|(_, templates)| templates), old, new)
