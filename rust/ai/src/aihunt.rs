@@ -159,9 +159,18 @@ pub(crate) fn setTeamTarget(w: &mut W, target: Option<Obj>) {
     }
 }
 /// Whom the team attacks together, if it is of that sort
-pub(crate) fn teamVictim(w: &W) -> Option<Obj> {
+pub(crate) fn teamVictim(w: &mut W) -> Option<Obj> {
     let team = w[w.me()].m_team?;
-    if Team::getTemplateInfo(w, team).m_attackCommonTarget { Team_getTeamTargetObject(w, team) } else { None }
+    if Team::getTemplateInfo(w, team).m_attackCommonTarget { teamTarget(w, team) } else { None }
+}
+/// Team::getTeamTargetObject. By the rules Original the team forgets whom it must not attack just now as soon as somebody asks, and does not come back to him when he can be seen again.
+pub(crate) fn teamTarget(w: &mut W, team: Idx<Team>) -> Option<Obj> {
+    let target = Team_getTeamTargetObject(w, team);
+    if target.is_none() && w.isExact() && w[team].m_commonAttackTarget != ObjectID::INVALID_ID {
+        let me = w.me().idx();
+        w.then(rank::ORDER, me, move |w| Team_setTeamTargetObject(w, team, None))
+    }
+    target
 }
 /// HUGE_DIST
 const FARTHEST: Real = 1_000_000.0;

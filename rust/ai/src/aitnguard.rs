@@ -20,7 +20,7 @@
 
 use crate::aienter::enter;
 use crate::aiguard::*;
-use crate::aihunt::{States, aiOf, hasNothingToFire, inner, setTeamTarget, teamVictim};
+use crate::aihunt::{States, aiOf, hasNothingToFire, inner, setTeamTarget, teamTarget, teamVictim};
 use crate::aistates::{FIRE_WEAPON, friend_setGoalObject};
 use crate::*;
 use enums::*;
@@ -65,8 +65,9 @@ fn updateNemesis(w: &mut W, target: Obj) {
     }
 }
 /// Whom the team is at, whether it is one that attacks together or not
-fn getTeamTarget(w: &W) -> Option<Obj> {
-    Team_getTeamTargetObject(w, w[w.me()].m_team?)
+fn getTeamTarget(w: &mut W) -> Option<Obj> {
+    let team = w[w.me()].m_team?;
+    teamTarget(w, team)
 }
 fn setNemesis(w: &mut W, this: States, target: Obj) {
     w[this].m_guard.m_nemesisToAttack = w.getID(target)

@@ -294,3 +294,29 @@ fn who_leaves_his_team_leaves_its_way() {
         assert!(f.away(tanks[0], 0.0, 0.0) < 300.0, "{order:?}")
     }
 }
+
+/// Whom a team attacks together it forgets by the rules Original as soon as somebody asks while he is hidden, and it does not come back to him when he can be seen again. Soldiers on patrol left their way for somebody far off whom nobody was after any more.
+#[test]
+fn a_team_forgets_whom_it_cannot_attack() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        let one = f.put(f.tank, 1, 0.0, 0.0);
+        // Far out of his sight: he can only know of him from his team.
+        let target = f.put(f.truck, 2, 900.0, 0.0);
+        f.steps(5);
+        let team = f.team(1);
+        let prototype = f.w[team].m_proto;
+        f.w[prototype].m_teamTemplate.m_attackCommonTarget = true;
+        f.w[team].m_commonAttackTarget = f.w.now_nobody(|w| w.getID(target));
+        let mut asks = |isHidden: bool| {
+            f.w[target].setStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED, isHidden);
+            f.w.now(one, |w| {
+                let ai = w.mine(w[one].m_ai.unwrap());
+                AIUpdateInterface_getNextMoodTarget(w, ai, true, false)
+            })
+        };
+        assert!(asks(false) == Some(target), "{order:?}: the whole team is after him");
+        assert!(asks(true).is_none(), "{order:?}: nobody sees him");
+        assert!(asks(false).is_none() == (order == Order::Exact), "{order:?}: he can be seen again")
+    }
+}
