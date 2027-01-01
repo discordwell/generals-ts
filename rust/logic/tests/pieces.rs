@@ -20,6 +20,10 @@ struct Scene {
     teams: Vec<Idx<Team>>,
 }
 fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
+    sceneWith(order, 7, change, |_| {})
+}
+/// `finish`: what else changes when all things and weapons are there
+fn sceneWith(order: Order, seed: u32, change: impl FnOnce(&mut Rules), finish: impl FnOnce(&mut Rules)) -> Scene {
     let mut rules = Rules {
         TheGlobalData: GlobalData {
             m_gravity: -1.0,
@@ -87,7 +91,8 @@ fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
     let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
     let guns = [gun, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
     rules.TheThingFactory[soldier].m_weaponTemplateSets = vec![WeaponTemplateSet { m_template: guns, ..Default::default() }];
-    let w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    finish(&mut rules);
+    let w = logic::begin(order, seed, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     let teams = w.the::<PlayerList>().m_players.iter().filter_map(|player| w[*player].m_defaultTeam).collect();
     Scene { w, soldier, house, teams }
 }
@@ -361,4 +366,56 @@ fn who_is_inside_goes_with_the_house() {
         assert!(!s.w.isThere(house) && !s.w.isThere(man), "{order:?}");
         (0..3).for_each(|_| logic::update(&mut s.w))
     }
+}
+
+/// Of a thing that comes in several shapes it is one of these, and never the thing that only names them.
+#[test]
+fn a_thing_with_variations_is_one_of_them() {
+    let mut s = sceneWith(
+        FAST,
+        7,
+        |_| {},
+        |rules| {
+            let house = rules.findTemplate(b"house");
+            rules.TheThingFactory[house].m_buildVariations = vec![b"soldier"[..].into()]
+        },
+    );
+    let (soldier, house) = (s.soldier, s.house);
+    let it = s.thing(house, 0, 0.0, 0.0, 0.0);
+    assert_eq!(s.w[it].m_template, soldier)
+}
+
+/// Two equal sides that shoot at each other win equally often in the fast order, although one of them was made first. How long each waits between two shots goes by chance, so no game is like the other.
+#[test]
+fn equal_sides_win_equally_often() {
+    let mut wins = [0i32; 2];
+    for game in 0..400 {
+        let mut s = sceneWith(
+            FAST,
+            game,
+            |_| {},
+            |rules| {
+                let gun = rules.findWeaponTemplate(b"gun");
+                rules.TheWeaponStore[gun].m_maxDelayBetweenShots = 9
+            },
+        );
+        let sides = [0, 1].map(|side| [0, 1, 2, 3].map(|i| s.soldier(side, side as Real * 60.0, i as Real * 10.0)));
+        for (one, other) in sides[0].into_iter().zip(sides[1]) {
+            s.attack(one, other);
+            s.attack(other, one)
+        }
+        let isOver = |s: &Scene| [0, 1].map(|side| sides[side].iter().all(|it| !s.w.isThere(*it) || s.isDead(*it)));
+        for _ in 0..600 {
+            logic::update(&mut s.w);
+            if isOver(&s).contains(&true) {
+                break;
+            }
+        }
+        let [lost, won] = isOver(&s);
+        if lost != won {
+            wins[lost as usize] += 1
+        }
+    }
+    let [a, b] = wins;
+    assert!(a + b > 100 && ((a - b) as Real).abs() < 3.5 * ((a + b) as Real).sqrt(), "{wins:?}")
 }

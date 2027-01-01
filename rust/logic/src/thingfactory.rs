@@ -30,6 +30,11 @@ pub fn newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
 }
 /// The same with status bits that are set prior to the onCreate() calls: in the case of constructing.
 pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>, statusBits: ObjectStatusMaskType) -> Obj {
+    // Of some things there are several, which look different: it is one of them, by chance.
+    let variations = &rules(w).thing(template).m_buildVariations;
+    let chosen =
+        if variations.is_empty() { ThingTemplateRef::NONE } else { rules(w).knownTemplate(&variations[w.int(0, variations.len() as i32 - 1) as usize]) };
+    let template = if chosen.is_some() { chosen } else { template };
     let me = construct(w, template, team, statusBits);
     let modules = w[me].m_behaviors.clone();
     // allow for inter-Module resolution
