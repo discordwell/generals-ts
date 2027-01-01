@@ -5,15 +5,16 @@ import { Clock } from '../src/engine/clock.ts'
 
 /**
  * Twenty seconds of a machine that needs so many milliseconds for a picture and for a frame of the logic, on a screen with 60 pictures a second. In a room the frames come from the line, 30 a second, and between two rounds
- * worker.ts runs those that are due.
+ * worker.ts runs those that are due. `people`: so many play there.
  */
-function play(picture: number, logic: number, isInRoom = false): { frames: number; longest: number } {
+function play(picture: number, logic: number, isInRoom = false, people = 1): { frames: number; longest: number } {
   const TICK = 1000 / 60
   let now = 0, frames = 0, drawn = 0, longest = 0
   const quiet = { UPDATE() {}, update() {}, propagateMessages() {} }
   const framesDue = (): number => Math.floor(now * 30 / 1000) - frames
   const network = {
-    ...quiet, liteupdate() {}, isInGame: () => true, isFrameDataReady: () => true, isCatchingUp: () => false, framesDue: () => Math.min(framesDue(), 2), getLastFrame: () => frames, getTime: () => frames,
+    ...quiet, liteupdate() {}, isInGame: () => true, isFrameDataReady: () => true, isCatchingUp: () => false, framesDue: () => Math.min(framesDue(), 2), getLastFrame: () => frames, getTime: () => now * 30 / 1000,
+    getWait: () => (framesDue() > 0 ? 0 : 5), getLocalPlayerID: () => 0, getNumPlayers: () => people,
   } as unknown as Network
   const pacer = new FramePacer()
   pacer.m_between = true
@@ -60,4 +61,16 @@ test('where the pictures alone take longer than that the game is not slowed down
     const { frames, longest } = play(75, 5, isInRoom)
     assert.ok(frames > 570 && longest < 120, `${isInRoom ? 'in a room' : 'alone'}: ${frames} frames, ${longest} ms without a picture`)
   }
+})
+
+test('where others play too the pictures give way before their clock does, and still come', () => {
+  for (const [picture, logic] of [[15, 27], [15, 30], [23, 28]] as const) {
+    const { frames, longest } = play(picture, logic, true, 2)
+    assert.ok(frames >= 590, `${picture} and ${logic}: the others have ${frames} frames of 600`)
+    assert.ok(longest < 260, `${picture} and ${logic}: ${longest} ms without a picture`)
+  }
+  // What no machine can do in the time is as fast as it can be: four whole frames and a picture in 183 ms, and 500 is the most without any picture.
+  const { frames, longest } = play(10, 40, true, 2)
+  assert.ok(frames >= 430 && longest < 260, `${frames} frames, ${longest} ms`)
+  assert.ok(play(8, 20, true, 2).longest < 85, 'as ever when there is time for all')
 })

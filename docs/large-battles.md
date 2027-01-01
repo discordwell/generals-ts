@@ -161,7 +161,7 @@ By the original's rules most of the 2,000 stand and cost little. The same battle
 
 ### When it is too much for the machine
 
-A picture still comes at least each 66 ms, and the game slows down for the rest (`GameEngine.updateLogic`): a slower game is better than one that nobody sees. Where a picture and one frame of the logic take longer than that together there is one picture for each frame. Only
+A picture still comes at least each 66 ms, and the game slows down for the rest (`GameEngine.updateLogic`): a slower game is better than one that nobody sees. Where others play too their clock comes first, and the pictures of whoever is late come up to 200 ms apart before it goes slower. Where a picture and one frame of the logic take longer than that together there is one picture for each frame. Only
 where the picture takes most of that time itself, so that a slower game would hardly bring more of them, the logic has half as much time again as the picture, and the game keeps its speed.
 Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for all to what the slowest machine can do (`Game.hold` in `src/net/game.ts`),
 and comes back to full speed some seconds after it can do more.

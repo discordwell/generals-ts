@@ -37,6 +37,10 @@ const LONGEST_ROUND = 100
 const LONGEST_PICTURE = 66
 /** The same when another worker draws, which shows what moves on its way all the while. So the logic gets more of the time. */
 const LONGEST_TAPE = 100
+/** And this long where others play too, while this machine is behind. The relay slows the clock of all for it (Game.hold in src/net/game.ts), and their game comes before the pictures of this one. */
+const SPAREST_PICTURE = 200
+/** From so many frames behind the clock on. The relay waits until it is more than five. */
+const LATE = 2.5
 /** From one picture to the next for somebody who has more than three seconds of the game to catch up. */
 const HURRIED_PICTURE = 1000
 
@@ -326,6 +330,7 @@ export abstract class GameEngine extends SubsystemInterface {
     this.moveCamera()
 
     this.m_pictureBegun = Clock.QueryPerformanceCounter()
+    this.spareOthers()
     G.TheRadar!.UPDATE()
 
     G.TheAudio!.UPDATE()
@@ -387,10 +392,20 @@ export abstract class GameEngine extends SubsystemInterface {
   /** Milliseconds of the last whole picture, and of the last frame of the logic. */
   private m_pictureTook = 0
   private m_frameTook = 0
+  /** Milliseconds from one picture to the next with which this machine has kept up with the others lately, or less. */
+  private m_sparing = 0
+
+  /** With each picture: as long as others would have to wait for this machine the next one comes later, and sooner again when it is with them. */
+  private spareOthers(): void {
+    const network = G.TheNetwork
+    const isWaitedFor = network !== null && network.isInGame() && network.getLocalPlayerID() >= 0 && network.getNumPlayers() > 1 && !G.TheGameLogic!.m_onlyShows
+    const isLate = isWaitedFor && network.getWait() <= 0 && network.getTime() - network.getLastFrame() > LATE
+    this.m_sparing = isLate ? Math.min(SPAREST_PICTURE, Math.max(LONGEST_PICTURE, this.m_sparing) * 1.25) : this.m_sparing * 0.95
+  }
 
   /** Whether the next picture would be late behind one more frame of the logic. When it is late anyway, since it takes so long itself, the logic has half as much time again. */
   private isPictureDue(now: number): boolean {
-    const wanted = G.TheFramePacer!.m_isElsewhere ? LONGEST_TAPE : LONGEST_PICTURE
+    const wanted = Math.max(G.TheFramePacer!.m_isElsewhere ? LONGEST_TAPE : LONGEST_PICTURE, this.m_sparing)
     const longest = this.m_pictureTook + this.m_frameTook > wanted ? this.m_pictureTook * 1.5 : wanted
     return now - this.m_pictureBegun + this.m_frameTook > longest
   }

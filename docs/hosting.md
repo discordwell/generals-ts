@@ -65,17 +65,19 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 - **Latecomers take over a computer's army**, under More, ticked by itself with more than eight players: whoever opens the link when the match is on can have one of its three largest armies of computers. It is never that of somebody who may come back.
 - **Watching**, under More: how many minutes later those who watch see the match. Whoever has lost can choose it for himself in the corner, when the engine is the one in Rust.
 
-**When the computer does other things too,** such as filming, the host's own pictures give way, and not the clock of the others. Measured with a battle against six hard computers in its second to sixth minute, the engine in Rust on two threads, all pictures drawn by the processor, and beside it programs that take a whole processor each, on a machine with eight:
+**When the computer does other things too,** such as filming, or a battle is too much for it, the host's own pictures give way first: they come up to a fifth of a second apart before the clock of the others goes slower. So it is for everybody who plays with others. In a match that a machine plays nobody's computer holds up anybody.
 
-| Programs beside it | Pictures a second for the host | Frames a second for the other player | From one frame to the next for him, 99 of 100 within |
-|---|---|---|---|
-| none | 30.0 | 30.0 | 38 ms |
-| 4 | 29.9 | 30.0 | 38 ms |
-| 8 | 29.6 | 30.0 | 43 ms |
-| 16 | 28.0 | 30.0 | 44 ms |
-| 32 | 27.5 | 30.0 | 46 ms |
+Measured with the engine in Rust on two threads, on a machine with eight processors that had to draw with them too, against six hard computers, with programs beside it that take a whole processor each. One match in each column, 20 seconds in each row:
 
-A graphics card that another program takes half of was not measured, nor a battle of many hundred units.
+| Programs beside it | Second to sixth minute: pictures a second for the host, frames for the other player | From the 14th minute on, some 520 units |
+|---|---|---|
+| none | 30, 30 | 25 to 28, 30 |
+| 4 | 30, 30 | 19, 30 |
+| 8 | 30, 30 | 15, 28.5 |
+| 16 | 28, 30 | 12, 23.5 |
+| 32 | 27, 30 | not measured |
+
+A graphics card that another program takes half of was not measured.
 
 What is behind it says [Playing against each other](multiplayer.md#going-back).
 
