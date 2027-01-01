@@ -14,7 +14,7 @@
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     ... play .. watch=1                  and where the time of a frame goes
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? With any number of threads the sum is the same. For judge/rustmaps.ts
-//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT] [victory=yes]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
+//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT] [victory=yes] [trace=OUT]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 mod battle;
 
@@ -182,6 +182,7 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
         while w.frame < from {
             logic::update(&mut w)
         }
+        w.the_mut::<scripts::ScriptEngine>().m_trace = word("trace").map(|_| Vec::new());
         let mut text = saves::listen(&mut w, &rules, &wanted);
         loop {
             write(&mut out, text)?;
@@ -189,6 +190,9 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
                 break;
             }
             text = saves::frame(&mut w, &rules, &seeds, &wanted)
+        }
+        if let (Some(out), Some(trace)) = (word("trace"), w.the_mut::<scripts::ScriptEngine>().m_trace.take()) {
+            std::fs::write(out, trace.join("\n")).map_err(|error| error.to_string())?
         }
     }
     println!("{}", world::missing().join("\n"));

@@ -281,6 +281,14 @@ impl Weapon {
     pub fn getStatus(w: &W, this: Idx<Weapon>) -> WeaponStatus {
         w[this].statusAt(w.getFrame())
     }
+    /// The same for whoever has it, and it notes that it has loaded, as in the original, where a saved game has that.
+    pub fn askStatus(w: &mut W, this: Mine<Weapon>) -> WeaponStatus {
+        let status = Self::getStatus(w, this.idx());
+        if status != WeaponStatus::PRE_ATTACK && w[this].m_status != status {
+            w[this].m_status = status
+        }
+        status
+    }
     /// If we are "reloading", then m_ammoInClip is a lie.  It will say full.
     pub fn getRemainingAmmo(w: &W, this: Idx<Weapon>) -> u32 {
         if Self::getStatus(w, this) == WeaponStatus::RELOADING_CLIP { 0 } else { w[this].m_ammoInClip }

@@ -129,7 +129,7 @@ impl FireWeaponWhenDamagedBehavior {
         let state = Object::getActiveBody(w, me).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState);
         if let Some(weapon) = *w[this].weapons()[from + state.0 as usize] {
             let weapon = w.mine(weapon);
-            if Weapon::getStatus(w, weapon.idx()) == WeaponStatus::READY_TO_FIRE {
+            if Weapon::askStatus(w, weapon) == WeaponStatus::READY_TO_FIRE {
                 let pos = *w[me].getPosition();
                 Weapon::forceFireWeapon(w, weapon, pos)
             }

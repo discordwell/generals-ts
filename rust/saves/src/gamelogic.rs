@@ -112,6 +112,7 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
                     onObjectCreated(&mut w.be(object), *module)
                 }
             }
+            w[object].m_modulesReady = true;
             object
         });
         names.addObject(object, ObjectID(head.id as i32));

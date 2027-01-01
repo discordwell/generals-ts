@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: ThingFactory.cpp, ModuleFactory.cpp, and of Object.cpp and GameLogic.cpp how an object comes.
 
-use bitflags::{KindOfMaskType, ObjectStatusMaskType, WeaponSetFlags};
+use bitflags::{KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType, WeaponSetFlags};
 use damage::ExperienceTrackerMembers;
 use enums::*;
 use math::basetype::RTS;
@@ -53,8 +53,9 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
         }
     }
     w[me].m_isSelectable = Object::isKindOf(w, me, KindOfType::KINDOF_SELECTABLE);
-    // Modules have now been completely created!
+    // Modules have now been completely created! Only now it can be seen: what they have said of its looks before is lost in the original, as that an Avenger is loaded with its laser.
     w[me].m_modulesReady = true;
+    w[me].m_modelCondition = firstLooks(w);
 
     // GameLogic::registerObject
     w.the_mut::<GameLogic>().objects.push(me);
@@ -110,6 +111,16 @@ fn initObject(w: &mut Now, me: Obj) {
     }
 }
 
+/// friend_bindToDrawable: by night and in the snow it looks otherwise, and its bones may lie elsewhere.
+fn firstLooks(w: &W) -> ModelConditionFlags {
+    let d = &rules(w).TheGlobalData;
+    let (time, weather) = w.the::<ground::TerrainLogic>().timeAndWeather(d);
+    let mut looks = ModelConditionFlags::NONE;
+    looks.set(ModelConditionFlagType::MODELCONDITION_NIGHT, d.m_forceModelsToFollowTimeOfDay && time == TimeOfDay::TIME_OF_DAY_NIGHT);
+    looks.set(ModelConditionFlagType::MODELCONDITION_SNOW, d.m_forceModelsToFollowWeather && weather == Weather::WEATHER_SNOWY);
+    looks
+}
+
 /// Its modules that have turns, and when in a frame
 pub fn updateModules(w: &W, object: Obj) -> Vec<(Idx<BehaviorModule>, u8)> {
     let classes = w[object].m_behaviors.iter().map(|module| (*module, moduleClass(w, *module)));
@@ -127,12 +138,7 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
     object.m_visionRange = template.m_visionRange;
     // Backwards compatible, and perfectly logical default to assign
     object.m_shroudClearingRange = if template.m_shroudClearingRange == -1.0 { template.m_visionRange } else { template.m_shroudClearingRange };
-    // friend_bindToDrawable: by night and in the snow it looks otherwise, and its bones may lie elsewhere.
-    let d = &rules(w).TheGlobalData;
-    let (time, weather) = w.the::<ground::TerrainLogic>().timeAndWeather(d);
-    let shown = &mut w[me].m_modelCondition;
-    shown.set(ModelConditionFlagType::MODELCONDITION_NIGHT, d.m_forceModelsToFollowTimeOfDay && time == TimeOfDay::TIME_OF_DAY_NIGHT);
-    shown.set(ModelConditionFlagType::MODELCONDITION_SNOW, d.m_forceModelsToFollowWeather && weather == Weather::WEATHER_SNOWY);
+    w[me].m_modelCondition = firstLooks(w);
     let more = w.add(ObjectMore::default(), me);
     w[me].m_more = Some(more);
     // If no team is specified in the constructor, then assign the object to the neutral team.

@@ -84,9 +84,9 @@ impl FireWeaponUpdate {
         [&mut self.m_weapon]
     }
 
-    fn isOkayToFire(w: &W, this: Idx<Self>, weapon: Mine<Weapon>) -> bool {
+    fn isOkayToFire(w: &mut W, this: Idx<Self>, weapon: Mine<Weapon>) -> bool {
         let (me, delay) = (w.me().idx(), data::<FireWeaponUpdateModuleData>(w, this).m_exclusiveWeaponDelay);
-        Weapon::getStatus(w, weapon.idx()) == WeaponStatus::READY_TO_FIRE
+        Weapon::askStatus(w, weapon) == WeaponStatus::READY_TO_FIRE
             && (RTS::GENERALS() || !w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION))
             // Firing a real weapon suppresses this module
             && !(delay > 0 && w.getFrame() < Object::getLastShotFiredFrame(w, me).wrapping_add(delay))
