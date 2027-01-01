@@ -166,6 +166,29 @@ With `computers=64` instead of `people=2` each goes for its nearest neighbour, a
 `rust/x run host curve totals=5000,10000,20000 on=1,2,4,8` measures such battles on a machine that nobody knows yet, with one command: which machine it is, what the same ten seconds of each battle take on so many threads, how much of it one thread does alone, and how much of the processors a rented machine's owner has given to others meanwhile. With more than two percent it is no figure.
 With `MINUTE=10` in the environment the program that plays says its lines every ten seconds, for whoever tries such a battle with guests.
 
+What it said on 1 January 2027 of two rented machines with nothing else on them: milliseconds of a step for the rules, in seconds 10 to 20 of each battle and in the quickest round of each. Of the second machine up to seven percent was taken away meanwhile. A step has 16.7 with sixty a second and 33.3 with thirty, and to read the engine for the letters takes a tenth to a quarter of the time besides.
+
+| Units, armies | 8 processors of 4.3 GHz: on 1, 2, 4, 8 threads | 16 processors of 3.2 GHz: on 1, 2, 4, 8, 16 threads |
+|---|---|---|
+| 5,000, two | 26, 14, 9.7, **6.1** | 47, 32, 19, 13, **9.8** |
+| 10,000, two | 43, 24, 16, **9.5** | 105, 61, 38, 27, **18** |
+| 20,000, two | 106, 63, 38, **25** | 198, 106, 63, 37, **34** |
+| 46,600, two | 273, 150, 88, **54** | 393, 208, 146, 100, **85** |
+| 5,000, sixty-four | 18, 11, 7.3, **6.3** | 47, 27, 20, 13, **10** |
+| 10,000, sixty-four | 56, 31, 18, **8.4** | 90, 52, 34, 23, **19** |
+| 20,000, sixty-four | 119, 68, 43, **18** | 138, 87, 58, 42, **31** |
+| 50,000, sixty-four | 256, 162, 103, **75** | 467, 237, 161, 101, **74** |
+
+- **So many go at full speed,** by rules and reading alone: on the eight processors 12,000 as two armies and 14,000 as sixty-four with sixty steps, 14,000 and 17,000 with thirty. On the sixteen 5,000 and 7,000 with sixty steps, 7,000 and 8,000 with thirty.
+- **That is in a quiet hour.** The same round took up to twice as long on the same eight processors within an hour, although nothing was taken away from them, and where a fifth was taken from the sixteen 3,500 were too many for sixty steps. So whoever compares two programs measures them in turns.
+- **How quick one thread is counts for more than how many there are.** Of a step with 20,000 units on sixteen threads one thread does half alone: what units do to others, one deed behind the other. What each works out for himself shares out well: 104 milliseconds on one thread, 7.6 on sixteen.
+- **Of 10,000 some 1,700 to 2,000 are attacking at any moment,** and the others are on their way; of 50,000 as sixty-four armies 11,000. Two armies never brought more than 2,200 to grips on Meridian, however large they were. After two minutes 7,400 of 10,000 had fallen, and a step cost a tenth.
+- **With guests, 10,000 on the eight processors,** twice each: two armies with two people who order 200 units each second, and sixty-four that computers lead, with a guest at each. The first ten seconds, in which all are put there and ordered at once, went at 94 to 99 percent, and the rest of three minutes at full speed with thirty steps. It took 4.8 processors in the first ten seconds and fewer later, 0.8 and 1.5 GB, and 1 and 4 to 11 Mbit/s for all letters together.
+  The same number out of the sixteenth minute of a war of computers, with the bases of fifty-three: 64 percent in the first ten seconds, which began with a step of half a second, and full speed from then on.
+- **The same on the sixteen,** of which 11 and 15 percent were taken away: 70 and 45 percent in the first ten seconds, 66 to 102 in the next minute and a half, and 96 to 104 from then on. The program had work for seven of them.
+
+Every number of threads and every machine came to the same state.
+
 ## Who watches
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
