@@ -286,6 +286,10 @@ impl Game {
     // ---- to play the last seconds again
 
     fn keep_copy(&mut self) {
+        // In a skirmish or a mission nobody is there to say that something differs, and a copy of a large map is a halt that one sees.
+        if self.world.the::<ScriptEngine>().m_hasPage {
+            return;
+        }
         if self.copies.back().is_some_and(|copy| self.step < copy.step + COPIES) {
             return;
         }

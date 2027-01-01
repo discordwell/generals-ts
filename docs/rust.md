@@ -215,6 +215,17 @@ On a quieter one a step of 4,000 took 12.3 ms with one thread and 3.5 with eight
 
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
 
+### Two hundred superweapons at once
+
+Nothing forbids a player to build them, so it has to hold when all are fired in the same moment. Two tools try it: a third of each kind (particle cannon, nuclear missile, SCUD storm) stands in a ring around two armies that fight, loads, and is fired in one frame by the orders that a click gives.
+
+- `rust/x run line hundred "SETTINGS" count=201 threads=4` does it natively, for up to 64 players, and `rust/x node line hundred ...` in Node. `node tools/hundred.ts FOLDER --count 201` does it in the page, with pictures (`--shots 0,5,10`), a saved game in the midst (`--save 8`), with the graphics card of the machine (`--card`), or among 64 computers (`--armies 64`).
+- **First both count what struck:** a missile that bursts where it was sent, a beam that stands there. 201 of 201 with two players, 200 of 200 with eight, 192 of 192 with 64, and 201 of 201 with a saved game loaded in between. As long as one is missing no other number says anything. `rust/orders/tests/hundred.rs` has the same with things that are made up, in both orders, at 30 and 60 steps.
+- **Then what each second costs,** since what counts is the worst one, and of it and of the slowest frame what for. On a worker with two or three times as much to do as it has processors, four threads, milliseconds for a thirtieth of a second (two steps): 13 in the worst second with two players and 7,200 things, 12 with eight, 16 with 64. The strike itself is the smaller part of that: what flies, burns and bursts takes some 3, the rest are the armies.
+- `rust/x run line time GAME` says the same of any game that was kept.
+
+What gives way on the screen, by itself: puffs have a limit (the setting "Particle Cap"), light and round shapes go by `src/browser/stepdown.ts` when the card has too much to do, Eva says one sentence at a time and forgets what is old, the shake of the camera has an upper end, burnt places are 500 at most and the oldest goes. What a player has to see stays: every beam, every missile, every circle on the ground that says where one comes down. Two other ways to share the puffs were tried and left: with as many for each effect, or with three times as many in all (`--room 9000`), a hundred explosions become one white spot, and no beam and no cloud can be told from another. The clocks at the edge of the screen have one line for each player and kind when there are more of them than places (`src/engine/manytimers.ts`).
+
 ### What is open
 
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.

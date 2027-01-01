@@ -7,13 +7,16 @@
 //   --army 300        units of each player, in the middle
 //   --threads 4       of the engine in Rust
 //   --map NAME  --slots LIST  --size 1440x900  --original      as for tools/play.ts
+//   --armies 64       instead of --slots: so many computers fight each other and have the superweapons by turns (docs/rust.md)
 //   --seconds 36      how long it is watched from the shot on
 //   --card            the graphics card of this machine draws, at the pace of a player: for whoever measures
 //   --blind           draws nothing and counts what the card would have to do. --fast: and goes as fast as it can
 //   --shots 0,2,5     a picture in each of these seconds: OUT/02.png. `montage OUT/*.png -tile 3x -geometry 960x+6+6 sheet.png` puts them beside each other
+//   --puffs           says of which effects the puffs are in each of these seconds: name (priority) puffs of systems
 //   --save 8          saves and loads the game in this second, and it goes on
 //   --keep FILE       writes down the game, and `rust/x run line time FILE` plays it again without a page
-//   --profile 6-9     where the time goes in these seconds, in the engine's worker, or with --screen in the one that draws
+//   --profile 6-9     where the time goes in these seconds, in the engine's worker, or with --screen in the one that draws. load: of loading with --save
+//   --room 9000      for so many puffs at once, instead of what the settings say
 //   --far 2           the camera so much higher than usual
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -23,7 +26,7 @@ import type { Coord3D, Object as Thing, ObjectID, ParticleUplinkCannonUpdate, Sp
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { middleOfMap, placeArmies } from './armies.ts'
-import { openGame } from './play.ts'
+import { openGame, type Profile } from './play.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
@@ -37,7 +40,7 @@ interface Second { begun: number; ended: number; frames: number; logic: number; 
 type Picture = [at: number, took: number, draws: number, enhance: number]
 interface Pictures { pictures: Picture[]; card: [at: number, took: number][] }
 interface Missile { weapon: Weapon; x: number; y: number; height: number }
-interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
+interface Strike { weapons: Weapon[]; missiles: Map<ObjectID, Missile>; known: Set<ObjectID>; seconds: Second[]; now: Second; began: number; ready: number; fire(): void; saved?: { struck: [number, number][]; missiles: [ObjectID, Missile][]; known: ObjectID[]; seconds: Second[] } }
 declare const strike: Strike
 
 /** All of it runs in the worker, as tools/armies.ts does. Who has no power for his gets plants. */
@@ -83,7 +86,7 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
     const turn = i * 2.399, out = 22 * Math.sqrt(i)
     weapons.push({ id: thing.getID(), player: player.getPlayerIndex(), kind, power: power.getID(), options: optionsOf(template), x: middle.x + out * Math.cos(turn), y: middle.y + out * Math.sin(turn), isReady: false, fired: 0, shots: 0, struck: 0 })
   }
-  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0 } satisfies Omit<Strike, 'now'> })
+  Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0, ready: Infinity } satisfies Omit<Strike, 'now' | 'fire'> })
   G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
   rust.again()
   return plants
@@ -137,6 +140,8 @@ function watch(Engine: EngineType): void {
   }
   rust.UPDATE = function () {
     const begun = performance.now()
+    // In the very frame in which they are loaded: a moment later a computer player has used some of his.
+    if (strike.began === 0 && logic.getFrame() >= strike.ready) strike.fire()
     if (strike.began === logic.getFrame()) strike.now = fresh()
     own.call(rust)
     const took = performance.now() - begun, frame = logic.getFrame()
@@ -174,7 +179,7 @@ function watch(Engine: EngineType): void {
 }
 
 /** The order of a click on the button of each, all in one frame, from whoever it belongs to. */
-function fire(Engine: EngineType): number {
+function fire(Engine: EngineType): void {
   const { Coord3D, G, GameMessage, GameMessage_Type, INVALID_ANGLE } = Engine
   strike.began = G.TheGameLogic!.getFrame()
   for (const weapon of strike.weapons) {
@@ -190,10 +195,18 @@ function fire(Engine: EngineType): number {
     order.appendObjectIDArgument(weapon.id)
     G.TheCommandList!.appendMessage(order)
   }
-  return strike.began
 }
 
 interface Count { frame: number; things: { [name: string]: number } }
+/** Of which effects the puffs are: name, priority, how many systems, how many puffs */
+function puffs(): string {
+  const all = new Map<string, [systems: number, puffs: number]>()
+  for (const system of Engine.G.TheParticleSystemManager!.getAllParticleSystems()) {
+    const name = `${system.getTemplate()?.getName()} (${system.getPriority()})`, [systems, count] = all.get(name) ?? [0, 0]
+    all.set(name, [systems + 1, count + system.getParticleCount()])
+  }
+  return [...all].sort(([, a], [, b]) => b[1] - a[1]).slice(0, 14).map(([name, [systems, count]]) => `${name} ${count} of ${systems}`).join(', ')
+}
 function saveIt(): Count {
   const { G, SaveFileType } = Engine, things: Count['things'] = {}
   for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) things[it.getTemplate()!.getName()] = (things[it.getTemplate()!.getName()] ?? 0) + 1
@@ -232,12 +245,20 @@ function watchPictures(): void {
 }
 const half = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? NaN
 
+/** Where the time went, by function and its line in the script that the page has */
+function say(profile: Profile | null, parts: number, of: string): void {
+  if (!profile) return
+  const names = new Map(profile.nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, `${functionName || '(anonymous)'} ${lineNumber + 1}`])), own = new Map<string, number>()
+  profile.samples.forEach((id, at) => own.set(names.get(id)!, (own.get(names.get(id)!) ?? 0) + (profile.timeDeltas[at + 1] ?? 0) / 1000))
+  console.log([`milliseconds of ${of}, by function:`, ...[...own].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([name, time]) => `  ${(time / parts).toFixed(2)} ${name}`)].join('\n'))
+}
+
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     count: { type: 'string', default: '100' }, army: { type: 'string', default: '300' }, threads: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, size: { type: 'string', default: '1440x900' },
     slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,3,-1,-1,1:CE,-1,2,-1,-1' }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '36' }, card: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false },
-    fast: { type: 'boolean', default: false }, shots: { type: 'string', default: '' }, save: { type: 'string' }, keep: { type: 'string' }, far: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/hundred' }, enhance: { type: 'string' }, profile: { type: 'string', default: '' }, screen: { type: 'boolean', default: false },
+    fast: { type: 'boolean', default: false }, shots: { type: 'string', default: '' }, save: { type: 'string' }, keep: { type: 'string' }, armies: { type: 'string' }, room: { type: 'string' }, puffs: { type: 'boolean', default: false }, far: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/hundred' }, enhance: { type: 'string' }, profile: { type: 'string', default: '' }, screen: { type: 'boolean', default: false },
   },
 })
 if (!folder) throw new Error('usage: node tools/hundred.ts FOLDER [options], see the head of this file')
@@ -246,7 +267,7 @@ mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
   width, height, rust: options.threads, hasCard: options.card, isCardIdle: options.blind, fast: options.fast, isUnlimited: options.fast, enhance: options.enhance, pictures: 60, settings: BEST,
-  skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES },
+  ...(options.armies ? { asked: { armies: options.armies, seed: '1', map: options.map } } : { skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES } }),
   onMessage: text => {
     said.set(text, (said.get(text) ?? 0) + 1)
     if (said.get(text) === 1 && said.size < 40) console.log(`[page] ${text.slice(0, 600)}`)
@@ -260,35 +281,40 @@ try {
   await game.until(ready - 60)
   await game.evaluate(`void ((${placeArmies})(Engine, ${Number(options.army)}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), rust.again())`)
   if (options.far !== '1') await game.evaluate(`void ((view, height) => (view.m_maxHeightAboveGround = height, view.setHeightAboveGround(height)))(Engine.G.TheTacticalView, Engine.G.TheTacticalView.m_maxHeightAboveGround * ${options.far})`)
+  if (options.room) await game.evaluate(`void (Engine.G.TheWritableGlobalData.m_maxParticleCount = ${Number(options.room)})`)
   await game.evaluate(`void (${watch})(Engine)`)
-  // Not much later, or a computer player has used some of his.
-  await game.until(ready + 2)
+  await game.evaluate(`void (strike.fire = () => (${fire})(Engine), strike.ready = ${ready})`)
   await game.screen()?.evaluate(watchPictures)
   const shots = options.shots === '' ? [] : options.shots.split(',').map(Number)
   if (shots.includes(0)) await game.shot(join(options.out, '00.png'))
-  const began = await game.evaluate<number>(`(${fire})(Engine)`)
+  let began = 0
+  while (began === 0) began = await game.evaluate<number>('strike.began')
   const save = options.save === undefined ? NaN : Number(options.save)
   for (const second of [...shots, save].filter(it => it > 0).sort((a, b) => a - b)) {
     await game.until(began + second * 30)
     if (shots.includes(second)) await game.shot(join(options.out, `${String(second).padStart(2, '0')}.png`))
+    if (options.puffs) console.log(`puffs in second ${second}: ${await game.ask(puffs)}`)
     if (second !== save) continue
     const begun = performance.now(), before = await game.ask(saveIt), sum = ({ things }: Count): number => Object.values(things).reduce((a, b) => a + b, 0)
     console.log(`saved in second ${second}, frame ${before.frame}, ${sum(before)} things, ${(performance.now() - begun).toFixed()} ms`)
     await game.until(before.frame + 60)
-    const loading = performance.now(), after = await game.ask(loadIt), other = Object.keys({ ...before.things, ...after.things }).filter(name => before.things[name] !== after.things[name])
+    const loading = performance.now()
+    let after = before
+    const load = async (): Promise<void> => {
+      after = await game.ask(loadIt)
+      await game.until(after.frame + 2)
+    }
+    if (options.profile === 'load') say(await game.profile(load), 1, 'loading')
+    else await load()
+    const other = Object.keys({ ...before.things, ...after.things }).filter(name => before.things[name] !== after.things[name])
     console.log(`loaded: frame ${after.frame}, ${sum(after)} things, ${(performance.now() - loading).toFixed()} ms. ${other.length === 0 ? 'The same as before' : `NO: ${other.map(name => `${name} ${before.things[name] ?? 0} before and ${after.things[name] ?? 0} now`).join(', ')}`}`)
   }
   const { profile } = options
-  if (profile !== '') {
+  if (/^\d+-\d+$/.test(profile)) {
     // Seconds A to B, by function and its line in the script that the page has
     const [from, to] = profile.split('-').map(Number), span = to! - from!
     await game.until(began + from! * 30)
-    const it = await game.profile(() => game.until(began + to! * 30), options.screen)
-    if (it) {
-      const names = new Map(it.nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, `${functionName || '(anonymous)'} ${lineNumber + 1}`])), own = new Map<string, number>()
-      it.samples.forEach((id, at) => own.set(names.get(id)!, (own.get(names.get(id)!) ?? 0) + (it.timeDeltas[at + 1] ?? 0) / 1000))
-      console.log(['milliseconds in a frame, by function:', ...[...own].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([name, time]) => `  ${(time / span / 30).toFixed(2)} ${name}`)].join('\n'))
-    }
+    say(await game.profile(() => game.until(began + to! * 30), options.screen), span * 30, 'a frame')
   }
   await game.until(began + seconds * 30 + 1)
   const timers = await game.evaluate<number>(`Engine.G.TheInGameUI.m_superweapons.reduce((sum, kinds) => sum + [...kinds.values()].reduce((sum, list) => sum + list.length, 0), 0)`)
