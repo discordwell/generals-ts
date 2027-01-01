@@ -272,3 +272,16 @@ fn a_mod_with_other_rules_is_left_out_as_in_the_page() {
     let german = [texts("German"), of(&["Art\\W3D\\soldier.w3d"])].concat();
     assert_eq!(out(vec![("GermanZH.big", Some(german.clone())), ("W3DGermanZH.big", Some(of(&["Art\\W3D\\soldier.w3d"])))]), none);
 }
+
+#[test]
+fn more_maps_lie_beside_those_of_the_game_however_its_folder_is_spelled() {
+    let shelf = |files: &[&'static str]| Arc::new(Shelf(files.iter().map(|name| (*name, name.as_bytes().to_vec())).collect()));
+    for folder in [&["INIZH.big", "MAPS/Own/Own.map"][..], &["INIZH.big"]] {
+        let mut files = FileSystem::default();
+        files.mount(b"", files::withMaps(shelf(folder), shelf(&["New/New.map", "New/map.ini"])));
+        let text = |path: &[u8]| files.openLocal(path).map(|file| file.readEntire());
+        assert_eq!(text(b"Maps\\New\\New.map").as_deref(), Some(&b"New/New.map"[..]));
+        assert_eq!(text(b"Maps\\Own\\Own.map").is_some(), folder.len() == 2);
+        assert!(files.isLocal(b"INIZH.big") && files.isLocal(b"maps\\new\\map.ini") && !files.isLocal(b"Maps\\None\\None.map"));
+    }
+}

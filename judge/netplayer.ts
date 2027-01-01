@@ -236,6 +236,7 @@ function gameValues({ map, people, computers, cash, isLarge, proRules }: PlayerO
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
   const { people, computers, every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity } = options
   let { last } = options
+  const flips = [...options.flips ?? []].sort((a, b) => a - b)
   let sent = 0, got = 0
   const quiet = new Silence(), still = new Silence()
   const connect = (options.isSingle ? webSocket : abreast)(options.address)
@@ -500,8 +501,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         isTold = false
         ranAt = movedAt = now
         quiet.most = still.most = 0
-        // Of two frames at once only the last one is seen here.
-        if (elsewhere && options.flips?.some(at => at <= frame && at > frame - ran)) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
+        // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice.
+        if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
         speak()
         if (frame >= leaves) {
           hasLeft = true

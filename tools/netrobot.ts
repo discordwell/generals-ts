@@ -262,7 +262,7 @@ if (values.relay) {
   const rooms = new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }) // tools/relay/load.ts plays a crowd.
   if (values.shelf) rooms.keepIn(new Disk(values.shelf))
   if (values.referee) {
-    const port = 8200, referee = spawn(values.referee, ['referee', `port=${port}`], { stdio: ['ignore', 'ignore', 'inherit'] })
+    const port = 8200, referee = spawn(values.referee, ['referee', `port=${port}`, `maps=${join(root, 'maps')}`], { stdio: ['ignore', 'ignore', 'inherit'] })
     for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => process.exit())
     process.on('exit', () => referee.kill())
     rooms.letJudge(new NativeReferees(port, values.shelf ? join(values.shelf, '..') : null, console.error))

@@ -105,22 +105,24 @@ impl Referee {
 }
 
 /// Until it is ended. At most so many games at once, and one more waits for nothing: its room has no referee.
-pub fn referee(port: u16, most: usize, threads: usize) -> std::io::Result<()> {
+pub fn referee(port: u16, most: usize, threads: usize, maps: Option<&str>) -> std::io::Result<()> {
+    let [zeroHour, generals] = page::folders();
+    let folders = [maps.map_or(zeroHour.clone(), |maps| files::withMaps(zeroHour, files::Folder::new(maps))), generals];
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
     println!("games to play along with are taken at {}", listener.local_addr()?);
     let playing = Arc::new(());
     for line in listener.incoming() {
-        let (Ok(line), one) = (line, playing.clone()) else { continue };
+        let (Ok(line), one, folders) = (line, playing.clone(), folders.clone()) else { continue };
         if Arc::strong_count(&playing) <= most + 1 {
             std::thread::spawn(move || {
                 // Whoever has gone wants nothing any more.
-                let _ = (game(line, threads), one);
+                let _ = (game(line, &folders, threads), one);
             });
         }
     }
     Ok(())
 }
-fn game(line: TcpStream, threads: usize) -> std::io::Result<()> {
+fn game(line: TcpStream, folders: &[Arc<dyn files::Disk>; 2], threads: usize) -> std::io::Result<()> {
     line.set_nodelay(true)?;
     let (mut from, mut to) = (BufReader::new(line.try_clone()?), line);
     let mut referee = None::<Referee>;
@@ -132,7 +134,7 @@ fn game(line: TcpStream, threads: usize) -> std::io::Result<()> {
         let Some((&kind, rest)) = message.split_first() else { return Ok(()) };
         let answer = match (kind, &mut referee) {
             (BEGIN, _) => {
-                let began = Game::begin(&page::folders(), Start::Room(String::from_utf8_lossy(rest).into()), threads);
+                let began = Game::begin(folders, Start::Room(String::from_utf8_lossy(rest).into()), threads);
                 let answer = began.as_ref().err().cloned().unwrap_or_default().into_bytes();
                 referee = began.ok().map(|game| Referee { game, hasLeft: 0, stands: 0 });
                 Some(answer)

@@ -36,7 +36,8 @@
 //!                                         `whole`: and at each sum whatever is kept in two places and does not say the same in both, and who points to somebody who is gone: whole.rs
 //!     line late GAME [every=600]          plays it with frames that begin with a high number, lets a copy go on with 30 in place of 60 a second now and then, and names whatever has such a number still: it stands in no list
 //!                                         of xfer/src/rate.rs
-//!     line referee [port=8200] [most=4]   plays along in rooms of a relay on this machine, in so many games at once: src/net/referee.ts
+//!     line referee [port=8200] [most=4] [maps=FOLDER]
+//!                                         plays along in rooms of a relay on this machine, in so many games at once: src/net/referee.ts. `maps`: more maps than the game has, a folder for each, as in maps/ of this repository
 //!     line where                          where this program lies
 //!
 //! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -586,9 +587,11 @@ fn main() {
         ["time", _, ..] => time::time(&history(&words), &words),
         ["trucks", _, ..] => trucks::trucks(&history(&words), &words),
         ["hundred", _, ..] => hundred::hundred(&history(&words), &words),
-        ["referee", ..] => referee::referee(words.number("port", 8200) as u16, words.number("most", 4) as usize, words.number("threads", 1) as usize)
-            .inspect_err(|error| eprintln!("{error}"))
-            .is_ok(),
+        ["referee", ..] => {
+            referee::referee(words.number("port", 8200) as u16, words.number("most", 4) as usize, words.number("threads", 1) as usize, words.get("maps"))
+                .inspect_err(|error| eprintln!("{error}"))
+                .is_ok()
+        }
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["beside", _, file, ..] => {
             let mut other = History::read(&read(file)).unwrap_or_else(|error| panic!("{file}: {}", error.0));
