@@ -450,6 +450,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
 
   // initialize the gadgets
   EnableSlotListUpdates(false)
+  G.TheMultiplayerSettings!.dropColorsForMany()
   InitLanGameGadgets()
   layOutControls()
 

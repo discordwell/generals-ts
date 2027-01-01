@@ -46,8 +46,6 @@ export class Tally {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${at}`))
       if (!player) continue
       const member = { number: at + 1, colour: player.getPlayerColor() & 0xffffff, army: player.getPlayerTemplate()!.getDisplayName(), units: 0, buildings: 0, beaten: 0, isAlive: true, isSeen: false, isMine: player.isLocalPlayer(), isAttacking: false, player, x: 0, y: 0, sign: 0, near: 0 }
-      // All computers are named alike, and whoever reads that one of them is out wants to know which.
-      if (!member.isMine) player.m_playerDisplayName = `${member.number}, ${member.army}`
       this.members.push(member)
       this.byPlayer.set(player, member)
     }
@@ -62,6 +60,8 @@ export class Tally {
     const middle = G.TheTacticalView!.getPosition_void()
     for (const it of this.members) {
       it.units = it.buildings = it.near = 0
+      // All computers are named alike, and whoever reads that one of them is out wants to know which. A game that was loaded has their own names again.
+      if (!it.isMine) it.player.m_playerDisplayName = `${it.number}, ${it.army}`
     }
     for (let thing = G.TheGameLogic!.getFirstObject(); thing; thing = thing.getNextObject()) {
       const member = this.byPlayer.get(thing.getControllingPlayer())

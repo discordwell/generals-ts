@@ -26,7 +26,7 @@ import {
   BATTLE_HONOR_LOYALTY_USA, BATTLE_HONOR_STREAK, G, GAME_SINGLE_PLAYER, GadgetButtonSetText, GadgetGameMessage, GadgetListBoxAddEntryText, GadgetStaticTextSetText,
   GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, GameMessage_Type, GameSlot, type GameWindow, GameWindowMessage, type GeneralPersona, type Image, InitRandom,
   KEY_STATE_UP, KeyDefType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GLOBAL_GENERAL_TYPES, MAX_PLAYER_COUNT, MAX_SLOTS, ROWS, RowSlider, NAMEKEY, NameKeyType, NetworkFile, type Player,
-  PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, type WindowLayout,
+  PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, WIN_STATUS_NO_INPUT, type WindowLayout,
   WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
 
@@ -752,6 +752,8 @@ function showInRows(all: readonly Player[]): void {
       showPlayerInfo(player, row)
     }
   }))
+  // The names and numbers take no mouse, and what lies under them would not hear of the wheel.
+  for (let row = 0; row < ROWS; row++) for (const name of ['Player', ...values]) winOf(`StaticText${name}${row}`)!.winClearStatus(WIN_STATUS_NO_INPUT)
   slider.by(mine < ROWS ? 0 : mine - ROWS / 2)
   if (mine >= 0 && !players[mine]!.isPlayerObserver()) populateOwnInfo(players[mine]!)
 }

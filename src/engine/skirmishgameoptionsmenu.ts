@@ -601,6 +601,7 @@ export function SkirmishGameOptionsMenuInit(layout: WindowLayout, userData: unkn
   game.enterGame()
 
   EnableSlotListUpdates(false)
+  G.TheMultiplayerSettings!.dropColorsForMany()
   // initialize the gadgets
   InitSkirmishGameGadgets()
   EnableSlotListUpdates(true)

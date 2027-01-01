@@ -1208,6 +1208,9 @@ export class SkirmishGameInfo extends GameInfo implements Snapshot {
       }
     }
 
+    // Ours: a match of many that comes back, perhaps behind a game of eight.
+    if (xfer.getXferMode() === XferMode.XFER_LOAD && this.getNumPlayers() > ROWS) G.TheMultiplayerSettings!.addColorsForMany()
+
     xfer.xferUnsignedInt(refTo(this, 'm_localIP'))
 
     xfer.xferMapName(refTo(this, 'm_mapName'))

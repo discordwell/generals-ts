@@ -149,6 +149,12 @@ export class MultiplayerSettings extends SubsystemInterface {
     }
     this.m_numColors = this.m_colorList.size
   }
+  /** Behind such a game: a menu for eight players gives out the files' own again, and a game of eight knows no others. */
+  dropColorsForMany(): void {
+    if (this.m_colorList.size < 64) return
+    for (let i = this.m_colorList.size - MORE_COLOURS.length; this.m_colorList.delete(i); i++);
+    this.m_numColors = this.m_colorList.size
+  }
 
   getDefaultStartingMoney(): Money { return this.m_defaultStartingMoney }
   getStartingMoneyList(): Money[] { return this.m_startingMoneyList }

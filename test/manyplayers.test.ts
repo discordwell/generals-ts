@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, GameInfoToAsciiString, MAX_PLAYER_COUNT, Money, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, GameInfoToAsciiString, MAX_PLAYER_COUNT, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
 type Xfer = import('../src/engine/all.ts').Xfer
@@ -103,5 +103,20 @@ test('a page that has room for sixty-four says a game of two as every other page
     assert.equal(settings.split('S=').at(-1)!.split(':').filter(slot => /^[HCOX]/.test(slot)).length, slots)
     assert.ok(ParseAsciiStringToGameInfo(read, settings), settings)
     assert.equal(read.getNumPlayers(), players)
+  }
+})
+
+test('behind a match of many there are the eight colours of the files again, and no others', () => {
+  const settings = new MultiplayerSettings()
+  for (let i = 0; i < 8; i++) settings.newMultiplayerColorDefinition(`${i}`)
+  const own = settings.getColor(7)
+  settings.dropColorsForMany()
+  assert.equal(settings.getNumColors(), 8)
+  for (let times = 0; times < 2; times++) {
+    settings.addColorsForMany()
+    assert.equal(settings.getNumColors(), 64)
+    assert.ok(settings.getColor(63))
+    settings.dropColorsForMany()
+    assert.deepEqual([settings.getNumColors(), settings.getColor(7) === own, settings.getColor(8)], [8, true, null])
   }
 })
