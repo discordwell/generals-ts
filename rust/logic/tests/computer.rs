@@ -930,10 +930,6 @@ fn among_many_an_army_goes_to_where_somebody_has_begun() {
     let mut s = inTheDark((FAST, 30), 9, [&[], &[]]);
     let me = s.me;
     let m_location = at(-1500.0, 0.0);
-    s.w.now_nobody(|w| PartitionManager_doShroudReveal(w, &m_location, 300.0, 1 << 1));
-    (0..30).for_each(|_| logic::update(&mut s.w));
-    s.w.now_nobody(|w| PartitionManager_undoShroudReveal(w, &m_location, 300.0, 1 << 1));
-    (0..30).for_each(|_| logic::update(&mut s.w));
     let start = ground::Waypoint {
         m_id: 1,
         m_name: "Player_1_Start".into(),
@@ -943,6 +939,11 @@ fn among_many_an_army_goes_to_where_somebody_has_begun() {
         m_biDirectional: false,
     };
     s.w.the_mut::<ground::TerrainLogic>().m_waypoints.0.push(start);
+    // The first look around comes after these two seconds.
+    s.w.now_nobody(|w| PartitionManager_doShroudReveal(w, &m_location, 300.0, 1 << 1));
+    (0..30).for_each(|_| logic::update(&mut s.w));
+    s.w.now_nobody(|w| PartitionManager_undoShroudReveal(w, &m_location, 300.0, 1 << 1));
+    (0..30).for_each(|_| logic::update(&mut s.w));
     s.put("Plant", 2, 3000.0, 3000.0);
     for i in 0..30 {
         s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real);

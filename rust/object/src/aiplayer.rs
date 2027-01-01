@@ -346,8 +346,8 @@ fields! {
         m_blows: BTreeMap<u8, Real>, state;
         m_armies: Vec<Army>, state;
         m_search: Vec<Seekers>, state;
-        /// At whose start it has had somebody who looked around
-        m_startsSeen: Vec<u8>, state;
+        /// Where those have begun at whose start nobody of it has looked around yet. None: it has not asked the map.
+        m_starts: Option<BTreeMap<u8, Coord3D>>, state;
         /// Of each piece of the map in which look it was seen last, counted from 1, and how often it has looked. Empty as long as nobody hides.
         m_seen: Vec<u32>, state;
         m_looks: u32, state;

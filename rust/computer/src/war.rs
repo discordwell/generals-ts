@@ -213,13 +213,17 @@ impl AISkirmishPlayer {
     }
     /// Of those of whom it knows where they are: who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
     fn bestEnemy(w: &Now, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
+        Self::enemiesByWorth(w, this, from, current, but).first().copied()
+    }
+    /// All of them, the best one first
+    fn enemiesByWorth(w: &Now, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Vec<Idx<Player>> {
         let me = w[this].m_player;
         let all = enemies(w, me);
         // With sixty-four who play that is to look at thousands of things.
         let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, me, all[i], from));
         let mine = strengthOf(w, me, me, from);
         let whole = strengths.iter().map(Strength::size).sum::<Real>() + mine.size();
-        let mut best = None::<(Idx<Player>, Real)>;
+        let mut scores = Vec::new();
         for (&enemy, his) in all.iter().zip(&strengths).filter(|(enemy, _)| !but.contains(&w[**enemy].m_playerIndex)) {
             let Some(far) = his.far else { continue };
             let middle = (whole - his.size()) / all.len() as Real;
@@ -235,11 +239,10 @@ impl AISkirmishPlayer {
             if current == Some(enemy) {
                 score *= LOYALTY
             }
-            if best.is_none_or(|(_, least)| score < least) {
-                best = Some((enemy, score))
-            }
+            scores.push((enemy, score))
         }
-        best.map(|(enemy, _)| enemy)
+        scores.sort_by(|a, b| a.1.total_cmp(&b.1));
+        scores.into_iter().map(|(enemy, _)| enemy).collect()
     }
     /// Whose shots have hit something of mine since the last look, and how many of my things
     fn countBlows(w: &mut Now, this: Idx<AISkirmishPlayer>, every: u32) {
@@ -333,15 +336,9 @@ impl AISkirmishPlayer {
         let weak = fronts.iter().copied().find(isWeak).map(|whom| list.getNthPlayer(whom));
         let current = w[this].m_currentEnemy;
         // Some can be reached by nobody who walks: then it is the next best.
-        let mut but = fronts.clone();
         let other = || {
-            while let Some(enemy) = Self::bestEnemy(w, this, &base, current, &but).filter(|_| mayOpen) {
-                if nearestBuilding(w, me, enemy, &soldiers).is_some() {
-                    return Some(enemy);
-                }
-                but.push(w[enemy].m_playerIndex)
-            }
-            None
+            let all = if mayOpen { Self::enemiesByWorth(w, this, &base, current, &fronts) } else { Vec::new() };
+            all.into_iter().find(|enemy| nearestBuilding(w, me, *enemy, &soldiers).is_some())
         };
         let isAlone = enemies(w, me).len() == 1;
         let Some(enemy) = weak.or_else(other).or(current.filter(|_| isAlone || fronts.is_empty())) else { return };

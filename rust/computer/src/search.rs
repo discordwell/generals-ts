@@ -45,12 +45,14 @@ fn startOf(w: &W, him: Idx<Player>) -> Option<Coord3D> {
 }
 /// The same, as long as nobody of this player has looked around there. (Not whether the map is black there: a match begins with a map that everybody knows and only the fog on it.)
 pub fn unseenStart(w: &W, me: Idx<Player>, him: Idx<Player>) -> Option<Coord3D> {
-    let isSeen = skirmishAI(w, me).is_some_and(|ai| w[ai].m_war.m_startsSeen.contains(&w[him].m_playerIndex));
-    startOf(w, him).filter(|_| !isSeen)
+    match &w[skirmishAI(w, me)?].m_war.m_starts {
+        Some(starts) => starts.get(&w[him].m_playerIndex).copied(),
+        None => startOf(w, him),
+    }
 }
 /// The enemies of whom it does not know where they are
 pub fn hiddenFrom(w: &W, me: Idx<Player>) -> Vec<Idx<Player>> {
-    let isPlace = |him: &Idx<Player>| knownBuildings(w, me, *him).next().is_some() || unseenStart(w, me, *him).is_some();
+    let isPlace = |him: &Idx<Player>| unseenStart(w, me, *him).is_some() || knownBuildings(w, me, *him).next().is_some();
     enemies(w, me).into_iter().filter(|him| !isPlace(him)).collect()
 }
 
@@ -98,12 +100,13 @@ impl AISkirmishPlayer {
     /// Who has nobody left to march against goes through the map with all that he has.
     pub fn search(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let me = w[this].m_player;
-        let isNew = |him: &Idx<Player>| {
-            let isSeen = |at| PartitionManager_getShroudStatusForPlayer(w, w[me].m_playerIndex, &at) == CellShroudStatus::CELLSHROUD_CLEAR;
-            unseenStart(w, me, *him).is_some_and(isSeen)
-        };
-        let news: Vec<u8> = enemies(w, me).into_iter().filter(isNew).map(|him| w[him].m_playerIndex).collect();
-        w[this].m_war.m_startsSeen.extend(news);
+        // To find a name among all those of a large map is dear: that is done once.
+        let mut starts = w[this].m_war.m_starts.take().unwrap_or_else(|| {
+            let others = w.the::<PlayerList>().m_players.iter().copied().filter(|him| *him != me);
+            others.filter_map(|him| Some((w[him].m_playerIndex, startOf(w, him)?))).collect()
+        });
+        starts.retain(|_, at| PartitionManager_getShroudStatusForPlayer(w, w[me].m_playerIndex, at) != CellShroudStatus::CELLSHROUD_CLEAR);
+        w[this].m_war.m_starts = Some(starts);
         let (all, hidden) = (enemies(w, me), hiddenFrom(w, me).len());
         if hidden == 0 && w[this].m_war.m_search.is_empty() {
             w[this].m_war.m_seen = Vec::new();
