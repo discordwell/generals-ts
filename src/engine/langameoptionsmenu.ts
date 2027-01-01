@@ -425,6 +425,7 @@ function setPreferredGame(): void {
   G.TheLAN!.RequestGameSetting('rules', pref.getRules())
   G.TheLAN!.RequestGameSetting('pro', pref.getProRules())
   G.TheLAN!.RequestWaiting(pref.getWaiting())
+  G.TheLAN!.RequestWatchDelay(pref.getWatchDelay())
   G.TheLAN!.RequestMap(pref.getPreferredMap())
   if (G.TheLAN!.m_isMadeOnline) G.TheLAN!.RequestListing(true)
 }

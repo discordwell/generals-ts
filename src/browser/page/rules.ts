@@ -86,7 +86,15 @@ function openRules({ proRules, isGenerals }: RulesNow, canChange: boolean, choos
   return dialog
 }
 
-export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More): void {
+export interface Rules {
+  readonly now: RulesNow | null
+  readonly canChange: boolean
+  choose(proRules: string): void
+  /** Somebody has changed them, here or at the host's. */
+  onChange(): void
+}
+
+export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More): Rules {
   // The owner's words, asked for on 2026-12-31: "Rules: Optimized / Original", in this order.
   const ways = document.createElement('select')
   ways.append(new Option('Optimized', String(RULES_LARGE_BATTLES)), new Option('Original', String(RULES_ORIGINAL)))
@@ -100,6 +108,16 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
   name.append('Pro rules', sets)
   let now: RulesNow | null = null
   let dialog: HTMLDialogElement | null = null
+  const told: Rules = {
+    get now() {
+      return now
+    },
+    get canChange() {
+      return canChange()
+    },
+    choose: proRules => send(proRules),
+    onChange() {},
+  }
   const canChange = (): boolean => now !== null && now.isMine && now.isFixed !== true
   const send = (proRules: string): void => link.send('rules', { rules: Number(ways.value), proRules })
   const more = button('', () => {
@@ -127,10 +145,11 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     send(sets.value)
     canvas.focus()
   })
-  link.on<RulesNow | null>('rules', told => {
+  link.on<RulesNow | null>('rules', said => {
     // Somebody else has the choice now, or the game has begun.
-    if (dialog?.open && (told === null || told.isMine !== now?.isMine || told.isFixed !== now.isFixed || (!told.isMine && told.proRules !== now.proRules))) dialog.close()
-    now = told
+    if (dialog?.open && (said === null || said.isMine !== now?.isMine || said.isFixed !== now.isFixed || (!said.isMine && said.proRules !== now.proRules))) dialog.close()
+    now = said
+    told.onChange()
     way.hidden = set.hidden = now === null
     // Whoever cannot turn it sees it only when it is shut.
     lock.hidden = !now?.isFixed && !(now?.isMine && now.isFixed === false)
@@ -144,4 +163,5 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     lock.disabled = now.isFixed === true
     lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'
   })
+  return told
 }

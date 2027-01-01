@@ -433,4 +433,12 @@ export class LANPreferences extends GameOptionsPreferences {
   setWaiting(wait: Waiting | null): void {
     this.set('Waiting', wait ? `${wait.each} ${wait.inAll} ${wait.then}` : '')
   }
+
+  /** So many seconds late is a game for those who watch it in a room of this player, or null: nobody may. */
+  getWatchDelay(): number | null {
+    return this.get('WatchDelay') === 'off' ? null : Math.max(0, Math.min(3600, this.getInt('WatchDelay', 0)))
+  }
+  setWatchDelay(seconds: number | null): void {
+    this.set('WatchDelay', seconds === null ? 'off' : String(seconds))
+  }
 }

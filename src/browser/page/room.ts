@@ -1,9 +1,11 @@
 // What the page has to do with a room at the relay: its link, and who this player is there. The room itself is the engine's (src/engine/room.ts), and its line runs in the worker.
 
+import { proSetsOf } from '../../engine/prorules.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import type { More } from './more.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import type { Rules } from './rules.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 
 /** Whether whoever hands out this page has a relay beside it. */
@@ -97,12 +99,16 @@ export interface InRoom {
 }
 
 const OFF = 'off'
+/** Seconds by which those who watch a tournament see it later, so that nobody can tell a player anything of use. */
+const LATE = 180
+/** The ready set that fits most games. Whoever has chosen another one keeps it. */
+const usualProRules = (isGenerals: boolean): string => [...proSetsOf(isGenerals).keys()][1]!
 
 const spanOf = (seconds: number): string => (seconds < 60 || seconds % 60 ? `${seconds} s` : `${seconds / 60} min`)
 
 type Option = [text: string, value: string]
 
-/** Two sets that are ready and the three values, for all to see. The host can change them. */
+/** The usual and the three values, for all to see. The host can change them. */
 function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElement; show(wait: Waiting, players: number, isHost: boolean): void } {
   const element = document.createElement('div')
   element.append('Waiting')
@@ -114,14 +120,14 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
     return select
   }
   const spans = (...seconds: number[]): Option[] => seconds.map(count => [spanOf(count), String(count)])
-  const sets = choice('Waiting', ['Usual', 'usual'], ['Tournament', 'tournament'], ['Own', 'own'])
+  const sets = choice('Waiting', ['Usual', 'usual'], ['Own', 'own'])
   const each = choice('Each time', ...spans(5, 10, 30, 60, 120, 300))
   const inAll = choice('In all', ...spans(30, 60, 180, 300, 600, 1800))
   const then = choice('Then', ...THEN.map((name): Option => [THEN_WORDS[name], name]))
   sets.lastElementChild!.toggleAttribute('hidden', true)
   let usual = usualWaiting(0)
   const show = (wait: Waiting): void => {
-    sets.value = isSameWaiting(wait, usual) ? 'usual' : isSameWaiting(wait, TOURNAMENT) ? 'tournament' : 'own'
+    sets.value = isSameWaiting(wait, usual) ? 'usual' : 'own'
     each.value = String(wait.each)
     inAll.value = String(wait.inAll)
     then.value = wait.then
@@ -131,7 +137,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
     show(wait)
     change(sets.value === 'usual' ? null : wait)
   }
-  sets.addEventListener('change', () => choose(sets.value === 'tournament' ? TOURNAMENT : usual))
+  sets.addEventListener('change', () => choose(usual))
   for (const select of [each, inAll, then]) select.addEventListener('change', () => choose({ each: Number(each.value), inAll: Number(inAll.value), then: THEN[then.selectedIndex]! }))
   return {
     element,
@@ -163,7 +169,7 @@ export async function copyText(coming: string | Promise<string>): Promise<void> 
 }
 
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
-export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, isGenerals: boolean): { readonly delay: number | null; end(): void } {
+export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean): { readonly delay: number | null; end(): void } {
   const copy = button('Copy link', async () => {
     await copyText(linkForOthers())
     copy.textContent = 'Copied'
@@ -171,7 +177,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   const watch = document.createElement('select')
-  watch.append(...[0, 60, 180].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))), new Option('Off', OFF))
+  watch.append(...[0, 60, LATE].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))), new Option('Off', OFF))
   watch.addEventListener('change', () => {
     link.send('watch', watch.value === OFF ? null : Number(watch.value))
     canvas.focus()
@@ -195,12 +201,31 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('wait', chosen)
     canvas.focus()
   })
-  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = true
+  const cup = document.createElement('input')
+  cup.type = 'checkbox'
+  const tournament = document.createElement('label')
+  tournament.append(cup, 'Tournament')
+  cup.addEventListener('change', () => {
+    rules.choose(cup.checked ? rules.now!.proRules || usualProRules(isGenerals) : '')
+    link.send('wait', cup.checked ? TOURNAMENT : null)
+    link.send('watch', cup.checked ? LATE : 0)
+    canvas.focus()
+  })
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = true
+  plate.prepend(tournament)
   plate.append(wait.element, watching)
   corner.lastElementChild!.before(online, distance, copy, slow, without)
   canvas.after(bar)
 
   let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, slow: [], without: '' }
+  const showTournament = (): void => {
+    tournament.hidden = wait.element.hidden || rules.now === null
+    cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
+    cup.disabled = !now.isHost || !rules.canChange
+    say('waiting', cup.checked ? 'Tournament' : now.wait === null || isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
+    say('watching', cup.checked || now.wait === null || now.watch === 0 ? '' : `Watching ${watch.selectedOptions[0]!.text}`)
+  }
+  rules.onChange = showTournament
   link.on<InRoom>('room', async said => {
     const { code } = now
     if (JSON.stringify(said.slow) !== JSON.stringify(now.slow)) {
@@ -221,11 +246,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     online.hidden = copy.hidden || now.isListed === null
     box.checked = now.isListed === true
     box.disabled = !now.isHost
-    if (now.wait) {
-      wait.show(now.wait, now.players, now.isHost)
-      say('waiting', isSameWaiting(now.wait, usualWaiting(now.players)) ? '' : `Wait ${spanOf(now.wait.each)}, then ${THEN_WORDS[now.wait.then]}`)
-    } else say('waiting', '')
+    if (now.wait) wait.show(now.wait, now.players, now.isHost)
     watch.value = String(now.watch ?? OFF)
+    showTournament()
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
     bar.hidden = now.behind === null

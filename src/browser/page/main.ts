@@ -180,8 +180,7 @@ function play(more: Partial<Start> = {}): void {
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
   canvas.after(corner)
   const fold = foldAway(corner)
-  watchRules(link, canvas, corner, fold)
-  const room = watchRoom(link, canvas, corner, fold, start.isGenerals ?? false)
+  const room = watchRoom(link, canvas, corner, fold, watchRules(link, canvas, corner, fold), start.isGenerals ?? false)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null

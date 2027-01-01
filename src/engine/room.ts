@@ -310,7 +310,12 @@ export class LANRoom {
   hasSettings(): boolean { return this.m_room!.values.has('map') }
 
   /** So many seconds are those who watch behind the game, or null when nobody may watch, by the host. */
-  RequestWatchDelay(seconds: number | null): void { this.m_lobby.tell({ kind: 'watch', seconds }) }
+  RequestWatchDelay(seconds: number | null): void {
+    this.m_lobby.tell({ kind: 'watch', seconds })
+    const pref = new LANPreferences()
+    pref.setWatchDelay(seconds)
+    pref.write()
+  }
   /** How long everybody waits for whoever is gone, and what happens then, by the host. Null: the usual. */
   RequestWaiting(wait: Waiting | null): void {
     this.m_lobby.tell({ kind: 'wait', wait })
