@@ -2,6 +2,7 @@
 // flies over them. It goes through the same crate and the same way for the ground as a game, and needs no file of one.
 
 import { type BaseHeightMapRenderObjClass, G, type GlobalData, W3DDisplay } from '../src/engine/all.ts'
+import { MARK } from '../src/browser/cratelook.ts'
 import { GroundTeller } from '../src/browser/ground.ts'
 import { Drawing } from '../src/rust/drawing.ts'
 
@@ -19,6 +20,8 @@ export interface Size {
   kinds?: number
   /** The camera looks at the first army and never at another. */
   isStill?: boolean
+  /** One in three is a house, and one in three can be seen through. */
+  hasHouses?: boolean
 }
 const KINDS = 48, CELL = 10, SKIN = 256
 
@@ -182,8 +185,9 @@ export class Battle {
         const angle = i * 2.4 + this.frame / 60, far = 30 + 12 * Math.sqrt(i) * 2
         floats.set([CELL * x + far * Math.cos(angle), CELL * y + far * Math.sin(angle), 60], at)
         half.set([0, 0, Math.round(32767 * Math.sin(angle / 2)), Math.round(32767 * Math.cos(angle / 2)), (number * 7) % this.known], 2 * at + 8)
-        half[2 * at + 19] = -1
-        bytes.set([army % 63 + 1, 0, 0, 1], 4 * at + 44)
+        const isHouse = this.size.hasHouses && number % 3 === 0
+        half[2 * at + 19] = this.size.hasHouses && number % 3 === 1 ? 0x4000 : -1
+        bytes.set([army % 63 + 1, 0, 0, MARK.CASTS | (!this.size.hasHouses ? 0 : isHouse ? MARK.HIDES : MARK.SHINES_THROUGH)], 4 * at + 44)
         words.set([number + 1, number], at + 12)
         floats.set([1, 60], at + 15)
         floats[at + 17] = 0.3

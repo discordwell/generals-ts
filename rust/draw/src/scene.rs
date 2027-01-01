@@ -1146,6 +1146,7 @@ impl Scene {
         gl::depth_mask(0);
         self.draw_shapes(0, |scene, number| scene.behind[number][Seen::Glowing as usize]);
         gl::color_mask(gl::COLOUR);
+        self.light.shed(0);
         gl::depth_mask(1);
         // Whom one sees through is drawn later. The original marks him here, wherever he stands.
         on_pass(gl::NEVER, SOMEBODY, gl::REPLACE, gl::KEEP);
