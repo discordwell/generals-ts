@@ -56,6 +56,17 @@ async function write(game: Game, name: string): Promise<void> {
   await until('set beside the menu', async () => (await shown(game)).lines.length > 0)
 }
 
+/** Takes it out, and then in again out of those that this player has written. Everybody in `all` has to see it. */
+async function outAndIn(host: Game, all: readonly Game[]): Promise<void> {
+  await openMore(host)
+  await host.page.locator(SETS).selectOption('')
+  for (const game of all) await until('end of the set', async () => !(await shown(game)).isVisible)
+  check((await Promise.all(all.map(game => game.ask(() => (Engine.G.TheLAN?.GetMyGame() ?? Engine.G.TheSkirmishGameInfo)!.getBalance())))).every(list => list === ''), 'with "None" it is out again')
+  await host.page.locator(SETS).selectOption({ label: /name: "([^"]+)"/.exec(text)![1]! })
+  for (const game of all) await until('set', async () => (await shown(game)).isVisible && (await shown(game)).lines.length > 0)
+  check(true, 'and in again by its name')
+}
+
 // ---- in the game
 
 /** Things of the set that this machine knows, and whom it has on the map */
@@ -147,6 +158,7 @@ async function skirmish(): Promise<void> {
     const { title, lines } = await shown(game)
     check(lines.length > 0, `beside the menu stands "${title}" with ${lines.length} lines`)
     await shot(game, 'skirmish-chosen')
+    await outAndIn(game, [game])
     await press(game, 'SkirmishGameOptionsMenu.wnd:ButtonStart')
     await until('game', () => isPlaying(game), 240)
     check((await wizards(game)).known > 0, 'the game knows the wizards')
@@ -189,6 +201,7 @@ async function room(): Promise<void> {
     const [his, mine] = [await shown(host), await shown(guest)]
     check(mine.isVisible && mine.title === his.title && mine.lines.join('\n') === his.lines.join('\n'), `the guest sees "${mine.title}" and the same ${mine.lines.length} lines without doing anything: ${mine.lines[0]?.slice(0, 120)}`)
     await shot(guest, 'room-guest')
+    await outAndIn(host, [host, guest])
     await until('map and set at both', () => guest.ask(() => Engine.G.TheLAN!.GetMyGame()!.getConstSlot(1)!.hasMap()))
     await sleep(1000)
     await ready(guest)

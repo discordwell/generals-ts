@@ -164,7 +164,13 @@ fn isWithin(of: &str, field: &[u8], value: &str) -> bool {
     let number = |form: Form, text: &str| -> Option<f64> {
         let (digits, isShare) = text.strip_suffix('%').map_or((text, false), |digits| (digits, true));
         let n = digits.parse::<f64>().ok().filter(|n| n.is_finite() && isShare == (form == Form::Share))?;
-        Some(if form == Form::Time { n / 1000.0 } else if isShare { n / 100.0 } else { n })
+        Some(if form == Form::Time {
+            n / 1000.0
+        } else if isShare {
+            n / 100.0
+        } else {
+            n
+        })
     };
     ENDS.iter().filter(|(its, ini, ..)| *its == of && ini.as_bytes() == field).any(|(_, _, form, isFirst, least, most, count)| {
         let numbers: Vec<Option<f64>> = value.split(' ').map(|text| number(*form, text)).collect();

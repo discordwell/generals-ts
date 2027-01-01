@@ -3,8 +3,8 @@
 #![cfg(not(target_family = "wasm"))]
 
 mod field;
-use enums::*;
 use ai::AIUpdateInterfaceMembers;
+use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use math::trig::{Cos, Sin};

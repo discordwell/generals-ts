@@ -109,6 +109,10 @@ export async function wizards(hands: Hands): Promise<void> {
   // Meteors. They cross the whole map first.
   const whole = (await look(put.house))!
   await cast(fire, far.x, far.y)
+  await wait(20)
+  await selectIt(fire.id)
+  const again = (await lookAround()).buttons.find(it => it.command === 'SPECIAL_POWER' && it.power.startsWith('Pack_'))
+  check(again?.isCharged === false, 'whoever has cast a spell has to wait until he can do it again')
   for (let left = 180; left > 0 && ((await look(put.house))?.health ?? 0) === whole.health; left--) await wait(20)
   await shot('spell-meteors')
   const hit = (await look(put.house))?.health ?? 0
@@ -117,7 +121,4 @@ export async function wizards(hands: Hands): Promise<void> {
     for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (Math.hypot(it.getPosition()!.x - x, it.getPosition()!.y - y) < 300) near.push(it.getTemplate()!.getName())
     return near.join()
   }, far)}`}`)
-  await selectIt(fire.id)
-  const again = (await lookAround()).buttons.find(it => it.command === 'SPECIAL_POWER' && it.power.startsWith('Pack_'))
-  check(again?.isCharged === false, 'and then he has to wait until he can do it again')
 }
