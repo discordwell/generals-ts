@@ -93,3 +93,23 @@ test('the scripts of the computer players go on for whoever has been told a fram
   Object.assign(G, { TheNetwork, TheSidesList, TheScriptActions, TheScriptConditions, TheRecorder })
   assert.deepEqual(runs, [1, 0])
 })
+
+test('a player who has one dollar or a power plant more than the others think is found by the next checksum', () => {
+  const sumWith = (money: number, power: number): number | null => {
+    let said: number | null = null
+    const line = { slot: 0, take: () => [], send() {}, events: () => [], loaded() {}, ran: (_frame: number, sum: number | null) => void (said = sum) } as unknown as Line
+    const players = [0, 1].map(i => ({ getMoney: () => ({ countMoney: () => 1000 + i * money }), getEnergy: () => ({ getProduction: () => 10 + i * power, getConsumption: () => 5 }) }))
+    G.ThePlayerList = { getPlayerCount: () => players.length, getNthPlayer: (i: number) => players[i] } as unknown as typeof G.ThePlayerList
+    const network = new Network(line, { getConstSlot: () => ({ isHuman: () => true }) } as unknown as GameInfo, 0)
+    network.loadProgressComplete()
+    network.update()
+    network.keepCRC(0x12345678, [])
+    network.frameDone()
+    return said
+  }
+  const usual = sumWith(0, 0)
+  assert.equal(typeof usual, 'number')
+  assert.equal(sumWith(0, 0), usual)
+  assert.notEqual(sumWith(1, 0), usual)
+  assert.notEqual(sumWith(0, 1), usual)
+})

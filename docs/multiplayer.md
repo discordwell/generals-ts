@@ -12,9 +12,11 @@ wait for the slowest. Here a relay stands in the middle.
   half of it. It is what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
 - How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: from five players on 2 seconds and half a minute, and then a computer leads his army until he is back: nobody stands still for another's trouble.
+  The clock goes on 0.3 seconds sooner than the room says, since it takes that long until everybody sees it.
   Two to four players wait 30 seconds and 3 minutes, since between few people that is fairer than a computer. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
 - When his time is up the clock goes on without him, but that alone does not take his army away. Whoever is only behind keeps it, and gives his orders a little late, until he is 15 seconds behind; mostly he has caught up before. Whoever is gone has it for five seconds more at most. After a start
   of the relay's program all were gone at once, so everybody has a minute to come back, which costs him nothing.
+- At the start all machines have much to do at once. Nobody who is here loses his army or the game before he has played its first ten seconds himself, or is a minute behind.
 - A slow machine is not a lost player (`src/net/patience.ts`). Where up to eight people play it costs its player nothing of his time as long as the game goes on at half of full speed. The others see who it is and can go on without him. The line is drawn at 45
   percent, in the mean of some seconds, since the clock of a machine at just half speed swings around 50. Below that, among more people, and where he would have lost at the end, whoever is too slow uses up the same time, as much of it as the others
   lose by him, but not when most machines are too slow. Where few play that is 30 seconds each time and 3 minutes in the game at least, since a clock that goes slower is no clock that stands. And the clock never leaves more than half of those who are here behind for that, unless the others want it: then it is the game that is too much, and not one machine.
@@ -32,6 +34,7 @@ wait for the slowest. Here a relay stands in the middle.
   in the engine in TypeScript the first 15 minutes of a game with seven hard computer players, 1,100 things at the end, take about three minutes on one of our busy workers. Who only watches gets the stream later, as the room says.
 - **The relay's program may end in the middle of a game**, by a crash or with its machine. Everybody is back in the same game at the same frame as soon as it has started again: see "A relay that ends".
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
+  With the engine in TypeScript that is the original's checksum with everybody's money and power beside it, which the original leaves out. Recordings keep the original's.
 
 ## Every packet can be lost
 

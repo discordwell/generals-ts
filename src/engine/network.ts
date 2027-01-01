@@ -23,7 +23,7 @@
 
 import { type FrameChange, type FrameEntry, isOfPlayer, type Line, type LineEvent, type PlayerChange } from '../net/line.ts'
 import {
-  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, orderFromBytes, orderToBytes,
+  Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, XferCRC, orderFromBytes, orderToBytes, ref,
 } from './all.ts'
 
 type Held = Extract<LineEvent, { kind: 'held' }>
@@ -287,7 +287,7 @@ export class Network extends SubsystemInterface {
    * that differ find the first object that is not the same.
    */
   keepCRC(crc: number, steps: CRCStep[]): void {
-    this.m_CRC = crc >>> 0
+    this.m_CRC = withMoney(crc, steps)
     this.m_steps.push({ frame: this.m_lastFrame + (this.m_localStatus === 'INGAME' ? 0 : 1), steps })
     if (this.m_steps.length > KEPT_STEPS) this.m_steps.shift()
   }
@@ -301,6 +301,20 @@ export class Network extends SubsystemInterface {
     this.m_line.ran(this.m_lastFrame, this.m_CRC)
     this.m_CRC = null
   }
+}
+
+/** The original's checksum knows nothing of money and power, and a difference in them would show only when somebody builds what he cannot pay for the others. The recording keeps the original's. */
+function withMoney(crc: number, steps: CRCStep[]): number {
+  const sum = new XferCRC()
+  sum.open('money')
+  sum.xferUnsignedInt(ref(crc >>> 0))
+  for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); i++) {
+    const player = G.ThePlayerList!.getNthPlayer(i)!, energy = player.getEnergy()
+    for (const part of [player.getMoney().countMoney(), energy.getProduction(), energy.getConsumption()]) sum.xferInt(ref(part | 0))
+    steps.push([`money and power of player ${i}`, sum.getCRC()])
+  }
+  sum.close()
+  return sum.getCRC() >>> 0
 }
 
 /** An order that no player can give, beside those of takeover.ts: from this frame on the game has so many steps a second. Only the engine in Rust knows it. One integer: 30 or 60. */
