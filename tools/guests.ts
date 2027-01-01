@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { arch, cpus, networkInterfaces, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Browser, type Kind } from './guests/browser.ts'
-import { desktop, Host, install, Opener, places, type Place, remove, unpack, wait } from './guests/machine.ts'
+import { desktop, doubleClick, endAt, Host, install, Opener, places, type Place, remove, sayRun, unpack, wait, whoOpened, windows } from './guests/machine.ts'
 
 const isOnGitHub = process.env.GITHUB_ACTIONS === 'true'
 if (!isOnGitHub && process.env.GUESTS !== 'here') throw new Error('It makes up folders of the game on this machine and deletes them. GUESTS=here allows that.')
@@ -18,6 +18,8 @@ if (!zip) throw new Error('usage: node tools/guests.ts ZIP [OUT]')
 mkdirSync(out, { recursive: true })
 
 const PORT = 8190
+/** Milliseconds that one part may take. */
+const LONGEST = 300_000
 let faults = 0
 const all: string[] = []
 /** One part of the trial. Whoever has no account at GitHub reads notes and no logs, so each part is one note. */
@@ -29,7 +31,7 @@ async function part(name: string, work: (say: (isGood: boolean | null, what: str
     console.log(`${name}: ${lines.at(-1)}`)
   }
   const began = Date.now()
-  await work(say).catch(error => say(false, `it broke off: ${String(error).slice(0, 1200)}`))
+  await Promise.race([work(say), wait(LONGEST).then(() => { throw new Error(`nothing after ${LONGEST / 60_000} minutes`) })]).catch(error => say(false, `it broke off: ${String(error).slice(0, 1200)}`))
   say(null, `${((Date.now() - began) / 1000).toFixed(0)} s`)
   all.push(`## ${name}`, '', '```', ...lines, '```', '')
   const isBad = lines.some(line => line.startsWith('NO'))
@@ -120,9 +122,11 @@ const ticket = async (): Promise<string> => {
 }
 const house = Object.values(networkInterfaces()).flat().find(address => address?.family === 'IPv4' && !address.internal)?.address
 
+/** GitHub's Intel Macs have no graphics card that a browser could use. Chrome draws there only when it is told to take the processor. */
+const isBare = process.platform === 'darwin' && arch() === 'x64'
 for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwin' ? ['safari'] : [])] as Kind[]) {
   await part(`${kind}`, async say => {
-    const browser = await Browser.open(kind, process.env.BROWSER_WORDS?.split(' '))
+    const browser = await Browser.open(kind, isBare && kind !== 'firefox' && kind !== 'safari' ? ['--enable-unsafe-swiftshader'] : [])
     if (!browser) return say(null, 'is not on this machine')
     try {
       say(null, browser.name)
@@ -130,9 +134,9 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       const shown = await browser.until<Shown>(SHOWN, 30)
       say(shown?.play === true && shown.first, `the page of whoever hosts: ${shown ? wordsOf(shown) : 'nothing'}`)
       const able = await browser.run<Able>(ABLE)
-      // Firefox draws by no processor on Windows, and GitHub's machines have no card.
+      // Firefox does not draw by the processor on Windows, and GitHub's machines there have no card.
       const canDraw = able.card !== 'no WebGL 2'
-      say(canDraw || (kind === 'firefox' && process.platform === 'win32' ? null : false), `it draws with ${able.card}`)
+      say(canDraw || (isBare || kind === 'firefox' && process.platform === 'win32' ? null : false), `it draws with ${able.card}`)
       say(able.isAlone, `the page is alone in its process, as threads need it`)
       say(able.threads === 'yes', `WebAssembly with threads${able.threads === 'yes' ? '' : `: ${able.threads}`}`)
       say(null, `${able.cores} processors, memory ${able.memory ?? 'not said'}, WebGPU ${able.gpu ? 'yes' : 'no'}, remembers a folder ${able.picker ? 'yes' : 'no'}`)
@@ -159,7 +163,8 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       await browser.write('#folder', place.zeroHour).then(async () => {
         await wait(1000)
         const chosen = await browser.until<Shown>(SHOWN, 20)
-        say(chosen?.note !== '', `he chooses the folder of Zero Hour alone: ${chosen ? wordsOf(chosen) : 'nothing'}`)
+        // Safari takes no folder from a program.
+        say(chosen?.note !== '' || (kind === 'safari' ? null : false), `he chooses the folder of Zero Hour alone: ${chosen ? wordsOf(chosen) : 'nothing'}`)
       }, error => say(null, `a folder cannot be chosen by a program here: ${String(error).slice(0, 160)}`))
       await browser.picture(join(out, `${kind}-guest.png`))
     } finally {
@@ -187,13 +192,26 @@ await part('the link for everybody, by T', async say => {
 })
 await host.end()
 
-await part("the system's usual browser", async say => {
-  const real = new Host(folder, opener.path(true), ['--port', String(PORT)])
-  await real.says(/Link in this house/, 30)
+if (process.platform !== 'linux') await part('a double click, and the usual browser', async say => {
+  const before = windows(), look = (picture: string): void => {
+    desktop(join(out, picture))
+    for (const title of windows().filter(title => !before.includes(title))) say(null, `on the screen: ${title}`)
+  }
+  doubleClick(folder)
+  await wait(10_000)
+  look('screen-double-click.png')
+  try {
+    sayRun()
+    say(null, 'Run')
+  } catch {
+    say(null, 'no question that one could answer with Run')
+  }
   await wait(20_000)
-  desktop(join(out, 'screen-usual.png'))
-  say(null, 'see screen-usual.png')
-  await real.end()
+  look('screen-usual.png')
+  say(null, `the page was opened by: ${whoOpened().join(', ') || 'nobody'}`)
+  const isThere = await fetch('http://localhost:8080/').then(({ ok }) => ok, () => false)
+  say(null, `the program ${isThere ? 'runs' : 'does not run: a person has to answer first'}`)
+  endAt(8080)
 })
 remove(made[0]!)
 

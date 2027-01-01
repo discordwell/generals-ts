@@ -3,7 +3,7 @@
 
 import { filesFolder } from '../browser/disk.ts'
 import { linkTo } from '../browser/link.ts'
-import { canDraw } from '../browser/page/candraw.ts'
+import { drawsHere } from '../browser/page/candraw.ts'
 import type { Failure, Start, Tick, Times } from '../browser/page/worker.ts'
 import { pageFunctions, type Letter } from './functions.ts'
 import { glImports } from './gl.ts'
@@ -22,7 +22,7 @@ const MOST_THREADS = 8
 const threadsHere = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 2, 1), MOST_THREADS)
 
 const link = linkTo(self as unknown as Worker)
-if (!canDraw) link.send('unable')
+void drawsHere().then(is => is || link.send('unable'))
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
 /** The last lines that the program has printed as errors: a panic says there what it is. */
 const complaints: string[] = []

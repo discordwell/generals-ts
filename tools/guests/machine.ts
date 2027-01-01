@@ -9,7 +9,7 @@ import { missingArchives } from '../../src/browser/page/folders.ts'
 const { platform } = process
 const isWindows = platform === 'win32', isMac = platform === 'darwin'
 export const wait = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
-const run = (program: string, words: string[]): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 })
+const run = (program: string, words: string[]): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout: 120_000 })
 /** Windows' own, which is on every machine: a newer one need not be. */
 const shell = (text: string): string => run(join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${text}`])
 const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`
@@ -103,6 +103,50 @@ export function desktop(file: string): void {
   }
 }
 
+/** What the windows on the screen are called, the system's questions among them. */
+export function windows(): string[] {
+  try {
+    const said = isWindows ? shell('Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ": " + $_.MainWindowTitle }')
+      : isMac ? run('osascript', ['-e', `set found to ""
+tell application "System Events"
+  repeat with program in (every process)
+    repeat with one in windows of program
+      set found to found & name of program & ": " & name of one & linefeed
+    end repeat
+  end repeat
+end tell
+return found`]) : ''
+    return said.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  } catch (error) {
+    return [`cannot be asked: ${String(error).split('\n')[1] ?? error}`]
+  }
+}
+/** Which programs have been asked to open an address on this machine: the usual browser. */
+export function whoOpened(): string[] {
+  try {
+    const said = isWindows ? shell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'http://localhost:\\d' -and $_.Name -notmatch 'powershell' } | ForEach-Object Name") : run('/bin/sh', ['-c', "ps -axo comm,args | grep 'http://localhost:[0-9]' | grep -v grep | awk '{ print $1 }'"])
+    return [...new Set(said.split(/\r?\n/).filter(Boolean))]
+  } catch {
+    return []
+  }
+}
+/** A double click on the start file, with all the questions that the system has for a file from the internet. They hold up whoever asked for it, so nobody waits for that. */
+export function doubleClick(folder: string): void {
+  if (isWindows) spawn('powershell.exe', ['-NoProfile', '-Command', `Start-Process -FilePath ${quoted(join(folder, 'host.cmd'))}`], { stdio: 'ignore' })
+  else if (isMac) spawn('open', [join(folder, 'host.command')], { stdio: 'ignore' })
+}
+/** "Run" in Windows' question about a file from the internet. */
+export function sayRun(): void {
+  if (isWindows) shell("Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms; [Microsoft.VisualBasic.Interaction]::AppActivate('Open File - Security Warning'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('%r')")
+}
+/** Ends whoever listens there. */
+export function endAt(port: number): void {
+  try {
+    if (isWindows) shell(`Get-NetTCPConnection -LocalPort ${port} -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`)
+    else run('/bin/sh', ['-c', `kill $(lsof -ti tcp:${port} -sTCP:LISTEN)`])
+  } catch {} // Nobody does.
+}
+
 /** Where a shop or a disc puts the two games. Empty files with the names that the page asks for: nothing of the game is in them. */
 export interface Place { name: string; zeroHour: string; generals: string; before?(): void; /** What was written beside the two folders. */ after?(): void }
 
@@ -112,6 +156,7 @@ const put = (file: string, text = ''): void => {
 }
 export function install(place: Place): void {
   for (const game of ['generals', 'zeroHour'] as const) for (const name of missingArchives(game, [])) put(join(place[game], name))
+  put(join(place.zeroHour, 'Data/Scripts/SkirmishScripts.scb'))
   place.before?.()
 }
 export function remove(place: Place): void {

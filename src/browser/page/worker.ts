@@ -26,7 +26,7 @@ import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { type Built, RustLogic } from '../../rust/logic.ts'
-import { canDraw } from './candraw.ts'
+import { drawsHere } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
@@ -207,7 +207,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   canvas = new OffscreenCanvas(width, height)
   WinMainFile.clientWidth = width
   WinMainFile.clientHeight = height
-  if (!canDraw) throw new Error('There is no WebGL 2 in a worker.')
+  if (!(await drawsHere())) throw new Error('There is no WebGL 2 in a worker.')
   const card = painter && await meetPainter(painter)
   if (card) {
     const way = linkTo(painter!), ours = await pageModels()
@@ -591,7 +591,7 @@ function failed(error: unknown): void {
   void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null } satisfies Failure))
 }
 
-if (!canDraw) link.send('unable')
+void drawsHere().then(is => is || link.send('unable'))
 
 startInput(link, () => run(running => running.hearPlayer()))
 if (DEVELOPMENT) {

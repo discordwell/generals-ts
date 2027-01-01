@@ -13,7 +13,7 @@ Steam puts the games into one of these unless you tell it otherwise. Choose the 
 
 ## Browsers
 
-Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. Only the WebKit of Playwright on a Mac has been tried, not Safari itself.
+Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
 
 ## Settings
 

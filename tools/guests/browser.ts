@@ -66,8 +66,8 @@ export class Browser {
     }
   }
 
-  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<T> {
-    const answer = await fetch(this.address + path, { method, ...(body && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(150_000) })
+  private async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object, patience = 150_000): Promise<T> {
+    const answer = await fetch(this.address + path, { method, ...(body && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(patience) })
     const { value } = await answer.json() as { value: T & { error?: string; message?: string } }
     if (!answer.ok) throw new Error(`${value.error}: ${value.message?.split('\n')[0]}`)
     return value
@@ -91,7 +91,9 @@ export class Browser {
   async click(css: string): Promise<void> { await this.order(`/element/${await this.element(css)}/click`) }
   async write(css: string, text: string): Promise<void> { await this.order(`/element/${await this.element(css)}/value`, { text }) }
   async picture(file: string): Promise<void> {
-    writeFileSync(file, Buffer.from(await this.call<string>('GET', `${this.session}/screenshot`), 'base64'))
+    // Without a graphics card some never answer.
+    const shot = await this.call<string>('GET', `${this.session}/screenshot`, undefined, 20_000).catch(() => null)
+    if (shot) writeFileSync(file, Buffer.from(shot, 'base64'))
   }
   /** Until the code, the body of a function, gives something else than null, for so many seconds at most. */
   async until<T>(code: string, seconds: number): Promise<T | null> {

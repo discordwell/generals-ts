@@ -5,7 +5,7 @@
 // It makes copies by links beside FOLDER, changes them, chooses each on the page as a player does, presses Play, and writes what the page says and the checksum of the rules, which has to be the same for all in a room.
 // It needs a real copy, so it runs at home and never at GitHub.
 
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { serve } from '../page.ts'
@@ -25,6 +25,30 @@ function archive(name: string, text: string): Buffer {
   head.writeUInt32BE(content.length, 20)
   head.write(name, 24)
   return Buffer.concat([head, content])
+}
+
+/** The same archive with the files of another language: the names in it say which one it is. */
+function translated(old: Buffer): Buffer {
+  const files: { name: Buffer; content: Buffer }[] = []
+  for (let i = 0, at = 16; i < old.readUInt32BE(8); i++) {
+    const end = old.indexOf(0, at + 8), start = old.readUInt32BE(at)
+    files.push({ name: Buffer.from(old.toString('latin1', at + 8, end).replace(/English/i, 'German') + '\0', 'latin1'), content: old.subarray(start, start + old.readUInt32BE(at + 4)) })
+    at = end + 1
+  }
+  const head = Buffer.alloc(16 + files.reduce((sum, { name }) => sum + 8 + name.length, 0))
+  let at = 16, place = head.length
+  for (const { name, content } of files) {
+    head.writeUInt32BE(place, at)
+    head.writeUInt32BE(content.length, at + 4)
+    name.copy(head, at + 8)
+    at += 8 + name.length
+    place += content.length
+  }
+  head.write('BIGF')
+  head.writeUInt32LE(place, 4)
+  head.writeUInt32BE(files.length, 8)
+  head.writeUInt32BE(head.length, 12)
+  return Buffer.concat([head, ...files.map(({ content }) => content)])
 }
 
 interface Copy {
@@ -58,7 +82,10 @@ const COPIES: Record<string, Copy> = {
   'empty rules': { has: () => true, after: cut('INIZH.big', 0) },
   'without texts': { has: path => !/^english(zh)?\.big$/i.test(leaf(path)) },
   'without sounds and speech': { has: path => !/^(audio|speech)/i.test(leaf(path)) },
-  'another language': { has: () => true, rename: path => path.replace(/english(?=(zh)?\.big$)/i, 'German').replace(/Data\/english/i, 'Data/German') },
+  'another language': {
+    has: () => true, rename: path => path.replace(/english(?=(zh)?\.big$)/i, 'German').replace(/Data\/english/i, 'Data/German'),
+    after(folder) { for (const name of ['EnglishZH.big', '/English.big']) write(join(folder, find(name).replace(/English/, 'German')), translated(readFileSync(join(source, find(name))))) },
+  },
   'a mod with other rules': { has: () => true, after: folder => write(join(folder, '!Mod.big'), archive('Data\\INI\\GameData.ini', `${'GameData'}\n  MaxCameraHeight = 500.0\nEnd\n`)) },
   'a mod with other texts alone': { has: () => true, after: folder => write(join(folder, '!Texts.big'), archive('Data\\INI\\Other.txt', 'nothing that a rule reads')) },
 }

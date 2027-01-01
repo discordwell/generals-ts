@@ -7,7 +7,9 @@ Node.js 22 or later is missing the start file fetches it from nodejs.org into th
 - **macOS:** `sh host.sh` in Terminal. A double click on `host.command` works too, but macOS stops it once: System Settings, Privacy & Security, Open Anyway.
 - **Linux:** `sh host.sh`
 
-Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, with a stand-in for Windows' own `certutil`, and without its firewall and its warning.
+Each night GitHub's own machines fetch it as a stranger does and start it without Node.js, from a folder with blanks, brackets and other letters in its name: Windows 11 on ARM, Windows Server 2025, and Macs from Apple and Intel ([tools/guests.ts](../tools/guests.ts)).
+They find made-up, empty copies of the game where Steam, its console, the EA app, The First Decade and the discs put it, and CrossOver, OneDrive and iCloud. Chrome, Edge, Firefox and Safari show the page there, up to where it asks for a real file. Nothing of the game is on these machines.
+[What only a person can try](#what-nobody-has-tried) stands below.
 
 It looks for the game by itself and opens the page with "Play Zero Hour", and a small "Play Generals" below it: [The game's files](#the-games-files).
 
@@ -52,7 +54,14 @@ It reads names and sizes, follows no link, and writes down where the games are i
 
 `test/gamefiles.test.ts` has a test for each of these. With the right key in hand the running program was asked from the network, also where a firewall led the packets of a neighbour on to 127.0.0.1, through Cloudflare's tunnel and from foreign pages in the same browser, also by a name that leads to 127.0.0.1, and nothing came out. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser. It then has the files, and the page stands there without them.
 
-Tried: on Linux with the real games in Chromium and Firefox, and invented folders for every place above (`test/findgames.test.ts`). For Windows the program ran under Wine, with its `reg`. **Nobody has tried it on a real Windows or a Mac:** the registry as the EA app and The First Decade write it, Spotlight, the question of macOS whether Terminal may look into a folder, CrossOver, Whisky and Parallels, and Safari.
+Tried: on Linux with the real games in Chromium and Firefox, invented folders for every place above (`test/findgames.test.ts`), and the usual ones on real Windows and Macs.
+
+## What nobody has tried
+
+- Windows' warning before `host.cmd` and its question about the firewall, on a computer at home.
+- The registry as the EA app and The First Decade themselves write it, and a folder that OneDrive has only in the cloud.
+- On a Mac the question whether Terminal may look into a folder, Whisky and Parallels.
+- A real copy in another language than English, or from before the patches.
 
 ## Which way
 
