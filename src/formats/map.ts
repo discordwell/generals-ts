@@ -139,8 +139,9 @@ class Reader implements Io {
   at = 4
   #end: number
 
-  constructor(file: Uint8Array) {
-    this.#file = file
+  constructor(given: Uint8Array) {
+    // A Buffer of Node is a Uint8Array whose slice() is no copy, and then its .buffer is the whole file.
+    const file = this.#file = new Uint8Array(given.buffer, given.byteOffset, given.byteLength)
     this.#view = new DataView(file.buffer, file.byteOffset, file.byteLength)
     this.#end = file.length
     if (file.length < 8 || this.#view.getUint32(0, true) !== MAGIC) throw new Error('This is no map of the game.')
