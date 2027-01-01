@@ -59,7 +59,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
     assert.throws(land, /has failed/)
     rmSync(join(here, 'broken'))
     // It is on main now and has no build yet.
-    const waits = promisify(execFile)('node', ['--input-type=module', '-e', code('drawpage')], { cwd: here, encoding: 'utf8' })
+    const waits = promisify(execFile)('node', ['--input-type=module', '-e', code('drawpage')], { cwd: here, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: '' } }) // As somebody does who is no test
     await new Promise(done => setTimeout(done, 1500))
     land()
     const { stdout, stderr } = await waits

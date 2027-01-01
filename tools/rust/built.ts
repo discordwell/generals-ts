@@ -106,7 +106,8 @@ export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
     for (let isFirst = true; ; isFirst = false) {
       fetchBranch(repository, CRATES[crate].branch)
       files = kept(crate, number)
-      if (files || !comes(crate, number)) break
+      // A test wants a page and does not ask for the engine: while this waits nobody gets a page either, since the server is in the same program.
+      if (files || process.env.NODE_TEST_CONTEXT || !comes(crate, number)) break
       if (isFirst) console.warn(`This commit is so new that its build of ${crate} is still being made, and this waits for it: some minutes. Without waiting: git checkout built, the newest commit that has its builds.`)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOOK)
       fetchBranch(repository, 'main')
