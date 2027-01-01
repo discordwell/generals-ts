@@ -12,7 +12,7 @@ import { installRecorder } from '../d3d8record.ts'
 import { installRows, removeRows } from '../rows.ts'
 import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
-import { type FilesFolder, filesFolder, type Notes, readBefore, readSoFar, Unreadable } from '../disk.ts'
+import { type FilesFolder, filesFolder, type Notes, program, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
@@ -314,6 +314,8 @@ function openLines(rooms: Rooms): void {
   }
   // A room in the list may be with another process of the relay, whose sign is in front of its code and of its line.
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
+  program.comesBack = () => G.TheLAN !== null
+  program.onWait = is => link.send('waits', is)
   LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue })
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }

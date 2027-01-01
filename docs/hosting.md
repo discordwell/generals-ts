@@ -22,9 +22,12 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | N | one more room, and copies its link |
 | G | the links are for the first game, Generals, or again for Zero Hour |
 | 1 to 9 | goes into a room |
-| Q | ends it. The tunnel and the port close with it |
+| Q | ends it. The tunnel and the port close with it, and a running game is over |
 
 Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
+
+**When the program ends without Q**, by a crash, with its window or with the machine, start it again: a running game goes on at the same frame, and the pages come back by themselves, as long as their link still leads here. By the house and by the router it does, when the port is the same (press R again when it was closed).
+A tunnel gets another address. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
 
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list. With `--no-page` it opens no page, and looks for the game only when you press P.
 
@@ -44,7 +47,7 @@ It reads names and sizes, follows no link, and writes down where the games are i
 
 - It listens at 127.0.0.1 alone, on a port that the system chooses anew at each start. It stands in no link, and no key opens it in the router or leads the tunnel to it. The address of the socket counts, and nothing that stands in the head of a request.
 - `Host` is that address, so a foreign name that leads to 127.0.0.1 gets nothing. `Origin` is the page of this program, so no other page in the same browser gets anything.
-- The path has a key of 256 bits, new at each start. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. A browser's history may still have the used ticket, which opens nothing. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
+- The path has a key of 256 bits, new at each start. Only when the program has ended without the key Q the next start takes the same one, since a page may still be open. It lies in `program/rooms` for that, where only this user can read it. The page gets it for a ticket at the end of the address that the program opens. A ticket is good for one page, the page takes it out of the address at once, and it keeps the key for its tab alone. A browser's history may still have the used ticket, which opens nothing. So a page that somebody opens by hand asks for the folder, and P opens one with the games.
 - A file goes by its number in the list of what was found. No name and no path comes from whoever asks, a link that has taken the place of a file is refused, and there is nothing but reading.
 
 `test/gamefiles.test.ts` has a test for each of these. With the right key in hand the running program was asked from the network, also where a firewall led the packets of a neighbour on to 127.0.0.1, through Cloudflare's tunnel and from foreign pages in the same browser, also by a name that leads to 127.0.0.1, and nothing came out. Another account on the same machine could read the ticket out of the list of running programs and be quicker than the browser. It then has the files, and the page stands there without them.

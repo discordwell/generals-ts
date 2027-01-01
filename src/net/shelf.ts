@@ -1,0 +1,82 @@
+// What is kept of a room while a game runs in it, so that both stand again when the relay's program has ended: who is there, what the players have agreed on, and the stream of the game as it grows. A frame is written down before anybody gets
+// it, so nobody has more than the relay will have. No address is in it. Where it is kept is for others to say (tools/relay/shelf.ts).
+
+import { blob, flag, fromBytes, joined, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, withLength, word } from './bytes.ts'
+import { CHANGES } from './line.ts'
+import { PLACES, PROTOCOL, room, SLOTS } from './protocol.ts'
+import { lengthIn, sumOn } from './streams.ts'
+
+/** Each room has a place of its own. All of these say whether it has worked: a disk may be full. */
+export interface Shelf {
+  /** In the place of all that was kept of this room. */
+  begin(code: string, bytes: Uint8Array): boolean
+  /** Behind it. */
+  add(code: string, bytes: Uint8Array): boolean
+  /** The game is over. */
+  remove(code: string): void
+}
+
+const LARGEST = 0x7FFFFFFF
+const TOKEN = 32
+export const keptRoom = record({
+  /** As those who come see it. What changes all the time is left out: who is here, delays, votes. */
+  room,
+  /** The host has not said how long everybody waits. */
+  isUsualWait: flag,
+  /** Its link was given away before anybody was there, by whoever runs the relay. */
+  isStanding: flag,
+  isPaused: flag,
+  members: list(record({
+    place: upTo(PLACES - 1), token: text(TOKEN), isOwner: flag, hasLeft: flag,
+    /** Is one of those who play this game, and has not lost it by being gone. What the others have lost by him, in milliseconds. */
+    isPlaying: flag, lost: uint, waited: uint,
+  }), PLACES),
+  /** Whoever was sent away, once for each time. */
+  sentAway: list(text(TOKEN), 0xFFFF),
+  /** What happens to players in the next frame. */
+  pending: list(record({ slot: upTo(SLOTS - 1), change: oneOf(...CHANGES) }), SLOTS * 4),
+})
+export type KeptRoom = ValueOf<typeof keptRoom>
+
+const entry = parts({
+  /** Of the program that has written it: another one cannot read it. */
+  protocol: uint,
+  /** When something of it is another one than before. */
+  room: keptRoom,
+  /** What has come to the stream of the game. */
+  bytes: blob(LARGEST),
+})
+/** One piece of what is kept. What belongs together is in one, since a file may end in the middle of it. */
+export function toEntry(room: KeptRoom | null, bytes: Uint8Array): Uint8Array {
+  const content = toBytes(entry, { ...(room && { protocol: PROTOCOL, room }), bytes })
+  const sum = toBytes(word, sumOn(0, content))
+  return withLength(joined([sum, content]))
+}
+
+/** All whole entries from the beginning on, up to the first one that is cut off or spoilt. `size` is their length. Null when nothing can be made of it. */
+export function fromEntries(bytes: Uint8Array): { kept: KeptRoom; stream: Uint8Array; size: number } | null {
+  let kept: KeptRoom | null = null
+  const pieces: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    let to: number
+    try {
+      const length = lengthIn(bytes, size)
+      if (!length) break
+      const from = size + length.head
+      to = from + length.size
+      if (to > bytes.length || length.size < 4) break
+      const content = bytes.subarray(from + 4, to)
+      if (fromBytes(word, bytes.subarray(from, from + 4)) !== sumOn(0, content)) break
+      const { protocol, room, bytes: piece } = fromBytes(entry, content)
+      if (protocol !== undefined && protocol !== PROTOCOL) break
+      kept = room ?? kept
+      if (piece) pieces.push(piece)
+    } catch (error) {
+      if (!(error instanceof Malformed)) throw error
+      break
+    }
+    size = to
+  }
+  return kept && { kept, stream: joined(pieces), size }
+}

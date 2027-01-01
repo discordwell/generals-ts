@@ -20,18 +20,40 @@ export class Unreadable extends Error {
   }
 }
 
+/**
+ * Whoever hosts plays with files that the program hands him which also has the rooms. When it ends while he is among others, both are there again as soon as it has started again (tools/host/files.ts), and until
+ * then no clock runs.
+ */
+export const program = { comesBack: (): boolean => false, onWait: (_is: boolean): void => {} }
+const COMES_BACK = 3 * 60_000
+function rest(milliseconds: number): void {
+  if (globalThis.crossOriginIsolated) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
+  else for (const end = performance.now() + milliseconds; performance.now() < end;);
+}
+
 /** Fills the buffer from the place on, and returns how much was there. */
 type Read = (offset: number, buffer: Uint8Array) => number
 
 /** Asks the program on this machine for parts of a file, one behind the other: `10-20,50-70` */
 function ask(path: string, source: string, parts: string): Uint8Array {
   // They do not stand in a header, since a browser may ask first whether it can send that to another port.
-  const request = new XMLHttpRequest()
-  request.open('GET', `${source}?${parts}`, false)
-  request.responseType = 'arraybuffer'
-  try {
-    request.send()
-  } catch {} // The browser's own words have the address, which is a secret (tools/host/files.ts).
+  const send = (): XMLHttpRequest => {
+    const request = new XMLHttpRequest()
+    request.open('GET', `${source}?${parts}`, false)
+    request.responseType = 'arraybuffer'
+    try {
+      request.send()
+    } catch {} // The browser's own words have the address, which is a secret (tools/host/files.ts).
+    return request
+  }
+  let request = send()
+  if (request.status === 0 && program.comesBack()) {
+    for (const begun = performance.now(); request.status === 0 && performance.now() - begun < COMES_BACK; request = send()) {
+      program.onWait(true)
+      rest(500)
+    }
+    program.onWait(false)
+  }
   if (request.status !== 200) throw new Unreadable(path, `status ${request.status}`)
   return new Uint8Array(request.response as ArrayBuffer)
 }

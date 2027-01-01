@@ -1,5 +1,6 @@
 // What whoever hosts sees: the link for the others, who is there, and a key for each thing that can be done.
 
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -9,7 +10,7 @@ import type { FromGames, ToGames } from './games.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
 import type { Work } from './main.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
-import type { FromServer, HostOptions, ToServer } from './server.ts'
+import { type FromServer, type HostOptions, keptAt, type ToServer } from './server.ts'
 import { missing, openTunnel, type Tunnel } from './tunnel.ts'
 
 /** Of the program, as tools/host.ts knows it. */
@@ -72,6 +73,7 @@ export async function showWindow(program: URL): Promise<void> {
   let word = ''
   let shown = ''
 
+  const placeOfFiles = (): string => join(keptAt(folder, port), 'files.json')
   const inHouse = (): string[] => (house.length > 0 ? house : [{ address: 'localhost' }]).map(({ address }) => `http://${address}:${port}`)
   const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given)
   /** The one that is good for most. */
@@ -167,9 +169,17 @@ export async function showWindow(program: URL): Promise<void> {
   }
 
   let isAsked = false
-  async function end(code = 0): Promise<void> {
+  let hasForgotten = (): void => {}
+  /** `isMeant`: by the key Q. Else the window was closed or the system wants it, and a running game goes on when this program starts again. */
+  async function end(code = 0, isMeant = false): Promise<void> {
     if (isEnding) return
     isEnding = true
+    if (isMeant) {
+      const isForgotten = new Promise<void>(resolve => void (hasForgotten = resolve))
+      tell({ kind: 'forget' })
+      await Promise.race([isForgotten, new Promise(resolve => setTimeout(resolve, 1000))])
+      rmSync(placeOfFiles(), { force: true })
+    }
     tunnel?.close()
     // Else the port that it opens now would stay open.
     await asked
@@ -192,14 +202,14 @@ export async function showWindow(program: URL): Promise<void> {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)
     } else if (key === 'q' || key === '\x03') {
-      if (wasAsked || rooms.every(({ phase }) => phase === 'room')) return end()
+      if (wasAsked || rooms.every(({ phase }) => phase === 'room')) return end(0, true)
       isAsked = true
       say('A game is on. [Q] again ends it for all.')
     }
   }
 
   function lookForGames(): Worker {
-    const worker = begin({ kind: 'games', page: `http://localhost:${port}` })
+    const worker = begin({ kind: 'games', page: `http://localhost:${port}`, place: placeOfFiles() })
     worker.on('message', (message: FromGames) => {
       looked = message.kind === 'looks' ? message.part : null
       if (message.kind === 'ready') tell({ kind: 'files', address: message.address })
@@ -217,10 +227,15 @@ export async function showWindow(program: URL): Promise<void> {
   server.on('message', (message: FromServer) => {
     if (message.kind === 'open') {
       port = message.port
-      codes.push(message.code)
+      codes.push(...message.codes)
       tell({ kind: 'link', address: best() })
-      if (!isQuiet) openHere()
-    } else if (message.kind === 'stands') {
+      // The page of whoever plays here is still open, and comes back by itself.
+      if (message.isBack) games = lookForGames()
+      else if (!isQuiet) openHere()
+    } else if (message.kind === 'alone') {
+      if (!isQuiet) openHere(allRooms()[0]!.code)
+    } else if (message.kind === 'forgotten') hasForgotten()
+    else if (message.kind === 'stands') {
       codes.push(message.code)
       void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))
     } else if (message.kind === 'recordings') recordings = message.count

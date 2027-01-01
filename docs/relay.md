@@ -18,7 +18,8 @@ node tools/relay.ts update            gets the newest version, builds it and tri
   that the others have. Whoever opens the page gets the newest version. One that was replaced still makes rooms for pages that are open, for two hours at most, and ends with its last room. A version changes nothing when
   it does not build, does not start, or when two invented players behind its own `tools/relay.ts` do not get the same in a game of five seconds, and the log says why. `update COMMIT` goes to any version, also back. When `tools/relay.ts` or `door.ts` has
   changed the service starts again as soon as there is no room.
-- **After a crash** the service starts again within seconds. Its rooms are gone, and the pages say so.
+- **After a crash**, of a process, of all of it or of the machine, the service starts again within seconds, and the games that were running go on at the same frame. Each has a file in `build/relay/COMMIT/build/rooms` as long as it runs, with the names of its players and no address, which only this user can read.
+  An older version comes back for its own games. Rooms between two games are gone, and the pages say so. Games with which a process ends three times as soon as it has started are given up, and files of more than a day are deleted.
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.
   An `update` that finds a relay which does not answer changes nothing and ends with an error.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.

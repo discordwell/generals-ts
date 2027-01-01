@@ -23,6 +23,12 @@ const LONG_PATIENCE = 5000
 /** The largest block that surely comes through. */
 export const LARGEST_BLOCK = UNREAD
 
+/** A number made of all bytes so far, 0 at first. Two streams with the same one are the same up to there. */
+export function sumOn(sum: number, bytes: Uint8Array): number {
+  for (let i = 0; i < bytes.length; ++i) sum = Math.imul(sum ^ bytes[i]! + 1, 0x01000193)
+  return sum >>> 0
+}
+
 /** All bytes of a stream, from where they are still needed. */
 export class Store {
   private readonly chunk: number
@@ -66,7 +72,7 @@ export class Store {
   }
 }
 
-function lengthIn(bytes: Uint8Array, at: number, end = bytes.length): { head: number; size: number } | null {
+export function lengthIn(bytes: Uint8Array, at: number, end = bytes.length): { head: number; size: number } | null {
   let size = 0
   for (let head = 0, scale = 1; at + head < end; scale *= 128) {
     const byte = bytes[at + head++]!
@@ -96,9 +102,12 @@ export class Outflow {
   /** After so many milliseconds without a confirmation everything goes again. */
   private patience: number = 500
 
-  constructor(store: Store, least = 1) {
+  /** `from`: the receiver has everything before this already. */
+  constructor(store: Store, least = 1, from = 0) {
     this.store = store
     this.least = least
+    this.confirmed = from
+    this.restart()
   }
   /** On a new connection, or when the receiver says that something is missing. */
   restart(): void {
@@ -166,7 +175,7 @@ export class Outflow {
 /** What the receiver has of a stream. */
 export class Inflow {
   /** Everything before this has come. */
-  private end: number = 0
+  private end: number
   /** What has come and is not read: `bytes` from `start` to `stop`. */
   private bytes = new Uint8Array(256)
   private start: number = 0
@@ -175,6 +184,13 @@ export class Inflow {
   private readonly late = new Map<number, Uint8Array>()
   private lateBytes: number = 0
 
+  constructor(from = 0) {
+    this.end = from
+  }
+  /** Behind the last block that was read. */
+  get read(): number {
+    return this.end - (this.stop - this.start)
+  }
   /** Something came that lies behind what is missing. */
   get hasGap(): boolean {
     return this.late.size > 0

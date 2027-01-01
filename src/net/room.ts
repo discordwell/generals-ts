@@ -1,11 +1,12 @@
 // A room of the relay: who is in it, what they have chosen, and what goes to each of them. It knows no sockets, no time of its own and nothing of what is played.
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
-import { Game } from './game.ts'
+import { blocksOf, Game } from './game.ts'
 import { type Listed, SHOWN, SHOWN_OF_HOST } from './listing.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
-import { News } from './news.ts'
-import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, LISTED, MOST, PLACES, type Room, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { isSame, News } from './news.ts'
+import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
+import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { HEAD } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -35,6 +36,10 @@ const GAME_VALUES = 16000
 /** What a letter costs beside its bytes: more, when all others get something for it. So nobody can say more than three lines or give more than 60 orders a second for long. */
 const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 16_000, rename: 4000, move: 4000, slots: 4000, slot: 4000, watch: 4000, wait: 4000, want: 4000, order: 700 }
 const CHEAP = 100
+/** What changes all the time and is kept too, such as how long somebody has been gone, is kept again after so many milliseconds. */
+const KEEPS = 5000
+/** When the disk was full, or something else has failed, all of it is tried again after so many. */
+const KEEPS_AGAIN = 30_000
 /** Whoever was sent away so often does not come again. */
 const SENT_AWAY = 2
 
@@ -88,12 +93,47 @@ export class RelayRoom {
   private list: Listed | null = null
   private listedAt: number = -1
   private file: File | null = null
+  /** Where this room is kept while a game runs, so that it stands again when this program has ended. */
+  private readonly shelf: Shelf | null
+  private readonly isStanding: boolean
+  /** What of it is there: so much of the game's stream, and the room as it was at this time. Null: nothing. */
+  private kept: { size: number; room: Uint8Array; at: number } | null = null
+  /** When it is tried again. */
+  private keepsAt: number = -Infinity
 
-  constructor(code: string, random: (size: number) => Uint8Array, now: number, games = 0) {
+  /** `isStanding`: its code was given away before anybody was there. */
+  constructor(code: string, random: (size: number) => Uint8Array, now: number, { games = 0, shelf = null, isStanding = false }: { games?: number; shelf?: Shelf | null; isStanding?: boolean } = {}) {
     this.games = games
     this.code = code
     this.random = random
     this.next = now
+    this.shelf = shelf
+    this.isStanding = isStanding
+  }
+
+  /** What Shelf has kept stands again. All who were there are gone for now. */
+  static again({ room, isUsualWait, isStanding, isPaused, members, sentAway, pending }: KeptRoom, stream: Uint8Array, random: (size: number) => Uint8Array, now: number, shelf: Shelf | null): RelayRoom {
+    const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding })
+    Object.assign(own, { slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed })
+    for (const [name, value] of room.values) own.values.set(name, value)
+    own.sentAway.push(...sentAway.map(token => ({ token, address: '' })))
+    const players: Member[] = []
+    for (const { place, token, isOwner, hasLeft, isPlaying, lost, waited } of members) {
+      const seat = room.seats.find(seat => seat.place === place)
+      if (!seat) throw new Malformed('seat')
+      const member = new Member(token, null, seat, now)
+      Object.assign(member, { isOwner, hasLeft })
+      member.lost.inAll = lost
+      member.waited.inAll = waited
+      own.members.push(member)
+      if (isPlaying) players.push(member)
+    }
+    const [first] = blocksOf(stream)
+    if (!first) throw new Malformed('game')
+    own.game = new Game(fromBytes(roomField, first.block), players, { stream, isPaused, pending })
+    if (room.phase === 'playing') own.game.phase = 'playing'
+    own.kept = { size: stream.length, room: new Uint8Array(0), at: now }
+    return own
   }
 
   /** Milliseconds from one frame to the next. */
@@ -139,8 +179,9 @@ export class RelayRoom {
   // Coming and going
 
   /** Whoever has this token, or somebody new. `address` is only compared with others. `isOwner`: he has made the room, or runs the relay. Whoever came first, the room is his. */
-  join(connection: Connection, token: string, life: number, name: string, address: string, now: number, isOwner = false): Member | 'full' | 'removed' {
+  join(connection: Connection, token: string, { life, name, isBack, has }: Hello, address: string, now: number, isOwner = false): Member | 'full' | 'removed' | 'anew' {
     let member = this.members.find(member => member.token === token)
+    if (isBack && !(member ? [member] : this.absent.filter(other => other.token === token)).some(other => other.life === life)) return 'anew'
     if (!member) {
       if (this.staysAway(token, address)) return 'removed'
       const place = (this.phase === 'room' ? this.slots.find(seat => seat.kind === 'open')?.place : undefined) ?? this.watchersPlace()
@@ -170,10 +211,30 @@ export class RelayRoom {
     if (member.connect(connection, life)) {
       member.watch(member.hasLeft ? null : this.running)
       if (this.phase !== 'room') member.seat.loaded = 0
+      if (has) this.goOn(member, has)
       if (member.seat.place === this.host) this.askNewHost()
     }
     this.isChanged = true
     return member
+  }
+  /** His page is in the middle of a game, and this relay has not known him. */
+  private goOn(member: Member, has: NonNullable<Hello['has']>): void {
+    const { game } = member
+    // Over, or it was not kept.
+    if (game?.number !== has.game) return member.tell({ kind: 'over', game: has.game, frames: 0 })
+    this.say(member, game, has, game.agreed(has))
+  }
+  private say(member: Member, game: Game, has: NonNullable<Hello['has']>, right: number): void {
+    member.watch(game, right)
+    if (right > 0 && right < has.bytes) member.lacking = has
+    member.tell({ kind: 'stands', game: game.number, right, frames: game.closed, isOn: game.isOn })
+  }
+  private takeRest(member: Member, at: number, bytes: Uint8Array): void {
+    const { game, lacking } = member
+    if (!game || !lacking) return
+    // Another one has given some of it meanwhile.
+    const isLate = at !== game.stream.length
+    this.say(member, game, lacking, isLate || game.lacked(at, bytes, lacking.sum) ? game.agreed(lacking) : 0)
   }
   /** In a house or a hall all have one address, so it says nothing when somebody else is here with it. */
   private staysAway(token: string, address: string): boolean {
@@ -372,6 +433,9 @@ export class RelayRoom {
         this.file.pieces.push(letter.bytes)
         this.file.usedAt = now
         return
+      case 'rest':
+        if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes)
+        break
       case 'bye': {
         const { connection } = member
         this.remove(member)
@@ -465,6 +529,7 @@ export class RelayRoom {
     // A relay that has been busy for longer does not hurry: nobody could have given orders meanwhile.
     this.next = Math.max(this.next, now - 250)
     for (; this.wakes <= now; this.next += this.period) this.tick(now)
+    this.keep(now)
     for (const member of this.members) {
       this.read(member, now)
       this.feed(member, now)
@@ -472,6 +537,44 @@ export class RelayRoom {
     this.tellNews(now)
     for (const member of this.members) if (member.connection) this.send(member, member.connection, now)
     if (this.file && now - this.file.usedAt > FORGOTTEN) this.file = null
+  }
+  /** Before anybody gets what has come to the game since the last time. */
+  private keep(now: number): void {
+    const { shelf, running: game } = this
+    if (!shelf) return
+    if (!game) {
+      if (this.kept) shelf.remove(this.code)
+      this.kept = null
+      return
+    }
+    const { kept } = this, { length } = game.stream
+    if (!kept && now < this.keepsAt) return
+    const room = !kept || this.isChanged || (game.held && now - kept.at > KEEPS) ? this.asKept(game) : null
+    const bytes = room && toBytes(keptRoom, room)
+    const isNew = bytes !== null && !isSame(kept?.room, bytes)
+    if (kept?.size === length && !isNew) return
+    const entry = toEntry(isNew ? room : null, game.stream.read(kept?.size ?? 0, length))
+    if (kept ? shelf.add(this.code, entry) : shelf.begin(this.code, entry)) this.kept = { size: length, room: isNew ? bytes : kept!.room, at: isNew ? now : kept!.at }
+    else {
+      this.kept = null
+      this.keepsAt = now + KEEPS_AGAIN
+    }
+  }
+  private asKept(game: Game): KeptRoom {
+    const room = this.view(0)
+    return {
+      room: { ...room, held: null, slow: [], seats: room.seats.map(seat => ({ ...seat, isHere: false, isReady: false, loaded: seat.loaded === 100 ? 100 : 0, left: 0, without: [], delay: 0 })) },
+      isUsualWait: this.wait === null, isStanding: this.isStanding, isPaused: game.isPausedNow,
+      members: this.members.map(member => {
+        const { seat, token, isOwner, hasLeft, lost, waited } = member
+        return { place: seat.place, token, isOwner, hasLeft, isPlaying: game.players.includes(member), lost: Math.floor(lost.inAll), waited: Math.floor(waited.inAll) }
+      }),
+      sentAway: this.sentAway.map(({ token }) => token), pending: game.pending,
+    }
+  }
+  /** The room is no more. */
+  forget(): void {
+    if (this.kept) this.shelf!.remove(this.code)
   }
   private tellNews(now: number): void {
     const { members, news } = this

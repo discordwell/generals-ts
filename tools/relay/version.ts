@@ -2,7 +2,7 @@
 //
 //   node tools/relay/version.ts build            writes dist/, and beside each file the same compressed
 //   node tools/relay/version.ts try              starts it, loads the page and its scripts, and lets two players give orders in a room for five seconds
-//   node tools/relay/version.ts serve SIGN [--proxy] [--no-list]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN
+//   node tools/relay/version.ts serve SIGN FOLDER [--proxy] [--no-list]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN, and running games are kept in FOLDER
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo, Socket } from 'node:net'
@@ -12,6 +12,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts'
 import { NO_LIST, Page, relayServer } from './server.ts'
+import { Disk } from './shelf.ts'
 import { tryPage } from './trial.ts'
 import { WebSocketLine } from './websocket.ts'
 
@@ -31,7 +32,7 @@ async function writeCompressed(): Promise<void> {
 
 const exit = (code = 0): void => process.exit(code)
 
-function serve(sign: string, isProxied: boolean, hasList: boolean): void {
+function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean): void {
   const say = (message: FromVersion): void => void process.send!(message)
   const page = new Page(dist, sign, hasList ? '' : NO_LIST)
   const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }) })
@@ -42,6 +43,8 @@ function serve(sign: string, isProxied: boolean, hasList: boolean): void {
     const { rooms, players, watchers } = relay.counts
     return { rooms, players, watchers, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
   }
+  const standing = rooms.keepIn(new Disk(shelf))
+  if (standing > 0) console.log(`${sign}: ${standing} rooms stand again`)
   // It never listens itself, and only this makes it look for requests that do not end.
   server.emit('listening')
   process.on('disconnect', exit)
@@ -79,8 +82,8 @@ async function tryOut(): Promise<void> {
   exit()
 }
 
-const [command, sign = ''] = process.argv.slice(2)
+const [command, sign = '', shelf = ''] = process.argv.slice(2)
 if (command === 'build') await writeCompressed()
 else if (command === 'try') await tryOut()
-else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, process.argv.includes('--proxy'), !process.argv.includes('--no-list'))
+else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, shelf, process.argv.includes('--proxy'), !process.argv.includes('--no-list'))
 else throw new Error('usage: node tools/relay/version.ts build | try')

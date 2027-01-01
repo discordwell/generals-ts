@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Told } from '../src/net/listing.ts'
 import { Door, tell } from './relay/door.ts'
+import { hasRooms } from './relay/shelf.ts'
 
 /** What a process says of itself every few seconds. Bytes and processor (in milliseconds) since it began. */
 export interface Count {
@@ -63,6 +64,8 @@ const PROCESSES = Math.min(availableParallelism(), 4)
 /** So long, and so many of them, versions that have been replaced still make rooms, for those who have their page open. */
 const STAYS = 2 * HOUR
 const STAY = 3
+/** So often a process may end as soon as it has started, before its rooms are given up. */
+const TRIES = 3
 /** So many connections may be about to say what they want. One more, and the oldest has to go: whoever means it says it at once. */
 const UNREAD = 1000
 /** So long it takes until the memory of a room that has ended is free. */
@@ -106,6 +109,13 @@ function run(folder: string, ...words: string[]): Promise<void> {
 // Versions on the disk
 
 const folderOf = (commit: string): string => join(place, commit)
+/** In the folder of a version the process with this sign keeps its running games. */
+const roomsOf = (folder: string, sign = ''): string => join(folder, 'build/rooms', sign)
+/** The signs of those that have left some. */
+function leftIn(folder: string): string[] {
+  const rooms = roomsOf(folder)
+  return existsSync(rooms) ? readdirSync(rooms).filter(sign => /^[a-z0-9]{2}$/.test(sign) && hasRooms(roomsOf(folder, sign))) : []
+}
 
 /** A folder with this commit, built and tried. */
 async function make(commit: string): Promise<void> {
@@ -119,6 +129,7 @@ async function make(commit: string): Promise<void> {
     await run(folder, ...pnpm, 'install', '--frozen-lockfile')
     await run(folder, process.execPath, 'tools/relay/version.ts', 'build')
     await run(folder, process.execPath, 'tools/relay/version.ts', 'try')
+    rmSync(roomsOf(folder), { recursive: true, force: true })
   } catch (error) {
     drop(commit)
     throw error
@@ -151,9 +162,11 @@ class Worker {
   constructor(commit: string, folder: string, sign: string, options: readonly string[]) {
     this.commit = commit
     this.sign = sign
-    // It can read its own folder and nothing else, write nothing, and start nothing.
-    this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, ...options], {
-      cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
+    const rooms = roomsOf(folder, sign)
+    mkdirSync(rooms, { recursive: true })
+    // It can read its own folder and nothing else, write nothing but its rooms, and start nothing.
+    this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, rooms, ...options], {
+      cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
     this.child.on('error', () => {}) // What cannot be told to one that has just ended.
     this.child.on('message', (message: FromVersion) => {
@@ -208,6 +221,15 @@ class Worker {
   }
 }
 
+interface Version {
+  commit: string
+  workers: Worker[]
+  /** So many of its processes have broken off and are about to come again. */
+  missing: number
+  /** When it was replaced. */
+  since: number
+}
+
 export class Front {
   /** Somebody has to let it listen. */
   readonly server: Server = createServer(socket => this.receive(socket))
@@ -218,13 +240,13 @@ export class Front {
   private readonly missing = new Set<string>()
   private readonly unread = new Set<Socket>()
   private shrunkAt: number = -Infinity
-  private newest: { commit: string; workers: Worker[] } | null = null
+  private newest: Version | null = null
   /** The versions before it, the oldest first. */
-  private readonly older: { commit: string; workers: Worker[]; since: number }[] = []
+  private readonly older: Version[] = []
   private readonly program = programOf(root)
   private isOutdated = false
-  /** Seconds until a process that has broken off is started again. */
-  private patience: number = 1
+  /** How often a process with this sign has ended as soon as it had started. */
+  private readonly failed = new Map<string, number>()
   private hour = { at: Date.now(), rooms: 0, before: new Map<Worker, Count>(), gone: { processor: 0, up: 0, down: 0 } }
 
   constructor(options: readonly string[], folder = folderOf) {
@@ -232,9 +254,16 @@ export class Front {
     this.folderOf = folder
   }
 
+  /** A version that had been replaced, and in which games were running when all of this ended. */
+  again(commit: string): void {
+    const version: Version = { commit, workers: [], missing: 0, since: Date.now() }
+    this.older.push(version)
+    for (const sign of leftIn(this.folderOf(commit))) this.comesBack(version, sign, 0)
+  }
   /** From now on new rooms are on this version. */
   async start(commit: string): Promise<void> {
-    const workers = Array.from({ length: PROCESSES }, () => this.launch(commit))
+    const left = leftIn(this.folderOf(commit)).filter(sign => !this.workers.has(sign) && !this.missing.has(sign))
+    const workers = Array.from({ length: Math.max(PROCESSES, left.length) }, (_, i) => this.launch(commit, left[i]))
     try {
       await Promise.all(workers.map(worker => worker.isReady))
       if (workers.some(({ sign }) => !this.workers.has(sign))) throw new Error('it has ended at once')
@@ -242,8 +271,8 @@ export class Front {
       for (const worker of workers) worker.end()
       throw error
     }
-    if (this.newest) this.older.push({ ...this.newest, since: Date.now() })
-    this.newest = { commit, workers }
+    if (this.newest) this.older.push(Object.assign(this.newest, { since: Date.now() }))
+    this.newest = { commit, workers, missing: 0, since: Infinity }
     log(`version ${commit.slice(0, 8)} is ready`)
   }
   private launch(commit: string, sign = this.signFor(commit)): Worker {
@@ -274,31 +303,50 @@ export class Front {
     worker.rooms = []
     this.tellBeside(worker)
     for (const what of ['processor', 'up', 'down'] as const) this.hour.gone[what] += count[what] - (this.hour.before.get(worker)?.[what] ?? 0)
-    if (this.newest?.workers.includes(worker)) {
-      log(`version ${commit.slice(0, 8)} has broken off with ${count.rooms} rooms`)
-      this.newest.workers = this.newest.workers.filter(other => other !== worker)
-      this.patience = Date.now() - worker.startedAt > HOUR / 6 ? 1 : Math.min(60, this.patience * 2)
-      this.missing.add(sign)
-      setTimeout(() => this.replace(commit, sign), this.patience * SECOND)
-      return
-    }
-    const at = this.older.findIndex(version => version.workers.includes(worker))
-    if (at < 0) return
-    const version = this.older[at]!
+    this.lookAtRooms(worker)
+    const version = [this.newest, ...this.older].find(version => version?.workers.includes(worker))
+    if (!version) return
     version.workers = version.workers.filter(other => other !== worker)
-    if (version.workers.length > 0) return
-    this.older.splice(at, 1)
-    log(`version ${commit.slice(0, 8)} has ended`)
-    if (![...this.workers.values()].some(other => other.commit === commit)) drop(commit)
+    if (!this.isNeeded(version, sign)) return this.endVersion(version)
+    log(`version ${commit.slice(0, 8)} has broken off with ${count.rooms} rooms`)
+    this.comesBack(version, sign, Math.min(60, 2 ** this.failed.get(sign)!))
   }
-  private replace(commit: string, sign: string): void {
-    if (this.newest?.commit !== commit) return void this.missing.delete(sign)
-    const worker = this.launch(commit, sign)
-    worker.isReady.then(() => {
+  /** Games with which a process ends each time as soon as it has started are given up. */
+  private lookAtRooms({ commit, sign, startedAt }: Worker): void {
+    const times = Date.now() - startedAt < 60 * SECOND ? (this.failed.get(sign) ?? 0) + 1 : 0
+    this.failed.set(sign, times)
+    if (times >= TRIES) rmSync(roomsOf(this.folderOf(commit), sign), { recursive: true, force: true })
+  }
+  /** New rooms go to the newest version, and the games of an older one are played to their end. */
+  private isNeeded(version: Version, sign: string): boolean {
+    return version === this.newest || hasRooms(roomsOf(this.folderOf(version.commit), sign))
+  }
+  private endVersion(version: Version): void {
+    if (version === this.newest || version.workers.length + version.missing > 0) return
+    this.older.splice(this.older.indexOf(version), 1)
+    log(`version ${version.commit.slice(0, 8)} has ended`)
+    if (![this.newest, ...this.older].some(other => other?.commit === version.commit)) drop(version.commit)
+  }
+  private comesBack(version: Version, sign: string, seconds: number): void {
+    this.missing.add(sign)
+    version.missing += 1
+    setTimeout(() => this.replace(version, sign), seconds * SECOND)
+  }
+  private replace(version: Version, sign: string): void {
+    const isOver = (): void => {
       this.missing.delete(sign)
-      if (this.newest?.commit === commit) this.newest.workers.push(worker)
-      else worker.retire()
-    }, () => setTimeout(() => this.replace(commit, sign), 60 * SECOND))
+      version.missing -= 1
+    }
+    if (!this.isNeeded(version, sign)) {
+      isOver()
+      return this.endVersion(version)
+    }
+    const worker = this.launch(version.commit, sign)
+    worker.isReady.then(() => {
+      isOver()
+      version.workers.push(worker)
+      if (version !== this.newest) worker.retire()
+    }, () => setTimeout(() => this.replace(version, sign), 60 * SECOND))
   }
 
   /** Reads the first line of a request, and nothing behind what has come with it. */
@@ -378,7 +426,7 @@ export class Front {
       log(`rooms ${rooms} (most ${this.hour.rooms}), players ${players}, watchers ${watchers}, processor ${processor} %, memory ${memory} MB, up ${up} MB, down ${down} MB, versions ${Object.keys(this.versions).length}`)
       this.hour = { at: now, rooms, before: new Map(workers.map(worker => [worker, worker.count])), gone: { processor: 0, up: 0, down: 0 } }
     }
-    if (this.isOutdated && this.sum('rooms') === 0 && programOf(root) !== this.program) {
+    if (this.isOutdated && this.sum('rooms') === 0 && this.missing.size === 0 && programOf(root) !== this.program) {
       log('starts again, since this process itself has a new version')
       process.exit()
     }
@@ -417,7 +465,11 @@ async function serve(port: number, options: readonly string[]): Promise<void> {
   // Whatever goes wrong with one of them, the games of the others go on.
   process.on('uncaughtException', error => log(`a fault: ${reason(error)}`))
   const commit = git('rev-parse', 'HEAD')
-  for (const name of readdirSync(place)) if (/^[0-9a-f]{40}$/.test(name) && name !== commit) drop(name)
+  for (const name of readdirSync(place)) {
+    if (!/^[0-9a-f]{40}$/.test(name) || name === commit) continue
+    if (leftIn(folderOf(name)).length > 0) front.again(name)
+    else drop(name)
+  }
   await make(commit)
   await front.start(commit)
   setInterval(() => front.look(), 5 * SECOND)

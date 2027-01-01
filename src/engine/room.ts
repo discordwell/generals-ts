@@ -129,8 +129,9 @@ export class LANRoom {
   private m_isMapHere = false
   /** Whether this machine has the map as the host has it. */
   private m_hasMap = false
-  /** The number of the game in this room that this machine has begun. */
+  /** The number of the game in this room that this machine has begun, and the room as it was at its start. */
   private m_begun = 0
+  private m_setup: Room | null = null
   private m_isOver = false
   private m_isLost = false
   /** When this player was last gone himself. */
@@ -194,6 +195,11 @@ export class LANRoom {
     // Who watches with a delay may come to a game when it is over for those who have played it.
     if (setup && (room.me >= SLOTS || (room.phase !== 'room' && setup.game === room.game)) && setup.game !== this.m_begun && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap) {
       this.m_begun = setup.game
+      this.OnGameStart(setup)
+    }
+    // What this machine had of it was not what the others have gone on with, so the line brings it from its beginning.
+    if (setup && this.m_setup && setup !== this.m_setup && setup.game === this.m_begun && G.TheNetwork?.isInGame()) {
+      G.TheNetwork.detach()
       this.OnGameStart(setup)
     }
 
@@ -577,6 +583,7 @@ export class LANRoom {
   /** `setup` is what the room was when the game began, also for somebody who comes later. */
   OnGameStart(setup: Room): void {
     const { m_currentGame: game } = this
+    this.m_setup = setup
     this.fillGame(setup)
     this.writePreferences()
     game.setSeed(setup.seed)

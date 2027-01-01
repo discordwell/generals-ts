@@ -175,6 +175,9 @@ export class Network extends SubsystemInterface {
     if (msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) this.leave()
   }
 
+  /** The same game begins again here, so the others hear nothing of it. */
+  detach(): void { this.m_localStatus = 'LEFT' }
+
   private leave(): void {
     if (this.m_localStatus === 'LEFT') return
     this.m_localStatus = 'LEFT'

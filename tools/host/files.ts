@@ -4,10 +4,10 @@
 // - The connection comes from this machine, by the address of the socket, whatever its headers say.
 // - `Host` is this server's own address, so a foreign name that leads here gets nothing.
 // - `Origin` is the page of this program, so no other page gets anything.
-// - The path has the key. It is new at each start, and the page gets it for a ticket, which stands in the address that the program opens and is good for one page.
+// - The path has the key. It is new at each start, but behind a crash, when pages may still be open. The page gets it for a ticket, which stands in the address that the program opens and is good for one page.
 // A file has the number under which the search has found it. No name comes from whoever asks.
 
-import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { constants } from 'node:fs'
 import { type FileHandle, open } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -42,6 +42,15 @@ async function* piecesOf(handle: FileHandle, parts: readonly [start: number, end
   }
 }
 
+/** With it the next start of this program hands out the same files at the same address, so that a page which is still open reads on. It opens the files, so nobody else may read it. */
+export interface Kept {
+  port: number
+  key: string
+  /** Names, sizes and order of the files. */
+  sum: string
+}
+const sumOf = (games: Games): string => createHash('sha256').update(JSON.stringify([games.zeroHour, games.generals].map(list => list?.map(({ path, size, time, source }) => [path, size, time, source])))).digest('hex')
+
 export interface Share {
   /** Of this server, without a / at the end. */
   address: string
@@ -49,12 +58,14 @@ export interface Share {
   games: Games
   /** What stands at the end of the page's address, behind the #, so that the page gets the files. `isLasting`: for as many pages as like. */
   ticket(isLasting?: boolean): string
+  kept: Kept
   close(): void
 }
 
-/** `source` of each file is its path on this machine. `page` is the origin of the page: http://localhost:8080 */
-export async function shareFiles(found: Games, page: string): Promise<Share> {
-  const key = secret()
+/** `source` of each file is its path on this machine. `page` is the origin of the page: http://localhost:8080. `last`: the program has ended by a crash or with its window, and pages may still be open. */
+export async function shareFiles(found: Games, page: string, last: Kept | null = null): Promise<Share> {
+  const sum = sumOf(found)
+  const isSameAgain = last !== null && last.sum === sum && /^[0-9a-f]{64}$/.test(last.key)
   const tickets = new Map<string, boolean>()
   const files: GameFile[] = []
   const opened = new Map<GameFile, Promise<FileHandle>>()
@@ -96,14 +107,17 @@ export async function shareFiles(found: Games, page: string): Promise<Share> {
   }
 
   const server = createServer({ keepAliveTimeout: 3_600_000 }, (request, response) => void answer(request, response).catch(() => response.destroy()))
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, HERE, resolve))
+  const listen = (port: number): Promise<void> => new Promise((resolve, reject) => server.once('error', reject).listen(port, HERE, resolve))
+  const isThere = isSameAgain && await listen(last.port).then(() => true, () => false)
+  if (!isThere) await listen(0)
+  const key = isThere ? last.key : secret()
   const { port } = server.address() as AddressInfo
   const host = `${HERE}:${port}`
   const address = `http://${host}`
   const shown = (list: GameFile[] | null): GameFile[] | null => list?.map(file => ({ ...file, source: `${address}/${key}/${files.push(file) - 1}` })) ?? null
   const games: Games = { zeroHour: shown(found.zeroHour), generals: shown(found.generals) }
   return {
-    address, games,
+    address, games, kept: { port, key, sum },
     ticket(isLasting = false) {
       const ticket = secret()
       tickets.set(ticket, isLasting)

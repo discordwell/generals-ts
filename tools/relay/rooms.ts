@@ -9,6 +9,7 @@ import { Listing, type Told } from '../../src/net/listing.ts'
 import { closeWith } from '../../src/net/member.ts'
 import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
+import type { Disk } from './shelf.ts'
 import { isUpgrade, WebSocketLine } from './websocket.ts'
 
 /** Milliseconds between two looks at all lines. */
@@ -66,6 +67,11 @@ export class Rooms {
     setTimeout(() => this.step(), Math.max(1, this.relay.step(now) - performance.now())).unref()
   }
 
+  /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. */
+  keepIn(disk: Disk): number {
+    this.relay.shelf = disk
+    return disk.bringBack(this.relay, performance.now())
+  }
   /** `comes` may refuse a line. */
   take(server: Server, comes: (request: IncomingMessage) => boolean = () => true): void {
     server.on('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {

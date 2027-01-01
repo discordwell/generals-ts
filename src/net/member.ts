@@ -2,7 +2,7 @@
 
 import { toBytes } from './bytes.ts'
 import type { Game } from './game.ts'
-import { CLOSED, type Closed, type DownLetter, downLetter, downPacket, type Seat } from './protocol.ts'
+import { CLOSED, type Closed, type DownLetter, downLetter, downPacket, type Hello, type Seat } from './protocol.ts'
 import { Inflow, Outflow, Store } from './streams.ts'
 
 /** A line to one player, as the server makes it. */
@@ -49,13 +49,15 @@ export class Member {
   /** The room is his. */
   isOwner = false
   goneAt: number
-  /** Which page of the player it is that holds the other ends of the streams. */
-  life: number
+  /** Which page of the player it is that holds the other ends of the streams. Null: none, since the relay has started again. */
+  life: number | null
   inflow = new Inflow()
   letters = new Outflow(new Store())
   /** The game that he plays or watches, and what he has of it. */
   game: Game | null = null
   frames: Outflow | null = null
+  /** What he has of it, when that is more than the relay has. */
+  lacking: NonNullable<Hello['has']> | null = null
   /** He knows that it is over. */
   isToldOver = false
   /** Frames of it that he has run, and that were on their way when he was last sent something. */
@@ -91,7 +93,7 @@ export class Member {
   private budget: number = BURST
   private budgetAt: number
 
-  constructor(token: string, life: number, seat: Seat, now: number) {
+  constructor(token: string, life: number | null, seat: Seat, now: number) {
     this.token = token
     this.life = life
     this.seat = seat
@@ -115,12 +117,14 @@ export class Member {
     this.frames?.restart()
     return isNew
   }
-  watch(game: Game | null): void {
+  /** `from`: he has so many bytes of it. */
+  watch(game: Game | null, from = 0): void {
     this.game = game
-    this.frames = game && new Outflow(game.stream)
+    this.frames = game && new Outflow(game.stream, 1, from)
     if (this.frames) this.frames.more = this.letters.more
     this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
     this.isWaitedFor = this.isToldOver = this.hasLeft = false
+    this.lacking = null
   }
   /** What he says of his line. */
   loses(isMissing: boolean, more: number): void {

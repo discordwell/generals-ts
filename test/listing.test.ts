@@ -15,7 +15,7 @@ class Guest {
   constructor(relay: Relay, code: string, name: string, address: string) {
     this.relay = relay
     relay.open(this.connection, address, 0)
-    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: crypto.getRandomValues(new Uint8Array(16)), life: 1, name, loads: 0 } }), 0)
+    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: crypto.getRandomValues(new Uint8Array(16)), life: 1, name, loads: 0, isBack: false, has: null } }), 0)
   }
   tell(letter: UpLetter): void {
     const bytes = toBytes(upLetter, letter)

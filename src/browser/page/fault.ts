@@ -103,18 +103,24 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
 
   let isMenuOpen = false
   let isSilent = false
+  /** The program that hands out the game's files has ended, and the worker waits for it (disk.ts). */
+  let isWaiting = false
   let shown: ReturnType<typeof setTimeout> | undefined
   const show = (message = '', act?: HTMLElement): void => {
     clearTimeout(shown)
-    words.replaceChildren(message || (isSilent ? 'The game does not respond.' : ''), ' ', act ?? '')
-    save.hidden = more.hidden = message !== ''
-    corner.hidden = message === '' && !isMenuOpen && !isSilent
+    words.replaceChildren(message || (isWaiting ? 'Reconnecting' : isSilent ? 'The game does not respond.' : ''), ' ', act ?? '')
+    save.hidden = more.hidden = message !== '' || isWaiting
+    corner.hidden = message === '' && !isMenuOpen && !isSilent && !isWaiting
     if (message !== '') shown = setTimeout(show, act ? 60_000 : 12_000)
   }
   link.on<number | null>('fault menu', now => {
     isMenuOpen = now !== null
     onMenu(isMenuOpen)
     if (save.hidden && !corner.hidden) return // The words that are there go by themselves.
+    show()
+  })
+  link.on<boolean>('waits', is => {
+    isWaiting = is
     show()
   })
   // In a game against others.

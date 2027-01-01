@@ -25,6 +25,7 @@ wait for the slowest. Here a relay stands in the middle.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
   Such a machine still shows a picture each 66 ms. The relay sees it after about a second, and is back at full speed some six seconds after the machine can do more.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Who only watches gets the stream later, as the room says.
+- **The relay's program may end in the middle of a game**, by a crash or with its machine. Everybody is back in the same game at the same frame as soon as it has started again: see "A relay that ends".
 - The relay does not know the game. An order is some bytes with a slot. It checks only who sends, how much and how often, and compares the checksums that the players send as numbers.
 
 ## Every packet can be lost
@@ -41,9 +42,24 @@ kernel of a Linux machine makes bad.
 Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 packets lost, when each packet still carried the two before it: from an order to its frame 109 ms in the middle and 143 in 99 of 100 cases, over a single WebSocket
 137 and 339; the stream stands still for more than 100 ms once in 24 minutes, over a single one 60 times. With 5 of 100 lost: 150 and 223 ms, over a single one 363 and 644.
 
+## A relay that ends
+
+While a game runs the relay keeps it in a file (`src/net/shelf.ts`, `tools/relay/shelf.ts`): the stream of its frames, and the room, which is who is there and the token that gives him his place, what has been agreed on, how long each has been waited for, and who is paused or let go. No address is in it. Each frame is
+written down before anybody gets it, which costs 6 microseconds, so no player ever has a frame that the file lacks. An hour of eight players is some 2 MB. With the end of the game the file is deleted.
+
+- **When the program starts again** it reads the files, and the rooms stand as they were, with the clock still until all are there or their time is up. The pages say "Reconnecting" and try again at least every three seconds.
+- **The letters begin anew, and the game does not.** The relay knows nothing any more of the two streams of letters, tells each page so (`anew`), and hears from it how much it has of the game's stream, with a sum of all of it. When that is right the next frame is all that comes (`stands`).
+  What the page has said and nobody has confirmed it says again. Orders go again only when they are in no frame, so none is lost and none counts twice.
+- **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like: else the relay would have to read each game from its first frame.
+- **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). Whoever has something else than the others have gone on with gets the game from its beginning.
+- **When the disk is full** the game goes on, and its file is given up until there is room again. A room between two games is not kept.
+
+`node judge/net.ts --random 1000 --crashes` lets the relay end at any moment of short games, also with files that have lost their end.
+
 ## How the frames are packed
 
 `src/net/pack.ts` is the rule, both for writing and for reading. Another program that reads the stream has to do the same to the bit. What a frame holds is a row of bytes, and each bit of them is written with the chance that it has by what came before.
+A block of exactly two zeros is no frame. Behind it all of this begins as if nothing had come before.
 
 - **The number.** `low` = 0 and `high` = 2^32 - 1 at the beginning of a frame. A bit that is 1 with the chance `p` of 4096 divides them at `middle = low + floor((high - low) / 4096) * p`: 1 is the part up to `middle`, 0 the part behind it. As long as
   the highest bytes of both are equal that byte is written, and both move up by 8 bits, `low` with zeros and `high` with ones behind. At the end of the frame the shortest number between the two is written, and zeros at its end are left out, but

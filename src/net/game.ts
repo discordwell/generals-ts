@@ -1,12 +1,12 @@
 // One game of a room: the relay's clock, the frames that it closes, and for whom it stands still.
 
-import { toBytes } from './bytes.ts'
+import { joined, Malformed, toBytes } from './bytes.ts'
 import type { FrameChange, FrameEntry } from './line.ts'
 import { type Member, Toll } from './member.ts'
 import { Pack } from './pack.ts'
 import { Patience } from './patience.ts'
 import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, slotsIn, type Waiting } from './protocol.ts'
-import { LARGEST_BLOCK, Store } from './streams.ts'
+import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
 
 /** After so many milliseconds without a connection a player is gone. */
 const GONE = 1000
@@ -42,13 +42,29 @@ const KEPT = 1 << 20
 /** The game sends a checksum each 100 frames. No more than one for so many are kept. */
 const SUMS = 20
 
+/** A block of the stream that is no frame: what comes behind it is packed as if nothing had come before. Pack never writes it, since it leaves out zeros at the end. */
+export const ANEW = Uint8Array.of(0, 0)
+export const isAnew = (block: Uint8Array): boolean => block.length === 2 && block[0] === 0 && block[1] === 0
+
+/** What a game knows beside its stream. */
+export interface Past {
+  stream: Uint8Array
+  isPaused: boolean
+  /** What happens to players in the next frame. */
+  pending: FrameChange[]
+}
+
 const sizeOf = (entry: FrameEntry): number => 'bytes' in entry ? entry.bytes.length + 4 : 1
 
 export class Game {
   readonly number: number
   /** The room as it was at the start, and behind it a block for each frame. */
   readonly stream = new Store(0x10000)
-  private readonly pack: Pack
+  private readonly slots: number
+  /** Null when this is the game of a relay that has ended, as long as no frame has come to it here. */
+  private pack: Pack | null
+  /** Where ANEW stands in the stream. */
+  private readonly anew = new Set<number>()
   /** For each slot the last frame with something of his. */
   readonly given: number[] = []
   /** Frames that those who watch are behind. */
@@ -82,16 +98,69 @@ export class Game {
   private readonly sums = new Map<number, Map<number, number>>()
   private differsAt: number = Infinity
 
-  constructor(setup: Room, players: Member[]) {
+  /** `past`: of a game that goes on here. */
+  constructor(setup: Room, players: Member[], past: Past | null = null) {
     this.number = setup.game
     this.late = (setup.watch ?? 0) * FRAMES_PER_SECOND
     this.wait = { ...setup.wait, each: setup.wait.each * 1000, inAll: setup.wait.inAll * 1000 }
     this.players = players
     this.patience = new Patience(setup)
-    for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll() })
-    this.stream.block(toBytes(room, setup))
-    this.pack = new Pack(slotsIn(setup))
-    this.shown = { frames: 0, end: this.stream.length, at: 0, early: 0 }
+    this.slots = slotsIn(setup)
+    if (past) {
+      // Not a single frame is closed before they are back.
+      for (const player of players) player.isWaitedFor = !player.seat.isLetGo
+      this.pack = null
+      this.append(past.stream)
+      this.closed -= 1 // The first block is the room.
+      this.isPaused = past.isPaused
+      for (const change of past.pending) this.add(change)
+    } else {
+      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll() })
+      this.pack = new Pack(this.slots)
+      this.stream.block(toBytes(room, setup))
+    }
+    this.shown = { frames: 0, end: this.stream.after(0), at: 0, early: 0 }
+    this.show(this.closed - this.late, 0, 0)
+  }
+  private append(blocks: Uint8Array): void {
+    for (const { at, block } of blocksOf(blocks)) {
+      if (isAnew(block)) this.anew.add(this.stream.length + at)
+      else this.closed += 1
+    }
+    this.stream.append(blocks)
+  }
+  /** How many of the bytes that a player has of this game are right. What this relay lacks is so until he has given it. */
+  agreed({ bytes, sum }: { bytes: number; sum: number }): number {
+    if (bytes > this.stream.length) return this.pack ? 0 : this.stream.length
+    return sumOn(0, this.stream.read(0, bytes)) === sum ? bytes : 0
+  }
+  /** The end of the stream from a player who has got more of it than this relay. `sum` is that of all of it. */
+  lacked(at: number, bytes: Uint8Array, sum: number): boolean {
+    if (this.pack || at !== this.stream.length) return false
+    const before = this.stream.read(0, at)
+    if (sumOn(sumOn(0, before), bytes) !== sum) return false
+    this.append(bytes)
+    // What has become of players in these frames nobody here knows, and only whoever reads the stream from its beginning can read its end.
+    for (const { at, entries } of framesOf(joined([before, bytes]), this.slots)) if (at >= before.length) for (const entry of entries) if ('change' in entry) this.know(entry)
+    return true
+  }
+  private know({ slot, change }: FrameChange): void {
+    const player = this.players.find(({ seat }) => seat.place === slot)
+    if (!player) return
+    player.seat.isLetGo = change === 'computer' || change === 'stands'
+    if (player.seat.isLetGo || change === 'back') return
+    player.seat.isOut = true
+    this.players = this.players.filter(other => other !== player)
+  }
+  /** A frame has been closed here, so nobody can give any more that were closed before. */
+  get isOn(): boolean {
+    return this.pack !== null
+  }
+  get pending(): FrameChange[] {
+    return this.open.filter((entry): entry is FrameChange => 'change' in entry)
+  }
+  get isPausedNow(): boolean {
+    return this.isPaused
   }
 
   /** The next letters have to wait for the next frame. Not while the clock stands still: the one that lets it go on may be among them. */
@@ -295,8 +364,14 @@ export class Game {
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
     this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
+    if (!this.pack) {
+      this.anew.add(this.stream.length)
+      this.stream.block(ANEW)
+      this.pack = new Pack(this.slots)
+    }
     this.stream.block(this.pack.write(entries))
     this.closed += 1
+    if (entries.some(entry => 'change' in entry)) this.isChanged = true
     for (const { slot } of entries) this.given[slot] = this.closed
     this.closedAt = time
     this.early = Math.max(0, time - now)
@@ -309,7 +384,7 @@ export class Game {
   private show(until: number, at: number, early: number): void {
     const { shown } = this
     if (shown.frames < until) Object.assign(shown, { at, early })
-    for (; shown.frames < until; ++shown.frames) shown.end = this.stream.after(shown.end)
+    for (; shown.frames < until; ++shown.frames) shown.end = this.stream.after(this.anew.has(shown.end) ? this.stream.after(shown.end) : shown.end)
   }
 
   /** The checksums of all when they are there and differ for the first time. */
@@ -329,5 +404,24 @@ export class Game {
   }
 }
 
+/** Throws Malformed when the last one is not whole. */
+export function* blocksOf(bytes: Uint8Array): Generator<{ at: number; block: Uint8Array }> {
+  for (let at = 0; at < bytes.length;) {
+    const length = lengthIn(bytes, at)
+    const from = at + (length?.head ?? 0), to = from + (length?.size ?? 0)
+    if (!length || to > bytes.length) throw new Malformed('block')
+    yield { at, block: bytes.subarray(from, to) }
+    at = to
+  }
+}
+/** All frames of a stream, from its first block on, which is the room. */
+function* framesOf(stream: Uint8Array, slots: number): Generator<{ at: number; entries: readonly FrameEntry[] }> {
+  let pack = new Pack(slots)
+  for (const { at, block } of blocksOf(stream)) {
+    if (at === 0) continue
+    if (isAnew(block)) pack = new Pack(slots)
+    else yield { at, entries: pack.read(block) }
+  }
+}
 const slotsOf = (players: Member[]): number[] => players.map(({ seat }) => seat.place)
 const isSame = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean => a?.join() === b?.join()

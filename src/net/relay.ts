@@ -5,6 +5,7 @@ import type { Listed } from './listing.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
 import { RelayRoom, type RoomNow } from './room.ts'
+import { fromEntries, type Shelf } from './shelf.ts'
 
 export const LIMITS = {
   rooms: 500,
@@ -61,6 +62,8 @@ export class Relay {
   private readonly random: (size: number) => Uint8Array
   private readonly limits: typeof LIMITS
   private readonly sign: string
+  /** Where running games are kept. It is set before anybody comes. */
+  shelf: Shelf | null = null
   private readonly rooms = new Map<string, Kept>()
   /** Codes that are good before anybody is there, and again after everybody has gone. With each how many games it has had: a page that is still there, and whoever keeps recordings, know a game by its number. */
   private readonly standing = new Map<string, number>()
@@ -78,6 +81,27 @@ export class Relay {
     this.random = random
     this.limits = { ...LIMITS, ...limits }
     this.sign = sign
+  }
+  /** A room with its game, as Shelf has kept it. So many of the bytes are good, and the next ones come behind them. Null: it cannot stand again, or there is no place for it. */
+  again(bytes: Uint8Array, now: number): number | null {
+    try {
+      const entries = fromEntries(bytes)
+      if (!entries || this.rooms.size >= this.limits.rooms || this.bytes + entries.stream.length > this.limits.bytes) return null
+      const { kept, stream, size } = entries
+      const { code } = kept.room
+      if (this.rooms.has(code) || !code.startsWith(this.sign)) return null
+      const room = RelayRoom.again(kept, stream, this.random, now, this.shelf)
+      if (kept.isStanding) this.standing.set(code, room.games)
+      this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now })
+      return size
+    } catch (error) {
+      if (!(error instanceof Malformed)) throw error
+      return null
+    }
+  }
+  /** All codes that stand. */
+  get codes(): string[] {
+    return [...this.standing.keys()]
   }
   get counts(): { rooms: number; players: number; watchers: number } {
     const places = [...this.peers.values()].flatMap(({ member }) => member ? [member.seat.place] : [])
@@ -98,6 +122,10 @@ export class Relay {
       counts.set(address, count + 1)
       return [listed]
     })
+  }
+  /** Whoever sits at the machine on which this runs is in a room. */
+  get isOwnerHere(): boolean {
+    return [...this.peers.values()].some(({ isOwner, member }) => isOwner && member !== null)
   }
   /** Of everybody in a room, as hexadecimal numbers. */
   tokensOf(code: string): string[] {
@@ -168,7 +196,7 @@ export class Relay {
     const isStanding = this.standing.has(hello.code)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
-    const member = kept.room.join(connection, token, hello.life, hello.name, peer.address, now, hello.code === '' || (isStanding && peer.isOwner))
+    const member = kept.room.join(connection, token, hello, peer.address, now, hello.code === '' || (isStanding && peer.isOwner))
     if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member
@@ -187,7 +215,8 @@ export class Relay {
     return this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
   }
   private add(code: string, address: string, maker: string, now: number): Kept {
-    const kept = { room: new RelayRoom(code, this.random, now, this.standing.get(code)), address, maker, madeAt: now, usedAt: now }
+    const games = this.standing.get(code)
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined }), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
   }
@@ -230,6 +259,7 @@ export class Relay {
   }
   private end({ room }: Kept): void {
     this.rooms.delete(room.code)
+    room.forget()
     if (this.standing.has(room.code)) this.standing.set(room.code, room.games)
     for (const { connection } of room.members) {
       if (!connection) continue

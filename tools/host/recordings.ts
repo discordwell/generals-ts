@@ -29,7 +29,7 @@ const BYTES = 230
 const SHORTEST = 30 * 30
 
 const two = (part: number): string => String(part).padStart(2, '0')
-function clock(now = new Date()): string {
+function clock(now: Date): string {
   const [day, time] = [[now.getMonth() + 1, now.getDate()], [now.getHours(), now.getMinutes()]].map(parts => parts.map(two)) as [string[], string[]]
   return `${now.getFullYear()}-${day.join('-')} ${time.join('.')}`
 }
@@ -50,10 +50,10 @@ export class Recordings {
 
   /** Every second. Who has played is known only as long as the game runs. */
   look(): void {
-    for (const { code, phase, game, players } of this.relay.list) {
+    for (const { code, phase, game, players, seconds } of this.relay.list) {
       if (phase === 'room') continue
       const key = `${code}/${game}`
-      if (!this.games.has(key) && this.games.size < MOST) this.games.set(key, { began: clock(), players, seats: new Set(), file: '', frames: 0 })
+      if (!this.games.has(key) && this.games.size < MOST) this.games.set(key, { began: clock(new Date(Date.now() - seconds * 1000)), players, seats: new Set(), file: '', frames: 0 })
       for (const token of this.relay.tokensOf(code)) this.games.get(key)?.seats.add(token)
     }
   }

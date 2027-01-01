@@ -3,7 +3,9 @@
 import type { Client, Connect } from '../src/net/client.ts'
 import { BRIDGED, CHANGES } from '../src/net/line.ts'
 import type { Connection } from '../src/net/member.ts'
-import type { Relay } from '../src/net/relay.ts'
+import { joined } from '../src/net/bytes.ts'
+import { Relay } from '../src/net/relay.ts'
+import type { Shelf } from '../src/net/shelf.ts'
 
 export function dice(seed: number): () => number {
   let state = seed >>> 0
@@ -69,14 +71,66 @@ export class World {
 }
 const isBefore = (a: { at: number; order: number }, b: { at: number; order: number }): boolean => a.at < b.at || (a.at === b.at && a.order < b.order)
 
-/** Lets the relay's clock run in the world. */
-export function runRelay(world: World, relay: Relay): void {
+/** Lets the relay's clock run in the world, as long as it is there. */
+export function runRelay(world: World, relay: Relay, isThere = (): boolean => true): void {
   const step = (): void => {
+    if (!isThere()) return
     const next = relay.step(world.now)
     // Clocks of real machines wake up late.
     world.at(Math.max(next, world.now + 1) + world.random() * 1.5, step)
   }
   step()
+}
+
+/** A relay whose program may end at any moment and start again. */
+export class Service implements Shelf {
+  /** Null while there is none. */
+  relay: Relay | null = null
+  /** What is kept, as on a disk. */
+  readonly files = new Map<string, Uint8Array[]>()
+  isFull = false
+  /** Of what stood again. */
+  readonly stood: number[] = []
+  private readonly world: World
+
+  constructor(world: World) {
+    this.world = world
+    this.start()
+  }
+  begin(code: string, bytes: Uint8Array): boolean {
+    this.files.delete(code)
+    if (!this.isFull) this.files.set(code, [bytes])
+    return !this.isFull
+  }
+  add(code: string, bytes: Uint8Array): boolean {
+    if (this.isFull) this.files.delete(code)
+    this.files.get(code)?.push(bytes)
+    return !this.isFull
+  }
+  remove(code: string): void {
+    this.files.delete(code)
+  }
+  start(): void {
+    const { world } = this
+    const relay = this.relay = new Relay(world.bytes)
+    relay.shelf = this
+    for (const [code, pieces] of [...this.files]) {
+      const bytes = joined(pieces)
+      const size = relay.again(bytes, world.now)
+      this.stood.push(size ?? 0)
+      if (size === null) this.files.delete(code)
+      else this.files.set(code, [bytes.slice(0, size)])
+    }
+    runRelay(world, relay, () => this.relay === relay)
+  }
+  /** With a power cut the last bytes of each file are lost: so many of them. */
+  end(lost = 0): void {
+    this.relay = null
+    for (const [code, pieces] of this.files) {
+      const bytes = joined(pieces)
+      this.files.set(code, [bytes.slice(0, Math.max(0, bytes.length - lost))])
+    }
+  }
 }
 
 /** Bytes to the relay and from it, with the heads of all layers. */
@@ -105,11 +159,20 @@ export interface LineKind {
 }
 
 /** A line to the relay. */
-export function line(world: World, relay: Relay, kind: LineKind, address = 'a'): Connect {
+export function line(world: World, where: Relay | Service, kind: LineKind, address = 'a'): Connect {
+  const relayNow = (): Relay | null => where instanceof Service ? where.relay : where
   const { roundTrip, loss, jitter = 0, sockets, breaks = [] } = kind
   const brokenUntil = (time: number): number => breaks.find(([from, to]) => time >= from && time < to)?.[1] ?? 0
   return events => {
     let isClosed = false
+    /** The one at the other end. When its program has ended the system there says so, but not to a line that only loses packets. */
+    let relay: Relay | null = null
+    const isGone = (): boolean => relay !== null && relay !== relayNow()
+    const look = (): void => {
+      if (isClosed) return
+      if (isGone() && sockets > 0) return close(true)
+      if (where instanceof Service) world.at(world.now + 50, look)
+    }
     /** One direction. */
     const way = (direction: 'up' | 'down', arrive: (packet: Uint8Array) => void): ((packet: Uint8Array) => void) => {
       const last = new Array<number>(sockets).fill(0)
@@ -145,16 +208,19 @@ export function line(world: World, relay: Relay, kind: LineKind, address = 'a'):
       world.at(world.now + roundTrip / 2 + jitter + 1, () => {
         if (isClosed) return
         isClosed = true
-        relay.closed(connection, world.now)
+        if (!isGone()) relay?.closed(connection, world.now)
         if (isByRelay) events.closed()
       })
     }
-    const up = way('up', packet => relay.receive(connection, packet, world.now))
+    const up = way('up', packet => void (isGone() || relay?.receive(connection, packet, world.now)))
     const open = (): void => {
       if (isClosed) return
       if (brokenUntil(world.now)) return world.at(world.now + 1000, open)
+      relay = relayNow()
+      if (!relay) return close(true)
       relay.open(connection, address, world.now)
       events.opened()
+      look()
     }
     world.at(world.now + roundTrip * 1.5, open)
     return { most: connection.most, repeats: connection.repeats, send: up, close: () => close(false) }
@@ -199,6 +265,8 @@ export class Robot {
   private orders: { at: number; sum: number }[] = []
   private movedAt: number = 0
   private loadedAt: number = Infinity
+  /** The one that he plays: the same one begins again when what he had of it was wrong. */
+  private setup: Client['setup'] = null
 
   constructor(world: World, client: Client, machine: Partial<Machine> = {}, ordersInMinute = 90) {
     this.world = world
@@ -216,7 +284,7 @@ export class Robot {
   /** The other page of the same player. */
   reload(client: Client): void {
     this.client = client
-    this.game = 0
+    this.setup = null
     this.isReloaded = true
   }
   private play(now: number): number {
@@ -224,7 +292,9 @@ export class Robot {
     client.step()
     for (const event of client.events()) this.events.push(`${Math.round(now)} ${JSON.stringify(event)}`)
     if (!client.setup) return 0
-    if (client.setup.game !== this.game) {
+    if (client.setup !== this.setup) {
+      this.setup = client.setup
+      if (client.setup.game === this.game) this.isReloaded = true
       this.game = client.setup.game
       this.slot = client.slot
       this.states.length = 1

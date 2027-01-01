@@ -6,13 +6,13 @@
 // --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey
 
 import { isMainThread, workerData } from 'node:worker_threads'
-import { handOutGames } from './games.ts'
+import { type GamesOptions, handOutGames } from './games.ts'
 import { type HostOptions, serve } from './server.ts'
 import { showWindow } from './window.ts'
 
-export type Work = { kind: 'rooms' } & HostOptions | { kind: 'games'; page: string }
+export type Work = { kind: 'rooms' } & HostOptions | { kind: 'games' } & GamesOptions
 
 const work = workerData as Work
 if (isMainThread) await showWindow(new URL(import.meta.url))
 else if (work.kind === 'rooms') serve(import.meta.dirname, work)
-else await handOutGames(import.meta.dirname, work.page)
+else await handOutGames(import.meta.dirname, work)

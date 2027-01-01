@@ -8,10 +8,15 @@ import type { RoomNow } from '../../src/net/room.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
 import { isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
+import { Disk } from '../relay/shelf.ts'
 
 export type FromServer =
-  /** `code` is that of the room for this evening. */
-  | { kind: 'open'; port: number; code: string }
+  /** `codes`: that of the room for this evening, or those whose links were given away before the program ended in the middle of a game. Then `isBack`: that game goes on. */
+  | { kind: 'open'; port: number; codes: string[]; isBack: boolean }
+  /** So it is, and nobody on this machine has come back to it. */
+  | { kind: 'alone' }
+  /** Nothing is left of the games that ran. */
+  | { kind: 'forgotten' }
   /** `thin`: the line to the outside is too thin for so many people. */
   | { kind: 'rooms'; rooms: RoomNow[]; thin: Relay['thin'] }
   /** Another room, whose link can be given away. */
@@ -28,10 +33,17 @@ export type ToServer =
   | { kind: 'files'; address: string }
   /** One more room, please. */
   | { kind: 'stand' }
+  /** No game shall go on when this program starts again. */
+  | { kind: 'forget' }
 
 /** All codes and all addresses of files begin with it. */
 const SIGN = 'go'
 const PORTS = 10
+/** So many milliseconds a page that is still open may take to come back. */
+const COMES_BACK = 8000
+
+/** Where running games are kept. A link has the port in it, so they can only go on at the same one. */
+export const keptAt = (folder: string, port: number): string => join(folder, 'rooms', String(port))
 
 /** What the thread of the window says to this one when it begins. */
 export interface HostOptions { port: number; hasList: boolean }
@@ -43,7 +55,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   const RECORDING = `/${SIGN}/recording/`
   const PICTURES = `/${SIGN}/art/`
   const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
-  const { server, rooms: { relay } } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
+  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere
@@ -60,22 +72,34 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
     response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(link)
     return true
   } })
+  const { relay } = rooms
   // A recording may come over a slow line.
   server.requestTimeout = 120_000
   const recordings = new Recordings(join(folder, '../recordings'), relay, count => say({ kind: 'recordings', count }))
   parentPort!.on('message', (message: ToServer) => {
     if (message.kind === 'link') link = message.address
     else if (message.kind === 'files') page.beside = message.address
-    else say({ kind: 'stands', code: relay.stand() })
+    else if (message.kind === 'forget') {
+      disk?.clear()
+      say({ kind: 'forgotten' })
+    } else say({ kind: 'stands', code: relay.stand() })
   })
 
   let port = wanted
+  let disk: Disk | null = null
   server.on('error', (error: NodeJS.ErrnoException) => {
     const isTaken = !server.listening && (error.code === 'EADDRINUSE' || error.code === 'EACCES')
     if (isTaken && ++port < wanted + PORTS) server.listen(port)
     else say({ kind: 'failed', why: error.message })
   })
-  server.on('listening', () => say({ kind: 'open', port: (server.address() as AddressInfo).port, code: relay.stand() }))
+  server.on('listening', () => {
+    const { port } = server.address() as AddressInfo
+    disk = new Disk(keptAt(folder, port))
+    const isBack = rooms.keepIn(disk) > 0
+    const { codes } = relay
+    say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack })
+    if (isBack) setTimeout(() => relay.isOwnerHere || say({ kind: 'alone' }), COMES_BACK)
+  })
   server.listen(port)
 
   let said = ''

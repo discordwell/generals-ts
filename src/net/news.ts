@@ -3,7 +3,7 @@
 import { toBytes } from './bytes.ts'
 import { type Changed, downLetter, type Room, roomHead, seatState, seatWho } from './protocol.ts'
 
-const isSame = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && a.length === b.length && a.every((byte, i) => byte === b[i])
+export const isSame = (a: Uint8Array | undefined, b: Uint8Array): boolean => a !== undefined && a.length === b.length && a.every((byte, i) => byte === b[i])
 
 /** At the relay. */
 export class News {

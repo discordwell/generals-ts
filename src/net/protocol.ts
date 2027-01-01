@@ -2,12 +2,12 @@
 //
 // Three streams of bytes run between them: letters from the player, letters from the relay, and the frames of the game. A stream is a row of blocks, each with its length in front: a block is one letter, or one
 // frame with its entries, packed (pack.ts; an empty frame is one byte). A packet carries pieces of streams, each with its place in the stream, and says how far the other side's streams have come. So a packet may be lost, come
-// twice or late, and after a new connection both go on where they were.
+// twice or late, and after a new connection both go on where they were. When the relay has started again it knows nothing of the two streams of letters ('anew'), and they begin anew; that of the frames goes on ('stands').
 
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 10
+export const PROTOCOL = 11
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -204,6 +204,8 @@ export const upLetter = message({
   piece: { bytes: blob(MOST.piece) },
   /** Out of the room. The place is free. */
   bye: {},
+  /** What the relay lacks of the stream of this game, as an answer to 'stands'. */
+  rest: { game: uint, at: uint, bytes: blob(MOST.packet) },
 })
 /** The place in `set` for the game's own values. */
 export const GAME = PLACES
@@ -222,12 +224,17 @@ export const downLetter = message({
   wanted: { name },
   file: { name, size: upTo(MOST.file) },
   piece: { bytes: blob(MOST.piece) },
+  /**
+   * To somebody who has said in `hello` what he has of this game: so many bytes of it are right. If he has more he gives the rest. If none are right the game comes to him from the beginning.
+   * The game has so many frames, and orders of his that are in none of them have been lost. `isOn`: it goes on already. Else somebody may still give more of them, and they end where the stream is packed anew.
+   */
+  stands: { game: uint, right: uint, frames: uint, isOn: flag },
 })
 export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
 
-/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there. */
-export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed'] as const
+/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there, and for 'anew': the relay knows nothing of the streams of this page, which has to begin them anew. */
+export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed', 'anew'] as const
 export type Closed = (typeof CLOSED)[number]
 
 export class OtherProtocol extends Error {}
@@ -253,7 +260,12 @@ export const hello = record({
   name,
   /** So many kilobits a second came of the page from whoever hands it out, or 0: the browser had it already. */
   loads: uint,
+  /** The relay has answered to this life before. */
+  isBack: flag,
+  /** What this page has of the running game, when the letters begin anew: so many bytes of its stream, and their sum (sumOn). */
+  has: orNull(record({ game: uint, bytes: uint, sum: word })),
 })
+export type Hello = ValueOf<typeof hello>
 
 /** From a player to the relay. */
 export const upPacket = parts({

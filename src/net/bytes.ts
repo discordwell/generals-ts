@@ -82,6 +82,15 @@ export const uint: Field<number> = {
     return value
   },
 }
+export function joined(parts: readonly Uint8Array[]): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    bytes.set(part, at)
+    at += part.length
+  }
+  return bytes
+}
 /** A block of a stream: its length and its bytes. */
 export function withLength(bytes: Uint8Array): Uint8Array {
   const writer = new Writer()
