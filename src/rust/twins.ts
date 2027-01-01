@@ -39,7 +39,11 @@ export function onlyByRust(logic: GameLogic, act: () => void): void {
   }
 }
 /** It is still found until the end of the frame, by what is seen of its end. */
-export const destroy = (logic: GameLogic, thing: Thing): void => GameLogic.prototype.destroyObject.call(logic, thing)
+export function destroy(logic: GameLogic, thing: Thing): void {
+  // Whom a shot has killed at the end of a frame Rust calls destroyed, and has gone one frame later: here that means somebody who goes already, and he would stand for ever.
+  thing.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED, false)
+  GameLogic.prototype.destroyObject.call(logic, thing)
+}
 /** Its number is free at once: somebody new may have it in the same frame, and would be gone with this one at the end of it. */
 export function remove(logic: GameLogic, thing: Thing): void {
   destroy(logic, thing)

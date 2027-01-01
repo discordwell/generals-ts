@@ -2,14 +2,13 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, GameLogic, Object as Thing, type ThingTemplate } from '../src/engine/all.ts'
+import { G, GameLogic, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type ThingTemplate } from '../src/engine/all.ts'
 import { destroy, make, onlyByRust } from '../src/rust/twins.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
 function thing(id: number, onDestroy: () => void = () => {}): Thing {
-  let isDestroyed = false
   const it: Thing = Object.assign(Object.create(Thing.prototype), {
-    m_id: id, isDestroyed: () => isDestroyed, setStatus: () => { isDestroyed = true }, getBehaviorModules: () => [], m_behaviors: [], getAIUpdateInterface: () => null, onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
+    m_id: id, m_status: new ObjectStatusMaskType(), setStatus: (status: ObjectStatusMaskType) => { it.m_status.set_BitFlags(status) }, getBehaviorModules: () => [], m_behaviors: [], getAIUpdateInterface: () => null, onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
   })
   logic.addObjectToLookupTable(it)
   return it
@@ -40,4 +39,11 @@ test('a twin that goes takes nobody with it', () => {
   // At the end of a game everybody goes, as without Rust.
   logic.destroyObject(rider)
   assert.ok(rider.isDestroyed())
+})
+
+test('whom Rust has called destroyed a frame before he has gone goes here too', () => {
+  const victim = thing(10), before = logic.m_objectsToDestroy.length
+  victim.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)
+  destroy(logic, victim)
+  assert.equal(logic.m_objectsToDestroy.length, before + 1)
 })
