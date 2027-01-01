@@ -4,6 +4,7 @@
  *
  *   FAST=1 rust/x wasm web && node judge/rustsaves.ts <folder of Zero Hour, with Generals in ZH_Generals> [--sides 2,3] [--map "tournament desert"] [--level H] [--last 54000] [--every 900] [--original] [--keep FOLDER] [--states FOLDER]
  *
+ * --balance FILE: with a balance set or the events of a pack (docs/balance.md).
  * --sides: two of the twelve armies by their numbers, 2 to 13; "all" plays six games in which each of them is once. --keep: a file that is not read right is kept there. Nothing of it may go into the repository.
  * --states: Rust's whole state before each saving and behind the loading. `rust/x run line loaded FOLDER/900-before FOLDER/900-after` names each field that is another one then.
  */
@@ -12,13 +13,14 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { AvailableGameInfo, G, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, REPAIRS, SaveCode, SaveFileType, setStringInRegistry, Snapshot, Version, XferDisk, XferLoad } from '../src/engine/all.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
+import { listOfFile } from './balances.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   sides: { type: 'string', default: 'all' }, map: { type: 'string', default: 'tournament desert' }, level: { type: 'string', default: 'H' }, last: { type: 'string', default: '27000' }, every: { type: 'string', default: '900' },
-  original: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, keep: { type: 'string' }, states: { type: 'string' },
+  original: { type: 'boolean', default: false }, balance: { type: 'string' }, seed: { type: 'string', default: '1' }, keep: { type: 'string' }, states: { type: 'string' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rustsaves.ts <folder of Zero Hour>, see the head of this file') })())
 
@@ -119,7 +121,7 @@ const pairs = values.sides === 'all' ? [[2, 3], [4, 5], [6, 7], [8, 9], [10, 11]
 let saves = 0
 for (const [a, b] of pairs) {
   const began = performance.now()
-  start(`skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=50000;O=N;S=C${values.level},1,${a},0,-1:C${values.level},2,${b},1,-1:X:X:X:X:X:X:${values.original ? '' : `R1:F${REPAIRS}:`};`)
+  start(`skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=50000;O=N;S=C${values.level},1,${a},0,-1:C${values.level},2,${b},1,-1:X:X:X:X:X:X:${values.original ? '' : `R1:F${REPAIRS}:`}${values.balance ? listOfFile(values.balance) : ''};`)
   G.TheMessageStream!.propagateMessages()
   const levels = new Set<number>()
   try {
