@@ -59,7 +59,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
-  'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  'b1992e4e': { places: [{ at: [400, 1000], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }], isPlayed: true },
   '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
