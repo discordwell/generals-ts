@@ -115,6 +115,12 @@ pub extern "C" fn set_enhance(number: u32, strength: f32) {
     with(|scene, _| scene.enhance = Enhance::of(number, strength));
 }
 
+/// Has the programs built that this needs, and says how many are still to come.
+#[unsafe(no_mangle)]
+pub extern "C" fn prepare(number: u32) -> u32 {
+    with(|scene, _| scene.prepare(&Enhance::of(number, 1.0)))
+}
+
 /// Into which framebuffer the world goes until `close_world`, or 0: enhance_light.rs
 #[unsafe(no_mangle)]
 pub extern "C" fn open_world(width: i32, height: i32) -> u32 {

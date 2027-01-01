@@ -13,8 +13,9 @@
 //   programs    that were built meanwhile. All are made ready before, so this should be 0
 //   first       milliseconds of the very first picture with it, before all that, and how many programs were built for it: what a player feels when it comes on in the middle of a game. Each line needs only what those above it have not built
 //
-//   --count     the passes of a picture for each step instead, and what a card that draws in tiles loads and stores for them, without a card: passes.ts
-//   --plant     three lines more that cost something on purpose: 10 ms of the worker, work for the card, a program for each picture. So one sees that it finds them
+//   --count     the passes of a picture for each step instead, and what a card that draws in tiles loads and stores for them, without a card: passes.ts. It fails when something in a picture waits for the card or is made anew
+//   --plant 10  three lines more that cost something on purpose: so many milliseconds of the worker, work for the card, a program for each picture. So one sees that it finds them
+//   --base 320  what the planted lines and the three in between have on
 //   --only 2    only the lines whose name begins so
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -23,7 +24,7 @@ import { parseArgs } from 'node:util'
 import type { Player } from '../../src/browser/d3d8play.ts'
 import type { Device } from '../../src/browser/d3d8.ts'
 import { BEST } from '../../src/browser/page/settings.ts'
-import { WITHOUT } from '../../src/rust/enhance.ts'
+import { enhanceFrom, WITHOUT } from '../../src/rust/enhance.ts'
 import { lookAtFight, middleOfMap, placeArmies } from '../armies.ts'
 import { openGame } from '../play.ts'
 import { describePasses, recordPicture } from './passes.ts'
@@ -32,7 +33,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     card: { type: 'boolean', default: false }, size: { type: 'string', default: '2880x1800' }, ratio: { type: 'string', default: '2' }, map: { type: 'string', default: 'Tournament Desert' }, units: { type: 'string', default: '300' },
-    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'boolean', default: false }, only: { type: 'string' },
+    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string', default: '320' }, only: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/draw/light.ts FOLDER --card, see the head of this file')
@@ -40,8 +41,9 @@ const [width, height] = values.size.split('x').map(Number) as [number, number]
 
 type Planted = 'worker' | 'card' | 'programs'
 interface Line { name: string; number: number; planted?: Planted }
+const busy = Number(values.plant)
 const without = (...parts: (keyof typeof WITHOUT)[]): number => parts.reduce((sum, part) => sum | WITHOUT[part], 0)
-const BASE: Line = { name: '320 no light', number: 0x320 }
+const base = enhanceFrom(values.base), BASE: Line = { name: values.base === '320' ? '320 no light' : values.base, number: base }
 const LINES: Line[] = [
   { name: '000 original', number: 0 },
   { name: '321 each point', number: 0x321 },
@@ -60,17 +62,17 @@ const LINES: Line[] = [
   { name: '323 one sample', number: 0x323 | without('samples') },
   { name: '324 mirror', number: 0x324 },
   ...(values.plant ? [
-    { name: 'planted: worker', number: 0x320, planted: 'worker' as const }, { name: 'planted: card', number: 0x320, planted: 'card' as const }, { name: 'planted: programs', number: 0x320, planted: 'programs' as const },
+    { name: 'planted: worker', number: base, planted: 'worker' as const }, { name: 'planted: card', number: base, planted: 'card' as const }, { name: 'planted: programs', number: base, planted: 'programs' as const },
   ] : []),
 ].filter(({ name }) => !values.only || name.startsWith(values.only))
 
-interface Order { number: number; planted: Planted | null; milliseconds: number; isAlone: boolean }
+interface Order { number: number; planted: Planted | null; busy: number; milliseconds: number; isAlone: boolean }
 interface Measured { pictures: number; span: number; gap: number; worker: number; clock: [number, number]; fence: number; programs: number; all: number; first: number }
 
 /**
  * In the worker that draws: pictures with this number for so long, as the screen wants them, or, `isAlone`, one right behind the other and none of them onto the screen. The game stands still, so all show the same.
  */
-async function measure({ number, planted, milliseconds, isAlone }: Order): Promise<Measured> {
+async function measure({ number, planted, busy, milliseconds, isAlone }: Order): Promise<Measured> {
   const { player, choose, times } = self as unknown as { player: Player; choose: (number: number) => void; times: Record<'card', number[]> }
   const { gl, screen } = player.d3d as unknown as { gl: WebGL2RenderingContext; screen: { present: () => void } }, draw = player.draw, present = screen.present
   const at = (list: number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))] ?? NaN
@@ -92,7 +94,7 @@ async function measure({ number, planted, milliseconds, isAlone }: Order): Promi
   }
   const empty = gl.createVertexArray(), slow = planted === 'card' ? build('out vec4 o; void main() { float s = 0.; for (int i = 0; i < 300; i++) s += sin(s + gl_FragCoord.x * float(i)); o = vec4(s); }') : null
   const plant = (): void => {
-    if (planted === 'worker') for (const end = performance.now() + 10; performance.now() < end;);
+    if (planted === 'worker') for (const end = performance.now() + busy; performance.now() < end;);
     if (planted === null || planted === 'worker') return
     ;(player.device as Device).lendCard(() => {
       const program = slow ?? build(`out vec4 o; void main() { o = vec4(${Math.random()}); }`)
@@ -206,13 +208,17 @@ try {
   const all = [BASE, ...LINES]
   // All programs, shapes and framebuffers are there before anything counts, and the larger pictures, which take the card time of their own.
   const firsts = new Map<Line, Measured>()
-  for (const line of all) firsts.set(line, await screen.evaluate(measure, { number: line.number, planted: null, milliseconds: 1, isAlone: true }))
+  for (const line of all) firsts.set(line, await screen.evaluate(measure, { busy, number: line.number, planted: null, milliseconds: 1, isAlone: true }))
   const waiting = (): Promise<number> => screen.evaluate(() => { const { player } = self as unknown as { player: Player }; return (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) })
-  for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
+  for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { busy, number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
   say(`${values.map}, ${values.units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come`)
 
   if (values.count) {
-    for (const { name, number } of all) say(describePasses(name, await screen.evaluate(recordPicture, number)))
+    for (const { name, number } of all) {
+      const recorded = await screen.evaluate(recordPicture, number)
+      say(describePasses(name, recorded))
+      if (recorded.held.length > 0) process.exitCode = 1
+    }
   } else {
     const order: Line[][] = [0, 1].map(round => {
       const list = [...LINES]
@@ -230,10 +236,10 @@ try {
     const results: { line: Line; paced: Measured; alone: Measured; process: number }[] = []
     for (const line of [BASE, ...order[0]!, BASE, ...order[1]!, BASE]) {
       const planted = line.planted ?? null, before = await spent(), since = performance.now()
-      const paced = await screen.evaluate(measure, { number: line.number, planted, milliseconds, isAlone: false })
+      const paced = await screen.evaluate(measure, { busy, number: line.number, planted, milliseconds, isAlone: false })
       // What it does in a second, for so many pictures in a second
       const process = (await spent() - before) / (performance.now() - since) / (paced.pictures / paced.span)
-      results.push({ line, paced, process, alone: await screen.evaluate(measure, { number: line.number, planted, milliseconds: milliseconds / 3, isAlone: true }) })
+      results.push({ line, paced, process, alone: await screen.evaluate(measure, { busy, number: line.number, planted, milliseconds: milliseconds / 3, isAlone: true }) })
     }
     const cell = (texts: string[], wide: number): string => texts.join(' ').padStart(wide)
     say(`${'milliseconds'.padEnd(20)}${['a second', 'gap', 'worker', 'clock', 'fence', 'process', 'at most', 'programs', 'first'].map((name, i) => name.padStart([18, 14, 16, 24, 14, 16, 20, 10, 12][i]!)).join('')}`)

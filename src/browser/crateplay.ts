@@ -95,6 +95,7 @@ export class CratePlayer implements CrateHere {
     drawing.drawPart(stage, kept)
     })
   }
+  prepare(enhance: number): number { return this.with(drawing => drawing.prepare(enhance)) ?? 0 }
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null {
     return this.with(drawing => {
       drawing.setEnhance(enhance, strength)

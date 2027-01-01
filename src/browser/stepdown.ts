@@ -56,8 +56,11 @@ export class StepDown {
   /** The step before the last change, and how long a picture took. */
   private old: { at: number; took: number } | null = null
 
-  /** Begins with no more of each part than `first` has. */
-  constructor(most: number, first: number) {
+  private readonly isThere: (enhance: number) => boolean
+
+  /** Begins with no more of each part than `first` has. `isThere` has made what a step needs, and is asked until it is so before one comes back. */
+  constructor(most: number, first: number, isThere: (enhance: number) => boolean = () => true) {
+    this.isThere = isThere
     this.steps = stepsOf(most)
     const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15))
     this.at = begin < 0 ? this.steps.length - 1 : begin
@@ -129,7 +132,7 @@ export class StepDown {
     if (isLate && now - this.late > LATE_FOR && now > this.trusted && !isLast) {
       this.trial = { from: at, gap: usual }
       this.leaveFor(at + 1, middle, now)
-    } else if (now - Math.max(this.crowded, this.changed) > this.patience) {
+    } else if (now - Math.max(this.crowded, this.changed) > this.patience && this.isThere(steps[at - 1]!)) {
       this.old = { at, took: middle }
       this.turnTo(at - 1, now)
     }

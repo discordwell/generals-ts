@@ -169,6 +169,7 @@ functions! {
     draw_arrays_instanced(mode: u32, first: u32, count: u32, instances: u32);
     draw_elements(mode: u32, count: u32, kind: u32, offset: u32);
     draw_elements_instanced(mode: u32, count: u32, kind: u32, offset: u32, instances: u32);
+    programs_to_come() -> u32;
     make_program(vertex: *const u8, vertex_length: usize, pixel: *const u8, pixel_length: usize) -> u32;
     find_uniform(program: u32, name: *const u8, length: usize) -> i32;
     fill_uniform4(place: i32, from: *const f32, count: usize);
@@ -177,11 +178,12 @@ functions! {
     fill_texture(target: u32, level: u32, x: u32, y: u32, layer: u32, width: u32, height: u32, format: u32, kind: u32, from: *const u8, length: usize);
 }
 
+/// It is built beside the thread that draws. Only the first draw with it waits until it is there, or nobody if `programs_to_come` was 0 before.
 pub fn program(vertex: &str, pixel: &str) -> u32 {
     make_program(vertex.as_ptr(), vertex.len(), pixel.as_ptr(), pixel.len())
 }
 
-/// -1 if the program has none of that name, and what is set there is lost, as in WebGL.
+/// What is set there is lost if the program has none of that name, as in WebGL.
 pub fn uniform(program: u32, name: &str) -> i32 {
     find_uniform(program, name.as_ptr(), name.len())
 }

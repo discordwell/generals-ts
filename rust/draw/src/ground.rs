@@ -623,6 +623,24 @@ impl Ground {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
     }
 
+    /// Has the programs built that this needs, for all that has been drawn so far.
+    pub fn prepare(&mut self, enhance: Enhance) {
+        if !enhance.has(FINE, Without::Ground) {
+            return;
+        }
+        for (cuts, programs) in [1, CUTS[0], CUTS[1]].into_iter().zip(&mut self.programs) {
+            for (part, programs) in [Part::Cells, Part::Thirds].into_iter().zip(programs) {
+                for (thrown, [plain, fine]) in programs.iter_mut().enumerate() {
+                    for (is_own, (plain, fine)) in plain.iter().zip(fine).enumerate() {
+                        if plain.is_some() {
+                            fine.get_or_insert_with(|| build(part, thrown as u32, cuts, true, is_own > 0));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     pub fn draw(&mut self, part: Part, turn: &Turn, lights: &[Light], enhance: Enhance) {
         gl::active_texture(gl::TEXTURE0 + CORNERS);
         self.send_changed();

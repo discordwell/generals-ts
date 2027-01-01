@@ -36,6 +36,7 @@ export class Graphics {
   private readonly gl: WebGL2RenderingContext
   private readonly card: { name: string; isProcessor: boolean }
   private readonly remember: (borne: Borne) => void
+  private readonly isThere: (enhance: number) => boolean
   private readonly time: CardTime
   private readonly isHeard: boolean
   private asked: Chosen | null = null
@@ -50,11 +51,12 @@ export class Graphics {
   private last = 0
   private since = 0
 
-  /** `hear` is told how long each picture took the card, by whoever measures. */
-  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void, hear: ((milliseconds: number) => void) | null) {
+  /** `isThere` makes what a step needs, and says whether it is ready. `hear` is told how long each picture took the card, by whoever measures. */
+  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void, isThere: (enhance: number) => boolean, hear: ((milliseconds: number) => void) | null) {
     this.gl = gl
     this.card = card
     this.remember = remember
+    this.isThere = isThere
     this.isHeard = hear !== null
     this.time = new CardTime(gl, milliseconds => {
       hear?.(milliseconds)
@@ -70,7 +72,7 @@ export class Graphics {
     if (isFixed || this.most === 0) return
     const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
     const pictures = Math.min(most >> 8, picturesFor, isKnown ? borne.enhance >> 8 : 15)
-    this.steps = new StepDown(pictures * PICTURES | most & 0xff, isKnown ? borne.enhance : guess(this.card.name, this.points))
+    this.steps = new StepDown(pictures * PICTURES | most & 0xff, isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
   }
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */

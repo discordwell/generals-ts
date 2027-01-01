@@ -474,6 +474,48 @@ impl Scene {
         Some(())
     }
 
+    fn body(&self, look: &Look, model: usize, is_round: bool, is_hung: bool) -> u32 {
+        [
+            (self.models[model].is_controlled && !is_hung, CONTROLLED),
+            (is_hung, MEN),
+            (is_round && self.shapes.is_soft(model), SOFT),
+            (self.skins.get(&look.texture).is_some_and(|skin| skin.takes_colour), TAKES_COLOUR),
+        ]
+        .into_iter()
+        .filter(|&(is_so, _)| is_so)
+        .map(|(_, bit)| bit)
+        .sum()
+    }
+
+    /// Has all programs built with which the things that are known now are drawn when this is on, beside whoever draws: a step that comes up in the middle of a fight must not wait for them. How many are still to come.
+    pub fn prepare(&mut self, enhance: &Enhance) -> u32 {
+        let is_apart = enhance.light >= enhance_light::EDGES;
+        for Turn { look, model, .. } in &self.turns {
+            let is_solid = look.stage <= Stage::Edges;
+            let lit = Lit {
+                is_fine: enhance.has(enhance_light::FINE, Without::Units),
+                has_matter: enhance.has(enhance_matter::MATTER, Without::Units),
+                is_apart,
+                glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
+                glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
+            };
+            for is_round in [false, true].into_iter().take(1 + (enhance.shapes > 0) as usize) {
+                let traits = traits_of(look, self.body(look, *model, is_round, false), false, lit);
+                self.programs.entry(traits).or_insert_with(|| shader::unit_program(traits));
+            }
+        }
+        if is_apart {
+            self.light.prepare();
+        }
+        if let Some(ground) = &mut self.ground {
+            ground.prepare(*enhance);
+        }
+        if let Some(trees) = &mut self.trees {
+            trees.prepare(is_apart);
+        }
+        gl::programs_to_come()
+    }
+
     /// The card gets what has been added since the last picture.
     fn send_new(&mut self) {
         if !std::mem::take(&mut self.is_new) {
@@ -1120,29 +1162,14 @@ impl Scene {
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
         let is_sampled = self.light.is_open && look.alpha_test && look.blend == Blend::None && !is_veiled;
-        let takes_colour = self.skins.get(&look.texture).is_some_and(|skin| skin.takes_colour);
-        let mut traits = 0;
-        for (is_so, bit) in [
-            (look.alpha_test, ALPHA_TEST),
-            (look.detail_kind == 2, DETAIL_SCALE),
-            (look.detail_kind == 4, DETAIL_ADD),
-            (look.detail_alpha, DETAIL_ALPHA),
-            (self.models[model].is_controlled && !is_hung, CONTROLLED),
-            (is_hung, MEN),
-            (is_veiled && !look.adds, VEILED),
-            (is_round && self.shapes.is_soft(model), SOFT),
-            (self.light.has(enhance_light::FINE, Without::Units), FINE),
-            // What takes the player's colour point by point is a soldier, in cloth.
-            (self.light.has(enhance_matter::MATTER, Without::Units) && !is_veiled && !takes_colour && look.blend == Blend::None, MATTER),
-            (is_sampled, SAMPLED),
-            (takes_colour, TAKES_COLOUR),
-            (self.is_glowing, GLOWS),
-            (self.is_glaring, GLARES),
-            (self.is_glowing && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),
-        ] {
-            traits |= if is_so { bit } else { 0 };
-        }
-        let traits = Traits(traits);
+        let lit = Lit {
+            is_fine: self.light.has(enhance_light::FINE, Without::Units),
+            has_matter: self.light.has(enhance_matter::MATTER, Without::Units),
+            is_apart: self.light.is_open,
+            glows: self.is_glowing,
+            glares: self.is_glaring,
+        };
+        let traits = traits_of(look, self.body(look, model, is_round, is_hung), is_veiled, lit);
         let program = self.programs.entry(traits).or_insert_with(|| {
             state.program = 0;
             shader::unit_program(traits)
@@ -1205,6 +1232,35 @@ impl Default for Scene {
     fn default() -> Scene {
         Scene::new()
     }
+}
+
+/// What of the better light there is for something that is drawn: `FINE`, `MATTER`, the world drawn apart, and whether it says how it shines and what of the sun it throws back
+#[derive(Clone, Copy)]
+struct Lit {
+    is_fine: bool,
+    has_matter: bool,
+    is_apart: bool,
+    glows: bool,
+    glares: bool,
+}
+
+/// What the program of a part of a unit has to do. `body`: what its model and its skin ask for, `Scene::body`
+fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter, is_apart, glows, glares }: Lit) -> Traits {
+    let traits = [
+        (look.alpha_test, ALPHA_TEST),
+        (look.detail_kind == 2, DETAIL_SCALE),
+        (look.detail_kind == 4, DETAIL_ADD),
+        (look.detail_alpha, DETAIL_ALPHA),
+        (is_veiled && !look.adds, VEILED),
+        (is_fine, FINE),
+        // What takes the player's colour point by point is a soldier, in cloth.
+        (has_matter && !is_veiled && body & TAKES_COLOUR == 0 && look.blend == Blend::None, MATTER),
+        (is_apart && look.alpha_test && look.blend == Blend::None && !is_veiled, SAMPLED),
+        (glows, GLOWS),
+        (glares, GLARES),
+        (glows && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),
+    ];
+    Traits(body | traits.into_iter().filter(|&(is_so, _)| is_so).map(|(_, bit)| bit).sum::<u32>())
 }
 
 /// Puts those of the higher levels behind the others, which begin at `first`.

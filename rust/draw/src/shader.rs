@@ -225,7 +225,8 @@ void main() {
   uint marks = emissiveMarks >> 24;
   // The original does not bring a normal back to its length when a unit has another size: a small one is brighter, but what hangs on several bones is darker.
   float size = uintBitsToFloat(row(unit.x, 3u).w);
-  n *= (marks & 128u) != 0u ? size : 1. / size;
+  float sized = (marks & 128u) != 0u ? size : 1. / size;
+  n *= sized;
   vec3 tint = vec3(ivec3(signed16(now2.x), int(now2.x) >> 16, signed16(now2.y))) / 8192.;
   int set = int((now2.w >> 8) & 255u) * 7;
   uint house = now2.w & 255u;
@@ -242,17 +243,23 @@ void main() {
     wash = mix(wash, (.4 + .6 * his / most) * (.6 + .4 * most), houses[0].a);
   }
   vec3 shine = clamp(suns[set + 6].rgb + tint + vec3(uvec3(now4.w, now4.w >> 10, now4.w >> 20) & 1023u) / 1023., 0., 1.), light = vec3(0.);
-#ifdef FINE
+#ifdef EACH_POINT
   colour = vec4(isHouse ? houses[house].rgb : base.rgb * wash, base.a);
   under = (isHouse ? houses[house].rgb : ambient * wash) * shine;
   own = emissive;
   turned = n;
-  tinted = tint;
+  tinted = vec4(tint, sized);
   lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, now4.z); // LIT
 #else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
-  for (uint near = now4.z; near != 0u; near >>= 8) {
+  uint strongest = now4.z;
+#ifdef FINE
+  // Explosions light each point, and no sun gives way to one: LAMPS in enhance_light.rs
+  if (up.w > 0.) strongest = (suns[set + 3].w != 0. ? 1u : 0u) | (suns[set + 4].w != 0. ? 512u : 0u) | (suns[set + 5].w != 0. ? 0x30000u : 0u);
+#endif
+  for (uint near = strongest; near != 0u; near >>= 8) {
     int which = int(near & 255u) - 1;
+    if (which < 0) continue;
     if (which < 3) {
       light += (suns[set + 3 + which].rgb + tint) * max(dot(n, suns[set + which].xyz), 0.);
       continue;
@@ -267,6 +274,18 @@ void main() {
     shine += lights[which + 2].rgb * strength;
     light += hue.rgb * strength * max(dot(n, way / distance), 0.);
   }
+#ifdef FINE
+  // What is turned to the sun is a little brighter than it was, what is turned away a little darker: more of it with clean edges, which take as much from the contrast.
+#if defined(GLARES) || defined(GLOWS)
+  const vec2 SIDES = vec2(.8, .45);
+#else
+  const vec2 SIDES = vec2(.88, .27);
+#endif
+  light *= SIDES.x + SIDES.y * max(dot(n, suns[set].xyz), 0.) / sized;
+  paint = isHouse ? houses[house].rgb : base.rgb * wash;
+  turned = n;
+  lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, 0u);
+#endif
   colour = clamp(vec4(((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine) * wash + emissive, base.a), 0., 1.);
 #endif
   layer = float(house);
@@ -389,11 +408,15 @@ flat VARYING vec4 hue; // The colour of the player as bright as it can be, and h
 flat VARYING float dims;
 #endif
 #ifdef FINE
+VARYING vec3 turned;
+flat VARYING uvec2 lamps;
+#ifdef EACH_POINT
 VARYING vec3 under;
 VARYING vec3 own;
-VARYING vec3 turned;
-flat VARYING vec3 tinted;
-flat VARYING uvec2 lamps;
+flat VARYING vec4 tinted; // and how bright its size makes it
+#else
+VARYING vec3 paint;
+#endif
 #endif
 ";
 
@@ -431,7 +454,7 @@ void main() {
   vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
   c = vec4(shownAs(matter, c.rgb, light, even, mirrored), c.a * colour.a);
 #elif defined(FINE)
-  vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
+  vec3 mirrored, light = min(colour.rgb + paint * lampsAt(normalize(turned), mirrored), 1.);
   mirrored *= glossOf(c.rgb);
   c *= vec4(light, colour.a);
 #else
@@ -492,6 +515,9 @@ pub const OWN_PICTURES: u32 = 9;
 /// `enhance_men::Plays::table`
 pub const PLAYS: u32 = 12;
 
+/// These have all light for each point, `enhance_light::LIT`. Everything else keeps that of its corners.
+const EACH_POINT: u32 = OURS | MATTER;
+
 pub struct Program {
     pub number: u32,
     pub scroll: i32,
@@ -504,7 +530,10 @@ const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1)
 
 /// Builds a program, and gives each sampler its texture unit.
 pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
-    let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
+    let mut defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
+    if traits.0 & EACH_POINT != 0 {
+        defines += "#define EACH_POINT\n";
+    }
     let number = gl::program(
         &format!(
             "{HEAD}{defines}invariant gl_Position;\n{}",
@@ -530,7 +559,7 @@ pub fn unit_program(traits: Traits) -> Program {
         &format!(
             "{}{SHROUD_AT}{}{}{}{PIXEL}",
             between("in"),
-            if traits.0 & FINE != 0 { enhance_light::lit() } else { String::new() },
+            if traits.0 & FINE != 0 { enhance_light::lit(traits.0 & EACH_POINT != 0) } else { String::new() },
             if traits.0 & MATTER != 0 { enhance_matter::MADE_OF } else { "" },
             if traits.0 & OURS != 0 { enhance_own::MADE } else { "" }
         ),

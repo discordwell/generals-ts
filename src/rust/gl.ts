@@ -4,7 +4,28 @@
 export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.Memory, objects: unknown[] = [null], onBound: (texture: WebGLTexture | null) => void = () => {}): Record<string, (...words: number[]) => number | void> {
   const add = (object: unknown): number => objects.push(object) - 1
   const get = <T>(number: number): T | null => objects[number] as T | null
-  const uniforms: WebGLUniformLocation[] = []
+  const uniforms: { program: WebGLProgram; name: string; place?: WebGLUniformLocation | null }[] = []
+  // A program that has just been said is built beside the thread that draws, and only who draws with it has to wait for it. Until then nothing is asked of it, and what it is told first is kept.
+  const building = new Map<WebGLProgram, { shaders: WebGLShader[]; told: (() => void)[] }>()
+  let parallel: KHR_parallel_shader_compile | null = null
+  /** The program that is bound next, as soon as somebody needs it */
+  let program: WebGLProgram | null = null
+  const settle = (): void => {
+    if (program === null) return
+    const now = program, { shaders, told } = building.get(now)!
+    building.delete(now)
+    program = null
+    if (!gl.getProgramParameter(now, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`A program does not link: ${[gl.getProgramInfoLog(now), ...shaders.map(shader => gl.getShaderInfoLog(shader))].join('\n')}`)
+    const block = gl.getUniformBlockIndex(now, 'Picture')
+    if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(now, block, 0)
+    gl.useProgram(now)
+    for (const tell of told) tell()
+  }
+  const placeOf = (number: number): WebGLUniformLocation | null => {
+    settle()
+    const uniform = uniforms[number]!
+    return uniform.place === undefined ? (uniform.place = gl.getUniformLocation(uniform.program, uniform.name)) : uniform.place
+  }
   const decoder = new TextDecoder()
   let layers: WebGLFramebuffer | null = null
   let masks: OES_draw_buffers_indexed | null = null
@@ -34,10 +55,18 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     stencil_func: (compare, reference, mask) => gl.stencilFunc(compare!, reference!, mask! >>> 0),
     stencil_mask: mask => gl.stencilMask(mask! >>> 0),
     stencil_op_separate: (side, fail, depthFail, pass) => gl.stencilOpSeparate(side!, fail!, depthFail!, pass!),
-    use_program: program => gl.useProgram(get(program!)),
-    uniform1i: (place, value) => gl.uniform1i(uniforms[place!]!, value!),
-    uniform1f: (place, value) => gl.uniform1f(uniforms[place!]!, value!),
-    uniform4f: (place, x, y, z, w) => { if (place! >= 0) gl.uniform4f(uniforms[place!]!, x!, y!, z!, w!) },
+    use_program: number => {
+      const next = get<WebGLProgram>(number!)
+      program = next && building.has(next) ? next : null
+      if (program === null) gl.useProgram(next)
+    },
+    uniform1i: (place, value) => {
+      const tell = (): void => gl.uniform1i(placeOf(place!), value!)
+      if (program === null) tell()
+      else building.get(program)!.told.push(tell)
+    },
+    uniform1f: (place, value) => gl.uniform1f(placeOf(place!), value!),
+    uniform4f: (place, x, y, z, w) => gl.uniform4f(placeOf(place!), x!, y!, z!, w!),
     create_buffer: () => add(gl.createBuffer()),
     bind_buffer: (target, buffer) => gl.bindBuffer(target!, get(buffer!)),
     bind_buffer_base: (target, index, buffer) => gl.bindBufferBase(target!, index!, get(buffer!)),
@@ -123,24 +152,22 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     invalidate: parts => gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT, gl.STENCIL_ATTACHMENT].filter((_, i) => parts! >> i & 1)),
     draw_buffers: count => gl.drawBuffers(Array.from({ length: count! }, (_, i) => gl.COLOR_ATTACHMENT0 + i)),
     generate_mipmap: target => gl.generateMipmap(target!),
-    draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
-    draw_arrays_instanced: (mode, first, count, instances) => gl.drawArraysInstanced(mode!, first!, count!, instances!),
-    draw_elements: (mode, count, kind, offset) => gl.drawElements(mode!, count!, kind!, offset!),
-    draw_elements_instanced: (mode, count, kind, offset, instances) => gl.drawElementsInstanced(mode!, count!, kind!, offset!, instances!),
+    draw_arrays: (mode, first, count) => (settle(), gl.drawArrays(mode!, first!, count!)),
+    draw_arrays_instanced: (mode, first, count, instances) => (settle(), gl.drawArraysInstanced(mode!, first!, count!, instances!)),
+    draw_elements: (mode, count, kind, offset) => (settle(), gl.drawElements(mode!, count!, kind!, offset!)),
+    draw_elements_instanced: (mode, count, kind, offset, instances) => (settle(), gl.drawElementsInstanced(mode!, count!, kind!, offset!, instances!)),
     make_program: (vertex, vertexLength, pixel, pixelLength) => {
-      const program = gl.createProgram()!
+      parallel ??= gl.getExtension('KHR_parallel_shader_compile') // Without it the browser builds when it is asked for the result.
+      const made = gl.createProgram()!
       const shaders = [build(gl.VERTEX_SHADER, text(vertex!, vertexLength!)), build(gl.FRAGMENT_SHADER, text(pixel!, pixelLength!))]
-      for (const shader of shaders) gl.attachShader(program, shader)
-      gl.linkProgram(program)
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`A program does not link: ${[gl.getProgramInfoLog(program), ...shaders.map(shader => gl.getShaderInfoLog(shader))].join('\n')}`)
-      const block = gl.getUniformBlockIndex(program, 'Picture')
-      if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 0)
-      return add(program)
+      for (const shader of shaders) gl.attachShader(made, shader)
+      gl.linkProgram(made)
+      building.set(made, { shaders, told: [] })
+      return add(made)
     },
-    find_uniform: (program, name, length) => {
-      const place = gl.getUniformLocation(get<WebGLProgram>(program!)!, text(name!, length!))
-      return place ? uniforms.push(place) - 1 : -1
-    },
-    fill_uniform4: (place, from, count) => gl.uniform4fv(uniforms[place!]!, new Float32Array(memory().buffer, from!, count!)),
+    /** How many are still being built, as far as the browser tells. */
+    programs_to_come: () => [...building.keys()].filter(program => parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)).length,
+    find_uniform: (program, name, length) => uniforms.push({ program: get<WebGLProgram>(program!)!, name: text(name!, length!) }) - 1,
+    fill_uniform4: (place, from, count) => gl.uniform4fv(placeOf(place!), new Float32Array(memory().buffer, from!, count!)),
   }
 }

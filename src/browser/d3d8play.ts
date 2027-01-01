@@ -36,6 +36,8 @@ export interface CrateHere {
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void
   /** A part of the ground or what stands on it: `Turn` of ground.rs and the numbers behind it. The rest is set. */
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void
+  /** Has the programs built that this needs, and says how many are still to come. */
+  prepare(enhance: number): number
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. */
@@ -498,6 +500,13 @@ export class Player {
     if (this.isHeld) return
     this.device!.Present(null, null, null, null)
     if (larger?.hasWork) (this.device as Device).lendCard(() => larger.work())
+  }
+
+  /** Whether all is there that this needs (src/rust/enhance.ts). What is not is being made, beside the pictures that go on. */
+  prepare(enhance: number): boolean {
+    let missing = 0
+    if (this.crate && this.device) (this.device as Device).lendCard(() => { missing = this.crate!.prepare(enhance) })
+    return missing === 0
   }
 
   private play(phase: number, isUnseen: boolean, told: Float32Array | null = null): void {

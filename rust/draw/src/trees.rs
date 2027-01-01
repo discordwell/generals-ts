@@ -235,6 +235,14 @@ impl Trees {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
     }
 
+    /// Has the program built that draws them so.
+    pub fn prepare(&mut self, is_sampled: bool) {
+        self.programs[is_sampled as usize].get_or_insert_with(|| {
+            let head = if is_sampled { "#define SAMPLED\n" } else { "" };
+            build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), &format!("{head}{PIXEL}"))
+        });
+    }
+
     /// The trees, with textures and states as they are set: their picture, and the shroud thrown on it. `sways` are the ways to sway, three numbers for each, first as they were in the last picture of the page and then as they are now.
     pub fn draw(&mut self, turn: &Turn, sways: &[f32]) {
         self.look(&turn.camera);
@@ -242,10 +250,8 @@ impl Trees {
             return;
         }
         let is_sampled = self.is_sampled;
-        let program = self.programs[is_sampled as usize].get_or_insert_with(|| {
-            let head = if is_sampled { "#define SAMPLED\n" } else { "" };
-            build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), &format!("{head}{PIXEL}"))
-        });
+        self.prepare(is_sampled);
+        let Some(program) = &self.programs[is_sampled as usize] else { return };
         gl::use_program(program.number);
         if is_sampled {
             gl::enable(gl::SAMPLE_ALPHA_TO_COVERAGE);

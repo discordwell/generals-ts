@@ -25,8 +25,11 @@ export async function recordPicture(number: number): Promise<Recorded> {
   }
   draw()
   const passes: Pass[] = [], names = new Map<unknown, string>(), programs = new Set<unknown>(), dropped = new Set<string>()
-  /** What holds the worker up until the card answers, and what a picture has no reason to make anew */
-  const held = new Map<string, number>(), HELD = /^(readPixels|finish|getError|getBufferSubData|clientWaitSync|checkFramebufferStatus|getProgramParameter|getShaderParameter|linkProgram|create(?!Query)|texStorage|renderbufferStorage)/
+  /**
+   * What holds the worker up until Chrome's process for the card answers, and what a picture has no reason to make anew. Every question waits but for these, whose answer lies in the worker itself (GLES2Implementation::GetHelper and IsEnabled in
+   * gpu/command_buffer/client; a name of getParameter that is not there would wait, and the game asks for none of these).
+   */
+  const held = new Map<string, number>(), HELD = /^(readPixels|finish|clientWaitSync|checkFramebufferStatus|linkProgram|create(?!Query)|texStorage|renderbufferStorage|(get|is)(?!Parameter$|Enabled$|Extension$|Query|SyncParameter$|ContextLost$|ContextAttributes$|SupportedExtensions$))/
   let isOurs = false
   let calls = 0, draws = 0, read = 0, now: Pass | null = null, key = '', mask = [true, true, true, true], stencil = -1, program: unknown = null, isCut = false
   const bound = new Map<number, WebGLFramebuffer | null>([[gl.DRAW_FRAMEBUFFER, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null], [gl.READ_FRAMEBUFFER, gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null]])
@@ -115,7 +118,7 @@ export async function recordPicture(number: number): Promise<Recorded> {
   }
   for (const name of Object.getOwnPropertyNames(WebGL2RenderingContext.prototype)) {
     const property = Object.getOwnPropertyDescriptor(WebGL2RenderingContext.prototype, name)!
-    if (typeof property.value !== 'function' || name === 'constructor' || (/^get|^is/.test(name) && !HELD.test(name))) continue
+    if (typeof property.value !== 'function' || name === 'constructor' || (/^(get|is)/.test(name) && !HELD.test(name))) continue
     say[name] = (...words: unknown[]) => {
       if (isOurs) return own[name]!.apply(gl, words)
       isOurs = true

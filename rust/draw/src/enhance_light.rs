@@ -1,6 +1,7 @@
 //! Better light, the part LIGHT of "Graphics: Upscaled". Each step has those before it, and all of them keep the brightness and the tone of the original.
 //!
-//! 1. `FINE`: light for each point and not for each corner. The ground is as uneven as its picture is bright, and what is painted bright and grey, as metal and glass are, has a soft shine.
+//! 1. `FINE`: the ground has light for each point and not for each corner, and is as uneven as its picture is bright. Units keep the soft light of the original, a little more of it from the sun's side; what is painted bright and grey, as
+//!    metal and glass are, has a soft shine.
 //! 2. `EDGES`: four samples for each point, and shadows soft at their rims. The world is drawn into a `Plate` and comes onto the picture when it is done.
 //! 3. `TOUCH`: it is darker where things touch each other or the ground; what shines of its own has a glow and lights up what lies around it; smoke has no edge where it comes out of the ground.
 //! 4. `MIRROR`: water has ripples in which the sun glints, and mirrors what stands around it.
@@ -195,6 +196,14 @@ impl Light {
         self.enhance.has(step, part)
     }
 
+    /// The programs of the passes
+    pub fn prepare(&mut self) {
+        if self.passes.is_none() {
+            self.passes = Some(passes());
+            self.array = gl::create_vertex_array();
+        }
+    }
+
     /// Whoever draws the world draws it into the framebuffer with this number until `close`. None if this step needs none of its own.
     pub fn open(&mut self, size: [i32; 2]) -> Option<u32> {
         self.is_open = self.enhance.light >= EDGES && gl::has_color_masks() != 0;
@@ -207,10 +216,7 @@ impl Light {
                 old.free();
             }
         }
-        if self.passes.is_none() {
-            self.passes = Some(passes());
-            self.array = gl::create_vertex_array();
-        }
+        self.prepare();
         let world = self.plate.as_ref()?.world;
         gl::bind_framebuffer(gl::FRAMEBUFFER, world);
         gl::color_mask(gl::COLOUR | gl::ALPHA);
@@ -803,14 +809,7 @@ pub const DEEP_GROUND: &str = "2.2";
 /// How strong the shine of a unit is.
 const SHINE: &str = ".18";
 
-/// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it. Nothing uneven is read out of its picture as on the
-/// ground: what the painters meant as soft shade, dust or rust would become bumps, and plates look like hammered tin.
-pub const LIT: &str = "
-/// How small the spot is in which a sun is seen in something
-float sharp = 16.;
-/// 1: only where the light falls. What shines softly, as cloth does, would else have a veil over the side that is turned away.
-float facing = 0.;
-/// The light on a surface that is `uneven` and looks towards `n` as a whole, and in `mirrored` what of it is thrown towards the eye
+const REACH: &str = "
 /// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
 float reach(int which, out vec3 way) {
   vec4 source = lights[which];
@@ -819,6 +818,42 @@ float reach(int which, out vec3 way) {
   way /= distance;
   return distance > source.w ? 0. : 1. / (1. + distance * (lights[which + 1].w + distance * 8. / (source.w * source.w)));
 }
+";
+
+/// On a point of a unit of the game. Its corners have the light of the suns, as in the original, and it runs out over the sides between them: with a light of its own for each point the few flat sides of a soldier's arm had a hard line
+/// between light and shade. Nothing uneven is read out of its picture as on the ground: what the painters meant as soft shade, dust or rust would become bumps, and plates look like hammered tin.
+const LAMPS: &str = "
+/// The light of explosions, which are near, and in `mirrored` what is thrown towards the eye of them and of the first sun
+vec3 lampsAt(vec3 n, out vec3 mirrored) {
+  vec3 sight = normalize(eye.xyz - world), near = vec3(0.);
+  int set = int(lamps.x & 65535u), many = int(up.w);
+  mirrored = suns[set + 3].rgb * pow(max(dot(n, normalize(sight + suns[set].xyz)), 0.), 16.);
+  if (many == 0 || lamps.x <= 65535u) return near;
+  for (int i = 0; i < many; i++) {
+    vec3 way;
+    float strength = reach(3 * i, way);
+    if (strength == 0.) continue;
+    vec3 hue = lights[3 * i + 1].rgb * strength;
+    near += hue * max(dot(n, way), 0.) + lights[3 * i + 2].rgb * strength;
+    mirrored += hue * pow(max(dot(n, normalize(sight + way)), 0.), 16.);
+  }
+  // Many at once do not add up to a white spot: one still sees who stands there.
+  return near / (1. + .5 * near);
+}
+/// What is painted bright and grey is metal or glass, what has a colour or is dark is cloth, paint or dirt.
+float glossOf(vec3 c) {
+  float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+  return SHINE * smoothstep(.2, .8, most) * (1. - .8 * (most - least) / max(most, .01)) * step(.01, dot(paint, vec3(1.)));
+}
+";
+
+/// All the light on a point, for a model of our own, whose pictures say where it looks (enhance_own.rs), and for what shows of what matter it is (enhance_matter.rs). `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.
+const LIT: &str = "
+/// How small the spot is in which a sun is seen in something
+float sharp = 16.;
+/// 1: only where the light falls. What shines softly, as cloth does, would else have a veil over the side that is turned away.
+float facing = 0.;
+/// The light on a surface that is `uneven` and looks towards `n` as a whole, and in `mirrored` what of it is thrown towards the eye
 vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   vec3 light = vec3(0.), there = vec3(0.), sight = normalize(eye.xyz - world), bright = normalize(uneven);
   mirrored = vec3(0.);
@@ -830,13 +865,14 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
     if (many > 0) which = i < 3 && suns[set + 3 + i].w != 0. ? i : -1;
     if (which < 0) continue;
     vec3 way = suns[set + min(which, 2)].xyz, hue;
-    if (which < 3) hue = suns[set + 3 + which].rgb + tinted;
+    if (which < 3) hue = suns[set + 3 + which].rgb + tinted.rgb;
     else {
       which = 3 * (which - 3);
       float strength = reach(which, way);
       hue = lights[which + 1].rgb * strength;
       all += colour.rgb * lights[which + 2].rgb * strength;
     }
+    hue *= tinted.w;
     light += hue * max(dot(n, way), 0.);
     there += hue * max(dot(uneven, way), 0.);
     mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
@@ -847,7 +883,7 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
       vec3 way;
       float strength = reach(3 * i, way);
       if (strength == 0.) continue;
-      vec3 hue = lights[3 * i + 1].rgb * strength, everywhere = lights[3 * i + 2].rgb * strength;
+      vec3 hue = lights[3 * i + 1].rgb * strength * tinted.w, everywhere = lights[3 * i + 2].rgb * strength;
       near += hue * max(dot(n, way), 0.) + everywhere;
       nearThere += hue * max(dot(uneven, way), 0.) + everywhere;
       mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), sharp) * max(1. - facing, clamp(4. * dot(bright, way), 0., 1.));
@@ -862,11 +898,6 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   // As bright as the original on average, also where that is as bright as it can get
   light = colour.rgb * light + all;
   return clamp(light, 0., 1.) * (colour.rgb * there + all) / max(light, .004);
-}
-/// What is painted bright and grey is metal or glass, what has a colour or is dark is cloth, paint or dirt.
-float glossOf(vec3 c) {
-  float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
-  return SHINE * smoothstep(.2, .8, most) * (1. - .8 * (most - least) / max(most, .01)) * step(.01, dot(colour.rgb, vec3(1.)));
 }
 ";
 
@@ -921,9 +952,9 @@ vec3 onGround(vec3 light, float beside, float above) {
 }
 ";
 
-/// What `UNIT` in shader.rs needs of this file
-pub fn lit() -> String {
-    LIT.replace("SHINE", SHINE)
+/// What `UNIT` in shader.rs needs of this file, with all light for each point or with that of the corners
+pub fn lit(is_each: bool) -> String {
+    format!("{REACH}{}", if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) })
 }
 
 /// The same for ground.rs, which has room for so many lights
