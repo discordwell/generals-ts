@@ -24,7 +24,6 @@ pub enum Without {
     Ground = 1,
     /// The same for units
     Units = 2,
-    // 4 is for what the crate does not do: textures that stay sharp where they lie flat to the eye.
     /// More than one sample for a point. The one part that a player's picture may be without: src/browser/stepdown.ts
     Samples = 8,
     /// Shadows that are soft, and all that needs to know how far away things are

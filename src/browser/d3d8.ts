@@ -1195,15 +1195,6 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.activeTexture(gl.TEXTURE0 + (this.unit = 0))
   }
 
-  /** Textures that lie flat to the eye stay sharp: the better light. */
-  get isFine(): boolean { return this.fine }
-  set isFine(is: boolean) {
-    if (is === this.fine) return
-    this.fine = is
-    this.samplersDirty = 0xff
-  }
-  private fine = false
-
   private useUnit(i: number): void {
     if (this.unit !== i) this.gl.activeTexture(this.gl.TEXTURE0 + (this.unit = i))
   }
@@ -1307,7 +1298,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     const { gl, tss, anisotropy } = this
     const at = 32 * i
     const mag = tss[at + D3DTSS_MAGFILTER]!, min = tss[at + D3DTSS_MINFILTER]!, mip = tss[at + D3DTSS_MIPFILTER]!
-    const aniso = this.isFine && min >= D3DTEXF_LINEAR && mip !== D3DTEXF_NONE ? 16 : min === D3DTEXF_ANISOTROPIC ? Math.min(16, tss[at + D3DTSS_MAXANISOTROPY]!) : 1
+    const aniso = min === D3DTEXF_ANISOTROPIC ? Math.min(16, tss[at + D3DTSS_MAXANISOTROPY]!) : 1
     const u = tss[at + D3DTSS_ADDRESSU]!, v = tss[at + D3DTSS_ADDRESSV]!, w = tss[at + D3DTSS_ADDRESSW]!, most = Math.min(15, tss[at + D3DTSS_MAXMIPLEVEL]!)
     const key = u | (v << 3) | (w << 6) | (mag << 9) | (min << 12) | (mip << 15) | (aniso << 18) | (most << 23) | (blur << 27)
     let sampler = this.samplers.get(key)

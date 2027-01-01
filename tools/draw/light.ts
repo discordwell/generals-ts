@@ -49,7 +49,6 @@ const LINES: Line[] = [
   { name: '321 each point', number: 0x321 },
   { name: '321 without ground', number: 0x321 | without('ground') },
   { name: '321 without units', number: 0x321 | without('units') },
-  { name: '321 without sharp', number: 0x321 | without('sharp') },
   { name: '322 edges, shadows', number: 0x322 },
   { name: '322 one sample', number: 0x322 | without('samples') },
   { name: '322 hard shadows', number: 0x322 | without('soft') },
