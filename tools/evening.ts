@@ -149,6 +149,8 @@ async function run(): Promise<void> {
   const mine = guests.map((_, number) => number).filter(number => (number > 0 || isServer) && number % parts === part)
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
+  // At the beginning, so that an evening that is broken off can be judged as far as it has come.
+  if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine } satisfies Kept))
   const network = ours = new Network(`ev${process.pid % 10000}`, [...mine.map(number => guests[number]!.line), ...(isHost && crowd > 0 ? [OF_THE_OTHERS] : [])])
   for (const [line, number] of mine.entries()) if (guests[number]!.browser !== 'chromium') network.call(line, NAME)
   const enter = (who: number | 'relay', words: string[], env: NodeJS.ProcessEnv = {}): ChildProcess => {
@@ -293,7 +295,6 @@ async function run(): Promise<void> {
     for (const child of children) child.stdin?.write('over\n')
     await sleep(8000)
     writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full } satisfies Evening['machines'][number]))
-    if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine } satisfies Kept))
   } finally {
     for (const lane of lanes) lane.close()
     clearInterval(watching)
