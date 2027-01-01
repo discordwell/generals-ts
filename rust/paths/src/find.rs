@@ -644,4 +644,24 @@ mod tests {
             assert_eq!(takeCellsExamined(), 0)
         })
     }
+
+    /// Somebody at the left edge of the map who was to make way for others stopped the match: his search begins in his cell and is told the place one to the right of it, in the C++ too, and the cells around it were counted from the cell.
+    #[test]
+    fn a_search_that_is_told_another_place_than_its_first_cell_goes_on_from_that_place() {
+        let mut w = World::new(Order::Exact, 1, Arc::new(()), Arc::new(Threads::new(1)));
+        let extent = IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 9, y: 9 } };
+        w.put(Pathfinder { m_cells: Cells::new(true, extent), m_logicalExtent: extent, m_isMapReady: true, ..Default::default() });
+        w.ask(|w| {
+            search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| {
+                search.setAllPassable();
+                search.f.m_isTunneling = true;
+                assert!(search.begin(None, search.cells().ground(0, 5), ICoord2D { x: 1, y: 5 }));
+                let parent = search.f.takeHead().unwrap();
+                search.examineNeighboringCells(parent, NO_ATTACK);
+                let opened: Vec<_> = (0..=3).filter(|x| search.f.isOnList(search.cells().ground(*x, 4))).collect();
+                assert_eq!(opened, [0, 1, 2], "the cells beside 1,5");
+                search.end(())
+            })
+        })
+    }
 }

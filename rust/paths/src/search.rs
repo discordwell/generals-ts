@@ -266,8 +266,10 @@ impl<'a, 'w> Search<'a, 'w> {
         let mut toExamine = 0xff;
         if onGround && parentX > extent.lo.x && parentX < extent.hi.x && parentY > extent.lo.y && parentY < extent.hi.y {
             let limit = self.f.lineBase() + LINE_BLOCKED;
+            // Around the place that it has, as everywhere here. The first cell of a search may have been told another than its own (`beginAt`).
+            let here = cells.ground(parentX, parentY).0 as i32;
             toExamine = NEIGHBORS.iter().enumerate().fold(0, |bits, (i, (dx, dy))| {
-                let onLine = self.f.m_onLine[(from.m_cell as i32 + dx * height + dy) as usize];
+                let onLine = self.f.m_onLine[(here + dx * height + dy) as usize];
                 bits | ((onLine >= limit) as u32) << i
             })
         }
