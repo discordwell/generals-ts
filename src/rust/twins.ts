@@ -31,6 +31,7 @@ function leaveTeam(this: Thing, team: Team | null): void {
 export function beTwin(thing: Thing): void {
   thing.setTriggerAreaFlagsForChangeInPosition = nothing
   thing.setTeam = leaveTeam
+  thing.attemptDamage = nothing // A parachute lets go of its soldier here too, and kills him if he comes down where nobody can walk. This page's map of ways is not Rust's.
   seeWhetherItSwims(thing)
   seeBlast(thing)
 }

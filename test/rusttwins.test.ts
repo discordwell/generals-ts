@@ -10,7 +10,7 @@ import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/drivi
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { destroy, letOut, make, onlyByRust } from '../src/rust/twins.ts'
+import { beTwin, destroy, letOut, make, onlyByRust } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -56,6 +56,14 @@ test('when one of two tunnels goes, who went in by the other one stays inside', 
   second.m_containedBy = there
   letOut(here)
   assert.deepEqual(inside.map(it => it.getID()), [17])
+})
+
+test('a parachute of the page that lets its soldier go over a cliff does not kill him', () => {
+  const soldier = thing(18), hits: unknown[] = []
+  Object.assign(soldier, { getBodyModule: () => ({ getMaxHealth: () => 100, attemptDamage: (damage: unknown) => hits.push(damage) }) })
+  beTwin(soldier)
+  soldier.kill()
+  assert.deepEqual(hits, [])
 })
 
 test('whom Rust has called destroyed a frame before he has gone goes here too', () => {
