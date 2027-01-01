@@ -17,16 +17,6 @@ pub fn soundOf(w: &mut Now, from: Obj, name: &AsciiString) {
         show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos })
     }
 }
-/// DieMuxData::isDieApplicable (rust-fighting: damage/src/dieapplicable.rs)
-pub fn isDieApplicable(w: &W, d: &DieMuxData, obj: Obj, damageInfo: &DamageInfo) -> bool {
-    let (status, level) = (w[obj].m_status, w[obj].m_experienceTracker.m_currentLevel);
-    // The original shifts by one less than the number, and for 0 its processor takes 31.
-    let has = |mask: u32, number: i32| mask & 1u32.wrapping_shl(number.wrapping_sub(1) as u32) != 0;
-    has(d.m_deathTypes, damageInfo.in_.m_deathType.0)
-        && has(d.m_veterancyLevels, level.0)
-        && status.testForNone(d.m_exemptStatus)
-        && status.testForAll(d.m_requiredStatus)
-}
 /// StealthUpdate::markAsDetected
 pub fn markAsDetected(w: &mut Now, this: Obj) {
     if w[this].m_stealth.is_some() {

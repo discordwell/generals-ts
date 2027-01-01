@@ -24,6 +24,7 @@
 use crate::soon::*;
 use ai::*;
 use bitflags::DisabledMaskType;
+use damage::isDieApplicable;
 use enums::*;
 use math::basetype::{Coord3D, PI, RTS};
 use math::matrix3d::Matrix3D;

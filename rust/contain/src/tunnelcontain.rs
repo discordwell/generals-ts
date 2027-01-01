@@ -20,6 +20,7 @@
 
 use crate::opencontain::{of, owner};
 use crate::*;
+use damage::isDieApplicable;
 use enums::*;
 use fields::fields;
 use math::basetype::RTS;
