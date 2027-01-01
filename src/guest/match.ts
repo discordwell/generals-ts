@@ -85,7 +85,8 @@ export class GuestMatch {
     if (this.line) this.line.step(now)
     else this.hosted.step(now)
     this.look(now)
-    const isIn = G.TheGameLogic?.isInGame() ?? false
+    // Behind the menu runs a battle too.
+    const isIn = G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame()
     if (this.times.loaded === 0 && isIn && !G.TheGameLogic!.isLoadingMap()) this.times.loaded = now
     if (this.times.shown === 0 && this.letters && this.letters.ran > 0) this.times.shown = now
     if (this.isIn && !isIn) G.TheGameLogic!.m_onlyShows = false
