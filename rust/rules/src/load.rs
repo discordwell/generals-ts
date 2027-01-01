@@ -54,6 +54,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
         b"PlayerTemplate" => unless!(Rules::parsePlayerTemplateDefinition),
         b"Rank" => unless!(RankInfoStore::friend_parseRankDefinition),
         b"Science" => unless!(ScienceStore::friend_parseScienceDefinition),
+        b"Sound" => unless!(Overridables::<FXList>::hasSound),
         b"SpecialPower" => unless!(Rules::parseSpecialPowerDefinition),
         b"Upgrade" => unless!(Rules::parseUpgradeDefinition),
         b"Weapon" => unless!(WeaponStore::parseWeaponTemplateDefinition),

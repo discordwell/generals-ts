@@ -3,12 +3,13 @@
 use crate::*;
 use xfer::{Pointed, Saved, Xfer};
 
-/// `later!(FXList FXListRef TheFXListStore findFXList parseFXList)`: a template of which there is only the name, its reference, its store and how it is looked up.
+/// `later!(FXList FXListRef TheFXListStore findFXList parseFXList {})`: a template of which there is only the name, and what stands in the braces, its reference, its store and how it is looked up.
 macro_rules! later {
-    ($($T:ident $R:ident $find:ident $parse:ident $store:ident;)*) => {$(
+    ($($T:ident $R:ident $find:ident $parse:ident $store:ident { $($(#[$about:meta])* $more:ident: $Kind:ty)? };)*) => {$(
         #[derive(Clone, Default, Debug)]
         pub struct $T {
             pub m_name: AsciiString,
+            $($(#[$about])* pub $more: $Kind,)?
         }
         pub type $R = Ref<$T>;
         impl Rules {
@@ -25,7 +26,7 @@ macro_rules! later {
                 {
                     let key = rules.TheNameKeyGenerator.nameToKey(name);
                     if rules.$store.find(key).is_none() {
-                        rules.$store.put(key, $T { m_name: name.into() }, ini.getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES);
+                        rules.$store.put(key, $T { m_name: name.into(), $($more: <$Kind>::default())? }, ini.getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES);
                     }
                 }
                 Ok(())
@@ -37,8 +38,22 @@ macro_rules! later {
     )*};
 }
 later! {
-    FXList FXListRef findFXList parseFXList TheFXListStore;
-    ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager;
+    FXList FXListRef findFXList parseFXList TheFXListStore {
+        /// One hears something of it, and that carries farther than the picture.
+        m_hasSound: bool
+    };
+    ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager {};
+}
+impl Overridables<FXList> {
+    /// `Sound` alone in a line, as it stands in the block of an effect, which is gone over line by line: it belongs to the one that was begun last.
+    pub fn hasSound(ini: &mut INI, rules: &mut Rules) -> Result<()> {
+        if ini.getNextTokenOrNull().is_none()
+            && let Some(last) = rules.TheFXListStore.iter_mut().last()
+        {
+            last.m_hasSound = true
+        }
+        Ok(())
+    }
 }
 /// Those of a map, which have no block in an INI file.
 #[derive(Clone, Default, Debug)]

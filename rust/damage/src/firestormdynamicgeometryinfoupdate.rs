@@ -56,7 +56,10 @@ impl FirestormDynamicGeometryInfoUpdate {
             for (i, system) in d.m_particleSystem.iter().enumerate() {
                 seen::smoke(w, *system, &Coord3D { x: 0.0, y: 0.0, z: z - pos.z }, i as u32)
             }
-            effectOn(w, d.m_fxList, me.idx());
+            // In the original nobody ever hears it: it has just been given another size, so it stands in no cell of the map until the frame is over, and who stands in none counts as out of sight.
+            if w.isOptimized() {
+                effectOn(w, d.m_fxList, me.idx())
+            }
             w[this].m_effectsFired = true;
             w.then(rank::SHOWN, me.idx(), |w| academyOf(w, w.me().idx(), |it| it.m_firestormsCreated += 1))
         }

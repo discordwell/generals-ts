@@ -81,6 +81,27 @@ Object Shell
   Geometry = SPHERE
   GeometryMajorRadius = 1
 End
+FXList Loud
+  LightPulse
+    Radius = 30
+  End
+  Sound
+    Name = Bang
+  End
+End
+FXList Silent
+  LightPulse
+    Radius = 30
+  End
+End
+Weapon Cannon
+  AttackRange = 100
+  FireFX = Loud
+End
+Weapon Lamp
+  AttackRange = 100
+  FireFX = Silent
+End
 ";
 
 fn walk(f: &mut Field, who: Obj, x: f32, y: f32) {
@@ -225,6 +246,38 @@ fn a_shell_far_away_is_told_of_when_it_comes_near_with_its_smoke() {
     f.w.now_nobody(|w| setPosition(&mut w.be(shell), &Coord3D { x: 200.0, y: 200.0, z: 0.0 }));
     assert_eq!(frame(&mut f, &mut twins), [id.0 as u32]);
     assert_eq!(twins.held(), 0)
+}
+
+/// A tank that fires beside the picture, the storm of rockets across the map, and the tick while a house is captured were silent.
+#[test]
+fn what_is_not_in_the_picture_is_heard() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let [near, far, shell] = [(&b"Soldier"[..], 100.0), (b"Soldier", 1500.0), (b"Shell", 1500.0)].map(|(what, at)| f.put(what, 1, at, at));
+    let mut twins = Twins::default();
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    let [loud, silent] = [&b"Cannon"[..], b"Lamp"].map(|name| {
+        let rules = f.w.rules::<Rules>();
+        rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(name).unwrap())
+    });
+    (0..3).for_each(|_| drop(frame(&mut f, &mut twins)));
+    let mut told = |who: Obj, weapon: Option<WeaponTemplateRef>| {
+        let number = ObjectID(f.w.number(who) as i32);
+        let seen = match weapon {
+            Some(weapon) => {
+                Seen::Shot { who: number, weapon, slot: WeaponSlotType::PRIMARY_WEAPON, barrel: 0, victim: ObjectID::INVALID_ID, pos: Coord3D::default() }
+            }
+            None => Seen::Flash { who: number, by: ObjectID::INVALID_ID },
+        };
+        twins.sift(&f.w, (Audience::Thing, seen)).map(|(_, seen)| seen)
+    };
+    for weapon in [loud, silent] {
+        assert!(matches!(told(near, Some(weapon)), Some(Seen::Shot { .. })));
+    }
+    for who in [far, shell] {
+        assert!(matches!(told(who, Some(loud)), Some(Seen::Effect { pos, .. }) if pos.x == 1500.0));
+        assert!(told(who, Some(silent)).is_none());
+    }
+    assert!(matches!(told(far, None), Some(Seen::MiscSound { .. })))
 }
 
 /// It was counted and had no words: the page read what came behind it, and where nothing did, the game stopped.

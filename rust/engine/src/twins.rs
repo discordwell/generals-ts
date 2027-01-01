@@ -592,7 +592,7 @@ impl Twins {
         w.find::<Object>(who.0 as u32).and_then(|it| self.twins.get(it.place())).filter(|twin| twin.told.id == who.0 as u32)
     }
     /// Without what nobody can see: the flash of a gun far away, and whatever becomes of a shell of which the page does not know. What lasts waits for it.
-    fn sift(&mut self, w: &World, (audience, seen): (Audience, Seen)) -> Option<(Audience, Seen)> {
+    pub fn sift(&mut self, w: &World, (audience, seen): (Audience, Seen)) -> Option<(Audience, Seen)> {
         let Some((who, lasts)) = seen.about() else {
             // A voice from somebody whom the page does not know comes from where he stands.
             return Some((
@@ -613,14 +613,36 @@ impl Twins {
             {
                 Some((audience, seen))
             }
-            Some(twin) if twin.isUnknown => {
-                if lasts {
-                    self.held.push((who, audience, seen))
-                }
+            Some(twin) if twin.isUnknown && lasts => {
+                self.held.push((who, audience, seen));
                 None
             }
-            Some(twin) if !twin.told.isAwake && !lasts && !self.eyes.as_ref().is_some_and(|eyes| eyes.hearsAll) => None,
+            Some(twin) if twin.isUnknown || !twin.told.isAwake && !lasts && !self.eyes.as_ref().is_some_and(|eyes| eyes.hearsAll) => self.heard(w, who, &seen),
             _ => Some((audience, seen)),
+        }
+    }
+    /// What one hears of it all the same beside the picture. Many weapons have their only sound in the effect of the shot.
+    fn heard(&self, w: &World, who: ObjectID, seen: &Seen) -> Option<(Audience, Seen)> {
+        use ObjectStatusTypes as S;
+        let it = w.find::<Object>(who.0 as u32)?;
+        let (rules, gun, place) = (w.rules::<Rules>(), &w[it], *w[it].getPosition());
+        match seen {
+            Seen::Shot { weapon, pos, .. } => {
+                let t = &rules.TheWeaponStore[*weapon];
+                let fx = t.m_fireFXs[gun.m_experienceTracker.m_currentLevel.0 as usize];
+                // isHiddenShot in src/rust/logic.ts
+                let isHidden = gun.testStatus(S::OBJECT_STATUS_STEALTHED)
+                    && !gun.testStatus(S::OBJECT_STATUS_DETECTED)
+                    && !gun.testStatus(S::OBJECT_STATUS_DISGUISED)
+                    && gun.m_team.is_none_or(|team| w[team].m_player != self.fog.seat)
+                    && !rules.TheThingFactory[gun.m_template].m_kindof.test(KindOfType::KINDOF_MINE)
+                    && !t.m_playFXWhenStealthed;
+                let isHeard = fx.is_some() && rules.TheFXListStore[fx].m_hasSound && !isHidden;
+                let pos = if t.isContactWeapon() { *pos } else { place };
+                isHeard.then(|| (Audience::Place, Seen::Effect { fx: rules.TheFXListStore.keyOf(fx), who: ObjectID::INVALID_ID, pos }))
+            }
+            Seen::Flash { .. } => Some((Audience::Thing, Seen::MiscSound { what: "m_defectorTimerTickSound", who, pos: place })),
+            _ => None,
         }
     }
     /// How many, and of each first how many words it has: who does not read all of them goes on at the right place all the same. What has no words, a shot that only tools count, is no line for the page: it would read the next one in its place.

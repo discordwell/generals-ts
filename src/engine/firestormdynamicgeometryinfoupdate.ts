@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, DynamicGeometryInfoUpdate, DynamicGeometryInfoUpdateModuleData, FXList, type FieldParse, G, INI, MAX_FIRESTORM_SYSTEMS, type Module, type ModuleData,
-  type MultiIniFieldParse, type NameKeyType, ParticleSystemID, ParticleSystemInfo_EmissionVolumeType, type ParticleSystemTemplate, Scorches, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, refTo,
+  type MultiIniFieldParse, type NameKeyType, ParticleSystemID, ParticleSystemInfo_EmissionVolumeType, type ParticleSystemTemplate, Scorches, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -113,7 +113,9 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
         }
       }
 
-      FXList.doFXObj(modData.m_fxList, this.getObject())
+      // A closed fault: nobody ever heard it. It has just been given another size, so it stands in no cell of the map until the frame is over, and who stands in none counts as out of sight.
+      if (Pro.repairs) FXList.doFXPos(modData.m_fxList, pos)
+      else FXList.doFXObj(modData.m_fxList, this.getObject())
 
       this.m_effectsFired = true
 
