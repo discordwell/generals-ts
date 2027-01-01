@@ -168,6 +168,11 @@ export class GroundTeller {
     if (roads?.[1]) this.send(roads)
   }
 
+  madeNow(terrain: BaseHeightMapRenderObjClass): void {
+    this.untilMade = Math.min(this.untilMade, 1)
+    this.tellMade(terrain)
+  }
+
   /** `isNew`: it happens now, and has not been there when the crate heard of this map. */
   burn(marks: readonly { location: Vector3; radius: number }[], isNew: boolean): void {
     if (!this.map || !this.isLoose || !marks.length) return
@@ -366,6 +371,7 @@ export class CrateGround implements GroundRows {
   get isLoose(): boolean { return this.teller.isLoose }
   burn(location: Vector3, radius: number): void { this.teller.burn([{ location, radius }], true) }
   tell(terrain: BaseHeightMapRenderObjClass): void { this.teller.tell(terrain) }
+  madeNow(): void { this.teller.madeNow(G.TheTerrainRenderObject!) }
   draw(part: GroundPart, thrown: number): void {
     if (part === GroundPart.CELLS) this.teller.tellMade(G.TheTerrainRenderObject!)
     DX8Wrapper.Apply_Render_State_Changes()

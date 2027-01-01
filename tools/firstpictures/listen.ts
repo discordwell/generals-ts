@@ -41,7 +41,7 @@ export type Rehearsed = [from: number, took: number, card: number, done: number,
 
 export function listenToEngine(): Heard {
   const { G, GameMessage_Type, KindOfType } = Engine, logic = G.TheGameLogic!, display = G.TheDisplay!, engine = G.TheGameEngine!, now = (): number => performance.timeOrigin + performance.now()
-  let deeds: Deed[] = [], clickedAt = 0, seenAt = 0, orderedAt = 0, obeyedAt = 0
+  let deeds: Deed[] = [], clickedAt = 0, hasLoaded = false, seenAt = 0, orderedAt = 0, obeyedAt = 0
   const time = <K extends string>(object: object, name: K, what: string, number: () => number): void => {
     const all = object as Record<K, (...words: unknown[]) => unknown>, own = all[name]
     all[name] = function (this: unknown, ...words: unknown[]) {
@@ -73,10 +73,11 @@ export function listenToEngine(): Heard {
   const { updateLoadProgress } = logic
   logic.updateLoadProgress = function (progress) {
     deeds.push(['step', now(), 0, progress])
+    hasLoaded = true
     updateLoadProgress.call(this, progress)
   }
   new BroadcastChannel('first picture').onmessage = () => {
-    if (seenAt > 0 || clickedAt === 0 || logic.isLoadingMap() || logic.getFrame() === 0) return
+    if (seenAt > 0 || clickedAt === 0 || !hasLoaded || logic.isLoadingMap() || logic.getFrame() === 0) return // The battle behind the menu has pictures too.
     seenAt = now()
     const player = G.ThePlayerList!.getLocalPlayer()!
     let who = logic.getFirstObject()
@@ -96,6 +97,7 @@ export function listenToEngine(): Heard {
     clicked() {
       deeds = []
       seenAt = orderedAt = obeyedAt = 0
+      hasLoaded = false
       clickedAt = now()
     },
     async seen(seconds) { while (seenAt === 0 || now() < seenAt + 1000 * seconds) await new Promise(done => setTimeout(done, 100)) },
@@ -120,7 +122,7 @@ export function listenToScreen(): void {
   time('linkProgram', ms => void (waits += ms))
   const { linkProgram } = gl
   gl.linkProgram = program => {
-    programs.push(gl.getAttachedShaders(program)!.map(shader => gl.getShaderSource(shader)!.length).join('/'))
+    programs.push(gl.getAttachedShaders(program)!.map(shader => gl.getShaderSource(shader)?.length ?? 0).join('/'))
     linkProgram(program)
   }
   for (const name of ['getProgramParameter', 'getShaderParameter', 'getUniformLocation', 'getActiveUniform', 'getUniformBlockIndex']) time(name, ms => void (waits += ms))

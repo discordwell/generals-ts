@@ -104,7 +104,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   })
   /** When the loading screen may be drawn again, while a picture is rehearsed beside it: a processor that draws takes as long for it as for a bit of the other one. */
   let nextLoading = 0
-  const LOADING_SHARE = 3, LONGEST_LOADING = 250
+  const LOADING_SHARE = 6, LONGEST_LOADING = 350
   /** As soon as the card has done one bit of it the next one begins. The loading screen is drawn between two. */
   const rehearse = (): void => {
     if (player.programsToCome > 0) return void setTimeout(rehearse, 5)

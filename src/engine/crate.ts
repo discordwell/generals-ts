@@ -96,6 +96,8 @@ export type GroundPart = (typeof GroundPart)[keyof typeof GroundPart]
 export interface GroundRows {
   /** Another map, or its heights or its light have changed. */
   tell(terrain: BaseHeightMapRenderObjClass): void
+  /** It has been drawn once, behind the loading screen, and all of the map was there: what else is made of it does not wait for the next pictures. */
+  madeNow(): void
   /** A draw like any other, with the states and textures that are set. `thrown`: so many of them, behind its own ones, lie over all of it. */
   draw(part: GroundPart, thrown: number): void
   /** A blast of this radius leaves its mark there. */

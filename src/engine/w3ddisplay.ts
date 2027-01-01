@@ -441,6 +441,7 @@ export class W3DDisplay extends Display {
       data.m_loadScreenRender = false
       this.draw()
       data.m_loadScreenRender = true
+      Crate.ground?.madeNow()
     }) ?? null
   }
 

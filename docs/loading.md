@@ -39,17 +39,24 @@ Now it is rehearsed.
 - **When no program is new,** as in the next game on the same page, there is nothing to rehearse, and only the textures go over.
 - What is read ahead behind it goes to the same worker, and while that one takes it in there is no picture. So as much is read as 8 ms give for each picture that was shown (`mayRead` in `worker.ts`).
 
-A saved game that is loaded, a recording and a mission come this way too, but for the first: `GameState.loadGame` reads on behind the map at once.
+A recording and a mission come this way too. A saved game does not yet: `GameState.loadGame` reads on behind the map at once, and its first picture takes as long as ever.
 
-`node tools/firstpictures.ts FOLDER --rust 1 --again --limit 500` holds a clock to all of it: when each picture came, which gaps there were until ten seconds into the game, and what each worker did in them. `--room 2` does so for two pages in a room, `--card` with this machine's graphics card. A processor that draws in the place of a card, on a worker that had nothing else to do
-(1366 by 768, two players on Tournament Desert, seconds from the click):
+`node tools/firstpictures.ts FOLDER --rust 4 --again --limit 500` holds a clock to all of it: when each picture came, which gaps there were until ten seconds into the game, what each worker did in them, and when a builder moves who was sent away as soon as the first picture was seen. `--shell` has the battle behind the menu, `--room 2` two pages in a
+room, `--machine` a match that a machine plays for them, `--card` this machine's graphics card. Here a processor drew in the place of a card, 1366 by 768, two players on Tournament Desert. The battle behind the menu shows the card most of its programs already; who comes by the link of a room does not see it. Seconds from the click, one run or two, before and **now** in turns on one
+worker that had nothing else to do, a slower one for the third and the last two lines:
 
-| | First picture of the game | An order given then is carried out | The last picture of the loading screen stands | Longest gap in the ten seconds behind |
+| | First picture of the game | The builder moves | The last picture of the loading screen stands | Longest gap in the ten seconds behind |
 |---|---:|---:|---:|---:|
-| Rust, first game: before, now | 4.5 to 5.8, **3.5** | 4.6 to 5.8, **3.6** | 3.2 to 4.4, **0.5** | 0.3 to 0.4, **0.2** |
-| Rust, once more | 2.5 to 3.3, **2.0** | 2.6 to 3.3, **2.0** | 1.6 to 2.1, **0.3** | 0.3, **0.2** |
-| TypeScript, first game | 3.4, **3.0 to 3.6** | 3.5, **3.1 to 3.6** | 1.9, **0.4 to 0.5** | 0.2 to 0.4, **0.2** |
-| TypeScript, once more | 1.4, **1.3 to 1.6** | 1.5, **1.4 to 1.7** | 0.4, **0.2** | 0.2 to 0.3, **0.2** |
+| Rust, first game of the page | 2.8 and 3.7, **2.8 and 3.0** | 2.8 and 3.9, **2.9 and 3.1** | 1.8 and 2.6, **0.4** | 0.2, **0.2** |
+| Rust, once more | 1.9 and 2.1, **1.6 and 1.8** | 2.0 and 2.2, **1.7 and 1.9** | 1.1 and 1.2, **0.2 and 0.3** | 0.3, **0.2** |
+| TypeScript, first game of the page | 3.3 and 4.7, **3.8 and 3.9** | 3.4 and 4.8, **3.9 and 4.1** | 2.1 and 3.0, **0.6** | 0.3, **0.2** |
+| TypeScript, once more | 1.1, **1.1** | 1.2, **1.2** | 0.2 and 0.3, **0.2** | 0.2, **0.2** |
+| Rust, two slow processors, first game | 11.4, **7.7** | 11.7, **8.0** | 7.0, **0.8** | 1.4, **0.4** |
+| TypeScript, two slow processors, first game | 8.0, **7.0** | 7.9, **7.2** | 4.1, **0.9** | 1.2, **0.8** |
+| Rust, behind the battle of the menu | 3.2 and 3.3, **2.5 and 3.4** | 3.3 and 3.5, **2.7 and 3.5** | 2.0 and 2.1, **0.4** | 0.3, **0.2** |
+| TypeScript, behind the battle of the menu | 3.1, **3.0** | 3.3, **3.1** | 1.2, **0.4** | 0.3, **0.2** |
+
+A picture in bits takes the card some tenths of a second longer than in one piece. Where Rust begins meanwhile that is won back more than twice, and with the engine in TypeScript it is about as it was. On Meridian with Rust, on a busy machine, the first picture came after 16.1 seconds before and after 8.2 to 9.4 now.
 
 ## What it costs
 

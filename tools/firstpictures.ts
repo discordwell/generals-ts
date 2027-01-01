@@ -8,6 +8,7 @@
 //   --slots LIST, --rust 1, --settings best, --size 1366x768, --enhance 213, --draw old, --card    as for tools/play.ts
 //   --room 2            in a room of so many pages on this machine, each with a browser of its own
 //   --machine           behind --room: a machine plays the match for all, and the pages only show it (docs/hosted.md)
+//   --shell             with the battle behind the menu, as a player has it who has not come by the link of a room: the card knows most of its programs from there
 //   --original          by the rules Original
 //   --seconds 10        so long behind the first picture of the game is looked at
 //   --slow              on two slow processors (tools/laptop/slowcores.ts)
@@ -42,14 +43,14 @@ const { values, positionals: [folder] } = parseArgs({
   options: {
     map: { type: 'string', default: 'Tournament Desert' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, rust: { type: 'string' }, settings: { type: 'string', default: 'best' }, size: { type: 'string', default: '1366x768' },
     enhance: { type: 'string' }, draw: { type: 'string' }, card: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, slow: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, chosen: { type: 'string', default: '3' },
-    room: { type: 'string' }, machine: { type: 'boolean', default: false }, limit: { type: 'string' }, least: { type: 'string', default: '250' }, profile: { type: 'string' }, out: { type: 'string' },
+    shell: { type: 'boolean', default: false }, room: { type: 'string' }, machine: { type: 'boolean', default: false }, limit: { type: 'string' }, least: { type: 'string', default: '250' }, profile: { type: 'string' }, out: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/firstpictures.ts FOLDER [options], see the head of this file')
 const [width, height] = values.size.split('x').map(Number), sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
 const machine: { slow: SlowCores | null } = { slow: null }
 const options: GameOptions = {
-  isAsPlayed: true, isDrawn: true, words: ['-noshellmap', '-quickstart'], width: width!, height: height!, rust: values.rust, draw: values.draw, enhance: values.enhance, hasCard: values.card, isCardIdle: values.idle,
+  isAsPlayed: true, isDrawn: true, words: values.shell ? [] : ['-noshellmap', '-quickstart'], width: width!, height: height!, rust: values.rust, draw: values.draw, enhance: values.enhance, hasCard: values.card, isCardIdle: values.idle,
   settings: values.settings === 'best' ? BEST : JSON.parse(values.settings) as Partial<typeof BEST>, onMessage: text => console.log(`[page] ${text.slice(0, 400)}`),
   ...(values.slow && { onBrowser: async () => void (machine.slow ??= new SlowCores(2, partOfLaptop(), () => below(process.pid).map(({ id }) => id))) }),
 }
@@ -61,7 +62,7 @@ try {
   for (const game of games) {
     while (!(await game.ask(() => {
       Engine.GameClient.isMovieAbortRequested = () => true
-      return Boolean(Engine.G.TheShell?.top())
+      return Boolean(Engine.G.TheShell?.top()) && (!Engine.G.TheWritableGlobalData!.m_shellMapOn || Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 90)
     }))) await sleep(200)
     await game.page.evaluate(listenToPage)
     await game.evaluate(`void (globalThis.toldByEngine = (${listenToEngine})())`)

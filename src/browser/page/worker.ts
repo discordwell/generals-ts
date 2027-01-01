@@ -320,8 +320,8 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       } finally {
         isRehearsal = false
       }
-      // Without a card there is no picture.
-      return () => (drawn === before ? 1 : rehearsed)
+      // Without a card there is no picture, and behind a hidden page browsers let a worker go on once in a second: the others in a room do not wait for that.
+      return () => (drawn === before || quiet * STEP > LONG_UNSEEN ? 1 : rehearsed)
     }
     tellSpared = () => {
       G.TheFramePacer!.m_isSparing = sparing.now.isFew
@@ -941,6 +941,8 @@ function ownRound(): void {
 
 /** A game over a network and its room do not stand still while no pictures are wanted, since the page is hidden or covered. A worker's own clock goes on then. */
 const UNSEEN = 100
+/** So long a card that is busy may keep a page from asking for its next picture. */
+const LONG_UNSEEN = 3000
 const STEP = 1000 / 60
 let lastUnseen = 0
 /** So many times this thread was free and no picture was wanted. Milliseconds would say the same of a machine that is only busy. */

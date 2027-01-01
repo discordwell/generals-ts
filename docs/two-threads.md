@@ -32,6 +32,7 @@ A picture is one tape: a row of commands with their numbers, and pieces of memor
 - **What lasts is done once,** when the tape comes: textures, static buffers, shaders. It is done even when nobody sees that picture. What is freed stays until no tape needs it any more.
 - **What moves has a number.** `D3D8.Moves(number, place)` in `src/engine/d3d8.ts` says whom the next calls draw and where he stands. Between two tapes the worker that draws puts him on his way, and moves the camera. That is all that the engine says beside
   Direct3D, and whoever draws something new that moves says it too. Without it the thing is right, but it jumps from tape to tape.
+- **One tape of a game is for nobody to see** (`isRehearsal`): its first picture, which the other worker plays bit by bit behind the loading screen, so that the card has all programs and textures when the game begins ([loading.md](loading.md)).
 - **Nothing is read back.** What a card can do is known before the engine starts. A picture of the screen is asked for by letter and comes later.
 
 A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of it are the vertices of soldiers and of shadows, which the processor works out as in 2003.
