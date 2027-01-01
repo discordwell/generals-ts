@@ -144,6 +144,9 @@ impl OpenContain {
         if !Object::isAnyKindOf(w, rider, d.m_allowInsideKindOf) || Object::isAnyKindOf(w, rider, d.m_forbidInsideKindOf) {
             return false;
         }
+        if isTruce(w, rider, us) {
+            return false;
+        }
         // check relationship, note that this behavior is defined as the relation between 'rider' and the container 'us', and not the reverse
         match Object::getRelationship(w, rider, us) {
             Relationship::ALLIES => d.m_allowAlliesInside,

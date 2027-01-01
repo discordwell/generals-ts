@@ -157,7 +157,9 @@ impl DumbProjectileBehavior {
             if weapon.is_some() && !shouldProjectileCollideWith(w, weapon, launcher, projectile, other, victimID) {
                 return true;
             }
-            if killsGarrison(w, launcher, other, d.m_garrisonHitKillCount, d.m_garrisonHitKillKindof, d.m_garrisonHitKillKindofNot, d.m_garrisonHitKillFX) {
+            if !isTruce(w, projectile, other)
+                && killsGarrison(w, launcher, other, d.m_garrisonHitKillCount, d.m_garrisonHitKillKindof, d.m_garrisonHitKillKindofNot, d.m_garrisonHitKillFX)
+            {
                 // don't do the normal explosion; just destroy ourselves & return
                 TheGameLogic_destroyObject(w, projectile);
                 return true;

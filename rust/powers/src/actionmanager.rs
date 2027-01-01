@@ -79,6 +79,9 @@ impl ActionManager {
         if isObjectShroudedForAction(w, obj, target, source) {
             return false;
         }
+        if isTruce(w, obj, target) {
+            return false;
+        }
         // enemies' buildings, and those that are made for it of whoever is no ally
         let r = Object::getRelationship(w, obj, target);
         if !(r == Relationship::ENEMIES || Object::isKindOf(w, target, K::KINDOF_CAPTURABLE) && r != Relationship::ALLIES) || isHidden(w, target) {

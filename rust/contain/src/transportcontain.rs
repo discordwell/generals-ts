@@ -145,7 +145,12 @@ impl TransportContain {
         }
         let payload = &data::<TransportContainModuleData>(w, this).m_initialPayload;
         if let Some(contain) = w[owner(w, this.up())].m_contain {
-            load(w, contain, &payload.name, payload.count)
+            let bike = w.down::<_, RiderChangeContain>(contain);
+            let rider =
+                findTemplate(w, &payload.name).and_then(|rider| if bike.is_some() { RiderChangeContain::orInstead(w, contain, rider) } else { Some(rider) });
+            if let Some(rider) = rider {
+                loadAll(w, contain, (0..payload.count).map(|_| rider), defaultTeamOf(w, owner(w, contain)))
+            }
         }
         w[this].m_payloadCreated = true
     }

@@ -218,7 +218,7 @@ impl SpecialAbilityUpdate {
     /// A dead target will end our special (if we are using a target), and so will one that is ours already or that nobody sees any more.
     fn isTargetLost(w: &W, this: This, kind: SpecialPowerType) -> bool {
         let Some(target) = w.findObjectByID(w[this].m_targetID) else { return false };
-        if w[target].isEffectivelyDead() {
+        if w[target].isEffectivelyDead() || w.owner::<_, Object>(this.idx()).is_some_and(|me| isTruce(w, me, target)) {
             return true;
         }
         let isHidden = w[target].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !w[target].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);

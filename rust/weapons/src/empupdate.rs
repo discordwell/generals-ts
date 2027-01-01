@@ -99,6 +99,7 @@ impl EMPUpdate {
             let isAlly = Object::getRelationship(w, curVictim, me) == Relationship::ALLIES;
             // Some EMP attacks don't affect our own buildings. DONT DISABLE PEOPLE, EXCEPT FOR STINGER SOLDIERS
             if onlyEffectAirborne && !isFlying
+                || isTruce(w, me, curVictim)
                 || d.m_doesNotAffectMyOwnBuildings && isBuilding && isOfMine
                 || !is(KindOfType::KINDOF_VEHICLE) && !isBuilding && !is(KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS)
             {

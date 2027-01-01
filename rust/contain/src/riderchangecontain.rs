@@ -65,7 +65,10 @@ impl RiderChangeContain {
         getExtraSlotsInUse: |w, this| w[of::<Self>(this)].m_extraSlotsInUse_RiderChangeContain,
         // Don't check capacity because our rider will kick the other rider out! Scuttled... too late! We can enter this bike... but now we need to extend the base functionality by limiting which infantry can enter.
         isValidContainerFor: |w, this, rider, _| {
-            TransportContain::isValidContainerFor(w, this, rider, false) && w[of::<Self>(this)].m_scuttledOnFrame == 0 && Self::infoOf(w, this, rider).is_some()
+            TransportContain::isValidContainerFor(w, this, rider, false)
+                && w[of::<Self>(this)].m_scuttledOnFrame == 0
+                && !isRiderForbidden(w, w[rider].m_template)
+                && Self::infoOf(w, this, rider).is_some()
         },
         // Yes, this does assume that infantry never ride double on the bike
         friend_getRider: OpenContain::getFirstContained,
@@ -79,6 +82,14 @@ impl RiderChangeContain {
     fn infoOf<'a>(w: &W<'a>, this: Idx<OpenContain>, rider: Obj) -> Option<&'a RiderInfo> {
         let isIt = |info: &&RiderInfo| findTemplate(w, &info.m_templateName).is_some_and(|thing| rules(w).isEquivalentTo(thing, w[rider].m_template));
         data::<RiderChangeContainModuleData>(w, this).m_riders.iter().find(isIt)
+    }
+    /// Who comes with it: where the pro rules forbid that one, another of its riders.
+    pub(crate) fn orInstead(w: &W, this: Idx<OpenContain>, rider: ThingTemplateRef) -> Option<ThingTemplateRef> {
+        if !isRiderForbidden(w, rider) {
+            return Some(rider);
+        }
+        let riders = &data::<RiderChangeContainModuleData>(w, this).m_riders;
+        findRiderInstead(w, &riders.iter().filter_map(|info| findTemplate(w, &info.m_templateName)).collect::<Vec<_>>())
     }
     fn onContaining(w: &mut Now, this: Idx<OpenContain>, rider: Obj) {
         let obj = owner(w, this);

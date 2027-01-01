@@ -46,6 +46,7 @@ impl NeutronBlastBehavior {
                     && (d.m_isAffectAirborne || !Object::isKindOf(w, it, KindOfType::KINDOF_AIRCRAFT) && !w[it].isAirborneTarget())
                     // Check for allies and quick exit if we are not suppose to hurt our own.
                     && (d.m_affectAllies || Object::getRelationship(w, me, it) != Relationship::ALLIES)
+                    && !isTruce(w, me, it)
             };
             let center = Around::Pos(*w[me].getPosition());
             for (it, _) in iterateObjectsInRange(w, center, d.m_blastRadius, DistanceCalculationType::FROM_CENTER_2D, isHit) {

@@ -43,6 +43,29 @@ Object Hacker
   Behavior = HackInternetAIUpdate Tag_1
   End
 End
+Object Bomber
+  KindOf = INFANTRY
+  TransportSlotCount = 1
+  Behavior = ConvertToCarBombCrateCollide Tag_1
+  End
+End
+Object Rider
+  KindOf = INFANTRY
+  TransportSlotCount = 1
+End
+Object Bike
+  KindOf = VEHICLE
+  Behavior = RiderChangeContain Tag_1
+    Rider1 = Bomber RIDER1 WEAPON_RIDER1 STATUS_RIDER1 Buttons SET_NORMAL
+    Rider2 = Rider RIDER2 WEAPON_RIDER2 STATUS_RIDER2 Buttons SET_NORMAL
+    Slots = 1
+    AllowInsideKindOf = INFANTRY
+    AllowAlliesInside = Yes
+    AllowNeutralInside = No
+    AllowEnemiesInside = No
+    InitialPayload = Bomber 1
+  End
+End
 CommandButton One
   Command = PLAYER_UPGRADE
   Upgrade = Demo_Upgrade_SuicideBomb
@@ -134,6 +157,21 @@ fn an_upgrade_is_forbidden() {
         let (one, other) = (upgrade(&w, b"Demo_Upgrade_SuicideBomb"), upgrade(&w, b"Another"));
         let can = w.now_nobody(|w| (economy::canProduceUpgrade(w, house, one), economy::canProduceUpgrade(w, house, other)));
         assert_eq!(can, (holds, true), "{pro}")
+    }
+}
+
+/// A bike that would come with a bomber comes with another, and no bomber may take it.
+#[test]
+fn nobody_rides_with_a_bomb() {
+    for (pro, who) in [("", "Bomber"), ("noDemoBikes", "Rider")] {
+        let mut w = world(pro);
+        let bike = put(&mut w, "Bike", 1);
+        logic::update(&mut w);
+        let riders = |w: &World| w[w[bike].m_contain.unwrap()].m_containList.iter().map(|it| w[*it].m_template).collect::<Vec<_>>();
+        assert_eq!(riders(&w), [thing(&w, who)], "{pro}");
+        let bomber = put(&mut w, "Bomber", 1);
+        let may = w.now_nobody(|w| ContainModuleInterface::isValidContainerFor(w, w[bike].m_contain.unwrap(), bomber, false));
+        assert_eq!(may, pro.is_empty(), "{pro}")
     }
 }
 

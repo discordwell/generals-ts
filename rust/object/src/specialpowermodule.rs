@@ -79,9 +79,11 @@ impl SpecialPowerModule {
         let shared = shared.zip(w.owner::<_, Object>(this)).and_then(|(power, me)| Player_getSpecialPowerReadyFrame(w, me, power));
         shared.unwrap_or(w[this].m_availableOnFrame)
     }
-    /// Until the building is finished 0 stands for the frame in which its power is ready: a fault of the original, closed in the reference too.
+    /// By the pro rules its owner may not use it. A closed fault: until the building is finished 0 stands for the frame in which its power is ready.
     fn isForbidden(w: &W, this: Idx<SpecialPowerModule>) -> bool {
-        w.owner::<_, Object>(this).is_some_and(|me| w[me].m_status.test(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION))
+        let Some(me) = w.owner::<_, Object>(this) else { return false };
+        isPowerForbidden(w, me, data::<SpecialPowerModuleData>(w, this).m_specialPowerTemplate)
+            || w.isOptimized() && w[me].m_status.test(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
     }
     /// Is this special power ready to use
     pub fn isReady(w: &W, this: Idx<SpecialPowerModule>) -> bool {

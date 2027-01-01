@@ -42,6 +42,9 @@ impl UnitCrateCollide {
         let md = data::<UnitCrateCollideModuleData>(w, this);
         let (unitType, player) = (findTemplate(w, &md.m_unitType), Object::getPlayerIndex(w, other));
         let Some(player) = player.filter(|_| unitType.is_some()) else { return false };
+        if isOutOfReach(w, w.the::<PlayerList>().getNthPlayer(player), unitType) {
+            return false;
+        }
         for _ in 0..md.m_unitCount {
             let team = defaultTeam(w, player);
             let newObj = TheThingFactory_newObject(w, unitType, team);

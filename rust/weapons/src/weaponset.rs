@@ -385,6 +385,9 @@ impl Object {
         if source.isEffectivelyDead() || him.isEffectivelyDead() || source.isDestroyed() || him.isDestroyed() || victim == this {
             return NOT_POSSIBLE;
         }
+        if isTruce(w, this, victim) {
+            return NOT_POSSIBLE;
+        }
         let isForced = isForcedAttack(attackType);
         let sameOwnerForceAttack = isForced && Object::getPlayerIndex(w, this) == Object::getPlayerIndex(w, victim);
         let isDisguiser = Object::isKindOf(w, victim, KindOfType::KINDOF_DISGUISER);

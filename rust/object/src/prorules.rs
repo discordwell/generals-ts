@@ -241,7 +241,7 @@ pub fn isUpgradeForbidden(w: &W, object: Obj, upgrade: UpgradeTemplateRef) -> bo
 }
 /// A superweapon that its owner may not fire, wherever he has it from. Of several cannons that one may have been captured only the oldest fires.
 pub fn isPowerForbidden(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> bool {
-    if !proRules(w).has(R::noSuperweapons) {
+    if !proRules(w).has(R::noSuperweapons) || power.is_none() {
         return false;
     }
     let kind = kindOfPower(rules(w).specialPower(power).m_type);
