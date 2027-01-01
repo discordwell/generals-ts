@@ -521,3 +521,32 @@ fn a_computers_worker_needs_room() {
         }
     }
 }
+
+/// What its scripts want is done, and there is money. Among nine it goes on: a second barracks when the first one is at work, a supply centre where there are supplies, more than one team of a kind. Each is paid for. Among eight, and by
+/// the rules Original, it lets the money lie, as in the original.
+#[test]
+fn among_many_it_grows() {
+    for order in GAMES {
+        for count in [8, 9] {
+            let grows = count == 9 && order.0 == FAST;
+            let mut s = among(order, count);
+            s.put("Warehouse", 0, 1000.0, -900.0);
+            let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+            s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+            s.w[me].m_money.m_money = 60000;
+            let squad = s.team("Squad", "Soldier", 12, 1);
+            s.w[squad].m_teamTemplate.m_productionCondition = "always".into();
+            s.until(40 * SECOND, |s| s.count("Plant") == 1);
+            s.wants("Barracks");
+            s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+            (0..180 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+            let has = (s.count("Barracks") > 1, s.count("Depot") > 0, s.w[squad].m_teamInstances.len() > 1);
+            assert_eq!(has, (grows, grows, grows), "{order:?}, {count}: {}", s.says());
+            let things: i32 = s.w.ask(|w| Player::objects(w, me).map(|it| i32::from(Object::getTemplate(w, it).m_buildCost)).sum());
+            // What it began with, the truck that comes with a depot, and what trucks have fetched
+            let (has, box_) = (s.w[me].m_money.countMoney() as i32 + things, s.w.rules::<Rules>().TheGlobalData.m_baseValuePerSupplyBox);
+            let most = 60000 + 2000 + 1000 + 600 * s.count("Depot") as i32 + 40 * box_;
+            assert!(has <= most, "{order:?}, {count}: nothing comes from nowhere: {has} of {most}")
+        }
+    }
+}

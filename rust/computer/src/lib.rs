@@ -24,6 +24,7 @@
 mod aiplayer;
 mod aiskirmishplayer;
 mod base;
+mod growth;
 mod playerai;
 mod superweapon;
 mod supplies;
@@ -31,6 +32,7 @@ mod war;
 pub use aiplayer::*;
 pub use aiskirmishplayer::*;
 pub use base::*;
+pub use growth::*;
 pub use playerai::*;
 pub use superweapon::*;
 pub use supplies::*;

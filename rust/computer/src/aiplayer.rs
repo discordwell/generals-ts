@@ -53,6 +53,7 @@ impl AIPlayer {
         w.timed("checkQueuedTeams", |w| Self::checkQueuedTeams(w, this)); // See if any teams are complete.
         w.timed("doTeamBuilding", |w| Self::doTeamBuilding(w, this)); // See if it's time to start another team.
         w.timed("doUpgradesAndSkills", |w| Self::doUpgradesAndSkills(w, this)); // See if it's time to build an upgrade or buy a skill.
+        w.timed("grow", |w| Self::grow(w, this)); // Not in the C++: among more than eight it builds on.
         Self::updateBridgeRepair(w, this) // Handle any bridge repairs.
     }
     /// Whom it is after. In a mission the scripts say it.
@@ -404,7 +405,7 @@ impl AIPlayer {
     /// Check if this team is buildable, doesn't exceed maximum limits, meets conditions, and isn't under construction.
     pub fn isAGoodIdeaToBuildTeam(w: &mut Now, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
         TeamPrototype::evaluateProductionCondition(w, proto)
-            && TeamPrototype::countTeamInstances(w, proto) < w[proto].m_teamTemplate.m_maxInstances
+            && TeamPrototype::countTeamInstances(w, proto) < w[proto].m_teamTemplate.m_maxInstances.saturating_mul(Self::timesAsManyTeams(w, this))
             && !Self::isInQueue(w, this, proto)
             && Self::isPossibleToBuildTeam(w, this, proto, true).0
     }

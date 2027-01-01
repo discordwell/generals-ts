@@ -1,0 +1,222 @@
+//! Not in the original: how a computer player grows when more than eight play (`isManyPlayers`). The original's follows a list of buildings made for one base and a small war: one factory of each kind, so many teams of a kind and
+//! no more, and when the list is done the money lies there. Among many it asks every few seconds what its money is good for: a dozer, power, more supplies with somebody to guard them, another factory where all are busy,
+//! upgrades, what makes money without supplies, a superweapon. All of it goes the way of everything else: into the list of the base, to a dozer, and it is paid for.
+//!
+//! What a level can is a row of numbers and no program of its own. Where the army goes is not said here but in war.rs.
+
+use crate::*;
+use economy::{BuildAssistant, ProductionUpdate};
+use math::basetype::PI;
+use math::trig::{Cos, Sin};
+use members::members;
+use text::AsciiString;
+
+pub struct Growth {
+    /// Seconds from one decision to the next
+    seconds: i32,
+    /// Money that stays for what its scripts want
+    keeps: u32,
+    /// So many buildings at the same time
+    sites: usize,
+    /// So many factories of each kind for each base
+    factories: usize,
+    /// So many places with supplies, the first one is home
+    bases: usize,
+    /// What defends each of them but the home, which has its scripts
+    guards: usize,
+    /// While it is rich: so many times as many teams of a kind as its scripts allow
+    teams: i32,
+    /// Buildings that make money without supplies
+    incomes: usize,
+    superweapons: usize,
+    buysUpgrades: bool,
+}
+const EASY: Growth =
+    Growth { seconds: 45, keeps: 5000, sites: 1, factories: 1, bases: 1, guards: 0, teams: 1, incomes: 1, superweapons: 0, buysUpgrades: false };
+const MEDIUM: Growth =
+    Growth { seconds: 15, keeps: 2500, sites: 1, factories: 2, bases: 2, guards: 1, teams: 2, incomes: 2, superweapons: 1, buysUpgrades: true };
+const HARD: Growth =
+    Growth { seconds: 5, keeps: 1500, sites: 3, factories: 3, bases: 12, guards: 2, teams: 4, incomes: 6, superweapons: 4, buysUpgrades: true };
+
+/// Supplies that are worth a base
+const WORTH_A_BASE: i32 = 5000;
+/// So far around a supply centre stands what guards it, in units of the map.
+const GUARDS_WITHIN: Real = 300.0;
+const FACTORIES: [KindOfType; 3] = [KindOfType::KINDOF_FS_WARFACTORY, KindOfType::KINDOF_FS_BARRACKS, KindOfType::KINDOF_FS_AIRFIELD];
+const INCOMES: [KindOfType; 3] = [KindOfType::KINDOF_FS_SUPPLY_DROPZONE, KindOfType::KINDOF_FS_BLACK_MARKET, KindOfType::KINDOF_FS_INTERNET_CENTER];
+
+#[members(Grows)]
+impl AIPlayer {
+    /// How it grows, or None where it is the original's
+    pub fn growth(w: &W, this: Idx<AIPlayer>) -> Option<&'static Growth> {
+        (isManyPlayers(w) && Self::isSkirmishAI(w, this)).then(|| match w[this].m_difficulty {
+            GameDifficulty::DIFFICULTY_EASY => &EASY,
+            GameDifficulty::DIFFICULTY_NORMAL => &MEDIUM,
+            _ => &HARD,
+        })
+    }
+    fn isRich(w: &W, this: Idx<AIPlayer>, growth: &Growth) -> bool {
+        w[w[this].m_player].m_money.countMoney() > growth.keeps
+    }
+    /// So many times as many teams of a kind as its scripts allow
+    pub fn timesAsManyTeams(w: &W, this: Idx<AIPlayer>) -> i32 {
+        Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)).map_or(1, |growth| growth.teams)
+    }
+    /// One decision, if it is time for one. Not all think in the same frame.
+    pub fn grow(w: &mut Now, this: Idx<AIPlayer>) {
+        let Some(growth) = Self::growth(w, this) else { return };
+        let player = w[this].m_player;
+        let isTime = (w.getFrame() + 11 * w[this].m_playerIndex as u32).is_multiple_of(seconds(w, growth.seconds) as u32);
+        if !isTime || !w[player].m_canBuildBase || !Self::isRich(w, this, growth) {
+            return;
+        }
+        if growth.buysUpgrades {
+            Self::buyAnyUpgrade(w, this, growth)
+        }
+        let standing: Vec<Obj> = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).collect();
+        let centers = Self::placesWithSupplies(w, this, &standing);
+        // One more dozer for each place, and for each building that is built at the same time
+        let dozers = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !isGatherer(w, *it)).count();
+        if dozers < growth.sites.max(centers.len()).min(4) {
+            Self::queueDozer(w, this)
+        }
+        if Self::sites(w, this) < growth.sites {
+            Self::buildMore(w, this, growth, &standing, &centers)
+        }
+    }
+
+    /// What is being built, and what comes next and could begin at once
+    fn sites(w: &Now, this: Idx<AIPlayer>) -> usize {
+        let player = w[this].m_player;
+        let money = w[player].m_money.countMoney();
+        let isOne = |info: &&BuildListInfo| match w.findObjectByID(info.m_objectID) {
+            Some(building) => hasStatus(w, building, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION),
+            None => {
+                let Some(thing) = findTemplate(w, &info.m_templateName).filter(|_| info.m_priorityBuild && info.isBuildable()) else { return false };
+                ThingTemplate::calcCostToBuild(w, thing, Some(player)) as u32 <= money && Self::isLocationSafe(w, this, &info.m_location, thing)
+            }
+        };
+        w[player].m_pBuildList.iter().filter(isOne).count()
+    }
+    /// Its supply centres that still have something to fetch
+    fn placesWithSupplies(w: &W, this: Idx<AIPlayer>, standing: &[Obj]) -> Vec<Obj> {
+        let player = w[this].m_player;
+        let isCenter = |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_SUPPLY_CENTER);
+        let hasSupplies = |it: &Obj| {
+            let isFull = |source| cashIn(w, source).is_some_and(|cash| cash > 0) && getRelationship(w, player, source) != Relationship::ENEMIES;
+            findCloseBy(w, *it, KindOfType::KINDOF_SUPPLY_SOURCE, isFull).is_some()
+        };
+        standing.iter().copied().filter(isCenter).filter(hasSupplies).collect()
+    }
+    /// The first of these that it lacks and can have
+    fn buildMore(w: &mut Now, this: Idx<AIPlayer>, growth: &Growth, standing: &[Obj], centers: &[Obj]) {
+        let player = w[this].m_player;
+        let count = |w: &W, kind: KindOfType| standing.iter().filter(|it| Object::isKindOf(w, **it, kind)).count();
+        let home = w[this].m_baseCenter;
+        if !w[player].m_energy.hasSufficientPower(w.getFrame())
+            && let Some(plant) = Self::canHave(w, this, KindOfType::KINDOF_FS_POWER)
+        {
+            return Self::buildAround(w, this, plant, &home);
+        }
+        // Land. What guards it comes before the next place.
+        for &center in centers.iter().filter(|center| distSqr(w[**center].getPosition(), &home) > GUARDS_WITHIN * GUARDS_WITHIN) {
+            let at = *w[center].getPosition();
+            let isNear = |it: &&Obj| {
+                Object::isKindOf(w, **it, KindOfType::KINDOF_FS_BASE_DEFENSE) && distSqr(w[**it].getPosition(), &at) < GUARDS_WITHIN * GUARDS_WITHIN
+            };
+            if standing.iter().filter(isNear).count() < growth.guards
+                && let Some(guard) = Self::canHave(w, this, KindOfType::KINDOF_FS_BASE_DEFENSE)
+            {
+                return Self::buildAround(w, this, guard, &at);
+            }
+        }
+        if centers.len() < growth.bases
+            && Self::findSupplyCenter(w, this, WORTH_A_BASE).is_some()
+            && let Some(center) = Self::canHave(w, this, KindOfType::KINDOF_FS_SUPPLY_CENTER)
+        {
+            let name = nameOf(w, center);
+            return Self::buildBySupplies(w, this, WORTH_A_BASE, &name);
+        }
+        // Another factory of the kind of which it has the fewest, if all of them are at work
+        let isIdle = |w: &W, it: Obj| ProductionUpdate::of(w, it).is_some_and(|it| w[it].m_productionCount == 0);
+        let most = growth.factories * centers.len().max(1);
+        let mut kinds = FACTORIES.map(|kind| (count(w, kind), kind));
+        kinds.sort_by_key(|(count, _)| *count);
+        for (count, kind) in kinds {
+            if count < most
+                && !standing.iter().any(|it| Object::isKindOf(w, *it, kind) && isIdle(w, *it))
+                && let Some(factory) = Self::canHave(w, this, kind)
+            {
+                return Self::buildAround(w, this, factory, &home);
+            }
+        }
+        for (kinds, most) in [(&INCOMES[..], growth.incomes), (&[KindOfType::KINDOF_FS_SUPERWEAPON], growth.superweapons)] {
+            for &kind in kinds {
+                if count(w, kind) < most
+                    && let Some(thing) = Self::canHave(w, this, kind)
+                {
+                    return Self::buildAround(w, this, thing, &home);
+                }
+            }
+        }
+    }
+    /// What of this kind one of its dozers has a button for, and it may build now and can pay beside what it keeps
+    fn canHave(w: &Now, this: Idx<AIPlayer>, kind: KindOfType) -> Option<ThingTemplateRef> {
+        let player = w[this].m_player;
+        let dozer = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
+        let money = w[player].m_money.countMoney();
+        let can = |thing: &ThingTemplateRef| {
+            rules(w).thing(*thing).isKindOf(kind)
+                && BuildAssistant::isPossibleToMakeUnit(w, dozer, *thing)
+                && Player::canBuildMoreOfType(w, player, *thing)
+                && ThingTemplate::calcCostToBuild(w, *thing, Some(player)) as u32 <= money
+        };
+        economy::buttonsOf(w, dozer).map(|button| button.m_thingTemplate).filter(|thing| thing.is_some()).find(can)
+    }
+    /// Somewhere near `middle` where there is room. If there is none in some tries, it thinks again the next time.
+    fn buildAround(w: &mut Now, this: Idx<AIPlayer>, thing: ThingTemplateRef, middle: &Coord3D) {
+        const TRIES: i32 = 16;
+        let (player, angle) = (w[this].m_player, rules(w).thing(thing).m_placementViewAngle);
+        for i in 0..TRIES {
+            let radius = if w[this].m_baseRadius > 200.0 { w[this].m_baseRadius } else { 200.0 };
+            let far = 80.0 + radius * 1.5 * i as Real / TRIES as Real;
+            let direction = w.real(0.0, 2.0 * PI);
+            let at = Coord3D { x: middle.x + far * Cos(direction), y: middle.y + far * Sin(direction), z: 0.0 };
+            if isLegal(w, player, thing, &at, angle, FREE_AND_REACHABLE) && Self::isLocationSafe(w, this, &at, thing) {
+                let name = nameOf(w, thing);
+                return Self::addToPriorityBuildList(w, this, &name, &at, angle);
+            }
+        }
+    }
+    /// The first upgrade that one of its buildings has a button for, and that leaves it what it keeps
+    fn buyAnyUpgrade(w: &mut Now, this: Idx<AIPlayer>, growth: &Growth) {
+        let player = w[this].m_player;
+        let spare = w[player].m_money.countMoney().saturating_sub(growth.keeps);
+        let isWanted = |upgrade: &UpgradeTemplateRef| {
+            let template = &rules(w).TheUpgradeCenter[*upgrade];
+            template.m_type == UpgradeType::UPGRADE_TYPE_PLAYER
+                && !w[player].hasUpgradeInProduction(template.m_upgradeMask)
+                && !w[player].hasUpgradeComplete(template.m_upgradeMask)
+                && template.calcCostToBuild() as u32 <= spare
+        };
+        let buildings = Player::objects(w, player).filter(|it| ProductionUpdate::of(w, *it).is_some_and(|it| w[it].m_productionCount == 0));
+        let found = buildings.flat_map(|it| economy::buttonsOf(w, it).map(move |button| (it, button)));
+        let found = found.filter(|(it, button)| {
+            button.m_command == GUICommandType::GUI_COMMAND_PLAYER_UPGRADE
+                && button.m_upgradeTemplate.is_some()
+                && isWanted(&button.m_upgradeTemplate)
+                && economy::canProduceUpgrade(w, *it, button.m_upgradeTemplate)
+        });
+        let first = found.map(|(_, button)| button.m_upgradeTemplate).next();
+        if let Some(upgrade) = first {
+            let name = rules(w).TheUpgradeCenter[upgrade].m_name.clone();
+            Self::buildUpgrade(w, this, &name)
+        }
+    }
+}
+fn isGatherer(w: &W, it: Obj) -> bool {
+    Object::getSupplyTruckAI(w, it).is_some_and(|truck| isGathering(w, truck))
+}
+fn nameOf(w: &W, thing: ThingTemplateRef) -> AsciiString {
+    rules(w).thing(thing).m_nameString.clone()
+}

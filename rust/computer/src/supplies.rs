@@ -44,11 +44,11 @@ fn sendTo(w: &mut Now, truck: Obj, dock: Obj) {
     orderTo(w, truck, AICommandType::AICMD_DOCK, dock, CommandSourceType::CMD_FROM_PLAYER)
 }
 /// The money that lies in a warehouse. None: it is none.
-fn cashIn(w: &W, source: Obj) -> Option<i32> {
+pub(crate) fn cashIn(w: &W, source: Obj) -> Option<i32> {
     SupplyWarehouseDockUpdate::of(w, source).map(|warehouse| w[warehouse].m_boxesStored.wrapping_mul(rules(w).TheGlobalData.m_baseValuePerSupplyBox))
 }
 /// What of this kind stands close to it, in the sense of supplies
-fn findCloseBy(w: &W, it: Obj, kind: KindOfType, isWanted: impl Fn(Obj) -> bool) -> Option<Obj> {
+pub(crate) fn findCloseBy(w: &W, it: Obj, kind: KindOfType, isWanted: impl Fn(Obj) -> bool) -> Option<Obj> {
     let radius = SUPPLY_CENTER_CLOSE_DIST + w[it].m_geometryInfo.getBoundingCircleRadius();
     let allow = |obj: Obj| Object::isKindOf(w, obj, kind) && isWanted(obj) && !isOffMap(w, obj);
     getClosestObject(w, Around::Pos(*w[it].getPosition()), radius, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, allow).map(|(obj, _)| obj)
@@ -105,7 +105,9 @@ impl AIPlayer {
                 w[player].m_pBuildList[i].m_currentGatherers += 1;
                 return sendTo(w, truck, center);
             }
-            if totalHarvesters >= desiredGatherers.wrapping_mul(3) {
+            // Not in the C++: who grows has more than three places.
+            let places = if Self::growth(w, this).is_some() { w[player].m_pBuildList.iter().filter(|it| it.m_isSupplyBuilding).count() as i32 } else { 0 };
+            if totalHarvesters >= desiredGatherers.wrapping_mul(places.max(3)) {
                 continue; // we got lotsa gatherers.
             }
             // If we need a supply truck thingy, turn on unit building for a moment.
@@ -338,7 +340,7 @@ fn isSignificant(w: &W, obj: Obj) -> bool {
     let isManned = |contain: Idx<OpenContain>| ContainModuleInterface::isGarrisonable(w, contain.up()) && !w[contain].m_containList.is_empty();
     w[obj].m_contain.is_none_or(isManned)
 }
-fn isLegal(w: &W, player: Idx<Player>, thing: ThingTemplateRef, pos: &Coord3D, angle: Real, options: i32) -> bool {
+pub(crate) fn isLegal(w: &W, player: Idx<Player>, thing: ThingTemplateRef, pos: &Coord3D, angle: Real, options: i32) -> bool {
     BuildAssistant::isLocationLegalToBuild(w, pos, thing, angle, options, None, Some(player)) == LegalBuildCode::LBC_OK
 }
 /// So far from `at` in the direction of `there`
