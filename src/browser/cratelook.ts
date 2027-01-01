@@ -7,7 +7,7 @@ import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
 
 /** `Unit::marks` */
-export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32, STANDS: 64 } as const
+export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32, STANDS: 64, CLEAN: 128 } as const
 /** `Unit::lights` */
 export const SET = { MAP: 0, INFANTRY: 1, REMEMBERED: 2 } as const
 const TURN = 0, MOVE = 3, HIDE_MESH = 7
@@ -21,6 +21,8 @@ export interface Shown { set: number; marks: number; opacity: number; tint: read
 export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number] }
 
 const none = [0, 0, 0] as const
+/** What one has to find, and it is small: no snow stays on it. Charges that somebody lays are mines too. */
+const SMALL = [KindOfType.KINDOF_INFANTRY, KindOfType.KINDOF_MINE, KindOfType.KINDOF_DEMOTRAP, KindOfType.KINDOF_CRATE]
 
 /** What a man does: `state` of rust/draw/src/men_play.rs, in the order of its bits */
 const STATES: readonly (readonly string[])[] = [
@@ -47,6 +49,7 @@ export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: 
   if (draw.getReceivesDynamicLights()) marks |= MARK.LIT
   if (glow !== 0 && draw.getStealthLook() === StealthLookType.STEALTHLOOK_VISIBLE_DETECTED) marks |= MARK.GLOWS_ONLY
   if (opacity === 1 && draw.isKindOf(KindOfType.KINDOF_STRUCTURE) && !draw.getObject()?.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) marks |= MARK.STANDS
+  if (SMALL.some(kind => draw.isKindOf(kind))) marks |= MARK.CLEAN
   const data = G.TheWritableGlobalData!
   if (data.m_enableBehindBuildingMarkers && G.TheGameLogic!.getShowBehindBuildingMarkers()) {
     if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE)) marks |= opacity === 1 ? MARK.HIDES : 0

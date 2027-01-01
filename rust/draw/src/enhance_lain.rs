@@ -1,9 +1,9 @@
 //! "Upscaled", light from step 1 on: the snow that lies on whoever has stood for long. It grows on what faces the sky, falls off when he starts or is hit or shoots, and is worked out here from what the rows say of him from one
-//! frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood all winter.
+//! frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood all winter. On soldiers, mines and crates with money nothing stays lying: one has to find them.
 
 use std::collections::BTreeMap;
 
-use crate::format::{STANDS, Unit};
+use crate::format::{CLEAN, STANDS, Unit};
 
 /// Seconds until the first snow lies, and until it is all there
 const BEGINS: f32 = 14.0;
@@ -88,7 +88,12 @@ impl Lain {
             };
             let stood = stood.max(0.0);
             self.now.push(Stood(stood, self.old.get(row as usize).is_none()));
-            let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * if unit.house == 0 { 1.0 } else { MOST[(unit.marks & STANDS != 0) as usize] };
+            let most = match unit {
+                _ if unit.marks & CLEAN != 0 => 0.0,
+                _ if unit.house == 0 => 1.0,
+                _ => MOST[(unit.marks & STANDS != 0) as usize],
+            };
+            let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * most;
             unit.controls = (much * WHOLE) as u32 | name.1.wrapping_mul(40503) << 16;
         }
         // Both lists stand in the same order.
@@ -166,5 +171,16 @@ mod tests {
         assert!((much(110_000, tank.place, false) - MOST[0]).abs() < 0.01);
         (1..5).for_each(|half| _ = much(110_000 + 500 * half, [5.0 + half as f32, 5.0, 0.0], false));
         assert_eq!(much(113_000, [10.0, 5.0, 0.0], false), 0.0);
+    }
+
+    #[test]
+    fn none_stays_on_a_soldier_however_long_he_stands() {
+        let mut lain = Lain { is_winter: true, ..Lain::default() };
+        let man = Unit { house: 3, marks: CLEAN, turn: [0, 0, 0, 32767], ..Unit::default() };
+        for second in 0..200 {
+            let mut units = [man];
+            lain.go_on(10_000 + 1000 * second, (&mut units, &[(1, 1)]), (&[man], &[(1, 1)]), &[if second == 0 { u32::MAX } else { 0 }]);
+            assert_eq!(super::much(units[0].controls), 0.0);
+        }
     }
 }

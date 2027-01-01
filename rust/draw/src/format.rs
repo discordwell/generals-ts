@@ -51,7 +51,7 @@ pub struct Unit {
     pub lights: u8,
     /// Heat that is seen through its skin, 255 for 1.
     pub glow: u8,
-    /// `CASTS`, `SHROUDED`, `LIT`, `GLOWS_ONLY`, `HIDES`, `SHINES_THROUGH`
+    /// `CASTS`, `SHROUDED`, `LIT`, `GLOWS_ONLY`, `HIDES`, `SHINES_THROUGH`, `STANDS`, `CLEAN`
     pub marks: u8,
 
     /// Whoever comes into its place in the logic's list has another one.
@@ -116,6 +116,8 @@ pub const HIDES: u8 = 16;
 pub const SHINES_THROUGH: u8 = 32;
 /// A building that is done
 pub const STANDS: u8 = 64;
+/// A soldier, a mine, a crate with money: small, and one has to find it. No snow stays on it.
+pub const CLEAN: u8 = 128;
 
 /// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
 #[repr(C)]
