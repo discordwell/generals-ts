@@ -501,8 +501,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         isTold = false
         ranAt = movedAt = now
         quiet.most = still.most = 0
-        // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice.
-        if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
+        // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice. Two players have different bits.
+        if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) say({ kind: 'flipped', frame, what: elsewhere.spoil((seed + 100 * slot) * 100000 + frame) })
         speak()
         if (frame >= leaves) {
           hasLeft = true

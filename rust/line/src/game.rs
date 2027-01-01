@@ -372,8 +372,12 @@ impl Game {
     pub fn differs(&mut self, step: u32, words: &[u32]) {
         let said = self.history.words.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| self.history.words[at].1);
         let wanted = words.iter().copied().find(|word| words.iter().filter(|it| *it == word).count() * 2 > words.len());
-        if self.again.is_some() || said.is_some() && wanted == said {
+        if self.again.is_some() {
             return;
+        }
+        if said.is_some() && wanted == said {
+            // It is right, or right again, and the others may not know it yet. Its line hears of no later difference before this one has an answer.
+            return self.say_since(step);
         }
         let state = said.and_then(|_| self.copies.take_before(step, SHARES + WORDS));
         let (Some(said), Some(state)) = (said, state) else {
@@ -429,9 +433,12 @@ impl Game {
                 (_, None) => Healed::AsBefore,
             };
             self.healed = Some((how, again.step));
-            let first = self.history.words.partition_point(|(step, _)| *step < again.step);
-            self.said = self.history.words[first..].to_vec()
+            self.say_since(again.step)
         }
+    }
+    fn say_since(&mut self, step: u32) {
+        let first = self.history.words.partition_point(|(at, _)| *at < step);
+        self.said = self.history.words[first..].to_vec()
     }
 }
 
@@ -508,7 +515,12 @@ mod tests {
             game.frame(&[]);
         }
         assert!(matches!(game.healed(), Some((Healed::Back, at)) if at == step));
-        assert_eq!(game.sum(), truth.sum())
+        assert_eq!(game.sum(), truth.sum());
+        // The relay has heard another one in between, and says the same once more: without an answer this machine heard of no later difference.
+        game.said();
+        game.differs(step, &[right, right, own]);
+        assert!(!game.is_healing() && game.healed().is_none());
+        assert_eq!(game.said().first(), Some(&(step, right)))
     }
 
     /// Behind such a step all say the sum of the whole state and not their usual word. Whoever had a flipped bit then played the last seconds again and again, and stayed apart for twenty seconds.

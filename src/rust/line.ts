@@ -69,11 +69,17 @@ export const Partings = {
 /** For tests: so many sums of the recording that is played were compared, and so many were other ones. */
 export const Watched = { sums: 0, others: 0 }
 
+/** So many frames after a word of Rust's nobody says any more that it differs from that of the others: LATE in rust/line/src/game.rs. */
+const SETTLED = 300
+
 /** One game: what Rust says of its state to the others and to the recording, and what comes back. */
 export class Together {
   private readonly rust: Healer
-  /** The last one of the usual ones. Null: Rust has said none yet, of this game or of the state of another machine, or the last one was of a whole state. */
-  private sum: number | null = null
+  /** The usual sums of the last seconds and the frames behind which Rust has said them, as they stand since it was last healed. */
+  private readonly words = new Map<number, number>()
+  private lastWord = 0
+  /** It has parted and cannot come back by itself. Until the state of another machine is here, some seconds later, all that it says is wrong. */
+  private isParted = false
   /** Behind these frames the line has asked for the sum of the whole state. Rust says it again when it was healed, and nobody else would have it in his recording. */
   private readonly whole = new Set<number>()
   /** The last seconds are played again, and the state is none of this frame. */
@@ -93,7 +99,7 @@ export class Together {
     network.onRound = () => this.look()
   }
 
-  /** Before the orders of a frame: the recorder writes them down or brings them. In a recording every hundredth frame has the last sum, and where it is played the same has to come out there. */
+  /** Before the orders of a frame: the recorder writes them down or brings them. In a recording every hundredth frame has a sum and says of which frame it is, and where it is played the same has to come out there. */
   record(logic: GameLogic): void {
     const network = G.TheNetwork, recorder = G.TheRecorder!, frame = logic.getFrame()
     if (recorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) {
@@ -103,11 +109,12 @@ export class Together {
     // The line says which frame it is. The game here may be behind it, while it plays the last seconds again or goes on from a state that was older: what came then stands in the recording already.
     if (network) logic.m_frame = this.beganAt + network.getLastFrame() - 1
     if (logic.m_frame > this.recordedTo || isOverNow()) {
-      if (this.sum !== null && !this.isHealing && logic.m_frame % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
+      const word = this.settled()
+      if (word && logic.m_frame % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
         const msg = new GameMessage(GameMessage_Type.MSG_LOGIC_CRC)
         msg.friend_setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-        msg.appendIntegerArgument(this.sum | 0)
-        msg.appendBooleanArgument(false)
+        msg.appendIntegerArgument(word.sum | 0)
+        msg.appendIntegerArgument(word.frame)
         G.TheCommandList!.appendMessage(msg)
       }
       recorder.UPDATE()
@@ -115,13 +122,20 @@ export class Together {
     this.recordedTo = Math.max(this.recordedTo, logic.m_frame)
     logic.m_frame = frame
   }
-  /** By the frame and not by how many there were: a machine that was healed just then has written none. The one in the first frame is the client's own, of the world before Rust had it. */
+  /** The newest sum that is surely right: a bit that has flipped is noticed some frames after the first wrong one, and then the last seconds are played again. */
+  private settled(): { frame: number; sum: number } | null {
+    if (this.isParted) return null
+    const frame = Math.max(...[...this.words.keys()].filter(frame => frame <= this.lastWord - SETTLED))
+    return frame > 0 ? { frame, sum: this.words.get(frame)! } : null
+  }
+  /** The sum in the first frame is the client's own, of the world before Rust had it, and older recordings do not say of which frame theirs are. */
   private compare(): void {
-    if (this.sum === null) return
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       if (msg.getType() !== GameMessage_Type.MSG_LOGIC_CRC) continue
+      const own = this.words.get(msg.getArgument(1)?.integer ?? 0)
+      if (own === undefined) continue
       Watched.sums++
-      if (msg.getArgument(0)!.integer === (this.sum | 0)) continue
+      if (msg.getArgument(0)!.integer === (own | 0)) continue
       Watched.others++
       G.TheRecorder!.m_crcInfo!.setSawCRCMismatch()
     }
@@ -138,14 +152,20 @@ export class Together {
   /** What stands in front of the rows behind a frame. */
   hear({ healing: how, healedFrom: step, sums }: Head): void {
     const last = sums.at(-1)
-    if (last) this.sum = this.whole.has(last.frame) ? null : last.sum
-    for (const { frame, sum } of sums) this.rust.says(frame, sum)
+    for (const { frame, sum } of sums) {
+      this.rust.says(frame, sum)
+      if (this.whole.has(frame)) this.words.delete(frame)
+      else this.words.set(frame, sum)
+      this.lastWord = Math.max(this.lastWord, frame)
+    }
+    for (const frame of this.words.keys()) if (frame < this.lastWord - 2 * SETTLED) this.words.delete(frame)
     const network = G.TheNetwork
     if (how !== 0) this.healed(how, step)
     if (!network) return
     const { m_line: line } = network as { m_line: Network['m_line'] & Partial<States> }, now = network.getLastFrame()
     const older = sums.filter(({ frame }) => frame !== now)
     if (older.length > 0) line.again?.(older)
+    if (older.length > 0 && how === 0) this.differsAt = 0 // It was right all the time, or is again.
     if (last?.frame === now) network.keepSum(last.sum)
     if (how === AS_BEFORE || how === NEEDS_STATE) line.stuck?.(step)
   }
@@ -178,7 +198,9 @@ export class Together {
       if (this.beganAt + coming.frame - 1 > this.recordedTo) G.TheRecorder!.m_lacks = true
       network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
       this.rust.asks(coming.frame)
-      this.sum = null
+      this.words.clear()
+      this.lastWord = 0
+      this.isParted = false
     }
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')
@@ -191,6 +213,7 @@ export class Together {
     this.rust.differs(frame, words.done())
   }
   private healed(how: number, frame: number): void {
+    this.isParted = how === NEEDS_STATE
     if (how === BACK) this.part('by playing the last seconds again')
     else if (how === AS_BEFORE) console.warn(`The states differ from frame ${frame} on, and nothing else comes out here when the last seconds are played again.`)
   }
