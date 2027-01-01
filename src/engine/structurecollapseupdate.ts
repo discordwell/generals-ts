@@ -251,7 +251,7 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
 
     let listSize = d.m_fxs[scphase]!.length
     if (listSize > 0) {
-      const count = d.m_fxCount[scphase]!
+      const count = Math.min(d.m_fxCount[scphase]!, listSize) // Of fewer than are wanted the original would look for one for ever.
       buildNonDupRandomIndexList(listSize, count, idxList)
       for (let i = 0; i < count; ++i) {
         const fxl = d.m_fxs[scphase]![idxList[i]!]!
@@ -261,7 +261,7 @@ export class StructureCollapseUpdate extends UpdateModule implements DieModuleIn
 
     listSize = d.m_ocls[scphase]!.length
     if (listSize > 0) {
-      const count = d.m_oclCount[scphase]!
+      const count = Math.min(d.m_oclCount[scphase]!, listSize) // Of fewer than are wanted the original would look for one for ever.
       buildNonDupRandomIndexList(listSize, count, idxList)
       for (let i = 0; i < count; ++i) {
         const ocl = d.m_ocls[scphase]![idxList[i]!]!

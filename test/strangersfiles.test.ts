@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WaterTracksRenderSystem, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, WaterTracksRenderSystem, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -352,4 +352,14 @@ test('a mod with fewer colours than players, or without a side to begin with, do
   mod('base')
   populateRandomSideAndColor(game)
   assert.deepEqual([0, 1, 2].map(color => slots.filter(slot => slot.color === color).length).sort(), [2, 3, 3])
+})
+
+test('a building that shall leave more kinds of debris than there are leaves each once', () => {
+  const left: string[] = [], of = (name: string): object => ({ doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real: () => void left.push(name) })
+  const building = standIn<StructureCollapseUpdate>({
+    getObject: () => ({ getPosition: () => new Coord3D(), getShroudedStatus: () => 0, getOrientation: () => 0 }),
+    getStructureCollapseUpdateModuleData: () => ({ m_fxs: [[of('a'), of('b')]], m_fxCount: [5], m_ocls: [[]], m_oclCount: [5] }),
+  } as never)
+  StructureCollapseUpdate.prototype.doPhaseStuff.call(building, 0, new Coord3D())
+  assert.deepEqual(left.sort(), ['a', 'b'])
 })

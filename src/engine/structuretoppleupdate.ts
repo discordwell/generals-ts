@@ -457,7 +457,7 @@ export class StructureToppleUpdate extends UpdateModule implements DieModuleInte
 
     const listSize = d.m_ocls[stphase]!.length
     if (listSize > 0) {
-      const count = d.m_oclCount[stphase]!
+      const count = Math.min(d.m_oclCount[stphase]!, listSize) // Of fewer than are wanted the original would look for one for ever.
       const idxList: number[] = []
       buildNonDupRandomIndexList(listSize, count, idxList)
       for (let i = 0; i < count; ++i) {
