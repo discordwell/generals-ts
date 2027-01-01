@@ -8,6 +8,7 @@ use paint::ground::{KINDS, Kind};
 
 use crate::enhance::Enhance;
 use crate::enhance_grass;
+use crate::enhance_snow;
 use crate::format::Plain;
 use crate::gl;
 use crate::model::Words;
@@ -70,8 +71,9 @@ struct Class {
 }
 impl Plain for Class {}
 
-/// src/browser/owngrounds.ts says it of those that are not ours.
+/// src/browser/owngrounds.ts says it of those that are not ours: men have laid it, or there is snow on it.
 const LAID: u32 = 0xff;
+const SNOWED: u32 = 0xfd;
 
 /// It has one colour and, in patches, another one.
 fn is_patchy(kind: Kind) -> bool {
@@ -212,9 +214,25 @@ impl Own {
 
     /// A bit for each kind that this map has
     pub fn wanted(&self) -> u32 {
-        let kinds = self.classes.iter().filter_map(|class| KINDS.get(class.kind as usize));
+        let kinds = self.classes.iter().filter_map(|class| if class.kind == SNOWED { Some(&Kind::Snow) } else { KINDS.get(class.kind as usize) });
         // Under grass there is earth.
         kinds.fold(0, |all, &kind| all | 1 << kind as u32 | if kind == Kind::Grass { 1 << Kind::Earth as u32 } else { 0 })
+    }
+
+    /// Whether the class has snow on it
+    pub fn is_snow(&self, number: u32) -> bool {
+        self.class(number).is_some_and(|class| class.kind == SNOWED || class.kind == Kind::Snow as u32)
+    }
+
+    /// Where the snow lies in the pictures
+    pub fn snow_layer(&self) -> Option<u32> {
+        self.layer(Kind::Snow).filter(|_| self.wanted() & 1 << Kind::Snow as u32 != 0)
+    }
+
+    /// The colour of all snow of this map: one white, whatever lies in it.
+    fn white(&self) -> [f32; 3] {
+        let all: Vec<[f32; 3]> = self.classes.iter().filter(|class| class.kind == Kind::Snow as u32).map(|class| class.middle).collect();
+        if all.is_empty() { [0.91; 3] } else { std::array::from_fn(|k| all.iter().map(|colour| colour[k]).sum::<f32>() / all.len() as f32) }
     }
 
     /// The kinds have come onto the card. The block says for each where it lies, or -1, and then for each how much of it has its other colour.
@@ -241,6 +259,7 @@ impl Own {
         if self.classes.is_empty() {
             return;
         }
+        let white = self.white();
         let rows: Vec<[f32; 4]> = self
             .classes
             .iter()
@@ -248,6 +267,12 @@ impl Own {
             .flat_map(|(number, class)| {
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
+                if class.kind == Kind::Snow as u32 || class.kind == SNOWED {
+                    return match self.layer(Kind::Snow) {
+                        Some(layer) => enhance_snow::row(layer, number, white, class.kind == SNOWED),
+                        None => [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]],
+                    };
+                }
                 let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else {
                     return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]];
                 };
@@ -344,7 +369,7 @@ uniform sampler2D wide;
 uniform vec4 sun; // towards it, and how much of the light on level ground is its own
 uniform vec4 lively[MOODS]; // `LIVELY`
 
-struct Soil { vec3 colour; vec3 lean; float height; };
+struct Soil { vec3 colour; vec3 lean; float height; float snow; };
 vec3 up, right, down;
 vec4 tileRight, tileDown;
 vec4 wideFar, wideNear;
@@ -358,11 +383,10 @@ vec2 shift(float k) { return fract(vec2(.754877, .569840) * k); }
 
 GRASS
 
-// `theirs` stays where there is none of ours.
-Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown, vec3 theirLean) {
-  if (kind[0].x < 0.) return Soil(textureGrad(tiles, tile, tileRight, tileDown).rgb, theirLean, .5);
+SNOW
+Soil ours(vec4 kind[4], float layer) {
   vec4 look, other; vec2 slope, turn;
-  float layer = kind[0].x, scale = kind[0].y;
+  float scale = kind[0].y;
   vec2 at = world.xy * scale, dx = right.xy * scale, dy = down.xy * scale;
   float k = wideNear.x * 9., whole = floor(k);
   lay(vec3(at + shift(whole), layer), dx, dy, look, slope);
@@ -376,7 +400,16 @@ Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
   tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
   vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
-  return Soil(max(colour, 0.), vec3(-slope * live.w, 0.), look.z);
+  Soil soil = Soil(max(colour, 0.), vec3(-slope * live.w, 0.), look.z, 0.);
+  if (layer == winter[0].x) snowOf(soil, look.y);
+  return soil;
+}
+// `theirs` stays where there is none of ours.
+Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown, vec3 theirLean) {
+  if (kind[0].x >= 0.) return ours(kind, kind[0].x);
+  Soil theirs = Soil(textureGrad(tiles, tile, tileRight, tileDown).rgb, theirLean, .5, 0.);
+  if (kind[0].x > -2.) return theirs;
+  return snowOn(theirs, textureGrad(tiles, tile, 5. * tileRight, 5. * tileDown).rgb, ours(kind, -2. - kind[0].x));
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
@@ -428,7 +461,7 @@ pub const PIXEL_COLOUR: &str = "
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw, lean);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
-    soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k));
+    soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
   }
 #else
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
@@ -438,6 +471,7 @@ pub const PIXEL_COLOUR: &str = "
 #else
   vec4 c = vec4(soil.colour * colour.rgb * relief(soil.lean), share);
 #endif
+  if (soil.snow > 0.) c.rgb = mix(c.rgb, snowLit(c.rgb, soil.lean), soil.snow);
 ";
 
 #[cfg(test)]

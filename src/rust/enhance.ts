@@ -10,4 +10,4 @@ export const USUAL = MOST
 export const enhanceFrom = (text: string): number => (/^[0-9a-f]{3,6}$/i.test(text) ? parseInt(text, 16) : 0)
 
 /** What can be left out of the light one by one, for whoever looks where its time goes (tools/draw/light.ts): bits above the three digits. A player's picture is without none of them but `samples`, the dearest: several samples for a point. `Without` of rust/draw/src/enhance.rs */
-export const WITHOUT = { ground: 1 << 12, units: 1 << 13, samples: 1 << 15, soft: 1 << 16, glare: 1 << 17, around: 1 << 18, glow: 1 << 19, lamps: 1 << 20 } as const
+export const WITHOUT = { ground: 1 << 12, units: 1 << 13, samples: 1 << 15, soft: 1 << 16, glare: 1 << 17, around: 1 << 18, glow: 1 << 19, lamps: 1 << 20, snow: 1 << 23 } as const

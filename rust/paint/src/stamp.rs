@@ -71,6 +71,20 @@ impl Sheet {
         }
     }
 
+    /// Something low under a cover of snow: a soft hill, whose sides run out. `radius` in points; `form`: how much longer than wide it is, and its turn
+    pub fn cushion(&mut self, [x, y]: [f32; 2], radius: f32, [long, turn]: [f32; 2], rise: f32) {
+        let reach = (2.0 * radius) as i32 + 1;
+        let (sine, cosine) = turn.sin_cos();
+        for down in -reach..=reach {
+            for across in -reach..=reach {
+                let (u, v) = (across as f32 - x.fract(), down as f32 - y.fract());
+                let (u, v) = ((u * cosine + v * sine) / (radius * long), (v * cosine - u * sine) / radius * long);
+                let at = self.height.place(x as i32 + across, y as i32 + down);
+                self.height.points[at] += rise * (-1.5 * (u * u + v * v)).exp();
+            }
+        }
+    }
+
     /// A blade from its root to its tip, bent. `lengths` in points: how long, how wide. It rises to `rise`.
     pub fn blade(&mut self, [x, y]: [f32; 2], turn: f32, bend: f32, [length, width]: [f32; 2], rise: f32, value: [f32; 2], tone: f32) {
         let steps = (length * 1.3).ceil().max(2.0) as i32;

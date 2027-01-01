@@ -34,12 +34,21 @@ pub enum Without {
     Glow = 128,
     /// The light of explosions on each point of a unit
     Lamps = 256,
+    /// Form and light of snow, what lies on things and what is thrown up: enhance_snow.rs
+    Snow = 512,
 }
 
 impl Enhance {
     /// The number has a hexadecimal digit for each part, in their order, and above them what is left out: src/rust/enhance.ts.
     pub fn of(number: u32, strength: f32) -> Enhance {
-        Enhance { pictures: number >> 8 & 15, shapes: number >> 4 & 15, light: number & 15, strength, without: number >> 12 & 0x1ff, lively: number >> 21 & 3 }
+        Enhance {
+            pictures: number >> 8 & 15,
+            shapes: number >> 4 & 15,
+            light: number & 15,
+            strength,
+            without: number >> 12 & 0x1ff | (number >> 23 & 1) << 9,
+            lively: number >> 21 & 3,
+        }
     }
     /// Whether the light has this step, and this part of it.
     pub fn has(&self, step: u32, part: Without) -> bool {

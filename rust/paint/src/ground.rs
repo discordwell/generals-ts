@@ -334,21 +334,30 @@ impl Brush {
         sheet
     }
 
-    /// Snow that the wind has packed: low ridges along it, soft hollows, a glitter
+    /// Snow that has lain for some days: soft cushions, here and there packed by the wind, which has cut low steps into it that are steep on one side; single lumps under it; powder. It is calm: what one sees of it is the light on its
+    /// form. The tone is where it is packed.
     fn snow(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(3, 4, 0.45, 111);
-        let long = self.stretched(4, 14, 4, 112);
-        let fine = self.stretched(10, 44, 3, 113);
-        let (where_packed, grain) = (self.clouds(3, 3, 0.5, 114).map(|k| smooth(-0.3, 0.5, k)), self.clouds(170, 2, 0.6, 115));
+        let (wide, cushions) = (self.clouds(2, 1, 0.5, 111), self.clouds(6, 2, 0.35, 112));
+        let [push_x, push_y] = [113, 114].map(|seed| self.clouds(3, 2, 0.4, seed));
+        let packed = self.clouds(3, 3, 0.45, 115).map(|k| smooth(-0.15, 0.6, k));
+        // The wind has cut steps into it, long ones and between them short ones, and none of them goes far.
+        let (steps, small) = (self.waves(13.0, [&push_x, &push_y], 2.2), self.waves(33.0, [&push_y, &push_x], 2.0));
+        let [broken, torn] = [(6, 16, 116), (14, 40, 120)].map(|(across, down, seed)| self.stretched(across, down, 2, seed).map(|k| smooth(0.0, 0.5, k)));
+        let (powder, grain) = (self.clouds(60, 3, 0.7, 117), self.grain(118));
         for at in 0..self.size * self.size {
-            let ridge = long.points[at].abs().min(1.0);
-            let packed = where_packed.points[at];
-            sheet.height.points[at] = 0.9 * wide.points[at] - 0.85 * ridge * (0.25 + 0.75 * packed) + 0.16 * fine.points[at] * packed;
-            sheet.value.points[at] = 0.16 * wide.points[at] - 0.24 * ridge * packed + 0.09 * fine.points[at] * packed + 0.04 * grain.points[at];
-            sheet.tone.points[at] = -0.7 * wide.points[at] + 0.6 * ridge * packed;
+            let step = packed.points[at] * broken.points[at] * steps.points[at] + 0.42 * (0.35 + 0.65 * packed.points[at]) * torn.points[at] * small.points[at];
+            sheet.height.points[at] = 0.5 * wide.points[at] + 0.18 * cushions.points[at] + 0.19 * step + 0.008 * powder.points[at];
+            sheet.value.points[at] = 0.03 * cushions.points[at] + 0.06 * step + 0.03 * powder.points[at] + 0.03 * grain.points[at];
+            sheet.tone.points[at] = packed.points[at] + 0.3 * step;
         }
-        sheet.shade(self.points(1.4) as usize, 0.10);
+        let mut dice = Dice::new(119);
+        for _ in 0..130 {
+            let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
+            let wide = dice.size(0.4, 2.2, 1.8);
+            sheet.cushion([x, y], self.points(wide), [dice.between(0.8, 1.25), dice.between(0.0, 3.1)], wide * dice.between(0.07, 0.16));
+        }
+        sheet.shade(self.points(1.2) as usize, 0.05);
         sheet
     }
     /// Hills that are longer than wide

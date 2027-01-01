@@ -41,6 +41,8 @@ export interface CrateHere {
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
   darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null
+  /** What clear air leaves of the light of this map, red, green and blue. Null: all of it. */
+  air(enhance: number): readonly number[] | null
   /** The surface of water comes next. False: its step does nothing with it. */
   beginWater(enhance: number): boolean
   /** Water has been drawn, with its depth and with marks in the stencil buffer: it mirrors what stands around it. */
@@ -721,6 +723,7 @@ export class Player {
             card!.lendCard(() => crate!.endWater(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0))))
           }
           break
+        case OP.PAINTED: card!.air = w[at] === 1 && !(isUnseen && isScreen) ? crate?.air(enhance) ?? null : null; break
         case OP.DONE: this.close(); break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
         case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break

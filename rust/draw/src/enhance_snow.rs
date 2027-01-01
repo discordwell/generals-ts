@@ -1,0 +1,504 @@
+//! "Upscaled", pictures from step 2 on: what snow is. The ground below is calm and of one white on a whole map, and all that one sees of it is light on its form: blue where it is turned away from the sun, a soft shine where the wind has
+//! packed it, and while the camera moves a few sparks. What lies on it is worked out once from the heights of the map and from its houses: soft hills over tens of units, and drifts at the walls that the wind has made, which comes from
+//! the same side everywhere.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use paint::field::{Field, smooth};
+
+use crate::gl;
+use crate::ground::Head;
+use crate::model::{Geometry, Model};
+use crate::pose::{Vector, add, cross, dot, rotate};
+
+/// How far the colour of the light on a map with snow goes from what the map says to that of clear air: 0 is the map's. Many have a violet one, which no sky has: in clear air green lies between red and blue.
+const CLEAR: f32 = 0.8;
+/// The snow is so much brighter than the player's own tile.
+const BRIGHT: f32 = 1.2;
+/// Shadows are blue where snow lies, by so much, and as dark as the map says.
+const BLUE: f32 = 0.75;
+const BLUE_SHADE: Vector = [0.86, 1.0, 1.28];
+/// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
+pub const LOW: f32 = 0.8;
+/// Maps with less snow than this, of all cells, have no winter.
+const LEAST: f32 = 0.15;
+
+/// Behind those of enhance_ground.rs
+pub const LIES: u32 = 13;
+/// How much of the ground the powder hides that the wind carries over it, where it is thickest
+const VEIL: f32 = 0.34;
+/// Towards where the wind blows
+const WIND: [f32; 2] = [0.82, 0.57];
+/// A tile of the map of what lies, in texels: that much is worked out at once.
+const TILE: usize = 64;
+const TILES_A_PICTURE: usize = 24;
+/// The slope that the largest byte stands for
+const STEEPEST: f32 = 0.6;
+
+/// Rows of the table of enhance_ground.rs for a kind with snow. `is_on`: the snow lies on a picture of the game's that stays.
+pub fn row(layer: u32, number: usize, white: Vector, is_on: bool) -> [[f32; 4]; 4] {
+    let [r, g, b] = white;
+    let layer = if is_on { -2.0 - layer as f32 } else { layer as f32 };
+    [[layer, 1.0 / paint::ground::Kind::Snow.extent(), number as f32, 0.035], [r, g, b, 0.025], [0.0, 0.0, 0.0, 1.0], [0.0; 4]]
+}
+
+fn bright([r, g, b]: Vector) -> f32 {
+    0.3 * r + 0.59 * g + 0.11 * b
+}
+
+/// A light, as bright as it was, in clear air
+pub fn clear(light: Vector) -> Vector {
+    let [r, g, b] = light;
+    let clear = [r, g + CLEAR * (0.5 * (r + b) - g).max(0.0), b];
+    let k = bright(light) / bright(clear).max(1e-4);
+    if k > 0.0 { clear.map(|colour| colour * k) } else { light }
+}
+
+/// And so much of it is left of this one
+pub fn air(light: Vector) -> Vector {
+    std::array::from_fn(|k| clear(light)[k] / light[k].max(0.05))
+}
+
+/// The colour of shadows on a map with so much snow
+pub fn shade([r, g, b]: Vector, much: f32) -> Vector {
+    let part = BLUE * smooth(LEAST, 0.5, much);
+    let k = bright([r, g, b]) / bright(BLUE_SHADE);
+    let blue = BLUE_SHADE.map(|colour| colour * k);
+    [r + (blue[0] - r) * part, g + (blue[1] - g) * part, b + (blue[2] - b) * part]
+}
+
+/// Where a house stands: its middle, the way along it, half its length and width, its height
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Foot {
+    pub middle: [f32; 2],
+    pub ground: f32,
+    pub along: [f32; 2],
+    pub half: [f32; 2],
+    pub high: f32,
+}
+
+/// The rectangle below a model, in its own steps: least and most of what lies near the ground, and how high it is
+pub fn foot_of(model: &Model, geometry: &Geometry) -> Option<[f32; 5]> {
+    let rest = &model.poses;
+    let places = model.batches.iter().filter(|batch| batch.look.writes_depth).flat_map(|batch| {
+        geometry.indices[batch.first as usize..][..batch.count as usize].iter().filter_map(|&index| {
+            let vertex = geometry.vertices.get(index as usize)?;
+            let bone = rest.get(*model.seen.get(vertex.bone as usize)? as usize)?;
+            Some(add(bone.place, rotate(bone.turn, vertex.place)))
+        })
+    });
+    let mut foot = [f32::MAX, f32::MAX, f32::MIN, f32::MIN, 0.0];
+    for [x, y, z] in places {
+        foot[4] = f32::max(foot[4], z);
+        if z < 5.0 {
+            foot = [foot[0].min(x), foot[1].min(y), foot[2].max(x), foot[3].max(y), foot[4]];
+        }
+    }
+    (foot[2] - foot[0] > 1.0 && foot[3] - foot[1] > 1.0).then_some(foot)
+}
+
+/// The map of what lies: the slope of the snow, how deep it is, and how hard
+struct Lies {
+    texture: u32,
+    size: [usize; 2],
+    /// Texels for each cell, each way
+    fine: usize,
+    /// For each cell how far it lies above what is around it, in units
+    above: Vec<f32>,
+    hills: [Field; 2],
+    /// Tiles that have to be worked out
+    wanted: Vec<[usize; 2]>,
+}
+
+#[derive(Default)]
+pub struct Winter {
+    /// How much of the map has snow
+    pub much: f32,
+    lies: Option<Lies>,
+    feet: BTreeMap<(u32, u32), Foot>,
+    rectangles: BTreeMap<u16, Option<[f32; 5]>>,
+    /// How far each barrel has gone back
+    recoils: BTreeMap<(u32, u32), f32>,
+    /// Milliseconds
+    pub clock: f32,
+    before: f32,
+    eye: Vector,
+    /// How much the sparks are there: while the camera moves
+    sparks: f32,
+}
+
+impl Winter {
+    /// Another map, or other heights. `snow` says of each cell whether there is snow.
+    pub fn begin(&mut self, head: &Head, heights: &[u8], much: f32) {
+        self.much = much;
+        self.feet.clear();
+        self.recoils.clear();
+        if let Some(old) = self.lies.take() {
+            gl::delete_texture(old.texture);
+        }
+        if much > 0.0 {
+            self.lies = Some(Lies::new(head, heights));
+        }
+    }
+
+    pub fn is_there(&self) -> bool {
+        self.lies.is_some()
+    }
+
+    /// So much snow that it lies on things too
+    pub fn is_cold(&self) -> bool {
+        self.much > LEAST
+    }
+
+    /// A house has come into sight, or is another one than before. None: it is gone.
+    pub fn stands(&mut self, head: &Head, name: (u32, u32), foot: Option<Foot>) {
+        let old = self.feet.get(&name).copied();
+        if old == foot {
+            return;
+        }
+        match foot {
+            Some(foot) => self.feet.insert(name, foot),
+            None => self.feet.remove(&name),
+        };
+        if let Some(lies) = &mut self.lies {
+            [old, foot].into_iter().flatten().for_each(|foot| lies.want(head, &foot));
+        }
+    }
+    /// What of the houses that it knows nobody has seen in a frame of the logic, though the camera looks at their place, is gone.
+    pub fn forget(&mut self, head: &Head, seen: &BTreeSet<(u32, u32)>, is_looked_at: impl Fn(Vector) -> bool) {
+        let gone: Vec<(u32, u32)> = self
+            .feet
+            .iter()
+            .filter(|(name, foot)| !seen.contains(name) && is_looked_at([foot.middle[0], foot.middle[1], foot.ground]))
+            .map(|(name, _)| *name)
+            .collect();
+        gone.into_iter().for_each(|name| self.stands(head, name, None));
+    }
+
+    /// Whether somebody fires now: his barrel goes back, and it had not.
+    pub fn fires(&mut self, name: (u32, u32), back: f32) -> bool {
+        if back < 0.3 {
+            self.recoils.remove(&name);
+            return false;
+        }
+        self.recoils.insert(name, back).is_none_or(|before| back > before + 0.3)
+    }
+
+    /// The rectangle below a model: `foot_of`, asked once
+    pub fn foot(&mut self, look: u16, model: &Model, geometry: &Geometry) -> Option<[f32; 5]> {
+        *self.rectangles.entry(look).or_insert_with(|| foot_of(model, geometry))
+    }
+
+    /// For each picture, before the ground is drawn: what the shader is told. `level` is the light on level ground.
+    pub fn say(&mut self, head: &Head, camera: &[[f32; 4]; 4], level: Vector, layer: Option<u32>) -> [[f32; 4]; 4] {
+        if let Some(lies) = &mut self.lies {
+            lies.work(head, &self.feet);
+            gl::active_texture(gl::TEXTURE0 + LIES);
+            gl::bind_texture(gl::TEXTURE_2D, lies.texture);
+        }
+        let eye = eye_of(camera);
+        let [x, y, z]: Vector = std::array::from_fn(|k| eye[k] - self.eye[k]);
+        let passed = (self.clock - self.before).clamp(0.0, 100.0) * 0.001;
+        let moves = dot([x, y, z], [x, y, z]) > 0.01;
+        self.sparks += (if moves { 1.0 } else { 0.0 } - self.sparks) * (passed * if moves { 9.0 } else { 4.0 }).min(1.0);
+        (self.eye, self.before) = (eye, self.clock);
+
+        // For whoever has no light for each point: there it is what the corners have.
+        let tint = air(level);
+        let across = self.lies.as_ref().map_or([1.0; 2], |lies| lies.size.map(|size| lies.fine as f32 / (size as f32 * head.cell)));
+        let border = head.border as f32 * head.cell;
+        [
+            [layer.map_or(-9.0, |layer| layer as f32), if self.sparks < 0.02 { 0.0 } else { self.sparks }, self.clock * 0.001 % 600.0, 0.0],
+            [eye[0], eye[1], eye[2], 0.0],
+            [tint[0], tint[1], tint[2], BRIGHT],
+            [across[0], across[1], border * across[0], border * across[1]],
+        ]
+    }
+}
+
+/// From where a camera sees: there its first, second and last row are 0.
+fn eye_of(camera: &[[f32; 4]; 4]) -> Vector {
+    let [a, b, _, c] = camera.map(|row| [row[0], row[1], row[2]]);
+    let size = dot(a, cross(b, c));
+    if size == 0.0 {
+        return [0.0; 3];
+    }
+    let parts = [cross(b, c), cross(c, a), cross(a, b)];
+    std::array::from_fn(|k| -(camera[0][3] * parts[0][k] + camera[1][3] * parts[1][k] + camera[3][3] * parts[2][k]) / size)
+}
+
+impl Lies {
+    fn new(head: &Head, heights: &[u8]) -> Lies {
+        let cells = [head.columns as usize - 1, head.rows as usize - 1];
+        let fine = match cells[0].max(cells[1]) {
+            0..=680 => 3,
+            681..=1700 => 2,
+            _ => 1,
+        };
+        let size = cells.map(|cells| cells * fine);
+        let texture = gl::create_texture();
+        gl::active_texture(gl::TEXTURE0 + LIES);
+        gl::bind_texture(gl::TEXTURE_2D, texture);
+        gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, size[0] as u32, size[1] as u32);
+        for (name, value) in [
+            (gl::TEXTURE_MIN_FILTER, gl::LINEAR),
+            (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
+            (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
+            (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
+        ] {
+            gl::tex_parameteri(gl::TEXTURE_2D, name, value);
+        }
+        let tiles = size.map(|size| size.div_ceil(TILE));
+        // The middle of the map comes last, and is taken first.
+        let mut wanted: Vec<[usize; 2]> = (0..tiles[0] * tiles[1]).map(|at| [at % tiles[0], at / tiles[0]]).collect();
+        wanted.sort_by_key(|&[x, y]| std::cmp::Reverse((2 * x).abs_diff(tiles[0]) + (2 * y).abs_diff(tiles[1])));
+        let hills = [(301, 4), (302, 9)].map(|(seed, across)| Field::clouds(256, across, 2, 0.35, seed).levelled());
+        Lies { texture, size, fine, above: above(head, heights, cells), hills, wanted }
+    }
+
+    /// The tiles in which a house changes something
+    fn want(&mut self, head: &Head, foot: &Foot) {
+        let reach = foot.half[0] + foot.half[1] + REACH;
+        let at = |place: f32, k: usize| {
+            let texel = (place / head.cell + head.border as f32) * self.fine as f32;
+            (texel.max(0.0) as usize / TILE).min((self.size[k] - 1) / TILE)
+        };
+        for y in at(foot.middle[1] - reach, 1)..=at(foot.middle[1] + reach, 1) {
+            for x in at(foot.middle[0] - reach, 0)..=at(foot.middle[0] + reach, 0) {
+                self.wanted.retain(|tile| *tile != [x, y]);
+                self.wanted.push([x, y]);
+            }
+        }
+    }
+
+    fn work(&mut self, head: &Head, feet: &BTreeMap<(u32, u32), Foot>) {
+        if self.wanted.is_empty() {
+            return;
+        }
+        gl::active_texture(gl::TEXTURE0 + LIES);
+        gl::bind_texture(gl::TEXTURE_2D, self.texture);
+        for _ in 0..TILES_A_PICTURE {
+            let Some([left, below]) = self.wanted.pop().map(|tile| tile.map(|k| k * TILE)) else { return };
+            let [wide, high] = [(self.size[0] - left).min(TILE), (self.size[1] - below).min(TILE)];
+            let texels = self.tile(head, feet, [left, below], [wide, high]);
+            gl::fill_texture(
+                gl::TEXTURE_2D,
+                0,
+                left as u32,
+                below as u32,
+                0,
+                wide as u32,
+                high as u32,
+                gl::RGBA,
+                gl::UNSIGNED_BYTE,
+                texels.as_ptr().cast(),
+                size_of_val(&texels[..]),
+            );
+        }
+    }
+
+    fn tile(&self, head: &Head, feet: &BTreeMap<(u32, u32), Foot>, [left, below]: [usize; 2], [wide, high]: [usize; 2]) -> Vec<[u8; 4]> {
+        let step = head.cell / self.fine as f32;
+        let place = |texel: usize, k: isize| (texel as isize + k) as f32 * step + 0.5 * step - head.border as f32 * head.cell;
+        let middle = [place(left, wide as isize / 2), place(below, high as isize / 2)];
+        let near: Vec<Foot> = feet
+            .values()
+            .filter(|foot| (0..2).all(|k| (foot.middle[k] - middle[k]).abs() < foot.half[0] + foot.half[1] + REACH + 0.5 * TILE as f32 * step))
+            .copied()
+            .collect();
+        let (columns, rows) = (wide + 2, high + 2);
+        let mut deep = Vec::with_capacity(columns * rows);
+        for row in 0..rows {
+            let y = place(below, row as isize - 1);
+            for column in 0..columns {
+                let x = place(left, column as isize - 1);
+                let hill = |k: usize, size: f32, turn: [f32; 2]| self.hills[k].sample((x * turn[0] + y * turn[1]) / size, (y * turn[0] - x * turn[1]) / size);
+                let small = hill(1, 0.9, [0.8, 0.6]);
+                deep.push((0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, drift(&near, [x, y], small)));
+            }
+        }
+        let mut texels = Vec::with_capacity(wide * high);
+        for row in 0..high {
+            for column in 0..wide {
+                let at = (row + 1) * columns + column + 1;
+                let all = |at: usize| deep[at].0 + deep[at].1;
+                let slope = [all(at + 1) - all(at - 1), all(at + columns) - all(at - columns)].map(|rise| rise / (2.0 * step));
+                let cell = ((below + row) / self.fine * (head.columns as usize - 1)) + (left + column) / self.fine;
+                let hard = (0.5 + 0.35 * self.above[cell] + 0.25 * deep[at].0 - 0.3 * deep[at].1).clamp(0.0, 1.0);
+                let byte = |k: f32| (127.5 + 127.5 * (k / STEEPEST).clamp(-1.0, 1.0) + 0.5) as u8;
+                texels.push([byte(slope[0]), byte(slope[1]), (deep[at].1.clamp(0.0, 4.0) * 63.0) as u8, (hard * 255.0) as u8]);
+            }
+        }
+        texels
+    }
+}
+
+/// So far from a house its drift ends.
+const REACH: f32 = 34.0;
+
+/// How high the wind has heaped the snow here. It lies high and long behind a wall and low before it, and right at the side from which the wind comes it has blown a hollow. `wild`, about from -2 to 2, makes each a little different.
+fn drift(feet: &[Foot], [x, y]: [f32; 2], wild: f32) -> f32 {
+    let mut most = 0.0f32;
+    for foot in feet {
+        let [u, v] = [x - foot.middle[0], y - foot.middle[1]];
+        let [along, aside] = [u * foot.along[0] + v * foot.along[1], v * foot.along[0] - u * foot.along[1]];
+        let out = [(along.abs() - foot.half[0]).max(0.0), (aside.abs() - foot.half[1]).max(0.0)];
+        let far = (out[0] * out[0] + out[1] * out[1]).sqrt();
+        if far > REACH {
+            continue;
+        }
+        // 1 behind it, 0 before it
+        let size = foot.half[0].min(foot.half[1]) + 4.0;
+        let behind = smooth(-1.0, 1.0, (u * WIND[0] + v * WIND[1]) / (size + 0.35 * (foot.half[0] + foot.half[1])));
+        let wave = 1.0 + 0.16 * wild;
+        let high = (0.28 * foot.high.min(12.0)).min(0.25 * size) * (0.3 + 0.7 * behind) * wave;
+        let long = (7.0 + 1.5 * foot.high.min(12.0) * behind) * wave;
+        let hollow = 0.5 * (1.0 - behind) * (-far * far / 5.0).exp();
+        // It falls away evenly and ends in an edge.
+        let left = (1.0 - far / long).max(0.0);
+        most = most.max(high * left * left.sqrt() - hollow);
+    }
+    most
+}
+
+/// For each cell how far it lies above the middle of those around it, in units
+fn above(head: &Head, heights: &[u8], [columns, rows]: [usize; 2]) -> Vec<f32> {
+    const AROUND: usize = 4;
+    let wide = head.columns as usize;
+    // Sums of all below and left of a corner
+    let mut sums = vec![0u32; (wide + 1) * (head.rows as usize + 1)];
+    for (row, line) in heights.chunks_exact(wide).enumerate() {
+        let mut sum = 0;
+        for (column, &height) in line.iter().enumerate() {
+            sum += height as u32;
+            sums[(row + 1) * (wide + 1) + column + 1] = sums[row * (wide + 1) + column + 1] + sum;
+        }
+    }
+    let range = |at: usize, most: usize| [at.saturating_sub(AROUND), (at + AROUND + 1).min(most)];
+    (0..columns * rows)
+        .map(|at| {
+            let (column, row) = (at % columns, at / columns);
+            let ([left, right], [low, top]) = (range(column, wide), range(row, head.rows as usize));
+            let sum = |x: usize, y: usize| sums[y * (wide + 1) + x];
+            let all = sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low);
+            (heights[row * wide + column] as f32 - all as f32 / ((right - left) * (top - low)) as f32) * head.step
+        })
+        .collect()
+}
+
+/// For enhance_ground.rs: `snowOf` makes snow of our own picture of it, `snowOn` lays it where a picture of the game's is white, and `snowLit` puts the light on both.
+pub const PIXEL: &str = "
+uniform vec4 winter[4]; // the layer of snow, sparks, seconds; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
+uniform sampler2D lies; // which way it goes up, how deep, how hard
+float packed = 0.;
+
+void snowOf(inout Soil soil, float tone) {
+  vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw);
+  // A low sun shows each step that the wind has cut, a high one hardly any.
+  soil.lean.xy *= clamp(2.4 * sun.z / max(length(sun.xy), .01), 1.1, 2.8);
+  soil.lean.xy -= (here.xy * 255. - 127.5) / 127.5 * STEEPEST;
+  soil.snow = 1.;
+  soil.height += here.z;
+  packed = smoothstep(.45, .8, tone) * smoothstep(.25, .7, here.w);
+}
+
+Soil snowOn(Soil theirs, vec3 around, Soil snow) {
+  vec3 c = theirs.colour;
+  // Seen through half closed eyes too: single white points are no snow, and single dark ones in it lie under it.
+  float fine = min(c.r, min(c.g, c.b)), wide = min(around.r, min(around.g, around.b));
+  float white = smoothstep(.42, .8, mix(fine, wide, .45) + .5 * max(snow.height - 1., 0.));
+  return Soil(mix(c, snow.colour, white), mix(.6 * theirs.lean, snow.lean, white), mix(.3, snow.height, white), white);
+}
+
+#ifdef FINE
+/// Snow on level ground, in the light that is there
+vec3 clearSnow() {
+  vec3 light = suns[0].rgb;
+  for (int i = 0; i < 3; i++) light += suns[2 * i + 2].rgb * clamp(suns[2 * i + 1].z, 0., 1.);
+  return .93 * min(light, 1.);
+}
+#endif
+vec3 snowLit(vec3 c, vec3 lean) {
+  vec3 n = normalize(up + lean);
+  float turned = max(dot(n, sun.xyz), 0.) / max(dot(up, sun.xyz), .2) - 1.;
+  c *= winter[2].w * mix(vec3(1.), vec3(.90, .975, 1.06), clamp(-1.3 * turned, 0., 1.)) * mix(vec3(1.), vec3(1.03, 1., .97), clamp(turned, 0., 1.));
+#ifndef FINE
+  c *= winter[2].rgb;
+#else
+  vec3 sight = normalize(winter[1].xyz - world), hue = suns[2].rgb;
+  c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
+  // Powder that the wind carries low over the ground, in long thin veils that come and go
+  vec2 along = vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x)));
+  float gust = smoothstep(.42, .7, texture(wide, along * .0016 - vec2(winter[0].z * .019, 0.)).z);
+  float veil = texture(wide, vec2(along.x * .0035 - winter[0].z * .07, along.y * .019)).x * texture(wide, vec2(along.x * .012 - winter[0].z * .17, along.y * .052) + .4).y;
+  c = mix(c, winter[2].w * clearSnow(), VEIL * gust * smoothstep(.22, .55, veil));
+  if (winter[0].y > 0.) {
+    // Single flakes that lie so that they throw the sun to the eye, for as long as that is so. A mesh is three to six points of the picture wide, whatever the distance.
+    float point = max(length(right.xy), length(down.xy)), mesh = 3. * exp2(ceil(log2(point)));
+    vec2 at = world.xy / mesh, whole = floor(at);
+    uvec2 k = uvec2(ivec2(whole));
+    uint chance = (k.x * 0x8da6b343u) ^ (k.y * 0xd8163841u);
+    chance = (chance ^ (chance >> 15)) * 0x2c1b3c6du;
+    chance ^= chance >> 13;
+    vec3 flake = vec3(uvec3(chance, chance >> 8, chance >> 16) & 255u) / 255.;
+    float turn = fract(flake.z + dot(sight, vec3(4.1, 3.3, 5.2))), far = length((at - whole - .2 - .6 * flake.xy) * mesh / point);
+    c += winter[0].y * ((chance >> 24) < 9u ? 1. : 0.) * smoothstep(.14, 0., abs(turn - .5)) * clamp(1.4 - far, 0., 1.) * hue;
+  }
+#endif
+  // Its brightest places keep their form.
+  return mix(c, .8 + .2 * (1. - exp(-5. * (c - .8))), step(.8, c));
+}
+";
+
+/// For the water of enhance_light.rs: ice at the shores, white and thick at the land, clear farther out, in plates with cracks between them, and ending in floes
+pub const ICE: &str = "
+vec2 random2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+float soft2(vec2 p) {
+  vec2 whole = floor(p), part = p - whole;
+  part *= part * (3. - 2. * part);
+  return mix(mix(random2(whole).x, random2(whole + vec2(1., 0.)).x, part.x), mix(random2(whole + vec2(0., 1.)).x, random2(whole + 1.).x, part.x), part.y);
+}
+vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
+  float reach = 2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13);
+  if (deep > reach) return water;
+  // To which plate it belongs, and how far the next one is
+  vec2 at = place.xy * .085 + .5 * vec2(soft2(place.xy * .11), soft2(place.yx * .11 + 7.)), whole = floor(at);
+  float near = 9., next = 9., whose = 0.;
+  for (int k = 0; k < 9; k++) {
+    vec2 cell = whole + vec2(k % 3, k / 3) - 1., seed = random2(cell);
+    float far = length(at - cell - seed);
+    if (far < near) { next = near; near = far; whose = random2(cell + 31.).x; } else if (far < next) next = far;
+  }
+  float out2 = clamp(deep / reach, 0., 1.), gap = mix(.015, .2, out2 * out2);
+  float there = smoothstep(gap, gap + .03, next - near) * step(out2 * out2 * .8, whose + .15);
+  float snow = smoothstep(.75, .15, out2 + .5 * (soft2(place.xy * .3) - .5));
+  vec3 c = said[11].rgb * mix(vec3(.50, .63, .71) + .07 * whose, vec3(.90, .94, .98), snow) * texture(fourth, (place.xy - said[8].xy) * said[8].zw).rgb + .5 * glint * (1. - snow);
+  return mix(water, vec4(c, 1.), there * mix(.55, .96, max(snow, .6 * whose)));
+}
+";
+
+pub fn pixel() -> String {
+    PIXEL
+        .replace("STEEPEST", &format!("{STEEPEST:.2}"))
+        .replace("WIND", &format!("vec2({:.3}, {:.3})", WIND[0], WIND[1]))
+        .replace("VEIL", &format!("{VEIL:.2}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drift_lies_behind_a_wall_and_ends() {
+        let wall = Foot { middle: [0.0; 2], ground: 0.0, along: [WIND[0], WIND[1]], half: [10.0, 20.0], high: 20.0 };
+        let at = |far: f32| drift(&[wall], [WIND[0] * far, WIND[1] * far], 0.0);
+        assert!(at(12.0) > 2.0 && at(-12.0) < 0.5 * at(12.0) && at(60.0) == 0.0, "{} {} {}", at(12.0), at(-12.0), at(60.0));
+    }
+
+    #[test]
+    fn shadows_stay_as_dark_as_they_were() {
+        let [r, g, b] = shade([0.627; 3], 1.0);
+        assert!((0.3 * r + 0.59 * g + 0.11 * b - 0.627).abs() < 0.002 && b > 1.2 * r);
+        assert_eq!(shade([0.5, 0.6, 0.7], 0.0), [0.5, 0.6, 0.7]);
+    }
+}

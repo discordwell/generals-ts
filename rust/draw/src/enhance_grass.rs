@@ -43,6 +43,6 @@ Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2
     colour = mix(colour, brown, earth);
     slope = mix(slope, .5 * lean, earth);
   }
-  return Soil(max(colour, 0.), vec3(-slope, 0.), look.z);
+  return Soil(max(colour, 0.), vec3(-slope, 0.), look.z, 0.);
 }
 ";

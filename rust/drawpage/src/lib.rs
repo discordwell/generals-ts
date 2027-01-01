@@ -135,9 +135,15 @@ pub extern "C" fn open_world(width: i32, height: i32) -> u32 {
 pub extern "C" fn darken_world(color: u32, mask: u32) -> u32 {
     with(|scene, block| {
         let [b, g, r, _] = color.to_le_bytes().map(|k| k as f32 / 255.0);
-        scene.light.darken(&first::<View>(block)?, [r, g, b], mask)
+        scene.light.darken(&first::<View>(block)?, scene.shade([r, g, b]), mask)
     })
     .unwrap_or(0)
+}
+
+/// Of the light of this map clear air leaves so much: red, green or blue. 0 where there is no snow of ours
+#[unsafe(no_mangle)]
+pub extern "C" fn clear_air(part: usize) -> f32 {
+    with(|scene, _| scene.air()[part.min(2)])
 }
 
 /// What is drawn until `end_water` is the surface of water, and marks itself in the stencil buffer, which is empty now.
@@ -217,7 +223,7 @@ pub extern "C" fn set_trees() -> bool {
 pub extern "C" fn draw_ground(part: usize) {
     with(|scene, block| {
         let Some((turn, rest)) = rows::<Turn>(block, 1) else { return };
-        let turn = &turn[0];
+        let (turn, is_clear) = (&turn[0], scene.is_clear());
         match (part, &mut scene.ground, &mut scene.trees) {
             (0..=2, Some(ground), _) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
@@ -226,6 +232,7 @@ pub extern "C" fn draw_ground(part: usize) {
             (3, _, Some(trees)) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
                 trees.is_sampled = scene.light.is_sampled();
+                trees.is_clear = is_clear;
                 trees.draw(turn, sways);
             }
             (4, Some(ground), Some(trees)) => trees.draw_spots(turn, ground),

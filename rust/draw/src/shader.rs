@@ -2,6 +2,7 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::enhance_drive;
+use crate::enhance_lain;
 use crate::enhance_light;
 use crate::enhance_matter;
 use crate::enhance_men;
@@ -257,7 +258,7 @@ void main() {
   turned = n;
   tinted = vec4(tint, sized);
   lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, now4.z); // LIT
-#else
+LAIN#else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
   uint strongest = now4.z;
 #ifdef FINE
@@ -427,6 +428,7 @@ flat VARYING vec4 tinted; // and how bright its size makes it
 #else
 VARYING vec3 paint;
 #endif
+flat VARYING float lain;
 #endif
 ";
 
@@ -441,10 +443,12 @@ uniform sampler2DArray skin;
 uniform sampler2DArray detail;
 PIXELS
 #ifdef TAKES_COLOUR
+float his = 0.;
 /// `store::PAINTED`
 vec4 painted(vec2 at) {
   float has = min(layer, 1.);
   vec4 most = texture(skin, vec3(at, has)), least = texture(skin, vec3(at, 2. * has));
+  his = most.a * has;
   return vec4(mix(least.rgb, most.rgb, hue.rgb) * mix(1., mix(dims, hue.a, least.a), most.a * has), has == 0. ? most.a : 1.);
 }
 #endif
@@ -464,8 +468,10 @@ void main() {
   vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
   c = vec4(shownAs(matter, c.rgb, light, even, mirrored), c.a * colour.a);
 #elif defined(FINE)
-  vec3 mirrored, light = min(colour.rgb + paint * lampsAt(normalize(turned), mirrored), 1.);
-  mirrored *= glossOf(c.rgb);
+  vec3 mirrored, even = normalize(turned), light = min(colour.rgb + paint * lampsAt(even, mirrored), 1.);
+  float cover = coverAt(even, HIS);
+  c.rgb = mix(c.rgb, SNOW, cover);
+  mirrored *= glossOf(c.rgb) * (1. - cover);
   c *= vec4(light, colour.a);
 #else
   c *= colour;
@@ -568,14 +574,15 @@ pub fn unit_program(traits: Traits) -> Program {
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     build(
         traits,
-        &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING),
+        &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("LAIN", enhance_lain::VERTEX),
         &format!(
             "{}{SHROUD_AT}{}{}{}{PIXEL}",
             between("in"),
-            if traits.0 & FINE != 0 { enhance_light::lit(traits.0 & EACH_POINT != 0) } else { String::new() },
+            if traits.0 & FINE != 0 { enhance_light::lit(traits.0 & EACH_POINT != 0) + enhance_lain::PIXEL } else { String::new() },
             if traits.0 & MATTER != 0 { enhance_matter::MADE_OF } else { "" },
             if traits.0 & OURS != 0 { enhance_own::MADE } else { "" }
-        ),
+        )
+        .replace("HIS", if traits.0 & TAKES_COLOUR != 0 { "his" } else { "0." }),
     )
 }
 

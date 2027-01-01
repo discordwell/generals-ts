@@ -29,8 +29,8 @@ const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2,
 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
-/** For the crate, behind all kinds: a ground of the game's that stays as it is, and one that men have laid */
-const THEIRS = 0xfe, LAID = 0xff
+/** For the crate, behind all kinds: a ground of the game's with snow on it, one that stays as it is, and one that men have laid */
+const SNOWED = 0xfd, THEIRS = 0xfe, LAID = 0xff
 
 function kindOf({ name }: TXTextureClass): number {
   const found = BY_WORDS.find(([words]) => words.test(name)) ?? BY_CLASS.find(([words]) => words.test(terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0] ?? ''))
@@ -40,6 +40,15 @@ function kindOf({ name }: TXTextureClass): number {
 const bright = (r: number, g: number, b: number): number => 0.3 * r + 0.59 * g + 0.11 * b
 /** Points of a tile that are left out, where all of them are looked at */
 const STEP = 3
+
+/** Where it is as white as this there is snow, and if so much of it is white ours lies there. */
+const WHITE = 0.66, SNOWY = 0.06
+function isSnowed({ name }: TXTextureClass, points: number[]): boolean {
+  if (!/snow/i.test(name + terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0])) return false
+  let count = 0
+  for (let at = 0; at < points.length; at += 3) if (Math.min(points[at]!, points[at + 1]!, points[at + 2]!) > WHITE) count++
+  return 3 * count > SNOWY * points.length
+}
 
 /** All colours of a tile, at 64 or fewer points on a side */
 function coloursOf(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass, width: number, step: number): number[] {
@@ -125,12 +134,17 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
   classes.forEach((tile, i) => {
     let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : LAID
     const at = 12 * i
+    if (kind === THEIRS && isSnowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))) kind = SNOWED
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
     const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
     const points = coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), [middle, all, , motley] = lookAt(points, other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
-    if ((KINDS[kind] === 'snow' && all > PATCHY) || motley > (KINDS[kind] === 'grass' ? MOTLEY_GRASS : MOTLEY)) return
+    if (KINDS[kind] === 'snow' && all > PATCHY) {
+      if (isSnowed(tile, points)) words[at + 3] = SNOWED
+      return
+    }
+    if (motley > (KINDS[kind] === 'grass' ? MOTLEY_GRASS : MOTLEY)) return
     if (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN) kind = KINDS.indexOf('tufts')
     words[at + 3] = kind
     const isOther = PATCHES[KINDS[kind]!]
@@ -147,3 +161,6 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
   })
   return words
 }
+
+/** Whether there is snow among them */
+export const hasSnow = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || KINDS[kind] === 'snow'))

@@ -30,6 +30,8 @@ export const ALPHAFUNC_SHIFT = 0
 export const SPRITE = 8
 export const WFOG = 64
 export const FOGTABLE_SHIFT = 9
+/** The colour is multiplied by G, where there is no fog: `Device.air`. */
+export const AIR = 1 << 11
 
 // words of a stage: COLOR and ALPHA hold op, arg1, arg2, arg0 with 5, 6, 6, 6 bits
 export const ARG1_SHIFT = 5, ARG2_SHIFT = 11, ARG0_SHIFT = 17
@@ -215,6 +217,7 @@ export function pixelEnd(flags: number): { head: string; body: string } {
       body += `{float ${fog(mode, flags & WFOG ? '(1./gl_FragCoord.w)' : 'gl_FragCoord.z')}r.rgb=mix(G.rgb,clamp(r.rgb,0.,1.),f);}`
     }
   }
+  if (flags & AIR) body += 'r.rgb*=G.rgb;'
   const func = ((flags >> ALPHAFUNC_SHIFT) & 7) + 1
   // Without a condition the compiler would take the output away, which WebGL does not allow.
   if (func === D3DCMP_NEVER) body += 'if(E.x>-1.)discard;'

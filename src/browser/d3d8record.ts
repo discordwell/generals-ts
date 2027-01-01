@@ -127,6 +127,8 @@ export class Recorder {
     this.w[at] = time === null ? 1 : 0
     this.f[at + 1] = time ?? 0
   }
+  /** What lies on the ground, in the light of the map, is drawn from here on, or until here. */
+  painted(isBegin: boolean): void { this.w[this.op(OP.PAINTED, 2)] = isBegin ? 1 : 0 }
   /** The world is drawn. */
   done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */

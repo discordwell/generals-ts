@@ -1,17 +1,22 @@
 //! All that is drawn, and the drawing of one picture.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use paint::puff::Kind;
 
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
+use crate::enhance_holes::Hole;
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
 use crate::enhance_men::{Men, Plays};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
+use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
-use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH, Unit};
+use crate::enhance_snow::{self, Foot};
+use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
 use crate::ground::Ground;
@@ -26,6 +31,9 @@ use crate::store::{Growing, Skin, SkinHead, Table, round_up};
 use crate::trees::Trees;
 
 const POSES_A_ROW: usize = 1024;
+/// From where one sees a soldier's breath, and how high his mouth is
+const NEAR_BY: f32 = 230.0;
+const MOUTH: f32 = 9.3;
 /// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
 /// And of the kinds of ground, the clouds and the unevenness, where nobody else draws them. All of these are flat, and white until they come.
@@ -476,8 +484,11 @@ impl Scene {
             frame.units = &settled;
         }
         let clock = frame.head.clock;
+        self.frames.lain.is_winter = self.enhance.has(0, Without::Snow) && self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold());
         self.frames.take(&frame, &self.models, &self.weather.suns);
         self.play(clock);
+        self.look_at_houses();
+        self.throw_powder(&frame);
         Some(())
     }
 
@@ -521,6 +532,125 @@ impl Scene {
             trees.prepare(is_sampled);
         }
         gl::programs_to_come()
+    }
+
+    /// What those who drive and shoot throw up where snow lies: enhance_powder.rs
+    fn throw_powder(&mut self, frame: &Frame) {
+        let Some(ground) = self.ground.as_mut().filter(|ground| self.enhance.pictures >= 1 && self.enhance.has(0, Without::Snow) && ground.winter.is_there())
+        else {
+            return;
+        };
+        let (mut movers, mut breaths) = (Vec::new(), Vec::new());
+        for group in &self.frames.groups {
+            let model = &self.models[group.model];
+            if model.spot.is_some() && ground.winter.is_cold() {
+                // Near enough for one to see it
+                let is_near = |place: Vector| (0..3).map(|k| (place[k] - self.view.eye[k]).powi(2)).sum::<f32>() < NEAR_BY * NEAR_BY;
+                for unit in group.all().map(|at| self.frames.unit(at)).filter(|unit| is_near(unit.place) && unit.opacity == u16::MAX) {
+                    let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
+                    breaths.push(Breath { place: [unit.place[0], unit.place[1], unit.place[2] + MOUTH * unit.scale], way: [way[0], way[1]] });
+                }
+            }
+            if group.marks & STANDS != 0 || model.spot.is_some() {
+                continue;
+            }
+            for at in group.all() {
+                let (unit, [was, is]) = (self.frames.unit(at), self.frames.spheres[at]);
+                let step: Vector = std::array::from_fn(|k| is[k] - was[k]);
+                let place = unit.place;
+                if step == [0.0; 3]
+                    || unit.opacity < u16::MAX
+                    || place[2] - ground.height_at(place[0], place[1]) > 3.0
+                    || !ground.has_snow([place[0], place[1]])
+                {
+                    continue;
+                }
+                let Some([left, low, right, top, _]) = ground.winter.foot(unit.look, model, &self.geometry) else { continue };
+                movers.push(Mover { name: self.frames.name(at), place, step, long: 0.5 * (right - left) * unit.scale, wide: 0.5 * (top - low) * unit.scale });
+            }
+        }
+        let mut shots = Vec::new();
+        for unit in frame.units.iter().filter(|unit| unit.controls & 255 != 0) {
+            let controls = frame.controls.get((unit.controls >> 8) as usize..).unwrap_or_default();
+            let controls = &controls[..controls.len().min((unit.controls & 255) as usize)];
+            // The barrel goes back along its own length.
+            let back = controls.iter().filter(|control| control.kind == MOVE).fold(0.0f32, |most, control| most.max(-control.amount));
+            if !ground.winter.fires((unit.slot, unit.id), back) || !ground.has_snow([unit.place[0], unit.place[1]]) {
+                continue;
+            }
+            let Some([left, _, right, ..]) = self.models.get(unit.look as usize).and_then(|model| ground.winter.foot(unit.look, model, &self.geometry)) else {
+                continue;
+            };
+            let size = 0.5 * (right - left) * unit.scale;
+            let turned: f32 = controls.iter().filter(|control| control.kind == TURN + 2).map(|control| control.amount).sum();
+            let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [turned.cos(), turned.sin(), 0.0]);
+            let [x, y] = [0, 1].map(|k| unit.place[k] + way[k] * size * 1.35);
+            shots.push(Shot { place: [x, y, ground.height_at(x, y)], way: [way[0], way[1]], size });
+        }
+        for Hole { place, size } in std::mem::take(&mut ground.blasts) {
+            if ground.has_snow([place[0], place[1]]) {
+                self.effects.powder.burst(place, size);
+            }
+            if let Some(trees) = self.trees.as_mut().filter(|_| ground.winter.is_cold()) {
+                trees.shake(place, 2.5 * size + 12.0).into_iter().for_each(|crown| self.effects.powder.fall(crown));
+            }
+        }
+        self.effects.own.set_winter(ground.winter.is_cold());
+        self.effects.own.add(enhance_powder::PICTURE, Kind::Dust, [0.94, 0.96, 1.0], [0.42, 0.62]);
+        self.effects.powder.go_on(frame.head.clock, movers, &shots, &breaths, enhance_snow::clear(ground.light()));
+    }
+
+    /// Where the wind heaps the snow: enhance_snow.rs
+    fn look_at_houses(&mut self) {
+        let Some(Ground { winter, head, .. }) = self.ground.as_mut().filter(|ground| ground.winter.is_there()) else { return };
+        let mut seen = BTreeSet::new();
+        for group in self.frames.groups.iter().filter(|group| group.marks & STANDS != 0) {
+            for at in group.all() {
+                let unit = self.frames.unit(at);
+                let Some([left, low, right, top, high]) = winter.foot(unit.look, &self.models[group.model], &self.geometry) else { continue };
+                let turn = unit.turn.map(|k| k as f32 / 32767.0);
+                let middle = add(unit.place, rotate(turn, [0.5 * (left + right) * unit.scale, 0.5 * (low + top) * unit.scale, 0.0]));
+                let along = rotate(turn, [1.0, 0.0, 0.0]);
+                let foot = Foot {
+                    middle: [middle[0], middle[1]],
+                    ground: unit.place[2],
+                    along: [along[0], along[1]],
+                    half: [0.5 * (right - left) * unit.scale, 0.5 * (top - low) * unit.scale],
+                    high: high * unit.scale,
+                };
+                seen.insert(self.frames.name(at));
+                winter.stands(head, self.frames.name(at), Some(foot));
+            }
+        }
+        let planes = self.planes;
+        winter.forget(head, &seen, |place| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > 60.0));
+    }
+
+    /// The light of the map is as in clear air: snow lies there, and is our own.
+    pub fn is_clear(&self) -> bool {
+        self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold() && ground.own.is_on(self.enhance))
+    }
+
+    /// Where the sun stands that throws the shadows, and the last number of `Weather::sun`. In winter it stands lower.
+    fn sun_place(&self) -> [f32; 4] {
+        let [x, y, z, bright] = self.weather.sun;
+        [x, y, if self.is_clear() { z * enhance_snow::LOW } else { z }, bright]
+    }
+
+    /// What clear air leaves of the light on level ground, or 0 where the map's own is right
+    pub fn air(&self) -> Vector {
+        match &self.ground {
+            Some(ground) if self.is_clear() => enhance_snow::air(ground.light()),
+            _ => [0.0; 3],
+        }
+    }
+
+    /// The colour of shadows: what the map says, and bluer where snow lies
+    pub fn shade(&self, shade: Vector) -> Vector {
+        match &self.ground {
+            Some(ground) if self.enhance.pictures >= 2 => enhance_snow::shade(shade, ground.winter.much),
+            _ => shade,
+        }
     }
 
     /// The card gets what has been added since the last picture.
@@ -571,7 +701,7 @@ impl Scene {
         }
         if is_apart {
             let [r, g, b, _] = self.weather.shade;
-            self.light.darken(view, [r, g, b], if self.shadows == Shadows::Volumes { 255 } else { 0 });
+            self.light.darken(view, self.shade([r, g, b]), if self.shadows == Shadows::Volumes { 255 } else { 0 });
         }
         self.draw_part(Part::Glass, 0);
         self.draw_part(Part::Effects, 0);
@@ -590,6 +720,7 @@ impl Scene {
         }
         if let Some(ground) = &mut self.ground {
             ground.is_smooth = self.enhance.shapes > 1;
+            ground.winter.clock = view.time;
         }
         self.view = *view;
         self.planes = planes(&view.camera);
@@ -666,7 +797,14 @@ impl Scene {
     /// Over the water that is drawn and marked: `Light::mirror`
     pub fn mirror(&mut self, view: &View) {
         let Weather { suns, shroud, .. } = self.weather;
-        self.light.mirror(view, [suns[0], suns[3], shroud], self.skins[&SHROUD].texture);
+        let ice = match &self.ground {
+            Some(ground) if self.is_clear() => {
+                let [r, g, b] = enhance_snow::clear(ground.light());
+                [r, g, b, 1.0]
+            }
+            _ => [0.0; 4],
+        };
+        self.light.mirror(view, [suns[0], suns[3], shroud], ice, self.skins[&SHROUD].texture);
     }
 
     fn draw_ground(&mut self) {
@@ -991,6 +1129,7 @@ impl Scene {
             view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
         // How many points of the picture a step of the world is at a distance of 1
         let points = wide * view.viewport[2] as f32 * 0.5;
+        let [x, y, z, _] = self.sun_place();
         let (shapes, ours) = (&mut self.shapes, &self.ours);
         let step = self.enhance.shapes;
         let forward = view.camera[3];
@@ -1045,14 +1184,14 @@ impl Scene {
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
-        self.effects.own.is_on = self.enhance.pictures >= 1 && self.effects.own.is_there();
+        self.effects.own.is_chosen = self.enhance.pictures >= 1;
+        self.effects.own.is_on = self.effects.own.is_chosen && self.effects.own.is_there();
         self.effects.choose(view, planes, wide, &mut self.items);
         self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();
         let groups = if self.shadows == Shadows::None { &[][..] } else { &self.frames.groups[..] };
-        let [x, y, z, _] = self.weather.sun;
         for group in groups {
             let model = group.model;
             let start = self.instances.len();
@@ -1118,7 +1257,7 @@ impl Scene {
 
     fn fill_block(&self) {
         let view = &self.view;
-        let Weather { suns, houses, shade, sun, shroud } = self.weather;
+        let Weather { suns, houses, shade, shroud, .. } = self.weather;
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
             camera: view.camera,
@@ -1130,7 +1269,7 @@ impl Scene {
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
             shade,
-            sun_place: sun,
+            sun_place: self.sun_place(),
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
         };
@@ -1138,6 +1277,12 @@ impl Scene {
             // DX8Wrapper::Set_Light_Environment
             let linear = if (light.inner - light.outer).abs() < 1e-5 { 0.0 } else { 0.1 / light.inner };
             to.copy_from_slice(&[four(light.place, light.outer), four(light.diffuse, linear), four(light.ambient, light.inner)]);
+        }
+        if self.is_clear() {
+            for colour in picture.suns.chunks_exact_mut(shader::SET_SIZE).flat_map(|set| &mut set[3..]) {
+                let [r, g, b] = enhance_snow::clear([colour[0], colour[1], colour[2]]);
+                *colour = [r, g, b, colour[3]];
+            }
         }
         gl::bind_buffer(gl::UNIFORM_BUFFER, self.block);
         gl::buffer_sub_data(gl::UNIFORM_BUFFER, 0, &[picture]);

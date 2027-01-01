@@ -27,7 +27,9 @@ use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_ground::{self, Own};
+use crate::enhance_holes::{Hole, Holes};
 use crate::enhance_light::{self, FINE};
+use crate::enhance_snow::{self, Winter};
 use crate::format::{Light, Plain, words};
 use crate::gl;
 use crate::model::Words;
@@ -56,6 +58,7 @@ const SUN: u32 = 1; // a Sun and the lamps of the map, Lights
 const CELLS: u32 = 2; // the first column and row, how many of them; the heights of all their corners, a byte each, filled up to whole words; the cells
 const STRETCHED: u32 = 3; // the first one, how many; four places in the texture for each
 const THIRDS: u32 = 4; // how many; a Third for each, by rows. The old ones are gone.
+const BURNT: u32 = 7; // how many, and whether they have just happened; a Hole of enhance_holes.rs for each
 const OWN: u32 = 5; // how many tiles the map has; a Class of enhance_ground.rs for each. Before the cells
 
 #[repr(C)]
@@ -101,6 +104,10 @@ impl Sun {
         let (own, all) =
             (bright(colour) * clamp(way[2]), self.suns.iter().map(|[way, colour]| bright(*colour) * clamp(way[2])).sum::<f32>() + bright(self.ambient));
         [x, y, z, if all > 0.0 { own / all } else { 0.0 }]
+    }
+    /// The light on level ground
+    fn level(&self) -> Vector {
+        self.suns.iter().fold(self.ambient, |light, [way, colour]| std::array::from_fn(|k| light[k] + clamp(way[2]) * colour[k])).map(clamp)
     }
 }
 
@@ -155,8 +162,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `lively` there
-    places: [i32; 5],
+    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, and of `lively` in enhance_ground.rs
+    places: [i32; 7],
 }
 
 /// What a program is told: `said` in the shader
@@ -220,6 +227,12 @@ pub struct Ground {
     /// By into how many a cell is cut (not, or `CUTS`), `Part`, how many are thrown, whether each point has its light (enhance_light.rs), and whether what we have drawn ourselves is in it (enhance_ground.rs)
     programs: [[[[[Option<Program>; 2]; 2]; 3]; 3]; 3],
     pub own: Own,
+    pub winter: Winter,
+    pub holes: Holes,
+    /// Those that have just happened, until somebody has thrown up what flies
+    pub blasts: Vec<Hole>,
+    /// What lies on this map has not been looked at yet.
+    is_unknown: bool,
 }
 
 impl Ground {
@@ -243,6 +256,15 @@ impl Ground {
                 STRETCHED => ground.take_stretched(&mut from)?,
                 THIRDS => ground.take_thirds(&mut from)?,
                 OWN => ground.own.take(&mut from)?,
+                BURNT => {
+                    let (count, is_new) = (from.word()? as usize, from.word()?);
+                    for &hole in from.rows::<Hole>(count)? {
+                        ground.holes.add(hole);
+                        if is_new != 0 {
+                            ground.blasts.push(hole);
+                        }
+                    }
+                }
                 _ => return None,
             }
         }
@@ -266,16 +288,17 @@ impl Ground {
         let (corners, cells) = (texture(gl::RGBA8, columns, rows), texture(gl::RGBA32UI, columns - 1, rows - 1));
         let mut stretched = Table::new(STRETCHED_A_ROW as u32 * 2, gl::RGBA32F);
         stretched.grow(1);
-        let (arrays, [list_buffer, thirds_buffer], programs, own) = match old {
-            Some(old) => {
+        let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes) = match old {
+            Some(mut old) => {
+                old.holes.clear();
                 for texture in [old.corners, old.cells, old.stretched.texture] {
                     gl::delete_texture(texture);
                 }
-                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next())
+                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next(), old.winter, old.holes)
             }
             None => {
                 let (arrays, buffers) = arrays();
-                (arrays, buffers, Default::default(), Own::default())
+                (arrays, buffers, Default::default(), Own::default(), Winter::default(), Holes::default())
             }
         };
 
@@ -306,6 +329,10 @@ impl Ground {
             is_smooth: false,
             programs,
             own,
+            winter,
+            holes,
+            blasts: Vec::new(),
+            is_unknown: true,
         })
     }
 
@@ -414,6 +441,41 @@ impl Ground {
             let cells = &self.own_cells[(row * columns + left) as usize..(row * columns + right) as usize];
             gl::fill_texture(gl::TEXTURE_2D, 0, left, row, 0, right - left, 1, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(cells));
         }
+    }
+
+    /// How much snow lies on this map, and where
+    fn look_for_snow(&mut self) {
+        if std::mem::take(&mut self.is_unknown) {
+            let snow = self.own_cells.iter().filter(|cell| self.own.is_snow(cell[3] >> 8 & 255)).count();
+            self.winter.begin(&self.head, &self.heights, snow as f32 / self.own_cells.len() as f32);
+        }
+    }
+
+    /// Between four corners, at a place of the map
+    pub fn height_at(&self, x: f32, y: f32) -> f32 {
+        let Head { columns, rows, border, cell, step, .. } = self.head;
+        let [x, y] = [(x, columns), (y, rows)].map(|(k, size)| (k / cell + border as f32).clamp(0.0, (size - 1) as f32));
+        let (column, row, right, up) = (x as u32, y as u32, x.fract(), y.fract());
+        let between = |row: u32| self.height(column, row) * (1.0 - right) + self.height(column + 1, row) * right;
+        (between(row) * (1.0 - up) + between(row + 1) * up) * step
+    }
+
+    /// Whether there is snow at this place of the map
+    pub fn has_snow(&self, [x, y]: [f32; 2]) -> bool {
+        let Head { columns, rows, border, cell, .. } = self.head;
+        let [x, y] = [x, y].map(|k| k / cell + border as f32);
+        if !(x >= 0.0 && y >= 0.0 && x < (columns - 1) as f32 && y < (rows - 1) as f32) {
+            return false;
+        }
+        let [_, _, covers, last] = self.own_cells[(y as u32 * (columns - 1) + x as u32) as usize];
+        // What covers more than half of it
+        let is_second = (0..4).map(|corner| covers >> (8 * corner) & 255).sum::<u32>() > 510;
+        self.own.is_snow(last >> if is_second { 16 } else { 8 } & 255)
+    }
+
+    /// The light on level ground
+    pub fn light(&self) -> Vector {
+        self.sun.level()
     }
 
     /// Of which tile it is a part
@@ -647,7 +709,13 @@ impl Ground {
         let is_own = part != Part::Bare && self.own.is_on(enhance);
         if is_own {
             self.join_kinds();
+            self.look_for_snow();
         }
+        let winter = if is_own {
+            self.winter.say(&self.head, &turn.camera, self.sun.level(), self.own.snow_layer().filter(|_| enhance.has(0, Without::Snow)))
+        } else {
+            [[0.0; 4]; 4]
+        };
         self.look(&turn.camera);
         let thirds = self.thirds[self.rows_seen.start as usize]..self.thirds[self.rows_seen.end as usize];
         let count = if part == Part::Thirds { thirds.len() } else { self.list.len() } as u32;
@@ -689,14 +757,23 @@ impl Ground {
             gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
             if is_fine {
                 let four = |[x, y, z]: Vector| [x, y, z, 0.0];
-                let [a, b, c] = self.sun.suns.map(|sun| sun.map(four));
-                gl::uniform4fv(program.places[2], &[four(self.sun.ambient), a[0], a[1], b[0], b[1], c[0], c[1]]);
+                let suns = |air: &dyn Fn(Vector) -> Vector| {
+                    let [a, b, c] = self.sun.suns.map(|[way, colour]| [four(way), four(air(colour))]);
+                    [four(air(self.sun.ambient)), a[0], a[1], b[0], b[1], c[0], c[1]]
+                };
+                gl::uniform4fv(program.places[2], &suns(&|light| light));
+                if program.places[5] >= 0 {
+                    gl::uniform4fv(program.places[5], &suns(&|light| if self.winter.is_cold() { enhance_snow::clear(light) } else { light }));
+                }
             }
             if program.places[3] >= 0 {
                 gl::uniform4fv(program.places[3], &[self.sun.towards()]);
             }
             if program.places[4] >= 0 {
-                gl::uniform4fv(program.places[4], &enhance_ground::lively(enhance.lively));
+                gl::uniform4fv(program.places[4], &winter);
+            }
+            if program.places[6] >= 0 {
+                gl::uniform4fv(program.places[6], &enhance_ground::lively(enhance.lively));
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
@@ -830,8 +907,13 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
     let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
     let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::vertex_head());
-    let pixel = PIXEL.replace("OURS_HEAD", &enhance_ground::pixel()).replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
-    let number = gl::program(&vertex, &format!("{head}{}{}{pixel}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
+    let pixel = PIXEL
+        .replace("OURS_HEAD", &enhance_ground::pixel().replace("SNOW", &enhance_snow::pixel()))
+        .replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
+    let pixel = format!("{}{pixel}", if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() });
+    // The corners have the light of the map, a point has it in clear air where there is snow.
+    let pixel = if is_own { pixel.replace("suns", "clearSuns") } else { pixel };
+    let number = gl::program(&vertex, &format!("{head}{}{pixel}", between("in")));
     gl::use_program(number);
     let units = [
         ("first", 0),
@@ -841,6 +923,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
         ("corners", CORNERS),
         ("cells", CELLS_UNIT),
         ("stretched", STRETCHED_UNIT),
+        ("lies", enhance_snow::LIES),
     ];
     for (name, unit) in units.into_iter().chain(Own::UNITS) {
         let place = gl::uniform(number, name);
@@ -848,16 +931,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program {
-        number,
-        places: [
-            gl::uniform(number, "said"),
-            gl::uniform(number, "lights"),
-            gl::uniform(number, "suns"),
-            gl::uniform(number, "sun"),
-            gl::uniform(number, "lively"),
-        ],
-    }
+    Program { number, places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively"].map(|name| gl::uniform(number, name)) }
 }
 
 const BETWEEN: &str = "

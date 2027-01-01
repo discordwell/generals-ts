@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DTreeBuffer } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, Vector3, W3DTreeBuffer } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -52,6 +52,8 @@ export interface Rows {
   darken(color: number, mask: number): void
   /** What is drawn from here on, or until here, is the surface of water. */
   water(isBegin: boolean): void
+  /** What is drawn from here on, or until here, lies on the ground and has the light of the map in the colours of its corners: roads, bridges. */
+  painted(isBegin: boolean): void
   /** The world of this picture is drawn. What comes now lies flat on the screen. */
   done(): void
 }
@@ -75,6 +77,8 @@ export interface GroundRows {
   tell(terrain: BaseHeightMapRenderObjClass): void
   /** A draw like any other, with the states and textures that are set. `thrown`: so many of them, behind its own ones, lie over all of it. */
   draw(part: GroundPart, thrown: number): void
+  /** A blast of this radius leaves its mark there. */
+  burn(place: Vector3, radius: number): void
 }
 
 export interface TreeRows {

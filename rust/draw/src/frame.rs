@@ -1,6 +1,7 @@
 //! A frame of the logic, made ready for the pictures between it and the one before: who was where before, whose bones stand how, and all in the order in which it is drawn.
 
-use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, LIT, Light, SHINES_THROUGH, Unit};
+use crate::enhance_lain::Lain;
+use crate::format::{CASTS, Frame, GLOWS_ONLY, HIDE_MESH, HIDES, LIT, Light, SHINES_THROUGH, STANDS, Unit};
 use crate::gl;
 use crate::model::Model;
 use crate::pose::{Pose, Vector, add, dot, rotate};
@@ -94,6 +95,8 @@ pub struct Frames {
     /// Beside `instances`: who throws a shadow
     pub casts: Vec<bool>,
     pub lights: Vec<Light>,
+    /// Snow on whoever stands: enhance_lain.rs says it where a unit has its `controls`, before it goes to the card.
+    pub lain: Lain,
     order: Vec<u32>,
     starts: Vec<u32>,
     before: Vec<u32>,
@@ -115,6 +118,7 @@ impl Default for Frames {
             spheres: Vec::new(),
             casts: Vec::new(),
             lights: Vec::new(),
+            lain: Lain::default(),
             order: Vec::new(),
             starts: Vec::new(),
             before: Vec::new(),
@@ -150,6 +154,11 @@ impl Frames {
         &self.places[self.now].units[self.order[at] as usize]
     }
 
+    /// By what the logic knows it: its place in the list, and which one there
+    pub fn name(&self, at: usize) -> (u32, u32) {
+        self.places[self.now].names[self.order[at] as usize]
+    }
+
     /// `suns` as `Weather` has them.
     pub fn take(&mut self, frame: &Frame, models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
         let old = self.now;
@@ -171,6 +180,10 @@ impl Frames {
 
         self.find_before(old, new);
         self.set_bones(new, frame, models);
+        let mut units = std::mem::take(&mut self.places[new].units);
+        let (was, is) = (&self.places[old], &self.places[new]);
+        self.lain.go_on(frame.head.clock, (&mut units, &is.names), (&was.units, &was.names), &self.before);
+        self.places[new].units = units;
         self.shine(new, models, suns);
         self.sort(new, models);
         self.make_instances(old, new, models);
@@ -293,7 +306,7 @@ impl Frames {
             *to += 1;
         }
         for group in &mut self.groups {
-            group.marks = self.order[group.all()].iter().fold(0, |marks, &row| marks | units[row as usize].marks) & (HIDES | SHINES_THROUGH);
+            group.marks = self.order[group.all()].iter().fold(0, |marks, &row| marks | units[row as usize].marks) & (HIDES | SHINES_THROUGH | STANDS);
         }
     }
 

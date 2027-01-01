@@ -38,7 +38,7 @@ import { type PixelShader, pixelShader, type VertexShader, vertexShader } from '
 import { Card, CubeTexture, depthFormat, type GL, isTextureFormat, IndexBuffer, PlaneTexture, Stream, Surface, type Texture, VertexArray, VertexBuffer, VolumeTexture } from './d3d8resources.ts'
 import { BLURS } from './larger.ts'
 import {
-  ALPHAFUNC_SHIFT, AMBIENT_SHIFT, COUNT_SHIFT, DIFFUSE, DIFFUSE_SHIFT, DIRECTIONAL_SHIFT, EMISSIVE_SHIFT, fixedPixel, fixedStages, fixedVertex, FLAT, FOG, FOGTABLE_SHIFT,
+  AIR, ALPHAFUNC_SHIFT, AMBIENT_SHIFT, COUNT_SHIFT, DIFFUSE, DIFFUSE_SHIFT, DIRECTIONAL_SHIFT, EMISSIVE_SHIFT, fixedPixel, fixedStages, fixedVertex, FLAT, FOG, FOGTABLE_SHIFT,
   FOGVERTEX_SHIFT, GENERATE_SHIFT, KEY, LIGHTING, LIGHT_VECTORS, LOCALVIEWER, LODBIAS, NORMAL, NORMALIZE, POINTS, POINTSCALE, POINT_SHIFT, POSITION, PROJECTED, PSIZE, RANGEFOG,
   RESULT_TEMP, samples, SPECULAR, SPECULAR_COLOR, SPECULAR_SHIFT, SPOT_SHIFT, SPRITE, STAGES, stageWord, TEXCOORD0, texcoordSizes, TEXTURE_SHIFT, WFOG,
 } from './d3d8shaders.ts'
@@ -1195,6 +1195,15 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.activeTexture(gl.TEXTURE0 + (this.unit = 0))
   }
 
+  /** What is drawn now has the light of the map painted in, and this, for red, green and blue, is what clear air leaves of it: rust/draw/src/enhance_snow.rs. */
+  set air(air: ArrayLike<number> | null) {
+    if (!air && !this.airNow) return
+    this.airNow = air
+    this.versions[FOGCOLOR]!++
+    this.dirty |= DIRTY_KEY
+  }
+  private airNow: ArrayLike<number> | null = null
+
   private useUnit(i: number): void {
     if (this.unit !== i) this.gl.activeTexture(this.gl.TEXTURE0 + (this.unit = i))
   }
@@ -1449,6 +1458,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     if (!pixel && rs[D3DRS_SPECULARENABLE] && (lit || vertex || fvf & D3DFVF_SPECULAR)) pixels |= SPECULAR
     pixels |= (rs[D3DRS_ALPHATESTENABLE] ? (rs[D3DRS_ALPHAFUNC]! - 1) & 7 : 7) << ALPHAFUNC_SHIFT
     if (points && rs[D3DRS_POINTSPRITEENABLE]) pixels |= SPRITE
+    if (this.airNow && !(pixels & FOG)) pixels |= AIR
     key[KEY.PIXEL] = pixels
     if (pixel) key[KEY.PIXEL_SHADER] = pixel.handle
 
@@ -1560,7 +1570,10 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
         small[2] = DWtoF(rs[D3DRS_FOGDENSITY]!)
         break
       }
-      case FOGCOLOR: color(small, 0, rs[D3DRS_FOGCOLOR]!); break
+      case FOGCOLOR:
+        if (this.airNow) small.set(this.airNow)
+        else color(small, 0, rs[D3DRS_FOGCOLOR]!)
+        break
       case POINTSIZE:
         small[0] = DWtoF(rs[D3DRS_POINTSIZE]!)
         small[1] = DWtoF(rs[D3DRS_POINTSIZE_MIN]!)

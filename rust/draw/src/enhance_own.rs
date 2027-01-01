@@ -460,6 +460,10 @@ vec4 madeOf(out vec3 mirrored) {
   n *= dot(n, sight) > .3 ? -1. : 1.; // The other side of a thin thing
   float shade = mix(1., facts.r, matter[1].z), rough = clamp(facts.g * matter[1].y, .12, 1.), metal = facts.b * matter[1].x;
   vec3 uneven = turnedBy(n, at);
+  float cover = coverAt(n, layer > 0. ? matter[0].a * own.a : 0.) * (matter[2].y > 0. ? facts.r : 1.); // enhance_lain.rs
+  base = mix(base, SNOW, cover);
+  metal *= 1. - cover;
+  rough = mix(rough, 1., cover);
   facing = 1.;
   sharp = clamp(2. / (rough * rough * rough * rough) - 2., 2., 180.);
   vec3 light = litAt(n, uneven, mirrored), back = mix(vec3(.04), base, metal), way = reflect(sight, uneven);

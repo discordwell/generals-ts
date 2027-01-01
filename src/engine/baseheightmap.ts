@@ -22,7 +22,7 @@
 // reference; then it has no trees, props, bibs, roads, waypoints and no shroud. Lists of lights are arrays, null for none.
 
 import {
-  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, CastResultStruct, CloudMapTerrainTextureClass, CollisionMath, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN,
+  AABoxClass, BUFFER_TYPE_DYNAMIC_DX8, CastResultStruct, CloudMapTerrainTextureClass, CollisionMath, Crate, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN,
   D3DCOLORWRITEENABLE_RED, D3DRS_COLORWRITEENABLE, D3DTSS_TEXCOORDINDEX, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8Wrapper, DX8_FVF_XYZDUV1, DX8_FVF_XYZNDUV2,
   DynamicIBAccessClass, DynamicIBAccessClass_WriteLockClass, DynamicVBAccessClass, DynamicVBAccessClass_WriteLockClass, FlatHeightMapRenderObjClass, G, HeightMapRenderObjClass,
   INVALID_WATER_HEIGHT, IndexBufferClass_WriteLockClass, LightClass_LightType, LightMapTerrainTextureClass, LineSegClass, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS,
@@ -1456,6 +1456,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     }
 
     this.m_scorches.push({ location: location.clone(), radius, scorchType: type })
+    Crate.ground?.burn(location, radius)
     this.m_scorchesInBuffer = 0 // force buffer regenerations.
   }
 

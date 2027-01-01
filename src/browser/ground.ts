@@ -5,9 +5,9 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { ownGrounds } from './owngrounds.ts'
+import { hasSnow, ownGrounds } from './owngrounds.ts'
 
-const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5
+const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, BURNT = 7
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
 const SQUARE = 32
@@ -99,6 +99,9 @@ export class GroundTeller {
 
   constructor(send: (block: Uint32Array) => void) { this.send = send }
 
+  /** Some of it is snow. */
+  hasSnow = false
+
   /** The crate begins anew. */
   forget(): void { this.map = null }
 
@@ -106,9 +109,20 @@ export class GroundTeller {
     const map = terrain.getMap()
     if (!map?.getDataPtr()) return
     map.getTerrainTexture() // Only with it the pictures have their places.
-    if (this.map !== map || this.height !== map.m_terrainTexHeight || this.heights.length !== map.getXExtent() * map.getYExtent()) this.tellAll(map)
-    else this.tellHeights(map)
+    if (this.map !== map || this.height !== map.m_terrainTexHeight || this.heights.length !== map.getXExtent() * map.getYExtent()) {
+      this.tellAll(map)
+      this.burn(terrain.m_scorches, false)
+    } else this.tellHeights(map)
     this.tellSun(terrain)
+  }
+
+  /** `isNew`: it happens now, and has not been there when the crate heard of this map. */
+  burn(marks: readonly { location: Vector3; radius: number }[], isNew: boolean): void {
+    if (!this.map || !this.hasSnow || !marks.length) return
+    const words = new Words()
+    words.words([BURNT, marks.length, isNew ? 1 : 0])
+    for (const { location, radius } of marks) words.numbers([location.X, location.Y, location.Z, radius])
+    this.send(words.take())
   }
 
   private tellAll(map: WorldHeightMap): void {
@@ -129,6 +143,7 @@ export class GroundTeller {
     head.words([NEW, columns, rows, map.getBorderSizeInline()])
     head.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE, 1 / TEXTURE_WIDTH, 1 / map.m_terrainTexHeight])
     const own = ownGrounds(map)
+    this.hasSnow = hasSnow(own)
     head.words([OWN, own.length / 12])
     head.words(own)
     this.send(head.take())
@@ -271,6 +286,8 @@ const NO_LIGHTS = new Float32Array(0)
 export class CrateGround implements GroundRows {
   private readonly teller: GroundTeller
   constructor(tape: Recorder) { this.teller = new GroundTeller(block => tape.tellCrate(TELL.GROUND, 0, block)) }
+  get hasSnow(): boolean { return this.teller.hasSnow }
+  burn(location: Vector3, radius: number): void { this.teller.burn([{ location, radius }], true) }
   tell(terrain: BaseHeightMapRenderObjClass): void { this.teller.tell(terrain) }
   draw(part: GroundPart, thrown: number): void {
     DX8Wrapper.Apply_Render_State_Changes()

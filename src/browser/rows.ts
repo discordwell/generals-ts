@@ -134,8 +134,8 @@ export class CrateRows implements Rows {
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
     if (stage === Stage.EFFECTS) {
       const { isEmpty } = this.effects
-      if (isEmpty && !this.hasEffects) return // Once it is told that none are left.
-      if (!isMirror()) {
+      if (isEmpty && !this.hasEffects && !(Crate.ground as CrateGround | null)?.hasSnow) return // Once it is told that none are left. What is thrown up out of snow only the crate knows.
+      if (!isMirror() && (!isEmpty || this.hasEffects)) {
         this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
         this.hasEffects = !isEmpty
       }
@@ -144,6 +144,7 @@ export class CrateRows implements Rows {
   }
   darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
   water(isBegin: boolean): void { this.tape.water(isBegin ? null : WW3D.Get_Sync_Time()) }
+  painted(isBegin: boolean): void { this.tape.painted(isBegin) }
   done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */

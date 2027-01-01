@@ -117,6 +117,8 @@ export const OP = {
   DARKEN: 70,
   /** 1: what is drawn from here on is the surface of water. 0: until here, f milliseconds of the game's clock. */
   WATER: 72,
+  /** 1: what is drawn from here on lies on the ground and has the light of the map in the colours of its corners. 0: until here. */
+  PAINTED: 75,
   /** The world is drawn, and what comes now lies flat on the screen. */
   DONE: 71,
 } as const

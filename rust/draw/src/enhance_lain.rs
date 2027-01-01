@@ -1,0 +1,148 @@
+//! "Upscaled", light from step 1 on: the snow that lies on whoever has stood for long. It grows on what faces the sky, falls off when he starts or is hit or shoots, and is worked out here from what the rows say of him from one
+//! frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood all winter.
+
+use std::collections::BTreeMap;
+
+use crate::format::{STANDS, Unit};
+
+/// Seconds until the first snow lies, and until it is all there
+const BEGINS: f32 = 14.0;
+const GROWS: f32 = 80.0;
+/// Seconds in which it falls off
+const FALLS: f32 = 1.3;
+/// Who belongs to a player never gets more, or one would not know whose he is.
+const MOST: f32 = 0.42;
+/// So much is the shader told.
+const WHOLE: f32 = 65535.0;
+/// So many it remembers while nobody sees them.
+const ABSENT: usize = 20_000;
+
+/// How long somebody has stood, in seconds: below `BEGINS` nothing lies on him.
+#[derive(Clone, Copy, Default)]
+pub struct Stood(f32);
+
+struct Absent {
+    place: [f32; 3],
+    clock: u32,
+    stood: Stood,
+}
+
+#[derive(Default)]
+pub struct Lain {
+    /// There is snow on this map.
+    pub is_winter: bool,
+    /// Beside the rows of this frame, and of the one before
+    now: Vec<Stood>,
+    old: Vec<Stood>,
+    clock: u32,
+    begun: u32,
+    absent: BTreeMap<(u32, u32), Absent>,
+}
+
+type Names<'a> = &'a [(u32, u32)];
+
+impl Lain {
+    /// `before` has for each row the one that it had in the frame before, or none.
+    pub fn go_on(&mut self, clock: u32, (units, names): (&mut [Unit], Names), (old_units, old_names): (&[Unit], Names), before: &[u32]) {
+        if !self.is_winter || clock < self.clock {
+            self.absent.clear();
+            self.begun = clock;
+        }
+        std::mem::swap(&mut self.now, &mut self.old);
+        self.now.clear();
+        let seconds = (clock.saturating_sub(self.clock) as f32 * 0.001).min(2.0);
+        self.clock = clock;
+        if !self.is_winter {
+            // So nobody has an old one when it begins, and all are looked at as at the start of the game.
+            units.iter_mut().for_each(|unit| unit.controls = 0);
+            return;
+        }
+        let is_begin = clock - self.begun < 4000;
+        for ((unit, name), &row) in units.iter_mut().zip(names).zip(before) {
+            let is_same = |place: [f32; 3]| (0..3).all(|k| (place[k] - unit.place[k]).abs() < 0.03);
+            let stood = match (old_units.get(row as usize), self.old.get(row as usize)) {
+                (Some(old), Some(&Stood(stood))) => {
+                    let is_hit = unit.tint.iter().zip(old.tint).any(|(now, old)| now.abs_diff(old) > 1200);
+                    if !is_same(old.place) || unit.turn != old.turn {
+                        stood.min(BEGINS + GROWS) - seconds * (BEGINS + GROWS) / FALLS
+                    } else if is_hit {
+                        stood.min(BEGINS + 0.35 * GROWS)
+                    } else {
+                        stood + seconds
+                    }
+                }
+                _ => match self.absent.remove(name).filter(|absent| is_same(absent.place)) {
+                    Some(absent) => absent.stood.0 + clock.saturating_sub(absent.clock) as f32 * 0.001,
+                    // A house that nobody has seen being built was there before, and so was what belongs to nobody.
+                    None if unit.marks & STANDS != 0 || (is_begin && unit.house == 0) => BEGINS + GROWS,
+                    None => 0.0,
+                },
+            };
+            let stood = stood.max(0.0);
+            self.now.push(Stood(stood));
+            let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * if unit.house == 0 || unit.marks & STANDS != 0 { 1.0 } else { MOST };
+            unit.controls = (much * WHOLE) as u32;
+        }
+        // Both lists stand in the same order.
+        let mut row = 0;
+        for ((unit, name), &stood) in old_units.iter().zip(old_names).zip(&self.old) {
+            while names.get(row).is_some_and(|new| new < name) {
+                row += 1;
+            }
+            if names.get(row) != Some(name) && stood.0 > 0.0 {
+                self.absent.insert(*name, Absent { place: unit.place, clock, stood });
+            }
+        }
+        if self.absent.len() > ABSENT {
+            self.absent.clear();
+        }
+    }
+}
+
+/// `lain` in the vertex shader: below 0 on what has the player's colour
+pub const VERTEX: &str = "
+  lain = isVeiled ? 0. : float(row(unit.x, 3u).z) / 65535. * (isHouse ? -1. : 1.);
+";
+
+/// How much of a point that looks towards `n` is covered. `his`: how much of it is the player's colour
+pub const PIXEL: &str = "
+float chanceAt(vec2 p) { p = fract(p * vec2(.1031, .11369)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+float wildAt(vec2 p) {
+  vec2 whole = floor(p), part = p - whole;
+  part *= part * (3. - 2. * part);
+  return mix(mix(chanceAt(whole), chanceAt(whole + vec2(1., 0.)), part.x), mix(chanceAt(whole + vec2(0., 1.)), chanceAt(whole + 1.), part.x), part.y);
+}
+/// As bright as on the ground: enhance_snow.rs
+const vec3 SNOW = vec3(1.02, 1.05, 1.09);
+float coverAt(vec3 n, float his) {
+  if (lain == 0. || n.z < .25) return 0.;
+  vec2 at = world.xy + .37 * world.z;
+  float wild = .6 * wildAt(at * .5) + .4 * wildAt(at * 2.1);
+  // It lies thick where it lies, and its edge is soft.
+  float cover = smoothstep(.0, .2, 1.12 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .8 * wild - .1);
+  return cover * (.8 + .2 * wildAt(at * 5.3)) * mix(1., .3, lain < 0. ? 1. : his);
+}
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snow_grows_on_who_stands_and_falls_off_when_he_goes() {
+        let mut lain = Lain { is_winter: true, ..Lain::default() };
+        let tank = Unit { house: 3, place: [5.0, 5.0, 0.0], ..Unit::default() };
+        let mut before = tank;
+        let mut much = |clock: u32, place: [f32; 3], is_new: bool| {
+            let mut units = [Unit { place, ..tank }];
+            lain.go_on(clock, (&mut units, &[(1, 1)]), (&[before], &[(1, 1)]), &[if is_new { u32::MAX } else { 0 }]);
+            before = units[0];
+            units[0].controls as f32 / WHOLE
+        };
+        assert_eq!(much(10_000, tank.place, true), 0.0);
+        (1..100).for_each(|second| _ = much(10_000 + 1000 * second, tank.place, false));
+        assert!((much(110_000, tank.place, false) - MOST).abs() < 0.01);
+        (1..5).for_each(|half| _ = much(110_000 + 500 * half, [5.0 + half as f32, 5.0, 0.0], false));
+        assert_eq!(much(113_000, [10.0, 5.0, 0.0], false), 0.0);
+    }
+}

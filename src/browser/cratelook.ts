@@ -1,13 +1,13 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DProjectedShadow, W3DVolumetricShadow,
+  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ObjectStatusTypes, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
 
 /** `Unit::marks` */
-export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32 } as const
+export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32, STANDS: 64 } as const
 /** `Unit::lights` */
 export const SET = { MAP: 0, INFANTRY: 1, REMEMBERED: 2 } as const
 const TURN = 0, MOVE = 3, HIDE_MESH = 7
@@ -46,6 +46,7 @@ export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: 
   if (isShrouded) marks |= MARK.SHROUDED
   if (draw.getReceivesDynamicLights()) marks |= MARK.LIT
   if (glow !== 0 && draw.getStealthLook() === StealthLookType.STEALTHLOOK_VISIBLE_DETECTED) marks |= MARK.GLOWS_ONLY
+  if (opacity === 1 && draw.isKindOf(KindOfType.KINDOF_STRUCTURE) && !draw.getObject()?.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) marks |= MARK.STANDS
   const data = G.TheWritableGlobalData!
   if (data.m_enableBehindBuildingMarkers && G.TheGameLogic!.getShowBehindBuildingMarkers()) {
     if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE)) marks |= opacity === 1 ? MARK.HIDES : 0

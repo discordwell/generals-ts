@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::enhance_effects::{self, Puffs};
 use crate::enhance_light::{FAR_AT, Light};
+use crate::enhance_powder::Powder;
 use crate::format::{Plain, rows};
 use crate::gl;
 use crate::particle::{Particle, Particles};
@@ -403,6 +404,8 @@ pub struct Effects {
     pub joints: Vec<Joint>,
     pub snow: Option<Snow>,
     pub particles: Particles,
+    /// What the crate itself throws up: enhance_powder.rs
+    pub powder: Powder,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
     /// Without puffs of our own and with them
@@ -433,6 +436,7 @@ impl Default for Effects {
             joints: Vec::new(),
             snow: None,
             particles: Particles::default(),
+            powder: Powder::default(),
             turns,
             programs: Default::default(),
             own: Puffs::default(),
@@ -528,7 +532,7 @@ impl Effects {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.puffs.is_empty() && self.joints.is_empty() && self.snow.is_none()
+        self.puffs.is_empty() && self.joints.is_empty() && self.snow.is_none() && self.powder.puffs.is_empty()
     }
 
     /// All that is in sight goes where it is in this picture, and into the order from the back to the front. `glass` stands in this order already; what of it has to be drawn between two runs of effects gets the number of the first one.
@@ -536,7 +540,8 @@ impl Effects {
         self.quads.clear();
         self.order.clear();
         let mut sight = Sight { view, planes, levels: &self.pictures.levels, own: &self.own, quads: &mut self.quads, order: &mut self.order };
-        for puff in &self.puffs {
+        let powder = if self.own.is_on { &self.powder.puffs[..] } else { &[] };
+        for puff in self.puffs.iter().chain(powder) {
             if puff.way == HEAT { heat(&mut sight, puff) } else { picture(&mut sight, puff, &self.turns) }
         }
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
@@ -789,15 +794,9 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let (way, look) = sight.look(puff.picture, puff.way);
     let look = sight.own.look(look, puff);
     let look = if is_flat { look | LIES } else { look };
-    let quad = |place: Vector| Quad {
-        from: add(place, up),
-        to: minus(place, up),
-        from_half: right,
-        to_half: right,
-        along: [0.0, 1.0],
-        colours: [puff.colour; 2],
-        look,
-    };
+    let colour = if puff.way == ALPHA { sight.own.colour_of(puff.colour) } else { puff.colour };
+    let quad =
+        |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
     if puff.marks & DEEP == 0 {
         return sight.push(way, sight.depth(place), quad(place));
     }

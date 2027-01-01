@@ -1,0 +1,321 @@
+//! "Upscaled", pictures: what is thrown up where snow lies. Who drives draws a cloud of powder behind him, a large gun blows it off the ground before its mouth, and a blast throws up more of it, and lumps, and leaves steam over the
+//! hole that it has melted. The logic knows nothing of it: a frame tells who has moved and who has fired, and the rest happens here.
+
+use std::collections::BTreeMap;
+
+use paint::field::Dice;
+
+use crate::effects::{ALPHA, Puff};
+use crate::pose::{Vector, add, dot};
+
+/// The number of our own picture of powder among those of effects.rs, far behind the game's
+pub const PICTURE: u16 = 126;
+/// So many puffs there are at most. From half of them on each vehicle throws up fewer.
+const MOST: usize = 1400;
+/// Steps of the world in a frame of the logic, 30 a second: below that one throws up nothing, and above the other one it is all there is.
+const SPEEDS: [f32; 2] = [0.25, 1.6];
+/// So many frames of the logic steam comes out of a hole.
+const STEAMS: u32 = 540;
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Grain {
+    place: Vector,
+    velocity: Vector,
+    size: f32,
+    /// A frame
+    growth: f32,
+    alpha: f32,
+    /// In frames
+    age: f32,
+    life: f32,
+    turn: f32,
+    spin: f32,
+    /// What is left of its speed after a frame, and how fast it falls
+    drag: f32,
+    weight: f32,
+    number: u32,
+}
+
+/// Who throws something up, as far as it counts here
+#[derive(Clone, Copy, Debug)]
+pub struct Mover {
+    pub name: (u32, u32),
+    pub place: Vector,
+    /// Since the frame before
+    pub step: Vector,
+    /// Half its length
+    pub long: f32,
+    pub wide: f32,
+}
+
+/// A gun has fired: where its mouth is, which way it points, how long its tube is.
+#[derive(Clone, Copy, Debug)]
+pub struct Shot {
+    pub place: Vector,
+    pub way: [f32; 2],
+    pub size: f32,
+}
+
+/// The mouth of a soldier near by, and which way he looks
+#[derive(Clone, Copy, Debug)]
+pub struct Breath {
+    pub place: Vector,
+    pub way: [f32; 2],
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Hole {
+    place: Vector,
+    size: f32,
+    age: u32,
+}
+
+pub struct Powder {
+    grains: Vec<Grain>,
+    holes: Vec<Hole>,
+    dice: Dice,
+    number: u32,
+    /// How much each one has thrown up and not yet given: a puff is a whole one
+    owes: BTreeMap<(u32, u32), f32>,
+    /// What effects.rs draws
+    pub puffs: Vec<Puff>,
+    /// Milliseconds of the game
+    clock: u32,
+}
+
+impl Default for Powder {
+    fn default() -> Powder {
+        Powder { grains: Vec::new(), holes: Vec::new(), dice: Dice::new(77), number: 0, owes: BTreeMap::new(), puffs: Vec::new(), clock: 0 }
+    }
+}
+
+impl Powder {
+    fn throw(&mut self, grain: Grain) {
+        if self.grains.len() < MOST {
+            self.number = self.number % 60000 + 1;
+            self.grains.push(Grain { number: self.number, turn: self.dice.between(0.0, 65536.0), spin: self.dice.between(-200.0, 200.0), ..grain });
+        }
+    }
+    fn around(&mut self, size: f32) -> Vector {
+        [self.dice.between(-size, size), self.dice.between(-size, size), self.dice.between(-size, size)]
+    }
+
+    /// Powder behind somebody who drives, as much as he is large and fast
+    fn drive(&mut self, mover: &Mover, crowd: f32) {
+        let speed = dot(mover.step, mover.step).sqrt();
+        let much = ((speed - SPEEDS[0]) / (SPEEDS[1] - SPEEDS[0])).clamp(0.0, 1.0);
+        if much == 0.0 {
+            self.owes.remove(&mover.name);
+            return;
+        }
+        let owes = self.owes.entry(mover.name).or_insert(0.5);
+        *owes += (0.16 + 0.5 * much) * (mover.wide / 7.0).clamp(0.5, 1.6) * crowd;
+        let count = *owes as u32;
+        *owes -= count as f32;
+        let way = mover.step.map(|k| k / speed);
+        for _ in 0..count {
+            let side = if self.dice.part() < 0.5 { -1.0 } else { 1.0 } * mover.wide * self.dice.between(0.45, 0.95);
+            let back = -mover.long * self.dice.between(0.55, 1.05);
+            let place = [mover.place[0] + way[0] * back - way[1] * side, mover.place[1] + way[1] * back + way[0] * side, mover.place[2] + 0.8];
+            let (wild, big, life) = (self.around(0.10), self.dice.between(0.7, 1.3), self.dice.between(22.0, 40.0));
+            let velocity = [mover.step[0] * 0.28 + wild[0], mover.step[1] * 0.28 + wild[1], 0.07 + 0.16 * much + wild[2].abs()];
+            self.throw(Grain {
+                place,
+                velocity,
+                size: 2.4 * big,
+                growth: 0.24 + 0.2 * much,
+                alpha: 0.3 + 0.35 * much,
+                life,
+                drag: 0.94,
+                weight: 0.006,
+                ..Grain::default()
+            });
+        }
+    }
+
+    /// Breath before the mouth of a soldier, who looks this way: once in about three seconds
+    fn breathe(&mut self, &Breath { place, way }: &Breath) {
+        if self.dice.part() > 0.011 {
+            return;
+        }
+        for number in 0..3 {
+            let (far, life) = (0.9 + 0.35 * number as f32, self.dice.between(24.0, 36.0));
+            self.throw(Grain {
+                place: [place[0] + way[0] * far, place[1] + way[1] * far, place[2]],
+                velocity: [way[0] * 0.05, way[1] * 0.05, 0.012],
+                size: 0.7 + 0.25 * number as f32,
+                growth: 0.045,
+                alpha: 0.34 - 0.07 * number as f32,
+                life,
+                drag: 0.95,
+                ..Grain::default()
+            });
+        }
+    }
+
+    /// The air of a shot sweeps the ground before the mouth and to its sides.
+    fn blow(&mut self, shot: &Shot) {
+        let large = (shot.size / 9.0).clamp(0.6, 1.6);
+        for number in 0..(9.0 * large) as u32 {
+            let aside = (number as f32 / (8.0 * large) - 0.5) * 2.6;
+            let (sine, cosine) = aside.sin_cos();
+            let way = [shot.way[0] * cosine - shot.way[1] * sine, shot.way[1] * cosine + shot.way[0] * sine];
+            let (fast, far, big) = (self.dice.between(0.35, 0.95) * large, self.dice.between(0.0, 3.0), self.dice.between(0.7, 1.3));
+            let (up, life) = (self.dice.between(0.05, 0.2), self.dice.between(18.0, 34.0));
+            self.throw(Grain {
+                place: [shot.place[0] + way[0] * far, shot.place[1] + way[1] * far, shot.place[2] + 0.7],
+                velocity: [way[0] * fast, way[1] * fast, up],
+                size: 2.8 * big,
+                growth: 0.34,
+                alpha: 0.55,
+                life,
+                drag: 0.90,
+                weight: 0.004,
+                ..Grain::default()
+            });
+        }
+    }
+
+    /// What a tree had carried comes down.
+    pub fn fall(&mut self, crown: Vector) {
+        for _ in 0..7 {
+            let (wild, big, life) = (self.around(4.0), self.dice.between(0.7, 1.4), self.dice.between(28.0, 55.0));
+            self.throw(Grain {
+                place: [crown[0] + wild[0], crown[1] + wild[1], crown[2] + 1.5 * wild[2]],
+                velocity: [0.02 * wild[0], 0.02 * wild[1], -0.08],
+                size: 3.2 * big,
+                growth: 0.16,
+                alpha: 0.6,
+                life,
+                drag: 0.97,
+                weight: 0.014,
+                ..Grain::default()
+            });
+        }
+    }
+
+    /// A blast of this radius on snow
+    pub fn burst(&mut self, place: Vector, size: f32) {
+        let large = (size / 14.0).clamp(0.4, 3.0);
+        for number in 0..(16.0 * large.min(2.0)) as u32 {
+            let turn = self.dice.between(0.0, std::f32::consts::TAU);
+            let is_low = number % 3 == 0;
+            let (out, up) = if is_low { (self.dice.between(0.5, 1.1), 0.08) } else { (self.dice.between(0.05, 0.45), self.dice.between(0.5, 1.5)) };
+            let (big, life) = (self.dice.between(0.7, 1.3) * large.sqrt(), self.dice.between(26.0, 58.0));
+            self.throw(Grain {
+                place: [place[0] + turn.cos() * 0.25 * size, place[1] + turn.sin() * 0.25 * size, place[2] + 1.0],
+                velocity: [turn.cos() * out * large, turn.sin() * out * large, up * large.sqrt()],
+                size: 4.5 * big,
+                growth: 0.42 * large.sqrt(),
+                alpha: 0.7,
+                life,
+                drag: 0.92,
+                weight: 0.022,
+                ..Grain::default()
+            });
+        }
+        self.holes.push(Hole { place, size, age: 0 });
+        if self.holes.len() > 24 {
+            self.holes.remove(0);
+        }
+    }
+
+    fn steam(&mut self) {
+        let mut holes = std::mem::take(&mut self.holes);
+        for hole in &mut holes {
+            hole.age += 1;
+            let left = 1.0 - hole.age as f32 / STEAMS as f32;
+            if hole.age < 25 || self.dice.part() > 0.16 * left {
+                continue;
+            }
+            let (wild, up, life) = (self.around(0.35 * hole.size), self.dice.between(0.10, 0.2), self.dice.between(60.0, 110.0));
+            self.throw(Grain {
+                place: [hole.place[0] + wild[0], hole.place[1] + wild[1], hole.place[2] + 0.6],
+                velocity: [0.03, 0.02, up],
+                size: 0.25 * hole.size.min(24.0),
+                growth: 0.07,
+                alpha: 0.30 * left.sqrt(),
+                life,
+                drag: 0.995,
+                weight: 0.0,
+                ..Grain::default()
+            });
+        }
+        holes.retain(|hole| hole.age < STEAMS);
+        self.holes = holes;
+    }
+
+    /// Another picture of the logic has come, which goes 30 frames a second: one of them later, or some. `light` is the light on level ground.
+    pub fn go_on(&mut self, clock: u32, mut movers: Vec<Mover>, shots: &[Shot], breaths: &[Breath], light: Vector) {
+        let frames = (clock.saturating_sub(self.clock) as f32 * 0.03).round().clamp(1.0, 45.0);
+        self.clock = clock;
+        for mover in &mut movers {
+            mover.step = mover.step.map(|k| k / frames);
+            mover.place = std::array::from_fn(|k| mover.place[k] - mover.step[k] * frames);
+        }
+        for frame in 0..frames as u32 {
+            movers.iter_mut().for_each(|mover| mover.place = add(mover.place, mover.step));
+            self.step(&movers, if frame == 0 { shots } else { &[] });
+            breaths.iter().for_each(|breath| self.breathe(breath));
+        }
+        self.show(light);
+    }
+
+    fn step(&mut self, movers: &[Mover], shots: &[Shot]) {
+        for grain in &mut self.grains {
+            grain.velocity = [grain.velocity[0] * grain.drag, grain.velocity[1] * grain.drag, grain.velocity[2] * grain.drag - grain.weight];
+            grain.place = add(grain.place, grain.velocity);
+            grain.size += grain.growth;
+            grain.growth *= 0.965;
+            grain.turn += grain.spin;
+            grain.age += 1.0;
+        }
+        self.grains.retain(|grain| grain.age < grain.life);
+        let crowd = (2.0 - 2.0 * self.grains.len() as f32 / MOST as f32).clamp(0.0, 1.0) * (60.0 / movers.len().max(1) as f32).clamp(0.15, 1.0);
+        movers.iter().for_each(|mover| self.drive(mover, crowd));
+        shots.iter().for_each(|shot| self.blow(shot));
+        self.steam();
+    }
+
+    fn show(&mut self, light: Vector) {
+        let colour = light.map(|k| (k * 255.0 * 1.12).min(255.0) as u8);
+        self.puffs.clear();
+        self.puffs.extend(self.grains.iter().map(|grain| {
+            let young = (grain.age / 3.0).min(1.0);
+            let old = 1.0 - grain.age / grain.life;
+            Puff {
+                place: grain.place,
+                size: grain.size,
+                step: if grain.age == 0.0 { [0.0; 3] } else { grain.velocity },
+                growth: if grain.age == 0.0 { 0.0 } else { grain.growth },
+                colour: [colour[0], colour[1], colour[2], (255.0 * grain.alpha * young.max(0.3) * old) as u8],
+                turn: grain.turn.rem_euclid(65536.0) as u16,
+                turned: grain.spin as i16,
+                picture: PICTURE,
+                way: ALPHA,
+                marks: 0,
+                tremble: grain.number as f32,
+            }
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_stands_throws_nothing_up_and_a_crowd_has_an_end() {
+        let mut powder = Powder::default();
+        let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0 };
+        let mut go_on = |clock: u32, movers: Vec<Mover>| {
+            powder.go_on(clock, movers, &[], &[], [1.0; 3]);
+            powder.puffs.len()
+        };
+        assert_eq!((0..90).map(|frame| go_on(33 * frame, vec![stands])).sum::<usize>(), 0);
+        let crowd: Vec<Mover> = (0..2000).map(|number| Mover { name: (number, 1), step: [2.0, 0.0, 0.0], ..stands }).collect();
+        let many = (90..180).map(|frame| go_on(33 * frame, crowd.clone())).max().unwrap();
+        assert!(many > 300 && many <= MOST, "{many}");
+        assert_eq!(go_on(33 * 180 + 1600, Vec::new()), 0);
+    }
+}

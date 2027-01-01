@@ -22,6 +22,9 @@
 //!
 //! The page says once which kinds there are and where all of them stand, and then only which of them move. A picture draws those in sight, one call for each kind.
 
+use std::collections::BTreeSet;
+
+use crate::enhance_snow;
 use crate::format::Plain;
 use crate::gl;
 use crate::ground::{Ground, Turn, sides};
@@ -122,6 +125,10 @@ pub struct Trees {
     programs: [Option<Program>; 2],
     /// How much of a point a leaf covers goes to its samples: enhance_light.rs
     pub is_sampled: bool,
+    /// The light falls through clear air: enhance_snow.rs
+    pub is_clear: bool,
+    /// Those that a blast has shaken: there is no snow on them any more.
+    bare: BTreeSet<u32>,
     spot_program: Option<Program>,
 }
 
@@ -156,6 +163,8 @@ impl Default for Trees {
             runs: Vec::new(),
             programs: [None, None],
             is_sampled: false,
+            is_clear: false,
+            bare: BTreeSet::new(),
             spot_program: None,
         }
     }
@@ -188,6 +197,7 @@ impl Trees {
     fn take_kinds(&mut self, from: &mut Words) -> Option<()> {
         self.trees.clear();
         self.kinds.clear();
+        self.bare.clear();
         let (mut corners, mut triangles) = (Vec::<Corner>::new(), Vec::<u32>::new());
         for _ in 0..from.word()? {
             let head = from.rows::<Head>(1)?[0];
@@ -209,6 +219,22 @@ impl Trees {
         Some(())
     }
 
+    /// A blast shakes the snow off the trees that stand so near. Where their crowns are, some of them
+    pub fn shake(&mut self, place: Vector, reach: f32) -> Vec<Vector> {
+        let mut crowns = Vec::new();
+        for (number, tree) in self.trees.iter().enumerate().filter(|(_, tree)| tree.kind != NONE) {
+            let way = [tree.place[0] - place[0], tree.place[1] - place[1]];
+            if way[0] * way[0] + way[1] * way[1] < reach * reach && self.bare.insert(number as u32) {
+                crowns.push([tree.ball[0], tree.ball[1], tree.ball[2]]);
+            }
+        }
+        if !crowns.is_empty() {
+            self.seen_by = None;
+        }
+        crowns.truncate(16);
+        crowns
+    }
+
     /// Finds those in sight, kind by kind.
     fn look(&mut self, camera: &[[f32; 4]; 4]) {
         if self.seen_by.as_ref() == Some(camera) {
@@ -220,8 +246,10 @@ impl Trees {
             plane.map(|k| k / length)
         });
         self.list.clear();
-        self.list.extend(self.trees.iter().filter(|Tree { kind, ball: [x, y, z, radius], .. }| {
-            *kind != NONE && planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius)
+        let is_seen = |[x, y, z, radius]: [f32; 4]| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius);
+        self.list.extend(self.trees.iter().enumerate().filter(|(_, tree)| tree.kind != NONE && is_seen(tree.ball)).map(|(number, tree)| {
+            // Below 0: it has lost its snow.
+            Tree { shade: if self.bare.contains(&(number as u32)) { -tree.shade } else { tree.shade }, ..*tree }
         }));
         self.list.sort_by_key(|tree| (tree.kind, tree.has_spot == 0));
         self.runs.clear();
@@ -261,9 +289,10 @@ impl Trees {
         said.extend(turn.camera);
         said.push(turn.half);
         said.extend(&turn.thrown[..2]);
-        said.push(four(self.light.ambient, 0.0));
-        said.extend(self.light.suns.iter().flatten().map(|&sun| four(sun, 0.0)));
-        said.push([turn.phase, 0.0, 0.0, 0.0]);
+        let air = |light: Vector| if self.is_clear { enhance_snow::clear(light) } else { light };
+        said.push(four(air(self.light.ambient), 0.0));
+        said.extend(self.light.suns.iter().flat_map(|&[way, colour]| [four(way, 0.0), four(air(colour), 0.0)]));
+        said.push([turn.phase, self.is_clear as u32 as f32, 0.0, 0.0]);
         said.extend(sways[..6 * SWAYS].chunks_exact(3).map(|sway| [sway[0], sway[1], sway[2], 0.0]));
         gl::uniform4fv(program.said, &said);
         gl::bind_vertex_array(self.arrays[0]);
@@ -352,7 +381,7 @@ void main() {
   // W3DTreeBuffer::doLighting
   vec3 n = vec3(normal.x * turn.x - normal.y * turn.y, normal.y * turn.x + normal.x * turn.y, normal.z), light = said[7].rgb + own.rgb;
   for (int i = 0; i < 3; i++) light += clamp(dot(said[8 + 2 * i].xyz, n), 0., 1.) * said[9 + 2 * i].rgb;
-  shine = vec4(clamp(light, 0., 1.) * colour.rgb * foot.w, 1.);
+  shine = vec4(clamp(light, 0., 1.) * colour.rgb * abs(foot.w), foot.w < 0. ? said[14].y : 0.);
   at = picture;
   int way = 15 + int(sway);
   o = vec4(world + (world.z - foot.z) * mix(said[way].xyz, said[way + SWAYS].xyz, said[14].x), 1.);
@@ -371,7 +400,10 @@ in vec2 under;
 in vec4 shine;
 out vec4 pixel;
 void main() {
-  vec4 c = texture(skin, at) * shine;
+  vec4 c = texture(skin, at);
+  // What is white on it is snow, until a blast has shaken it.
+  if (shine.a > 0.) c.rgb *= mix(vec3(1.), vec3(.24, .28, .17), smoothstep(.34, .6, min(c.r, min(c.g, c.b))));
+  c.rgb *= shine.rgb;
 #ifdef SAMPLED
   c.a = clamp((c.a - 96. / 255.) / max(fwidth(c.a), .004) + .5, 0., 1.);
   if (c.a == 0.) discard;

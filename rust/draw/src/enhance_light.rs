@@ -9,6 +9,7 @@
 use std::cell::Cell;
 
 use crate::enhance::{Enhance, Without};
+use crate::enhance_snow;
 use crate::gl;
 use crate::pose::{Vector, cross};
 use crate::scene::View;
@@ -28,14 +29,14 @@ const TILE: i32 = 8;
 const GLOW: [(i32, f32); 2] = [(225, 2.6), (56, 4.0)];
 
 /// A picture that is only used while another one is made
-struct Sheet {
-    texture: u32,
-    frame: u32,
-    size: [i32; 2],
+pub struct Sheet {
+    pub texture: u32,
+    pub frame: u32,
+    pub size: [i32; 2],
 }
 
 impl Sheet {
-    fn new(format: u32, attachment: u32, [width, height]: [i32; 2]) -> Sheet {
+    pub fn new(format: u32, attachment: u32, [width, height]: [i32; 2]) -> Sheet {
         let texture = gl::create_texture();
         gl::bind_texture(gl::TEXTURE_2D, texture);
         gl::tex_storage_2d(gl::TEXTURE_2D, 1, format, width as u32, height as u32);
@@ -54,7 +55,7 @@ impl Sheet {
         Sheet { texture, frame, size: [width, height] }
     }
 
-    fn free(self) {
+    pub fn free(self) {
         gl::delete_framebuffer(self.frame);
         gl::delete_texture(self.texture);
     }
@@ -472,7 +473,8 @@ impl Light {
     }
 
     /// Over water that is drawn, with its depth, and that has left something in the stencil buffer. `sky` is the way to the first sun, its colour, and where the shroud lies.
-    pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], shroud: u32) {
+    /// `ice` is the light on level ground, and 1 if it is so cold that there is ice at the shores.
+    pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], ice: [f32; 4], shroud: u32) {
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
         let deep = plate.single.as_ref().map_or(&plate.deep, |[.., under]| under);
         plate.take(&plate.soft, gl::COLOR_BUFFER_BIT);
@@ -510,6 +512,7 @@ impl Light {
                 veil,
                 [left, low, wide, high],
                 [0.0, 0.0, 0.0, view.place[3]],
+                ice,
             ],
         );
         run(&passes.mirror, eye.depth, [if self.enhance.light > MIRROR { 1.0 } else { self.strength }, 0.0, 0.0, 0.0]);
@@ -781,7 +784,8 @@ void main() {
 
 /// Water: the picture, its depth with the water, how far away all was without it, and the shroud
 const MIRRORED: &str = "
-uniform vec4 said[11];
+uniform vec4 said[12];
+ICE
 vec2 onPicture(vec3 place, out float distance) {
   vec4 o = vec4(place, 1.);
   distance = dot(o, said[2]);
@@ -842,6 +846,7 @@ void main() {
   vec3 glint = said[7].rgb * pow(max(dot(fine, normalize(normalize(said[6].xyz + vec3(0., 0., 1e-4)) - sight)), 0.), 180.) * deep * more.x;
   glint *= texture(fourth, (place.xy - said[8].xy) * said[8].zw).rgb;
   pixel = vec4(seen * part + .8 * glint, part);
+  if (said[11].w > 0.) pixel = iceOver(pixel, place, (below - distance) * -sight.z, glint);
 }";
 
 fn passes() -> Passes {
@@ -859,7 +864,7 @@ fn passes() -> Passes {
         }
         Pass { program, place: gl::uniform(program, "numbers"), more: gl::uniform(program, "more") }
     };
-    let mirror = pass(&[MIRRORED]);
+    let mirror = pass(&[&MIRRORED.replace("ICE", enhance_snow::ICE)]);
     Passes {
         mirror_said: gl::uniform(mirror.program, "said"),
         mirror,

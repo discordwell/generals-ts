@@ -56,7 +56,7 @@ pub struct Unit {
     pub id: u32,
     /// Rows stand in the order of these: its place in the logic's list.
     pub slot: u32,
-    /// The first of its controls in the upper 24 bits, how many they are in the lower 8.
+    /// The first of its controls in the upper 24 bits, how many they are in the lower 8. On the card: how much snow lies on it (enhance_lain.rs)
     pub controls: u32,
     pub scale: f32,
 
@@ -112,6 +112,8 @@ pub const GLOWS_ONLY: u8 = 8;
 /// A building. Whoever stands behind it with `SHINES_THROUGH` is seen on it in the colour of his player.
 pub const HIDES: u8 = 16;
 pub const SHINES_THROUGH: u8 = 32;
+/// A building that is done
+pub const STANDS: u8 = 64;
 
 /// Moves a bone from where its animation has it. Several for one bone follow each other, and those of a unit stand in the order of its bones.
 #[repr(C)]

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use paint::puff::{KINDS, Kind, VARIANTS};
 
 use crate::effects::{ALPHA, ALPHA_TEST, Puff};
+use crate::enhance_powder::PICTURE;
 use crate::gl;
 
 /// Bits of `Quad::look`: it is one of ours, which of the variants, and by how many quarters it is turned
@@ -46,6 +47,10 @@ pub struct Puffs {
     /// Two for each picture: the first layer or -1, how much smaller it is laid on, the power for what it covers; the powers for three colours, or its colour
     rows: Vec<[f32; 4]>,
     pub is_on: bool,
+    /// Our own are to be seen, as soon as they are there.
+    pub is_chosen: bool,
+    /// Dust and earth are mostly snow here.
+    is_winter: bool,
     /// Where the programs take texture and rows
     places: BTreeMap<u32, [i32; 2]>,
 }
@@ -72,15 +77,31 @@ impl Puffs {
         self.fill_rows();
     }
 
+    /// Another picture of our own beside those that stand for the game's: a kind, its colour, how much it covers and how wide it lies. Once.
+    pub fn add(&mut self, number: u16, kind: Kind, colour: [f32; 3], [cover, radius]: [f32; 2]) {
+        if self.theirs.get(number as usize).is_none_or(Option::is_none) {
+            self.theirs.resize((number as usize + 1).max(self.theirs.len()), None);
+            self.theirs[number as usize] = Some(Theirs { kind: kind as u32, colour, cover, radius });
+            self.fill_rows();
+        }
+    }
+
+    pub fn set_winter(&mut self, is_winter: bool) {
+        if std::mem::replace(&mut self.is_winter, is_winter) != is_winter {
+            self.fill_rows();
+        }
+    }
+
     fn fill_rows(&mut self) {
         self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * self.theirs.len()];
-        for (theirs, rows) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)) {
+        for (number, (theirs, rows)) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)).enumerate() {
             let Some((theirs, shape)) = theirs.as_ref().and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { continue };
             let wide = (theirs.radius / shape[STEPS]).clamp(0.75, 1.35);
             let power = |mean: f32| power_for(mean / (wide * wide), shape);
             let first = (theirs.kind as usize * VARIANTS) as f32;
             if theirs.cover > 0.0 {
-                let [r, g, b] = theirs.colour;
+                let much = if self.is_winter && number != PICTURE as usize { [0.0, 0.8, 0.0, 0.45][theirs.kind as usize % KINDS.len()] } else { 0.0 };
+                let [r, g, b]: [f32; 3] = std::array::from_fn(|k| theirs.colour[k] + ([0.74, 0.78, 0.84][k] - theirs.colour[k]) * much);
                 rows[0] = [first, 1.0 / wide, power(theirs.cover), 0.0];
                 rows[1] = [r, g, b, 1.0];
             } else {
@@ -89,6 +110,19 @@ impl Puffs {
                 rows[1] = [r, g, b, 0.0];
             }
         }
+    }
+
+    /// Dust and earth that the game throws up are brown, whatever lies there. Out of snow comes snow; smoke is grey or black, and stays so.
+    pub fn colour_of(&self, colour: [u8; 4]) -> [u8; 4] {
+        let [r, g, b, a] = colour;
+        let [x, y, z] = [r, g, b].map(|k| k as f32);
+        if !self.is_winter || !self.is_chosen || x < 40.0 || z > 0.88 * x || y < 0.55 * x {
+            return colour;
+        }
+        let bright = (0.3 * x + 0.59 * y + 0.11 * z).max(70.0);
+        let much = ((0.88 * x - z) / (0.2 * x)).clamp(0.0, 1.0);
+        let [r, g, b] = [(x, 1.02), (y, 1.07), (z, 1.14)].map(|(k, hue)| (k + ((0.45 * bright + 120.0) * hue - k) * much).min(255.0) as u8);
+        [r, g, b, (a as f32 * (1.0 - 0.35 * much)) as u8]
     }
 
     /// Which picture a puff has: what effects.rs says, or one of ours
