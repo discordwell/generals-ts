@@ -17,8 +17,8 @@ export interface Packed {
   /** From the largest down to a single point */
   levels: Uint8Array[]
 }
-/** What a picture is on: `Kind` of rust/enlarge/src/make.rs. A body is whoever lives. */
-export const Kind = { POINTER: 0, GROUND: 1, THING: 2, BODY: 3, WINDOW: 4 } as const
+/** What a picture is on: `Kind` of rust/enlarge/src/make.rs. A body is whoever lives. A bar is a window that may be the frame of the control bar, which is drawn anew (page/bars) and never comes to the crate as one. */
+export const Kind = { POINTER: 0, GROUND: 1, THING: 2, BODY: 3, WINDOW: 4, BAR: 5 } as const
 export type Kind = (typeof Kind)[keyof typeof Kind]
 /** Letters to one of the workers. */
 export interface ToLarger {
@@ -66,6 +66,9 @@ export interface Source {
   wanted: Wanted | null
   larger: WebGLTexture | null
 }
+
+/** Whether the frame of the control bar can lie in this texture: one picture nearly as wide as the screen that the original draws for, and a third as high. */
+const hasBar = ({ width, height }: Pick<Texture, 'width' | 'height'>, { cuts }: Source): boolean => width === 1024 && height === 256 && cuts?.some(([,, wide, high]) => wide >= 780 && high >= 170) === true
 
 /** One picture on its way. */
 interface Wanted {
@@ -186,13 +189,14 @@ export class Larger {
 
   /** What is bound for this texture, which is seen now, in the world or on the screen. */
   of(texture: Texture, source: Source, isScreen: boolean): WebGLTexture {
-    if (this.step < (isScreen || source.pieces ? 2 : 1)) return texture.name!
+    const isBar = isScreen && hasBar(texture, source)
+    if (this.step < (!isBar && (isScreen || source.pieces) ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
     if (!source.wanted && !this.isFull && texture.width >= LEAST && texture.height >= LEAST) {
       const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
-      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height), isScreen ? Kind.WINDOW : Kind.THING)
+      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine || isBar ? 4 : 2 : this.scaleFor(texture.width, texture.height), isBar ? Kind.BAR : isScreen ? Kind.WINDOW : Kind.THING)
     }
     return texture.name!
   }
@@ -357,12 +361,18 @@ export class Larger {
   }
   /** One that is only packed needs no net. */
   private make(wanted: Wanted): void {
-    if (this.workers.isWeak && wanted.order.scale > 1) return this.drop(wanted.order.id, true)
+    if (this.workers.isWeak && wanted.order.scale > 1 && wanted.order.kind !== Kind.BAR) return this.drop(wanted.order.id, true)
     // That makes room on the card at once: nobody waits for it behind the pictures of the net.
     if (wanted.order.scale === 1) this.toRead.unshift(wanted)
     else this.toRead.push(wanted)
   }
-  failed(id: number): void { this.drop(id, true) }
+  failed(id: number): void {
+    const wanted = this.wanted.get(id)
+    if (wanted?.order.kind !== Kind.BAR) return this.drop(id, true)
+    // The frame is not the game's own, but that of a mod: it is made larger as any other window is.
+    this.drop(id)
+    this.ask(wanted.order, wanted, this.isFine ? 4 : 2, Kind.WINDOW)
+  }
   /** It is done. Or it has failed, or nobody wants it any more: then those that belong to it are of no use either. */
   private drop(id: number, isLost = false): void {
     const wanted = this.wanted.get(id)

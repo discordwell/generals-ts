@@ -9,6 +9,7 @@ import { linkTo } from '../link.ts'
 import { checksum } from '../checksum.ts'
 import type { FromArt, ToArt } from './art.ts'
 import { GpuNet } from './net.ts'
+import { sideOf, withBar } from './bars/bars.ts'
 
 /** The crates as WebAssembly, where what the net has learned is, and the way to the set, or null when there is none for this page. */
 export interface Tools { crate: WebAssembly.Module | null; net: string; art: MessagePort | null }
@@ -66,6 +67,7 @@ link.on<ToLarger['simplify']>('simplify', ({ id, words }) => void (program ??= s
 link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {
+  if (order.kind === Kind.BAR) return send('missing', order.id)
   // Without a file its own points say what it is, and they are not here yet.
   const isKnown = order.scale > 1 && (order.sum[0] !== 0 || order.sum[1] !== 0), picture = isKnown && order.kind !== Kind.BODY ? await askSet(order) : null
   const kept = isKnown ? picture && await unpack(picture, order) || await read(order) : null
@@ -104,7 +106,18 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
   return new Uint8Array(memory.buffer, at, 4 * words).slice()
 }
 
-async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
+/** The frame of the control bar. It is drawn sooner than it would be read out of the browser's storage, so none is kept. */
+async function makeBar({ order: { id, scale, format }, width, height, points }: ToLarger['make']): Promise<void> {
+  const side = sideOf({ width, height, points: new Uint8Array(points) })
+  if (!side) return send('failed', id)
+  const crate = await (program ??= start()), picture = { width: scale * width, height: scale * height }
+  put(crate, withBar(side, scale))
+  hand(id, { ...picture, format, bytes: taken(crate, crate.pack_picture(picture.width, picture.height, formOf(format))) })
+}
+
+async function make(letter: ToLarger['make']): Promise<void> {
+  const { order, width, height, points } = letter
+  if (order.kind === Kind.BAR) return makeBar(letter)
   // Who only packs one needs no net.
   const crate = await (program ??= start()), card = order.scale > 1 && order.kind !== Kind.BODY ? await (learned ??= learn(crate)) : null, form = formOf(order.format)
   if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))

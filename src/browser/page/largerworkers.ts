@@ -1,7 +1,7 @@
 // The workers that have larger pictures (larger.ts, and art.ts for the set on the net), for the one that draws. They start when it asks, and go when they have nothing more to do.
 
 import type { Player } from '../d3d8play.ts'
-import type { FromLarger, LargerWorkers, ToLarger } from '../larger.ts'
+import { type FromLarger, Kind, type LargerWorkers, type ToLarger } from '../larger.ts'
 import { type Link, linkTo } from '../link.ts'
 import type { ToArt } from './art.ts'
 import { Hand } from './hand.ts'
@@ -55,7 +55,7 @@ export function largerWorkers(player: () => Player, crate: Promise<WebAssembly.M
   return {
     send(kind, data, transfer) {
       // What is only packed does not wait behind the net.
-      const needsNet = kind === 'make' && (data as ToLarger['make']).order.scale > 1
+      const needsNet = kind === 'make' && (data as ToLarger['make']).order.scale > 1 && (data as ToLarger['make']).order.kind !== Kind.BAR
       ;(hands[!needsNet ? unpacks() : isWeak() ? 0 : makes()] ??= new Hand(begin, answers)).ask(kind, data, transfer)
     },
     expect: (sum, large) => art?.send('expect', { sum, large } satisfies ToArt['expect']),
