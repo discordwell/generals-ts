@@ -32,13 +32,22 @@ class!(SubObjectsUpgrade = classes::SUB_OBJECTS_UPGRADE, private, is UpgradeModu
 impl SubObjectsUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
         // That nothing stands against it has been asked before it is called (wouldUpgrade): the original asks once more.
-        upgradeImplementation: Some(|w, this| {
-            let (who, data) = (w.getID(w.me().idx()), data::<SubObjectsUpgradeModuleData>(w, this));
-            let (on, off) = (data.m_showSubObjectNames.clone(), data.m_hideSubObjectNames.clone());
-            if !on.is_empty() || !off.is_empty() {
-                show(w, Audience::Thing, Seen::SubObjects { who, show: on, hide: off })
-            }
-        }),
+        upgradeImplementation: Some(|w, this| Self::showParts(w, this.cast())),
         ..ModuleClass::of::<Self>()
     };
+    fn showParts(w: &mut W, this: Idx<SubObjectsUpgrade>) {
+        let (who, data) = (w.getID(w.me().idx()), data::<SubObjectsUpgradeModuleData>(w, this));
+        let (on, off) = (data.m_showSubObjectNames.clone(), data.m_hideSubObjectNames.clone());
+        if !on.is_empty() || !off.is_empty() {
+            show(w, Audience::Thing, Seen::SubObjects { who, show: on, hide: off })
+        }
+    }
+    /// A page that comes in the middle of a game has the things out of the state of another machine, and has heard of none of their parts.
+    pub fn showAllAgain(w: &mut world::World) {
+        for this in w.all::<SubObjectsUpgrade>().filter(|this| w[*this].m_upgradeMux.m_upgradeExecuted).collect::<Vec<_>>() {
+            if let Some(it) = w.owner::<_, Object>(this) {
+                w.now(it, |w| Self::showParts(w, this))
+            }
+        }
+    }
 }

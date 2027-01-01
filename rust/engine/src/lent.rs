@@ -175,7 +175,21 @@ impl Lent {
         let Some((controls, _)) = rows::<Control>(from, from.len() / 2) else { return false };
         let (Some(who), unit) = (w.find::<Object>(number), unit[0]) else { return false };
         let at = self.leases.partition_point(|it| it.unit.id < unit.id);
-        self.leases.insert(at, Lease { who, number, unit, controls: controls.to_vec(), motion: motion[0], isMan: kind & IS_MAN != 0, stands: kind & STANDS != 0, isOneOfMany: kind & IS_ONE_OF_MANY != 0, drive, joints });
+        self.leases.insert(
+            at,
+            Lease {
+                who,
+                number,
+                unit,
+                controls: controls.to_vec(),
+                motion: motion[0],
+                isMan: kind & IS_MAN != 0,
+                stands: kind & STANDS != 0,
+                isOneOfMany: kind & IS_ONE_OF_MANY != 0,
+                drive,
+                joints,
+            },
+        );
         true
     }
     /// Something is another about a model that goes on being drawn here: for each such one the number of its row, its movement, its row, and of how many joints the art is another, and these: their places and their arts. Where it stands
@@ -229,9 +243,10 @@ impl Lent {
         }
     }
 
-    /// For a picture at this moment of the page's clock: how many rows, and how many controls, the rows, and the controls. They go to the card as they are. As long as the clock stands still nothing goes on.
-    pub fn draw(&mut self, w: &mut World, now: u32, to: &mut Vec<u32>) {
-        let goesOn = std::mem::replace(&mut self.drawn, now) != now;
+    /// For a picture at this moment of the page's clock: how many rows, and how many controls, the rows, and the controls. They go to the card as they are. As long as the clock stands still nothing goes on,
+    /// and while the last seconds are played again (`isHealing`) all stand where they were: the world is one of some seconds ago, in which they are elsewhere, or not born yet.
+    pub fn draw(&mut self, w: &mut World, now: u32, isHealing: bool, to: &mut Vec<u32>) {
+        let goesOn = !isHealing && std::mem::replace(&mut self.drawn, now) != now;
         if goesOn {
             let beats: Vec<Beat> = self.leases.iter().map(|it| Beat::of(w, it.who)).collect();
             let (chance, leases) = (&mut self.chance, &mut self.leases);
@@ -260,7 +275,9 @@ impl Lease {
         }
         let (unit, mut stands) = (&mut self.unit, *w[self.who].getTransformMatrix());
         if let Some(drive) = &mut self.drive {
-            if self.isOneOfMany && let Some((_, place, sway)) = leaning.iter().find(|(number, ..)| *number == self.number) {
+            if self.isOneOfMany
+                && let Some((_, place, sway)) = leaning.iter().find(|(number, ..)| *number == self.number)
+            {
                 (stands, drive.sway) = (*place, *sway)
             } else {
                 drive.sway.lean(w, self.who, beat, chance, &mut stands);

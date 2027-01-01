@@ -344,7 +344,8 @@ impl Sway {
                 // rough vibrations proportional to speed when we drive over something
                 let rough = (it.vel.x * it.vel.x + it.vel.y * it.vel.y) * 5.0;
                 let rough = if rough > 0.5 { 0.5 } else { rough };
-                let crushed = w[below].m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).is_some_and(|body| w[body].m_frontCrushed && w[body].m_backCrushed);
+                let crushed =
+                    w[below].m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).is_some_and(|body| w[body].m_frontCrushed && w[body].m_backCrushed);
                 // do not "go up" flattened crushed things
                 let isFlat = has(below, KindOfType::KINDOF_LOW_OVERLAPPABLE) || has(below, KindOfType::KINDOF_INFANTRY) || crushed;
                 let height = if isFlat { FLATTENED_OBJECT_HEIGHT } else { size.getMaxHeightAbovePosition() };
@@ -554,7 +555,6 @@ impl Sway {
         }
         lean
     }
-
 }
 
 impl Drive {
@@ -651,7 +651,15 @@ mod tests {
 
     #[test]
     fn treads_go_with_the_speed_and_against_each_other_when_it_turns_on_the_spot() {
-        let mut it = Drive { treads: 1, sway: Sway { max_speed: 2.0, ..Sway::default() }, tread_rate: 0.25, tread_pivot: 0.6, tread_drive: 0.3, looked: [1.0, 0.0], ..Drive::default() };
+        let mut it = Drive {
+            treads: 1,
+            sway: Sway { max_speed: 2.0, ..Sway::default() },
+            tread_rate: 0.25,
+            tread_pivot: 0.6,
+            tread_drive: 0.3,
+            looked: [1.0, 0.0],
+            ..Drive::default()
+        };
         it.move_treads(&moves(1.0, PhysicsTurningType::TURN_NONE, [1.0, 0.0]));
         assert_eq!(it.tread_at, [0.75, 0.75]);
         it.move_treads(&moves(0.1, PhysicsTurningType::TURN_NONE, [1.0, 0.0]));

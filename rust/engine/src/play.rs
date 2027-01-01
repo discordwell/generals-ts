@@ -93,6 +93,8 @@ impl Play {
         let done = line::unpack(packed, MOST).and_then(|state| self.game.take(&state));
         if let Err(error) = &done {
             eprintln!("the state of another machine: {}", error.0)
+        } else {
+            logic::showAgain(&mut self.game.world)
         }
         self.tell(false);
         done.is_ok()
@@ -139,7 +141,8 @@ impl Play {
     /// Who has slept and is near there now, in the place of the rows: how many, and of each what stands in a frame.
     pub fn near(&mut self) {
         self.rows.clear();
-        self.twins.near(&mut self.game.world, &mut self.rows)
+        // While the last seconds are played again the world is an older one.
+        if self.game.is_healing() { self.rows.extend([0, 0]) } else { self.twins.near(&mut self.game.world, &mut self.rows) }
     }
     /// For src/rust/lent.ts: the words of `Lent::lend`, whether it could be done; what is another about them (`Lent::patch`); who is the page's again, with what `Lent::back` says of him in the place of the rows; and in the place of the rows what `Lent::draw` says
     pub fn lend(&mut self, words: &[u8]) -> bool {
@@ -156,7 +159,8 @@ impl Play {
     }
     pub fn draw(&mut self, now: u32) {
         self.rows.clear();
-        self.twins.draw(&mut self.game.world, now, &mut self.rows)
+        let isHealing = self.game.is_healing();
+        self.twins.draw(&mut self.game.world, now, isHealing, &mut self.rows)
     }
     /// See `Twins::anew`.
     pub fn anew(&mut self, id: u32) -> Option<u32> {

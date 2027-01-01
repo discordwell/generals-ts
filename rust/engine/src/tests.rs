@@ -164,7 +164,7 @@ fn who_is_lent_goes_on_in_his_row() {
     walk(&mut f, who, 300.0, 100.0);
     let drawn = |f: &mut Field, twins: &mut Twins, now: u32| {
         let mut to = Vec::new();
-        twins.draw(&mut f.w, now, &mut to);
+        twins.draw(&mut f.w, now, false, &mut to);
         assert_eq!(to[0], 1);
         rows::<Unit>(&to[2..], 1).unwrap().0[0]
     };
@@ -180,4 +180,34 @@ fn who_is_lent_goes_on_in_his_row() {
     twins.back(&f.w, number, &mut Vec::new());
     assert_eq!(frame(&mut f, &mut twins), [number]);
     assert!(is_known(&f.w, &twins, who))
+}
+
+/// A machine on which a bit has flipped plays its last seconds again, out of a copy. Nobody at the page shall see that: whom Rust draws he saw walk those seconds once more.
+#[test]
+fn while_the_last_seconds_are_played_again_nobody_is_drawn_elsewhere() {
+    let mut f = field((FAST, 60, 1), THINGS);
+    let who = f.put(b"Soldier", 1, 100.0, 100.0);
+    let mut twins = Twins::default();
+    frame(&mut f, &mut twins);
+    let mut before = Vec::new();
+    f.w.put_state(&mut before);
+    let lend = |f: &mut Field, twins: &mut Twins, who: Obj, id: u32| {
+        let row = Unit { id, scale: 1.0, opacity: 65535, ..Unit::default() };
+        assert!(twins.lend(&f.w, &[&[f.w.number(who), 0], words(&[row]), &[0; 8][..]].concat()))
+    };
+    walk(&mut f, who, 300.0, 100.0);
+    let late = f.put(b"Soldier", 1, 500.0, 500.0);
+    frame(&mut f, &mut twins);
+    lend(&mut f, &mut twins, who, 5);
+    lend(&mut f, &mut twins, late, 6);
+    (0..30).for_each(|_| drop(frame(&mut f, &mut twins)));
+    let drawn = |f: &mut Field, twins: &mut Twins, now: u32, isHealing: bool| {
+        let mut to = Vec::new();
+        twins.draw(&mut f.w, now, isHealing, &mut to);
+        rows::<Unit>(&to[2..], to[0] as usize).unwrap().0.iter().map(|it| it.place).collect::<Vec<_>>()
+    };
+    let seen = drawn(&mut f, &mut twins, 100, false);
+    assert!(seen[0][0] > 110.0 && seen[1][0] == 500.0);
+    f.w.take_state(&mut &before[..]).unwrap();
+    assert_eq!(drawn(&mut f, &mut twins, 200, true), seen)
 }

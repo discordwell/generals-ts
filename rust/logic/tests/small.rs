@@ -683,3 +683,36 @@ fn a_radar_goes_with_its_building() {
         assert_eq!(radars(&g.w), [0, 1], "{way:?}")
     }
 }
+
+/// Whoever loads his page again in a match gets the state of another machine, and his page has never heard which parts the upgrades have given to whom: without them each vehicle looked as it came out of the factory.
+#[test]
+fn who_comes_in_the_middle_sees_the_parts_that_upgrades_have_brought() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let upgrade = UpgradeTemplate {
+            m_name: "rockets".into(),
+            m_type: UpgradeType::UPGRADE_TYPE_OBJECT,
+            m_upgradeMask: UpgradeMaskType::bit(5),
+            ..Default::default()
+        };
+        let upgrade = m.rules.TheUpgradeCenter.put(m.rules.TheNameKeyGenerator.nameToKey(b"rockets"), upgrade, false);
+        let by = UpgradeMuxData { m_activationUpgradeNames: vec!["rockets".into()], ..Default::default() };
+        let parts = m.module::<SubObjectsUpgrade>(SubObjectsUpgradeModuleData {
+            base: UpgradeModuleData { m_upgradeMuxData: by, ..Default::default() },
+            m_showSubObjectNames: vec!["launcher".into()],
+            ..Default::default()
+        });
+        m.thing("car", &[KindOfType::KINDOF_VEHICLE], vec![parts]);
+        let mut g = m.begin(way);
+        let (with, _without) = (g.put("car", 1, 0.0, 0.0), g.put("car", 1, 100.0, 0.0));
+        g.w.now(with, |w| Object::giveUpgrade(w, with, upgrade));
+        g.seconds(0.2);
+        let heard = |w: &mut World| std::mem::take(&mut w.the_mut::<Shown>().0);
+        let id = ObjectID(g.w.number(with) as i32);
+        let launcher = [(Audience::Thing, Seen::SubObjects { who: id, show: vec!["launcher".into()], hide: vec![] })];
+        let all: Vec<_> = heard(&mut g.w).into_iter().filter(|(_, seen)| matches!(seen, Seen::SubObjects { .. })).collect();
+        assert_eq!(all, launcher, "{way:?}");
+        logic::showAgain(&mut g.w);
+        assert_eq!(heard(&mut g.w), launcher, "{way:?}")
+    }
+}

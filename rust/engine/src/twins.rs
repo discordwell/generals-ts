@@ -1,8 +1,8 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
-use crate::fog::Fog;
 use crate::eyes::{Eyes, isDue, isUnasked, sleeps};
+use crate::fog::Fog;
 use crate::lent::{Lent, STANDS};
 use ai::AIUpdateInterfaceMembers;
 use air::JetAIUpdate;
@@ -583,8 +583,8 @@ impl Twins {
             self.of(who).isLent = false
         }
     }
-    pub fn draw(&mut self, w: &mut World, now: u32, to: &mut Vec<u32>) {
-        self.lent.draw(w, now, to)
+    pub fn draw(&mut self, w: &mut World, now: u32, isHealing: bool, to: &mut Vec<u32>) {
+        self.lent.draw(w, now, isHealing, to)
     }
 
     pub fn write(&mut self, w: &mut World, to: &mut Vec<u32>) {

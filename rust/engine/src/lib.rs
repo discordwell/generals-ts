@@ -2,8 +2,8 @@
 //!
 //! The picture is drawn on the thread that calls, and the logic has one of its own beside it where there are several.
 
-pub mod fog;
 mod eyes;
+pub mod fog;
 mod lean;
 mod lent;
 mod play;
