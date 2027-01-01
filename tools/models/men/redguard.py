@@ -3,7 +3,7 @@ import china
 from body import *
 from weapons import kalashnikov
 
-REPLACES, CARRIES, WITHOUT = 'nicnsc_skn, nicnsc_f_skn', 'rifle', 'bayonette'          # the game's own bayonet goes: this man has one
+REPLACES, CARRIES, WITHOUT = 'nicnsc_skn, nicnsc_f_skn', 'bayonet', 'bayonette'          # the game's own bayonet goes: this man has one
 CHOICES = {'a': ('head', 'a narrow face', 'a broad face', 'an older one')}
 
 # The owner, 2027-01-01: the army's colour a little stronger from the usual camera than on the game's man.
