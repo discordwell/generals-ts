@@ -22,6 +22,7 @@ import {
   CREDIT_SPACE_OFFSET, CREDIT_STYLE_BLANK, CREDIT_STYLE_COLUMN, CREDIT_STYLE_NORMAL, CREDIT_STYLE_POSITION, CREDIT_STYLE_TITLE, CreditStyleNames, type DisplayString, type FieldParse,
   type FontDesc, G, GameGetColorComponents, GameMakeColor, ICoord2D, INI, INILoadType, SubsystemInterface, partScale, ref, theTypeTable, translate_AsciiString,
 } from './all.ts'
+import { SUPPORTERS } from '../supporters.ts'
 
 const fround = Math.fround
 
@@ -40,6 +41,8 @@ export class CreditsLine {
   m_text: string = ''
   m_secondText: string = ''
   m_done: boolean = false
+  /** one of ours, set as a whole */
+  m_isOurs: boolean = false
 
   // drawing variables
   m_displayString: DisplayString | null = null
@@ -111,6 +114,7 @@ export class CreditsManager extends SubsystemInterface {
     const ini = new INI()
     // Read from INI all the ControlBarSchemes
     ini.load('Data\\INI\\Credits.ini', INILoadType.INI_LOAD_OVERWRITE, null)
+    this.addSupporters(SUPPORTERS)
 
     if (this.m_scrollRatePerFrames <= 0) this.m_scrollRatePerFrames = 1
     if (this.m_scrollRate <= 0) this.m_scrollRate = 1
@@ -170,8 +174,9 @@ export class CreditsManager extends SubsystemInterface {
     const makeString = (text: string, desc: FontDesc): DisplayString | null => {
       const ds = G.TheDisplayStringManager!.newDisplayString()
       if (!ds) return null
-      ds.setFont(getFont(desc))
-      ds.setText(text)
+      const font = getFont(desc)
+      ds.setFont(font)
+      ds.setText((cLine.m_isOurs && font?.fontData?.Store_Whole(text)) || text)
       ds.getSize(width, height)
       cLine.m_height = height.value
       cLine.m_pos.x = Math.trunc(G.TheDisplay!.getWidth() / 2) - Math.trunc(width.value / 2)
@@ -319,6 +324,20 @@ export class CreditsManager extends SubsystemInterface {
       default:
         cLine.destroy()
     }
+  }
+
+  /** Ours, behind the last of the game's and before the blank lines at their end. Nothing where there is no name. */
+  addSupporters(groups: typeof SUPPORTERS): void {
+    const lines = this.m_creditLineList
+    const blanks = lines.splice(lines.findLastIndex(({ m_style }) => m_style !== CREDIT_STYLE_BLANK) + 1)
+    const add = (style: number, text = ''): void => void lines.push(Object.assign(new CreditsLine(), { m_style: style, m_text: text, m_isOurs: true }))
+    for (const { title, names } of groups) {
+      if (names.length === 0) continue
+      for (let i = 0; i < 3; i++) add(CREDIT_STYLE_BLANK) // as between the parts of the game's
+      add(CREDIT_STYLE_TITLE, title)
+      for (const name of names) add(CREDIT_STYLE_NORMAL, name)
+    }
+    lines.push(...blanks)
   }
 
   getUnicodeString(str: string): string {

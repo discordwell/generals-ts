@@ -64,6 +64,9 @@ export class FontCharsClass {
   private readonly GDIBitmapBits = ref<Uint8Array | null>(null)
   private readonly ASCIICharArray: (FontCharsClassCharDataStruct | null)[] = new Array(256).fill(null)
   private readonly UnicodeCharArray = new Map<number, FontCharsClassCharDataStruct>()
+  /** The texts of Store_Whole */
+  private readonly Wholes = new Map<string, string>()
+  private NextStrip = 0xe000 // from here on Unicode leaves the numbers to everybody
 
   Get_Char_Height(): number { return this.CharHeight }
   Get_Extra_Overlap(): number { return this.PixelOverlap }
@@ -101,7 +104,28 @@ export class FontCharsClass {
     }
   }
 
-  private Store_GDI_Char(ch: number): FontCharsClassCharDataStruct {
+  /** Characters that stand for a text, each of them a strip of it. So the browser sets it as a whole, and letters that join, stand over each other or run to the left come out as they are written. Nothing wraps it. */
+  Store_Whole(text: string): string {
+    const { AlternateUnicodeFont } = this
+    if (AlternateUnicodeFont && this !== AlternateUnicodeFont) return AlternateUnicodeFont.Store_Whole(text)
+
+    let strips = this.Wholes.get(text)
+    if (strips === undefined) {
+      WinGdi.gdi32!.GetTextExtentPoint32W(this.MemDC!, text, char_size)
+      const step = this.PointSize * 2 - this.PixelOverlap
+      strips = ''
+      for (let x = 0, end = char_size.cx; x < end; x += step) {
+        const ch = this.NextStrip++
+        this.UnicodeCharArray.set(ch, this.Store_GDI_Char(ch, text, -x, step))
+        strips += String.fromCharCode(ch)
+      }
+      this.Wholes.set(text, strips)
+    }
+    return strips
+  }
+
+  /** A W begins to the left of its place. */
+  private Store_GDI_Char(ch: number, string = String.fromCharCode(ch), xOrigin = ch === 87 ? 1 : 0, most = Infinity): FontCharsClassCharDataStruct {
     const gdi32 = WinGdi.gdi32!
     const { MemDC, PointSize } = this
     const width = PointSize * 2
@@ -109,13 +133,11 @@ export class FontCharsClass {
     // Draw the character into the memory DC
     rect.right = width
     rect.bottom = width
-    const xOrigin = ch === 87 ? 1 : 0 // a W begins to the left of its place
-    const string = String.fromCharCode(ch)
     gdi32.ExtTextOutW(MemDC!, xOrigin, 0, ETO_OPAQUE, rect, string)
 
     // Get the size of the character we just drew
     gdi32.GetTextExtentPoint32W(MemDC!, string, char_size)
-    char_size.cx += this.PixelOverlap + xOrigin
+    char_size.cx = Math.min(char_size.cx + xOrigin, most) + this.PixelOverlap
 
     // Convert the pixel intensity from 8bit to 4bit and store it in our buffer
     const char_data = new FontCharsClassCharDataStruct()

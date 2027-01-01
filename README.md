@@ -63,6 +63,8 @@ Two of the maps for 64. Each red square is a place to start.
 
 [Playing](docs/playing.md) · [Hosting](docs/hosting.md) · [When something is wrong](docs/playing.md#when-something-is-wrong) · [Compared with the original](docs/compared.md) · [Making missions](docs/five-minutes.md) · [Making maps](docs/maps.md) · [How the code works](docs/map.md)
 
+<!-- Supporters: node tools/supporters.ts -->
+
 ---
 
 A changed version of the [program that Electronic Arts published](https://github.com/electronicarts/CnC_Generals_Zero_Hour), translated to TypeScript and Rust since 30 December 2026. [GPL v3 with additional terms](LICENSE.md), no warranty. [Works of others in it](NOTICES.md).
