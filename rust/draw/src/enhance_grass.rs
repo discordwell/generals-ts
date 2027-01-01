@@ -34,11 +34,11 @@ Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2
   slope *= live.w * (1. + .3 * tall);
 
   // The thinner it is, the higher have tufts to be that still stand.
-  float earth = smoothstep(0., .16, 1.05 * bare - look.z - .1);
+  float earth = smoothstep(0., .22, 1.05 * bare - look.z - .1);
   if (earth > 0.) {
     vec4 ground; vec2 lean;
     lay(vec3(1.3 * at + .37, -1. - kind[2].w), 1.3 * dx, 1.3 * dy, ground, lean);
-    vec3 brown = mix(kind[1].rgb, dot(kind[1].rgb, vec3(.3, .59, .11)) * vec3(1.11, .98, .74), .75) * 1.03;
+    vec3 brown = mix(kind[1].rgb, dot(kind[1].rgb, vec3(.3, .59, .11)) * vec3(1.11, .98, .74), .6) * 1.02;
     brown *= 1. + kind[0].w * (ground.x * 2. - 1.) + .12 * (ground.w * 2. - 1.);
     colour = mix(colour, brown, earth);
     slope = mix(slope, .5 * lean, earth);

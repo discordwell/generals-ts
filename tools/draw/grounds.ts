@@ -18,7 +18,8 @@ export type Time = keyof typeof LOOKS
 export const TIMES = Object.keys(LOOKS) as Time[]
 
 /** All that are drawn by ourselves (src/browser/owngrounds.ts), some of a kind where the game has lighter and darker ones */
-export const FIELDS = ['grass', 'grassLight', 'grassDeep', 'grassDry', 'grassMown', 'grassOlive', 'sandGrass', 'sand', 'sandPale', 'sandWaves', 'earth', 'mud', 'sandStones', 'cinders', 'snow', 'snowRough', 'asphalt', 'concrete'] as const satisfies GroundName[]
+export const FIELDS = ['grass', 'grassLight', 'grassDeep', 'grassDry', 'grassMown', 'grassOlive', 'sandGrass', 'sand', 'sandPale', 'sandWaves', 'earth', 'mud', 'sandStones', 'cinders', 'snow', 'snowRough', 'asphalt', 'concrete',
+  'grassDark', 'grassFlowers', 'grassStones', 'leaves', 'moss', 'heath', 'heathGreen', 'heathBrown', 'stubble', 'plough', 'crops', 'greenScree'] as const satisfies GroundName[]
 export type Field = (typeof FIELDS)[number]
 
 /** Cells of a field, and fields beside each other */

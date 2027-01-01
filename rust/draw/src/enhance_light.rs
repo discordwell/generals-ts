@@ -1011,7 +1011,7 @@ vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
   // Hills have a side that looks to the sun and one that does not, a little more than in the original.
   vec3 level = suns[0].rgb;
   for (int i = 0; i < 3; i++) level += suns[2 * i + 2].rgb * clamp(suns[2 * i + 1].z, 0., 1.);
-  light *= all / max(shone, .02) * sqrt(max(all, .02) / max(level, .02));
+  light *= all / max(shone, .02) * pow(max(all, .02) / max(level, .02), vec3(.2));
   for (int i = 0; i < near; i++) {
     vec4 source = lights[3 * i], hue = lights[3 * i + 1];
     vec3 way = source.xyz - world;

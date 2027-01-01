@@ -39,9 +39,10 @@ fn grain(kind: Kind) -> f32 {
 }
 
 /// How lively the grounds are that the eye stays on. A row for each of three ways, the first one nearly as calm as the game's own: how far a point goes from the middle in brightness and in colour, how bright the whole is, and how steep.
-const LIVELY: [(Kind, [[f32; 4]; 3]); 5] = [
+const LIVELY: [(Kind, [[f32; 4]; 3]); 6] = [
     (Kind::Grass, [[0.38, 0.6, 0.97, 0.28], [0.6, 1.0, 1.02, 0.45], [0.95, 1.5, 1.07, 0.7]]),
     (Kind::Tufts, [[0.5, 0.8, 1.0, 0.35], [0.7, 0.9, 1.0, 0.55], [1.0, 1.0, 1.0, 1.0]]),
+    (Kind::Stony, [[0.5, 0.8, 1.0, 0.35], [0.7, 0.95, 1.0, 0.5], [1.0, 1.1, 1.0, 0.8]]),
     (Kind::Gravel, [[0.55, 0.3, 1.0, 0.45], [0.75, 0.55, 1.0, 0.7], [1.0, 1.0, 1.0, 1.0]]),
     (Kind::Earth, [[0.55, 0.4, 1.0, 0.45], [0.72, 0.65, 1.0, 0.62], [1.0, 1.0, 1.0, 1.0]]),
     (Kind::Sand, [[0.6, 0.8, 1.0, 0.6], [0.8, 1.0, 1.0, 0.8], [1.0, 1.0, 1.0, 1.0]]),
@@ -75,7 +76,7 @@ fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
         Some(Kind::Earth) => [0.7, 0.66, 0.63, 0.8],
         Some(Kind::Gravel) => [0.84, 0.82, 0.81, 0.42],
         // Blades lie flat, and some of the earth below is seen.
-        Some(Kind::Grass) => [0.84, 0.75, 0.66, 0.4],
+        Some(Kind::Grass | Kind::Stony) => [0.84, 0.75, 0.66, 0.4],
         Some(Kind::Tufts) => [0.87, 0.81, 0.75, 0.6],
         // What is blue in it comes from how it leans: enhance_snow.rs
         Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.8],
@@ -110,7 +111,7 @@ const SNOWED: u32 = 0xfd;
 
 /// It has one colour and, in patches, another one.
 fn is_patchy(kind: Kind) -> bool {
-    kind == Kind::Tufts
+    matches!(kind, Kind::Tufts | Kind::Stony)
 }
 
 /// A cell of ground.rs. Maps have cells of two kinds beside each other that do not go over into each other: in the game's tiles nobody sees it, in ours it is a cut. So a cell that has one kind gets a second one from its
@@ -340,7 +341,7 @@ impl Own {
             Kind::Earth => (0.75, 1.0, 0.2),
             Kind::Tufts => (0.7, 0.8, 0.3),
             Kind::Gravel => (0.55, 0.6, 0.3),
-            Kind::Grass => (0.35, 0.6, 0.15),
+            Kind::Grass | Kind::Stony => (0.35, 0.6, 0.15),
             Kind::Concrete | Kind::Asphalt => (0.3, 0.0, 0.4),
             Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9 }),
         };
@@ -452,7 +453,7 @@ Soil ours(vec4 kind[4], float layer) {
   if (kind[2].w < 0.) return grassOf(kind, live, at, dx, dy, look, slope);
   float value = 2.9 * (live.x * kind[0].w * (look.x * 2. - 1.) + kind[1].w * (look.w * 2. - 1. + .5 * (wideFar.y + wideNear.y - 1.)));
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
-  tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
+  tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) + .7 * (wideFar.z + wideNear.z - 1.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
   vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
   Soil soil = Soil(max(colour, 0.), vec3(-slope * live.w, 0.), look.z, 0.);
   if (layer == winter[0].x) snowOf(soil, look.y);

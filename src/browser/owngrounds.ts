@@ -1,10 +1,10 @@
 // "Upscaled": which of the grounds that we have drawn ourselves (rust/paint) stands for a kind of ground of the player's game. It follows from the words by which his own rules name and class that kind, and from his picture of it
 // come only the middle colour, how far it goes from that and to which other colour. All of it is worked out here, on his machine.
 
-import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
+import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP1, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
 
 /** In the order of rust/paint/src/ground.rs */
-export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'tufts', 'snow', 'concrete', 'asphalt'] as const
+export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'tufts', 'snow', 'concrete', 'asphalt', 'stony'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
@@ -90,9 +90,20 @@ const PATCHY = 0.12
 const GREEN = 0.025
 /** What has more colours than that has flowers or shrubs in it, which ours has not. */
 const MOTLEY = 0.2, MOTLEY_GRASS = 0.3
-/** Grounds of two colours, and by what those points are known that have the other one: grass is greener than sand. */
+/** Of a meadow so much is grey and light: then stones lie in it. With more than the second one it is rather a scree, which ours is not. */
+const STONES = 0.025, SCREE = 0.12
+/** Grounds of two colours, and by what those points are known that have the other one: grass is greener than sand, stones are grey. */
 const green = (r: number, g: number, b: number): number => g - r - 0.3 * b
-const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: green }
+const grey = (r: number, g: number, b: number): number => (Math.max(r, g, b) - Math.min(r, g, b) < 0.16 * Math.max(r, g, b) ? 1 : 0)
+const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: green, stony: grey }
+/** How many of the points of a green ground are stones */
+function stonesOf(points: number[], [r, g, b]: number[]): number {
+  if (g! - r! < -0.05 * g! || grey(r!, g!, b!)) return 0
+  const limit = 0.9 * bright(r!, g!, b!)
+  let count = 0
+  for (let at = 0; at < points.length; at += 3) if (grey(points[at]!, points[at + 1]!, points[at + 2]!) && bright(points[at]!, points[at + 1]!, points[at + 2]!) > limit) count++
+  return 3 * count / points.length
+}
 /** How many of the points are clearly greener than the middle */
 function greenOf(points: number[], [r, g, b]: number[]): number {
   const limit = green(r!, g!, b!) + 0.2 * bright(r!, g!, b!)
@@ -146,17 +157,25 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
     }
     if (motley > (KINDS[kind] === 'grass' ? MOTLEY_GRASS : MOTLEY)) return
     if (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN) kind = KINDS.indexOf('tufts')
+    const isGrass = KINDS[kind] === 'grass', coarse = isGrass ? coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP1, 1) : points // A single grey point is no stone.
+    if (isGrass) {
+      const stones = stonesOf(coarse, middle)
+      if (stones > SCREE) return
+      if (stones > STONES) kind = KINDS.indexOf('stony')
+    }
     words[at + 3] = kind
     const isOther = PATCHES[KINDS[kind]!]
     if (isOther) {
-      const [way, contrast] = patchesOf(points, isOther)
+      const [way, contrast] = patchesOf(coarse, isOther)
       numbers.set([...middle, Math.min(0.25, Math.max(0.05, 0.8 * contrast)), ...way.map(k => 0.75 * k), Math.min(0.15, 0.5 * contrast)], at + 4)
       return
     }
     const most = 0.12 * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
     numbers.set(middle, at + 4)
     numbers[at + 7] = Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
-    numbers.set(tone.map(k => Math.min(1, most) * k), at + 8)
+    // Dry grass has less of a green one and of a dry one in it: with more it would turn orange.
+    const fresh = isGrass ? Math.min(1, Math.max(0.3, 1 + 5 * (middle[1]! - middle[0]!) / middle[1]!)) : 1
+    numbers.set(tone.map(k => Math.min(1, most) * fresh * k), at + 8)
     numbers[at + 11] = Math.min(0.25, Math.max(0.03, broad))
   })
   return words

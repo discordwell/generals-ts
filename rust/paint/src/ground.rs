@@ -15,9 +15,11 @@ pub enum Kind {
     Snow,
     Concrete,
     Asphalt,
+    Stony,
 }
 
-pub const KINDS: [Kind; 9] = [Kind::Sand, Kind::Dunes, Kind::Earth, Kind::Gravel, Kind::Grass, Kind::Tufts, Kind::Snow, Kind::Concrete, Kind::Asphalt];
+pub const KINDS: [Kind; 10] =
+    [Kind::Sand, Kind::Dunes, Kind::Earth, Kind::Gravel, Kind::Grass, Kind::Tufts, Kind::Snow, Kind::Concrete, Kind::Asphalt, Kind::Stony];
 
 impl Kind {
     /// How much of the map a picture covers, in units: a soldier is about 10 high, a cell is 10 wide.
@@ -50,6 +52,7 @@ pub fn paint(kind: Kind, size: usize) -> Picture {
         Kind::Snow => brush.snow(),
         Kind::Concrete => brush.concrete(),
         Kind::Asphalt => brush.asphalt(),
+        Kind::Stony => brush.stony(),
     };
     finish(sheet, brush.unit)
 }
@@ -106,8 +109,8 @@ fn finish(sheet: Sheet, unit: f32) -> Picture {
 /// In units: what is smaller is grain. As owngrounds.ts has it
 const SPOT: f32 = 0.35;
 
-/// Where the wind blows to that grass lies with
-const WIND: f32 = 0.5;
+/// Where the wind blows to that grass lies with: two to the right, one up
+const WIND: f32 = 0.4636;
 
 struct Brush {
     size: usize,
@@ -267,18 +270,20 @@ impl Brush {
             sheet.tone.points[at] = 0.55 + 0.5 * crumbs.points[at];
         }
         let (sway, dry, lush) = (self.clouds(5, 3, 0.5, 93), self.clouds(6, 5, 0.6, 95), self.clouds(7, 4, 0.55, 96));
+        let swaths = self.swaths(7, 17, 98);
         let mut dice = Dice::new(97);
         for _ in 0..15000 {
             let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
             let at = sheet.height.place(x as i32, y as i32);
-            let stands = smooth(-0.9, 0.6, lush.points[at]);
+            let swath = swaths.points[at];
+            let stands = smooth(-0.9, 0.6, lush.points[at] + 0.9 * swath);
             if dice.part() > 0.25 + 0.75 * stands {
                 continue;
             }
             let long = dice.size(0.8, 2.4, 1.3) * (0.75 + 0.45 * stands);
             let turn = WIND + 0.9 * sway.points[at] + dice.between(-0.45, 0.45);
             let is_dry = dice.part() < 0.06 + 0.6 * smooth(-0.1, 0.8, dry.points[at]);
-            let (value, tone) = (dice.between(-0.16, 0.16) + 0.1 * (stands - 0.5), if is_dry { dice.between(0.5, 1.6) } else { dice.between(-0.9, 0.1) });
+            let (value, tone) = (dice.between(-0.1, 0.1) + 0.34 * swath, if is_dry { dice.between(0.5, 1.6) } else { dice.between(-0.9, 0.1) });
             let (across, along) = (turn.sin(), turn.cos());
             for _ in 0..(8.0 + 10.0 * long) as usize {
                 let side = dice.between(-1.0, 1.0);
@@ -290,7 +295,7 @@ impl Brush {
                     turn + 0.22 * side + dice.between(-0.2, 0.2),
                     dice.between(-0.5, 0.5),
                     [length, self.points(0.15)],
-                    0.28 * long * dice.between(0.7, 1.2),
+                    0.2 * long * dice.between(0.7, 1.2),
                     [bright - 0.24, bright + 0.16],
                     tone,
                 );
@@ -300,10 +305,47 @@ impl Brush {
         sheet
     }
 
+    /// A meadow with stones in it. The tone is where they are.
+    fn stony(&self) -> Sheet {
+        let mut sheet = self.grass();
+        sheet.tone = sheet.tone.map(|k| 0.1 * k - 0.6);
+        let likes = self.clouds(6, 4, 0.55, 121);
+        self.scatter(&mut sheet, Stones { count: 800, sizes: [0.4, 2.4], steep: 1.6, round: 0.2, value: [-0.25, 0.25], tone: [1.1, 1.5], seed: 122 }, |at| {
+            0.15 + 0.85 * smooth(-0.3, 0.7, likes.points[at])
+        });
+        sheet
+    }
+
+    /// Strips that lie with the wind, soft, from -1 to 1: so many one after the other on the way across, and twice as many beside each other as `beside` on the way up
+    fn swaths(&self, after: usize, beside: usize, seed: u32) -> Field {
+        let [push_x, push_y] = [1, 2].map(|k| self.clouds(6, 3, 0.5, seed + k));
+        let value = |u: f32, v: f32, layer: u32| {
+            // A way to the right of one sheet is half a sheet up, so they begin again after half of them.
+            let (after, beside) = ((after << layer) as f32, (beside << layer) as f32);
+            2.0 * hash(u.rem_euclid(after) as u32, v.rem_euclid(beside) as u32, seed + 10 + layer) - 1.0
+        };
+        Field::of(self.size, |x, y| {
+            let at = y * self.size + x;
+            let (x, y) = (x as f32 / self.size as f32 + 0.04 * push_x.points[at], y as f32 / self.size as f32 + 0.025 * push_y.points[at]);
+            let strip = |layer: u32| {
+                let (u, v) = (x * (after << layer) as f32, (y - 0.5 * x) * ((2 * beside) << layer) as f32);
+                let (left, below) = (u.floor(), v.floor());
+                let (k, l) = (smooth(0.0, 1.0, u - left), smooth(0.0, 1.0, v - below));
+                mix(
+                    mix(value(left, below, layer), value(left + 1.0, below, layer), k),
+                    mix(value(left, below + 1.0, layer), value(left + 1.0, below + 1.0, layer), k),
+                    l,
+                )
+            };
+            0.75 * strip(0) + 0.45 * strip(1)
+        })
+    }
+
     /// Sand with dry grass in bunches. The tone is where the grass is.
     fn tufts(&self) -> Sheet {
-        let mut sheet = self.sand(0.5);
+        let mut sheet = self.sand(0.25);
         sheet.tone = sheet.tone.map(|k| 0.15 * k - 0.6);
+        sheet.value = sheet.value.map(|k| 0.7 * k);
         let likes = self.clouds(4, 4, 0.6, 101);
         let mut dice = Dice::new(102);
         for _ in 0..1500 {
@@ -326,12 +368,12 @@ impl Brush {
                     dice.between(-0.5, 0.5),
                     [length, self.points(0.16)],
                     rise,
-                    [bright - 0.24, bright + 0.14],
+                    [bright - 0.14, bright + 0.16],
                     fresh,
                 );
             }
         }
-        sheet.shade(self.points(0.7) as usize, 0.14);
+        sheet.shade(self.points(0.7) as usize, 0.06);
         sheet
     }
 
