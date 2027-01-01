@@ -342,3 +342,12 @@ fn who_sees_farther_than_the_map_sees_all_of_it_at_once() {
     }
     assert!(start.elapsed().as_secs() < 2)
 }
+
+/// How high the ground is in a cell is asked step by step, and a map can say that one is two thousand million large.
+#[test]
+fn a_cell_is_neither_tiny_nor_endless() {
+    let world = Region3D { lo: Coord3D::default(), hi: Coord3D { x: 400.0, y: 300.0, z: 0.0 } };
+    for (said, is) in [(40.0, 40.0), (2147483647.0, 10_000.0), (0.001, 10.0), (Real::NAN, 10.0)] {
+        assert_eq!(partition::Cells::new(world, said).m_cellSize, is)
+    }
+}

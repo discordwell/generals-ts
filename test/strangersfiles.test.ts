@@ -488,3 +488,17 @@ test('a button of the main menu is drawn also where a mod gives its middle a pic
   }
   assert.deepEqual([drawn(20), drawn(30), drawn(0)], [6, 5, 3])
 })
+
+test('however large a cell of the partition is to be, the heights in it are asked in a moment', () => {
+  let asked = 0
+  G.TheTerrainLogic = standIn<typeof G.TheTerrainLogic>({
+    getExtent: (extent: { lo: Coord3D; hi: Coord3D }) => { extent.lo = new Coord3D(0, 0, 0); extent.hi = new Coord3D(400, 300, 0) }, getGroundHeight: () => { if (++asked > 5_000_000) throw new Error('no end'); return 7 },
+    getCornerHeights: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height),
+  } as never)
+  for (const [m_partitionCellSize, is] of [[40, 40], [2147483647, 10_000], [0.001, 10]] as const) {
+    G.TheWritableGlobalData = standIn<typeof G.TheWritableGlobalData>({ m_partitionCellSize } as never)
+    const manager = new PartitionManager()
+    manager.init()
+    assert.equal(manager.m_cellSize, is)
+  }
+})

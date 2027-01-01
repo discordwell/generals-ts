@@ -39,7 +39,15 @@ impl Cells {
     pub fn new(mut world: Region3D, cellSize: Real) -> Cells {
         // 1 in the C++, and a map may say it. The game has 40, and each cell has room for what each player sees there.
         const LEAST: Real = 10.0;
-        let m_cellSize = if cellSize >= LEAST { cellSize } else { LEAST };
+        // How high the ground is in a cell is asked step by step.
+        const LARGEST: Real = 10_000.0;
+        let m_cellSize = if cellSize > LARGEST {
+            LARGEST
+        } else if cellSize >= LEAST {
+            cellSize
+        } else {
+            LEAST
+        };
         let m_cellSizeInv = 1.0 / m_cellSize;
         // you'd think it wouldn't be legal for terrainlogic to have zero area, but apparently that's what it resets itself to.
         if world.width() < 1.0 {
