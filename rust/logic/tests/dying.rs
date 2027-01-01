@@ -398,9 +398,11 @@ fn who_is_thrown_off_the_map_dies() {
         let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[physics]);
         let mut game = files.begin(way);
         let all = [-4000.0, 4990.0].map(|x| game.put(soldier, 0, x, 0.0, 30.0));
+        // Of a weapon the rules have it for one step.
+        let m_shockWaveAmount = 12.0 * 30.0 / game.steps as Real;
         for it in all {
             let m_shockWaveVector = Coord3D { x: 1.0, y: 0.0, z: 0.0 };
-            let in_ = DamageInfoInput { m_shockWaveVector, m_shockWaveAmount: 12.0, m_shockWaveRadius: 100.0, m_shockWaveTaperOff: 1.0, ..Default::default() };
+            let in_ = DamageInfoInput { m_shockWaveVector, m_shockWaveAmount, m_shockWaveRadius: 100.0, m_shockWaveTaperOff: 1.0, ..Default::default() };
             game.w.now(it, |w| Object::attemptDamage(w, it, &mut DamageInfo { in_, ..Default::default() }))
         }
         game.wait(16.0);
