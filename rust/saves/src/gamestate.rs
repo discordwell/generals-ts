@@ -138,6 +138,9 @@ pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
     let behindObjects = loadGameLogic(&mut w, &mut names, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;
+    if let Some(client) = game.block(b"CHUNK_GameClient") {
+        gameclient::loadConditions(&mut w, client)?
+    }
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());
     w.put(Kept { game, behindObjects, unknown: names.unknown });

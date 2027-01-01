@@ -556,7 +556,7 @@ function handGround(to: Bytes): void {
 }
 
 /** What Rust reads of a saved game. The others are the picture and the windows. */
-const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
+const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
 
 /** The game as it stands, as GameState::xferSaveData writes it into a file, but kept nowhere. */
 function savedGame(): Uint8Array {
