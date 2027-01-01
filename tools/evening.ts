@@ -105,15 +105,15 @@ const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.a
 
 // What came of it
 
-interface Kept { matches: number; plan: Guest[]; commit: string; plant: string | null; engine: string }
+interface Kept { matches: number; plan: Guest[]; commit: string; plant: string | null; engine: string; late?: number }
 /** What one has said, a line each. */
 const fileOf = (number: number): string => join(out, `guest-${String(number).padStart(2, '0')}.jsonl`)
 const readLines = <T>(file: string): T[] => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as T) : []
 function judge(): boolean {
-  const { matches, plan, commit, plant, engine } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
+  const { matches, plan, commit, plant, engine, late } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
   const measured = new Map(readdirSync(out).filter(name => /^lines-\d+\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as [number, Measured][]))
   const all = plan.map((guest, number): Came => ({ number, guest, measured: measured.get(number) ?? null, sayings: readLines<Saying>(fileOf(number)) }))
-  const evening: Evening = { matches, engine: engine as Evening['engine'] & string, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
+  const evening: Evening = { matches, engine: engine as Evening['engine'] & string, late: late ?? 0, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
   const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null, fall = fallOf(evening)
   const lines = [
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
@@ -156,7 +156,7 @@ async function run(): Promise<void> {
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
   // At the beginning, so that an evening that is broken off can be judged as far as it has come.
-  if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine } satisfies Kept))
+  if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine, late: isServer ? Number(values.late) : 0 } satisfies Kept))
   const network = ours = new Network(`ev${process.pid % 10000}`, [...mine.map(number => guests[number]!.line), ...(isHost && crowd > 0 ? [OF_THE_OTHERS] : [])])
   for (const [line, number] of mine.entries()) if (guests[number]!.browser !== 'chromium') network.call(line, NAME)
   const enter = (who: number | 'relay', words: string[], env: NodeJS.ProcessEnv = {}): ChildProcess => {

@@ -193,6 +193,24 @@ test('the last one who is ready may say so a moment after the host has started',
   for (const saying of all[2]!.sayings) if (saying.kind === 'did' && saying.what === 'is ready' && saying.at < 50_000) saying.at = -15_000
   assert.deepEqual(kinds(evening(...all)), ['waited: all'])
 })
+test('whoever sees a match a minute late comes to its score later than who has won, but not for ever later, and not before the others who are late', () => {
+  const all = [came(0), came(1), came(2), came(3)]
+  const over = (who: number, seconds: number, how: string): void => {
+    for (const saying of all[who]!.sayings) {
+      if (saying.kind === 'match') saying.engine = 'server'
+      if (saying.kind === 'over' && saying.game === 2) Object.assign(saying, { at: (195 + seconds) * 1000, how })
+    }
+  }
+  const seen = (): string[] => kinds({ ...evening(...all), late: 60 })
+  over(0, 0, 'won')
+  for (const who of [1, 2, 3]) over(who, 60, 'lost')
+  assert.deepEqual(seen(), [])
+  assert.deepEqual(kinds(evening(...all)), ['thrown out: Host'])
+  over(2, 5, 'lost')
+  assert.deepEqual(seen(), ['thrown out: Guest 2'])
+  over(2, 100, 'lost')
+  assert.deepEqual(seen(), ['waited: Guest 2'])
+})
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]
   for (const [one, text] of [[a, 'Waiting 0:12'], [b, 'Waiting 0:07']] as const) one.sayings.push({ at: 1000, kind: 'text', text: { at: 1000, where: 'page, slow', text } })

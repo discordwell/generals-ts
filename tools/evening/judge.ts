@@ -20,6 +20,8 @@ export interface Evening {
   /** Who was to have the frames, or '' for the usual one. */
   engine?: '' | Engines
   all: Came[]
+  /** Seconds by which those who watch, or have lost, see a match later where a machine plays it. */
+  late?: number
   /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. */
   machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
 }
@@ -155,7 +157,7 @@ export function fallOf({ all }: Evening): { at: number; back: { who: string; sec
 }
 
 export function faultsOf(evening: Evening): Fault[] {
-  const { all, matches } = evening, faults: Fault[] = partings(evening).filter(({ isHealed }) => !isHealed).map(({ who, game, from }): Fault => ({ kind: 'parted', who, what: `has another game than the others from match ${game}, frame ${from} on` }))
+  const { all, matches, late = 0 } = evening, faults: Fault[] = partings(evening).filter(({ isHealed }) => !isHealed).map(({ who, game, from }): Fault => ({ kind: 'parted', who, what: `has another game than the others from match ${game}, frame ${from} on` }))
   const standing: { game: number; frame: number; ms: number; from: number; who: string[]; reasons: string }[] = []
   const fall = fallOf(evening)
   for (const { who, seconds } of fall?.back ?? []) if (seconds > ALL_BACK) faults.push({ kind: 'not back', who, what: seconds === Infinity ? 'does not play again after all has gone down' : `plays again ${seconds.toFixed(0)} s after all has gone down` })
@@ -172,9 +174,15 @@ export function faultsOf(evening: Evening): Fault[] {
     for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
     // Whoever has lost looks on until the end, so all leave a match at the same frame. Where a machine plays for all each page counts frames of its own, and none while it was away: there the clock says it.
-    for (const { game, frame, at } of of(came, 'over')) {
+    for (const { game, frame, at, how } of of(came, 'over')) {
       if (enginesOf(evening).some(({ match, engine }) => match === game && engine === 'server')) {
-        const seen = all.flatMap(other => of(other, 'over')).filter(over => over.game === game).map(over => over.at), early = (middle(seen) - at) / 1000
+        const overs = all.flatMap(other => of(other, 'over')).filter(over => over.game === game), won = overs.filter(over => over.how === 'won').map(over => over.at)
+        // Who has won is the first at the score then, and the others come there together.
+        const isLate = late > 0 && won.length > 0
+        if (isLate && how === 'won') continue
+        const after = (at - Math.min(...won)) / 1000
+        if (isLate && after > late + EARLY / 30) fault('waited', `comes to the score of match ${game} ${after.toFixed(0)} s after its end, and sees it ${late} s late`)
+        const early = (middle(overs.filter(over => !isLate || over.how !== 'won').map(over => over.at)) - at) / 1000
         if (early > EARLY / 30) fault('thrown out', `has left match ${game} ${early.toFixed(0)} s before the others`)
         continue
       }
