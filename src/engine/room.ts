@@ -25,7 +25,7 @@ import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
-  ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList,
+  ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
@@ -768,6 +768,7 @@ export class LANRoom {
 
     lanUpdateSlotList()
     updateGameOptions()
+    startWhenMapIsThere()
   }
 
   OnGameStartTimer(seconds: number): void {

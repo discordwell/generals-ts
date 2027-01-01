@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { Clock, G, LANRoom, LANRoomFile, Money, PlayedBy, enterRoom, ownProgram, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
@@ -122,6 +122,57 @@ test('whoever watches is told once when a place is free in which he could play, 
   assert.deepEqual(after(null, open), [free])
   assert.deepEqual(after({ ...open, me: 0 }, open), [])
   assert.deepEqual(after(taken, { ...open, phase: 'playing' }), [])
+})
+
+test('a host who starts while his map is on its way to somebody need not press again', t => {
+  const MINE = 'mine\\hill\\hill.map', OTHER = 'mine\\lake\\lake.map'
+  t.after(() => void (G.TheLAN = null))
+  const begin = () => {
+    const { room, told } = roomOf(0, player(0, 'A'), player(1, 'B')), game = room.GetMyGame(), said: string[] = []
+    Object.assign(G, {
+      TheLAN: room, TheWritableGlobalData: { m_netMinPlayers: 1, m_defaultStartingCash: new Money() },
+      TheMapCache: { findMap: () => ({ m_numPlayers: 2, m_isOfficial: false, m_displayName: 'Hill' }), updateCache() {}, getUserMapDir: () => 'mine' },
+      TheMultiplayerSettings: { getNumColors: () => 8, getStartCountdownTimerSeconds: () => 0 },
+    })
+    Object.assign(room, { say: (text: string) => void said.push(text) })
+    for (const place of [0, 1]) {
+      const slot = new GameSlot()
+      slot.setState(SlotState.SLOT_PLAYER, 'AB'[place]!, place + 1)
+      slot.setAccept()
+      game.getSlot(place)!.set(slot)
+    }
+    game.m_amIHost = true
+    game.setMap(MINE)
+    const has = (is: boolean): void => game.getSlot(1)!.setMapAvailability(is), starts = (): number => told.filter(({ kind }) => kind === 'start').length
+    has(false)
+    StartPressed()
+    assert.deepEqual([said.filter(text => text.startsWith('GUI:PlayerNoMap')), starts()], [['GUI:PlayerNoMapWillTransfer'], 0])
+    startWhenMapIsThere()
+    assert.equal(starts(), 0, 'not before it is there')
+    return { game, has, starts }
+  }
+  const one = begin()
+  one.has(true)
+  startWhenMapIsThere()
+  assert.equal(one.starts(), 1)
+  startWhenMapIsThere()
+  assert.equal(one.starts(), 1, 'once')
+
+  const another = begin()
+  another.game.setMap(OTHER)
+  another.has(true)
+  startWhenMapIsThere()
+  another.game.setMap(MINE)
+  startWhenMapIsThere()
+  assert.equal(another.starts(), 0, 'he has chosen another map meanwhile')
+
+  const waits = begin()
+  waits.game.getSlot(1)!.unAccept()
+  waits.has(true)
+  startWhenMapIsThere()
+  waits.game.getSlot(1)!.setAccept()
+  startWhenMapIsThere()
+  assert.equal(waits.starts(), 0, 'somebody was no longer ready')
 })
 
 test('a program that does not know a rule of the room says that it is another one', () => {

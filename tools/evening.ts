@@ -34,7 +34,7 @@ import { parseArgs } from 'node:util'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, enginesOf, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, takeOvers, textsOf } from './evening/judge.ts'
+import { type Came, enginesOf, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
@@ -82,6 +82,7 @@ function judge(): boolean {
   const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null
   const lines = [
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
+    ...speedOf(evening).map(({ match, middle, most }) => `Match ${match} went at ${middle} % of full speed in the middle, and at ${most} % or more for nine tenths of the time`),
     ...evening.machines.map(machine => {
       const { middle, worst } = loadOf(evening, machine)
       return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`

@@ -89,6 +89,17 @@ export function partings({ all }: Evening): { who: string; game: number; from: n
   return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
 }
 
+/** How fast each match went, in percent of its own clock: in the middle, and what nine of ten spans of five seconds reached. Taken from all who were there, so a machine that could not carry the evening shows here. */
+export function speedOf({ all, matches }: Evening): { match: number; middle: number; most: number }[] {
+  return Array.from({ length: matches }, (_, i) => i + 1).map(match => {
+    const spans = all.flatMap(came => {
+      const now = of(came, 'now').filter(one => one.game === match && one.place === 'match' && one.closed > 0)
+      return now.slice(1).map((one, i) => ({ seconds: (one.at - now[i]!.at) / 1000, frames: one.closed - now[i]!.closed }))
+    }).filter(({ seconds }) => seconds > 3 && seconds < 8).map(({ seconds, frames }) => (100 * frames) / seconds / 30)
+    return { match, middle: Math.round(middle(spans)), most: Math.round(middle(spans, 0.1)) }
+  }).filter(({ middle }) => Number.isFinite(middle))
+}
+
 /** What had the frames of each match, as the games said it themselves. */
 export function enginesOf({ all }: Evening): { match: number; engine: string }[] {
   const played = new Map<number, Set<string>>()

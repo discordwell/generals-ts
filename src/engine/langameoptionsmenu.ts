@@ -41,6 +41,8 @@ export const LANGameOptionsMenuFile = {
   LANbuttonPushed: false,
   LANisShuttingDown: false,
   s_isIniting: false,
+  /** With this map the host has pressed the button while it was still on its way to somebody. */
+  s_startsWithMap: '',
   /** What the player writes over his name in his own line. Null: he is somewhere else with the keys. */
   written: null as string | null,
 
@@ -137,7 +139,19 @@ function playerTooltip(window: GameWindow): void {
   G.TheMouse!.setCursorTooltip(isHuman ? `${G.TheLAN!.GetMyGame().getSlot(slot)!.getName()}\n${G.TheLAN!.delayOf(slot)} ms` : '')
 }
 
-function StartPressed(): void {
+/** The original says that a map goes over at game start. Here it goes at once, and the game that the host has asked for begins when all have it, if nothing else has changed. */
+export function startWhenMapIsThere(): void {
+  const wanted = file.s_startsWithMap
+  if (wanted === '') return
+  const game = G.TheLAN!.GetMyGame(), people = Array.from({ length: MAX_SLOTS }, (_, i) => game.getSlot(i)!).filter(slot => slot.isHuman())
+  const isOff = !game.amIHost() || game.getMap() !== wanted || !people.every(slot => slot.isAccepted())
+  if (!isOff && !people.every(slot => slot.hasMap())) return
+  file.s_startsWithMap = ''
+  if (!isOff) StartPressed()
+}
+
+export function StartPressed(): void {
+  file.s_startsWithMap = ''
   const TheLAN = G.TheLAN!
   const TheGameText = G.TheGameText!
   const myGame = TheLAN.GetMyGame()
@@ -185,7 +199,10 @@ function StartPressed(): void {
       allHaveMap = false
     }
   }
-  if (!allHaveMap) return
+  if (!allHaveMap) {
+    if (isReady && !md.m_isOfficial) file.s_startsWithMap = myGame.getMap()
+    return
+  }
 
   if (isReady) {
     const seconds = G.TheMultiplayerSettings!.getStartCountdownTimerSeconds()
@@ -447,6 +464,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
   if (game.isGameInProgress()) TheLAN.OnGameEnd()
 
   file.s_isIniting = true
+  file.s_startsWithMap = ''
   file.LANbuttonPushed = false
   file.LANisShuttingDown = false
 

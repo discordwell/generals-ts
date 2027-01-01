@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, faultsOf, partings, PLANTS, takeOvers, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, faultsOf, partings, PLANTS, speedOf, takeOvers, textsOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -143,6 +143,14 @@ test('an evening that was not played by the engine that was asked for has not pa
   assert.deepEqual(kinds({ ...evening(...all), engine: 'rust' }), ['other engine: all', 'other engine: all'])
   for (const one of all) for (const saying of one.sayings) if (saying.kind === 'match' && saying.game === 1) saying.engine = 'rust'
   assert.deepEqual(faultsOf({ ...evening(...all), engine: 'rust' }).map(({ what }) => what), ['match 2 was played by ts, and rust was asked for'])
+})
+test('how fast a match went is told from its clock', () => {
+  const all = [came(0), came(1)]
+  for (const one of all) {
+    let frame = 0
+    for (const saying of one.sayings) if (saying.kind === 'now') Object.assign(saying, { closed: frame += saying.at < 200_000 ? 150 : 75, frame })
+  }
+  assert.deepEqual(speedOf(evening(...all)).map(({ match, middle, most }) => [match, middle, most]), [[1, 100, 50]])
 })
 test('a host who has to press the button twice is told of', () => {
   const host = came(0)
