@@ -45,11 +45,16 @@ export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$source ENGINE_TARGET=$slot/tar
   flock 8
   ENGINE_RUSTC=$(rustc -vV) # The first time rustup gets it.
   tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | git hash-object --stdin | cut -c1-16)
-  # Once an hour what nobody has used for two days goes, the oldest of what is more than 8 GB, and the folder of a branch in which nobody has built for so long.
-  if [ -z "$(find "$home/cleaned" -mmin -60 2> /dev/null)" ]; then
+  # Every half an hour: what nobody has used for two days goes, and the oldest of what is too much: more than 8 GB of the store, more than 20 GB of the folders of branches together. Nobody takes a folder away from whoever builds in it.
+  if [ -z "$(find "$home/cleaned" -mmin -30 2> /dev/null)" ]; then
     find "$home/store" -type f -mtime +1 -delete 2> /dev/null || true
     find "$home/store" -type f -printf '%T@ %s %p\n' 2> /dev/null | sort -rn | awk '(sum += $2) > 8e9 { sub(/^[^ ]* [^ ]* /, ""); print }' | tr '\n' '\0' | xargs -0 rm -f || true
     find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -mtime +1 | while read -r old; do rm -rf "${old%.lock}" "$old"; done
+    megabytes=0
+    find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -printf '%T@ %p\n' 2> /dev/null | sort -rn | cut -d' ' -f2- | while read -r each; do
+      megabytes=$((megabytes + $(du -sm "${each%.lock}" 2> /dev/null | cut -f1 || echo 0)))
+      [ $megabytes -le 20000 ] || flock -n "$each" rm -rf "${each%.lock}" || true
+    done
     touch "$home/cleaned"
   fi
   [ -x "$tool" ] || { rustc --edition 2024 -O -o "$tool.new" tools/cache.rs && mv "$tool.new" "$tool"; }
