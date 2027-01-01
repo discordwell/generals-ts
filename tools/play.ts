@@ -450,7 +450,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
     // Behind a player's own link stands his place in the room, or the word for a machine, which says nothing of files.
     const isOwn = /^(seat|pass)=/.test(ticket), hasGames = browser === 'chromium' && ticket !== '' && !isOwn
-    await page.goto(`${address}${(hasGames || isOwn) && link ? `#${ticket}` : ''}`)
+    await page.goto(`${address}${!link ? '' : hasGames || isOwn ? `#${ticket}` : more.isGenerals ? '#generals' : ''}`) // The link of a room says it when its game is the first one.
     if (!hasGames || !link) await page.locator('#folder').setInputFiles(resolve(games))
     const play = page.locator(more.isGenerals ? '#first' : '#play')
     await play.waitFor({ timeout: 120_000 })

@@ -192,7 +192,7 @@ async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (say
   const { game, robot: code } = await openPage(player.isGenerals, player, browser, tell !== null)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
   while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.G.TheLAN !== null))) await sleep(20) // Before the room is there: whoever comes back is in the game at once.
-  await game.evaluate(`${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
+  await game.evaluate(`(() => { ${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) } })()`) // One expression, as a page in Firefox asks for it
   let isKnown = false, isPlaying = false, isDone = false, told = 0
   const dice = new Dice(player.seed + 1000 * player.people)
   for (;;) {
@@ -685,10 +685,11 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const { compared, different } = await (isRust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     const second = [...lines.keys()].filter(i => existsSync(secondFile(i)) && !hasClosed.has(i) && !died.has(i))
     if (second.length > 1) different.push(...(await compareHealed(second, secondFile)).different.map(text => `in the second game ${text}`))
-    for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
+    for (const [i, { report, place }] of players.entries()) if (report && place !== 'light' && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
-    // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards.
-    const [whole, ...wholes] = [...lines.keys()].filter(i => reports[i] && !reports[i].hasLeft && !tookStates.has(i))
+    // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards. A page that was loaded again does not say that it has one, and a light one sees none.
+    const hasSeenAll = (i: number): boolean => places[i] !== 'light' && !tookStates.has(i) && !(isPage(places[i]!) && eventsFor(i, scene.reload).length > 0)
+    const [whole, ...wholes] = [...lines.keys()].filter(i => reports[i] && !reports[i].hasLeft && hasSeenAll(i))
     for (const i of wholes) if (changesOf(i) !== changesOf(whole!)) different.push(`${i} has other changes than ${whole}: ${changesOf(i)}`)
     // In the first game nobody who watches is told that it is won: for him it ends when all have left.
     const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' && (i < people || report.over) ? [report.over] : [])))

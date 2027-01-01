@@ -310,6 +310,29 @@ Where all who play have [the engine in Rust](rust.md) it has the logic of the ga
 - `node judge/port.ts FOLDER FILE.rep --rust 4` plays a recording of this engine without a page, on four threads, and says whether all checksums came out again. With `--keep` the robots keep the recording of each player.
 - **Orders** are looked at in Rust as well, since the other machines are not trusted: `rust/orders/src/harmless.rs` is `isOrderHarmless`.
 
+Rooms in which robots have played with it, in real time, over lines up to 300 ms, 2 % lost and uneven by 40 ms, mostly on machines that were full of other work (2027-01-01). Compared was the whole state in each 30th frame (of the first game with four in Node in each 100th), and the number is that of the player who shares the fewest with the others. Each flipped bit was healed, and but for the moments behind it there was no difference:
+
+| Rules | Who | Minutes of the game | What happened to them | States the same |
+|---|---|--:|---|--:|
+| Optimized | 3 Chromium, 3 Firefox, WebKit, Node, and one who watches | 40 | lines broken, two pages loaded again, a computer asleep, a pause, a slow machine, two flipped bits | 2,399 |
+| Original | 5 in Node, 3 computers, and one who watches | 39 | the same, three bits | 1,211 |
+| The first game | 4 in Node, 2 computers, and one who watches | 19 | the same without a slow machine, two bits | 343 |
+| The first game | Node, and a whole page each in Chromium, Firefox and WebKit, 2 computers | 7 | a line broken, a page loaded again | 131 |
+| Optimized | 9 engines and one who watches, 2 computers, 30 steps a second from the first seconds on | 12 | lines broken, two pages loaded again, asleep, slow machines, three bits | 308 |
+| Optimized | 9 engines, with a referee | 4 | a line broken, slow machines, a bit | 296 |
+| Optimized | 6 engines and one who watches, 6 computers, all twelve armies, with a referee; ended by its time | 15 | lines broken, two pages loaded again, asleep, slow machines, three bits | 722 |
+
+Of whole pages in an evening (`tools/evening.ts`) the sums of each 20th frame are compared:
+
+| Rules | Who | Minutes of the game | Sums the same | The evening |
+|---|---|--:|--:|---|
+| Optimized | 5: 3 Chromium, Firefox, WebKit, at `tools/relay.ts` with its referee | 10 and 3 | 1,250 but for those of the flipped bit | passed |
+| Optimized | 3: Chromium, Firefox, WebKit | 2 and 1 | 328 | passed |
+| Optimized | 8: 4 Chromium, 3 Firefox, WebKit | 5 and 30 | 2,855 | ended by its time, so nobody saw the score |
+| Original | 4: 2 Chromium, Firefox, WebKit | 8 and 2 | 998 | the second match ended by its time, and on a full machine all stood still twice for 15 s |
+
+What is not among them: people, more than eight whole pages, and Safari itself.
+
 ## A computer in somebody's place
 
 `src/engine/takeover.ts`, and in the engine in Rust `rust/computer/src/standin.rs` (how he plays) and `rust/scripts/src/standin.rs` (how he comes and goes). Two orders that no player can send, made of what the relay writes into a frame, say it: `MSG_TAKE_OVER` with the strength, and `MSG_HAND_BACK`. So recordings have them, and whoever comes later sees the same.
