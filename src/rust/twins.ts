@@ -225,15 +225,16 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     if (hole) Object.assign(hole, now)
   }
   if (mask & AWAKE) letSleep(thing, words.int !== 0)
-  if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
   // Behind the level, which gives a twin more health by itself.
-  const body = thing.getBodyModule()
+  const body = thing.getBodyModule(), wasDead = thing.isEffectivelyDead()
   if (mask & HEALTH && body instanceof ActiveBody) {
     body.m_maxHealth = most
     body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
     body.m_currentHealth = health
     if (thing.isKindOf(KindOfType.KINDOF_BRIDGE)) seeBridge(thing)
   }
+  // Whoever hides is seen when he dies.
+  if (mask & (STATUS | TEAM | DISGUISE | NEW) || thing.isEffectivelyDead() !== wasDead) seeStatus(thing)
   if (isMade && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
     // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.
     if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) levelGround(thing)

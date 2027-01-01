@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, OpenContain, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
+import { ActiveBody, type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, OpenContain, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
 import { fly, seeJet } from '../src/rust/air.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
@@ -343,6 +343,24 @@ test('a soldier whose parachute lies in a plane is in the plane, also when the p
   say(chute!, 81)
   putEarly(logic)
   assert.deepEqual([man!.getContainedBy(), chute!.getContainedBy(), hidden], [chute, plane, [80]])
+})
+
+// By ?rust who was killed while he hid died unseen.
+test('whoever hides is seen when he dies', () => {
+  const HEALTH = 8, looks: string[] = [], man = thing(85), body: ActiveBody = Object.assign(Object.create(ActiveBody.prototype), { m_maxHealth: 100, m_currentHealth: 100, internalChangeHealth(by: number) { man.setEffectivelyDead(body.m_currentHealth + by <= 0) } })
+  Object.assign(man, {
+    m_privateStatus: 0, getBodyModule: () => body, getDrawable: () => ({ touch() {}, isLent: () => false, isDrawableEffectivelyHidden: () => false, setStealthLook: (look: string) => looks.push(look), setEffectiveOpacity() {} }),
+    getStealth: () => ({ calcStealthedStatusForPlayer: () => (man.isEffectivelyDead() ? 'seen' : 'hidden') }),
+  })
+  G.ThePlayerList = { getLocalPlayer: () => ({}) } as unknown as typeof G.ThePlayerList
+  for (const health of [60, 0]) {
+    const words = new ArrayBuffer(16)
+    new Int32Array(words).set([85, HEALTH])
+    new Float32Array(words).set([health, 100], 2)
+    readThing(new Words(words, 0, 4), logic, { templates: [], weapons: [], upgrades: [], ofLost: () => null })
+  }
+  G.ThePlayerList = null
+  assert.deepEqual(looks, ['seen'])
 })
 
 test('whoever shoots with his people knows them, they know him, and a dozer says what he builds', () => {
