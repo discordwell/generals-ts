@@ -45,8 +45,10 @@ function watch<K extends string>(of: Record<K, unknown>, name: K, say: (...words
     return act.apply(this, words)
   }
 }
+// Without loudspeakers it would say of each sound that it goes on, and whoever asks before he begins one would never do so.
+G.TheAudio!.isCurrentlyPlaying = () => false
 const nameOf = (names: object, number: number): string => Object.entries(names).find(([, value]) => value === number)?.[0] ?? String(number)
-watch(G.TheAudio!, 'addAudioEvent', (sound: { getEventName(): string } | null) => sound?.getEventName() && count('sound', sound.getEventName()))
+watch(G.TheAudio!, 'addAudioEvent', (sound: { getEventName(): string } | null) => sound?.getEventName() && sound.getEventName() !== 'NoSound' && count('sound', sound.getEventName()))
 watch(G.TheParticleSystemManager!, 'createParticleSystem', (system: { getName(): string } | null) => system && count('particles', system.getName()))
 watch(G.TheEva!, 'setShouldPlay', (message: number) => count('voice', nameOf(EvaMessage, message)))
 watch(G.TheRadar!, 'createEvent', (_pos: unknown, event: number) => count('radar', nameOf(RadarEventType, event)))
