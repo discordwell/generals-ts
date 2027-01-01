@@ -1,6 +1,6 @@
 //! Not in the original: how a computer player grows when more than eight play (`isManyPlayers`). The original's follows a list of buildings made for one base and a small war: one factory of each kind, so many teams of a kind and
 //! no more, and when the list is done the money lies there. Among many it asks every few seconds what its money is good for: a dozer, power, more supplies with somebody to guard them, another factory where all are busy,
-//! upgrades, what makes money without supplies, a superweapon. All of it goes the way of everything else: into the list of the base, to a dozer, and it is paid for.
+//! upgrades, a superweapon; what makes money without supplies stands in income.rs. All of it goes the way of everything else: into the list of the base, to a dozer, and it is paid for.
 //!
 //! What a level can is a row of numbers and no program of its own. Where the army goes is not said here but in war.rs.
 
@@ -26,17 +26,47 @@ pub struct Growth {
     guards: usize,
     /// While it is rich: so many times as many teams of a kind as its scripts allow
     teams: i32,
-    /// Buildings that make money without supplies
-    incomes: usize,
+    /// What makes money without supplies: income.rs
+    earning: Earning,
     superweapons: usize,
     buysUpgrades: bool,
 }
-const EASY: Growth =
-    Growth { seconds: 45, keeps: 5000, sites: 1, factories: 2, bases: 1, guards: 0, teams: 1, incomes: 2, superweapons: 0, buysUpgrades: false };
-const MEDIUM: Growth =
-    Growth { seconds: 15, keeps: 2500, sites: 1, factories: 2, bases: 2, guards: 1, teams: 2, incomes: 2, superweapons: 1, buysUpgrades: true };
-const HARD: Growth =
-    Growth { seconds: 5, keeps: 1500, sites: 3, factories: 3, bases: 12, guards: 2, teams: 4, incomes: 6, superweapons: 4, buysUpgrades: true };
+const EASY: Growth = Growth {
+    seconds: 45,
+    keeps: 5000,
+    sites: 1,
+    factories: 2,
+    bases: 1,
+    guards: 0,
+    teams: 1,
+    earning: Earning { from: 10, share: 0.15, atOnce: 1, caution: 3.0, bare: 1.0e9, captors: 1 },
+    superweapons: 0,
+    buysUpgrades: false,
+};
+const MEDIUM: Growth = Growth {
+    seconds: 15,
+    keeps: 2500,
+    sites: 1,
+    factories: 2,
+    bases: 2,
+    guards: 1,
+    teams: 2,
+    earning: Earning { from: 6, share: 0.25, atOnce: 1, caution: 2.0, bare: 2500.0, captors: 2 },
+    superweapons: 1,
+    buysUpgrades: true,
+};
+const HARD: Growth = Growth {
+    seconds: 5,
+    keeps: 1500,
+    sites: 3,
+    factories: 3,
+    bases: 12,
+    guards: 2,
+    teams: 4,
+    earning: Earning { from: 3, share: 0.35, atOnce: 3, caution: 1.25, bare: 700.0, captors: 4 },
+    superweapons: 4,
+    buysUpgrades: true,
+};
 
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
@@ -49,7 +79,6 @@ const WORTH_A_BASE: i32 = 5000;
 /// So far around a supply centre stands what guards it, in units of the map.
 const GUARDS_WITHIN: Real = 300.0;
 const FACTORIES: [KindOfType; 3] = [KindOfType::KINDOF_FS_WARFACTORY, KindOfType::KINDOF_FS_BARRACKS, KindOfType::KINDOF_FS_AIRFIELD];
-const INCOMES: [KindOfType; 3] = [KindOfType::KINDOF_FS_SUPPLY_DROPZONE, KindOfType::KINDOF_FS_BLACK_MARKET, KindOfType::KINDOF_FS_INTERNET_CENTER];
 
 #[members(Grows)]
 impl AIPlayer {
@@ -62,13 +91,13 @@ impl AIPlayer {
         })
     }
     fn isRich(w: &W, this: Idx<AIPlayer>, growth: &Growth) -> bool {
-        w[w[this].m_player].m_money.countMoney() > growth.keeps
+        w[w[this].m_player].m_money.countMoney() > growth.keeps + Self::putAside(w, this)
     }
     /// How many teams of a kind there may be, and how many of them in the making: so many as its scripts allow, and more as its money grows.
     pub fn mostTeams(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> (i32, usize) {
         let info = &w[proto].m_teamTemplate;
         let Some(growth) = Self::growth(w, this).filter(|growth| Self::isRich(w, this, growth)) else { return (info.m_maxInstances, 1) };
-        // Of those who do not fight there are so many as the scripts want: they come first with them, and with hundreds of hackers in line no barracks would train a soldier.
+        // Of those who do not fight there are so many as the scripts want: hackers are trained by income.rs, in a barracks of their own.
         if costOfFighters(w, proto) == 0 {
             return (info.m_maxInstances, 1);
         }
@@ -85,7 +114,11 @@ impl AIPlayer {
         let Some(growth) = Self::growth(w, this) else { return };
         let player = w[this].m_player;
         let isTime = (w.getFrame() + 11 * w[this].m_playerIndex as u32).is_multiple_of(seconds(w, growth.seconds) as u32);
-        if !isTime || !w[player].m_canBuildBase || !Self::isRich(w, this, growth) {
+        if !isTime || !w[player].m_canBuildBase {
+            return;
+        }
+        Self::earnMore(w, this, &growth.earning, growth.keeps);
+        if !Self::isRich(w, this, growth) {
             return;
         }
         if growth.buysUpgrades {
@@ -99,7 +132,7 @@ impl AIPlayer {
         // One more dozer for each place, and for each building that is built at the same time
         let dozers = Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !isGatherer(w, *it)).count();
         let sites = growth.sites + Self::more(w, this, ANOTHER_SITE);
-        if dozers < sites.max(centers.len()).min(6) {
+        if dozers < (sites + growth.earning.atOnce).max(centers.len()).min(8) {
             Self::queueDozer(w, this)
         }
         if Self::sites(w, this) < sites {
@@ -120,14 +153,17 @@ impl AIPlayer {
         Self::buildSpecificAITeam(w, this, if one.1 >= other.1 { one.0 } else { other.0 }, false)
     }
 
-    /// What is being built, and what comes next and could begin at once
+    /// What is being built, and what comes next and could begin at once. What is for income has a line of its own.
     fn sites(w: &Now, this: Idx<AIPlayer>) -> usize {
         let player = w[this].m_player;
         let money = w[player].m_money.countMoney();
         let isOne = |info: &&BuildListInfo| match w.findObjectByID(info.m_objectID) {
-            Some(building) => hasStatus(w, building, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION),
+            Some(building) => hasStatus(w, building, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && !Self::isForIncome(w, w[building].m_template),
             None => {
                 let Some(thing) = findTemplate(w, &info.m_templateName).filter(|_| info.m_priorityBuild && info.isBuildable()) else { return false };
+                if Self::isForIncome(w, thing) {
+                    return false;
+                }
                 ThingTemplate::calcCostToBuild(w, thing, Some(player)) as u32 <= money && Self::isLocationSafe(w, this, &info.m_location, thing)
             }
         };
@@ -191,15 +227,10 @@ impl AIPlayer {
             return;
         }
         let superweapons = if growth.superweapons > 0 { growth.superweapons + Self::more(w, this, ANOTHER_SUPERWEAPON) } else { 0 };
-        for (kinds, most) in [(&INCOMES[..], growth.incomes), (&[KindOfType::KINDOF_FS_SUPERWEAPON], superweapons)] {
-            for &kind in kinds {
-                if count(w, kind) < most
-                    && let Some(thing) = Self::canHave(w, this, kind)
-                {
-                    Self::buildAround(w, this, thing, &home);
-                    return;
-                }
-            }
+        if count(w, KindOfType::KINDOF_FS_SUPERWEAPON) < superweapons
+            && let Some(thing) = Self::canHave(w, this, KindOfType::KINDOF_FS_SUPERWEAPON)
+        {
+            Self::buildAround(w, this, thing, &home);
         }
     }
     /// Another factory of the kind of which it has the fewest, if all of them are at work
@@ -207,6 +238,9 @@ impl AIPlayer {
         let home = w[this].m_baseCenter;
         let more = Self::more(w, this, ANOTHER_FACTORY);
         let (most, isRich) = (growth.factories * places.max(1) + more, more > 1);
+        // The barracks of the hackers is none for soldiers.
+        let school = w[this].m_income.m_school;
+        let standing: Vec<Obj> = standing.iter().copied().filter(|it| w.getID(*it) != school).collect();
         let mut kinds = FACTORIES.map(|kind| (standing.iter().filter(|it| Object::isKindOf(w, **it, kind)).count(), kind));
         kinds.sort_by_key(|(count, _)| *count);
         for (count, kind) in kinds {
@@ -227,11 +261,14 @@ impl AIPlayer {
     }
     /// What of this kind one of its dozers has a button for, and it may build now and can pay beside what it keeps
     fn canHave(w: &Now, this: Idx<AIPlayer>, kind: KindOfType) -> Option<ThingTemplateRef> {
+        Self::canHaveOne(w, this, |w, thing| rules(w).thing(thing).isKindOf(kind))
+    }
+    pub(crate) fn canHaveOne(w: &Now, this: Idx<AIPlayer>, isOne: impl Fn(&W, ThingTemplateRef) -> bool) -> Option<ThingTemplateRef> {
         let player = w[this].m_player;
         let dozer = Player::objects(w, player).find(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER))?;
         let money = w[player].m_money.countMoney();
         let can = |thing: &ThingTemplateRef| {
-            rules(w).thing(*thing).isKindOf(kind)
+            isOne(w, *thing)
                 && BuildAssistant::isPossibleToMakeUnit(w, dozer, *thing)
                 && Player::canBuildMoreOfType(w, player, *thing)
                 && ThingTemplate::calcCostToBuild(w, *thing, Some(player)) as u32 <= money

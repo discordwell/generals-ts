@@ -37,6 +37,16 @@ Locomotor Legs
   Appearance = TWO_LEGS
   StickToGround = Yes
 End
+Weapon FlakGun
+  PrimaryDamage = 1
+  AttackRange = 250
+  AntiAirborneVehicle = Yes
+  AntiGround = No
+End
+SpecialPower Take
+  Enum = SPECIAL_INFANTRY_CAPTURE_BUILDING
+  ReloadTime = 1000
+End
 Object Parcel
   KindOf = CRATE
   Behavior = MoneyCrateCollide Tag_1
@@ -76,12 +86,14 @@ fn building(name: &str, kinds: &str, needs: &str, cost: i32, energy: i32, more: 
 }
 fn unit(name: &str, kinds: &str, needs: &str, cost: i32, ai: &str) -> String {
     format!(
-        "Object {name}\n  Side = Blue\n  CommandSet = {name}Set\n  KindOf = {kinds}\n  BuildCost = {cost}\n  BuildTime = 3\n  Prerequisites\n    Object = {needs}\n  End\n  Body = ActiveBody Tag_1\n    MaxHealth = 100\n    InitialHealth = 100\n  End\n  Behavior = PhysicsBehavior Tag_2\n    Mass = 5\n  End\n{ai}  Locomotor = SET_NORMAL Legs\n  Geometry = CYLINDER\n  GeometryIsSmall = Yes\n  GeometryMajorRadius = 5\n  GeometryHeight = 5\nEnd\n"
+        "Object {name}\n  Side = Blue\n  CommandSet = {name}Set\n  KindOf = {kinds}\n  TransportSlotCount = 1\n  BuildCost = {cost}\n  BuildTime = 3\n  Prerequisites\n    Object = {needs}\n  End\n  Body = ActiveBody Tag_1\n    MaxHealth = 100\n    InitialHealth = 100\n  End\n  Behavior = PhysicsBehavior Tag_2\n    Mass = 5\n  End\n{ai}  Locomotor = SET_NORMAL Legs\n  Geometry = CYLINDER\n  GeometryIsSmall = Yes\n  GeometryMajorRadius = 5\n  GeometryHeight = 5\nEnd\n"
     )
 }
 const CLICKS: &str = "  Behavior = HackInternetAIUpdate Tag_3\n    UnpackTime = 1000\n    PackTime = 1000\n    CashUpdateDelay = 2000\n    CashUpdateDelayFast = 1000\n    RegularCashAmount = 5\n    XpPerCashUpdate = 1\n  End\n";
+const TAKES: &str = "  Behavior = SpecialAbility Tag_4\n    SpecialPowerTemplate = Take\n  End\n  Behavior = SpecialAbilityUpdate Tag_5\n    SpecialPowerTemplate = Take\n    StartAbilityRange = 5\n    PreparationTime = 3000\n  End\n";
 const MAKES: &str = "  Behavior = ProductionUpdate Tag_2\n  End\n  Behavior = QueueProductionExitUpdate Tag_3\n    NaturalRallyPoint = X:40 Y:0 Z:0\n    ExitDelay = 300\n  End\n";
-fn game() -> String {
+/// `more` are buttons of the dozer and of the barracks that only some tests want.
+fn game(more: [&[&str]; 2]) -> String {
     let dock = "  Behavior = SupplyCenterDockUpdate Tag_4\n    NumberApproachPositions = 3\n  End\n  Behavior = SupplyCenterCreate Tag_5\n  End\n  Behavior = SpawnBehavior Tag_6\n    SpawnNumber = 1\n    OneShot = Yes\n    SpawnTemplateName = Truck\n  End\n";
     let structure = |name: &str, x: i32, y: i32, rebuilds: i32, more: &str| {
         format!("    Structure {name}\n      Location = X:{x} Y:{y}\n      Rebuilds = {rebuilds}\n      Angle = 0\n{more}    END\n")
@@ -106,15 +118,18 @@ fn game() -> String {
         building("Market", "FS_BLACK_MARKET", "Barracks", 2500, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 2000\n    DepositAmount = 20\n  End\n"),
         building("Zone", "FS_SUPPLY_DROPZONE", "Barracks", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
         building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
+        building("Flak", "FS_BASE_DEFENSE CAN_ATTACK", "Barracks", 600, 0, "  WeaponSet\n    Conditions = None\n    Weapon = PRIMARY FlakGun\n  End\n"),
+        building("Well", "CAPTURABLE", "", 0, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 12000\n    DepositAmount = 200\n    InitialCaptureBonus = 1000\n  End\n"),
         building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
         unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
         unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
         unit("Worker", "INFANTRY DOZER HARVESTER SELECTABLE", "Depot", 200, &truck.replace("SupplyTruck", "Worker")),
         unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
+        unit("Taker", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, &format!("  Behavior = AIUpdateInterface Tag_3\n  End\n{TAKES}")),
         unit("Clicker", "INFANTRY SELECTABLE MONEY_HACKER", "Barracks", 600, CLICKS),
-        buttons("Dozer", &["Plant", "Barracks", "Depot", "Tower", "Shack"]),
+        buttons("Dozer", &[&["Plant", "Barracks", "Depot", "Tower", "Shack"], more[0]].concat()),
         buttons("Center", &["Dozer"]),
-        buttons("Barracks", &["Soldier"]),
+        buttons("Barracks", &[&["Soldier"], more[1]].concat()),
         buttons("Depot", &["Truck"]),
         format!(
             "AIData\n  StructureSeconds = 0\n  TeamSeconds = 10\n  Wealthy = 7000\n  Poor = 2000\n  StructuresWealthyRate = 2\n  TeamsWealthyRate = 2\n  StructuresPoorRate = 0.6\n  TeamsPoorRate = 0.6\n  TeamResourcesToStart = 0.1\n  MaxRecruitRadius = 500\n  RebuildDelayTimeSeconds = 5\n  SupplyCenterSafeRadius = 250\n  SkirmishBaseDefenseExtraDistance = 50\n  RotateSkirmishBases = Yes\n  SideInfo Blue\n    ResourceGatherersEasy = 1\n    ResourceGatherersNormal = 2\n    ResourceGatherersHard = 3\n    BaseDefenseStructure1 = Tower\n  End\n  SkirmishBuildList Blue\n{}  End\nEnd\n",
@@ -149,9 +164,12 @@ fn skirmish(order: (Order, u32)) -> Skirmish {
     among(order, 2)
 }
 /// The same with so many players, the computer one of them
-fn among((order, steps): (Order, u32), players: u8) -> Skirmish {
+fn among(order: (Order, u32), players: u8) -> Skirmish {
+    amongWith(order, players, [&[], &[]])
+}
+fn amongWith((order, steps): (Order, u32), players: u8, more: [&[&str]; 2]) -> Skirmish {
     let mut rules = Rules::default();
-    let mut text = game().into_bytes();
+    let mut text = game(more).into_bytes();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
@@ -767,5 +785,97 @@ fn what_pays_is_known_by_its_modules() {
         let (house, clicker) = (s.put("House", 1, 1000.0, -600.0), s.put("Clicker", 1, 1000.0, -560.0));
         s.w.now(clicker, |w| ContainModuleInterface::addToContain(w, w[house].m_contain.unwrap(), clicker));
         assert_eq!(worth(&mut s, house), 150.0, "{order:?}: he sits in it")
+    }
+}
+
+/// Among many it goes on building what makes money without supplies, for as long as one more pays for itself before it is likely to fall: each apart from the others, and with a gun in reach that hits planes. Among few, and by the rules
+/// Original, it builds none that its scripts do not want. And where everything falls it builds none either.
+#[test]
+fn among_many_it_earns_without_supplies() {
+    for (order, count, falls) in [(GAMES[0], 9, 0.0), (GAMES[2], 8, 0.0), (GAMES[1], 9, 0.0), (GAMES[2], 9, 0.0), (GAMES[2], 9, 1000.0)] {
+        let mut s = amongWith(order, count, [&["Market", "Flak"], &[]]);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        s.w[me].m_money.m_money = 8000;
+        for _ in 0..12 * 60 {
+            s.w[ai].m_income.m_fell += falls;
+            (0..s.w.steps()).for_each(|_| logic::update(&mut s.w))
+        }
+        let markets: Vec<Coord3D> = s.all(1, "Market").into_iter().map(|it| *s.w[it].getPosition()).collect();
+        let grows = count == 9 && order.0 == FAST && falls == 0.0;
+        assert_eq!(markets.len() > 4, grows, "{order:?}, {count}, {falls}: {} markets: {}", markets.len(), s.says());
+        assert!(grows || markets.is_empty(), "{order:?}, {count}, {falls}");
+        let guns: Vec<Coord3D> = s.all(1, "Flak").into_iter().map(|it| *s.w[it].getPosition()).collect();
+        let bare = markets.iter().filter(|market| !guns.iter().any(|gun| (**market - *gun).length() < 250.0)).count();
+        assert!(bare <= 2, "{order:?}: {bare} of {} without a gun", markets.len());
+        let close = |at: &Coord3D| markets.iter().filter(|other| (**other - *at).length() < 150.0).count() - 1;
+        let crowded = markets.iter().filter(|at| close(at) > 1).count();
+        assert!(crowded * 3 <= markets.len(), "{order:?}: {crowded} of {} stand where one bomb takes three", markets.len())
+    }
+}
+
+/// Hundreds of hackers in line once kept a barracks from training soldiers. Now they have one for themselves, each pays for himself, and they sit together by nine, or in a house, and work.
+#[test]
+fn among_many_hackers_have_a_barracks_of_their_own() {
+    for order in [GAMES[1], GAMES[2]] {
+        let mut s = amongWith(order, 9, [&["House"], &["Clicker"]]);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        s.w[me].m_money.m_money = 20000;
+        let squad = s.team("Squad", "Soldier", 2, 20);
+        s.w[squad].m_teamTemplate.m_productionCondition = "always".into();
+        s.w[squad].m_productionScript = None;
+        for _ in 0..10 * 60 {
+            s.w[me].m_money.m_money = s.w[me].m_money.m_money.max(5000);
+            (0..s.w.steps()).for_each(|_| logic::update(&mut s.w));
+            let school = s.w[ai].m_income.m_school;
+            let hasSettled = school != ObjectID::INVALID_ID && s.w.frame > 5 * 60 * s.w.steps();
+            for barracks in s.all(1, "Barracks").into_iter().filter(|_| hasSettled) {
+                let (isSchool, what) = s.w.ask(|w| {
+                    let production = economy::ProductionUpdate::of(w, barracks).unwrap();
+                    (w.getID(barracks) == school, w[production].m_productionQueue.first().map(|entry| entry.m_objectToProduce))
+                });
+                assert!(what.is_none_or(|what| (what == s.template("Clicker")) == isSchool), "{order:?}: the wrong one is trained")
+            }
+        }
+        let (clickers, soldiers) = (s.all(1, "Clicker"), s.count("Soldier"));
+        assert!(clickers.len() > 12 && soldiers > 12, "{order:?}: {} hackers, {soldiers} soldiers: {}", clickers.len(), s.says());
+        let isAtWork = |it: &&Obj| s.w.down::<_, powers::HackInternetAIUpdate>(s.w[**it].m_ai.unwrap()).is_some_and(|ai| s.w[ai].isHackingPackingOrUnpacking());
+        let work = clickers.iter().filter(isAtWork).count();
+        assert!(work * 10 >= clickers.len() * 8, "{order:?}: {work} of {} work, the others are on their way", clickers.len());
+        assert!(s.w[ai].m_income.m_camps.iter().all(|camp| camp.m_hackers.len() <= 9), "{order:?}")
+    }
+}
+
+/// What the map has and what pays is taken by a soldier who can do that, if it lies nearer to this base than to others, and taken back. Nobody is sent where enemies stand.
+#[test]
+fn among_many_it_takes_what_pays() {
+    for (count, guards) in [(8, 0), (9, 0), (9, 2)] {
+        let mut s = among((FAST, 60), count);
+        let (near, far) = (s.put("Well", 0, 1000.0, -700.0), s.put("Well", 0, -900.0, 0.0));
+        s.put("Center", 2, -1000.0, 0.0);
+        for i in 0..guards {
+            s.put("Soldier", 2, 1000.0 + 20.0 * i as Real, -760.0);
+        }
+        for i in 0..3 {
+            s.put("Taker", 1, 1100.0 + 20.0 * i as Real, 100.0);
+        }
+        let owner = |s: &mut Skirmish, it: Obj| s.w.ask(|w| Object::getControllingPlayer(w, it).map(|player| w[player].m_playerIndex));
+        let play = |s: &mut Skirmish| (0..120 * 60).for_each(|_| logic::update(&mut s.w));
+        play(&mut s);
+        let takes = count == 9 && guards == 0;
+        assert_eq!((owner(&mut s, near) == Some(1), owner(&mut s, far) == Some(1)), (takes, false), "{count} players, {guards} guards: {}", s.says());
+        if takes {
+            let team = s.w[s.w.the::<PlayerList>().getNthPlayer(2)].m_defaultTeam;
+            s.w.now_nobody(|w| Object_setTeam(w, near, team));
+            play(&mut s);
+            assert_eq!(owner(&mut s, near), Some(1), "it is taken back")
+        }
     }
 }

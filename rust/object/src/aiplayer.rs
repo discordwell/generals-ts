@@ -154,6 +154,61 @@ fn snapshots<T: Snapshot + Default>(all: &mut Vec<T>, xfer: &mut dyn Xfer) -> xf
     all.iter_mut().try_for_each(|it| Snapshot::xfer(it, xfer))
 }
 
+fields! {
+    /// Something that earns money for a computer player, and where it stood when he looked last; or a place where one has fallen, and when
+    #[derive(Clone, Copy)]
+    pub struct Earner, state {
+        m_id: ObjectID, state;
+        m_at: Coord3D, state;
+        m_fellIn: u32, state;
+    }
+}
+fields! {
+    /// Where hackers sit: in a house, or around a place
+    #[derive(Clone)]
+    pub struct Camp, state {
+        m_at: Coord3D, state;
+        m_house: ObjectID, state;
+        m_hackers: Vec<ObjectID>, state;
+    }
+}
+fields! {
+    /// A soldier who is on his way to take a building that pays
+    #[derive(Clone, Copy)]
+    pub struct Captor, state {
+        m_id: ObjectID, state;
+        m_target: ObjectID, state;
+        m_sentIn: u32, state;
+    }
+}
+fields! {
+    /// What a computer player remembers of what makes money without supplies, when more than eight play. Not in the original, and in no saved game of its form.
+    #[derive(Clone)]
+    pub struct Income, state {
+        m_lookedIn: u32, state;
+        m_earners: Vec<Earner>, state;
+        /// Places where one has fallen lately
+        m_falls: Vec<Earner>, state;
+        /// For how many minutes his buildings have stood, all together, and how many have fallen; what is long ago counts less
+        m_stood: Real, state;
+        m_fell: Real, state;
+        /// What the score said at the last look: money earned, buildings lost
+        m_earned: i32, state;
+        m_lost: i32, state;
+        /// Money that is put aside for the next one, and what that costs
+        m_purse: Real, state;
+        m_wants: Real, state;
+        m_isInDanger: bool, state;
+        /// Buildings of the map that pay whoever has them
+        m_onMap: Option<Vec<ObjectID>>, state;
+        m_captors: Vec<Captor>, state;
+        m_camps: Vec<Camp>, state;
+        /// The factory that trains hackers and nobody else
+        m_school: ObjectID, state;
+        m_trainedIn: u32, state;
+    }
+}
+
 const MAX_STRUCTURES_TO_REPAIR: usize = AIPlayer_MAX_STRUCTURES_TO_REPAIR as usize;
 fields! {
     /// The computer-controlled opponent: of a mission as it stands here, of a skirmish as AISkirmishPlayer.
@@ -203,6 +258,7 @@ fields! {
         m_supplySourceAttackCheckFrame: u32, state;
         m_attackedSupplyCenter: ObjectID, state;
         m_curWarehouseID: ObjectID, state;
+        m_income: Income, state;
     }
 }
 class!(AIPlayer = classes::AI_PLAYER, shared, open);

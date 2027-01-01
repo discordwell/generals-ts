@@ -208,7 +208,7 @@ impl AIPlayer {
         }
     }
     /// Where all others live who still have something: a computer where it began, a person as the original counts it, in the middle of his buildings.
-    fn basesOfOthers(w: &W, me: Idx<Player>) -> Vec<Coord3D> {
+    pub(crate) fn basesOfOthers(w: &W, me: Idx<Player>) -> Vec<Coord3D> {
         let others =
             w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != me && w[*player].m_isPlayableSide && Player::hasAnyObjects(w, *player));
         others.map(|player| w[player].m_ai.map_or_else(|| middle(&getPlayerStructureBounds(w, player)), |ai| w[ai].m_baseCenter)).collect()

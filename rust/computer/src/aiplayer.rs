@@ -83,6 +83,14 @@ impl AIPlayer {
     pub fn startTraining(w: &mut Now, this: Idx<AIPlayer>, team: usize, order: usize) {
         let queued = &w[this].m_teamBuildQueue[team];
         let (thing, busyOK) = (queued.m_workOrders[order].m_thing, queued.m_priorityBuild);
+        // Not in the C++: what is put aside for something that earns is no soldier's.
+        let (aside, fetches) = (Self::putAside(w, this), queued.m_workOrders[order].m_isResourceGatherer);
+        if aside > 0 && !fetches && !rules(w).thing(thing).isKindOf(KindOfType::KINDOF_DOZER) {
+            let player = w[this].m_player;
+            if w[player].m_money.countMoney() < aside + ThingTemplate::calcCostToBuild(w, thing, Some(player)) as u32 {
+                return;
+            }
+        }
         let Some(factory) = Self::findFactory(w, this, thing, busyOK) else { return };
         let Some(production) = ProductionUpdate::of(w, factory) else { return };
         let productionID = ProductionUpdate::requestUniqueUnitID(w, production);
@@ -107,6 +115,9 @@ impl AIPlayer {
             }
             // If it doesn't produce, or not this one, continue.
             let Some(production) = ProductionUpdate::of(w, factory) else { continue };
+            if Self::isNoSchoolFor(w, this, factory, thing) {
+                continue; // Not in the C++: a barracks for hackers alone
+            }
             if !BuildAssistant::isPossibleToMakeUnit(w, factory, thing) {
                 continue;
             }
@@ -424,7 +435,7 @@ impl AIPlayer {
             return (false, false);
         }
         cost = REAL_TO_INT(cost as Real * rules(w).TheAIData.m_teamResourcesToBuild);
-        if w[player].m_money.countMoney() < cost as u32 {
+        if w[player].m_money.countMoney() < (cost as u32).saturating_add(Self::putAside(w, this)) {
             return (false, true); // too expensive
         }
         (anyIdle || !requireIdleFactory, false)
