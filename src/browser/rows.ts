@@ -1,7 +1,7 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
+  type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
   type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
   type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
@@ -100,7 +100,10 @@ export class CrateRows implements Rows {
     for (const robj of taken) {
       const shown = this.look(robj, player)
       if (!shown) continue
-      if (movesOn(robj)) (robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
+      if (robj instanceof Animatable3DObjClass) {
+        if (robj.Is_Really_Visible()) robj.Progress_Drawn_Elsewhere()
+        else if (movesOn(robj)) robj.Progress_Unseen()
+      }
       const known = robj.Crate_Model as Known, draw = (robj.Get_User_Data() as DrawableInfo).m_drawable
       writer.add(robj, known, robj.Get_Number(), shown, draw)
       if (draw && Crate.lender) {

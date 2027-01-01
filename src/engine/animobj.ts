@@ -257,6 +257,10 @@ export abstract class Animatable3DObjClass extends CompositeRenderObjClass {
     if (this.CurMotionMode === Animatable3DObjClass_SINGLE_ANIM && this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
     this.IsAnimProgressed = true
   }
+  /** What Render does here, for an object that the crate draws: its animation goes on also when it stands still. Its bones follow when somebody asks for them, as the flames do that hang on a rocket. */
+  Progress_Drawn_Elsewhere(): void {
+    if (this.ModeAnim.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_MANUAL) this.Single_Anim_Progress()
+  }
   override Set_Sub_Object_Transforms_Dirty(onoff: boolean): void {
     super.Set_Sub_Object_Transforms_Dirty(onoff)
     this.IsAnimProgressed = false

@@ -2,7 +2,7 @@
 // it gave up, and the engine drew the whole game by itself.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type CameraClass, type HAnimClass, Outside, type RenderObjClass, W3DProjectedShadow, W3DVolumetricShadow } from '../src/engine/all.ts'
+import { Animatable3DObjClass, type CameraClass, type HAnimClass, Outside, type RenderObjClass, RenderObjClass_AnimMode, W3DProjectedShadow, W3DVolumetricShadow, WW3D } from '../src/engine/all.ts'
 import type { Recorder } from '../src/browser/d3d8record.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
 import { fits } from '../src/browser/cratemodels.ts'
@@ -36,4 +36,21 @@ test('whether somebody at the edge of the picture is seen is not said by his rea
   const outside = new Outside({ Get_Frustum: () => ({ Planes: [{ D: 100, N: { X: 1, Y: 0, Z: 0 } }] }) } as unknown as CameraClass)
   assert.deepEqual([50, 95, 108, 112].map(x => outside.sees(x, 0, 0, 10)), [true, null, null, false])
   assert.equal(outside.sees(0, 0, 0, Infinity), null)
+})
+
+// The flames of a rocket hang on a bone that goes up while the rocket itself stands on its pad: they stayed on the pad.
+test('the bones of what the crate draws go on with its animation, also when it stands still', () => {
+  const was = WW3D.Get_Sync_Time(), heights: number[] = []
+  const rocket = Object.assign(Object.create(Animatable3DObjClass.prototype) as Animatable3DObjClass, {
+    CurMotionMode: 2, IsTreeValid: true, HTree: { Get_Transform: () => null }, Validate_Transform() {},
+    ModeAnim: { Motion: { Get_Frame_Rate: () => 30, Get_Num_Frames: () => 900 }, Frame: 0, AnimMode: RenderObjClass_AnimMode.ANIM_MODE_ONCE, LastSyncTime: 0, animDirection: 1, frameRateMultiplier: 1 },
+    Update_Sub_Object_Transforms(this: { ModeAnim: { Frame: number }; IsTreeValid: boolean }) { heights.push(this.ModeAnim.Frame); this.IsTreeValid = true },
+  })
+  for (const time of [1000, 2000, 3000]) {
+    WW3D.Sync(time)
+    rocket.Progress_Drawn_Elsewhere()
+    rocket.Get_Bone_Transform_int(1)
+  }
+  WW3D.Sync(was)
+  assert.deepEqual(heights.map(Math.round), [30, 60, 90])
 })
