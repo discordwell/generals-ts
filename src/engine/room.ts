@@ -134,7 +134,7 @@ export const WITHOUT = { computer: 'A computer plays your army until you have ca
 const SERVER_GONE = 20_000
 export const WITHOUT_SERVER = 'The game server is down. Your match is saved, and goes on when the server is back.'
 
-export const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.`, comes: (name: string) => `${name} plays the army of a computer now.` } as const
+export const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name} until they are back.`, left: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.`, comes: (name: string) => `${name} plays the army of a computer now.` } as const
 
 /** What a page looks like with which the host cannot start, and why. */
 type Difference = '' | 'version' | 'files' | 'browser'
@@ -482,7 +482,7 @@ export class LANRoom {
   private sayWhoWatches(old: Room | null): void {
     if (this.isMany()) return // The list has room for it.
     const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ id }) => id))
-    for (const { place, name, id } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(id)) this.sayOf('watches', `${name}: ${G.TheGameText!.fetch('GUI:Observer')}`)
+    for (const { place, name, id } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(id)) this.sayOf('watches', `${name} watches.`)
   }
 
   private lookAtLine(): void {
@@ -1286,8 +1286,8 @@ export class LANRoom {
     // Who sees the game later is told by the game itself what happens.
     if (!old || old === this.m_room || (me >= SLOTS && this.m_room!.watch)) return
     if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.sayOf('pause', held?.reason === 'pause' ? 'Paused' : 'Resumed')
-    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.sayOf('pause', `${name} asks for a pause. Shift P agrees.`)
-    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.sayOf('pause', `${name} wants to go on. Shift P agrees.`)
+    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.sayOf('pause', `${name} wants a pause. Shift P: yes.`)
+    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.sayOf('pause', `${name} wants to go on. Shift P: yes.`)
   }
 
   /** The menu is shown again after a game. */
@@ -1329,6 +1329,7 @@ export class LANRoom {
       this.m_hasCome.add(slot)
       this.say(isMine ? WITHOUT.comes : OF_OTHERS.comes(this.m_room!.seats[slot]?.name ?? ''))
     } else if (isMine && (change === 'computer' || change === 'stands' || change === 'back')) this.say(WITHOUT[change])
+    else if (change === 'computer' && this.m_room!.seats.find(({ place }) => place === slot)?.isOut !== false) this.say(OF_OTHERS.left(name)) // For good
     else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(OF_OTHERS[change](name))
     if (isMine && change === 'back') G.TheAudio!.addAudioEvent(new AudioEventRTS('GUIMessageReceived'))
   }
