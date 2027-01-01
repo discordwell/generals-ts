@@ -34,6 +34,9 @@ and `fine` (more or fewer points of the picture). Edges are cut off and rounded 
 - **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
 - **The army's colour where the game has it**, on large plates seen from above, 1.2 to 1.5 times as much of it.
 - **Calm and soft:** as bright as the game's, one colour with large soft fields, no black lines, no white rims, no scratches. What is fine is for near by: paint it or leave it.
-- **Barrel, turret and tracks as parts of their own.** The barrel slides back when it fires: so its root lies deep in the turret, and the mantlet belongs to the turret. The track's picture moves and its shape does not; `v.look['links']` is how many links lie on the width of the picture, and with it how fast they go.
+- **Barrel and turret as parts of their own.** The barrel slides back when it fires: so its root lies deep in the turret, and the mantlet belongs to the turret.
+- **What goes over the ground.** `track` makes the meshes `track_left` and `track_right`, whose picture moves and whose shape does not, and takes the game's own away (`without`). The extras of the scene say what the marks on the ground and the speed of the links are
+  made from: `tread` with `width`, `apart` (from the middle of one to that of the other), `link` (the length of one), `links` (how many lie on the width of the picture) and `pattern` (`pads`, `bars`, `chevrons`, or `tyre`). Wheels that stand in no track are tyres, and
+  `axles` says where, the front one first. Two kinds on one vehicle: `treads`, a list. Nobody writes that by hand.
 - **A damaged form with another outline:** something bent, something that hangs, soot with a brown edge.
 - **4,000 to 7,000 triangles**, 400 KB at most. Wheels take most of them.

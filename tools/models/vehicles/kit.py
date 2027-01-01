@@ -104,7 +104,7 @@ class Canvas(men.Canvas):
 
 class Vehicle:
     """coat: f(Canvas), the paint of all that has none of its own. ring: x and y of the axis about which the turret turns. look: `LOOK`, for who wants another. soot: (x, y, z, radius) where it has burnt."""
-    def __init__(v, coat, ring=(0, 0)): v.coat, v.ring, v.look, v.soot, v.pieces, v.tracks = coat, ring, dict(LOOK), [], [], []
+    def __init__(v, coat, ring=(0, 0)): v.coat, v.ring, v.look, v.soot, v.pieces, v.tracks = coat, ring, dict(LOOK), [], [], []; v.treads, v.tyres, v.without = [], [], []
     def on(v, part, turns=False, lean=None):
         """What follows belongs to this part of the game's model. turns: it goes with the turret. lean: all of it is moved so, a matrix."""
         v.part, v.turns, v.lean = part, turns, np.eye(4) if lean is None else lean
@@ -152,23 +152,24 @@ class Vehicle:
     # ---- what it goes on
     def wheel(v, at, r, wide, paint=None, tyre=.2, cols=14, deep=.25, both=True, **k):
         """Wheels that look to the left, at each place in `at`: a tyre, `tyre` of the radius thick, and a dish with a hub, `deep` inside of it."""
-        h, rim, hub = wide / 2, r * (1 - tyre), r * .3; coat = v.painter(paint)
+        h, rim, hub = wide / 2, r * (1 - tyre), r * .3; coat = v.painter(paint); v.tyres += [(x, abs(y), wide, r) for x, y, _ in at]
         def skin(c):
             q, turn = np.hypot(c.b, c.c), np.arctan2(c.b, c.c) * 3 / np.pi; coat(c); c.lay(step(rim - .03, rim + .03, q), RUBBER); holes = np.hypot(q - r * .54, ((turn + .5) % 1 - .5) * np.pi / 3 * q)
-            c.col = c.col * (1 - .35 * np.exp(-((q - rim) / .1) ** 2) - .25 * np.exp(-((q - hub) / .1) ** 2) - .5 * step(r * .13, r * .08, holes))[:, None]
+            c.col = c.col * (1 - .35 * np.exp(-((q - rim) / .1) ** 2) - .25 * np.exp(-((q - hub) / .1) ** 2) + .25 * np.exp(-((q - rim * .86) / .09) ** 2) - .5 * step(r * .13, r * .08, holes))[:, None]
         v.round([(0, r), (h - r * tyre * .5, r), (h, r * (1 - tyre * .4)), (h, rim), (h - deep, rim * .92), (h - deep, hub), (h - deep * .2, 0)], [put(p, LEFT) for p in at], skin, cols, w=0, both=both, **k)
     def cog(v, at, r, wide, teeth=11, paint=None, **k):
         """A drive wheel with teeth, which reach into the track."""
         a = (np.arange(4 * teeth) + .5) * np.pi / 2 / teeth; q = np.where(np.arange(4 * teeth) % 4 < 2, r + .22, r - .18); o = np.c_[q * np.cos(a), q * np.sin(a)]
         v.add(solid([np.c_[o[:, 0], np.full(len(o), s * wide * .12), o[:, 1]] for s in (-1, 1)], .03), STEEL * .8, [put(at)], both=True, fine=.5); v.wheel([at], r - .1, wide, paint, tyre=.05, **k)
-    def track(v, parts, wheels, y, thick=.42):
-        """A track round wheels (x, z, radius), from y[0] to y[1], on the left and mirrored on the right; parts: the game's names of both. Its links are painted, since only its picture moves. A dark wall stands behind the wheels, so that their shadow is a calm one."""
+    def track(v, parts, wheels, y, thick=.42, pattern='pads'):
+        """A track round wheels (x, z, radius), from y[0] to y[1], on the left and mirrored on the right; parts: the game's names of both, which are no longer seen. pattern: what it prints on the ground, `pads`, `bars` or `chevrons`. Its links are painted, since only its picture moves. A dark wall stands behind the wheels, so that their shadow is a calm one."""
         p = belt(wheels); after = np.roll(p, -1, 0); p = np.concatenate([a + (b - a) * np.linspace(0, 1, 4 if math.dist(a, b) > 3 else 1, endpoint=False)[:, None] for a, b in zip(p, after)]); after = np.roll(p, -1, 0)
-        d = unit(after - np.roll(p, 1, 0)); n = np.c_[-d[:, 1], d[:, 0]]; way = np.r_[0, np.cumsum(np.linalg.norm(after - p, axis=1))]; u = way / way[-1] * round(way[-1] / v.look['pitch']) / v.look['links']
+        d = unit(after - np.roll(p, 1, 0)); n = np.c_[-d[:, 1], d[:, 0]]; way = np.r_[0, np.cumsum(np.linalg.norm(after - p, axis=1))]; count = round(way[-1] / v.look['pitch']); u = way / way[-1] * count / v.look['links']
+        v.treads.append(dict(width=y[1] - y[0], apart=y[0] + y[1], link=way[-1] / count, pattern=pattern, links=v.look['links'])); v.without += [q for q in parts if q not in v.without]
         v.add(solid([np.c_[p[:, 0], np.full(len(p), y[0] + k), p[:, 1]] for k in (.1, .5)], 0), DARK, both=True, fine=.2)
         ring = lambda q, y: np.c_[q[:, 0], np.full(len(q), y), q[:, 1]][np.r_[:len(q), 0]]; out, side = ring(n, 0), np.broadcast_to(V(0, 1., 0), (len(p) + 1, 3)); q = p + n * thick
         for a, b, normal, (lo, hi) in ((ring(q, y[0]), ring(q, y[1]), out, OUTSIDE), (ring(q, y[1]), ring(p, y[1]), side, BESIDE), (ring(q, y[0]), ring(p, y[0]), -side, BESIDE), (ring(p, y[0]), ring(p, y[1]), -out, INSIDE)):
-            v.tracks.append((parts, grid(np.stack([a, b], 1), np.stack([normal, normal], 1)), np.stack([np.c_[u, np.full(len(u), k)] for k in (lo + .03, hi - .03)], 1).reshape(-1, 2) * (1, STRIP / SIZE)))
+            v.tracks.append((('track_left', 'track_right'), grid(np.stack([a, b], 1), np.stack([normal, normal], 1)), np.stack([np.c_[u, np.full(len(u), k)] for k in (lo + .03, hi - .03)], 1).reshape(-1, 2) * (1, STRIP / SIZE)))
 
     # ---- what hangs on it
     def roll(v, a, b, r, colour=CANVAS, straps=2, **k):
@@ -301,8 +302,8 @@ def light(v, c, a):
     for *p, r in v.soot: k = step(1.25, .25, np.linalg.norm(c.P - V(*p), axis=1) / r + .9 * (cloud(c.P, .35, 40, 3) - .5)); col = mix(col, mix(np.broadcast_to(RUST, col.shape), SOOT, step(.3, .8, k)), .88 * k); c.team = c.team * (1 - .5 * k)
     rim = np.exp(-(c.edge / .2) ** 2) * step(.35, .8, a) * (.4 + .6 * step(-.2, .6, c.N[:, 2])) * (1 - bare); col = col * (1 + L['rim'] * rim)[:, None]
     shade = (L['deep'] + (1 - L['deep']) * a) * (L['side'] + (1 - L['side']) * step(-.3, .95, c.N[:, 2])); return np.clip(col * L['bright'] * shade[:, None] * (1 - (1 - shade)[:, None] * V(0, .03, .08)), 0, 1)
-# Colour and share of the dust; how light edges are; how dark what lies deep and what looks down gets; how bright all is. Of a track: its colour, how long a link is, and how many lie on the width of the picture. The game moves that
-# by two widths in a second for most, by four for some: so here the links go at 12 units in a second.
+# Colour and share of the dust; how light edges are; how dark what lies deep and what looks down gets; how bright all is. Of a track: its colour, how long a link is, and how many lie on the width of the picture. The drawing moves that
+# by as many links as go over the ground.
 LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.18, deep=.28, side=.40, bright=1.05, track=rgb(112, 106, 94), pitch=1.5, links=4)
 
 
@@ -319,8 +320,16 @@ def meshes(v):
         for part, M in zip(parts, (np.eye(4), FLIP)): add(part, M, sh.at, sh.normal, uv, sh.tri)
     return {k: [np.concatenate(q) for q in rows[:4]] for k, rows in out.items()}
 
-def write(path, parts, picture, name, replaces):
-    """glTF has Y up: (x, y, z) -> (x, z, -y)."""
+def extras(v, replaces):
+    """What the drawing has to know of it (docs/own-models.md): whose place it takes, and what goes over the ground. Wheels that stand in a track have no tyres."""
+    near = lambda q: round(float(q), 3); tyres = {}
+    for x, y, wide, r in v.tyres:
+        if not any(abs(y * 2 - t['apart']) < t['width'] for t in v.treads): tyres.setdefault((wide, y, r), set()).add(near(x))
+    treads = [{k: near(q) if isinstance(q, float) else q for k, q in t.items()} for t in v.treads] + [dict(width=near(wide), apart=near(2 * y), link=near(r * math.pi / 12), pattern='tyre', axles=sorted(at, reverse=True)) for (wide, y, r), at in tyres.items()]
+    return dict(replaces=replaces, **({'without': v.without} if v.without else {}), **({'tread': treads[0]} if len(treads) == 1 else {'treads': treads} if treads else {}))
+
+def write(path, parts, picture, name, extras):
+    """glTF has Y up: (x, y, z) -> (x, z, -y). The tracks are no parts of the game's model, so they hang on the bone at its foot, which all of them have."""
     lay = lambda P: np.c_[P[:, 0], P[:, 2], -P[:, 1]]; out = bytearray(); views, acc = [], []
     def store(b): views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(b))); out.extend(b); out.extend(bytes(-len(out) % 4)); return len(views) - 1
     def put_(a, kind, dtype, **k): a = np.ascontiguousarray(a, dtype); acc.append(dict(bufferView=store(a.tobytes()), componentType={'<f4': 5126, '<u2': 5123}[dtype], count=len(a), type=kind, **k)); return len(acc) - 1
@@ -328,7 +337,9 @@ def write(path, parts, picture, name, replaces):
     for part, (at, normal, uv, tri) in parts.items():
         P = lay(at).astype('<f4'); made.append(dict(name=part, primitives=[dict(attributes=dict(POSITION=put_(P, 'VEC3', '<f4', min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put_(lay(normal), 'VEC3', '<f4'), TEXCOORD_0=put_(np.c_[uv[:, 0], 1 - uv[:, 1]], 'VEC2', '<f4')), indices=put_(tri.ravel(), 'SCALAR', '<u2'), material=0)]))
     kind, paint = men.webp(picture, 88); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
-    text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/vehicles'), scene=0, scenes=[dict(nodes=list(range(len(made))), extras=dict(replaces=replaces))], nodes=[dict(name=m['name'], mesh=i) for i, m in enumerate(made)], meshes=made,
+    free = [i for i, m in enumerate(made) if m['name'].startswith('track_')]; foot = len(made)
+    nodes = [dict(name=m['name'], mesh=i) for i, m in enumerate(made)] + ([dict(name='ROOTTRANSFORM', children=free)] if free else []); skins = dict(skins=[dict(joints=[foot])]) if free else {}
+    text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/vehicles'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in free], extras=extras)], nodes=nodes, meshes=made, **skins,
                            materials=[dict(name=f'{name}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=.8))], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=0))) if is_webp else dict(source=0)], **webp,
                            images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)

@@ -6,8 +6,8 @@ import numpy as np
 from vehicles import kit
 
 words = sys.argv[1:]; name, out = words[:2]; start = time.time(); who = importlib.import_module(f'vehicles.{name}'); damaged = '--damaged' in words
-v = who.make(damaged); picture = kit.finish(v, '--grey' in words); parts = kit.meshes(v); kit.write(out, parts, picture, name, who.DAMAGED if damaged else who.REPLACES)
-at = np.concatenate([q[0] for q in parts.values()]); print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(len(q[3]) for q in parts.values()), {k: len(q[3]) for k, q in parts.items()}); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
+v = who.make(damaged); picture = kit.finish(v, '--grey' in words); parts = kit.meshes(v); extras = kit.extras(v, who.DAMAGED if damaged else who.REPLACES); kit.write(out, parts, picture, name, extras)
+at = np.concatenate([q[0] for q in parts.values()]); print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(len(q[3]) for q in parts.values()), {k: len(q[3]) for k, q in parts.items()}); print('extras', extras); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
 
 if '--look' in words:
     import stage
