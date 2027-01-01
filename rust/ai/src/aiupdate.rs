@@ -20,11 +20,12 @@
 
 use crate::*;
 use enums::*;
-use math::basetype::{Coord2D, Coord3D, PI, sqr};
+use math::basetype::{Coord2D, Coord3D, PI, RTS, sqr};
 use math::trig::Sqrt;
 use members::members;
 use moving::{LocomotorMembers, LocomotorSetMembers, PathMembers};
 use object::{INVALID_STATE_ID, *};
+use weapons::WeaponMembers;
 use world::notYet;
 
 fn damageState(w: &W, obj: Obj) -> BodyDamageType {
@@ -566,16 +567,126 @@ impl AIUpdateInterface {
         w[this].setUnblocked();
         w[this].m_hasPath
     }
-    /// Invoke the pathfinder to compute a path to attack the current victim.
+    /// Hover adjusts, wings adjusts, thrust doesn't adjust.
+    fn isAircraftThatAdjustsDestination(w: &W, this: Ai) -> bool {
+        let appearance = Self::getCurLocomotor(w, this).map(|loco| loco.template(w).m_appearance);
+        matches!(appearance, Some(LocomotorAppearance::LOCO_HOVER | LocomotorAppearance::LOCO_WINGS))
+    }
+    /// A way to where he can shoot at the victim, or at the place. None when he can do so already.
     fn computeAttackPath(w: &mut W, this: Ai, victim: Option<Obj>, victimPos: &Coord3D) -> bool {
-        let me = w.me();
+        let (me, set) = (w.me(), Self::getLocomotorSet(w, this));
+        let source = me.idx();
+        let pos = *w[me].getPosition();
+        // See if it has been too soon.
+        if w[this].m_pathTimestamp >= w.getFrame().wrapping_sub(frames(w, 2)) && w[this].m_hasPath && w[this].m_isBlockedAndStuck {
+            let wait = frames(w, 2 * LOGICFRAMES_PER_SECOND);
+            Self::setIgnoreCollisionTime(w, this, wait);
+            w[this].setUnblocked();
+            w[this].m_isBlocked = false;
+            return true;
+        }
+        // Note - if a truck happens to pop into the air and gets a move to command, it still needs to pathfind.  So only skip pathfinding for airborne things that can fly... jba.
+        let landBound = w[set].m_validLocomotorSurfaces & LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 == 0;
         let Some(weapon) = w[me].getCurrentWeapon() else { return false };
-        let (from, set) = (*w[me].getPosition(), Self::getLocomotorSet(w, this));
-        let path = Pathfinder_findAttackPath(w, set, &from, victim, victimPos, weapon);
-        Self::friend_setPath(w, this, path);
+        let target = victim.map_or(Target::Pos(*victimPos), Target::Object);
+
+        // is our weapon within attack range? if so, just return TRUE with no path.
+        if Weapon::isTargetWithinAttackRange(w, weapon, source, target) && !(Self::isDoingGroundMovement(w, this) && crate::aistates::isViewBlocked(w, target))
+        {
+            Self::destroyPath(w, this);
+            return true;
+        }
+        if Weapon::isContactWeapon(w, weapon) {
+            return Self::computeContactPath(w, this, victimPos);
+        }
+
+        let mut localVictimPos = match victim {
+            Some(victim)
+                if Object::isKindOf(w, victim, KindOfType::KINDOF_BRIDGE)
+                    && let Some([one, two]) = TerrainLogic_getBridgeAttackPoints(w, victim) =>
+            {
+                let to = |pos: &Coord3D| getDistanceSquaredToPos(w, source, pos, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D);
+                if to(&two) < to(&one) { two } else { one }
+            }
+            _ => target.pos(w),
+        };
+        let victimLayer = victim.map_or(PathfindLayerEnum::LAYER_GROUND, |victim| w[victim].m_layer);
+        localVictimPos.z = TerrainLogic_getLayerHeight(w, localVictimPos.x, localVictimPos.y, victimLayer);
+        let target = victim.map_or(Target::Pos(localVictimPos), Target::Object);
+
+        if Object::isAboveTerrain(w, source) && !landBound {
+            // for now, airborne objects don't pathfind: build a trivial one-node path containing destination
+            let (mut to, isInRange) = Weapon::computeApproachTarget(w, weapon, source, target, 0.0);
+            if isInRange && Self::isAircraftThatAdjustsDestination(w, this) {
+                Pathfinder_adjustTargetDestination(w, victim, &localVictimPos, weapon, &mut to);
+            }
+            // First, see if our path already goes to the destination.
+            if let Some(path) = Self::getPath(w, this)
+                && let Some(close) = w[path].getNextOptimized(0)
+                && w[path].getNextOptimized(close).is_none()
+            {
+                let end = w[path].m_nodes[close as usize].m_pos;
+                if sqr(to.x - end.x) + sqr(to.y - end.y) < 0.25 {
+                    return true;
+                }
+            }
+            let mut path = Path::newInstance();
+            path.prependNode(&to, PathfindLayerEnum::LAYER_GROUND);
+            path.prependNode(&Coord3D { z: to.z, ..pos }, PathfindLayerEnum::LAYER_GROUND);
+            path.setNextOptimized(0, Some(1));
+            Self::friend_setPath(w, this, Some(path))
+        } else {
+            // compute a ground-based path
+            let path = Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon);
+            Self::friend_setPath(w, this, path);
+            if let Some((mut goal, _)) = Self::endOfPath(w, this) {
+                if !RTS::GENERALS() && !Weapon::isGoalPosWithinAttackRange(w, weapon, source, &goal, target) {
+                    // We didn't actually find a path we can attack from. If the move is a short distance, just do a find closest path to our current position.  This will unstack us if we are on top of another unit. jba.
+                    if (goal - pos).length() < 3.0 * PATHFIND_CELL_SIZE_F {
+                        let (mut to, ignore) = (pos, w[this].m_ignoreObstacleID);
+                        Self::destroyPath(w, this);
+                        Pathfinder_adjustDestination(w, set, &mut to, None);
+                        let path = Pathfinder_findClosestPath(w, set, &pos, &mut to, false, 0.2, true, ignore);
+                        Self::friend_setPath(w, this, path)
+                    }
+                    let Some((end, _)) = Self::endOfPath(w, this) else { return false };
+                    goal = end
+                }
+                if !RTS::GENERALS() {
+                    let layer = TerrainLogic_getLayerForDestination(w, &goal);
+                    Pathfinder_updateGoal(w, &goal, layer)
+                }
+                // If I don't collide with things, I don't need to tell them to get out of the way
+                if w[Self::pathRow(w, this)].m_blockedByAlly && !Object::isKindOf(w, source, KindOfType::KINDOF_NO_COLLIDE) {
+                    Pathfinder_moveAllies(w, 1)
+                }
+            }
+        }
+        // timestamp when the path was created
         w[this].m_pathTimestamp = w.getFrame();
         w[this].setUnblocked();
         w[this].m_hasPath
+    }
+    /// Weapon is basically a contact weapon, like a car bomb.  The approach target logic has been modified to let it approach the object, so just approach the target position. jba.
+    fn computeContactPath(w: &mut W, this: Ai, victimPos: &Coord3D) -> bool {
+        Self::destroyPath(w, this);
+        Self::withCurLocomotor(w, this, |loco, _| loco.setFlag(Locomotor_LocoFlag::NO_SLOW_DOWN_AS_APPROACHING_DEST, true));
+        let ok = Self::computePath(w, this, victimPos);
+        let Some((mut end, layer)) = Self::endOfPath(w, this) else { return false };
+        let near = PATHFIND_CELL_SIZE_F * if RTS::GENERALS() { 2.0 } else { 3.0 };
+        if sqr(victimPos.x - end.x) + sqr(victimPos.y - end.y) < sqr(near) {
+            // jam in the coordinates of the target.
+            let path = Self::pathRow(w, this);
+            w[path].updateLastNode(victimPos, layer);
+            end = *victimPos
+        }
+        let pos = *w[w.me()].getPosition();
+        if sqr(pos.x - end.x) + sqr(pos.y - end.y) < sqr(PATHFIND_CELL_SIZE_F) {
+            // Very short path - we can't get to the goal.
+            Self::destroyPath(w, this);
+            return false;
+        }
+        ok
     }
 
     // ---- its turn

@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of VeterancyGainCreate.cpp and VeterancyGainCreate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: VeterancyGainCreate.cpp: who has a rank from his birth, perhaps only when his player has a science.
 
+use damage::ExperienceTrackerMembers;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +32,16 @@ fields! {
 class!(VeterancyGainCreate = classes::VETERANCY_GAIN_CREATE, private, is CreateModule BehaviorModule);
 
 impl VeterancyGainCreate {
-    pub const MODULE: ModuleClass = ModuleClass { onCreate: Some(|_, _| notYet("VeterancyGainCreate.onCreate")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onCreate: Some(Self::onCreate), ..ModuleClass::of::<Self>() };
+
+    fn onCreate(w: &mut Now, this: Idx<BehaviorModule>) {
+        let d = data::<VeterancyGainCreateModuleData>(w, this);
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let Some(player) = Object::getControllingPlayer(w, me) else { return };
+        let isKnown = d.m_scienceRequired == ScienceType::SCIENCE_INVALID || w[player].hasScience(d.m_scienceRequired);
+        if isKnown && Object::getTemplate(w, me).m_isTrainable {
+            // srj sez: use "setMin" here so that we never lose levels
+            ExperienceTracker::setMinVeterancyLevel(w, me, d.m_startingLevel)
+        }
+    }
 }

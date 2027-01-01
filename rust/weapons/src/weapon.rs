@@ -206,8 +206,8 @@ impl Weapon {
     }
 
     /// Compute a target position from which 'source' can target 'target'. Note that this doesn't guarantee that source can actually move to the location, it just guarantees that the target position is plausibly within attack range.
-    /// With `true` the source's current pos is already close enough, and that is the answer.
-    pub fn computeApproachTarget(w: &W, this: Idx<Weapon>, source: Obj, target: Target, angleOffset: Real) -> (bool, Coord3D) {
+    /// With `true` it is a place on the line between them, in range: an aircraft that can stop in the air then looks for one where nobody else is (Pathfinder_adjustTargetDestination).
+    pub fn computeApproachTarget(w: &W, this: Idx<Weapon>, source: Obj, target: Target, angleOffset: Real) -> (Coord3D, bool) {
         // compute unit direction vector from us to our victim
         let targetPos = target.pos(w);
         let mut dir = match target {
@@ -253,14 +253,14 @@ impl Weapon {
                 attackRange += w[it].m_geometryInfo.getBoundingCircleRadius()
             }
             attackRange += w[source].m_geometryInfo.getBoundingCircleRadius();
-            return (false, clipToTerrainExtent(w, along(attackRange, &dir)));
+            return (clipToTerrainExtent(w, along(attackRange, &dir)), false);
         }
         if dist < 0.001 {
-            return (true, *w[source].getPosition());
+            return (*w[source].getPosition(), false); // he is close enough already
         }
         if Self::isContactWeapon(w, this) {
             // Weapon is basically a contact weapon, like a car bomb.  The approach target logic has been modified to let it approach the object, so just return the target position.	jba.
-            return (false, targetPos);
+            return (targetPos, false);
         }
         dir = Coord3D { x: dir.x / dist, y: dir.y / dist, z: dir.z / dist };
         if angleOffset != 0.0 {
@@ -268,12 +268,7 @@ impl Weapon {
         }
         // select a spot along the line between us, in range of our weapon
         const ATTACK_RANGE_APPROACH_FUDGE: Real = 0.9;
-        let to = along(Self::getAttackRange(w, this, source) * ATTACK_RANGE_APPROACH_FUDGE, &dir);
-        if Object::isKindOf(w, source, KindOfType::KINDOF_AIRCRAFT) {
-            // isAircraftThatAdjustsDestination, Pathfinder::adjustTargetDestination: Adjust the target so that we are not stacked atop another aircraft.
-            notYet("Pathfinder.adjustTargetDestination")
-        }
-        (false, to)
+        (along(Self::getAttackRange(w, this, source) * ATTACK_RANGE_APPROACH_FUDGE, &dir), true)
     }
 
     // ---- when

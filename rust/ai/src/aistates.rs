@@ -216,7 +216,7 @@ pub fn isOutOfWeaponRange(w: &W, victim: Option<Obj>, pos: Option<Coord3D>) -> b
     isOnGround && (target.object().is_none() || !Weapon::isContactWeapon(w, weapon)) && isViewBlocked(w, target)
 }
 /// Of who is on the ground: whether something stands between him and what he shoots at, unless that is in the air
-fn isViewBlocked(w: &W, target: Target) -> bool {
+pub(crate) fn isViewBlocked(w: &W, target: Target) -> bool {
     let me = w.me().idx();
     target.object().is_none_or(|victim| !Object::isSignificantlyAboveTerrain(w, victim))
         && Pathfinder_isAttackViewBlockedByObstacle(w, me, w[me].getPosition(), target.object(), &target.pos(w))
