@@ -49,13 +49,15 @@ Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 pack
   the highest bytes of both are equal that byte is written, and both move up by 8 bits, `low` with zeros and `high` with ones behind. At the end of the frame the shortest number between the two is written, and zeros at its end are left out, but
   for the first byte. The reader finds zeros behind the end. A frame without entries has no bytes.
 - **The chance** is mixed of four guesses. Each goes by something, a number `by`, and by the bits of this byte so far with a 1 in front (`byte`): its place is `h = (by + byte * 0x3C6EF372) * 0x9E3779B1`, then
-  `((h ^ h >>> 15) * 0x85EBCA6B) >>> (32 - size)`, all of it in 32 bits, with `size` = 12 + the bits of the number of slots (at least 8, less 1). A place holds a chance of 65536, at first the half, and how often it was seen, up to 59. The guess is the logarithm of the
+  `((h ^ h >>> 15) * 0x85EBCA6B) >>> (32 - size)`, all of it in 32 bits, with `size` = 12 + the bits of the number of slots that the room has at the start (at least 8, less 1), among 2^`size` places of its own. A place holds a chance of 65536, at first the half, and how often it was seen, up to 59. The guess is the logarithm of the
   chance's upper 12 bits by a table (`logOf`), or 0 when the place was never seen. The four times their weights, summed and divided by 65536 and rounded down, are between -2047 and 2047 the logarithm of the mixed chance (`chanceOf`).
 - **Learning.** After each bit `missed` = 4096 or 0 less the chance; each weight, 26000 at first, gets `(logarithm * missed * 14 + 32768) >> 16` more; each place moves by `floor((65535 or 0 - chance) * floor(65536 / (seen + 1.5)) / 65536)`.
 - **An entry** is a byte for the change (0: an order), the slot, for an order its length in one byte or two (7 bits, then 8) and its bytes, then a byte that says whether another entry follows. Each of these has weights of its own, and the bytes of an
   order have others for the first, the second, and all others by how long they have gone on like something before.
 - **What the guesses go by:** `order()`, `size()` and `single()`. For a byte of an order: where in what kind of order it stands (the kind is the first two bytes) and how long the order is; the same and the byte before; the kind and the two bytes before; and the byte that
   came the last time behind the same three bytes of the same slot, with how long that has been right.
+
+To try another program with, in a room of eight slots: an order of slot 0 with the bytes 214, 15, 98, 1, 2 is `fffffa18dc349db21a`; the next frame, with the same order of slot 1 and then slot 0 that has left, is `aeba45af`; and the first one once more `f7ab`.
 
 ## The room
 
