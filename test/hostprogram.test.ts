@@ -107,6 +107,32 @@ test('a port is closed with the window also when people are in the room, and ope
   assert.deepEqual([...open], [])
 })
 
+test('a key that would cut off people who are there, in a game or between two, asks once more', { skip }, async context => {
+  const code = await start()
+  const players = ['a', 'b'].map(name => new Client({ connect: abreast(`ws://127.0.0.1:${PORT}/go/line`), code, token: randomBytes(16), name }))
+  const timer = setInterval(() => players.forEach(player => player.step()), 10)
+  context.after(() => {
+    clearInterval(timer)
+    for (const player of players) player.quit()
+  })
+  host!.stdin!.write('r')
+  await until('open', () => open.has(`${PORT}`))
+  await until('in the room', () => players.every(({ room }) => room?.seats.filter(({ isHere }) => isHere).length === 2))
+  await until('in the window', () => / a, b\b/.test(window))
+  host!.stdin!.write('r')
+  await until('asked', () => window.includes('[R] again'))
+  assert.ok(open.has(`${PORT}`))
+  // Another key is no answer to that.
+  host!.stdin!.write('hq')
+  await until('asked again', () => window.includes('People are in the room. [Q] again'))
+  await pause(300)
+  assert.equal(host!.exitCode, null)
+  const ended = once(host!, 'exit')
+  host!.stdin!.write('q')
+  await ended
+  assert.deepEqual([...open], [])
+})
+
 test('the page that the program opens is known as that of whoever hosts, and the address in it goes no further', { skip: process.platform !== 'linux' }, async () => {
   const opened = join(folder, 'opened')
   writeFileSync(join(folder, 'xdg-open'), `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 })

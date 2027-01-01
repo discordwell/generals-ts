@@ -198,7 +198,15 @@ export async function showWindow(program: URL): Promise<void> {
     tell({ kind: 'link', address: best() })
   }
 
-  let isAsked = false
+  /** The key that ends something for others, when it was pressed once. */
+  let pressed = ''
+  /** Whether it may: nobody is there but the host himself, or the key was pressed twice. */
+  function isSure(key: string, before: string, words: string): boolean {
+    if (before === key || rooms.every(({ phase, players, watchers }) => phase === 'room' && players.length + watchers.length < 2)) return true
+    pressed = key
+    say(words)
+    return false
+  }
   let hasForgotten = (): void => {}
   /** `isMeant`: by the key Q. Else the window was closed or the system wants it, and a running game goes on when this program starts again. */
   async function end(code = 0, isMeant = false): Promise<void> {
@@ -222,11 +230,14 @@ export async function showWindow(program: URL): Promise<void> {
     process.exit(code)
   }
   async function press(key: string): Promise<void> {
-    const wasAsked = isAsked
-    isAsked = false
+    const before = pressed
+    pressed = ''
     if (looked !== null && key !== 'q' && key !== '\x03') return tellGames({ kind: 'enough' })
-    if (key === 'r') await change(toggleDoor)
-    else if (key === 't') await change(toggleTunnel)
+    if (key === 'r') {
+      if (!door || isSure('r', before, 'Whoever has come by this link is cut off. [R] again closes the port.')) await change(toggleDoor)
+    } else if (key === 't') {
+      if (!tunnel || isSure('t', before, 'Whoever has come by this link is cut off, and the link is gone for good. [T] again ends the tunnel.')) await change(toggleTunnel)
+    }
     else if (key === 'c') say(await copy(codes[0]!))
     else if (key === 'n') tell({ kind: 'stand' })
     else if (key === 'g') {
@@ -241,9 +252,7 @@ export async function showWindow(program: URL): Promise<void> {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)
     } else if (key === 'q' || key === '\x03') {
-      if (wasAsked || rooms.every(({ phase }) => phase === 'room')) return end(0, true)
-      isAsked = true
-      say('A game is on. [Q] again ends it for all.')
+      if (isSure('q', before, `${rooms.some(({ phase }) => phase !== 'room') ? 'A game is on' : 'People are in the room'}. [Q] again ends it for all.`)) return end(0, true)
     }
   }
 
