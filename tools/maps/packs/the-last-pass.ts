@@ -14,7 +14,8 @@ export const plan: MapPlan = {
     map.waves(5, 50)
     // Mountains all around, so that nobody asks what lies behind
     for (const line of [[[-62, 64], [0, 66], [62, 64]], [[-62, -64], [0, -66], [62, -64]], [[-65, 64], [-66, 0], [-65, -64]], [[65, 64], [66, 0], [65, -64]]] as Point[][]) map.range(line, { width: 9, height: 90 })
-    map.way(ROAD, { width: 9, heights: [34, 34] })
+    // As deep as a wall has to be that nobody climbs, and no deeper: behind a higher one a tower in the middle between two legs sees nobody on the road.
+    map.way(ROAD, { width: 9, heights: [66, 66] })
     map.paint('worn', ROAD, 7)
     map.apart.push(ROAD[0]!)
     // No tree grows on it.

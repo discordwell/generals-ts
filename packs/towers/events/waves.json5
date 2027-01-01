@@ -13,7 +13,7 @@
 
   // No base: one gardener each
   "Begin": { for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Gardener", at: "his start" }] },
-  "Hello": { at: 2, say: "Build towers beside the road. Nobody shall come to the farm." },
+  "Hello": { at: 2, do: [{ reveal: "everything", to: "everybody" }, { say: "Build towers beside the road. Nobody shall come to the farm." }] },
 
   // So many for each who plays: two people have twice as much to do. Few strong ones and not hundreds of weak ones: with more than some 200 on the road they stand in each other's way, and nobody gets through.
   "Wave": {

@@ -90,6 +90,7 @@ A place is two numbers from the lower left corner of the map, or shares of it: `
 **What we have learned with our own:**
 
 - **Few strong ones are better than hundreds of weak ones.** A road bears some 200 at a time. With more they stand in each other's way, and nobody gets through: then the worst player is safe.
+- **Play it yourself, with the mouse.** Our robots had won, and we lost with no points: we built where people build, in the middle between two roads, and from there no tower saw over the edge. A tower sees what you would see standing beside it.
 - **First play it and do nothing.** Whoever builds nothing has to lose. If he does not, something holds them up.
 - **Whoever can get stuck should not live for ever:** `lives: { for: 240 }`. Else a game waits for its last one and never ends.
 - **Income makes a game easy faster than anything else.** Give money for what somebody does, and count what he has left at the end.
