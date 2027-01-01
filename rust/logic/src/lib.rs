@@ -96,6 +96,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(paths::Pathfinder::default());
     w.put(large::Large::default());
     w.put(Holes::default());
+    w.put(ProRules::default());
     w.knows(&[
         Object::INFO,
         ObjectMore::INFO,
@@ -199,7 +200,8 @@ pub fn update(w: &mut World) {
     for object in disabled {
         w.now(object, |w| Object::checkDisabledStatus(w, object))
     }
-    w.next_frame()
+    w.next_frame();
+    settleTruce(w)
 }
 /// GameLogic::processDestroyList: whoever is destroyed goes for good.
 fn processDestroyList(w: &mut World) {

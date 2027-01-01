@@ -392,7 +392,7 @@ impl AIPlayer {
             cost = REAL_TO_INT(cost as Real + thingCost * ((info.maxUnits + info.minUnits) as Real / 2.0))
         }
         // Without the pro rules a team of nobody can be made.
-        if !isAnyLeft && areProRulesOn(w) {
+        if !isAnyLeft && proRules(w).isOn() {
             return (false, false);
         }
         cost = REAL_TO_INT(cost as Real * rules(w).TheAIData.m_teamResourcesToBuild);

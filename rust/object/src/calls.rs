@@ -456,6 +456,8 @@ calls! {
     fn Player_update(w: &mut Now, player: Idx<Player>);
     /// A unit has come out of a building of his. Without one it was there at the start of the game.
     fn AIPlayer_onUnitProduced(w: &mut Now, player: Idx<Player>, factory: Option<Obj>, unit: Obj);
+    /// Of the pro rules: how many things of this kind he has, also under construction, ordered in a factory, or about to rise from a hole
+    fn Player_countForbidden(w: &W, player: Idx<Player>, kind: u16) -> i32 = 0;
     fn AIPlayer_onStructureProduced(w: &mut Now, player: Idx<Player>, building: Obj);
     /// He goes where the others of his team are and does what they do.
     fn AIUpdateInterface_joinTeam(w: &mut Now, unit: Obj);

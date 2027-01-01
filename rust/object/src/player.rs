@@ -385,6 +385,8 @@ pub struct PlayerList {
     pub m_teamRelations: Vec<BTreeMap<u32, Relationship>>,
     /// The first of all that `setTeamRelationship` and a team's own relations have: while there are none, nobody looks for them.
     pub m_hasTeamRelations: bool,
+    /// The truce of the pro rules holds in this frame.
+    pub m_isTruce: bool,
 }
 impl PlayerList {
     pub fn getPlayerCount(&self) -> usize {
@@ -422,7 +424,8 @@ impl State for PlayerList {
         self.m_enemies.put(to);
         self.m_neutrals.put(to);
         self.m_teamRelations.put(to);
-        self.m_hasTeamRelations.put(to)
+        self.m_hasTeamRelations.put(to);
+        self.m_isTruce.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.m_players.take(from)?;
@@ -430,7 +433,8 @@ impl State for PlayerList {
         self.m_enemies.take(from)?;
         self.m_neutrals.take(from)?;
         self.m_teamRelations.take(from)?;
-        self.m_hasTeamRelations.take(from)
+        self.m_hasTeamRelations.take(from)?;
+        self.m_isTruce.take(from)
     }
 }
 

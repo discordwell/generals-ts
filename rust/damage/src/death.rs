@@ -77,6 +77,9 @@ impl Object {
         }
     }
     pub fn attemptDamage(w: &mut Now, this: Obj, damageInfo: &mut DamageInfo) {
+        if isHarmForbidden(w, this, damageInfo) {
+            return;
+        }
         deed!(w, Object.attemptDamage, this, damageInfo.in_.m_sourceID, damageInfo.in_.m_damageType.0, damageInfo.in_.m_amount);
         Self::attemptDamageOfBody(w, this, damageInfo);
 

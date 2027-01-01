@@ -32,6 +32,7 @@ mod parkingplace;
 mod physics;
 mod player;
 mod projectile;
+mod prorules;
 mod radiusdecal;
 mod rate;
 mod shown;
@@ -77,6 +78,7 @@ pub use parkingplace::*;
 pub use physics::*;
 pub use player::*;
 pub use projectile::*;
+pub use prorules::*;
 pub use radiusdecal::*;
 pub use rate::*;
 pub use shown::*;
@@ -120,6 +122,7 @@ pub mod ones {
     pub const TEAM_FACTORY: usize = 23;
     pub const LARGE: usize = 30;
     pub const THE_AI: usize = 31;
+    pub const PRO_RULES: usize = 40;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

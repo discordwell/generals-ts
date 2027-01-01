@@ -43,7 +43,7 @@ fields! {
         m_rebuildTemplate: ThingTemplateRef, save;
     }
 }
-class!(RebuildHoleBehavior = classes::REBUILD_HOLE_BEHAVIOR, private, is UpdateModule BehaviorModule);
+class!(RebuildHoleBehavior = classes::REBUILD_HOLE_BEHAVIOR, shared, is UpdateModule BehaviorModule);
 
 impl RebuildHoleBehavior {
     pub const MODULE: ModuleClass = ModuleClass {

@@ -186,10 +186,10 @@ impl Team {
         if list.m_hasTeamRelations {
             let said = mine.m_teamRelations.get(&his.m_id).or(mine.m_playerRelations.get(&his.m_player));
             if let Some(r) = said.or(list.m_teamRelations[mine.m_player as usize].get(&his.m_id)) {
-                return *r;
+                return orTruce(w, *r, mine.m_player, his.m_player);
             }
         }
-        list.getRelationship(mine.m_player, his.m_player)
+        orTruce(w, list.getRelationship(mine.m_player, his.m_player), mine.m_player, his.m_player)
     }
 }
 

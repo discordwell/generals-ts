@@ -24,14 +24,12 @@
 mod aiplayer;
 mod aiskirmishplayer;
 mod base;
-mod forbidden;
 mod playerai;
 mod superweapon;
 mod supplies;
 pub use aiplayer::*;
 pub use aiskirmishplayer::*;
 pub use base::*;
-pub use forbidden::*;
 pub use playerai::*;
 pub use superweapon::*;
 pub use supplies::*;

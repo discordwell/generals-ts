@@ -181,6 +181,9 @@ impl BuildAssistant {
         angle: Real,
         owningPlayer: Idx<Player>,
     ) -> Option<Obj> {
+        if isForbidden(w, owningPlayer, what) {
+            return None;
+        }
         // Need to validate that we can make this in case someone fakes their CommandSet
         if constructorObject.is_some_and(|constructor| !Self::isPossibleToMakeUnit(w, constructor, what)) {
             return None;
@@ -608,7 +611,7 @@ pub fn buttonsOf<'a>(w: &Now<'a>, object: Obj) -> impl Iterator<Item = &'a Comma
 }
 /// Object::canProduceUpgrade: We need to have the button to make the upgrade.
 pub fn canProduceUpgrade(w: &Now, object: Obj, upgrade: UpgradeTemplateRef) -> bool {
-    buttonsOf(w, object).any(|button| button.m_upgradeTemplate == upgrade)
+    !isUpgradeForbidden(w, object, upgrade) && buttonsOf(w, object).any(|button| button.m_upgradeTemplate == upgrade)
 }
 /// The width of a square of the map
 const MAP_XY_FACTOR: Real = 10.0;

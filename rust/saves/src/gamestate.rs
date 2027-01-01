@@ -23,7 +23,7 @@ use crate::playerlist::{PLAYERS, loadPlayers, loadSides, savePlayers};
 use crate::teamfactory::{TEAM_FACTORY, loadTeams, saveTeams};
 use crate::*;
 use ground::TerrainLogic;
-use object::ones;
+use object::{ProRules, enforceProRules, ones};
 use rules::Rules;
 use std::sync::Arc;
 use text::{AsciiString, equalNoCase};
@@ -139,6 +139,15 @@ impl State for Kept {
 
 const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
 const PARTITION: &[u8] = b"CHUNK_Partition";
+/// Not the original's: only a game with pro rules or repairs has it.
+const PRO_RULES: &[u8] = b"CHUNK_ProRules";
+fn proRulesOf(block: &[u8], rules: &Rules) -> Result<ProRules> {
+    let xfer = &mut XferLoad::new(block);
+    xferVersion(xfer, 2)?;
+    let mut text = AsciiString::default();
+    text.xfer(xfer)?;
+    ProRules::read(&text::shown(&text), rules).ok_or(Error("SC_INVALID_DATA"))
+}
 
 /// GameState::loadGame: a world that goes on where the file ends. `seed` is that of the random numbers: no file of the original has them.
 pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>) -> Result<World> {
@@ -172,6 +181,13 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     let areas = loadGameLogic(&mut w, &mut names, &game, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;
     if let Some(client) = game.block(b"CHUNK_GameClient") {
         gameclient::loadConditions(&mut w, client)?
+    }
+    if let Some(block) = game.block(PARTITION) {
+        partition::xferPartition(&mut w, &mut XferLoad::new(block))?
+    }
+    logic::settle(&mut w);
+    if let Some(rules) = game.block(PRO_RULES) {
+        enforceProRules(&mut w, proRulesOf(rules, &names.rules)?)
     }
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());

@@ -109,6 +109,9 @@ impl Player {
     }
     /// Make sure that building another of this unit/structure/object won't exceed MaxSimultaneousOfType()
     pub fn canBuildMoreOfType(w: &W, this: Idx<Player>, whatToBuild: ThingTemplateRef) -> bool {
+        if hasEnough(w, this, whatToBuild) {
+            return false;
+        }
         let template = &rules(w).TheThingFactory[whatToBuild];
         let most = w.the::<GameLogic>().getMaxSimultaneousOfType(template);
         if most == 0 {
@@ -129,7 +132,7 @@ impl Player {
         count < most
     }
     pub fn canBuild(w: &W, this: Idx<Player>, thing: ThingTemplateRef) -> bool {
-        if !Self::allowedToBuild(w, this, thing) {
+        if !Self::allowedToBuild(w, this, thing) || isForbidden(w, this, thing) {
             return false;
         }
         let template = &rules(w).TheThingFactory[thing];
@@ -310,7 +313,7 @@ impl Player {
         }
         // purchase cost of zero means "not purchasable!"
         let cost = getSciencePurchaseCost(w, science);
-        playerHasPrereqsForScience(w, player, science) && cost != 0 && cost <= player.m_sciencePurchasePoints
+        !isScienceTooEarly(w, this, science) && playerHasPrereqsForScience(w, player, science) && cost != 0 && cost <= player.m_sciencePurchasePoints
     }
     pub fn attemptToPurchaseScience(w: &mut Now, this: Idx<Player>, science: ScienceType) -> bool {
         if !Self::isCapableOfPurchasingScience(w, this, science) {

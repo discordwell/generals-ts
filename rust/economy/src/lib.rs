@@ -1,6 +1,7 @@
 //! Money and what it buys: docks, dozers, supply trucks, production, doors.
 
 mod buildassistant;
+mod countforbidden;
 mod defaultproductionexitupdate;
 mod dockupdate;
 mod dozer;
@@ -26,6 +27,7 @@ mod supplywarehousedockupdate;
 mod wayout;
 mod workeraiupdate;
 pub use buildassistant::*;
+pub use countforbidden::*;
 pub use defaultproductionexitupdate::*;
 pub use dockupdate::*;
 pub use dozer::*;

@@ -8,6 +8,7 @@ use players::ObjectObjectUpgrades;
 
 /// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
 pub fn fill() {
+    slots::Player_countForbidden.fill(countForbidden);
     slots::RebuildHoleBehavior_startRebuildProcess.fill(RebuildHoleBehavior::startRebuildProcess);
     slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
     slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled);
