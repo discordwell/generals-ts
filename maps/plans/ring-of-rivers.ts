@@ -62,6 +62,7 @@ export const plan: MapPlan = {
     map.crops([142, 92], 0.4)
     map.crops([92, 142], 1.2)
     for (const at of [[240, 100], [100, 240], [150, 118], [40, 100], [255, 180], [180, 255]] as const) map.rocks(at)
+    for (const at of [[52, 18], [20, 58], [44, 50], [150, 20]] as const) map.scorch(at, 5)
     map.scatter({ density: 0.003 })
   },
 }

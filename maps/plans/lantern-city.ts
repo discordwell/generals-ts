@@ -99,8 +99,8 @@ function make(): Scene {
   make.suppliesSide = 225
   bases.forEach(({ front, back, at, side }) => {
     const place = (far: number, degrees: number): Place => make.place(at(far, degrees))
-    make.base(front, [0, 0], side, { dock: 360, piles: [-60, 400] })
-    make.base(back, [0, 0], side, { dock: 360, piles: [-60, 400] })
+    make.base(front, [0, 0], side, { dock: 360 })
+    make.base(back, [0, 0], side, { dock: 360 })
     make.dock(place(5520, 8), make.place(front))
     make.dock(place(8620, 3.6), make.place(back))
     make.derrick(place(4620, 5))

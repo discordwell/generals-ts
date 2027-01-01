@@ -32,7 +32,7 @@ export const turnedAngle = (turn: Turn, angle: number): number => {
  */
 export function supplySide(front: number, side = -Math.PI / 4): number {
   const away = (angle: number): number => Math.abs(Math.atan2(Math.sin(angle - front), Math.cos(angle - front)))
-  return [0, 0.2, -0.2, 0.4, -0.4].map(by => side + by).find(angle => away(angle) > 0.3)!
+  return [0, 0.2, -0.2].map(by => side + by).find(angle => away(angle) > 0.15)!
 }
 
 export const distance = (p: Point, q: Point): number => Math.hypot(p[0] - q[0], p[1] - q[1])

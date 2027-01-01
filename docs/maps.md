@@ -60,8 +60,11 @@ The first eight starts are every second base of Cinder Lake and Whitehorn, one o
 `tools/maps.ts` prints for each start how far it is to supplies, oil, tech buildings and neighbours by land, how much room it has and how high it lies, and names what differs by more than an eighth. The first eight are looked at once more without the others.
 `node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where.
 
-Not all that differs is the map's. All computer players place their buildings at the same angle to the camera, and look for a free place from the south-west on. So the way of the supply trucks differs with the side of the base on which the
-supplies lie, by a few of a hundred.
+Three things make computer players rich or poor that nobody sees from above:
+
+- They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`).
+- Their first soldiers take the tech building that is nearest as the crow flies. So the nearest one is oil for each of them, and about as far.
+- They earn from the oil that their attacks pass. So whoever has a base at a field of oil has it as every other one has.
 
 ## What the game needs of a map
 
@@ -70,10 +73,12 @@ supplies lie, by a few of a hundred.
 | `Player_1_Start` and so on, one for each player. The original reads eight | `ways.ts` |
 | `InnerPerimeter1`, `OuterPerimeter1`: areas around the base of start 1. The scripts for computer players look there for supplies, guard and defend | `ways.ts` |
 | `Center1`, `Flank1`, `Backdoor1`: three lines of way points into that base, each linked towards it. Attackers follow them, and the base puts its guns and mines there | `ways.ts` |
-| `CombatZone`: an area in the middle | `ways.ts` |
 | A side for each general, `SkirmishAmerica` and so on, without scripts. Then the game loads `SkirmishScripts.scb` of its own | `mapfile.ts` |
 | Whether a cell is a cliff: more than 9.8 units between its corners, 16 steps | `mapfile.ts` |
 | Which tile lies on a cell, and what fades in over it | `tiles.ts` |
+
+Some maps of the original have an area `CombatZone` in the middle too. Ours have none: computer players send their first teams there and leave the oil at their own door, and after seven minutes they have earned two thirds of what they
+earn without it.
 
 A computer player turns its base by the third of the map in which it stands, not towards the enemy. So a start needs room all around, 45 cells to each side.
 

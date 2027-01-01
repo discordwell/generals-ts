@@ -92,7 +92,6 @@ function make(): Scene {
       const base = at(START, 11.25), shore = at(SHORE, 11.25)
       make.supplies(base, Math.atan2(shore[1] - base[1], shore[0] - base[0]))
       make.dock(at(SHORE + 330, 8.2), base)
-      make.piles(at(START - 60, 4.9), 4)
       make.derrick(at(SHORE + 70, 17.2))
       make.claim(make.near([at(START, 11.25)], 470), Taken.base)
       make.spread(at(START, 11.25), 150, 'worn', 0.7)

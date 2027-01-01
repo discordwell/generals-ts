@@ -74,28 +74,21 @@ export class Scene extends Making {
   // ----------------------------------------------------------- goods
 
   /** `front`: where trucks come from. */
-  private readonly docks: Place[] = []
   dock(place: Place, front: Place): void {
-    this.docks.push(place)
     const angle = Math.atan2(front[1] - place[1], front[0] - place[0])
     this.land.flat(place, 85, 40)
     this.claim(this.under(place, angle, 75, 75), Taken.goods)
     this.spread(place, 95, 'yard')
     this.thing('SupplyDock', place, angle)
   }
-  /** On which side of every base its first supplies lie, by the compass: one where all of them have room. */
+  /** On which side of every base its first supplies lie, by the compass: one where all of them have room. The heaps lie a third of the way around from there. */
   suppliesSide = -45
   supplies([x, y]: Place, front: number, far = 410): void {
-    const side = supplySide(front, (this.suppliesSide * Math.PI) / 180)
+    const side = supplySide(front, (this.suppliesSide * Math.PI) / 180), heaps = side + (2 * Math.PI) / 3
     this.dock([x + far * Math.cos(side), y + far * Math.sin(side)], [x, y])
+    this.piles([x + (far - 20) * Math.cos(heaps), y + (far - 20) * Math.sin(heaps)])
   }
   piles(place: Place, count = 4): void {
-    // Not on top of the supplies of the same base.
-    const dock = this.docks.find(other => between(other, place) < 160)
-    if (dock) {
-      const angle = Math.atan2(place[1] - dock[1], place[0] - dock[0])
-      place = [dock[0] + 160 * Math.cos(angle), dock[1] + 160 * Math.sin(angle)]
-    }
     this.land.flat(place, 60, 30)
     const first = this.dice.from(0, 6)
     for (let k = 0; k < count; k++) {
@@ -114,14 +107,13 @@ export class Scene extends Making {
   derrick(place: Place, angle = this.dice.from(0, 6.28)): void { this.tech('TechOilDerrick', place, angle, 26, 26) }
 
   /**
-   * What each base has: a flat place, supplies beside it (supplySide says why always on the same side), small heaps at one side. `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
+   * What each base has: a flat place, and beside it supplies and small heaps, on the same side of each (supplySide says why). `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
    * Gives a function for places seen from the base, so far ahead and so far to its left.
    */
-  base(start: Place, front: Place, side: number, { room = 470, dock = 410, piles = [-90, -400] }: { room?: number; dock?: number; piles?: Place } = {}): (ahead: number, left: number) => Place {
+  base(start: Place, front: Place, side: number, { room = 470, dock = 410 }: { room?: number; dock?: number } = {}): (ahead: number, left: number) => Place {
     const [x, y] = this.place(start), [fx, fy] = this.place(front), a = Math.atan2(fy - y, fx - x), c = Math.cos(a), s = Math.sin(a)
     const at = (ahead: number, left: number): Place => [x + ahead * c - left * side * s, y + ahead * s + left * side * c]
     this.supplies([x, y], a, dock)
-    this.piles(at(...piles), 4)
     this.claim(this.near([at(0, 0)], room), Taken.base)
     this.spread(at(0, 0), 150, 'worn', 0.8)
     return at

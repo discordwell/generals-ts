@@ -84,7 +84,7 @@ function make(): Scene {
   // Goods.
   for (let k = 0; k < 16; k++) {
     const isLater = k % 2 === 1, alp = isLater ? k + 1 : k, side = isLater ? 1 : -1
-    make.base(at(k + 0.5, 160), at(k + 0.5, -900), side, { piles: [-60, -410] })
+    make.base(at(k + 0.5, 160), at(k + 0.5, -900), side)
     // Beside the mouth of the side valley, and up on the alp that two share.
     make.dock(make.place(at(k + 0.5 - side * 0.34, -330)), make.place(at(k + 0.5, 100)))
     make.derrick(make.place(at(k + 0.5 + side * 0.36, -150)))

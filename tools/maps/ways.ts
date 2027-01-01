@@ -144,8 +144,6 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
     })
     ways.areas.push({ name: `InnerPerimeter${start.number}`, isWater: false, points: ring(start.at, 500) }, { name: `OuterPerimeter${start.number}`, isWater: false, points: ring(start.at, 800) })
   }
-  const across = (file.width - 2 * file.border) * 10, up = (file.height - 2 * file.border) * 10
-  ways.areas.push({ name: 'CombatZone', isWater: false, points: ring([across / 2, up / 2], Math.min(across, up) * 0.12) })
   for (const { number, at } of [...starts].sort((p, q) => p.number - q.number)) waypoint(`Player_${number}_Start`, at)
   return ways
 }
