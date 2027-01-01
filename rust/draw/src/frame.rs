@@ -159,16 +159,17 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `suns` as `Weather` has them.
-    pub fn take(&mut self, frame: &Frame, models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them.
+    pub fn take(&mut self, frame: &Frame, left: &[Unit], models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
         let old = self.now;
         let new = (old + 1) % PLACES;
         self.now = new;
         self.places[new].frame = frame.head.frame;
         self.places[new].units.clear();
         self.places[new].units.extend_from_slice(frame.units);
+        self.places[new].units.extend_from_slice(left);
         self.places[new].names.clear();
-        self.places[new].names.extend(frame.units.iter().map(|unit| (unit.slot, unit.id)));
+        self.places[new].names.extend(frame.units.iter().chain(left).map(|unit| (unit.slot, unit.id)));
         self.lights.clear();
         // LightEnvironmentClass::Add_Light does not take those that are almost black.
         self.lights.extend(frame.lights.iter().filter(|light| light.diffuse.iter().any(|&part| part >= 0.05)));
@@ -179,7 +180,7 @@ impl Frames {
         }
 
         self.find_before(old, new);
-        self.set_bones(new, frame, models);
+        self.set_bones(new, frame, left, models);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
         self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before);
@@ -204,11 +205,11 @@ impl Frames {
         }));
     }
 
-    fn set_bones(&mut self, new: usize, frame: &Frame, models: &[Model]) {
+    fn set_bones(&mut self, new: usize, frame: &Frame, left: &[Unit], models: &[Model]) {
         let place = &mut self.places[new];
         place.bones.clear();
         place.bones_of.clear();
-        for (unit, own) in frame.units.iter().zip(&mut place.units) {
+        for (unit, own) in frame.units.iter().chain(left).zip(&mut place.units) {
             let first = (unit.controls >> 8) as usize;
             let controls = frame.controls.get(first..first + (unit.controls & 255) as usize).unwrap_or_default();
             let (controls, meshes) = controls.split_at(controls.iter().position(|control| control.kind == HIDE_MESH).unwrap_or(controls.len()));

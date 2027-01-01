@@ -264,6 +264,10 @@ impl Playing {
         self.set_pace(doing, all);
     }
 
+    pub fn has_just_shot(&self) -> bool {
+        self.since_shot == 0.0
+    }
+
     /// What the state wants. The first line that fits, and that he has a movement for
     fn wanted(&self, doing: &Doing, all: &impl Repertoire) -> &'static str {
         let is = |bits: u32| doing.states & bits != 0;

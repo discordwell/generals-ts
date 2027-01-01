@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use crate::enhance_drive::Drives;
 use crate::format::{Did, Unit, rows};
 use crate::gl;
-use crate::men_play::{Doing, Movement, Playing, Repertoire};
+use crate::men_play::{Doing, Movement, Part, Playing, Repertoire};
 use crate::pose::Pose;
 use crate::store::{Table, round_up};
 
@@ -27,6 +27,11 @@ const ROUND: u32 = 1 << 31;
 
 const TURN: u32 = 0;
 const PLACE: u32 = 1;
+const SIZE: u32 = 2;
+
+/// In `id` of what somebody has left behind, and its slot: behind all others.
+const LEFT: u32 = 1 << 31;
+pub const LEFT_SLOT: u32 = u32::MAX;
 
 struct Track {
     bone: usize,
@@ -110,6 +115,24 @@ impl Men {
         }
         let has_one = known.iter().any(|known: &Known| known.name.ends_with("/stand"));
         has_one.then_some(Men { parents, known, other: (other < bones).then_some(other as usize) })
+    }
+
+    /// How large a bone is there. None if the movement says nothing of it.
+    fn size_at(&self, Part { movement, second, .. }: Part, bone: usize) -> Option<f32> {
+        self.known[movement].tracks.iter().find(|track| track.bone == bone && track.what == SIZE).map(|track| track.at::<1>(second)[0])
+    }
+    fn loads(&self, part: Part) -> bool {
+        self.known[part.movement].name.ends_with("/load")
+    }
+    /// While he loads: what he has thrown away, if it is there now
+    fn thrown_away(&self, part: Part) -> Option<usize> {
+        self.other.filter(|&other| self.loads(part) && self.size_at(part, other).is_some_and(|size| size > 0.5))
+    }
+    /// While he loads: what he has taken off his back by now, and has no more when he is done
+    fn used_up(&self, part: Part) -> Option<usize> {
+        let tracks = self.loads(part).then_some(&self.known[part.movement].tracks)?;
+        let taken = tracks.iter().find(|track| track.what == SIZE && track.values[0] > 0.5 && track.values[track.values.len() - 1] < 0.5)?;
+        (taken.at::<1>(part.second)[0] < 0.5).then_some(taken.bone)
     }
 
     /// All bones in each picture of a movement, in the model
@@ -205,6 +228,18 @@ impl Man {
             made: vec![None; men.known.len()],
         })
     }
+
+    /// The row for one of the two movements between which he is. `step`: seconds since the frame before. A movement that nobody has made before him is now behind the others in `baked`.
+    fn says(&mut self, men: &Men, part: Part, step: f32, baked: &mut Vec<Pose>) -> [u32; 4] {
+        let Movement { seconds, is_round, .. } = men.known[part.movement].movement;
+        let (base, frames) = *self.made[part.movement].get_or_insert_with(|| {
+            let (poses, frames) = men.work_out(part.movement, self.size, &self.on_parents);
+            baked.extend(poses);
+            ((baked.len() - frames as usize * men.parents.len()) as u32, frames)
+        });
+        let steps = (if is_round { frames } else { frames - 1 }) as f32 / seconds;
+        [base, frames | if is_round { ROUND } else { 0 }, (part.second * steps).to_bits(), (part.pace * step * steps).to_bits()]
+    }
 }
 
 struct Own<'a> {
@@ -220,10 +255,30 @@ impl Repertoire for Own<'_> {
     }
 }
 
+struct Mine {
+    playing: Playing,
+    /// When he was seen last
+    seen: u32,
+    /// The spare one that he has loaded. With his next shot he has it again: then nobody looks at his back.
+    used_up: Option<usize>,
+    /// What he threw away lies where he stood, and goes with him no more.
+    left: Option<usize>,
+}
+
+/// What somebody threw away before an order took him away from there: it goes on by itself.
+struct Left {
+    id: u32,
+    unit: Unit,
+    part: Part,
+    bone: usize,
+}
+
 /// Who does what
 #[derive(Default)]
 pub struct Plays {
-    playing: BTreeMap<u32, (Playing, u32)>,
+    playing: BTreeMap<u32, Mine>,
+    left: Vec<Left>,
+    lefts: u32,
     drives: Drives,
     pub table: Option<Table>,
     rows: Vec<[u32; WORDS]>,
@@ -233,12 +288,31 @@ pub struct Plays {
 impl Plays {
     /// Before the men of a frame. `clock` is that of the game, in milliseconds, or 0; `frame` the number of the frame.
     pub fn begin(&mut self, clock: u32, frame: u32) {
-        self.clock = if clock == 0 { frame.wrapping_mul(STEP) } else { clock };
+        let was = std::mem::replace(&mut self.clock, if clock == 0 { frame.wrapping_mul(STEP) } else { clock });
+        let step = self.clock.wrapping_sub(was) as f32 / 1000.0;
+        self.left.iter_mut().for_each(|left| left.part.second += if step <= GONE { step } else { f32::INFINITY });
         self.rows.clear();
         if self.playing.len() > 64 {
             let now = self.clock;
-            self.playing.retain(|_, (_, seen)| now.wrapping_sub(*seen) as f32 <= GONE * 1000.0);
+            self.playing.retain(|_, mine| now.wrapping_sub(mine.seen) as f32 <= GONE * 1000.0);
         }
+    }
+
+    /// What lies about, for the frame that comes: each as a man of whom one sees nothing else
+    pub fn left(&mut self, men: Option<&Men>) -> Vec<Unit> {
+        self.left.retain(|left| men.is_some_and(|men| men.thrown_away(left.part).is_some()));
+        self.left.iter().map(|left| left.unit).collect()
+    }
+    /// Says it to the card in the same way.
+    pub fn lie(&mut self, men: &Men, man: &mut Man, id: u32, row: usize, baked: &mut Vec<Pose>) -> bool {
+        let Some(&Left { part, bone, .. }) = self.left.iter().find(|left| left.id == id) else { return false };
+        let count = baked.len();
+        let mut said = [0; WORDS];
+        said[..4].copy_from_slice(&man.says(men, part, 0.0, baked));
+        said[8] = 1f32.to_bits();
+        said[11] = u32::from_le_bytes([men.parents.len() as u8, 0, 0, bone as u8 + 1]);
+        self.say(row, said);
+        baked.len() > count
     }
 
     /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. True if he makes a movement that nobody has made before him, and that is now
@@ -246,35 +320,49 @@ impl Plays {
     pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, baked: &mut Vec<Pose>) -> bool {
         let Did { states, shots, hit, lasts, number } = unit.did();
         let all = Own { men, can: &man.can };
-        let before =
-            self.playing.remove(&number).map(|(playing, seen)| (playing, self.clock.wrapping_sub(seen) as f32 / 1000.0)).filter(|&(_, step)| step <= GONE);
-        let step = before.as_ref().map_or(0.0, |&(_, step)| step);
+        let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
+        let step = before.as_ref().map_or(0.0, |&(step, _)| step);
         let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / man.size;
         let doing = Doing { states, shots, hit, speed, lasts, number };
-        let playing = match before {
-            Some((mut playing, _)) => {
-                if step > 0.0 {
-                    playing.go_on(&doing, &all, step);
-                }
-                playing
-            }
-            None => Playing::begin(&doing, &all),
+        let mut mine = match before {
+            Some((_, mine)) => mine,
+            None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None },
         };
+        let gone = [mine.used_up, mine.left];
+        if step > 0.0 {
+            let was = mine.playing.now;
+            mine.playing.go_on(&doing, &all, step);
+            let now = mine.playing.now;
+            mine.used_up = men.used_up(now).or(mine.used_up).filter(|_| !mine.playing.has_just_shot());
+            mine.left = mine.left.filter(|_| !men.loads(now));
+            if let Some(bone) = men.thrown_away(was).filter(|_| was.movement != now.movement) {
+                let id = LEFT | self.lefts;
+                self.lefts = (self.lefts + 1) % LEFT;
+                self.left.push(Left {
+                    id,
+                    unit: Unit { id, slot: LEFT_SLOT, controls: 0, ..*unit },
+                    part: Part { second: was.second + was.pace * step, ..was },
+                    bone,
+                });
+                mine.left = Some(bone);
+            }
+        }
+        let playing = &mine.playing;
         let count = baked.len();
         let mut said = [0; WORDS];
         for (part, to) in [&playing.now, &playing.before].into_iter().zip(said.chunks_exact_mut(4)) {
-            let Movement { seconds, is_round, .. } = men.known[part.movement].movement;
-            let (base, frames) = *man.made[part.movement].get_or_insert_with(|| {
-                let (poses, frames) = men.work_out(part.movement, man.size, &man.on_parents);
-                baked.extend(poses);
-                ((baked.len() - frames as usize * men.parents.len()) as u32, frames)
-            });
-            let steps = (if is_round { frames } else { frames - 1 }) as f32 / seconds;
-            to.copy_from_slice(&[base, frames | if is_round { ROUND } else { 0 }, (part.second * steps).to_bits(), (part.pace * step * steps).to_bits()]);
+            to.copy_from_slice(&man.says(men, *part, step, baked));
         }
-        said[8..].copy_from_slice(&[playing.over.to_bits(), (playing.over_pace * step).to_bits(), number, men.parents.len() as u32]);
+        // Until the next frame what he leaves behind is still with him.
+        let [used_up, left] = [mine.used_up, gone[1].and(mine.left)].map(|bone| bone.map_or(0, |bone| bone as u8 + 1));
+        said[8..].copy_from_slice(&[
+            playing.over.to_bits(),
+            (playing.over_pace * step).to_bits(),
+            number,
+            u32::from_le_bytes([men.parents.len() as u8, used_up, left, 0]),
+        ]);
         self.say(row, said);
-        self.playing.insert(number, (playing, self.clock));
+        self.playing.insert(number, Mine { seen: self.clock, ..mine });
         baked.len() > count
     }
 
@@ -336,9 +424,13 @@ Bone madeBy(uvec4 part, uint bone) {
   at = isRound ? at - count * floor(at / count) : clamp(at, 0., count - 1.);
   float whole = min(floor(at), count - 1.);
   uint one = uint(whole), next = one + 1u < frames ? one + 1u : isRound ? 0u : one;
-  return mixed(poseAt(part.x + one * made.how.w + bone), poseAt(part.x + next * made.how.w + bone), at - whole);
+  uint bones = made.how.w & 255u;
+  return mixed(poseAt(part.x + one * bones + bone), poseAt(part.x + next * bones + bone), at - whole);
 }
 bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
+  // Two bones of which nothing is there now, and one beside which there is nothing else: each its number and 1
+  uvec3 away = (uvec3(made.how.w) >> uvec3(8, 16, 24)) & 255u;
+  if (bone + 1u == away.x || bone + 1u == away.y || away.z != 0u && bone + 1u != away.z) return false;
   Bone is = madeBy(made.now, bone);
   float over = uintBitsToFloat(made.how.x) - (1. - eye.w) * uintBitsToFloat(made.how.y);
   if (over < 1.) is = mixed(madeBy(made.before, bone), is, max(over, 0.));
@@ -379,6 +471,101 @@ mod tests {
         let last = poses[61];
         assert!((0..3).all(|k| (last.place[k] - [6.0, 0.0, 4.0][k]).abs() < 1e-4), "{last:?}");
         assert!((0..3).all(|k| (rotate(last.turn, [0.0, 1.0, 0.0])[k] - [0.0, 0.0, 1.0][k]).abs() < 1e-4), "{last:?}");
+    }
+
+    /// A root with `other` and a spare one; in `load` the first is there from the second 2 to 5, and the second is gone from 2 on.
+    fn loader() -> (Men, Man) {
+        let f = f32::to_bits;
+        let pose = [f(0.0), f(0.0), f(0.0), f(1.0), f(0.0), f(0.0), f(0.0), f(1.0)];
+        let text = |name: &str| {
+            let mut bytes = name.as_bytes().to_vec();
+            bytes.resize(name.len().next_multiple_of(4), 0);
+            [vec![name.len() as u32], bytes.chunks(4).map(|four| u32::from_le_bytes(four.try_into().unwrap())).collect()].concat()
+        };
+        let mut words = vec![3, 5, 1];
+        for parent in [u32::MAX, 0, 0] {
+            words.push(parent);
+            words.extend(pose);
+        }
+        for (name, seconds, is_round, way) in [("tube/stand", 1.0, 1, 0.0), ("tube/aim", 1.0, 1, 0.0), ("tube/fire", 0.5, 0, 0.0), ("tube/run", 1.0, 1, 20.0)] {
+            words.extend(text(name));
+            words.extend([f(seconds), is_round, f(way), 0]);
+        }
+        words.extend(text("tube/load"));
+        words.extend([f(6.0), 1, f(0.0), 2, 1, SIZE, 4]);
+        words.extend([0.0, 2.0, 4.9, 5.1, 0.0, 1.0, 1.0, 0.0].map(f));
+        words.extend([2, SIZE, 3]);
+        words.extend([0.0, 2.0, 6.0, 1.0, 0.0, 0.0].map(f));
+        let men = Men::read(&words).unwrap();
+        let man = [text("tube"), vec![3, 0, 0, f(1.0)], pose.repeat(3)].concat();
+        let man = Man::read(&man, &men).unwrap();
+        (men, man)
+    }
+    /// Somebody who has shot once and then waits, until he has loaded for so many seconds. None if he does not want to load.
+    fn loads_until(second: f32, number: u32) -> Option<(Men, Man, Plays, Unit)> {
+        let (men, mut man) = loader();
+        let mut plays = Plays::default();
+        let mut unit = Unit { place: [70.0, 30.0, 5.0], sun: f32::from_bits(number), ..Unit::default() };
+        for frame in 1..300 {
+            unit.treads[0] = (frame > 1) as i16;
+            plays.begin(0, frame);
+            plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Vec::new());
+            let now = plays.playing[&number].playing.now;
+            if men.loads(now) && now.second >= second {
+                return Some((men, man, plays, unit));
+            }
+        }
+        None
+    }
+    /// Bones that are away from him, and the one beside which there is nothing, as the shader gets them
+    fn away(plays: &Plays, row: usize) -> [u8; 3] {
+        let [bones, away @ ..] = plays.rows[row][11].to_le_bytes();
+        assert_eq!(bones, 3);
+        away
+    }
+
+    #[test]
+    fn what_he_threw_away_lies_where_he_stood_when_an_order_comes_and_his_spare_one_is_used_up_until_he_shoots() {
+        let (men, mut man, mut plays, stood) = (1..9).find_map(|number| loads_until(3.0, number)).unwrap();
+        let first = plays.clock / STEP + 1;
+        let mut unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), ..stood };
+        let mut lay = 0;
+        for frame in first..first + 90 {
+            let left = plays.left(Some(&men));
+            plays.begin(0, frame);
+            unit.place[0] += 0.7;
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Vec::new());
+            if frame == first {
+                assert!(left.is_empty());
+                assert_eq!(away(&plays, 0), [3, 0, 0], "in this frame it is still with him");
+                continue;
+            }
+            assert_eq!(away(&plays, 0), [3, 2, 0]);
+            for it in &left {
+                assert_eq!((it.place[0] - stood.place[0]).round(), 1.0, "where he was in the frame in which the order came");
+                assert!(!plays.lie(&men, &mut man, it.id, 1, &mut Vec::new()));
+                assert_eq!(away(&plays, 1), [0, 0, 2]);
+                lay += 1;
+            }
+        }
+        assert!((57..63).contains(&lay), "once, and until it has sunk into the ground, two seconds later: {lay} frames");
+        unit.treads[0] = 2;
+        plays.begin(0, first + 90);
+        plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Vec::new());
+        assert_eq!(away(&plays, 0), [0, 2, 0]);
+    }
+
+    #[test]
+    fn who_has_not_taken_it_yet_when_an_order_comes_keeps_his_spare_one() {
+        let (men, mut man, mut plays, unit) = (1..9).find_map(|number| loads_until(0.5, number)).unwrap();
+        let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), ..unit };
+        for frame in 1..30 {
+            let next = plays.clock / STEP + 1;
+            assert!(plays.left(Some(&men)).is_empty(), "{frame}");
+            plays.begin(0, next);
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Vec::new());
+            assert_eq!(away(&plays, 0), [0; 3]);
+        }
     }
 
     #[test]

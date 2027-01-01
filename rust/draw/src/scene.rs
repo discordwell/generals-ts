@@ -10,7 +10,7 @@ use crate::enhance_curves::Bent;
 use crate::enhance_holes::Hole;
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
-use crate::enhance_men::{Men, Plays};
+use crate::enhance_men::{LEFT_SLOT, Men, Plays};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
 use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
@@ -437,6 +437,11 @@ impl Scene {
             }
             let (Some(men), Some(man)) = (&self.men, self.ours.man(group.model)) else { continue };
             for at in group.all() {
+                let (slot, id) = self.frames.name(at);
+                if slot == LEFT_SLOT {
+                    self.is_new |= self.plays.lie(men, man, id, self.frames.row(at), &mut self.baked);
+                    continue;
+                }
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
                 self.is_new |= self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.baked);
@@ -511,7 +516,8 @@ impl Scene {
         }
         let clock = frame.head.clock;
         self.frames.lain.is_winter = self.enhance.has(0, Without::Snow) && self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold());
-        self.frames.take(&frame, &self.models, &self.weather.suns);
+        let left = self.plays.left(self.men.as_ref());
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns);
         self.play(clock);
         self.look_at_houses();
         self.throw_powder(&frame);
