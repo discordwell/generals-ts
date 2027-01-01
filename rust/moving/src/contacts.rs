@@ -284,45 +284,52 @@ impl PhysicsBehavior {
         }
         // ok, add this to our list-of-overlapped-things.
         w[this].m_currentOverlap = w.getID(other);
+        let isPast = isPastCrushPoint(w, other);
         if w[this].m_previousOverlap != w.getID(other) {
+            // yes, that's right -- we don't want to do damage, just to trigger the minor DamageFX, if any
             crush(w, other, 0.0)
         }
-
-        let Some(body) = Object::getActiveBody(w, other) else { return true };
-        let (frontCrushed, backCrushed) = (w[body].m_frontCrushed, w[body].m_backCrushed);
-        if frontCrushed && backCrushed {
-            return true;
-        }
-        let (dir, crusheeDir) = (w[me].getUnitDirectionVector2D(), w[other].getUnitDirectionVector2D());
-        let (crusherPos, crusheePos) = (*w[me].getPosition(), *w[other].getPosition());
-        let crushPointOffsetDistance = w[other].m_geometryInfo.m_majorRadius / 2.0;
-        let crushPointOffset = Coord3D { x: crusheeDir.x * crushPointOffsetDistance, y: crusheeDir.y * crushPointOffsetDistance, z: 0.0 };
-        // First decide which crush point has the shortest perp to our direction ray.
-        let crushTarget = if frontCrushed {
-            // Degenerate case; there is only one point to consider.
-            CrushEnum::BACK_END_CRUSH
-        } else if backCrushed {
-            CrushEnum::FRONT_END_CRUSH
-        } else {
-            whichEnd(&w[me], &crusheePos, &crushPointOffset)
-        };
-        let sign = match crushTarget {
-            CrushEnum::FRONT_END_CRUSH => 1.0,
-            CrushEnum::BACK_END_CRUSH => -1.0,
-            _ => 0.0,
-        };
-        // And just because there is only one crush point left doesn't
-        // mean we automatically get it. (1.5x)^2 means if we are outside the crushed
-        // front point, we will not auto get the back point (only 3/8 car spread)
-        // Then ask ourselves if we have passed the correct crush point (dot < 0).
-        let distanceTooFarSquared = (2.25 * crushPointOffsetDistance as f64 * crushPointOffsetDistance as f64) as Real;
-        let (dx, dy) = (crusheePos.x + sign * crushPointOffset.x - crusherPos.x, crusheePos.y + sign * crushPointOffset.y - crusherPos.y);
-        if dir.x * dx + dir.y * dy < 0.0 && dx * dx + dy * dy < distanceTooFarSquared {
+        if isPast {
             // do a boat load of crush damage, and the onDie will handle cases like crushed car object
             crush(w, other, HUGE_DAMAGE_AMOUNT)
         }
         true
     }
+}
+
+/// Whether the one whose turn it is has driven over the end of the other one that lies in his way, or over his middle
+fn isPastCrushPoint(w: &W, other: Obj) -> bool {
+    let me = w.me().idx();
+    let Some(body) = Object::getActiveBody(w, other) else { return false };
+    let (frontCrushed, backCrushed) = (w[body].m_frontCrushed, w[body].m_backCrushed);
+    if frontCrushed && backCrushed {
+        return false;
+    }
+    let (dir, crusheeDir) = (w[me].getUnitDirectionVector2D(), w[other].getUnitDirectionVector2D());
+    let (crusherPos, crusheePos) = (*w[me].getPosition(), *w[other].getPosition());
+    let crushPointOffsetDistance = w[other].m_geometryInfo.m_majorRadius / 2.0;
+    let crushPointOffset = Coord3D { x: crusheeDir.x * crushPointOffsetDistance, y: crusheeDir.y * crushPointOffsetDistance, z: 0.0 };
+    // First decide which crush point has the shortest perp to our direction ray.
+    let crushTarget = if frontCrushed {
+        // Degenerate case; there is only one point to consider.
+        CrushEnum::BACK_END_CRUSH
+    } else if backCrushed {
+        CrushEnum::FRONT_END_CRUSH
+    } else {
+        whichEnd(&w[me], &crusheePos, &crushPointOffset)
+    };
+    let sign = match crushTarget {
+        CrushEnum::FRONT_END_CRUSH => 1.0,
+        CrushEnum::BACK_END_CRUSH => -1.0,
+        _ => 0.0,
+    };
+    // And just because there is only one crush point left doesn't
+    // mean we automatically get it. (1.5x)^2 means if we are outside the crushed
+    // front point, we will not auto get the back point (only 3/8 car spread)
+    // Then ask ourselves if we have passed the correct crush point (dot < 0).
+    let distanceTooFarSquared = (2.25 * crushPointOffsetDistance as f64 * crushPointOffsetDistance as f64) as Real;
+    let (dx, dy) = (crusheePos.x + sign * crushPointOffset.x - crusherPos.x, crusheePos.y + sign * crushPointOffset.y - crusherPos.y);
+    dir.x * dx + dir.y * dy < 0.0 && dx * dx + dy * dy < distanceTooFarSquared
 }
 
 /// Object::onCollide with the ground, for whose turn it is: each of its modules hears it.

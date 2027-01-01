@@ -7,7 +7,7 @@ use math::basetype::Coord3D;
 use object::*;
 use std::sync::Arc;
 use threads::Threads;
-use world::{Class, Order, World};
+use world::{Class, Now, Order, World};
 
 const FAST: Order = Order::Fast(1);
 const NEAR: Real = 1.5;
@@ -311,4 +311,27 @@ fn a_soldier_takes_a_vehicle_without_a_driver() {
         assert_eq!(player(&f.w, truck), f.w[f.team].m_player, "{order:?}");
         assert_eq!(men.iter().filter(|man| f.w.isThere(**man)).count(), 1, "{order:?}")
     }
+}
+
+/// In the fast order whoever looks at somebody to whom he has just done something sees what was before. Nothing here does.
+#[test]
+fn nobody_looks_again_at_whom_he_has_changed() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let (tank, truck, man) = (f.tank, f.truck, f.man);
+        let all: Vec<Obj> = (0..24).map(|i| f.put([tank, truck, man][i % 3], (i % 6) as Real * 25.0, (i / 6) as Real * 25.0)).collect();
+        let enemies = f.enemies;
+        for i in 0..6 {
+            f.putOf(enemies, truck, 200.0, i as Real * 20.0);
+        }
+        let to = |x: Real, y: Real| move |w: &mut Now, all: &[Obj]| AIGroup_groupMoveToPosition(w, all, &at(x, y), false, CommandSourceType::CMD_FROM_PLAYER);
+        f.w.now(all[0], |w| to(400.0, 50.0)(w, &all));
+        (0..200).for_each(|_| logic::update(&mut f.w));
+        f.w.now(all[0], |w| AIGroup_groupCreateFormation(w, &all, CommandSourceType::CMD_FROM_PLAYER));
+        f.w.now(all[0], |w| to(0.0, 50.0)(w, &all));
+        (0..200).for_each(|_| logic::update(&mut f.w));
+        f.w.now(all[0], |w| AIGroup_groupScatter(w, &all, CommandSourceType::CMD_FROM_PLAYER));
+        (0..100).for_each(|_| logic::update(&mut f.w))
+    }
+    assert_eq!(world::readAgain(), Vec::<String>::new())
 }
