@@ -42,6 +42,7 @@ struct Sign {
     team: Option<Idx<Team>>,
     words: [u32; 5],
     body: [u32; 2],
+    progress: u16,
     isDead: bool,
     isHidden: bool,
 }
@@ -373,6 +374,7 @@ impl Door {
             team: me.m_team,
             words: [at.x, at.y, at.z, me.getOrientation(), me.m_constructionPercent].map(f32::to_bits),
             body,
+            progress: progressOf(w, &twin.kind),
             isDead: me.isEffectivelyDead(),
             isHidden: self.heard.hidden.contains(&twin.id),
         };
@@ -476,6 +478,11 @@ pub(crate) fn halves(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
 }
 
+/// 0: it makes nothing. Or 1 and how far in percent the first one is.
+fn progressOf(w: &W, kind: &Kind) -> u16 {
+    let first = kind.production.and_then(|production| w[production].m_productionQueue.first());
+    first.map_or(0, |entry| 1 + entry.m_percentComplete as u16)
+}
 fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
@@ -535,7 +542,6 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
     let knows = if garrison.is_some() { seems | 1 << ModelConditionFlagType::MODELCONDITION_GARRISONED.0 } else { seems };
     let weapon = me.getCurrentWeapon().map_or(0, |weapon| w[weapon].m_ammoInClip & 0xff);
     let percent = if is(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) { me.m_constructionPercent as i32 } else { 101 };
-    let queue = twin.kind.production.and_then(|production| w[production].m_productionQueue.first());
     Thing {
         id: twin.id,
         marks,
@@ -559,7 +565,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, passed: i32) -> Thing {
         seemsConditions: halves(seems),
         task: me.m_ai.map_or(0, |ai| w[ai].m_stateMachine.m_currentState as u16),
         load: weapon as u16 | (inside as u16) << 8,
-        progress: queue.map_or(0, |entry| 1 + entry.m_percentComplete as u16),
+        progress: progressOf(w, &twin.kind),
         holder: None,
         cells: [0; 2],
     }
