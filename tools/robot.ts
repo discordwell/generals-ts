@@ -840,7 +840,9 @@ export class Robot {
       const after = await this.look()
       const alive = after.mine.filter(({ id }) => selected.some(other => other.id === id))
       const how = isNear ? 'by a click on it' : `${onRadar ? 'by radar' : 'in the picture'}, ${attackMove ? 'button' : 'key'}`
-      if (alive.length > 0 && alive.every(({ isIdle }) => isIdle) && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how} ${who(foe)}: ${alive.map(who).join(', ')}`)
+      // Who has no weapon, as a saboteur, stays where he is at such a click, in both engines.
+      const isArmed = await this.ask(ids => ids.some(id => Engine.G.TheGameLogic!.findObjectByID(id as 0)?.hasAnyWeapon()), alive.map(({ id }) => id))
+      if (isArmed && alive.every(({ isIdle }) => isIdle) && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how} ${who(foe)}: ${alive.map(who).join(', ')}`)
       this.count(`attack ${how}`)
       this.say(`${threat ? 'defends' : 'attack'} with ${selected.length} at ${foe.name}, ${Math.round(distance(lead, foe))} away, ${how}; ${seen.enemies.filter(({ isBuilding }) => isBuilding).length} buildings and ${seen.enemies.filter(({ isBuilding }) => !isBuilding).length} units left`)
     }

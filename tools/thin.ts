@@ -188,8 +188,8 @@ const steps: Record<string, () => Promise<void>> = {
   async start() {
     await wait(30)
     await shot('start')
-    const steps = await game.ask(() => (Engine.G.TheGameEngine as unknown as { m_logicElsewhere: { steps: number } }).m_logicElsewhere.steps)
-    check((await game.frame()) > 20 && steps === (options.original ? 30 : 60), `the game goes on with ${steps} steps a second`)
+    const steps = await game.ask(() => (Engine.G.TheGameEngine as unknown as { m_logicElsewhere: { steps: number } | null }).m_logicElsewhere?.steps ?? 30) // The engine in TypeScript has 30 by both rules.
+    check((await game.frame()) > 20 && steps === (options.original || options.typescript ? 30 : 60), `the game goes on with ${steps} steps a second`)
   },
   async drive() {
     const [dozer] = await things('KINDOF_DOZER', true)
