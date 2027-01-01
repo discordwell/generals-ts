@@ -60,15 +60,18 @@ impl AISkirmishPlayer {
             Self::lookAround(w, this);
             Self::mourn(w, this)
         });
-        w.timed("build", |w| {
-            Self::saveWorkers(w, this);
-            Self::lookAfterSites(w, this)
-        });
-        w.timed("spend", |w| {
-            Self::learn(w, this);
-            Self::spend(w, this);
-            Self::hack(w, this)
-        });
+        w.timed("learn", |w| Self::learn(w, this));
+        // With the large plans growth.rs builds and the teams of its side are trained.
+        if !hasLargePlans(w) {
+            w.timed("build", |w| {
+                Self::saveWorkers(w, this);
+                Self::lookAfterSites(w, this)
+            });
+            w.timed("spend", |w| {
+                Self::spend(w, this);
+                Self::hack(w, this)
+            })
+        }
         w.timed("lead", |w| Self::leadTroops(w, this));
         if ways::AIM() > 0.0 {
             w.timed("aim", |w| Self::aim(w, this))

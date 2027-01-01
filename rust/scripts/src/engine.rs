@@ -594,8 +594,8 @@ impl ScriptEngine {
             GameDifficulty::DIFFICULTY_EASY => script.m_easy,
             GameDifficulty::DIFFICULTY_NORMAL => script.m_normal,
             GameDifficulty::DIFFICULTY_HARD => script.m_hard,
-            // It knows by itself what to do. The scripts of a side would give it money from nowhere and sight through the fog.
-            GameDifficulty::DIFFICULTY_BRUTAL => false,
+            // In a small war, and when it begins, it knows by itself what to do.
+            GameDifficulty::DIFFICULTY_BRUTAL => script.m_hard && hasLargePlans(w),
             _ => true,
         };
         // If we are doing peridic evaluation, check the frame.

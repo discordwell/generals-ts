@@ -67,7 +67,7 @@ impl AIPlayer {
         let desiredGatherers = side.map_or(0, |side| match difficulty {
             GameDifficulty::DIFFICULTY_EASY => side.m_easy,
             GameDifficulty::DIFFICULTY_NORMAL => side.m_normal,
-            GameDifficulty::DIFFICULTY_HARD => side.m_hard,
+            GameDifficulty::DIFFICULTY_HARD | GameDifficulty::DIFFICULTY_BRUTAL => side.m_hard,
             _ => 0,
         });
         let info = &mut w[player].m_pBuildList[i];
