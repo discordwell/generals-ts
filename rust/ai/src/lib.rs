@@ -70,7 +70,6 @@ pub fn fill() {
     slots::AIGroup_groupScatter.fill(aigroup::groupScatter);
     slots::AIGroup_setWeaponLockForGroup.fill(aigroup::setWeaponLockForGroup);
     slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);
-    slots::AIGroup_setMineClearingDetail.fill(aigroup::setMineClearingDetail);
     slots::AIUpdateInterface_executeWaypointQueue.fill(AIUpdateInterface::executeWaypointQueue);
     slots::AIGroup_groupCreateFormation.fill(columns::groupCreateFormation);
     slots::AIGroup_isIdle.fill(aigroup::isIdle);
@@ -80,7 +79,5 @@ pub fn fill() {
     slots::AIGroup_groupAttackMoveToPosition.fill(aigroup::groupAttackMoveToPosition);
     slots::AIGroup_groupGuardPosition.fill(aigroup::groupGuardPosition);
     slots::AIGroup_groupGuardObject.fill(aigroup::groupGuardObject);
-    slots::AIGroup_setWeaponLockForGroup.fill(aigroup::setWeaponLockForGroup);
-    slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);
     slots::AIGroup_setMineClearingDetail.fill(aigroup::setMineClearingDetail)
 }
