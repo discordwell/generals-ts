@@ -27,11 +27,12 @@
 //!     line flip GAME [players=2] [flips=100] [seed=1]
 //!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
 //!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
-//!     line wild 1-40 [rate=30] [rates=701] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [many=12] [rules=original] [pro=RULES] [balance=FILE] [keep=FOLDER]
+//!     line wild 1-40 [rate=30] [rates=701] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [many=12] [rules=original] [pro=RULES] [balance=FILE] [whole=yes] [keep=FOLDER]
 //!                                         games of people who press whatever is there, each from its number, on three machines: one thread, four from the end of every batch, and one that every so many steps goes on from
 //!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game, and with all=yes every game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops.
 //!                                         A fourth of them, or all with `rates`, goes on with the other number of frames a second each time after so many steps
 //!                                         `many`: so many players, a third of them people, on a map that has room for them. `balance`: a balance set as `judge/balance.ts --line` writes it
+//!                                         `whole`: and at each sum whatever is kept in two places and does not say the same in both, and who points to somebody who is gone: whole.rs
 //!     line late GAME [every=600]          plays it with frames that begin with a high number, lets a copy go on with 30 in place of 60 a second now and then, and names whatever has such a number still: it stands in no list
 //!                                         of xfer/src/rate.rs
 //!     line referee [port=8200] [most=4]   plays along in rooms of a relay on this machine, in so many games at once: src/net/referee.ts
@@ -54,6 +55,7 @@ mod hundred;
 mod referee;
 mod time;
 mod trucks;
+mod whole;
 mod wild;
 
 use line::{Game, History, Start, recording};

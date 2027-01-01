@@ -238,6 +238,33 @@ impl World {
         }
     }
 
+    /// For a test: who still points to a row that nobody has any more. Somebody new gets it, and then the reference is one to him. Whose it is, by his number, and the field
+    pub fn dangling(&self) -> Vec<(&'static str, u32, String)> {
+        let mut all = Vec::new();
+        let mut look = |part: &'static str, whose: u32, (bytes, names): (Vec<u8>, Names)| {
+            for at in &names.references {
+                let bits = u32::from_le_bytes([0, 1, 2, 3].map(|i| bytes[at + i]));
+                if self.owner_of(bits) == 0 {
+                    all.push((part, whose, names.of(*at).0))
+                }
+            }
+        };
+        for pool in self.pools.iter().flatten() {
+            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+                let mut shown = (Vec::new(), Names::default());
+                // SAFETY: a row of the class is there.
+                unsafe { (pool.info.show)(pool.at(place), &mut shown.0, &mut shown.1) };
+                look(pool.info.name, self.number_at(pool, place), shown)
+            }
+        }
+        for entry in self.ones.iter().flatten() {
+            let mut shown = (Vec::new(), Names::default());
+            (entry.show)(&*entry.one, &mut shown.0, &mut shown.1);
+            look(entry.name, 0, shown)
+        }
+        all
+    }
+
     /// For a test: some bit of the state is another from now on, as if the memory of this machine had a fault. Which one follows from the number. What it was, or nothing where it could not be.
     pub fn spoil(&mut self, number: u64) -> Option<String> {
         let mut rest = number;

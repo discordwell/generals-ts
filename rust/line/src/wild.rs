@@ -587,6 +587,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
         assert!(people.len() == slots.len(), "not all are there: {people:?}");
         let dice = &mut Dice(seed as u64);
         let (mut wrong, mut away) = (0, Vec::new());
+        let (mut known, mut owners) = (std::collections::BTreeSet::new(), crate::whole::Owners::new());
         for step in 0..steps {
             if step % every == 0 {
                 third.take(&first.state()).unwrap_or_else(|error| panic!("the state: {}", error.0))
@@ -611,6 +612,15 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             if step % every > 2 && step % 10 != 0 {
                 continue;
             }
+            if words.get("whole").is_some() {
+                for fault in crate::whole::faults(&mut first.world, &mut owners) {
+                    // Each only once, whoever it is
+                    let kind: String = fault.chars().filter(|it| !it.is_ascii_digit()).collect();
+                    if known.insert(kind) {
+                        println!("{seed}: step {step}: {fault}")
+                    }
+                }
+            }
             let sum = first.sum();
             for (other, what) in [(&second, "with four threads, from the end"), (&third, "from the state of the first")] {
                 if other.sum() != sum {
@@ -625,6 +635,9 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             if wrong > 0 {
                 return false;
             }
+        }
+        if !known.is_empty() {
+            return false;
         }
         let w = &first.world;
         println!("{seed}: good, {} things, {:08x}, rate {rate}, {text}", w.the::<GameLogic>().objects.len(), first.sum());

@@ -33,6 +33,8 @@ use text::{AsciiString, UnicodeString};
 pub struct Names {
     all: Vec<(usize, usize, Name)>,
     depth: usize,
+    /// Where there are references to rows of the world
+    pub references: Vec<usize>,
 }
 enum Name {
     Field(&'static str),
@@ -335,6 +337,10 @@ impl<T: State + Default> State for VecDeque<T> {
         (self.len() as u32).put(to);
         self.iter().for_each(|it| it.put(to))
     }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        (self.len() as u32).put(to);
+        names.elements(self.iter(), to)
+    }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         let length = length(from)?;
         self.clear();
@@ -404,6 +410,10 @@ impl<A: State, B: State> State for (A, B) {
     fn put(&self, to: &mut Vec<u8>) {
         self.0.put(to);
         self.1.put(to)
+    }
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        self.0.show(to, names);
+        self.1.show(to, names)
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.0.take(from)?;

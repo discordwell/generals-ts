@@ -166,6 +166,10 @@ impl<T> State for Idx<T> {
     fn put(&self, to: &mut Vec<u8>) {
         self.bits().put(to)
     }
+    fn show(&self, to: &mut Vec<u8>, names: &mut xfer::Names) {
+        names.references.push(to.len());
+        self.put(to)
+    }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let mut bits = 0u32;
         bits.take(from)?;
