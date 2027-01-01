@@ -153,7 +153,7 @@ const held = (): string => spawnSync('sh', ['-c', 'top -l 1 -o mem -n 30 -stats 
 const ALL = -1n, SECOND = 1_000_000_000n
 const leb = (value: bigint): number[] => value === ALL ? [0x7f] : value < 64n ? [Number(value)] : [Number(value & 127n) | 128, ...leb(value >> 7n)]
 /** A program whose function waits again and again in the memory, `time` nanoseconds each time, and calls the page in between when `calls` says so. */
-function waiting(time: bigint, calls: boolean): number[] {
+function programThatWaits(time: bigint, calls: boolean): number[] {
   const part = (kind: number, content: number[]): number[] => [kind, content.length, ...content]
   const body = [0, 3, 64, 65, 0, 65, 0, 66, ...leb(time), 254, 1, 2, 0, 26, ...(calls ? [16, 0] : []), 12, 0, 11, 11]
   return [0, 97, 115, 109, 1, 0, 0, 0, ...part(1, [1, 96, 0, 0]), ...part(2, [2, 1, 101, 1, 102, 0, 0, 1, 101, 1, 109, 2, 3, 1, 128, 128, 1]), ...part(3, [1, 0]), ...part(7, [1, 1, 119, 0, 1]), ...part(10, [1, body.length, ...body])]
@@ -185,8 +185,8 @@ const PARTS: Record<string, () => Promise<void>> = {
   async threads() {
     say('before', held())
     for (const [kind, code] of Object.entries({
-      'JavaScript that waits a second at a time': game('1000', null), 'a program that waits a second at a time': game('Infinity', waiting(SECOND, false)), 'the same, and calls the page in between': game('Infinity', waiting(SECOND, true)),
-      'JavaScript that waits for ever': game('Infinity', null), 'a program that waits for ever': game('Infinity', waiting(ALL, false)),
+      'JavaScript that waits a second at a time': game('1000', null), 'a program that waits a second at a time': game('Infinity', programThatWaits(SECOND, false)), 'the same, and calls the page in between': game('Infinity', programThatWaits(SECOND, true)),
+      'JavaScript that waits for ever': game('Infinity', null), 'a program that waits for ever': game('Infinity', programThatWaits(ALL, false)),
     })) {
       say(`a game: ${kind}`, [await run(code, 'game', 60), held()])
       await run('game.terminate()')
