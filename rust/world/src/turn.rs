@@ -7,6 +7,7 @@ use crate::pools::Raw;
 use crate::updates::UpdateModule;
 use crate::world::{One, World, row};
 use math::randomvalue::RandomStream;
+use math::real::realBits;
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut, Index, IndexMut};
 
@@ -165,13 +166,36 @@ impl<'a> W<'a> {
 
     /// GameLogicRandomValue
     #[inline]
+    #[track_caller]
     pub fn int(&mut self, lo: i32, hi: i32) -> i32 {
-        if self.isExact() { self.world_mut().random.int(lo, hi) } else { self.out.random.int(lo, hi) }
+        if !self.isExact() {
+            return self.out.random.int(lo, hi);
+        }
+        let (before, number) = (self.world().random.draws, self.world_mut().random.int(lo, hi));
+        self.drawn(before, |who| format!("i32 {lo} {hi} {number} {who}"));
+        number
     }
     /// GameLogicRandomValueReal
     #[inline]
+    #[track_caller]
     pub fn real(&mut self, lo: f32, hi: f32) -> f32 {
-        if self.isExact() { self.world_mut().random.real(lo, hi) } else { self.out.random.real(lo, hi) }
+        if !self.isExact() {
+            return self.out.random.real(lo, hi);
+        }
+        let (before, number) = (self.world().random.draws, self.world_mut().random.real(lo, hi));
+        self.drawn(before, |who| format!("f32 {:08x} {:08x} {:08x} {who}", realBits(lo), realBits(hi), realBits(number)));
+        number
+    }
+    /// For the judge: a number has been drawn, unless there was none to draw.
+    #[inline]
+    #[track_caller]
+    fn drawn(&mut self, before: u32, text: impl FnOnce(&std::panic::Location) -> String) {
+        let world = self.world_mut();
+        if let Some(drawn) = &mut world.drawn
+            && world.random.draws != before
+        {
+            drawn.push(text(std::panic::Location::caller()))
+        }
     }
 
     // ---- what is done

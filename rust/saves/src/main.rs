@@ -7,6 +7,7 @@
 //!         dump=OUT         the judge's dump of each frame, in detail=6001-6002 with all fields
 //!         turns= parts= holes= deeds=OUT    frames with holes: object/src/holes.rs
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
+//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 use files::FileSystem;
 use object::{Holes, ModuleClasses, Obj, Rules, Team, ThingTemplateRef, setTransformMatrix, swallowed};
@@ -103,6 +104,27 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// As judge/rustturns.ts does it with the other engine.
+fn turns(file: &str, words: &[String]) -> Result<(), String> {
+    let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
+    let read = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string).map_err(|error| error.to_string());
+    let rules = theRules();
+    let mut w = load(file, &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
+    let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
+    let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);
+    let mut out = std::fs::File::create(word("log").ok_or("log= is missing")?).map_err(|error| error.to_string())?;
+    let mut text = saves::listen(&mut w, &rules, &wanted);
+    loop {
+        std::io::Write::write_all(&mut out, text.as_bytes()).map_err(|error| error.to_string())?;
+        if w.frame >= last {
+            break;
+        }
+        text = saves::frame(&mut w, &rules, &seeds, &wanted)
+    }
+    println!("{}", world::missing().join("\n"));
+    Ok(())
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     match (words.first().map(String::as_str), &words.get(1..)) {
@@ -110,6 +132,13 @@ fn main() {
         (Some("things"), _) => things(),
         (Some("frames"), Some([file, words @ ..])) => {
             if let Err(error) = frames(file, words) {
+                eprintln!("{error}");
+                std::process::exit(1)
+            }
+        }
+        (Some("where"), _) => println!("{}", std::env::current_exe().map(|path| path.display().to_string()).unwrap_or_default()),
+        (Some("turns"), Some([file, words @ ..])) => {
+            if let Err(error) = turns(file, words) {
                 eprintln!("{error}");
                 std::process::exit(1)
             }

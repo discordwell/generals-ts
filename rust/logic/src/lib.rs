@@ -36,7 +36,7 @@ use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
 use weapons::WeaponStoreState;
-use world::{Class, One, Order, Sees, World};
+use world::{Class, Done, One, Order, Sees, World};
 use xfer::State;
 
 fn fill() {
@@ -167,13 +167,21 @@ fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     }
 }
 
+/// A part of the frame, unless it is a hole, and then the judge looks.
+fn run(w: &mut World, (part, update): (Part, fn(&mut World))) {
+    if w.the::<Holes>().parts.as_ref().is_none_or(|parts| parts.contains(&part)) {
+        update(w)
+    }
+    if let Some(done) = w.done {
+        done(w, Done::Part(part.name()))
+    }
+}
+
 /// GameLogic::update, in the order of docs/fast-order.md, which is the original's. The orders of the players come before it, from whoever has them.
 pub fn update(w: &mut World) {
-    let parts = w.the::<Holes>().parts.clone();
-    let runs = |part: Part| parts.as_ref().is_none_or(|parts| parts.contains(&part));
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
-    head.into_iter().filter(|(part, _)| runs(*part)).for_each(|(_, update)| update(w));
+    head.into_iter().for_each(|part| run(w, part));
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
     let behind: [(Part, fn(&mut World)); 7] = [
         (Part::paths, Pathfinder_processPathfindQueue),
@@ -184,7 +192,7 @@ pub fn update(w: &mut World) {
         (Part::delayed, weapons::updateWeaponStore),
         (Part::victory, VictoryConditions_update),
     ];
-    behind.into_iter().filter(|(part, _)| runs(*part)).for_each(|(_, update)| update(w));
+    behind.into_iter().for_each(|part| run(w, part));
     // Handle disabled statii (and re-enable objects once frame matches). The C++ begins with who came last.
     let disabled: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().filter(|object| w[*object].m_disabledMask.any()).collect();
     for object in disabled {

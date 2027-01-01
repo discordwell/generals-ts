@@ -5,7 +5,7 @@ use crate::deeds::{Later, Out};
 use crate::handles::{CLASSES, Idx, Mine};
 use crate::pools::{Pool, Raw};
 use crate::turn::{Now, W};
-use crate::updates::Updates;
+use crate::updates::{SleepTime, UpdateModule, Updates};
 use math::randomvalue::Seed;
 use math::unitrandom::UnitRandom;
 use std::any::{Any, TypeId};
@@ -21,6 +21,15 @@ pub enum Order {
     Exact,
     /// docs/fast-order.md, by its number: batches in which everybody sees what was before them.
     Fast(u32),
+}
+
+/// What is over in a frame of the exact order, for the judge, who looks at the world after each of them.
+#[derive(Clone, Copy, Debug)]
+pub enum Done {
+    /// A module has had its turn, or would have had one if its object were not disabled, and for how many frames it sleeps.
+    Turn(Idx<UpdateModule>, SleepTime),
+    /// Another part of the frame, by its name in object/src/holes.rs.
+    Part(&'static str),
 }
 
 /// What there is once: the ground, the partition manager, the players. Its `State` says what of it changes in a game and cannot be worked out again.
@@ -69,6 +78,10 @@ pub struct World {
     pub(crate) steps: u32,
     /// For a test: every batch from its end.
     pub backwards: bool,
+    /// For the judge, and only in the exact order.
+    pub done: Option<fn(&mut World, Done)>,
+    /// For the judge too: each random number of the exact order since he has looked last, its bounds, and who has drawn it.
+    pub drawn: Option<Vec<String>>,
 }
 
 // SAFETY: the pointers of `table` go to rows that `pools` own, and those are Send and Sync.
@@ -99,6 +112,8 @@ impl World {
             threads,
             steps: 30,
             backwards: false,
+            done: None,
+            drawn: None,
         }
     }
     pub fn order(&self) -> Order {

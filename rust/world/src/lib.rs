@@ -92,4 +92,4 @@ pub use handles::{Idx, Mine, Pointed};
 pub use slots::{Slot, missing, notYet};
 pub use turn::{Now, W};
 pub use updates::*;
-pub use world::{One, Order, World};
+pub use world::{Done, One, Order, World};

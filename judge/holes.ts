@@ -15,7 +15,7 @@ import { eachDeed, said } from './deeds.ts'
 
 const { G } = Engine
 type Method = (this: object, ...args: unknown[]) => unknown
-const PARTS: Record<string, [{ prototype: object }, string]> = {
+export const PARTS: Record<string, [{ prototype: object }, string]> = {
   scripts: [Engine.ScriptEngine, 'update'], terrain: [Engine.TerrainLogic, 'update'], orders: [Engine.GameLogic, 'processCommandList'], paths: [Engine.Pathfinder, 'processPathfindQueue'], players: [Engine.PlayerList, 'update'],
   build: [Engine.BuildAssistant, 'update'], touch: [Engine.PartitionManager, 'update'], destroy: [Engine.GameLogic, 'processDestroyList'], delayed: [Engine.WeaponStore, 'update'], victory: [Engine.VictoryConditions, 'update'],
 }

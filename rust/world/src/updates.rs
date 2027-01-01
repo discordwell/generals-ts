@@ -22,7 +22,7 @@
 
 use crate::handles::{Idx, Mine};
 use crate::turn::W;
-use crate::world::World;
+use crate::world::{Done, World};
 use fields::fields;
 use xfer::{Snapshot, Xfer};
 
@@ -354,7 +354,10 @@ pub(crate) fn in_order(world: &mut World, turn: Turn) {
         };
         world.updates.heap.current = NOT_THERE;
         let priority = world[module].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });
-        world.updates.heap.done(number, priority)
+        world.updates.heap.done(number, priority);
+        if let Some(done) = world.done {
+            done(world, Done::Turn(module, sleep))
+        }
     }
     world.out = out
 }

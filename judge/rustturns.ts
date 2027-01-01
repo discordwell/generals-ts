@@ -1,0 +1,190 @@
+/**
+ * What happens in each frame of a game, turn by turn, for judge/rustjudge.ts: who has his turn in which order, each random number with who draws it, and the sums of all objects when the frame is over. The Rust engine writes the
+ * same lines (rust/saves/src/judge.rs), so the first line that differs says where the two part.
+ *
+ *   node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT [--beside OUT] [--want FILE] [--save 100,500 --to FOLDER] [--every 1]
+ *
+ * The lines of a frame:
+ *   frame 6001 DRAWS SEED...         it begins; its number is the one that it has when it is over, as in the judge's dump
+ *   t Class#ID SLEEP                 somebody has had his turn
+ *   p paths                          a part of the frame is over (judge/holes.ts has their names)
+ *   d i32 LO HI VALUE PLACE          a random number
+ *   w ID AUTHOR|FIELD|OLD|NEW|...    an object that is wanted in this frame has changed, and in whose turn
+ *   end 6001 DRAWS SEED
+ *   o ID TEMPLATE SUM, b BLOCK SUM   how all stands then
+ *   f ID FIELD|VALUE|...             one that is wanted, field by field
+ * --want: a line for each frame, with the numbers of the objects that are wanted in it.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { G, type GameLogic, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, RandomValue, setStringInRegistry, type SleepyUpdate, Version } from '../src/engine/all.ts'
+import { nodeFolder, textFile } from './disk.ts'
+import { where, XferJudge } from './dump.ts'
+import { PARTS } from './holes.ts'
+import { savedGame } from './saved.ts'
+import { giveOrders, start as begin } from './start.ts'
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+  start: { type: 'string' }, last: { type: 'string' }, log: { type: 'string' }, beside: { type: 'string' }, want: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, orders: { type: 'string' },
+} })
+// It comes with the crate that reads the teams.
+const beside = '../src/rust/beside.ts'
+const { BESIDE, written } = await import(beside).catch(() => ({ BESIDE: [], written: () => new Uint8Array() })) as { BESIDE: [], written: (all: []) => Uint8Array }
+const game = positionals[0]
+if (!game || !values.start) throw new Error('usage: node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT')
+const last = Number(values.last ?? Infinity)
+
+const bits = (n: number): string => {
+  const view = new DataView(new ArrayBuffer(4))
+  view.setFloat32(0, n)
+  return view.getUint32(0).toString(16).padStart(8, '0')
+}
+
+/** All bytes of an object as the judge's dump has them, and the pieces in which they came; with their names when somebody asks. */
+class Pieces extends XferJudge {
+  names: string[] | null = null
+  pieces: string[] = []
+  constructor() { super(() => {}, undefined) }
+  protected override xferImplementation(data: Uint8Array, dataSize: number): void {
+    this.names?.push(where())
+    this.pieces.push(Buffer.from(data.buffer, data.byteOffset, dataSize).toString('hex'))
+  }
+  static of(it: Thing, isNamed: boolean): { names: string[]; pieces: string[] } {
+    const xfer = new Pieces()
+    if (isNamed) xfer.names = []
+    it.xfer(xfer)
+    return { names: xfer.names ?? [], pieces: xfer.pieces }
+  }
+}
+class Log {
+  private text: string[] = []
+  private readonly out: (text: string) => void
+  private readonly want = new Map<number, number[]>()
+  private watched = new Map<number, string[]>()
+  private next: SleepyUpdate | null = null
+  private isInTurns = false
+  private readonly logic: GameLogic
+  constructor(path: string, want: string | undefined) {
+    this.out = textFile(path)
+    if (want) for (const line of readFileSync(want, 'utf8').split('\n')) {
+      const [frame, ...ids] = line.split(' ').map(Number)
+      if (frame) this.want.set(frame, ids)
+    }
+    const logic = this.logic = G.TheGameLogic!
+    RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => {
+      if (kind === 'i32') this.write(`d i32 ${lo} ${hi} ${value} ${where()}`)
+      else if (kind === 'f32') this.write(`d f32 ${bits(lo)} ${bits(hi)} ${bits(value)} ${where()}`)
+    }
+    // GameLogic::update puts the one whose turn is over back into the heap by these two, in this order.
+    type Inner = { setNextCallFrame(u: SleepyUpdate, frame: number): void; rebalanceSleepyUpdate(place: number): void }
+    const inner = logic as unknown as Inner
+    const { setNextCallFrame, rebalanceSleepyUpdate } = inner
+    let sleep = 0
+    inner.setNextCallFrame = (u, frame) => {
+      this.next = u
+      sleep = frame - logic.getFrame()
+      setNextCallFrame.call(logic, u, frame)
+    }
+    inner.rebalanceSleepyUpdate = place => {
+      rebalanceSleepyUpdate.call(logic, place)
+      if (place !== 0 || !this.isInTurns || logic.m_curUpdateModule) return
+      const author = `${this.next!.m_module.constructor.name}#${this.next!.m_object?.getID()}`
+      this.write(`t ${author} ${Math.min(sleep, 0x3fffffff)}`)
+      this.look(author)
+    }
+    for (const [name, [{ prototype }, method]] of Object.entries(PARTS)) {
+      const methods = prototype as Record<string, (...args: unknown[]) => unknown>, old = methods[method]!
+      const log = this
+      methods[method] = function (...args) {
+        if (name === 'paths') log.isInTurns = false
+        const result = old.apply(this, args)
+        log.write(`p ${name}`)
+        log.look(name)
+        if (name === 'orders') log.isInTurns = true
+        return result
+      }
+    }
+  }
+  private write(line: string): void {
+    this.text.push(line)
+    if (this.text.length > 1 << 14) this.flush()
+  }
+  flush(): void {
+    if (this.text.length) this.out(`${this.text.join('\n')}\n`)
+    this.text = []
+  }
+  private look(author: string): void {
+    for (const [id, before] of this.watched) {
+      const it = this.logic.findObjectByID(id)
+      if (!it) continue
+      const { pieces } = Pieces.of(it, false)
+      if (pieces.length === before.length && pieces.every((piece, i) => piece === before[i])) continue
+      const { names } = Pieces.of(it, true)
+      const changes = pieces.length === before.length ? names.flatMap((name, i) => pieces[i] === before[i] ? [] : [name, before[i]!, pieces[i]!]) : [`${before.length} pieces, now ${pieces.length}`, '', '']
+      if (before.length) this.write(`w ${id} ${author}|${changes.join('|')}`)
+      this.watched.set(id, pieces)
+    }
+  }
+  /** A saved game begins with the state in which it was loaded. */
+  loaded(): void {
+    this.watch(this.logic.getFrame())
+    this.end()
+  }
+  private watch(frame: number): void {
+    this.watched = new Map((this.want.get(frame) ?? []).map(id => [id, []]))
+    this.look('begin')
+  }
+  begin(): void {
+    const frame = this.logic.getFrame() + 1
+    this.write(`frame ${frame} ${RandomValue.TheJudgeLogicDraws} ${Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')}`)
+    this.watch(frame)
+  }
+  end(): void {
+    const frame = this.logic.getFrame()
+    this.look('disabled')
+    this.write(`end ${frame} ${RandomValue.TheJudgeLogicDraws} ${Array.from(RandomValue.theGameLogicSeed, word => word.toString(16)).join(' ')}`)
+    const sums = new XferJudge(text => { for (const line of text.split('\n')) if (/^(object|block) /.test(line)) this.write(line[0] + line.slice(line.indexOf(' '))) }, undefined)
+    sums.frame()
+    sums.finish()
+    for (const id of this.watched.keys()) {
+      const it = this.logic.findObjectByID(id)
+      if (!it) continue
+      const { names, pieces } = Pieces.of(it, true)
+      this.write(`f ${id} ${names.map((name, i) => `${name}|${pieces[i]}`).join('|')}`)
+    }
+    this.flush()
+  }
+}
+
+GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
+mountFolder('', nodeFolder(resolve(game)))
+mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+G.TheVersion = new Version()
+G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+const engine = new HeadlessGameEngine()
+G.TheGameEngine = engine
+engine.init_int_char(2, ['port', '-headless'])
+begin(values.start)
+G.TheMessageStream!.propagateMessages()
+if (values.orders) giveOrders(values.orders)
+if (values.beside) writeFileSync(values.beside, written(BESIDE))
+
+const isLoaded = values.start.startsWith('load '), isReplay = values.start.startsWith('replay ')
+const log = values.log ? new Log(values.log, values.want) : null
+if (isLoaded) log?.loaded()
+const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number))
+if (values.to) mkdirSync(values.to, { recursive: true })
+for (let frames = 0; (frames === 0 || G.TheGameLogic!.isInGame()) && G.TheGameLogic!.getFrame() < last && (!values.save || saves.size); frames++) {
+  G.TheGameClient!.updateHeadless()
+  if (!isReplay) G.TheMessageStream!.propagateMessages()
+  log?.begin()
+  G.TheGameLogic!.UPDATE()
+  log?.end()
+  const frame = G.TheGameLogic!.getFrame()
+  if (!saves.delete(frame)) continue
+  writeFileSync(join(values.to ?? '.', `${frame}.sav`), savedGame(`${frame}.sav`))
+  writeFileSync(join(values.to ?? '.', `${frame}.beside`), written(BESIDE))
+}
+log?.flush()

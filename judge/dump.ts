@@ -114,11 +114,11 @@ export class XferJudge extends Xfer {
 const hex = (n: number): string => (n >>> 0).toString(16).padStart(8, '0')
 
 /** The function that handed the field over or drew the number, for the comparison to name. It is asked a million times in some thirty frames, so no stack is written out as text. Only V8 can say it. */
-function where(): string {
+export function where(): string {
   const usual = Error.prepareStackTrace
   let place = '?'
   Error.prepareStackTrace = (_, sites) => {
-    const site = sites.find(at => !/(?:xfer|dump|randomvalue)\.ts$/.test(at.getFileName() ?? ''))
+    const site = sites.find(at => !/(?:xfer|dump|randomvalue|rustturns)\.ts$/.test(at.getFileName() ?? ''))
     if (site) place = `${[site.getTypeName(), site.getFunctionName()].filter(Boolean).join('.')}@${site.getFileName()?.split('/').at(-1)}:${site.getLineNumber()}`
     return ''
   }

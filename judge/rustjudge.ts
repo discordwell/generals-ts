@@ -1,0 +1,241 @@
+/**
+ * The whole engine in Rust against the one in TypeScript, in the original's order: where do they part first, in which field of whom, and whose turn wrote it?
+ *
+ *   node judge/rustjudge.ts <folder of Zero Hour, with Generals in ZH_Generals> <what>... [--span 60] [--jobs 3] [--kinds 15] [--keep DIR] [--json OUT] [--cuts DIR]
+ *
+ * <what> is a saved game, or a game that is cut at some frames: `recording`, `battle:12`, a number of judge/battles.ts, `skirmish:SETTINGS` or `mission:CAMPAIGN MISSION LEVEL` as judge/start.ts has them, each with its frames
+ * if not the usual ones are wanted: `battle:12@300,3000,9000`. The engine in TypeScript makes the cuts once and keeps them in ~/.cache/judge-cuts.
+ *
+ * From each cut both engines go on for --span frames. The Rust engine begins each frame with the other one's random numbers, so that one fault does not hide all that come after it. Then everybody who stands differently is looked at
+ * once more in the frame in which he does so first, turn by turn. At the end faults of the same kind are counted over all cuts, those that come soonest first: a fault behind another one may be its child.
+ */
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseArgs, promisify } from 'node:util'
+
+const run = promisify(execFile)
+const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+  span: { type: 'string', default: '60' }, jobs: { type: 'string', default: '3' }, kinds: { type: 'string', default: '15' }, cuts: { type: 'string', default: join(homedir(), '.cache/judge-cuts') }, keep: { type: 'string' }, json: { type: 'string' },
+} })
+const [game, ...whats] = positionals
+if (!game || !whats.length) throw new Error('usage: node judge/rustjudge.ts <folder of Zero Hour> <file.sav | recording | battle:12@300,3000>...')
+const root = resolve(import.meta.dirname, '..'), span = Number(values.span)
+const env = { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(resolve(game, 'ZH_Generals')) ? resolve(game, 'ZH_Generals') : '' }
+
+// ---- the cuts
+
+interface Cut { name: string; file: string; frame: number }
+const USUAL: Record<string, string> = { recording: '1,100,200,300,400,500,600,700', battle: '2,600,1800,3600,5400,7200,9000', skirmish: '2,600,1800,3600,5400,7200,9000', mission: '2,300,1200,3000' }
+async function cutsOf(what: string): Promise<Cut[]> {
+  const at = /^(recording|battle|skirmish|mission)(?::([^@]*))?(?:@([\d,]+))?$/.exec(what)
+  if (!at) return [{ name: what, file: resolve(what), frame: NaN }]
+  const [, kind, which = ''] = at as unknown as [string, string, string | undefined], frames = (at[3] ?? USUAL[kind]!).split(',').map(Number)
+  const name = which ? `${kind} ${which}` : kind, folder = resolve(values.cuts, name.replace(/[^\w]+/g, '-'))
+  const missing = frames.filter(frame => !existsSync(join(folder, `${frame}.sav`)))
+  if (missing.length) {
+    mkdirSync(folder, { recursive: true })
+    const fresh = mkdtempSync(join(folder, 'new-'))
+    let start = kind === 'recording' ? `replay ${join(homedir(), 'original/replays/recording.rep')}` : `${kind} ${which}`
+    if (kind === 'battle') {
+      await run(process.execPath, [join(root, 'judge/battles.ts'), fresh, '--game', resolve(game!), '--program', import.meta.filename, '--libraries', root, '--battles', `${which}-${which}`, '--recordings', fresh])
+      start = `replay ${join(fresh, `${which}.rep`)}`
+    }
+    await run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', start, '--save', missing.join(','), '--to', fresh], { maxBuffer: 1 << 28 })
+    for (const frame of missing) for (const end of ['beside', 'sav']) if (existsSync(join(fresh, `${frame}.${end}`))) renameSync(join(fresh, `${frame}.${end}`), join(folder, `${frame}.${end}`))
+    rmSync(fresh, { recursive: true })
+  }
+  // A battle may be over before its last cut.
+  return frames.map(frame => ({ name: `${name}@${frame}`, file: join(folder, `${frame}.sav`), frame })).filter(cut => existsSync(cut.file))
+}
+
+// ---- what the two have written
+
+interface Thing { template: string; sum: string }
+interface Frame { number: number; events: string[]; draws: string; things: Map<string, Thing>; blocks: Map<string, string>; changes: string[]; fields: Map<string, string[]> }
+function read(path: string): Map<number, Frame> {
+  const frames = new Map<number, Frame>()
+  let frame: Frame = { number: 0, events: [], draws: '', things: new Map(), blocks: new Map(), changes: [], fields: new Map() }
+  const fresh = frame
+  for (const line of readFileSync(path, 'latin1').split('\n')) {
+    const words = line.split(' ')
+    switch (words[0]) {
+      case 'frame': frame = { ...fresh, number: Number(words[1]), events: [], things: new Map(), blocks: new Map(), changes: [], fields: new Map() }; break
+      case 't': case 'd': case 'p': if (words[1] !== 'orders') frame.events.push(line); break
+      case 'w': frame.changes.push(line.slice(2)); break
+      case 'end': frames.set(frame.number = Number(words[1]), frame); frame.draws = words.slice(3).join(' '); break
+      case 'o': frame.things.set(words[1]!, { template: words[2]!, sum: words[3]! }); break
+      case 'b': frame.blocks.set(words[1]!, words[2]!); break
+      case 'f': frame.fields.set(words[1]!, line.slice(words[1]!.length + 3).split('|')); break
+    }
+  }
+  return frames
+}
+
+/** A piece of an object: who wrote it, its bytes as hexadecimal digits, and where they begin. */
+interface Piece { name: string; bytes: string; at: number }
+function pieces(all: string[] | undefined): Piece[] {
+  const list: Piece[] = []
+  let at = 0
+  for (let i = 0; all && i < all.length; i += 2) {
+    list.push({ name: all[i]!, bytes: all[i + 1] ?? '', at })
+    at += list.at(-1)!.bytes.length
+  }
+  return list
+}
+/** The first byte that differs, and the pieces in which it lies. The two hand the same bytes over in pieces of other sizes. */
+function firstOf(one: Piece[], two: Piece[]): [Piece | undefined, Piece | undefined] | null {
+  const a = one.map(piece => piece.bytes).join(''), b = two.map(piece => piece.bytes).join('')
+  if (a === b) return null
+  let at = 0
+  while (a[at] === b[at]) at++
+  return [one.findLast(piece => piece.at <= at), two.findLast(piece => piece.at <= at)]
+}
+
+const sources = new Map<string, string[]>()
+/** What stands in the line of the TypeScript engine that has handed a piece over: it names the field. */
+function fieldOf(place: string): string {
+  const [, who, file, line] = /^(.*)@(.*):(\d+)$/.exec(place) ?? []
+  if (!file) return place
+  const path = join(root, 'src/engine', file)
+  if (!sources.has(file)) sources.set(file, existsSync(path) ? readFileSync(path, 'utf8').split('\n') : [])
+  const text = sources.get(file)![Number(line) - 1]?.trim() ?? ''
+  return `${who} ${/'(m_\w+|\w+)'/.exec(text)?.[1] ?? /\.(m_\w+)/.exec(text)?.[1] ?? text.slice(0, 60)} (${file}:${line})`
+}
+function valueOf(piece: Piece | undefined): string {
+  if (!piece) return 'nothing'
+  const bytes = Buffer.from(piece.bytes, 'hex')
+  if (bytes.length === 1) return String(bytes[0])
+  if (bytes.length % 4 || bytes.length > 48 || !bytes.length) return piece.bytes.slice(0, 60)
+  return Array.from({ length: bytes.length / 4 }, (_, i) => {
+    const int = bytes.readInt32LE(i * 4), real = bytes.readFloatLE(i * 4)
+    return Math.abs(int) < 1 << 22 ? int : Math.abs(real) > 1e-6 && Math.abs(real) < 1e7 ? real : `0x${(int >>> 0).toString(16)}`
+  }).join(' ')
+}
+
+// ---- what is wrong
+
+interface Fault { kind: string; cut: string; offset: number; example: string; template: string }
+const faults: Fault[] = []
+interface Way { cut: string; frames: number; loaded: string; same: number; first: string; missing: string[] }
+const ways: Way[] = []
+const classOf = (author: string | undefined): string => (author ?? 'nobody').replace(/#\d+$/, '')
+
+/** Who has written this piece last, among the changes of an object in this frame */
+function authorOf(changes: string[], id: string, name: string): string | undefined {
+  return changes.findLast(line => line.startsWith(`${id} `) && (line.includes(`|${name}|`) || line.includes(' pieces, now ')))?.slice(id.length + 1).split('|', 1)[0]
+}
+/** Turns and random numbers that only one of the two has had, and those who sleep for another time */
+function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
+  const turns = (frame: Frame): Map<string, string> => new Map(frame.events.filter(line => line.startsWith('t ')).map(line => line.split(' ')).map(([, who, sleep]) => [who!, sleep!]))
+  const [a, b] = [turns(one), turns(two)]
+  const put = (kind: string, example: string): void => { faults.push({ kind, cut, offset, example, template: '' }) }
+  for (const [who, sleep] of a) {
+    if (!b.has(who)) put(`TURN only in TypeScript: ${classOf(who)}`, `${who} at ${one.number}`)
+    else if (b.get(who) !== sleep) put(`SLEEP of ${classOf(who)}`, `${who} at ${one.number}: ${sleep} | ${b.get(who)}`)
+  }
+  for (const who of b.keys()) if (!a.has(who)) put(`TURN only in Rust: ${classOf(who)}`, `${who} at ${one.number}`)
+  // In whose turn a number was drawn says the next line that is none.
+  const numbers = (frame: Frame): string[] => frame.events.flatMap((line, i) => line.startsWith('d ') ? [`${line} in ${frame.events.slice(i).find(other => !other.startsWith('d '))?.split(' ')[1]}`] : [])
+  const [x, y] = [numbers(one), numbers(two)]
+  const at = Array.from({ length: Math.max(x.length, y.length) }, (_, i) => i).find(i => x[i]?.split(' ', 5).join() !== y[i]?.split(' ', 5).join())
+  if (at === undefined) return
+  const place = (line: string | undefined): string => line?.split(' ').slice(5).join(' ').replace(/ in .*/, '') ?? 'nobody'
+  put(`RANDOM NUMBER ${place(x[at])} | ${place(y[at])}`, `number ${at + 1} of ${x.length} | ${y.length} at ${one.number}: ${x[at]} | ${y[at]}`)
+}
+
+async function judge(cut: Cut, program: string): Promise<void> {
+  const folder = values.keep ? resolve(values.keep, cut.name.replaceAll('/', '_')) : mkdtempSync(join(tmpdir(), 'rustjudge-'))
+  mkdirSync(folder, { recursive: true })
+  const path = (name: string): string => join(folder, name)
+  const start = readFileSync(cut.file)
+  const frameAt = Number.isNaN(cut.frame) ? frameOf(start) : cut.frame
+  const last = frameAt + span
+  const theirs = (log: string, want: string[]): Promise<unknown> =>
+    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...want], { maxBuffer: 1 << 28 })
+  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, ...want], { env, maxBuffer: 1 << 28 })).stdout
+  try {
+    await theirs('ts.log', [])
+    let missing: string[] = []
+    let broken = ''
+    try { missing = (await ours('rust.log', [])).split('\n').filter(Boolean) } catch (error) {
+      if (!existsSync(path('rust.log'))) throw error
+      broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
+    }
+    const a = read(path('ts.log')), b = read(path('rust.log'))
+    const wanted = new Map<number, string[]>(), known = new Set<string>()
+    let same = 0, first = '', loaded = ''
+    for (const [number, one] of a) {
+      const two = b.get(number)
+      if (!two) { first ||= broken; break }
+      const offset = number - frameAt
+      const wrong = [...one.things].filter(([id, it]) => two.things.get(id)?.sum !== it.sum).map(([id]) => id)
+      const extra = [...two.things.keys()].filter(id => !one.things.has(id))
+      if (offset === 0) loaded = `${one.things.size - wrong.length} of ${one.things.size}`
+      else eventsOf(cut.name, offset, one, two)
+      for (const id of extra) if (!known.has(id)) { known.add(id); faults.push({ kind: 'THING only in Rust', cut: cut.name, offset, example: `${id} ${two.things.get(id)!.template} at ${number}`, template: two.things.get(id)!.template }) }
+      const fresh: string[] = []
+      for (const id of wrong) {
+        if (known.has(id)) continue
+        known.add(id)
+        if (!two.things.has(id)) faults.push({ kind: 'THING only in TypeScript', cut: cut.name, offset, example: `${id} ${one.things.get(id)!.template} at ${number}`, template: one.things.get(id)!.template })
+        else fresh.push(id)
+      }
+      // One of each kind of things first
+      const seen = new Map<string, number>(), rank = new Map(fresh.map(id => { const t = one.things.get(id)!.template; seen.set(t, (seen.get(t) ?? 0) + 1); return [id, seen.get(t)!] }))
+      if (fresh.length) wanted.set(number, fresh.sort((x, y) => rank.get(x)! - rank.get(y)!).slice(0, 12))
+      const isSame = !wrong.length && !extra.length && one.draws === two.draws
+      if (isSame && !first) same = offset
+      else if (!isSame && offset > 0) first ||= `${wrong.length + extra.length} things at ${number}`
+    }
+    ways.push({ cut: cut.name, frames: span, loaded, same, first: broken || first, missing })
+    if (wanted.size) {
+      writeFileSync(path('want'), [...wanted].map(([frame, ids]) => `${frame || frameAt} ${ids.join(' ')}`).join('\n'))
+      await Promise.all([theirs('ts-2.log', ['--want', path('want')]), ours('rust-2.log', [`want=${path('want')}`]).catch(() => '')])
+      const x = read(path('ts-2.log')), y = read(path('rust-2.log'))
+      for (const [number, ids] of wanted) for (const id of ids) {
+        const one = x.get(number), two = y.get(number), template = a.get(number)!.things.get(id)!.template, offset = number - frameAt
+        const found = one && two && firstOf(pieces(one.fields.get(id)), pieces(two.fields.get(id)))
+        if (!found) continue
+        const [p, q] = found, [whoA, whoB] = [authorOf(one.changes, id, p?.name ?? ''), authorOf(two.changes, id, q?.name ?? '')]
+        faults.push({
+          kind: `${fieldOf(p?.name ?? '?')} | ${q?.name ?? '?'}: ${offset ? `written by ${classOf(whoA)} | ${classOf(whoB)}` : 'when loaded'}`, cut: cut.name, offset, template,
+          example: `${id} ${template} at ${number}: ${valueOf(p)} (${whoA ?? 'nobody'}) | ${valueOf(q)} (${whoB ?? 'nobody'})`,
+        })
+      }
+    }
+  } finally { if (!values.keep) rmSync(folder, { recursive: true, force: true }) }
+}
+/** The frame of a saved game: in the block of GameLogic, behind its version. */
+function frameOf(bytes: Buffer): number {
+  const name = Buffer.from('CHUNK_GameLogic', 'latin1'), at = bytes.indexOf(name)
+  return bytes.readUInt32LE(at + name.length + 4 + 1)
+}
+
+execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+const program = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { env, encoding: 'utf8' }).trim()
+const waiting = (await Promise.all(whats.map(cutsOf))).flat()
+const order = waiting.map(cut => cut.name)
+await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
+  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await judge(cut, program).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
+}))
+
+ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))
+for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames${way.first ? `; then ${way.first}` : ''}`)
+const missing = [...new Set(ways.flatMap(way => way.missing))].sort()
+if (missing.length) console.log(`\nNot there yet: ${missing.join(', ')}`)
+// A module that has no turn yet is known: what its turn would have written need not be told.
+const without = missing.flatMap(name => /^(\w+)\.update$/.exec(name)?.[1] ?? [])
+const isKnown = (kind: string): boolean => without.some(name => new RegExp(`\\b${name}\\b`).test(kind))
+const kinds = new Map<string, Fault[]>()
+for (const fault of faults) if (!isKnown(fault.kind)) kinds.set(fault.kind, [...kinds.get(fault.kind) ?? [], fault])
+const soonest = (all: Fault[]): number => Math.min(...all.map(fault => fault.offset))
+const table = [...kinds].sort(([, a], [, b]) => soonest(a) - soonest(b) || b.length - a.length)
+console.log(`\n${kinds.size} kinds of faults, those first that come soonest after a cut (how many, in how many cuts, soonest):`)
+for (const [kind, all] of table.slice(0, Number(values.kinds))) {
+  const first = all.find(fault => fault.offset === soonest(all))!
+  const templates = [...new Set(all.map(fault => fault.template).filter(Boolean))]
+  console.log(`- ${kind}\n    ${all.length} in ${new Set(all.map(fault => fault.cut)).size} cuts, +${first.offset}: ${first.cut}: ${first.example}${templates.length > 1 ? `\n    also ${templates.slice(1, 7).join(', ')}` : ''}`)
+}
+if (values.json) writeFileSync(values.json, JSON.stringify({ ways, kinds: table.map(([kind, all]) => ({ kind, count: all.length, cuts: [...new Set(all.map(fault => fault.cut))], soonest: soonest(all), example: all.find(fault => fault.offset === soonest(all))!.example })) }, null, 1))

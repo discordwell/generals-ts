@@ -35,6 +35,11 @@ const PARTS: [(&str, Part); 9] = [
     ("delayed", Part::delayed),
     ("victory", Part::victory),
 ];
+impl Part {
+    pub fn name(self) -> &'static str {
+        PARTS.iter().find(|(_, part)| *part == self).map_or("", |(name, _)| name)
+    }
+}
 /// The deeds by their kinds, as judge/deeds.ts has them: `*` stands for every class that has a function of this name.
 pub const DEEDS: [(&str, &str); 13] = [
     (
