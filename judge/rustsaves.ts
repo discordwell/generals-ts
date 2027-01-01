@@ -61,6 +61,7 @@ XferLoad.prototype.xferSnapshot = function (snapshot: Snapshot | null) {
   xferSnapshot.call(this, snapshot)
 }
 
+const MAY_CHANGE = 5
 /** Everybody, by his number. What goes in the very next frame anyway is not among them. */
 function everybody(): Map<number, string> {
   const things = new Map<number, string>()
@@ -86,9 +87,10 @@ function again(): void {
     // What loading makes here beside the things of the file, such as a second turret, goes with the first frame of Rust.
     frame()
     const after = everybody()
-    for (const [id, name] of before) if (!after.has(id)) note(`${name} is gone`)
-    for (const [id, name] of after) if (!before.has(id)) note(`${name} is new`)
-    for (const line of rust.differences()) note(`the twin is another: ${line.replace(/[-\d.]+/g, '#')}`)
+    // In one frame somebody may be born or die anyway.
+    const gone = [...before].filter(([id]) => !after.has(id)), born = [...after].filter(([id]) => !before.has(id))
+    for (const [what, all] of [['gone', gone], ['new', born]] as const) if (all.length > MAY_CHANGE) for (const [, name] of all) note(`${name} is ${what}`)
+    for (const line of rust.differences()) note(`the twin of ${after.get(Number(/^\d+/.exec(line)?.[0])) ?? 'somebody'} is another: ${line.replace(/[-\d.]+/g, '#')}`)
   } else note(`it does not load: ${code}`)
   if (wrong.size > count && values.keep) {
     mkdirSync(values.keep, { recursive: true })

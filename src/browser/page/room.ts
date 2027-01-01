@@ -7,6 +7,7 @@ import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import type { Rules } from './rules.ts'
 import { ofBrowser, ofTab } from './kept.ts'
+import { wordForOthers } from './which.ts'
 
 /** Whether whoever hands out this page has a relay beside it. */
 declare const RELAY: boolean
@@ -157,9 +158,9 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 
 /** Whoever hosts plays at an address of his own machine, which is good for nobody else, and the server knows the right one (tools/host/server.ts). */
 export async function linkForOthers(): Promise<string> {
-  const { origin, hostname, pathname, hash } = location
+  const { origin, hostname, pathname, search, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
-  return (answer && answer.ok ? await answer.text() : origin) + pathname + hash
+  return (answer && answer.ok ? await answer.text() : origin) + pathname + wordForOthers(new URLSearchParams(search)) + hash
 }
 
 /** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */

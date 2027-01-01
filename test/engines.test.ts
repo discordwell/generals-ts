@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { isSameEngine } from '../src/engine/all.ts'
-import { askedFor, chooseEngine, chosenEngine, lackingForRust, USUAL } from '../src/browser/page/which.ts'
+import { askedFor, chooseEngine, chosenEngine, lackingForRust, USUAL, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
 import { gameOf } from '../tools/fault-rust.ts'
 
@@ -32,8 +32,12 @@ test('only who has chosen the other engine keeps his choice, so that all others 
   const other = USUAL === 'rust' ? 'typescript' : 'rust'
   chooseEngine(other)
   assert.equal(chosenEngine(), other)
+  const word = `?engine=${other === 'rust' ? 'rust' : 'ts'}`
+  assert.equal(wordForOthers(new URLSearchParams('?threads=4')), word, 'the link of his room says it')
   chooseEngine(USUAL)
   assert.equal(kept.size, 0)
+  assert.equal(wordForOthers(new URLSearchParams()), '')
+  assert.equal(wordForOthers(new URLSearchParams(`${word}&threads=4`)), word)
 })
 
 test('two builds of the engine in Rust are one engine, and the one in TypeScript is another', () => {

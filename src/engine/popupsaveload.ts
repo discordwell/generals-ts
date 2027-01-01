@@ -227,11 +227,6 @@ function doLoadGame(): void {
   // get selected game info
   const selectedGameInfo = getSelectedSaveFileInfo()
   if (selectedGameInfo === null) return
-  // Not in the C++. What runs or stands there stays.
-  if (G.TheGameState!.isForRustAlone(selectedGameInfo.filename)) {
-    MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), 'Only the engine in Rust goes on with this game: Settings, Engine.', null)
-    return
-  }
 
   // when loading a game we also close the quit/esc menu for the user when in-game
   if (G.TheShell!.isShellActive() === false) {
@@ -282,7 +277,13 @@ function setEditDescription(editControl: GameWindow | null): void {
 
 function processLoadButtonPress(window: GameWindow): void {
   // get the filename of the selected savegame in the listbox
-  if (getSelectedSaveFileInfo() === null) return
+  const selectedGameInfo = getSelectedSaveFileInfo()
+  if (selectedGameInfo === null) return
+  // Not in the C++. The menu stays, and what runs behind it.
+  if (G.TheGameState!.isForRustAlone(selectedGameInfo.filename)) {
+    MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), 'Only the engine in Rust goes on with this game: Settings, Engine.', null)
+    return
+  }
 
   //
   // if we're in the shell we do not need a confirmation dialog that states we will

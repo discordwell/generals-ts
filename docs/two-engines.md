@@ -6,7 +6,7 @@ The page has both: the one in Rust (`rust/`, [rust.md](rust.md)) and the one in 
 
 `src/browser/page/which.ts`. The first of these that says something counts:
 
-1. The address: `?engine=rust` (or `?rust`) and `?engine=ts`. The link of a room keeps it, so it holds for whoever comes.
+1. The address: `?engine=rust` (or `?rust`) and `?engine=ts`. "Copy link" in a room hands on the engine of its host when that is not the usual one, so whoever comes by it plays the same.
 2. "Engine" in the settings of the start page. Only the choice of the one that is not the usual is kept, so whoever has never chosen goes along when the usual one changes.
 3. `USUAL` in that file.
 

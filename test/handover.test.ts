@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { line, type LineKind, Narrow, Robot, Service, wordOf, World } from '../judge/lines.ts'
 import { Client } from '../src/net/client.ts'
-import { SLOTS, STATES } from '../src/net/protocol.ts'
+import { SLOTS, STATES, usualWaiting } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
 
@@ -19,6 +19,8 @@ class Evening {
     this.service = new Service(this.world)
     for (let i = 0; i < players; ++i) this.come(size, kind, says[i])
     this.robots[0]!.client.tell({ kind: 'watch', seconds: watch })
+    // So long that no computer comes meanwhile: this is not about patience.
+    this.robots[0]!.client.tell({ kind: 'wait', wait: usualWaiting(2) })
     this.wait(1)
     for (const { client } of this.robots) client.ready()
     this.wait(1)

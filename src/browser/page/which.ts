@@ -27,4 +27,9 @@ export function askedFor(words: URLSearchParams): Which | null {
 const KEY = 'generals-ts engine'
 /** Of the settings. Only what is not the usual one is kept, so whoever has never chosen goes along when that changes. */
 export const chosenEngine = (): Which => (ofBrowser.get(KEY) === 'rust' ? 'rust' : ofBrowser.get(KEY) === 'typescript' ? 'typescript' : USUAL)
+/** What the link of a room says, so that whoever comes by it plays the same one as its host: nothing when that is the usual one. */
+export function wordForOthers(words: URLSearchParams): string {
+  const which = askedFor(words) ?? chosenEngine()
+  return which === USUAL ? '' : `?engine=${which === 'rust' ? 'rust' : 'ts'}`
+}
 export const chooseEngine = (which: Which): void => ofBrowser.set(KEY, which === USUAL ? null : which)
