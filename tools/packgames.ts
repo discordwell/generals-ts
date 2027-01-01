@@ -106,6 +106,9 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
     await hearEnd(game)
     await begin(game, i + 1)
   }
+  // A build that is missing lets the page fall back on the engine in TypeScript, and then a good game proves nothing of the other one. With Anti-maphack the page has none: a machine plays.
+  const inRust = await Promise.all(games.map(game => game.ask(() => Boolean((Engine.G.TheGameEngine as unknown as { m_logicElsewhere: unknown }).m_logicElsewhere))))
+  if (name !== 'hosted') check(inRust.every(is => is === (values.rust !== '0')), `${name}: played by the engine in ${inRust.map(is => (is ? 'Rust' : 'TypeScript')).join(' and ')}`)
   const last = Number(values.minutes) * 1800, every = Number(values.every) * 30
   let next = 150, stands: Stand[] = []
   for (;;) {
