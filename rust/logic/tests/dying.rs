@@ -51,7 +51,7 @@ impl Files {
             m_maxSpeed: 3.0,
             m_maxTurnRate: 0.1,
             m_acceleration: 1.0,
-            m_lift: 2.0,
+            m_lift: 0.1,
             m_braking: 1.0,
             m_preferredHeight: 100.0,
             m_appearance,

@@ -184,6 +184,7 @@ pub fn groupDoSpecialPower(w: &mut Now, group: &[Obj], specialPowerID: u32, at: 
             continue; // Nice try, smacktard.
         }
         let Some(module) = Object::getSpecialPowerModule(w, object, power) else { continue };
+        SpecialPowerModule::startSharedClock(w, module);
         let source = CommandSourceType::CMD_FROM_PLAYER;
         let may = match at {
             Use::Here | Use::Way(_) => ActionManager::canDoSpecialPower(w, object, power, source, commandOptions, true),

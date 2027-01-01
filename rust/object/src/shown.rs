@@ -43,7 +43,7 @@ pub enum Seen {
     Laser { laser: ObjectID, from: ObjectID, to: ObjectID, start: Coord3D, end: Coord3D, bone: AsciiString },
     /// ProjectileStreamUpdate::addProjectile: one more drop of a stream
     Stream { stream: ObjectID, source: ObjectID, projectile: ObjectID, victim: ObjectID, pos: Coord3D },
-    /// A particle system by its name, on a thing for so many frames
+    /// A particle system by its name, on a thing for so many frames, or for 0 as long as the system itself goes on
     Particles { system: NameKeyType, who: ObjectID, offset: Coord3D, frames: u32 },
     /// A sound that goes on from a thing until the same comes with `isOn` false
     Loop { name: AsciiString, who: ObjectID, isOn: bool },
@@ -63,7 +63,7 @@ pub enum Seen {
     Tint { who: ObjectID, tint: TintStatus, isOn: bool },
     /// Nobody has it selected any more.
     Deselected { who: ObjectID },
-    /// So far from where it stands it is seen from now on: one that collapses
+    /// So far from where it stands it is seen from now on, turned with it: one that collapses, a missile that shakes while its engine starts
     Offset { who: ObjectID, offset: Coord3D },
     /// Something at a place that a player should look at: RadarEventType
     Radar { event: i32, who: ObjectID, pos: Coord3D },
@@ -138,6 +138,13 @@ pub fn sound(w: &mut W, name: &AsciiString) {
     let (who, pos) = (w.getID(me), *w[me].getPosition());
     if !name.is_empty() {
         show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos })
+    }
+}
+/// ParticleSystemManager::createAttachedParticleSystemID, on whose turn it is
+pub fn particlesOn(w: &mut W, system: ParticleSystemTemplateRef) {
+    if system.is_some() {
+        let (system, who) = (rules(w).TheParticleSystemManager.keyOf(system), w.getID(w.me().idx()));
+        show(w, Audience::Thing, Seen::Particles { system, who, offset: Coord3D::default(), frames: 0 })
     }
 }
 /// UnitSpecificSounds of his template

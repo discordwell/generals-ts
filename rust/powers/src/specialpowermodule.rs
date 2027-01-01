@@ -77,6 +77,17 @@ impl SpecialPowerModule {
         Some((me, Object::getControllingPlayer(w, me)?))
     }
 
+    /// Of Player::getOrStartSpecialPowerReadyFrame: the clock of a shared power begins when somebody asks for it the first time, and a use sets only a clock that runs.
+    pub fn startSharedClock(w: &mut Now, this: Idx<SpecialPowerModule>) {
+        if let (Some(power), Some((_, player))) = (SpecialPowerModule::getSpecialPowerTemplate(w, this), Self::who(w, this))
+            && power.m_sharedNSync
+            && w[player].getSpecialPowerReadyFrame(power).is_none()
+        {
+            let now = w.getFrame();
+            w[player].expressSpecialPowerReadyFrame(power, now)
+        }
+    }
+
     /// THIS gets called by addScience(), that is, when the General has purchased a new special power, and this module is thus activated.
     pub fn onSpecialPowerCreation(w: &mut Now, this: Idx<SpecialPowerModule>) {
         // start a power recharge going

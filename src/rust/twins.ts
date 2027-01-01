@@ -50,6 +50,9 @@ export function readThing(words: Words, logic: GameLogic, templates: readonly Th
     thing.setStatus(words.bits(status), false)
     thing.setStatus(words.bits(status), true)
     isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
+    // What has burst is there for a moment yet, for its trail of smoke or its slow end.
+    const hasBurst = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_NO_COLLISIONS) || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_MISSILE_KILLING_SELF)
+    if (hasBurst && thing.isKindOf(KindOfType.KINDOF_PROJECTILE)) thing.getDrawable()?.setDrawableHidden(true)
   }
   if (mask & CONDITION) {
     words.bits(gone)

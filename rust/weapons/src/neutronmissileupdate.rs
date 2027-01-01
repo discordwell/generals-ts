@@ -85,9 +85,13 @@ impl NeutronMissileUpdate {
         let itsVelocity = w[launch.launcher].m_physics.map_or(Coord3D::default(), |physics| w[physics].m_vel);
         // in this case, we are aiming at the ground and need to stay aiming at the ground.
         let target = launch.victim.map_or(launch.victimPos, |victim| *w[victim].getPosition());
+        let exhaust = match launch.detWeap.is_some() {
+            true => rules(w).TheWeaponStore[launch.detWeap].m_projectileExhausts[w[launch.launcher].m_experienceTracker.m_currentLevel.0 as usize],
+            false => ParticleSystemTemplateRef::NONE,
+        };
         let it = &mut w[this];
         (it.m_launcherID, it.m_attach_wslot, it.m_attach_specificBarrelToUse, it.m_vel) = (launcherID, launch.slot, launch.barrel, itsVelocity);
-        (it.m_state, it.m_stateTimestamp) = (State::LAUNCH, now);
+        (it.m_state, it.m_stateTimestamp, it.m_exhaustSysTmpl) = (State::LAUNCH, now, exhaust);
         (it.m_targetPos, it.m_intermedPos) = (target, Coord3D { z: target.z + d.m_targetFromDirectlyAbove, ..target });
         w[this].m_deliveryDecal.m_empty = false;
         notYet("the circle on the ground where a nuclear missile comes down")
@@ -123,7 +127,8 @@ impl NeutronMissileUpdate {
         let pos = *w[me].getPosition() + w[this].m_vel;
         setPosition(w, &pos);
         effectOn(w, d.m_ignitionFX, me.idx());
-        let now = w.getFrame();
+        let (now, exhaust) = (w.getFrame(), w[this].m_exhaustSysTmpl);
+        particlesOn(w, exhaust);
         // arm the missile's "warhead"
         (w[this].m_state, w[this].m_stateTimestamp, w[this].m_isArmed) = (State::ATTACK, now, true)
     }
@@ -159,8 +164,12 @@ impl NeutronMissileUpdate {
             w[this].m_vel = Coord3D { x: 0.0, y: 0.0, z: z - pos.z };
             if d.m_specialJitterDistance > 0.0 {
                 // How it trembles: numbers of the simulation, although only the drawing uses them.
-                let _ = (w.real(-1.0, 1.0), w.real(-1.0, 1.0));
+                let amplitude = (1.0 - timeFrac) * d.m_specialJitterDistance;
+                let by = Vector3::new(0.0, w.real(-1.0, 1.0) * amplitude, w.real(-1.0, 1.0) * amplitude);
+                seenBeside(w, Matrix3D::Rotate_Vector(&mx, &by))
             }
+        } else if elapsed == d.m_specialSpeedTime && d.m_specialJitterDistance > 0.0 {
+            seenBeside(w, Vector3::default())
         }
         let pos = pos + w[this].m_vel;
         setTransformMatrix(w, &mx);
@@ -217,6 +226,11 @@ impl NeutronMissileUpdate {
     }
 }
 
+/// Its picture stands so far beside it, turned with it, from now on.
+fn seenBeside(w: &mut W, by: Vector3) {
+    let who = w.getID(w.me().idx());
+    show(w, Audience::Thing, Seen::Offset { who, offset: Coord3D { x: by.X, y: by.Y, z: by.Z } })
+}
 /// What it adds to its speed in a step, and what the air takes of it: so that at 60 steps a second it is as fast, and gets so as soon, as at 30.
 fn thrust(w: &W, speed: Real, damping: Real) -> (Real, Real) {
     if stepsPerFrame(w) == 1.0 {

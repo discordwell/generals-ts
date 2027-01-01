@@ -742,7 +742,8 @@ impl SpecialAbilityUpdate {
         // So we can get experience from it when it blows up (if applicable). Making us its producer would cause it to be an enemy.
         w[specialObject].m_experienceTracker.m_experienceSink = mine;
         if let Some(physics) = w[specialObject].m_physics {
-            w[physics].m_pitchRate = ::object::data::<PhysicsBehaviorModuleData>(w, physics).m_centerOfMassOffset;
+            let pitchRate = ::object::data::<PhysicsBehaviorModuleData>(w, physics).m_centerOfMassOffset;
+            w[physics].setPitchRate(pitchRate);
             w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::APPLY_FRICTION2D_WHEN_AIRBORNE, false)
         }
         Some(specialObject)
