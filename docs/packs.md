@@ -1,55 +1,114 @@
-# Packs: games made of rules and assets
+# Make a game of your own
 
-A pack is a folder, or one file with all of it, that makes another game out of this one: other numbers, new units, new events, pictures and models of its own, under the name of whoever made it. It holds no code. The smallest pack is one file with numbers, bans and new things made of old ones, [balance.md](balance.md), and `rules/wizards.json5` is an example that one can play. The folder is read and packed too (below). Its maps do nothing yet. Whoever writes a rule reads the first part.
+With a text you can turn this game into another one: other numbers, new units, waves that come, a hill to hold. With pictures, models and sounds beside it, it is a **pack**: a game under your name, which others open with a link. You write no program. What you need is the page, your own copy of the game, and a text.
 
-## For whoever writes a rule
+## Your first game, in ten minutes
 
-1. **The game itself is the first pack.** What the engine knows of units, weapons, upgrades, powers and sides it has read from files: the player's INI files today, a pack's files later, both into the same templates. So **kinds of things are data and never an enum, a constant or a `match` in Rust.** The number of units, weapons or sides has no limit in the code.
-2. **No rule asks who somebody is.** It asks what he has: this module, this `KindOf`, this number in his template. Where the C++ asks for a name (a few places do), the name becomes a mark that the reader of the files sets, and the rule asks for the mark.
-3. **A module is a building block.** The C++ is made that way: a thing is a list of modules, each with its numbers. Keep a module whole by itself: what it needs of others it asks through the world, it works on any thing that has it, also on one for which the original never used it, and also twice on the same thing. If it needs another module beside it, it says so when the files are read, by name, and not in the middle of a game.
-4. **A block has a readable name and says what it does,** beside its inner name, with a line for each of its numbers and the unit of that number (seconds, money, a share). It stands where the parse table stands, in `fields!`, so that the list for authors is written from the code: `/// earns: gives its owner money every so often`.
-5. **Every number has its ends,** also in the reader: no reload, no health, a million units from one spawner. A bad number is refused with a word when the files are read. The frame has a limit for how much can be made in one step.
-6. **Pictures, models, sounds and words are names** that the client looks up. No rule reads anything from a model except through the table of bones and sizes that is worked out when the game loads, and that is the same on all machines.
-7. **What a pack may change is part of what a room compares,** and lies whole in recordings and saved games.
+**1. Change a number.** Open the page, and there Solo Play and Skirmish. At the top is "More"; in it, at "Rule set", choose "Write one…". Put this in the place of what stands there, and press Test:
 
-## What a pack has
+```json5
+name: "My first game",
+"Ranger": { speed: "x2", price: 50 },
+```
 
-| Part | What |
+You are in a battle, and the American army's Rangers run. (Choose America as your army first, or write the name of a unit that you like better.) Names are those on the buttons. A number is a new number; `"x2"`, `"+25%"` and `"-50%"` are shares of the old one. A mistake says its line, and often what you meant.
+
+**2. Make somebody new.** Go back to the menu, open the text again with the button beside it, and write below:
+
+```json5
+"Giant": { like: "Ranger", at: "Barracks", size: 2.5, health: 2000, price: 1000, about: "Slow to fall" },
+```
+
+He is a copy of the Ranger, and all that you say of him is his own. The Barracks have a button for him.
+
+**3. Let something happen.**
+
+```json5
+events: {
+  army: "The giants",
+  "Hello": { at: 2, say: "The giants come every minute. Hold out!" },
+  "They come": {
+    at: 60, every: 60, shows: "The giants come in",
+    do: { spawn: "Giant", count: 2, for: "each player", owner: "the giants", at: "edge near his start", attack: "his start" },
+  },
+},
+```
+
+**4. Play it with somebody.** Write the same text in a room, press Use, and send the link. Your friend sees what is different before he says that he is ready. He installs nothing.
+
+## From a text to a pack
+
+As soon as you have a picture you want a folder:
+
+| In it | What |
 |---|---|
-| `pack.json5` | Name, author, version, what it builds on (the game or another pack), and its look: logo, colours, title picture, one sentence |
-| `rules/` | Numbers, bans and limits, and new things, each "like" one that is there, with other blocks and other numbers: [balance.md](balance.md) |
-| `events/` | When something happens, something is done: [events.md](events.md) |
-| `assets/` | Models, pictures and sounds in formats that people's programs write: glTF ([own-models.md](own-models.md)), PNG, OGG |
-| `maps/`, `text/` | Maps, and words in several languages |
+| `pack.json5` | Name, author, one sentence, logo and colours, and how it is played: map, people, money |
+| `rules/` | Numbers and new things, as above, in as many files as you like: [all words](balance.md) |
+| `events/` | What happens when: [all words](events.md) |
+| `assets/` | Pictures (PNG, JPEG, WebP), sounds and music (OGG, MP3, WAV), models (`.glb`, from Blender and others): [all words](pack-brand.md) |
+| `maps/` | Maps, each in a folder of its name, from the game's WorldBuilder or [from a plan](maps.md) |
+| `text/` | Your texts in other languages: `de.json5` with `{ "Giant": "Riese" }` |
 
 ```json5
 // pack.json5
 {
-  name: "Wizard Wars", author: "somebody", version: 1, for: "Zero Hour",
-  says: "Your wizards make gold. At night the dead want it back.",
-  on: "somebody/wizards",                      // only when it builds on another pack
-  map: "My Hill", players: [2, 8], allied: false, computers: true, money: 5000,   // how it wants to be played, each only if it matters
-  brand: { logo: "logo.png" },
+  name: "Giants", author: "somebody", version: 1, for: "Zero Hour",
+  says: "They come every minute.",
+  map: "My Hill", players: [1, 4], allied: true, computers: false, money: 5000,   // each only if it matters
+  brand: { logo: "logo.png", title: "title.jpg", colors: { mark: "#e8c04a", ink: "#eef0ff", back: "#14152c" } },
 }
 ```
 
-- `node tools/pack.ts check FOLDER GAME` says what is wrong, by file and line, and what the pack makes different. GAME is the folder of one's own copy of the game; without it only the files are looked at.
-- `node tools/pack.ts pack FOLDER` makes one file of it, a ZIP archive, and says its sum: SHA-256. The same files give the same bytes and the same sum on each machine. Whoever packs the folder with a program of his own has made the same pack.
-- **Files:** `rules/` and `events/` have `.json5`, as many as one likes; `assets/` has `.glb`, `.png`, `.jpg`, `.webp`, `.ogg`, `.mp3`, `.wav`; each map a folder, `maps/My Hill/My Hill.map`; `text/de.json5` says what texts of the pack are in German, as `{ "Wizard": "Zauberer" }`. A readme, a licence and credits may lie beside them.
-- **Ends:** 64 MB and 500 files in all, 16 MB for a model or a map, 4 MB for a picture, 8 MB for a sound, 64 KB for all rules and events together. Paths have letters from a to z, digits, spaces, `-`, `_` and `.`, and no two differ only in small and capital letters.
-- **Inside** (`src/packs/pack.ts`) the files of `rules/` and `events/` become one text in the form of a balance set, each a group under its path, and with that the list of [balance.md](balance.md): so a room, a recording and a saved game have a pack as they have a set.
+**To try it** put `?pack=mine` behind the address of the page, and choose your folder. Change a file, go back and press Play: it is read anew each time. Mistakes stand there with their file and line.
 
-```json5
-"Wizard": { like: "Hacker", name: "Wizard", model: "wizard", earns: { cash: 25, every: 2 } }  // seconds
-```
+**To give it to others** it gets an address of its own, and a page with your logo, your picture and your colours: [pack-brand.md](pack-brand.md).
 
-- **No code, for good reasons:** a pack is safe to load, comes to the same on all machines, and runs as fast as the game. What many authors miss becomes a new block for all.
-- **Events** have no loops without end and a limit for each step.
-- **Mods for the old program** go on working as they are.
-- **Read with care,** as everything that comes from others: sizes, depths, numbers of triangles, lengths of sounds have ends, the readers are our own, and nothing in a pack is an address that is called while one plays.
-- **Whose things:** a pack holds what its author made or may hand on. It needs the player's own copy of the game, is free and without advertisement, and says that Electronic Arts has not endorsed it.
-- **Packs lie where their authors put them,** at an address of their own, and are checked by their sum. Two or three examples lie here.
+## I want ...
 
-## When it is good enough
+| I want | I write |
+|---|---|
+| a unit that earns money | `earns: { cash: 10, every: 2 }` |
+| one that heals all around it | `heals: { amount: 4, every: 1, range: 120 }` |
+| one that nobody sees | `hides: { after: 3 }` |
+| one that casts something | `spells: { "Meteors": { like: "Artillery Barrage", recharge: 90 } }` |
+| a builder who builds my towers and nothing else | `builds: ["Needle", "Ember"]` |
+| a shot that pushes | `primary: { damage: 5, shove: 40 }` |
+| a unit without a weapon | `shoots: "nothing"` |
+| nobody to have a Particle Cannon | `ban: ["Particle Cannon"]` |
+| waves that grow | `counters: { wave: 0 }`, and `do: [{ add: { wave: 1 } }, { spawn: "Giant", count: "2 + 3 * wave", ... }]` |
+| them to walk along a road | `places: { road: [[240, 980], [780, 980], [920, 640]] }`, and `go: "road"` |
+| lives | `counters: { lives: 20 }`, `show: { lives: "Lives" }`, and `{ when: { enters: "farm" }, do: [{ remove: "it" }, { add: { lives: -1 } }] }` |
+| money for whoever kills one | `{ when: { dies: "Giant" }, give: 200, to: "the killer" }` |
+| everybody to begin with one hero and no base | `{ for: "each player", at: 0, do: [{ remove: "everything" }, { spawn: "Hero", at: "his start" }] }`, with `beaten: "events"` |
+| points for who holds a hill alone | `{ for: "each player", every: 1, when: { alone: "hill" }, add: { points: 1 } }` |
+| a way to win | `{ for: "each player", when: { points: 60 }, win: "him" }` |
 
-Three examples need no line of Rust of their own: a set of other numbers; a side with wizards who earn money, with a model of our own and waves of ghosts; a tower defence on one of our maps.
+A place is two numbers from the lower left corner of the map, or shares of it: `["50%", "50%"]` is the middle.
+
+## Three games to take apart
+
+They lie in `packs/`, and you may copy from them what you like. Put the words behind the address of the page:
+
+- **Wizard Wars,** `?pack=examples/wizards`: a side with new units, their models, voices and spells, and every two minutes more of the dead.
+- **The Last Pass,** `?pack=examples/towers`: a tower defence for one or two. Everything that one turns to make it harder stands in two files.
+- **Snow Hill,** `?pack=examples/hill`: a hill, a snowman each, and nothing to build. The shortest of the three.
+
+## What a pack cannot do
+
+- **It holds no program.** So a pack is safe to open, comes to the same on all machines, and runs as fast as the game. What is missing for many becomes a new word for all: say what you miss.
+- **It has ends:** 64 MB, 100 units at a time by an event, and so on. Whoever goes over one is told.
+- **It holds what you have made yourself, or may hand on,** and nothing out of the game's own files. It is free, without advertisement, and needs the player's own copy of the game.
+
+### What other games would still need
+
+Five kinds of maps and mods that people play today, as one would write them with these words:
+
+| Kind | Can be written today | Still missing |
+|---|---|---|
+| **Holding out** with a base against waves, alone or together | All of it: waves, great ones, lives, a clock, money for each that falls | That the players choose at the beginning how hard it is going to be |
+| **Towers against each other:** whoever buys a monster sends it down his neighbour's road | Roads, towers, income | "The next player" as somebody whom an event can mean, and "when he trains this one" |
+| **Heroes on three roads,** with small ones who march along by themselves | Heroes, roads, waves from both sides, coming back after death | A hero who keeps his rank when he comes back, things that he buys at a shop and carries, and a second army besides the one |
+| **The infected:** whoever falls to them rises as one of them | The first ones, the last who is left, hiding places | "Killed by whom", and "where he fell" as a place |
+| **Large mods,** with new generals and hundreds of units of their own | New units from old ones, with models, voices, pictures and other numbers | A side of its own with flag, colours and first buildings; movements for what is no man and nothing that the game has; fire and smoke of one's own; computers who know how to play it |
+
+Who works on the engine finds the rules for it in [packs-inside.md](packs-inside.md).
