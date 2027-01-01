@@ -139,11 +139,12 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
   let isOtherwise = false
   if (mask & STATUS) {
-    const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
+    const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME), wasBuilt = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)
     // Not by setStatus(): what follows from it, such as mines that go off beneath a finished building, is for Rust to say.
     thing.m_status.clear_BitFlags(words.bits(status))
     thing.m_status.set_BitFlags(words.bits(status))
-    isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
+    // While it is built nobody sees on a building how much it is damaged.
+    isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME) || (wasBuilt && !thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION))
     // What has burst is there for a moment yet, for its trail of smoke or its slow end.
     const hasBurst = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_NO_COLLISIONS) || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_MISSILE_KILLING_SELF)
     if (hasBurst && thing.isKindOf(KindOfType.KINDOF_PROJECTILE)) thing.getDrawable()?.setDrawableHidden(true)
