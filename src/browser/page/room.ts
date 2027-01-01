@@ -150,7 +150,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 }
 
 /** Whoever hosts plays at an address of his own machine, which is good for nobody else, and the server knows the right one (tools/host/server.ts). */
-async function linkForOthers(): Promise<string> {
+export async function linkForOthers(): Promise<string> {
   const { origin, hostname, pathname, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
   return (answer && answer.ok ? await answer.text() : origin) + pathname + hash

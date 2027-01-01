@@ -21,6 +21,7 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
 | C | copies the link that is good for most |
 | P | opens the page, without a room |
+| Y | opens [the check](#are-you-ready) of this computer, which gives a link with which your guests check theirs |
 | N | one more room, and copies its link |
 | G | the links are for the first game, Generals, or again for Zero Hour |
 | 1 to 9 | goes into a room |
@@ -60,6 +61,13 @@ Tried: on Linux with the real games in Chromium and Firefox, invented folders fo
 
 The page says in one line what is lacking and what to do, and lets whoever wants play all the same: an archive is missing, empty or only half there, which its own head says; only the archives were copied, without the folder `Data`; the texts are not there; Zero Hour lies there without Generals; the disk does not give a file; or the folder is a disc, in which the game is packed (`src/browser/page/whole.ts`).
 In a room all need the same rules. Where somebody's differ the room says whose, and the host cannot start before he has left or put it right: a mod that changes rules, a version without the patch, or a folder without `Data/Scripts`. The language does not matter, and neither do mods that only bring texts, pictures or sounds. `node tools/guests/copies.ts FOLDER` makes such copies of a real one and says what comes of each.
+
+## Are you ready?
+
+**Y** in the window checks the computer of whoever hosts, and then "Copy link for your guests" gives the link of the room with the check in it. Send that some days before the evening. A guest finds his game, presses "Check my computer", and a minute later reads "You are ready." or what he can do: whether his game is whole and has the rules of the host,
+whether his browser and his graphics card can draw it, whether a battle of 500 runs at full speed, and how far the way to the host is. The battle is the game itself, with his own files. Nothing of what it finds is sent anywhere.
+
+The link works as long as the address does. One of the house or the router stays the same, and a tunnel has another one on the next evening.
 
 ## What nobody has tried
 

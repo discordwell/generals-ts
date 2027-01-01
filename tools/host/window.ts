@@ -87,8 +87,8 @@ export async function showWindow(program: URL): Promise<void> {
   /** The one that is good for most. */
   const best = (): string => fromAnywhere() ?? inHouse()[0]!
   /** Without a room it is the page with both games. */
-  const openHere = (code?: string): void => {
-    const path = code === undefined ? '' : `${code}${game}`
+  const openHere = (code?: string, mark: string = game): void => {
+    const path = code === undefined ? '' : `${code}${mark}`
     if (hasFailed) return openPage(`http://localhost:${port}/${path}`)
     games ??= lookForGames()
     tellGames({ kind: 'open', path })
@@ -120,6 +120,7 @@ export async function showWindow(program: URL): Promise<void> {
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
+      '[Y] are you ready? Checks this computer, and gives a link with which your guests check theirs',
       `[C] copy link   [P] play   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
       ...(word === '' ? [] : ['', word]),
     ]
@@ -210,6 +211,7 @@ export async function showWindow(program: URL): Promise<void> {
       game = game ? '' : '#generals'
       say('')
     } else if (key === 'p') openHere()
+    else if (key === 'y') openHere(codes[0], '#ready')
     else if (/[1-9]/.test(key)) {
       const room = allRooms()[Number(key) - 1]
       if (room) openHere(room.code)

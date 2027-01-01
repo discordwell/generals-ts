@@ -14,7 +14,9 @@ declare const RUST: { rust: string } | null
 /** A program of one function that does nothing but use SIMD. The engine in Rust needs that, and browsers from before 2023 may not have it. */
 const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11)
 
-const isRust = (words: URLSearchParams): boolean => words.has('rust') && RUST !== null && WebAssembly.validate(SIMD)
+export const hasSimd = (): boolean => WebAssembly.validate(SIMD)
+
+const isRust = (words: URLSearchParams): boolean => words.has('rust') && RUST !== null && hasSimd()
 const isShown = (words: URLSearchParams): boolean => isRust(words) && words.get('rust') === 'show'
 
 /** ?rust&threads=4: on so many threads, for whoever measures. */

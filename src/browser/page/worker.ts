@@ -44,6 +44,7 @@ import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
+import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
 
 export interface Start {
   /** The first game and not Zero Hour. */
@@ -58,6 +59,8 @@ export interface Start {
   words: string[]
   /** What tests ask for. */
   skirmish?: Skirmish
+  /** A battle that shows what this computer bears, in place of the menu. */
+  trial?: Trial
   /** As fast as it goes, and not with the clock. */
   fast?: boolean
   /** Stands still before its first frame, as with a window that is put away, and its clock too. judge/pictures.ts goes on by itself. */
@@ -172,11 +175,12 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, trial, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language }, { files: generals, language: ofGenerals }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
+  if (trial) Object.assign(kept, { storage: null, onLost: () => {} } satisfies Partial<KeptFiles>) // It leaves nothing behind, and the recording of the player's last game stays.
   XferDisk.files = kept
   journal = kept.storage && await RunningFile.open(kept.storage, kept.tab, JOURNAL).catch(() => null)
   faults.journal(journal)
@@ -284,15 +288,14 @@ async function start({ isGenerals = false, withMods = false, width, height, word
     // TODO: auto for everybody, as soon as the program for several threads may have more than 1 GB and a long game is the same with one and with eight.
     const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
     starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
-    if (EYES) {
-      Object.assign(self, { rust: starting.m_logicElsewhere })
-      measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
-    }
+    if (EYES) Object.assign(self, { rust: starting.m_logicElsewhere })
+    if (DEVELOPMENT || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
   }
-  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
   focus(true)
+  if (trial) skirmish = trialSkirmish()
   if (skirmish) {
     // As GameEngine::init does for a map on the command line. The film of the maker would hold up the new game, while the logic takes it for begun.
     G.TheWritableGlobalData!.m_playIntro = false
@@ -302,11 +305,10 @@ async function start({ isGenerals = false, withMods = false, width, height, word
   }
   if (rooms?.code) enterRoom(rooms.code)
   WinMainFile.IsIconic = held ?? false
-  if (DEVELOPMENT) {
-    if (!starting.m_logicElsewhere) measure(G.TheGameLogic!, 'UPDATE', times.logic)
-    measure(G.TheDisplay!, 'DRAW', times.pictures)
-  }
+  if ((DEVELOPMENT || trial) && !starting.m_logicElsewhere) measure(G.TheGameLogic!, 'UPDATE', times.logic)
+  if (DEVELOPMENT) measure(G.TheDisplay!, 'DRAW', times.pictures)
   engine = starting
+  if (trial) watchTrial(link, trial, times.logic, run, () => (starting.m_logicElsewhere as RustLogic | null)?.again())
   times.ready = performance.now() - began
   link.send('ready', { milliseconds: times.ready, read: readSoFar() })
   isFast = fast ?? false

@@ -566,7 +566,7 @@ export class LANRoom {
   /** Until it is put right the host cannot start, so the line says what it is and not only that there is something. */
   private sayDifference(seat: Seat): void {
     const difference = this.differenceOf(seat)
-    if (difference !== '') this.say(difference === 'files' ? `${seat.name} has a mod or an old version. He needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. He has to load it again.`)
+    if (difference !== '') this.say(difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
   }
   sayDifferences(): void {
     for (const seat of this.m_room!.seats) this.sayDifference(seat)

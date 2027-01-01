@@ -109,6 +109,15 @@
   .line { display: flex; align-items: center; gap: .8rem; margin: .3rem 0; padding: .3rem .3rem .3rem .7rem; border-radius: .25rem; background: #131310 }
   .line code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85em }
   .line button { flex: none; width: 5rem; padding: .15rem 0; font-size: .85rem; font-weight: 400 }
+  .check { margin-top: 2rem }
+  .check.done h2 { font-size: 2.4rem; color: var(--mark) }
+  .check li { grid-template-columns: 12rem 1fr auto; gap: 0 1.2rem }
+  .check li button { padding: .1rem .8rem; font-weight: 400 }
+  .check b { font-weight: 500 }
+  .check b::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .8rem; border-radius: 50%; background: var(--edge) }
+  .check .good b::before { background: #7fb069 }
+  .check .bad b::before { background: #d9593d }
+  .check p { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem }
   #ask { width: fit-content; min-width: 17rem }
   #question { margin: 0; font-size: 1.15rem }
   #ask .buttons > :first-child { margin: 0 }

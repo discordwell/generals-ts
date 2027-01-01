@@ -23,9 +23,12 @@ import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from '.
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
+import { bindCheck, isCheck } from './ready.ts'
 import { damageLine } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
+import type { Trial, Tried } from './trial.ts'
+import type { Battle } from './verdicts.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -51,13 +54,15 @@ let canDraw = true
 /** Whether the player wants the mods in his folder that have other rules. Nobody without them can play with him. */
 const WITH_MODS = 'mods'
 const withMods = (): boolean => ofBrowser.get(WITH_MODS) !== null
+/** Names of the mods with other rules in the folder. */
+const modsOf = async ({ zeroHour, generals }: Games): Promise<string[]> => [...new Set((await Promise.all([zeroHour, generals].map(files => opened(files ?? [], false)))).flatMap(({ mods }) => mods.map(nameOfMod)))]
 /** What there is to say about a copy of which no archive is missing. A folder on a slow disk may take its time, and nobody waits for that. */
 async function sayOfCopy(): Promise<void> {
   const { zeroHour, generals } = games
   const isNow = (): boolean => games.zeroHour === zeroHour && games.generals === generals && !element('start').hidden && !finder.isLooking
   const damage = await damageLine(games)
   if (damage) return void (isNow() && say(damage))
-  const mods = [...new Set((await Promise.all([zeroHour, generals].map(files => opened(files ?? [], false)))).flatMap(({ mods }) => mods.map(nameOfMod)))]
+  const mods = await modsOf(games)
   if (mods.length === 0 || !isNow()) return
   const tell = (): void => say(`${withMods() ? 'With' : 'Without'} your mod: ${inShort(mods)}.`, button(withMods() ? 'Leave it out' : 'Use it', () => {
     ofBrowser.set(WITH_MODS, withMods() ? null : 'true')
@@ -71,11 +76,11 @@ function show(): void {
   if (hosted && finder.offers.length === 0) replaceGames(games, hosted)
   const all = finder.offers
   // Who opens the link of a room plays the game of that room.
-  const isInvited = codeOfLink() !== ''
+  const isInvited = codeOfLink() !== '' || isCheck
   const offers = isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals')
-  element('play').textContent = isInvited ? 'Join' : 'Play Zero Hour'
+  element('play').textContent = isCheck ? 'Check my computer' : isInvited ? 'Join' : 'Play Zero Hour'
   element('first').textContent = isInvited ? 'Join' : 'Play Generals'
   const isReady = offers.length > 0
   const hadFocus = element('none').contains(document.activeElement)
@@ -174,7 +179,21 @@ async function begin(isGenerals: boolean): Promise<void> {
   play({ isGenerals, rooms: await openRooms(), ...(EYES && 'isBlind' in window && { isCardIdle: true }) })
 }
 
-function play(more: Partial<Start> = {}): void {
+/** Plays the battle of trial.ts, and gives null when the game ends by itself before. */
+const battle = (trial: Trial): Promise<Battle | null> => new Promise(resolve => play({ trial }, resolve))
+const check = isCheck ? bindCheck(element('note'), {
+  games, battle, leave: show,
+  isUpscaled: () => chosen.graphics !== 'original',
+  useOriginal() {
+    const field = dialog.querySelector<HTMLSelectElement>('[name=graphics]')!
+    field.value = 'original'
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+  },
+  modsInUse: async () => (withMods() ? modsOf(games) : []),
+  leaveModsOut: () => ofBrowser.set(WITH_MODS, null),
+}) : null
+
+function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void = () => {}): void {
   const { zeroHour, generals } = games
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
   toStage(true)
@@ -230,6 +249,7 @@ function play(more: Partial<Start> = {}): void {
     if (error === null) faults.end(null, say)
     else void damageLine({ zeroHour, generals }).then(line => faults.end(line ? { ...error, message: line } : error, say))
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
+    tried(null) // Unless it has heard of the whole battle already.
   }
   void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
   const painter = pictureWorker(graphicsOf(settings).most > 0)
@@ -250,7 +270,14 @@ function play(more: Partial<Start> = {}): void {
     }
     screen.transferFromImageBitmap(picture)
     clock.count()
+    pictures++
   }
+  let pictures = 0, since = 0
+  link.on('trial begins', () => [pictures, since] = [0, performance.now()])
+  link.on<Tried>('tried', result => {
+    tried({ ...result, pictures: pictures * 1000 / (performance.now() - since) })
+    end(null)
+  })
   link.on('picture', showPicture)
   brush?.on('picture', showPicture)
   link.on<NotKept>('not kept', ({ name, content }) => {
@@ -396,7 +423,8 @@ const playAsTold = async ({ line, token, ...start }: Partial<Start> & { line?: s
 for (const isGenerals of [false, true]) {
   element(isGenerals ? 'first' : 'play').addEventListener('click', async () => {
     element('start').inert = true // One click is enough.
-    await begin(isGenerals)
+    if (!isCheck) await begin(isGenerals)
+    else if (await finder.isReady('zeroHour')) await check?.start()
     element('start').inert = false
   })
 }
@@ -426,7 +454,7 @@ if (hasOwnFolder()) await finder.findLast().catch(console.warn)
 if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast().catch(console.warn)
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
-if (wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
+if (!isCheck && wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
 const storage = await openStorage()
 const journal = storage && await takeOver(storage).catch(error => void console.warn('What the last game has left is not taken over.', error))
 if (journal) await offerLost(storage, journal, say)
