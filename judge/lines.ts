@@ -285,6 +285,9 @@ function numberIn(bytes: Uint8Array): number {
   return bytes.every((byte, i) => byte === wanted[i]) ? number : 0
 }
 
+/** What a machine says of its state in each hundredth frame: as in the engine in Rust another number than when it is asked for the sum of all of it. */
+export const wordOf = (state: number): number => ~state >>> 0
+
 /** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
 export class Robot {
   client: Client
@@ -404,7 +407,7 @@ export class Robot {
       this.states.push(state >>> 0)
       const asked = client.asks(frame)
       if (asked === 'state') client.give(frame, bytesOf(state >>> 0, this.stateSize))
-      client.ran(frame, asked || frame % 100 === 0 ? state >>> 0 : null)
+      client.ran(frame, asked ? state >>> 0 : frame % 100 === 0 ? wordOf(state) : null)
     }
     const { ran, closed } = client.progress
     if (isHeld) this.held += machine.picture

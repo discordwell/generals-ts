@@ -115,7 +115,7 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
@@ -144,6 +144,13 @@ class Measured extends Client {
     const coming = super.state()
     if (coming) this.onState?.(coming.frame)
     return coming
+  }
+  /** The relay has said that the sums of a frame differ. */
+  onDiffers: ((event: Extract<LineEvent, { kind: 'differs' }>) => void) | null = null
+  override events(): LineEvent[] {
+    const events = super.events()
+    for (const event of events) if (event.kind === 'differs') this.onDiffers?.(event)
+    return events
   }
   override send(...orders: Uint8Array[]): void {
     for (const _ of orders) this.sent.push(performance.now())
@@ -306,6 +313,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
   if (network) network.onEvent = hear
+  line.onDiffers = ({ frame: at, sums }) => say({ kind: 'differs', frame: at, now: frame, sums: sums.map(({ slot, sum }) => `${slot} ${sum.toString(16)}`).join(', ') })
   line.onState = from => say({ kind: 'took', frame: from, was: frame })
   Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []

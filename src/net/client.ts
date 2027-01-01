@@ -170,8 +170,8 @@ export class Client implements Line, States {
   private lastFrame: number = Infinity
   /** For whom the clock stands still, as it was last told. */
   private toldHeld: Room['held'] = null
-  /** Behind this frame the state is asked for, and of whom. */
-  private asked: { frame: number; place: number } | null = null
+  /** Behind these frames of the game the state is asked for, and of whom. Whoever is far behind has several before him. */
+  private readonly asked = new Map<number, number>()
   private giving: { frame: number; size: number; freight: Freight } | null = null
   /** The state that comes, what was said of it, and the last packet of it that the relay has not been told of. */
   private coming: { frame: number; size: number; have: number; inflow: Inflow; bytes: Uint8Array } | null = null
@@ -328,7 +328,8 @@ export class Client implements Line, States {
     if (sum !== null) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
   }
   asks(frame: number): 'sum' | 'state' | null {
-    return this.asked?.frame !== frame ? null : this.asked.place === this.room?.me ? 'state' : 'sum'
+    const place = this.asked.get(frame)
+    return place === undefined ? null : place === this.room?.me ? 'state' : 'sum'
   }
   give(frame: number, bytes: Uint8Array): void {
     const store = new Store(0x10000)
@@ -725,7 +726,7 @@ export class Client implements Line, States {
       else if (isAnew(block)) {
         const place = giverIn(block)
         if (place === null) this.isOn ||= this.have >= (this.knowsAt ?? Infinity)
-        else this.asked = { frame: this.have + 1, place }
+        else this.asked.set(this.have + 1, place)
       } else {
         const entries = block.length === 0 ? NOTHING : this.pack!.read(block)
         // The one behind which the state was taken is only read, since what comes behind it is packed by it.
@@ -741,8 +742,9 @@ export class Client implements Line, States {
   }
   /** From its first frame on. */
   private begin(game: number): void {
-    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, asked: null, giving: null, coming: null, owesState: null })
+    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, giving: null, coming: null, owesState: null })
     this.frames.clear()
+    this.asked.clear()
   }
   /** Orders come back in the order in which they went. One that does not was dropped on its way. */
   private lookForOrders(entries: readonly FrameEntry[]): void {

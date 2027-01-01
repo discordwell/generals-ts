@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { line, type LineKind, Narrow, Robot, Service, World } from '../judge/lines.ts'
+import { line, type LineKind, Narrow, Robot, Service, wordOf, World } from '../judge/lines.ts'
 import { Client } from '../src/net/client.ts'
 import { SLOTS, STATES } from '../src/net/protocol.ts'
 
@@ -116,7 +116,7 @@ function workOutAgain({ robots: [right, wrong] }: Evening, isHealed: boolean): v
   const until = wrong!.client.progress.ran
   if (isHealed) for (let at = 0; at <= until; at++) if (right!.states[at] !== undefined) wrong!.states[at] = right!.states[at]!
   for (const { client, states } of [right!, wrong!]) {
-    client.again(Array.from({ length: until - frame + 1 }, (_, i) => frame + i).filter(at => at % 100 === 0).map(at => ({ frame: at, sum: states[at]! })))
+    client.again(Array.from({ length: until - frame + 1 }, (_, i) => frame + i).filter(at => at % 100 === 0).map(at => ({ frame: at, sum: wordOf(states[at]!) })))
     if (!isHealed) client.stuck(frame)
   }
 }
@@ -134,6 +134,17 @@ test('two who have parted work it out again, and then the game goes on as if not
   }
   assert.deepEqual(told(evening), [2, 2])
   assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0])
+})
+
+test('whoever is far behind answers each time that his state was asked for', () => {
+  const evening = new Evening(3), { client } = evening.robots[1]!
+  evening.robots[1]!.isStopped = true
+  for (let second = 0; client['have'] < 3700; second++) {
+    evening.wait(1)
+    client.step()
+    assert.ok(second < 300, `only ${client['have']} frames`)
+  }
+  assert.deepEqual([1800, 2000, 3600].map(frame => client.asks(frame) !== null), [true, false, true])
 })
 
 test('when that helps neither of them the second one gets the state of the first', () => {

@@ -484,6 +484,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
         else if (saying.kind === 'flipped') console.log(`${name}: in frame ${saying.frame} a bit of ${who} is another one: ${saying.what}`)
+        else if (saying.kind === 'differs') console.log(`${name}: ${who} hears in frame ${saying.now} that the sums of frame ${saying.frame} differ: ${saying.sums}`)
         else if (saying.kind === 'took') {
           tookStates.add(who)
           console.log(`${name}: ${who} has the state of another machine behind frame ${saying.frame}, and was in frame ${saying.was}`)
@@ -589,8 +590,9 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const { compared, different } = await (values.rust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
-    // Who goes on from a state has not seen what was said before it.
-    for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && !tookStates.has(i) && !tookStates.has(0) && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
+    // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards.
+    const [whole, ...wholes] = [...lines.keys()].filter(i => reports[i] && !reports[i].hasLeft && !tookStates.has(i))
+    for (const i of wholes) if (changesOf(i) !== changesOf(whole!)) different.push(`${i} has other changes than ${whole}: ${changesOf(i)}`)
     const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' ? [report.over] : [])))
     if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
     different.push(...firstDraws(work))
@@ -662,7 +664,7 @@ async function compareHealed(players: number[], file: (player: number) => string
   const all: [number, Map<number, string>][] = [], different: string[] = []
   for (const i of players) {
     const frames = new Map<number, string>()
-    for await (const text of frameTexts(createReadStream(file(i)))) frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text).digest('hex'))
+    for await (const text of frameTexts(createReadStream(file(i)))) frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text.replace(/end\n$/, '')).digest('hex'))
     all.push([i, frames])
   }
   const [[first, its], ...others] = all.toSorted(([, a], [, b]) => b.size - a.size) as [[number, Map<number, string>], ...[number, Map<number, string>][]]

@@ -440,14 +440,39 @@ impl Person<'_, '_> {
     }
 }
 
+/// What the relay says of a player: a computer plays on for him, he is back, or he has left (src/engine/network.ts, messageOfChange).
+const TAKE_OVER: Type = GameMessage_Type(1800);
+const HAND_BACK: Type = GameMessage_Type(1801);
+/// Each player here is gone once in so many steps, and leaves for good once in so many; and so many go by until he is back.
+const GOES: usize = 4000;
+const LEAVES: usize = 40000;
+const COMES_BACK: usize = 1500;
+fn change(dice: &mut Dice, player: u8, away: &mut Vec<u8>) -> Option<Message> {
+    let is_away = away.contains(&player);
+    if dice.next(LEAVES) == 0 {
+        // His allies get what he has, or it goes with him.
+        return Some(Message { kind: Type::MSG_SELF_DESTRUCT, player, arguments: vec![int(dice.next(2) as i32)] });
+    }
+    if dice.next(if is_away { COMES_BACK } else { GOES }) != 0 {
+        return None;
+    }
+    if is_away {
+        away.retain(|it| *it != player);
+        return Some(Message { kind: HAND_BACK, player, arguments: Vec::new() });
+    }
+    away.push(player);
+    Some(Message { kind: TAKE_OVER, player, arguments: vec![int(dice.next(3) as i32)] })
+}
+
 /// What all people who play here order now, as the page writes it
-fn orders(w: &mut World, dice: &mut Dice, people: &[u8], pace: usize) -> Vec<u8> {
+fn orders(w: &mut World, dice: &mut Dice, people: &[u8], away: &mut Vec<u8>, pace: usize) -> Vec<u8> {
     let given = w.ask_all(|w| {
         let all: Vec<Obj> = w.the::<GameLogic>().objects.iter().copied().filter(|it| !Object::isKindOf(w, *it, KindOfType::KINDOF_PROJECTILE)).collect();
         let ownerOf = |it: Obj| w[it].m_team.map(|team| w[team].m_player);
         let players = w.the::<PlayerList>();
         let mut given = Vec::new();
         for player in people {
+            given.extend(change(dice, *player, away));
             if !dice.chance(pace) {
                 continue;
             }
@@ -561,12 +586,12 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
         };
         assert!(people.len() == slots.len(), "not all are there: {people:?}");
         let dice = &mut Dice(seed as u64);
-        let mut wrong = 0;
+        let (mut wrong, mut away) = (0, Vec::new());
         for step in 0..steps {
             if step % every == 0 {
                 third.take(&first.state()).unwrap_or_else(|error| panic!("the state: {}", error.0))
             }
-            let orders = orders(&mut first.world, dice, &people, pace);
+            let orders = orders(&mut first.world, dice, &people, &mut away, pace);
             {
                 let mut history = history.borrow_mut();
                 history.steps = step + 1;
