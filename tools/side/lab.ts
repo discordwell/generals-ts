@@ -47,8 +47,8 @@ export function tryInside(name: Name, ...words: string[]): string {
 }
 
 /** What stands before the port, as a web server or a tunnel does. */
-export const openDoor = (name: (typeof FOUR)[number]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/evening/door.ts', JSON.stringify({ to: PORTS[name], guests: 443, part: 1, certificate: { key: '/lab/key.pem', cert: '/lab/cert.pem' } }))
-export const shutDoor = (name: (typeof FOUR)[number]): void => void tryInside(name, 'pkill', '-9', '-f', 'evening/door.ts')
+export const openDoor = (name: (typeof FOUR)[number]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/side/proxy.ts', String(PORTS[name]), '/lab/key.pem', '/lab/cert.pem')
+export const shutDoor = (name: (typeof FOUR)[number]): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
 /** Nothing leaves it any more, and nobody is told. */
 const line = (name: Name, ...words: string[]): void => void runAt(name, 'sudo', '-n', 'nsenter', '-t', runAt(name, 'docker', 'inspect', '-f', '{{.State.Pid}}', box(name)), '-n', 'tc', 'qdisc', ...words)
 export const cut = (name: Name): void => line(name, 'replace', 'dev', 'eth0', 'root', 'netem', 'loss', '100%')

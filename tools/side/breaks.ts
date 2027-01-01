@@ -27,7 +27,7 @@ const beats = (): Beat[] => tryInside('pages', 'bash', '-c', 'tail -5000 ~/pulse
 const kill = (name: Name, words: string, signal = 'KILL'): void => void tryInside(name, 'pkill', `-${signal}`, '-f', words)
 const RELAY = 'tools/relay[.]ts [0-9]', MACHINE = 'host stand '
 const all = (name: Four): void => kill(name, name.startsWith('r') ? 'run.sh|tools/relay' : 'host (keep|stand) |tunnel')
-const fill = (name: Four): void => void inside(name, 'bash', '-c', `cd ~ && mkdir -p evening-relay match-machine && yes 'an old line of a log' | head -c 400M >> ${name.startsWith('r') ? 'evening-relay' : 'match-machine'}/log; fallocate -l $(($(df --output=avail -B1 . | tail -1) - 200000000)) filler`)
+const fill = (name: Four): void => void inside(name, 'bash', '-c', `cd ~ && mkdir -p evening-relay match-machine && yes 'an old line of a log' | head -c 60M >> ${name.startsWith('r') ? 'evening-relay' : 'match-machine'}/log; fallocate -l $(($(df --output=avail -B1 . | tail -1) - 1000000)) filler`)
 
 const leads = (): Four => now()?.leader === 'machine2' ? 'm2' : 'm1', follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
 interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1' }

@@ -308,7 +308,7 @@ export class Watch {
     for (const [key, { since, over, isQuiet, least = 0, worst = 0, deed = '' }] of this.troubles) {
       if (found.some(other => other.key === key)) continue
       this.troubles.delete(key)
-      if (now - since < least) continue
+      if (now - since < least || (key === 'many' && this.isMoving(now))) continue // Or it was the relay, and is told as that.
       const text = over(span(now - since))
       log(text + deed)
       if (!isQuiet || worst > 1) this.last = { text, at: now }

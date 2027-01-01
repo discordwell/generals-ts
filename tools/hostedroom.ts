@@ -162,7 +162,12 @@ try {
     process.on('exit', () => crowd.kill())
   }
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
-  await box.check({ timeout: 20_000 })
+  // It shows what the room says, so it is ticked only when the relay has answered, and that may take a moment.
+  for (let tries = 0; !(await first.game.ask(() => Engine.G.TheLAN!.isHosted())); ++tries) {
+    if (tries > 4) throw new Error('the box Anti-maphack does not stay ticked')
+    await box.click({ timeout: 20_000 })
+    await sleep(4000)
+  }
   await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
   console.log('the box Anti-maphack is ticked, and both see it')
   if (values.original) await first.game.ask(() => Engine.G.TheLAN!.RequestGameSetting('rules', Engine.RULES_ORIGINAL))

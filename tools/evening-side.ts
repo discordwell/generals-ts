@@ -382,7 +382,8 @@ async function wipe(): Promise<void> {
     ...relays.flatMap(one => one ? [one.name] : []).map(async name => [name, await relay.wipe(name)] as const), ...machines.flatMap(one => one ? [one.name] : []).map(async name => [name, await machine.wipe(name)] as const),
     ...(pages?.name ? [relay.wipe(pages.name, PAGES).then(text => [pages.name!, text] as const)] : []),
   ])
-  for (const [name, text] of left) console.log(`${name}: ${text === '' ? 'nothing is left' : `STILL THERE: ${text}`}`)
+  const hasKey = (name: string): boolean => relays[1] !== null && relays.some(one => one?.name === name)
+  for (const [name, text] of left) console.log(`${name}: ${text === '' ? `nothing is left${hasKey(name) ? ', and the key between the two relays is gone' : ''}` : `STILL THERE: ${text}`}`)
   console.log(`The matches that were played, without names, and the log: ${own}`)
   if (left.some(([, text]) => text !== '')) process.exitCode = 1
   else rmSync(FILE)
