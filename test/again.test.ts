@@ -276,3 +276,39 @@ test('without a power cut nobody can have more of a game than the relay, so nobo
   assert.ok(evening.frames().every((ran, i) => ran > before[i]! + 60), `${evening.frames()} after ${before}`)
   assert.ok(evening.isSame())
 })
+
+test('after a power cut nobody can write into the game what the others have not seen', () => {
+  const evening = new Evening(3, { wait: { each: 30, inAll: 180, then: 'computer' } })
+  evening.wait(20)
+  const before = evening.frames(), [, liar] = evening.robots
+  evening.service.end(1500)
+  // The others have lost, he says, and he is there before them.
+  adds(liar!, withLength(liar!.client['pack']!.write([{ slot: 0, change: 'lost' }, { slot: 2, change: 'lost' }])))
+  for (const who of [0, 2]) evening.breakLine(who, 2)
+  const setups = evening.robots.map(({ client }) => client.setup)
+  evening.service.start()
+  evening.wait(20)
+  assert.ok(evening.frames().every((ran, i) => ran > before[i]! + 60), `${evening.frames()} after ${before}`)
+  // Only he has to begin it again.
+  assert.deepEqual(evening.robots.map(({ client }, i) => client.setup === setups[i]), [true, false, true])
+  assert.deepEqual(evening.robots.map(({ changes }) => changes.filter(({ change }) => change === 'lost').length), [0, 0, 0])
+  assert.ok(evening.isSame())
+  assert.deepEqual(evening.robots[0]!.client.room!.seats.slice(0, 3).map(({ isOut }) => isOut), [false, false, false])
+})
+
+test('after a power cut what only one has counts when it is his own orders, or when nobody is there who could know better', () => {
+  for (const isAlone of [false, true]) {
+    const evening = new Evening(3)
+    evening.wait(20)
+    const before = evening.frames()
+    evening.service.end(1500)
+    const { client } = evening.robots[1]!, { setup } = client
+    for (const who of [0, 2]) if (isAlone) evening.breakLine(who, 12); else evening.reload(who)
+    evening.service.start()
+    evening.wait(isAlone ? 9 : 25)
+    if (isAlone) assert.equal(client.setup, setup)
+    evening.wait(20)
+    assert.ok(evening.frames().every((ran, i) => ran > before[i]! - 60), `${evening.frames()} after ${before}`)
+    assert.ok(evening.isSame())
+  }
+})

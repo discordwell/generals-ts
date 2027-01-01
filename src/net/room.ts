@@ -50,6 +50,8 @@ const CHEAP = 100
 const KEEPS = 5000
 /** When the disk was full, or something else has failed, all of it is tried again after so many. */
 const KEEPS_AGAIN = 30_000
+/** After a power cut the others have so long to come back and say whether they have the same of the game: their pages knock every three seconds. */
+const SURE = 5000
 /** So long no machine may say that it plays the match of this room until it is given up: the second one needs some seconds to go on with it. */
 const UNHEARD = 60_000
 /** Whoever was sent away so often does not come again. */
@@ -153,6 +155,8 @@ export class RelayRoom {
   private people: number = 0
   /** Whose the room is, when he has been gone for so long that his place is free again. */
   private owner: { token: string; goneAt: number } | null = null
+  /** What some have of the game behind the place `at`, and this relay has not got, until it is sure how much of it is right. */
+  private readonly rests = new Map<Member, { at: number; bytes: Uint8Array; blocks: readonly { end: number; isOwn: boolean }[]; until: number }>()
   /** Whose names the host has taken away, by their tokens. */
   private readonly nameless = new Set<string>()
   /** What is left of the first lines of each address. */
@@ -354,12 +358,49 @@ export class RelayRoom {
     if (right > 0 && right < has.bytes) member.lacking = has
     member.tell({ kind: 'stands', game: game.number, right, frames: game.closed, isOn: game.isOn })
   }
-  private takeRest(member: Member, at: number, bytes: Uint8Array): void {
+  private takeRest(member: Member, at: number, bytes: Uint8Array, now: number): void {
     const { game, lacking } = member
     if (!game || !lacking) return
     // Another one has given some of it meanwhile.
-    const isLate = at !== game.stream.length
-    this.say(member, game, lacking, isLate || game.lacked(at, bytes, lacking.sum) ? game.agreed(lacking) : 0)
+    if (at !== game.stream.length) return this.say(member, game, lacking, game.agreed(lacking))
+    const blocks = game.restOf(bytes, lacking.sum, member.seat.place)
+    if (!blocks) return this.say(member, game, lacking, 0)
+    this.rests.set(member, { at, bytes, blocks, until: now + SURE })
+    this.weighRests(now)
+  }
+  /** Each says what he has, and it is for all. So it counts as far as another player has the same, and behind that as long as there is nothing in it but his own orders. Where nobody else has come back after a while all of it counts. */
+  private weighRests(now: number): void {
+    const { game, rests } = this
+    for (const [giver, { at, bytes, blocks, until }] of [...rests]) {
+      const { lacking } = giver
+      if (!game || !lacking || !giver.connection || giver.game !== game || game.isOn || at !== game.stream.length) {
+        rests.delete(giver)
+        if (game && lacking && giver.connection && giver.game === game) this.say(giver, game, lacking, game.isOn ? 0 : game.agreed(lacking))
+        continue
+      }
+      const others = game.players.filter(player => player !== giver), here = others.filter(({ connection }) => connection)
+      let sure = 0, same = 0, isMoreToCome = here.length < others.length
+      for (const other of here) {
+        const size = (other.lacking?.bytes ?? 0) - at, his = rests.get(other)
+        if (!other.lacking || size <= 0) continue
+        if (size > bytes.length && !his) isMoreToCome = true
+        else if (size > bytes.length ? bytes.every((byte, i) => byte === his!.bytes[i]) : game.isNext(bytes.subarray(0, size), other.lacking.sum)) {
+          ++same
+          sure = Math.max(sure, Math.min(size, bytes.length))
+        } else --same
+      }
+      if (same < 0) sure = 0
+      for (const { end, isOwn } of blocks) {
+        if (end <= sure) continue
+        if (!isOwn) break
+        sure = end
+      }
+      if (sure < bytes.length && isMoreToCome && now < until) continue
+      rests.delete(giver)
+      const size = here.length > 0 ? sure : bytes.length
+      if (size > 0) game.goOnWith(bytes.subarray(0, size))
+      this.say(giver, game, lacking, size === bytes.length ? game.agreed(lacking) : 0)
+    }
   }
   /** He is here, or was here a moment ago or plays the last game, and nobody has sent him away. */
   knows(token: string): boolean {
@@ -693,7 +734,7 @@ export class RelayRoom {
         if (this.startsWithFiles && this.lacking.length === 0) this.start(member, this.startsWithFiles.isWithout)
         return
       case 'rest':
-        if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes)
+        if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes, now)
         break
       case 'bye': {
         const { connection } = member
@@ -1034,6 +1075,7 @@ export class RelayRoom {
     for (; this.wakes <= now; this.next += this.period) this.tick(now)
     this.keep(now)
     this.followReferee()
+    if (this.rests.size > 0) this.weighRests(now)
     for (const member of this.members) {
       this.read(member, now)
       this.passLines(member, now)

@@ -220,17 +220,26 @@ export class Game {
     if (bytes > this.stream.length) return this.pack || this.isWhole ? 0 : this.stream.length
     return sumOn(0, this.stream.read(0, bytes)) === sum ? bytes : 0
   }
-  /** The end of the stream from a player who has got more of it than this relay. `sum` is that of all of it. */
-  lacked(at: number, bytes: Uint8Array, sum: number): boolean {
-    if (this.pack || this.isWhole || at !== this.stream.length) return false
-    const before = this.stream.read(0, at)
-    if (sumOn(sumOn(0, before), bytes) !== sum) return false
-    // What has become of players in these frames nobody here knows, and only whoever reads the stream from its beginning can read its end. It is read before any of it counts: it may be no frames at all.
-    const changes: FrameChange[] = []
-    for (const { at, entries } of framesOf(joined([before, bytes]), this.slots)) if (at >= before.length) for (const entry of entries) if ('change' in entry) changes.push(entry)
+  /**
+   * The end of the stream from a player who has got more of it than this relay, by what is in it: how far each block goes, and whether there is nothing but orders of the one in this slot. `sum` is that of all of it. Null: none of it counts. Only whoever
+   * reads the stream from its beginning can read its end. It may be no frames at all.
+   */
+  restOf(bytes: Uint8Array, sum: number, slot: number): { end: number; isOwn: boolean }[] | null {
+    if (this.pack || this.isWhole || !this.isNext(bytes, sum)) return null
+    const before = this.stream.read(0, this.stream.length), starts = [...blocksOf(bytes)].map(({ at }) => at)
+    const strange = new Set([...framesOf(joined([before, bytes]), this.slots)].filter(({ entries }) => entries.some(entry => 'change' in entry || entry.slot !== slot)).map(({ at }) => at - before.length))
+    return starts.map((at, i) => ({ end: starts[i + 1] ?? bytes.length, isOwn: !strange.has(at) }))
+  }
+  /** Whether the stream and these bytes behind it have this sum. */
+  isNext(bytes: Uint8Array, sum: number): boolean {
+    return sumOn(sumOn(0, this.stream.read(0, this.stream.length)), bytes) === sum
+  }
+  /** They are right, as far as somebody can know. What has become of players in these frames nobody here knows. */
+  goOnWith(bytes: Uint8Array): void {
+    const { length } = this.stream, changes: FrameChange[] = []
+    for (const { at, entries } of framesOf(joined([this.stream.read(0, length), bytes]), this.slots)) if (at >= length) for (const entry of entries) if ('change' in entry) changes.push(entry)
     this.append(bytes)
     for (const change of changes) this.know(change)
-    return true
   }
   private know(entry: FrameChange): void {
     const { slot, change } = entry
