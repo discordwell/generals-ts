@@ -13,6 +13,10 @@ const MARKS = 10
 const STATES = 5
 /** The host goes back by so many frames at least: what stands on the screen of all now may be the fault already. */
 const LEAST = 20 * FRAMES_PER_SECOND
+/** And so much farther when a state is there and of the later moment none: it is lost when the relay or whoever gives it ends before all of it has come. Then everybody would work out anew what lies between, or all of the game. */
+const FARTHER = EACH
+/** So long after a full minute its state is there, or has been lost on its way and another one is asked for. */
+const COMES = 10 * FRAMES_PER_SECOND
 
 const slots = list(upTo(SLOTS - 1), SLOTS)
 /** A moment of a game from which it can go on. */
@@ -85,13 +89,23 @@ export class Saves {
     return this.shelf instanceof Memory ? this.shelf.size : 0
   }
 
+  /** Of a moment that is no full minute: whether it is kept when somebody gives his state of it. */
+  wants(frame: number): boolean {
+    return frame - (this.states.at(-1)?.frame ?? 0) >= EACH / 2
+  }
+  /** The state of the last minute has not come. `frame`: the game is there now. */
+  lacks(frame: number): boolean {
+    return frame - (this.states.at(-1)?.frame ?? 0) >= EACH + COMES
+  }
   mark(mark: Mark): void {
     this.marks.push(mark)
     if (this.marks.length > MARKS + 1) this.marks.splice(1, 1)
   }
   /** Where the host's button leads to: a little back, and each time farther as long as the game has not come beyond the moment at which it went wrong. `from`: this game has gone on from there, and `reached` is how far the ones before it have come. */
   back(closed: number, from: number, reached: number): number {
-    return this.marks.findLast(({ frame }) => (closed > reached + LEAST ? frame <= closed - LEAST : frame < from))?.frame ?? 0
+    const last = this.marks.findLast(({ frame }) => (closed > reached + LEAST ? frame <= closed - LEAST : frame < from))?.frame ?? 0
+    const withState = this.states.findLast(({ frame }) => frame <= last && this.marks.some(mark => mark.frame === frame))?.frame
+    return withState !== undefined && last - withState <= FARTHER ? withState : last
   }
 
   // States of engines. They come in pieces, and go to the shelf as they come, so that a large one holds nobody up.
@@ -108,10 +122,10 @@ export class Saves {
   }
   /** All of it has come, and it is right. Of those that came soon after another one that one is enough. */
   keep(state: Omit<SavedState, 'name'>): void {
-    const name = this.nameOf(state.frame), last = this.states.at(-1)
+    const name = this.nameOf(state.frame)
     if (this.coming !== name) return
     this.coming = null
-    if (last && state.frame - last.frame < EACH / 2) return this.shelf.remove(name)
+    if (!this.wants(state.frame)) return this.shelf.remove(name)
     this.states.push({ ...state, name })
     if (this.states.length > STATES) this.shelf.remove(this.states.shift()!.name)
   }

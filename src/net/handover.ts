@@ -41,6 +41,8 @@ const ASKS_AGAIN = 60_000
 /** What it costs somebody that he has given one lately, in milliseconds of his line: so it goes around. */
 const HAS_GIVEN = 40
 const PACKETS_AT_ONCE = 16
+/** Frames from one try to the next to get a state for a minute that has lost its own. */
+const TRIES_AGAIN = 15 * FRAMES_PER_SECOND
 
 interface State {
   /** Behind this frame, and the place in the stream from which on the frames go on. */
@@ -83,6 +85,8 @@ export class Handover {
   /** Who was asked last, as long as it is not in the stream, and behind which frame. */
   private asked: { giver: Member | null; at: number } | null = null
   private refereeRests = -Infinity
+  /** Behind this frame somebody was asked for the state of a minute that had lost its own. */
+  private triedAt = -Infinity
   /** To whom it goes. */
   private readonly flows = new Map<Member, Flow>()
   private members: readonly Member[] = []
@@ -135,6 +139,12 @@ export class Handover {
       this.asked = null
     }
     for (const state of [...this.states]) this.look(state, members, now)
+    // When the relay or whoever gave it has ended before all of it was here. Else a game that goes on from then would be worked out anew by everybody.
+    if (!this.asked && game.phase === 'playing' && game.hasStates && !game.held && game.closed - this.triedAt > TRIES_AGAIN && game.saves.lacks(game.closed) && !this.states.some(({ isKept }) => !isKept)) {
+      this.triedAt = game.closed
+      const place = this.nextGiver(now)
+      if (place !== null) game.ask(place)
+    }
     for (const [member, { freight }] of this.flows) if (!members.includes(member) || !this.lacks(member) || (freight.isOver && !this.needs(member))) this.flows.delete(member) // Whoever has come back by himself would get no frames as long as it goes.
     for (const member of members) {
       const state = this.flows.has(member) || !this.needs(member) ? null : this.stateFor(member, now)

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
+import { Narrow } from '../judge/lines.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
@@ -339,4 +340,29 @@ test('whoever is back first when the power of the relay goes in the first second
   assert.ok(closed > 40 && first.client.progress.ran > 0, `${closed} frames, ${company.frames()}`)
   company.wait(20) // An invented player says it when an order of his is left out.
   assert.ok(company.isSame() && Math.min(...company.frames()) > 300)
+})
+
+test('a minute whose state was lost on its way has another one soon, and until then the button leads to the one before', () => {
+  const company = new Company(4, { size: 1 << 20, kind: { up: new Narrow(4) } })
+  company.begin()
+  while (company.frames()[0]! < 7200 + 10) company.wait(0.1)
+  const { code } = company.room
+  company.service.end()
+  for (const who of [0, 1, 2]) company.kill(who)
+  company.wait(3)
+  company.service.start()
+  for (const who of [0, 1, 2]) company.reload(who, { code })
+  const leads = new Set<number>()
+  for (let times = 0; times < 50; ++times) {
+    company.wait(1)
+    if (company.host.room) leads.add(company.room.back!)
+  }
+  const [before, later = 0] = [...leads].filter(frame => frame >= 5400)
+  assert.ok(before === 5400 && later > 7200 && later < 7200 + 30 * 30, [...leads].join())
+  for (const robot of company.robots) robot.took.length = 0
+  company.tell({ kind: 'back', game: 1, frame: later })
+  company.wait(12)
+  assert.ok(company.room.phase === 'playing' && company.robots.every(({ took }) => took[0]?.frame === later), `${company.room.phase}, ${company.frames()}`)
+  company.wait(100)
+  assert.ok(company.isSame() && company.room.back! > later)
 })

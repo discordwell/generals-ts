@@ -545,7 +545,7 @@ export class Game {
     this.stream.block(this.pack.write(entries))
     this.closed += 1
     if (entries.some(entry => 'change' in entry)) this.isChanged = true
-    if (isSaved) {
+    if (isSaved || (asked !== null && this.saves.wants(this.closed))) {
       const playing = this.players.map(({ seat }) => seat.place)
       this.saves.mark({ frame: this.closed, end: this.stream.length, isOut: this.began.filter(slot => !playing.includes(slot)), isLetGo: slotsOf(this.players.filter(({ seat }) => seat.isLetGo)), isHalved: this.isHalved })
       this.isChanged = true
