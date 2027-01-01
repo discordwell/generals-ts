@@ -101,15 +101,20 @@ export class Together {
     const line = network.m_line as Partial<States>, frame = network.getLastFrame(), asks = this.isHealing ? null : line.asks?.(frame) ?? null
     if (asks) network.keepCRC(this.rust.sum(), [])
     network.frameDone()
-    if (asks === 'state') line.give!(frame, this.rust.state())
+    if (asks === 'state') {
+      const standing = network.getStanding(), state = this.rust.state(), all = new Uint8Array(standing.length + state.length)
+      all.set(standing)
+      all.set(state, standing.length)
+      line.give!(frame, all)
+    }
   }
 
-  /** In each round of the engine: the state of another machine may have come. */
+  /** In each round of the engine: the state of another machine may have come. Before it stands what only the frames say of the players (Network.getStanding). */
   private look(): void {
     const network = G.TheNetwork, line = network?.m_line as Partial<States> | undefined, coming = line?.state?.()
     if (!network || !line || !coming) return // It is over, or nothing has come.
-    const isRight = this.rust.take(coming.bytes)
-    if (isRight) network.goOnFrom(coming.frame)
+    const slots = network.getStanding().length, isRight = this.rust.take(coming.bytes.subarray(slots))
+    if (isRight) network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')
   }

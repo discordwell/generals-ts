@@ -115,7 +115,7 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
@@ -138,6 +138,13 @@ const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a
 class Measured extends Client {
   readonly delays: number[] = []
   private readonly sent: number[] = []
+  /** The state of another machine has come, behind this frame. */
+  onState: ((frame: number) => void) | null = null
+  override state(): ReturnType<Client['state']> {
+    const coming = super.state()
+    if (coming) this.onState?.(coming.frame)
+    return coming
+  }
   override send(...orders: Uint8Array[]): void {
     for (const _ of orders) this.sent.push(performance.now())
     super.send(...orders)
@@ -298,6 +305,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
   if (network) network.onEvent = hear
+  line.onState = from => say({ kind: 'took', frame: from, was: frame })
   Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []
   const dice = new Dice(seed + slot), cheater = new Dice(seed + 777 * slot)

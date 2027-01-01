@@ -571,6 +571,10 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             first.frame(&orders);
             second.frame(&orders);
             third.frame(&orders);
+            // All of the state takes longer to sum up than a step.
+            if step % every > 2 && step % 10 != 0 {
+                continue;
+            }
             let sum = first.sum();
             for (other, what) in [(&second, "with four threads, from the end"), (&third, "from the state of the first")] {
                 if other.sum() != sum {

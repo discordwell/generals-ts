@@ -56,6 +56,13 @@ test('whom Rust has called destroyed a frame before he has gone goes here too', 
   assert.equal(logic.m_objectsToDestroy.length, before + 1)
 })
 
+test('whom two have sent away goes once', () => {
+  const victim = thing(13), before = logic.m_objectsToDestroy.length
+  destroy(logic, victim)
+  destroy(logic, victim)
+  assert.equal(logic.m_objectsToDestroy.length, before + 1)
+})
+
 test('the shot of a sniper who hides is seen by his own player alone, until somebody finds him', () => {
   const sniper = thing(20), states = new Set<ObjectStatusTypes>([ObjectStatusTypes.OBJECT_STATUS_STEALTHED]), rifle = { isPlayFXWhenStealthed: () => false } as WeaponTemplate
   let isMine = false

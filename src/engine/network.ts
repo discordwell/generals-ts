@@ -239,10 +239,17 @@ export class Network extends SubsystemInterface {
     this.readEvents()
     this.onRound?.()
   }
-  /** The logic has taken the state that another machine had behind this frame: the line goes on with the next one. */
-  goOnFrom(frame: number): void {
+  /** What the frames so far have said of the players and no logic has in its state: for each slot 1 as long as his orders count, and 2 while his army stands still. */
+  getStanding(): Uint8Array { return Uint8Array.from(this.m_isConnected, (is, slot) => Number(is) + (this.m_standing.has(slot) ? 2 : 0)) }
+  /** The logic has taken the state that another machine had behind this frame, with its getStanding: the line goes on with the next one. */
+  goOnFrom(frame: number, standing: Uint8Array): void {
     this.m_lastFrame = frame
     this.m_nextFrame = null
+    for (const slot of this.m_isConnected.keys()) {
+      this.m_isConnected[slot] = (standing[slot]! & 1) !== 0
+      if ((standing[slot]! & 2) !== 0) this.m_standing.add(slot)
+      else this.m_standing.delete(slot)
+    }
   }
 
   /** Before each frame of the logic: fetches the orders of the frame. */

@@ -46,6 +46,7 @@ export function onlyByRust(logic: GameLogic, act: () => void): void {
 }
 /** It is still found until the end of the frame, by what is seen of its end. */
 export function destroy(logic: GameLogic, thing: Thing): void {
+  if (logic.m_objectsToDestroy.includes(thing)) return // He goes already, and nobody can go twice.
   // Whom a shot has killed at the end of a frame Rust calls destroyed, and has gone one frame later: here that means somebody who goes already, and he would stand for ever.
   thing.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED, false)
   GameLogic.prototype.destroyObject.call(logic, thing)
