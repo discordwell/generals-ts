@@ -40,6 +40,8 @@ export interface CrateHere {
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void
   /** Has the programs built that this needs, and says how many are still to come. */
   prepare(enhance: number): number
+  /** As if this picture were drawn: who is in it, how much of the better graphics is on, and one more of the things that come picture by picture. */
+  skip(view: Float32Array, enhance: number, strength: number): void
   /** Before a picture begins: the tracks of vehicles, for the ground to be pressed in there. */
   pressTracks(view: Float32Array, enhance: number, strength: number): void
   /** What vehicles leave on roads and bridges. False: with these steps the original's tracks are to be seen. */
@@ -103,6 +105,8 @@ class Reel {
   /** Where the matrix of the camera stands that sees most. 0 is none. */
   view = 0
   projection = 0
+  /** Milliseconds of the game's clock for what moves by itself in its world */
+  clock = 0
   isPlayed = false
   /** It says when its world is done. */
   hasWorld = false
@@ -384,6 +388,7 @@ export class Player {
           seen = 0
           break
         case OP.WORLD: case OP.GROUND: case OP.DRAW: case OP.DRAWINDEXED:
+          if ((word & 255) === OP.WORLD) reel.clock = reel.f[at + 1]!
           if (seen === 0) itsProjection = projection
           // With the crate the world is a few turns, and the windows are more draws than all of it.
           seen += (word & 255) === OP.WORLD || ((word & 255) === OP.GROUND && w[at + 3] === 0) ? 1e6 : 1
@@ -595,6 +600,15 @@ export class Player {
       this.now = now
       this.before = before
     }
+  }
+
+  /** For a tool that only waits: the crate learns all that it would from the next picture, and nothing is drawn. Where a processor draws, a picture takes seconds. */
+  skip(): void {
+    const reel = this.now, { crate, larger } = this
+    if (this.isHeld || !crate || !reel?.view || !this.viewport.Width) return
+    larger?.setStep(picturesOf(this.enhance))
+    const { f, view, projection, clock } = reel
+    ;(this.device as Device).lendCard(() => crate.skip(this.viewOf(f.subarray(view, view + 16), f.subarray(projection, projection + 16), 1, clock), this.enhance, this.strength))
   }
 
   /** Whether all is there that this needs (src/rust/enhance.ts). What is not is being made, beside the pictures that go on. */

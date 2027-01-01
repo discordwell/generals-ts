@@ -35,8 +35,8 @@
 //   wait N            until the logic has done N more frames          sleep SECONDS
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
-//   both NAME         the same moment as in the original and, on the right, with the better graphics that --enhance says, or with those a player gets
-//   both NAME 000 | both NAME 000,213,324 10    the same with what one wants to see, and no more than 10 seconds for the larger pictures. Where a processor draws, `shot` is some moments behind, and this is not
+//   both NAME         this moment, for which the game stands still, as in the original and, on the right, with the better graphics that --enhance says, or with those a player gets
+//   both NAME 000 | both NAME 000,213,324 10    the same with what one wants to see, and no more than 10 seconds of waiting for the next of the larger pictures. Where a processor draws, `shot` is some moments behind, and this is not
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   fight             the camera to where the most units of two enemies are near each other
 //   pace SECONDS      how fast the game goes meanwhile, how many pictures it shows and how many units are on them. pace SECONDS fight: the camera stays in the thick of it, wherever the fight goes
@@ -338,49 +338,58 @@ async function describeScreen(seconds: number): Promise<string> {
 }
 
 /**
- * In the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. First all is made ready that the better graphics need, for so many seconds at most:
- * models become round, and larger pictures come by and by. `waiting`: so many were not there yet.
+ * In the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. First all is made ready that the better graphics need, until nothing more has come for so many seconds:
+ * models become round, and larger pictures come by and by. `waiting`: so many were not there yet. Meanwhile the worker draws nothing else.
  */
 export async function drawBeside({ numbers, seconds }: { numbers: number[]; seconds: number }): Promise<{ png: string; waiting: number }> {
   const { player, choose } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player; choose: (number: number | null) => void }
+  const { draw } = Object.getPrototypeOf(player) as typeof player, sleep = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
+  player.draw = () => player.skip()
+  // What the engine was told last is on the newest tape some frames later.
+  for (let tapes = 0, last = player.tape, end = performance.now() + 5000; tapes < 3 && performance.now() < end; await sleep(10)) if (player.tape !== last) (last = player.tape, tapes++)
   const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
   const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!
   // Where pictures stay as they are nobody makes larger ones, and nobody waits for them.
   const most = Math.max(...numbers), waiting = (): number => (most >> 8 & 15 ? player.larger?.waiting ?? 0 : 0) + (player.crate?.waiting ?? 0)
-  if (most > 0) {
-    choose(most)
-    // A model of ours that has come is taken in with the next picture, and only then the next one is asked for: so nothing more comes when nothing was on its way for four pictures.
-    for (let drawn = 0, quiet = 0, end = performance.now() + 1000 * seconds; drawn < 4 || (quiet < 4 && performance.now() < end); drawn++, quiet = waiting() > 0 ? 0 : quiet + 1) {
-      player.enhance = most
-      player.draw(1)
-      // A picture sends the card only a little of the larger ones, and a card that is none shows one or two in a second.
-      for (let i = 0; i < 20; i++) {
-        const { larger } = player
-        if (larger?.hasWork) (player.device as import('../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger.hasWork; i++) larger.work() })
-        await new Promise(resolve => setTimeout(resolve, 50))
-      }
-    }
-  }
-  const left = waiting()
-  let x = 0
+  let which = 0
   OffscreenCanvas.prototype.transferToImageBitmap = function () {
     const picture = own.call(this)
-    paper.drawImage(picture, x, 0)
+    paper.drawImage(picture, width * which, 0)
     return picture
   }
-  // Those with the most first: where a picture takes long, what the better graphics need is given back with one that has less of it (crateplay.ts), and would not be there for those behind it.
-  for (const which of [...numbers.keys()].sort((a, b) => (numbers[b]! & 0xfff) - (numbers[a]! & 0xfff))) {
-    x = width * which
-    player.enhance = numbers[which]!
-    player.draw(1)
+  const paint = (index: number): void => {
+    which = index
+    player.enhance = numbers[index]!
+    draw.call(player, 1)
   }
+  if (most > 0) choose(most)
+  // A picture asks for what it shows, and all of that comes without further ones: a card that is none draws one or two in a second. The next one may ask for more. The one that asks for nothing is the last, and what stays is drawn right behind it: then all show one moment.
+  for (let drawn = 1, isLast = most === 0; ; drawn++) {
+    paint(numbers.indexOf(most))
+    if (isLast || (drawn > 1 && waiting() === 0 && !player.larger?.hasWork)) break
+    let left = waiting(), came = performance.now()
+    // What has come last is soft for a moment.
+    for (let quiet = 0; quiet < 14 && performance.now() - came < 1000 * Math.max(1, seconds); quiet = left > 0 ? 0 : quiet + 1) {
+      const { larger } = player
+      if (larger?.hasWork) (player.device as import('../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger.hasWork; i++) larger.work() })
+      for (let i = 0; i < 20; i++) player.skip()
+      await sleep(50)
+      if (waiting() !== left) [left, came] = [waiting(), performance.now()]
+    }
+    isLast = left > 0 || drawn === 20
+  }
+  const late = waiting()
+  // Those with the most first: where a picture takes long, what the better graphics need is given back with one that has less of it (crateplay.ts), and would not be there for those behind it.
+  for (const index of [...numbers.keys()].sort((a, b) => (numbers[b]! & 0xfff) - (numbers[a]! & 0xfff))) if (index !== numbers.indexOf(most)) paint(index)
   OffscreenCanvas.prototype.transferToImageBitmap = own
+  delete (player as Partial<typeof player>).draw
   player.enhance = was
+  player.skip() // The next frame of the logic shall not find the better graphics off: what lies on things would begin anew.
   choose(null)
   const bytes = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())
   let text = ''
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  return { png: btoa(text), waiting: left }
+  return { png: btoa(text), waiting: late }
 }
 
 export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
@@ -611,7 +620,10 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     case 'shot': return game.shot(join(out, `${rest}.png`))
     case 'both': {
       const [name, which, seconds = '120'] = rest!.split(' '), numbers = which?.split(',').map(enhanceFrom) ?? [0, enhance]
+      // The game stands still meanwhile: as fast as it can go it is twenty thousand frames further when all has come, and the battle is over.
+      const isHeld = await game.evaluate<boolean>('(logic => logic.isInGame() && !logic.isGamePaused() && (logic.setGamePaused(true, false), logic.isGamePaused()))(Engine.G.TheGameLogic)')
       const { png, waiting } = await screen!.evaluate(drawBeside, { numbers, seconds: Number(seconds) })
+      if (isHeld) await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false, false)')
       console.log(`${name}: ${numbers.map(number => number.toString(16).padStart(3, '0')).join(' | ')}${waiting > 0 ? `, and ${waiting} larger pictures are not there yet` : ''}`)
       return writeFileSync(join(out, `${name}.png`), Buffer.from(png, 'base64'))
     }
@@ -736,6 +748,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     await game.until(skirmish ? 2 : 0) // The menu's logic has one frame.
     if (values.reliefs) await raiseAll(game, values.reliefs)
+    // Our own grounds are painted first: only with them sand and snow lie on what stands, and that is settled with a frame of the logic, which does not come when the game is stopped.
+    if (!isDrawn && !isCardIdle && steps.length > 0) await game.screen()?.evaluate(async () => {
+      const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
+      player.skip()
+      for (const end = performance.now() + 30_000; (player.crate?.waiting ?? 0) > 0 && performance.now() < end;) await new Promise(resolve => setTimeout(resolve, 50))
+    })
     for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
       await runStep(game, step, values.out, values.enhance ? enhanceFrom(values.enhance) : USUAL)
       await game.check()

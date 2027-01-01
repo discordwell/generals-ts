@@ -114,6 +114,16 @@ export class CratePlayer implements CrateHere {
       drawing.drawPart(stage, kept)
     })
   }
+  skip(view: Float32Array, enhance: number, strength: number): void {
+    this.with(drawing => {
+      this.models.look(drawing, this.beside, number => drawing.isThere(number), (enhance >> 4 & 15) >= 1)
+      drawing.setEnhance(enhance, strength)
+      this.lookForGrounds(drawing, enhance)
+      if (picturesOf(enhance) >= 1) this.puffs.look(drawing)
+      this.isNew = true // None of it is drawn, so the next picture begins anew.
+      drawing.begin(view)
+    })
+  }
   prepare(enhance: number): number { return this.with(drawing => drawing.prepare(enhance)) ?? 0 }
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null {
     return this.with(drawing => {

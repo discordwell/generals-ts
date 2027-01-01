@@ -165,10 +165,16 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(even.turns, everyOf(step, pictures, spared.pictures)), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
-    if (!isDue || !isAsked || player.isRehearsing && now < nextLoading) {
+    if (!isAsked) {
+      // The crate has to know who is in sight and how much of the better graphics is on, or no sand lies on what stands, and no powder hangs behind who drives.
+      if (isDue && !player.isRehearsing) {
+        Object.assign(player, { enhance, strength })
+        player.skip()
+      }
       graphics.rest()
-      if (!isAsked) shown(every)
-    } else if (++ticks % every === 0) {
+      shown(every)
+    } else if (!isDue || player.isRehearsing && now < nextLoading) graphics.rest()
+    else if (++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       graphics.draw(() => player.draw(turns.phase, sight), every * step)
