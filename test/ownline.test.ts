@@ -71,6 +71,23 @@ test('whoever has his army led by a computer is told that it is his, and the oth
   assert.deepEqual(words, ['A computer plays for Anna until they are back.', 'A computer plays your army until you have caught up.', 'You have your army back.', 'A computer plays for Anna.'])
 })
 
+test('whoever looks at the score while the others play on is not told that a computer plays his army, or that they have paused', () => {
+  const lobby = { room: null, isLost: false, setup: { game: 1 }, closed: null, progress: { ran: 9, closed: 900 }, step() {}, events: () => [], tell() {} }
+  const room = new LANRoom(lobby as unknown as Lobby), now = { me: 0, seats: [{ isLetGo: true, isOut: true }], phase: 'playing', game: 1, watch: 0, held: null, wait: usualWaiting(2), values: new Map() }
+  Object.assign(room, { m_room: now, m_without: 'computer' })
+  room.m_currentGame.m_inProgress = true
+  const says = (network: object | null, held: Held | null = null): string => {
+    G.TheNetwork = network as typeof G.TheNetwork
+    Object.assign(room, { m_room: { ...now, held } })
+    return room.getWithout()
+  }
+  const pause: Held = { reason: 'pause', slots: [1], left: 0 }
+  assert.deepEqual([says({}), says({}, pause), room.hasLeft()], ['A computer plays your army until you have caught up.', 'Paused. Shift P to go on.', false])
+  assert.deepEqual([says(null), says(null, pause), room.hasLeft()], ['', '', true])
+  room.m_currentGame.m_inProgress = false
+  assert.equal(room.hasLeft(), false)
+})
+
 test('whoever sees a match three minutes late is told why it has not begun yet', () => {
   let now = 1_000_000
   Clock.timeGetTime = () => now

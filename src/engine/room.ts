@@ -716,12 +716,15 @@ export class LANRoom {
     if (!this.AmIHost() || phase !== 'room' || main || this.isMany()) return [] // Beside another room it begins by itself.
     return seats.filter(({ place, kind, isReady, isHere, isBeside }) => place < SLOTS && place !== me && kind === 'player' && !isBeside && !(isReady && isHere)).map(({ name }) => name)
   }
+  /** He looks at the score, and for the others the match may still go on: nothing of it waits for him any more. */
+  hasLeft(): boolean { return this.m_currentGame.isGameInProgress() && G.TheNetwork === null }
   /** What this player's army does without him, or for how long he may still come back, or ''. */
   getWithout(): string {
     const { me } = this.m_room!
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
     if (Clock.timeGetTime() - this.m_matchLostAt > SERVER_GONE) return `${WITHOUT_SERVER}${this.mayRule() ? ' To give it up press Escape, then End match.' : ''}`
     if (this.m_isLost) return 'Reconnecting'
+    if (this.hasLeft()) return ''
     const { held, game } = this.m_room!, late = this.beginsLate()
     if (held?.reason === 'pause' && game === this.m_lobby.setup?.game) return this.sayPause()
     if (late !== '') return late

@@ -544,7 +544,7 @@ let told = ''
 function tellRoom(): void {
   const { room, file, progress } = G.TheLAN?.m_lobby ?? {}, delay = guest?.line?.delay ?? G.TheLAN?.m_lobby.delay
   const isPlaying = G.TheLAN?.GetMyGame().isGameInProgress() ?? false
-  isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
+  isBehind = isPlaying && !G.TheLAN!.hasLeft() && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const isBeside = room?.main != null
   const now: InRoom = {
     code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
