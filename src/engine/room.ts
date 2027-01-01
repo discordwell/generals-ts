@@ -169,6 +169,8 @@ export class LANRoom {
   readonly m_lobby: Lobby
   readonly m_currentGame = new LANGameInfo()
   readonly m_isMadeOnline: boolean
+  /** Whoever has no name yet has been shown where to write it. */
+  m_hasAskedName = false
   private m_room: Room | null = null
   /** Since when only the relay is waited for, or 0. */
   private m_waitsSince = 0

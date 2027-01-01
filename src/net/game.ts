@@ -505,6 +505,12 @@ export class Game {
     if (seat.place >= SLOTS) return this.viewAt(Math.max(this.late, late ?? 0))
     return late === null ? { frames: this.closed, end: this.stream.length, at: this.closedAt, early: this.early } : this.viewAt(late)
   }
+  /** The room and the first frame, for whoever gets a state: an engine begins with that frame, and takes no state before. */
+  get beginning(): View {
+    const view = { frames: 0, end: this.stream.after(0), at: this.closedAt, early: 0 }
+    this.show(view, Math.min(1, this.closed), this.closedAt, 0)
+    return view
+  }
   private viewAt(late: number): View {
     let view = this.views.get(late)
     if (view) return view

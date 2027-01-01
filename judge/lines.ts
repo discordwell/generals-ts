@@ -363,7 +363,8 @@ export class Robot {
       client.loaded(100)
       this.movedAt = now
     }
-    const state = client.state()
+    // As in the page: a game begins with its first frame, and only one that has begun takes a state.
+    const state = this.states.length > 1 ? client.state() : null
     if (state) {
       const number = numberIn(state.bytes)
       // Of the frames before it he knows nothing any more.

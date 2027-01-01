@@ -62,6 +62,7 @@ export function GadgetTextEntryInput(window: GameWindow, msg: number, mData1: Wi
           if (G.TheWindowManager!.winIsAscii(ch) === 0) return MSG_HANDLED
         }
 
+        if (e.isMarked) clearText(e)
         if (e.charPos < e.maxTextLen - 1) {
           e.text!.appendChar(ch)
           e.sText!.appendChar(ASTERISK)
@@ -127,7 +128,10 @@ export function GadgetTextEntryInput(window: GameWindow, msg: number, mData1: Wi
             // if conCharPos != 0 this will fall through to next case.
             // it should be noted that conCharPos can only != 0 in Jap & Kor
             if (e.conCharPos === 0) {
-              if (e.charPos > 0) {
+              if (e.isMarked) {
+                clearText(e)
+                G.TheWindowManager!.winSendSystemMsg(window.winGetOwner(), GadgetGameMessage.GEM_UPDATE_TEXT, window, 0)
+              } else if (e.charPos > 0) {
                 e.text!.removeLastChar()
                 e.sText!.removeLastChar()
                 e.charPos--
@@ -170,6 +174,18 @@ export function GadgetTextEntryInput(window: GameWindow, msg: number, mData1: Wi
   return MSG_HANDLED
 }
 
+function clearText(e: _EntryData): void {
+  e.isMarked = false
+  e.text!.setText('')
+  e.sText!.setText('')
+  e.charPos = 0
+}
+/** Gives it the keys, with all of its text marked: whoever writes writes something else in its place. */
+export function GadgetTextEntryMark(window: GameWindow): void {
+  G.TheWindowManager!.winSetFocus(window)
+  ;(window.winGetUserData() as _EntryData).isMarked = true
+}
+
 /** Handle system messages for entry field */
 export function GadgetTextEntrySystem(window: GameWindow, msg: number, mData1: WindowMsgData, mData2: WindowMsgData): WindowMsgHandledType {
   const e = window.winGetUserData() as _EntryData
@@ -181,6 +197,7 @@ export function GadgetTextEntrySystem(window: GameWindow, msg: number, mData1: W
       break
 
     case GadgetGameMessage.GEM_SET_TEXT: {
+      e.isMarked = false
       const ustr = (mData1 as Ref<string>).value
       e.text!.setText(ustr)
       e.charPos = ustr.length & 0xffff
@@ -215,6 +232,7 @@ export function GadgetTextEntrySystem(window: GameWindow, msg: number, mData1: W
       if (!mData1) {
         // If we're losing focus
 
+        e.isMarked = false
         instData.m_state &= ~WIN_STATE_SELECTED
         instData.m_state &= ~WIN_STATE_HILITED
 

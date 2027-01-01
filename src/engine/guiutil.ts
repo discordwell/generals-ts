@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: GUIUtil.h and GUIUtil.cpp.
 
 import {
-  G, GadgetButtonSetEnabledColor, GadgetComboBoxAddEntry, GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetText, GadgetComboBoxHideList, GadgetComboBoxReset,
+  G, GadgetButtonSetEnabledColor, GadgetComboBoxAddEntry, GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetEditBox, GadgetComboBoxGetText, GadgetComboBoxHideList, GadgetComboBoxReset,
   GadgetComboBoxSetItemData, GadgetComboBoxSetSelectedPos, GadgetComboBoxSetText, type GameInfo, GameMakeColor, type GameWindow, MAX_SLOTS, type Money, NAMEKEY, PLAYERTEMPLATE_OBSERVER,
   PLAYERTEMPLATE_RANDOM, WIN_STATUS_ENABLED, WIN_STATUS_IMAGE, WouldMapTransfer, format,
 } from './all.ts'
@@ -250,7 +250,10 @@ export function UpdateSlotList(
     const accept = buttonAccept?.[i]
     if (slot.isHuman()) {
       const newName = slot.getName()
-      if (combo && newName !== GadgetComboBoxGetText(combo)) GadgetComboBoxSetText(combo, newName)
+      // Whoever writes his own name there goes on writing, also when somebody else comes or chooses meanwhile.
+      const focus = G.TheWindowManager!.winGetFocus()
+      const isWritten = combo !== null && focus !== null && i === myGame.getLocalSlotNum() && (focus === combo || focus === GadgetComboBoxGetEditBox(combo))
+      if (combo && !isWritten && newName !== GadgetComboBoxGetText(combo)) GadgetComboBoxSetText(combo, newName)
       if (accept) {
         accept.winHide(i === myGame.getHostSlotNum())
         // Color In the little accepted boxes

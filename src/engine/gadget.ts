@@ -63,6 +63,8 @@ export class _EntryData {
   charPos = 0
   /** Position of current contruct character, an UnsignedShort */
   conCharPos = 0
+  /** Not in the C++: all of the text is marked, and the next letter takes its place. */
+  isMarked = false
 
   clone(): _EntryData {
     const that = new _EntryData()

@@ -24,7 +24,7 @@
 import {
   AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
   GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
-  GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
+  GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntryMark, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
   ICoord2D, KEY_STATE_UP, KeyDefType, type LANGameInfo, LANPreferences, LOLONGTOSHORT, MAX_SLOTS, ROWS, MapSelectorTooltip, Money, Mouse_MouseCursor, NAMEKEY, NameKeyType, PLAYERTEMPLATE_OBSERVER,
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, RTS, type Ref, SlotState, UpdateSlotList, WIN_STATUS_NO_INPUT, type WinInstanceData,
   type WindowLayout, WindowMsgHandledType, format, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, positionStartSpots,
@@ -41,6 +41,8 @@ export const LANGameOptionsMenuFile = {
   LANbuttonPushed: false,
   LANisShuttingDown: false,
   s_isIniting: false,
+  /** What the player writes over his name in his own line. Null: he is somewhere else with the keys. */
+  written: null as string | null,
 
   // window ids
   comboBoxPlayerID: windowIDs(),
@@ -470,6 +472,8 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
   if (TheLAN.AmIHost() && !TheLAN.hasSettings()) setPreferredGame()
   TheLAN.OnGameOptions()
   LanPositionStartSpots()
+  file.written = null
+  askForName()
 
   G.TheTransitionHandler!.setGroup('LanGameOptionsFade')
 }
@@ -527,14 +531,45 @@ export function LanGameOptionsMenuShutdown(layout: WindowLayout, userData: unkno
   G.TheLAN?.ResetGameStartTimer()
 }
 
+/** The player's own line of the list, or null when he watches. */
+const ownLine = (): GameWindow | null => file.comboBoxPlayer[file.localSlot] ?? null
+
+/** Whoever has never chosen a name finds his own line open, and the first letter that he types is his name. Once in a room, and not when he writes something else already. */
+function askForName(): void {
+  const { TheLAN } = G, line = ownLine(), entry = line && GadgetComboBoxGetEditBox(line)
+  if (!entry || !TheLAN || TheLAN.m_hasAskedName || new LANPreferences().get('UserName') !== undefined || GadgetTextEntryGetText(file.textEntryChat) !== '') return
+  TheLAN.m_hasAskedName = true
+  GadgetTextEntryMark(entry)
+}
+/** Enter takes the name, and so does a click elsewhere. */
+function takeName(written: string): void {
+  file.written = null
+  const name = trim(written)
+  if (name !== '' && name !== G.TheLAN!.GetMyName()) G.TheLAN!.RequestNameChange(name)
+}
+function followName(): void {
+  const line = ownLine(), entry = line && GadgetComboBoxGetEditBox(line), focus = G.TheWindowManager!.winGetFocus()
+  if (entry && (focus === entry || focus === line)) file.written = GadgetTextEntryGetText(entry)
+  else if (file.written !== null) takeName(file.written)
+}
+
 /** Lan Game Options menu update method */
 export function LanGameOptionsMenuUpdate(layout: WindowLayout, userData: unknown): void {
+  if (!file.LANisShuttingDown && !file.LANbuttonPushed && G.TheLAN && file.parentLanGameOptions) followName()
   if (file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished()) shutdownComplete(layout)
 }
 
 /** Lan Game Options menu input callback */
 export function LanGameOptionsMenuInput(window: GameWindow, msg: number, mData1: unknown, mData2: unknown): WindowMsgHandledType {
   if (msg === GameWindowMessage.GWM_CHAR && !file.LANbuttonPushed && ((mData1 as number) & 0xff) === KeyDefType.KEY_ESC) {
+    // Whoever writes his name keeps the old one, and the room.
+    if (file.written !== null) {
+      if (!((mData2 as number) & KEY_STATE_UP)) return MSG_HANDLED
+      file.written = null
+      GadgetTextEntrySetText(GadgetComboBoxGetEditBox(ownLine()!), G.TheLAN!.GetMyName())
+      G.TheWindowManager!.winSetFocus(file.parentLanGameOptions)
+      return MSG_HANDLED
+    }
     // send a simulated selected event to the parent window of the
     // back/exit button
     if ((mData2 as number) & KEY_STATE_UP) G.TheWindowManager!.winSendSystemMsg(window, GadgetGameMessage.GBM_SELECTED, file.buttonBack, file.buttonBackID)
@@ -605,8 +640,8 @@ export function LanGameOptionsMenuSystem(window: GameWindow, msg: number, mData1
       }
       const player = file.comboBoxPlayerID.indexOf(controlID)
       if (player >= 0 && player === file.localSlot) {
-        const name = trim(GadgetComboBoxGetText(file.comboBoxPlayer[player]!))
-        if (name !== '' && name !== G.TheLAN.GetMyName()) G.TheLAN.RequestNameChange(name)
+        takeName(GadgetComboBoxGetText(file.comboBoxPlayer[player]!))
+        G.TheWindowManager!.winSetFocus(file.parentLanGameOptions)
       } else if (player >= 0) handlePlayerSelection(player)
       else if (file.comboBoxColorID.includes(controlID)) handleColorSelection(file.comboBoxColorID.indexOf(controlID))
       else if (file.comboBoxPlayerTemplateID.includes(controlID)) handlePlayerTemplateSelection(file.comboBoxPlayerTemplateID.indexOf(controlID))

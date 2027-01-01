@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DTextEntry.cpp.
 
 import {
-  G, GWS_COMBO_BOX, GadgetTextEntryGetDisabledBorderColor, GadgetTextEntryGetDisabledColor, GadgetTextEntryGetDisabledImageCenter, GadgetTextEntryGetDisabledImageLeft,
+  G, GWS_COMBO_BOX, GameMakeColor, GadgetTextEntryGetDisabledBorderColor, GadgetTextEntryGetDisabledColor, GadgetTextEntryGetDisabledImageCenter, GadgetTextEntryGetDisabledImageLeft,
   GadgetTextEntryGetDisabledImageRight, GadgetTextEntryGetDisabledImageSmallCenter, GadgetTextEntryGetEnabledBorderColor, GadgetTextEntryGetEnabledColor,
   GadgetTextEntryGetEnabledImageCenter, GadgetTextEntryGetEnabledImageLeft, GadgetTextEntryGetEnabledImageRight, GadgetTextEntryGetEnabledImageSmallCenter,
   GadgetTextEntryGetHiliteBorderColor, GadgetTextEntryGetHiliteColor, GadgetTextEntryGetHiliteImageCenter, GadgetTextEntryGetHiliteImageLeft, GadgetTextEntryGetHiliteImageRight,
@@ -37,6 +37,9 @@ const composition = ref('')
 const clipRegion = new IRegion2D()
 
 let drawCnt = 0
+
+/** Behind a text that is marked. */
+const MARK = GameMakeColor(70, 110, 200, 255)
 
 /** Draw the text for a text entry window */
 function drawTextEntryText(
@@ -94,6 +97,7 @@ function drawTextEntryText(
 
     x += 2 // the text is drawn a little inside
 
+    if (e.isMarked) TheWindowManager.winFillRect(MARK, WIN_DRAW_LINE_WIDTH, x - 1, y, x + Math.min(textWidth, width - 4) + 1, y + fontHeight)
     if (textWidth < width) {
       text.draw(x, y, textColor, textDropColor)
       cursorPos = textWidth + x

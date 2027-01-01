@@ -1009,7 +1009,7 @@ export class RelayRoom {
   private shownTo(member: Member, now: number): View | null {
     const { game, hasLeft } = member
     if (!game || hasLeft) return null
-    if (game === this.game && this.handover?.holds(member, now)) return { frames: 0, end: game.stream.after(0), at: game.closedAt, early: 0 }
+    if (game === this.game && this.handover?.holds(member, now)) return game.beginning
     return game.viewOf(member)
   }
   private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): Frames | null {

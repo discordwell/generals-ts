@@ -237,3 +237,18 @@ test('when the relay itself has ended whoever has to open his page again and loa
   company.wait(10)
   assert.equal(company.room.seats[1]!.isLetGo, true)
 })
+
+test('whoever goes on from a kept state is there as soon as that is, and does not wait for it with a map that is loaded', () => {
+  const company = new Company(2, { size: MEGABYTE, machine: { load: 1000 } })
+  company.begin()
+  company.wait(200)
+  const { code } = company.room, before = company.frames()[0]!
+  company.service.end()
+  for (const who of [0, 1]) company.kill(who)
+  company.wait(1)
+  company.service.start()
+  for (const who of [0, 1]) company.reload(who, { code })
+  company.wait(6)
+  assert.ok(company.room.held === null && company.frames().every(ran => ran > before), `${JSON.stringify(company.room.held)} ${company.frames()} after ${before}`)
+  assert.deepEqual(company.robots.map(({ took }) => took.length), [1, 1])
+})
