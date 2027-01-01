@@ -336,6 +336,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     }
   }
   LANRoomFile.hasRoomForMany = RUST !== null && lackingForRust() === ''
+  LANRoomFile.onFull = () => link.send('full server')
   LANRoomFile.onOtherSize = (code, isForMany) => void settled().then(() => link.send('other size', { code, isForMany }))
   LANRoomFile.onOtherRoom = (code, isForMany) => {
     // The recording of the match that he leaves ends here.

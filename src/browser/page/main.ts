@@ -517,6 +517,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   })
   link.on<PackWish>('get pack', async wish => link.send('pack comes', { id: wish.id, file: await findPack(wish, pack, (words, act) => faults.show(words, act)) }))
   link.on('quit', () => end(null))
+  link.on('full server', () => faults.show('This server has no room for a new match now.', document.querySelector<HTMLTemplateElement>('#own-server')!.content.firstElementChild!.cloneNode(true) as HTMLElement))
   // The room has become larger or smaller than what the engine was made for. His place there is his as long as he has his token.
   link.on<{ code: string; isForMany: boolean }>('other size', ({ code, isForMany }) => {
     end(null, true)

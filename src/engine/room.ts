@@ -112,6 +112,8 @@ export const LANRoomFile = {
   onName: null as ((slot: number, name: string) => void) | null,
   /** This browser can run the engine in Rust. Without it a host has eight places on every map, as before there were more: all in his room have to have that engine. */
   hasRoomForMany: false,
+  /** The relay makes no more rooms. The page says how one hosts oneself, with a link, which no window of the game can have. */
+  onFull: null as (() => void) | null,
   /** A game begins whose frames this page works out itself. */
   onBegin: null as ((game: LANGameInfo) => void) | null,
   /** What this player alone has to know when he comes in. */
@@ -123,7 +125,7 @@ export const LANRoomFile = {
 }
 
 /** For what the game has no text. */
-const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked. Ask the host to unlock it.', removed: 'The host has removed you.', elsewhere: 'You are in this room from another window now.', version: 'This page is older than the program of the host. Load it again.' }
+const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked. Ask the host to unlock it.', removed: 'The host has removed you.', elsewhere: 'You are in this room from another window now.', version: 'This page is older than the program of the host. Load it again.', busy: 'This server has no room for a new match now. You can host one on your own computer: see the top right.' }
 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
 export const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.', comes: 'The army is yours now.' } as const
@@ -1014,7 +1016,8 @@ export class LANRoom {
     if (closed === 'seated' && this.m_room) return this.goTo(this.m_room.code, this.isMany())
     // Beside the first room there is always one to go back to.
     if (LANRoomFile.main !== '' && closed !== 'elsewhere') return this.goTo(LANRoomFile.main, this.m_room?.main?.isMany ?? null)
-    LANRoomFile.reason = reason || (closed && OWN_REASONS[closed]) || (closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone')
+    LANRoomFile.reason = reason || (closed && OWN_REASONS[closed]) || (closed === 'full' ? 'LAN:ErrorGameFull' : 'LAN:ErrorGameGone')
+    if (closed === 'busy') LANRoomFile.onFull?.()
     if (this.m_currentGame.isGameInProgress()) {
       // Behind the game comes its score, and then the menu, which sees that the room is gone.
       if (!this.m_isOver && G.TheNetwork) this.QuitGame()

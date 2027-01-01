@@ -12,11 +12,16 @@ import { Front } from '../tools/relay.ts'
 const VERSION = `
 const sign = process.argv[3]
 process.on('disconnect', () => process.exit())
-process.on('message', ({ kind, head }, socket) => {
+let isFull = false
+process.on('message', ({ kind, head, is }, socket) => {
+  if (kind === 'full') isFull = is
   if (kind === 'look') process.send({ kind: 'seen', seen: { rooms: [], machines: [null], hasSecond: true } })
   if (kind !== 'visit') return
   if (head.includes('/end')) process.exit(1)
   if (head.includes('/shared')) process.send({ kind: 'shared', why: 'Everybody comes from one address.' })
+  const [, people] = /\\/people=(\\d+)/.exec(head) ?? []
+  if (people) process.send({ kind: 'count', count: { rooms: 1, players: Number(people), watchers: 1, memory: 0, processor: 0, up: 0, down: 0 } })
+  if (head.includes('/isfull')) return socket.end('HTTP/1.1 200 OK\\r\\nconnection: close\\r\\n\\r\\n' + isFull)
   socket.end('HTTP/1.1 200 OK\\r\\ncontent-length: 2\\r\\nconnection: close\\r\\n\\r\\n' + sign)
 })
 process.send({ kind: 'ready' })
@@ -25,7 +30,7 @@ const folder = realpathSync(mkdtempSync(join(tmpdir(), 'relay-')))
 /** The page of another program on this machine. */
 const side = createServer((request, response) => request.on('data', piece => response.write(piece)).on('end', () => response.end(`${request.method} ${request.url}`)))
 await new Promise<void>(resolve => side.listen(0, '127.0.0.1', resolve))
-const front = new Front([`--side=${(side.address() as AddressInfo).port}`], () => folder)
+const front = new Front([`--side=${(side.address() as AddressInfo).port}`, '--people=9'], () => folder)
 const line = (): Socket => connect((front.server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
 const ask = (path: string): Promise<string> => new Promise(resolve => {
   let said = ''
@@ -94,6 +99,17 @@ test('a proxy that asks over the same connection again does not ask the program 
   assert.match(await said, /^HTTP\/1.1 200 [^]*connection: close/i)
   assert.deepEqual(asked, ['/side/abc/now'])
   side.off('request', heard)
+})
+
+test('with as many people as it may have a relay makes no new rooms, and it does again when some have gone', async () => {
+  const [sign] = JSON.parse((await ask('/machines')).split('\r\n\r\n')[1]!) as string[]
+  for (const [people, isFull] of [[7, 'false'], [8, 'true'], [2, 'false']] as const) {
+    await ask(`/${sign}/people=${people}`)
+    await pause(50)
+    front.look()
+    await pause(50)
+    assert.match(await ask(`/${sign}/isfull`), new RegExp(`${isFull}$`), `${people} who play, and one who watches`)
+  }
 })
 
 test('what begins with /side/ goes to the program beside the relay, as it came, and nobody reads a page of the game where that one is gone', async () => {

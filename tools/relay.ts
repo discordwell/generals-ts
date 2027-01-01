@@ -12,6 +12,7 @@
 // --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, each of which goes on with the rooms of the other one when that one dies (docs/relay.md).
 // --own=https://A --name=https://NAME: people come by a name that a web server elsewhere leads to this relay. Their pages open their lines at its own address, and links have the name (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
+// --people=400: with so many people in rooms there are no new ones.
 // --side=47090: what begins with /side/ is led to that port of this machine, for the page of whoever sits beside the host (tools/evening-side.ts).
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
@@ -45,7 +46,7 @@ export type ToVersion =
   | { kind: 'visit'; head: string }
   /** No new rooms, and an end with the last one. */
   | { kind: 'retire' }
-  /** No new rooms for lack of memory. */
+  /** No new rooms, for lack of memory or since enough people are here. */
   | { kind: 'full'; is: boolean }
   /** The largest room has to go. */
   | { kind: 'shrink' }
@@ -78,6 +79,8 @@ const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)
 const FULL = memory * 0.6
 const TOO_FULL = memory * 0.8
 const PROCESSES = Math.min(availableParallelism(), 4)
+/** With so many people in rooms there are no new ones, unless --people says another number. They take a third of a processor of 4.2 GHz, and with twice as many it begins to stumble. Who has the link of a room still gets in. */
+const PEOPLE = 400 * PROCESSES
 /** Each process of one of two relays needs its counterpart with the same sign at the other one, whatever machine that has. */
 const OF_TWINS = 4
 /** So long, and so many of them, versions that have been replaced still make rooms, for those who have their page open. */
@@ -300,6 +303,7 @@ export class Front {
   private readonly options: readonly string[]
   /** The port for /side/, or 0. */
   private readonly side: number
+  private readonly mostPeople: number
   private readonly folderOf: (commit: string) => string
   private readonly workers = new Map<string, Worker>()
   /** Signs of processes that have broken off and come again. Their pages have to wait for them: another one would say that they are of an old version. */
@@ -313,13 +317,16 @@ export class Front {
   private readonly older: Version[] = []
   private readonly program = programOf(root)
   private isOutdated = false
+  private isCrowded = false
   /** How often a process with this sign has ended as soon as it had started. */
   private readonly failed = new Map<string, number>()
   private hour = { at: Date.now(), rooms: 0, before: new Map<Worker, Count>(), gone: { processor: 0, up: 0, down: 0 } }
 
   constructor(options: readonly string[], folder = folderOf) {
     this.options = options
-    this.side = Number(options.find(option => option.startsWith('--side='))?.slice('--side='.length) ?? 0)
+    const number = (name: string, usual: number): number => Number(options.find(option => option.startsWith(`--${name}=`))?.split('=')[1] ?? usual)
+    this.side = number('side', 0)
+    this.mostPeople = number('people', PEOPLE)
     this.folderOf = folder
   }
 
@@ -505,7 +512,10 @@ export class Front {
     const workers = [...this.workers.values()]
     for (const worker of workers) if (now - worker.heardAt > 60 * SECOND) worker.end()
     const used = this.sum('memory')
-    for (const worker of workers) worker.tell({ kind: 'full', is: used > FULL })
+    const isCrowded = this.sum('players') + this.sum('watchers') >= this.mostPeople
+    if (isCrowded !== this.isCrowded) log(isCrowded ? `no new rooms: ${this.mostPeople} people are here` : 'new rooms again')
+    this.isCrowded = isCrowded
+    for (const worker of workers) worker.tell({ kind: 'full', is: isCrowded || used > FULL })
     if (used > TOO_FULL && now - this.shrunkAt > FREED) {
       this.shrunkAt = now
       workers.toSorted((a, b) => b.count.memory - a.count.memory)[0]?.tell({ kind: 'shrink' })
@@ -637,7 +647,7 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|(referee|side)=\d+|(first|second|own|name)=https?:\/\/.+)$/.test(word)
+  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|(referee|side|people)=\d+|(first|second|own|name)=https?:\/\/.+)$/.test(word)
   const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
@@ -645,7 +655,7 @@ if (process.argv[1] === import.meta.filename) {
     else if (command === LOOK) console.log((await tell(root, LOOK)) ?? 'No relay runs here.')
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [BRANCH or COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --second=ADDRESS, --first=ADDRESS, --own=ADDRESS and --name=ADDRESS')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [BRANCH or COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --people=NUMBER, --second=ADDRESS, --first=ADDRESS, --own=ADDRESS and --name=ADDRESS')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)
