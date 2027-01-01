@@ -1,6 +1,7 @@
 //! What is seen of the game: nothing here changes it.
 
 use crate::computers;
+use crate::falls::Falls;
 use computer::AISkirmishPlayerWar;
 use enums::*;
 use math::basetype::Coord3D;
@@ -124,6 +125,11 @@ impl<T: Write> Look<T> {
         w.ask(|w| question(w))
     }
 
+    pub fn fell(&mut self, w: &mut World, falls: &mut Falls) {
+        if let Some(line) = falls.frame(w, self.alive) {
+            self.say(&line)
+        }
+    }
     /// After each frame
     pub fn frame(&mut self, w: &mut World) {
         let conditions = w.the::<VictoryConditions>();
