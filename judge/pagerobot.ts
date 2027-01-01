@@ -16,7 +16,7 @@ import { GIVES_UP, keepSlow, type PlayerOptions, type Report, type Saying, type 
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
-export interface News { /** In a match that a machine plays: all that there is to say */ said?: Saying[]; frame: number; orders: Taken[]; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+export interface News { /** In a match that a machine plays: all that there is to say */ said?: Saying[]; frame: number; orders: Taken[]; sums?: [frame: number, sum: number][]; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
 
 const PERIOD = 1000 / 30
 
@@ -34,7 +34,11 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
   let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, hasGivenUp = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
-  const send = client.send.bind(client), take = client.take.bind(client)
+  const send = client.send.bind(client), take = client.take.bind(client), tell = client.tell.bind(client), sums: [frame: number, sum: number][] = []
+  client.tell = letter => {
+    if (letter.kind === 'sum') sums.push([letter.frame, letter.sum])
+    tell(letter)
+  }
   client.send = order => {
     sent.push(performance.now())
     report.orders++
@@ -159,7 +163,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       report.over = frame
       finish()
     }
-    const news: News = { frame, orders: orders.splice(0), files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    const news: News = { frame, orders: orders.splice(0), sums: sums.splice(0), files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
     text = drawnBy = ''
     sitDown(client, { teams, isTeams })
     return news

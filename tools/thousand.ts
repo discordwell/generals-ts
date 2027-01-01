@@ -14,7 +14,7 @@
  * What somebody has met with in it, and why, says tools/thousand/verdict.ts. In --out, build/thousand, lies a line for each match, and for each bad one what it takes to play it again: all its orders, and the game of
  * each player for `rust/x run line again FILE`.
  */
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -65,7 +65,8 @@ async function play(match: Match, planted: readonly string[] = []): Promise<Line
     mkdirSync(place, { recursive: true })
     writeFileSync(join(place, 'match.json'), JSON.stringify({ match, line, facts }, null, 1))
     renameSync(log, join(place, 'log'))
-    for (const from of [kept, `${kept}.json`]) if (existsSync(from)) for (const name of from === kept ? readdirSync(from) : ['']) copyFileSync(join(from, name), join(place, name || 'result.json'))
+    if (existsSync(kept)) cpSync(kept, place, { recursive: true })
+    if (existsSync(`${kept}.json`)) copyFileSync(`${kept}.json`, join(place, 'result.json'))
   } else {
     rmSync(log)
     const game = join(kept, '0.game')

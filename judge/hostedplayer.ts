@@ -54,8 +54,9 @@ export class HostedRobot {
     }
     hosted.letters = () => letters().map(letter => {
       if (this.frame < spoiltAt || spoils-- <= 0) return letter
-      say({ kind: 'flipped', frame: this.frame, what: 'half of a letter is gone' })
-      return { ...letter, bytes: letter.bytes.slice(0, letter.bytes.length >> 1) }
+      // In its first bytes: behind what there is to say a letter has nothing but filling.
+      say({ kind: 'flipped', frame: this.frame, what: 'a byte of a letter' })
+      return { ...letter, bytes: letter.bytes.map((byte, i) => (i === 6 ? byte ^ 255 : byte)) }
     })
   }
 

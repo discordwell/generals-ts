@@ -5,10 +5,12 @@ import type { Line } from './sum.ts'
 
 /** Two in Node and one in a browser, on ordinary lines, and nothing else happens. */
 const plain: Match = {
-  night: 'planted', number: 0, way: 'each', players: [{ place: 'node', line: '40/0/0', threads: 1, chips: '' }, { place: 'node', line: '90/0.5/5', threads: 4, chips: 'sse' }, { place: 'chromium', line: '60/0/5', threads: 1, chips: '' }],
-  computers: 0, isOptimized: true, isTypeScript: false, isFree: false, map: 3, teams: '', sides: '0,1,2', cash: 10000, pro: '', set: null, seed: 5, endsAt: 80, givesUp: [0, 1], away: null, troubles: {},
+  night: 'planted', number: 0, way: 'each', players: [{ place: 'node', line: '40/0/0', threads: 1, chips: '', isCalled: false }, { place: 'node', line: '90/0.5/5', threads: 4, chips: 'sse', isCalled: false }, { place: 'chromium', line: '60/0/5', threads: 1, chips: '', isCalled: true }],
+  computers: 0, isOptimized: true, isTypeScript: false, map: 3, teams: '', sides: '0,1,2', cash: 10000, pro: '', set: null, seed: 5, endsAt: 80, givesUp: [0, 1], away: null, troubles: {},
 }
 const hosted: Partial<Match> = { way: 'machine', players: plain.players.map(player => ({ ...player, place: 'node', chips: '' })) }
+/** Whose state is compared as a whole, and not only by the sums that the relay gets */
+const called: Partial<Match> = { players: plain.players.map(player => ({ ...player, isCalled: true })) }
 const two: Partial<Match> = { players: plain.players.slice(0, 2), sides: '0,1', givesUp: [0] }
 
 /** Now and then a bit hits what the next frame makes anew, and then nothing has happened. */
@@ -29,10 +31,14 @@ export const PLANTS: readonly Plant[] = [
   { name: 'a bit, two', match: two, words: ['--flip', FLIPS], says: /^the same orders, and something else has come out$/, isHealed: true, isSeen: true },
   { name: 'an order lost', words: ['--miss', '1:40'], says: /^an order was lost/ },
   { name: 'a page of an older version', words: ['--old', '1'], says: /^another version of the engine/ },
+  { name: 'no sums', words: ['--mute', '1:30'], says: /^he played on and gave no sums/ },
   { name: 'nothing, one machine plays', match: hosted, words: [], says: null },
   { name: 'a spoilt letter, one machine plays', match: hosted, words: ['--flip', '1:40'], says: /^all had to be told him anew/, isHealed: true, isSeen: false },
   { name: 'an order lost, one machine plays', match: hosted, words: ['--miss', '1:40'], says: /^an order has not arrived/ },
   { name: 'healed in secret', words: ['--flip', FLIPS, '--secret', '1'], says: /healed without a word$/, isHealed: true, isSeen: false },
+  { name: 'nothing, each frame called', match: called, words: [], says: null },
+  { name: 'healed in secret, each frame called', match: called, words: ['--flip', FLIPS, '--secret', '1'], says: /something else has come out, healed without a word$/, isHealed: true, isSeen: false },
+  { name: 'an order lost, each frame called', match: called, words: ['--miss', '1:40'], says: /^an order was lost/ },
 ]
 
 const AT_ONCE = 3

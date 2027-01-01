@@ -27,6 +27,9 @@ export interface Facts {
   /** Who went on from the state of another machine, also after his page was loaded again. */
   tookStates: readonly { who: number; frame: number; was: number }[]
   otherOrders: readonly { who: number; frame: number }[]
+  /** Of the sums that the relay gets: whose were other ones at first, and who played on and gave none. */
+  wrongSums: readonly { who: number; frames: readonly number[] }[]
+  silent: readonly { who: number; from: number; to: number; isToTheEnd: boolean }[]
   /** Which program each has. */
   engines: readonly (readonly [who: number, engine: string])[]
   /** Programs that ended by themselves, with their last words. */
@@ -40,6 +43,8 @@ export interface Facts {
     isGone: boolean
     /** He has seen the score. Null: he has not come to any end. */
     hasScore: boolean | null
+    /** In which second of the game he was with the others, for the last time that he came. Null: never */
+    hereAt: number | null
     /** He saw nothing happen for longer than a second: seconds from the beginning, and milliseconds. */
     stood: readonly { at: number; ms: number; isTold: boolean }[]
   }[]
@@ -52,6 +57,8 @@ export interface Facts {
     sent: readonly { who: number; given: number; counted: number }[]
     scores: readonly (readonly [who: number, score: string])[]
   } | null
+  /** The second of the game in which it was over */
+  endsAt: number
   /** What was done to whom on purpose, -1: to all, in this frame of the game and for so many seconds */
   happened: readonly { what: string; who: number; frame: number; seconds: number }[]
   /** When the whole worker stood still, in seconds, and how many programs wanted each of its processors. */
@@ -72,6 +79,8 @@ const most = <T>(all: readonly T[]): T | undefined => [...all.reduce((count, eac
 const TAKEN = ['computer', 'lost', 'allies', 'stands']
 /** So many seconds after his own trouble somebody may still be led by a computer. */
 const AFTER = 45
+/** Seconds from when he is with the others until his army has to be his again */
+const GETS = 30
 /** With so many programs for each processor nobody keeps up. */
 const TOO_MUCH = 2.5
 
@@ -94,17 +103,23 @@ export function judge(match: Match, facts: Facts): Verdict {
   for (const who of new Set([...guilty, ...said])) {
     const spans = facts.apart.filter(each => each.who === who), parting = facts.partings.find(each => each.who === who), from = Math.min(...spans.map(({ from }) => from), ...(parting ? [parting.frame] : []))
     const isHealed = !spans.some(({ isToTheEnd }) => isToTheEnd), stood = facts.players[who]?.stood.some(({ at, ms }) => ms > 1000 && at * FRAMES > from - 60 && at * FRAMES < from + 900) ?? false
-    const isSeen = parting !== undefined || stood || !isHealed
+    const isSeen = parting !== undefined || stood || !isHealed, its = facts.wrongSums.find(each => each.who === who)
     const other = facts.otherOrders.find(each => each.who === who), engine = engines.get(who), isOther = engine !== undefined && new Set(engines.values()).size > 1 && (engine !== usual || people === 2)
     const why = isOther ? 'another version of the engine' : other && other.frame <= from + 1 ? 'an order was lost, or is another one' : 'the same orders, and something else has come out'
     faults.push({
       cause: 'out of step', name: `${why}${isHealed && !parting ? ', healed without a word' : ''}`, isHealed, isSeen,
-      text: short(`player ${who} from frame ${from} on${spans.length > 0 ? `, in the frames ${spans.slice(0, 6).map(({ from, to, isTwice }) => `${from} to ${to}${isTwice ? ' (played twice)' : ''}`).join(', ')}` : ', by his own word alone'}; ${isOther ? `engine ${engine}, the others ${[...new Set([...engines.values()].filter(each => each !== engine))].join(' ')}; ` : ''}${other ? `other orders from frame ${other.frame} on; ` : ''}${parting ? `back ${parting.how}: ${parting.differences}` : spans[0]?.parts ?? ''}`, 900),
+      text: short(`player ${who} from frame ${from} on${spans.length > 0 ? `, in the frames ${spans.slice(0, 6).map(({ from, to, isTwice }) => `${from} to ${to}${isTwice ? ' (played twice)' : ''}`).join(', ')}` : its ? `, other sums behind the frames ${its.frames.slice(0, 8).join(', ')}` : ', by his own word alone'}; ${isOther ? `engine ${engine}, the others ${[...new Set([...engines.values()].filter(each => each !== engine))].join(' ')}; ` : ''}${other ? `other orders from frame ${other.frame} on; ` : ''}${parting ? `back ${parting.how}: ${parting.differences}` : spans[0]?.parts ?? ''}`, 900),
     })
   }
   // Where the rules go by themselves nobody writes down each frame, and the relay's word is all there is.
+  if (faults.length === 0) for (const { who, frames } of facts.wrongSums) {
+    faults.push({ cause: 'out of step', name: 'other sums than the most, healed without a word', isHealed: true, isSeen: false, text: `player ${who} in the frames ${frames.slice(0, 8).join(', ')}` })
+  }
   if (faults.length === 0) for (const who of new Set(facts.heardDiffers.map(({ who }) => who))) {
-    faults.push({ cause: 'out of step', name: 'the sums that the relay has compared were not the same, healed without a word', isHealed: true, isSeen: false, text: `player ${who} has heard it of the frames ${facts.heardDiffers.filter(each => each.who === who).map(({ frame }) => frame).slice(0, 8).join(', ')}` })
+    faults.push({ cause: 'out of step', name: 'the relay has found other sums, healed without a word', isHealed: true, isSeen: false, text: `player ${who} has heard it of the frames ${facts.heardDiffers.filter(each => each.who === who).map(({ frame }) => frame).slice(0, 8).join(', ')}` })
+  }
+  for (const { who, from, to, isToTheEnd } of facts.silent) {
+    faults.push({ cause: 'out of step', name: 'he played on and gave no sums, so nobody could know', isHealed: !isToTheEnd, isSeen: false, text: `player ${who} from frame ${from} to ${to}${isToTheEnd ? ', the end' : ''}` })
   }
   // Orders that did nothing leave no trace in the state.
   for (const { who, frame } of facts.otherOrders) if (!faults.some(({ cause, text }) => cause === 'out of step' && text.startsWith(`player ${who} `)) && !(people === 2 && faults.some(({ cause }) => cause === 'out of step'))) {
@@ -127,7 +142,8 @@ export function judge(match: Match, facts: Facts): Verdict {
     const own = facts.changes.filter(({ slot, change }) => slot === who && (change === 'back' || TAKEN.includes(change))), troubles = troublesOf(match, facts, who), taken = own.filter(({ change }) => TAKEN.includes(change))
     const without = taken.find(({ at }) => !troubles.some(({ from, to }) => at >= from - 2 && at <= to))
     if (without) faults.push({ cause: 'thrown out', name: 'his army was taken from him though he was there', text: `player ${who} at ${Math.round(without.at)} s: ${own.map(({ change, at }) => `${change} at ${Math.round(at)}`).join(', ')}` })
-    else if (taken.length > 0 && own.at(-1)!.change !== 'back' && !player.isGone) faults.push({ cause: 'thrown out', name: 'he was back and did not get his army', text: `player ${who}: ${own.map(({ change, at }) => `${change} at ${Math.round(at)}`).join(', ')}` })
+    // Whoever comes back in the last seconds gets it no more: the clock goes on, and his page has to load.
+    else if (taken.length > 0 && own.at(-1)!.change !== 'back' && !player.isGone && player.hereAt !== null && facts.endsAt - Math.max(player.hereAt, taken.at(-1)!.at) > GETS) faults.push({ cause: 'thrown out', name: 'he was back and did not get his army', text: `player ${who}: ${own.map(({ change, at }) => `${change} at ${Math.round(at)}`).join(', ')}` })
   }
 
   // The score

@@ -6,12 +6,12 @@ import { matchOf } from '../tools/thousand/mixture.ts'
 import { oneLine, type Line } from '../tools/thousand/sum.ts'
 import { type Apart, type Facts, judge } from '../tools/thousand/verdict.ts'
 
-const match = { ...matchOf('a night', 1), players: Array.from({ length: 3 }, () => ({ place: 'node' as const, line: '50/0/0', threads: 1, chips: '' as const })), troubles: { reload: '2:30+2' } }
+const match = { ...matchOf('a night', 1), players: Array.from({ length: 3 }, () => ({ place: 'node' as const, line: '50/0/0', threads: 1, chips: '' as const, isCalled: false })), troubles: { reload: '2:30+2' } }
 const two = { ...match, players: match.players.slice(0, 2) }
 /** All three played to the score, and nobody noticed anything. */
 const fine = (more: Partial<Facts> = {}, players = 3): Facts => ({
-  apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], engines: [[0, 'a'], [1, 'a'], [2, 'a']].slice(0, players) as [number, string][], ends: [], closedLines: [], changes: [], others: [], hosted: null, happened: [{ what: 'reload', who: 2, frame: 1500, seconds: 2 }], stalls: [], load: 0.5,
-  players: Array.from({ length: players }, () => ({ isWatching: false, isGone: false, hasScore: true, stood: [] })), ...more,
+  apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], wrongSums: [], silent: [], engines: [[0, 'a'], [1, 'a'], [2, 'a']].slice(0, players) as [number, string][], ends: [], closedLines: [], changes: [], others: [], hosted: null, endsAt: 180, happened: [{ what: 'reload', who: 2, frame: 1500, seconds: 2 }], stalls: [], load: 0.5,
+  players: Array.from({ length: players }, () => ({ isWatching: false, isGone: false, hasScore: true, hereAt: 65, stood: [] })), ...more,
 })
 const apart = (who: number, more: Partial<Apart> = {}): Apart => ({ who, from: 1200, to: 1240, isToTheEnd: false, isTwice: false, parts: 'Something', ...more })
 const healed = (who: number): Facts['partings'][number] => ({ who, frame: 1200, how: 'by playing the last seconds again', differences: 'x: 1 here, 0 there' })
@@ -37,11 +37,16 @@ test('an order that somebody lacks and another version of the engine have their 
   assert.match(said(fine({ apart: [apart(1)], engines: [[0, 'a'], [1, 'b'], [2, 'a']] }))[0]![1], /^another version of the engine/)
   assert.match(said(fine({ engines: [[0, 'a'], [1, 'b'], [2, 'a']] }))[0]![1], /^another version of the engine, and nothing came of it$/)
 })
+test('who gives other sums than the most counts, and who gives none', () => {
+  assert.deepEqual(said(fine({ wrongSums: [{ who: 1, frames: [1200] }] })).map(([cause, , isHealed, isSeen]) => [cause, isHealed, isSeen]), [['out of step', true, false]])
+  assert.deepEqual(said(fine({ silent: [{ who: 1, from: 900, to: 3000, isToTheEnd: true }] })).map(([, name, isHealed]) => [name, isHealed]), [['he played on and gave no sums, so nobody could know', false]])
+})
 test('a program that ends, a line that is closed, an army that is taken, and no score', () => {
   assert.deepEqual(said(fine({ ends: ['1 in frame 400: 1, thread main panicked at object/src/a.rs:62:20:\nsomebody 347 is not here'] })).map(([cause]) => cause), ['ended'])
   assert.deepEqual(said(fine({ closedLines: [{ who: 1, reason: 'elsewhere', frame: 90 }] })).map(([cause]) => cause), ['thrown out'])
   assert.deepEqual(said(fine({ changes: [{ slot: 1, change: 'computer', at: 60 }, { slot: 1, change: 'back', at: 70 }] })).map(([cause]) => cause), ['thrown out'], 'nothing was wrong with his line')
   assert.deepEqual(said(fine({ changes: [{ slot: 2, change: 'computer', at: 60 }] })).map(([cause]) => cause), ['thrown out'], 'he is back and has no army')
+  assert.deepEqual(said(fine({ changes: [{ slot: 2, change: 'computer', at: 60 }], endsAt: 90 })), [], 'he came back in the last seconds')
   const players = fine().players.map((player, i) => (i === 1 ? { ...player, hasScore: false } : player))
   assert.deepEqual(said(fine({ players })), [['no score', 'not for all', undefined, undefined]])
 })

@@ -76,8 +76,10 @@ export interface PlayerOptions {
   givesUp?: number
   /** Faults that are put into him, for whoever has to find them (tools/thousand.ts): from this frame on his engine lacks the next order of somebody else, */
   misses?: number
-  /** and he says nothing of it when he has parted from the others and is healed. */
+  /** he says nothing of it when he has parted from the others and is healed, */
   isSecretive?: boolean
+  /** and from this frame on he gives the relay no sums of his state. */
+  mute?: number
   /** From this frame on he asks for a pause, for so many seconds. */
   pauses?: { from: number; seconds: number }[]
   /** He says all orders of the game, so that it can be played again. */
@@ -90,7 +92,7 @@ export interface PlayerOptions {
   another?: number
   /** In these seconds he sends what nobody can order. */
   cheats?: { from: number; until: number }[]
-  /** On a page with ?rust: the rules go by themselves, as for a player. */
+  /** With the engine in Rust: the rules have a thread and a clock of their own, as for a player. */
   isFree?: boolean
   /** On the page of a laptop: what it does from this second on, for so many. */
   profile?: { from: number; seconds: number }
@@ -138,7 +140,7 @@ export interface Report {
 
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'set'; set: string } | { kind: 'stands'; frame: number; about: string } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'set'; set: string } | { kind: 'stands'; frame: number; about: string } | { kind: 'sum'; frame: number; sum: number } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** What the recorder has of this game, where its files are in the memory of this program */
 function ownRecording(): Uint8Array | undefined {
@@ -183,6 +185,11 @@ class Measured extends Client {
     const coming = super.state()
     if (coming) this.onState?.(coming.frame)
     return coming
+  }
+  /** Hears each sum of his state that he gives to the relay, and says whether it goes there. */
+  onSum: ((frame: number, sum: number) => boolean) | null = null
+  override tell(letter: Parameters<Client['tell']>[0]): void {
+    if (letter.kind !== 'sum' || (this.onSum?.(letter.frame, letter.sum) ?? true)) super.tell(letter)
   }
   /** The relay has said that the sums of a frame differ. */
   onDiffers: ((event: Extract<LineEvent, { kind: 'differs' }>) => void) | null = null
@@ -407,6 +414,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   }
   if (network) network.onEvent = hear
   line.onDiffers = ({ frame: at, sums }) => say({ kind: 'differs', frame: at, now: frame, sums: sums.map(({ slot, sum }) => `${slot} ${sum.toString(16)}`).join(', ') })
+  line.onSum = (at, sum) => {
+    if (frame >= (options.mute ?? Infinity)) return false
+    say({ kind: 'sum', frame: at, sum })
+    return true
+  }
   line.onState = from => say({ kind: 'took', frame: from, was: frame })
   if (!options.isSecretive) Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []
@@ -436,6 +448,33 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     const second = (performance.now() - playsSince) / 1000
     return tired !== undefined && isWithOthers && second >= tired.from && second < tired.until
   }
+  /** With `isFree` the rules have a thread and a clock of their own, as on a page: this program hears of their frames when it asks, and only the sums that they give to the relay can be compared. */
+  const isFree = options.isFree === true && elsewhere !== null && slower === 1
+  let ranNow = 0
+  if (elsewhere) {
+    elsewhere.isCalled = !isFree
+    let took = 0
+    elsewhere.onTook = rules => { took = rules }
+    elsewhere.onRan = () => hasRun(took)
+  }
+  const hasRun = (took: number): void => {
+    ranNow++
+    times.push(took)
+    frame = network ? logic.getFrame() : frame + 1
+    keepSlow(slowest, frame, took)
+    if (times.length === 1) {
+      say({ kind: 'playing' })
+      if (network) say({ kind: 'plays', settings: GameInfoToAsciiString(G.TheGameInfo) })
+    }
+    if (frame % 30 === 0) say({ kind: 'frame', frame })
+    if (!network || frame > last || isFree) return
+    if (frame === last) {
+      dump?.finish()
+      dump = null
+    }
+    dump ??= dumpOf(elsewhere, text => say({ kind: 'dump', text }), frame === last && !elsewhere ? `${last}-${last}` : detail, every, (name, data) => say({ kind: 'file', name, data }))
+    dump.frame()
+  }
   /** Whether a frame of the logic ran. */
   const round = (): boolean => {
     const begun = performance.now()
@@ -451,36 +490,32 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       line.ran(frame + 1, null)
     }
     const took = performance.now() - begun
-    if (elsewhere) elsewhere.least = isTired() ? tired!.least : least // It has to know how long it takes.
     const rest = Math.max(took * (slower - 1), (elsewhere ? 0 : isTired() ? tired!.least : least) - took)
     for (const until = performance.now() + rest; performance.now() < until;);
-    times.push(took + Math.max(0, rest))
-    frame = network ? logic.getFrame() : frame + 1
-    keepSlow(slowest, frame, took)
-    if (times.length === 1) {
-      say({ kind: 'playing' })
-      if (network) say({ kind: 'plays', settings: GameInfoToAsciiString(G.TheGameInfo) })
-    }
-    if (frame % 30 === 0) say({ kind: 'frame', frame })
-    if (network && frame <= last) {
-      if (frame === last) {
-        dump?.finish()
-        dump = null
-      }
-      dump ??= dumpOf(elsewhere, text => say({ kind: 'dump', text }), frame === last && !elsewhere ? `${last}-${last}` : detail, every, (name, data) => say({ kind: 'file', name, data }))
-      dump.frame()
-    }
+    hasRun(took + Math.max(0, rest))
+    return true
+  }
+  /** One round of rules that go by themselves. False: they have to be called for the next frame. */
+  const goesByItself = (): boolean => {
+    if (elsewhere) elsewhere.least = isTired() ? tired!.least : least // It has to know how long it takes.
+    if (!isFree || !network?.isInGame() || !elsewhere!.goes(PERIOD)) return false
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    network.liteupdate()
+    elsewhere!.say()
+    if (elsewhere!.hasNews) elsewhere!.news()
     return true
   }
   /** In the first rounds the engine loads the map. */
   const dueNow = (): number => (!network ? line.due(performance.now(), MOST) : network.isInGame() ? network.framesDue() : 1)
-  let isDone = false, another = options.another ?? 0, isBetween = false, toldOfStanding = 0
+  let isDone = false, isGoing = false, another = options.another ?? 0, isBetween = false, toldOfStanding = 0
   /** Nothing has run for so long, in milliseconds: then he says how his line is, once in so long. */
   const STANDING = 20_000
   const finish = (over: number | null = null): void => {
     if (isDone || isBetween) return
     dump?.finish()
     dump = null
+    if (isFree) say({ kind: 'file', name: 'game', data: base64(elsewhere!.history()) })
     if (another > 0 && !hasLeft) {
       last = another
       another = 0
@@ -548,11 +583,15 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     for (; hand.length > 0 && hand[0]!.at <= now; orders++) line.send(hand.shift()!.bytes)
     if (network && logic.m_isWaitingForOthers) logic.UPDATE()
     else {
-      const due = Math.min(MOST, dueNow())
-      if (!network) for (const event of line.events()) hear(event)
-      else if (due === 0) network.liteupdate()
-      let ran = 0
-      while (ran < due && performance.now() - now < LONGEST_ROUND && round()) ran++
+      ranNow = 0
+      isGoing = goesByItself()
+      if (!isGoing) {
+        const due = Math.min(MOST, dueNow())
+        if (!network) for (const event of line.events()) hear(event)
+        else if (due === 0) network.liteupdate()
+        for (let i = 0; i < due && performance.now() - now < LONGEST_ROUND && round(); i++);
+      }
+      const ran = ranNow
       if (ran > 0) {
         const { closed } = line.progress
         if (!isWithOthers && closed - frame <= 3) {
@@ -569,7 +608,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         ranAt = movedAt = now
         quiet.most = still.most = 0
         // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice. Two players have different bits.
-        if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) say({ kind: 'flipped', frame, what: elsewhere.spoil((seed + 100 * slot) * 100000 + frame) })
+        if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) elsewhere.rest(), say({ kind: 'flipped', frame, what: elsewhere.spoil((seed + 100 * slot) * 100000 + frame) })
         speak()
         if (frame >= givesUp && !hasGivenUp) {
           hasGivenUp = true
@@ -596,7 +635,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         for (const other of slots) if (other !== slot) line.tell({ kind: 'without', slot: other, is: true })
       }
     }
-    await breathe(dueNow() > 0 ? 0 : 2)
+    await breathe(!isGoing && dueNow() > 0 ? 0 : 2)
   }
 }
 
