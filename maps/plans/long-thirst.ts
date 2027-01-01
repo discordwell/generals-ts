@@ -13,7 +13,7 @@ import { between, clamp, curve, type Place, soft } from '../../tools/maps/scape/
 const PITCH = 1680, FRONT = 2780, BACK = 4500, HIGH = 1720, BED = 24
 
 function make(): Scene {
-  const make = new Scene(23, { across: 14300, up: 11200 }, 360, 4600)
+  const make = new Scene(23, { across: 14300, up: 11200 }, 200, 4600)
   const { land, dice } = make
   const small = make.layers(1, 280, 3), wide = make.layers(2, 1300, 2), nooks = make.layers(6, 520, 2), mid = make.place([0, 0])
   land.field((x, y) => 1130 + 380 * wide(x, y) - Math.abs(y - mid[1] - 300 * wide(x + 900, 77)), () => BED, { blend: 90 })
@@ -50,6 +50,8 @@ function make(): Scene {
         const out = Math.sign(x) * (Math.abs(x) + 830)
         track([back, at(out, BACK - 200), at(out, 3500), at(out + dice.from(-60, 60), 2600), at(out, 1700), at(out - Math.sign(x) * 200, 700)], 230, levels([500, 52], [1600, 44], [3600, BED]))
       }
+      make.floor([at(x + inner * 30, FRONT - 560)], { width: 460, level: 44, blend: 50 })
+      make.floor([at(x - inner * 60, BACK + 520)], { width: 460, level: 52, blend: 50 })
       // Room for goods in the river bed, however far the rocks come out.
       make.floor([at(x - inner * 330, 830), at(x - inner * 330, 560)], { width: 440, level: BED, blend: 50 })
       // A rock beside each front base that one can climb from the river bed.
@@ -82,21 +84,19 @@ function make(): Scene {
     make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
     if (inner > 0) make.tech('TechRepairbay', make.place(at(canyon, 4930)), 0, 40, 40)
     make.derrick(make.place(at(x + inner * 330, 560)))
-    // One in the mouth of each front base, and one in the canyon that two share.
-    make.derrick(make.place(at(x + inner * 560, FRONT + 250)))
-    if (inner > 0) make.derrick(make.place(at(canyon, 3880)))
+    // One straight in front of each front base, and behind each of the others, so that it is the nearest wherever the barracks stands. All others are far behind it: of two that are about as near computers take both at once, and that start earns a quarter more.
+    make.derrick(make.place(at(x + inner * 30, FRONT - 580)))
+    make.derrick(make.place(at(x - inner * 60, BACK + 540)))
+    if (inner > 0) make.derrick(make.place(at(canyon, 4000)))
   }
-  // On each rock oil and a gun, where it looks over the river bed. Computers send their first soldiers to what lies nearest as the crow flies, and the way up is four times as long: so the oil at the mouth of the base is clearly nearer.
-  highs.forEach(({ place: [x, y] }) => {
-    const out = Math.sign(y)
-    make.derrick(make.place([x - 100, y - out * 110]))
-    make.tech('TechArtilleryPlatform', make.place([x + 90, y - out * 100]), -out * 1.57, 40, 40)
-  })
+  // On each rock heaps of supplies, and nothing that one can capture: computers send their first soldiers to what lies nearest as the crow flies, and the way up is four times as long.
+  for (const { place } of highs) make.piles(make.place(place))
   for (const side of [-1, 1]) {
     for (let k = 0; k < 4; k++) make.derrick(make.place([side * (900 + k * 1500), side * (120 + 60 * (k % 2))]))
     make.tech('TechOilRefinery', make.place([side * 420, side * 330]), side > 0 ? 0 : Math.PI)
     make.tech('TechHospital', make.place([side * 3300, side * -330]), 0.5)
     make.tech('TechReinforcementPad', make.place([side * 5400, side * -160]), 0)
+    for (const x of [1500, 4300]) make.tech('TechArtilleryPlatform', make.place([side * x, side * -160]), side * 1.57, 40, 40)
     make.piles(make.place([side * 2100, side * -250]), 4)
     make.piles(make.place([side * 4400, side * 330]), 4)
   }

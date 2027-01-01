@@ -96,6 +96,8 @@ function make(): Scene {
 
   // Goods.
   const crowds = [HOUSES.village, HOUSES.works, HOUSES.alpine, HOUSES.village, HOUSES.town, HOUSES.mud, HOUSES.dusty, HOUSES.town] as readonly (readonly House[])[]
+  // No base has its front there, so the supplies lie on the same side of each.
+  make.suppliesSide = -67
   for (let k = 0; k < 8; k++) {
     const at = local(k), put = (far: number, degrees: number): Place => make.place(at(far, degrees))
     for (let i = 0; i < 8; i++) {
