@@ -58,6 +58,35 @@ test('who has lost or only looks on does not tell those who play what he sees', 
   G.TheNetwork = null
 })
 
+test('in a match that a machine plays for all nobody is heard whom this player has muted, and he is told when its line is dead', () => {
+  const { room } = roomOf(0, { ...player(0, 'A'), id: 1 }, { ...player(1, 'B'), id: 2 }, { ...player(2, 'C'), id: 3 })
+  const lobby = room.m_lobby as { muted: LANRoom['m_lobby']['muted']; isLost: boolean }, chat: string[] = [], said: string[] = []
+  const given: Parameters<NonNullable<typeof LANRoomFile.showMatch>>[1][] = []
+  LANRoomFile.showMatch = (_, match) => void given.push(match)
+  const inner = room as unknown as { OnMatch(room: Room, played: object): void; lookAtLine(): void; m_room: Room }
+  Object.assign(room, { fillGame() {}, writePreferences() {}, OnChat: (_: number, name: string) => void chat.push(name), say: (word: string) => void said.push(word) })
+  inner.OnMatch(inner.m_room, { game: 1, match: 'x-1', ticket: new Uint8Array(16) })
+  LANRoomFile.showMatch = null
+  const match = given[0]!
+  const all = (): string => {
+    chat.length = 0
+    for (const [slot, name] of ['A', 'B', 'C'].entries()) match.hear({ kind: 'chat', slot, name, text: 'hello' })
+    return chat.join('')
+  }
+  lobby.muted = { isAll: false, ids: [] }
+  assert.equal(all(), 'ABC')
+  lobby.muted = { isAll: false, ids: [2] }
+  assert.equal(all(), 'AC')
+  lobby.muted = { isAll: true, ids: [] }
+  assert.equal(all(), 'A')
+  for (const [isMatch, isRoom] of [[false, false], [true, false], [true, true], [false, true], [false, false]] as const) {
+    match.lost(isMatch)
+    lobby.isLost = isRoom
+    inner.lookAtLine()
+  }
+  assert.deepEqual(said, ['Reconnecting', 'Connected'])
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room

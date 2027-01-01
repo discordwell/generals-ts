@@ -119,6 +119,8 @@ const CONFIRMS = 25, SILENT = 2500, LOST = 1500, RETRY = 200, LONGEST_RETRY = 20
 /** So long a new connection may take until the first answer. Of two machines one may be dead without a word. */
 const KNOCKS = 1500
 const PINGS = 1000
+/** A round of the page that takes longer was one in which it heard nothing. */
+const ROUND = 200
 /** What is not confirmed goes again after the way there and back and so much more. */
 const AGAIN = 200
 /** Blocks with no more bytes go over two of the three lines at once. */
@@ -143,6 +145,8 @@ export class HostedLine {
   private retry = RETRY
   private now = 0
   private heardAt = 0
+  /** Milliseconds without a word from the host. The time in which this page was busy itself does not count. */
+  private lostFor = 0
   private sentAt = -Infinity
   private pingAt = -Infinity
   private readonly pings = new Map<number, number>()
@@ -170,7 +174,7 @@ export class HostedLine {
   }
 
   /** So long nothing has come that the player should be told. */
-  get isLost(): boolean { return this.closed === null && this.now - this.heardAt > LOST }
+  get isLost(): boolean { return this.closed === null && this.lostFor > LOST }
 
   /** Those that have come since the last call, in the order in which they came. */
   letters(): Letter[] {
@@ -214,6 +218,7 @@ export class HostedLine {
 
   step(now: number): void {
     if (this.now === 0) this.heardAt = now
+    else this.lostFor += Math.min(now - this.now, ROUND)
     this.now = now
     if (this.closed) return
     if (this.line && now - this.heardAt > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop('nothing has come for too long')
@@ -297,6 +302,7 @@ export class HostedLine {
     }
     const { closed, letter, heard, news, pong } = packet
     this.heardAt = this.now
+    this.lostFor = 0
     this.retry = RETRY
     if (closed === 'later') return this.drop('the host is not ready')
     if (closed) {

@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
+import { isOfRoom } from '../../src/net/words.ts'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
@@ -78,7 +79,7 @@ export class Page {
     response.shouldKeepAlive = false
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
     const path = url.replace(/\?.*/, '')
-    const content = /^\/[a-z0-9]*$/i.test(path) ? this.start : this.contents.get(path)
+    const content = isOfRoom(path) ? this.start : this.contents.get(path)
     if (!content || this.hasModelsElsewhere && content.type === TYPES.glb && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
     const coding = (['br', 'gzip'] as const).find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain

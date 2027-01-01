@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dice } from '../judge/lines.ts'
-import { cleanLine, cleanName, cut } from '../src/net/words.ts'
+import { cleanLine, cleanName, codeIn, cut, isOfRoom } from '../src/net/words.ts'
 
 test('what people write in their own letters stays as it is', () => {
   for (const text of ['Jägermeister', 'Łukasz', 'Дмитрий', 'محمد', 'שלום', '将軍', '장군', 'สวัสดี', 'नमस्ते', 'می‌خواهم', '👍🏽', '👨‍👩‍👧', '❤️', '<b>&amp;', '%s %d {0}', 'C:\\x\\y']) {
@@ -37,4 +37,14 @@ test('ten thousand names out of everything that Unicode has are short, clean, an
     const line = cleanLine(text, 300)
     assert.equal(cleanLine(line, 300), line, JSON.stringify([text, line]))
   }
+})
+
+test('a link that somebody has typed from a screen or by ear leads into the room', () => {
+  const code = 'goab0defgh23jk'
+  for (const path of [`/${code}`, '/GOAB0DEFGH23JK', '/goabOdefgh23jk', `/${code}.`, `/${code}),`, `/${code}%E2%80%9D`]) {
+    assert.ok(isOfRoom(path), path)
+    assert.equal(codeIn(path), code, path)
+  }
+  assert.equal(codeIn('/'), '')
+  for (const path of ['/go/page.js', '/robots.txt', '/favicon.ico', '/.env', '/go/../x', '/%2e%2e/x']) assert.ok(!isOfRoom(path) || codeIn(path) === '', path)
 })

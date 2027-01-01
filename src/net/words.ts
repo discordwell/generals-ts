@@ -28,3 +28,12 @@ export function cleanName(text: string, most: number): string {
     name = next
   }
 }
+/** The code of a room out of the address of a page, also when somebody has written it down from a screen or by ear: with capitals, with an o for the 0, since behind their sign codes have no o, or with the dot of his sentence. */
+export function codeIn(path: string): string {
+  const code = path.replace(/%[0-9a-f]{2}|[^a-z0-9]/gi, '').toLowerCase()
+  return code.slice(0, SIGN) + code.slice(SIGN).replaceAll('o', '0')
+}
+/** So many letters at the beginning of a code say where its room is. */
+const SIGN = 2
+/** Whether a path is that of a room, or of none, and not that of a file. */
+export const isOfRoom = (path: string): boolean => /^\/[a-z0-9]*(?:%[0-9a-f]{2}|[^a-z0-9/%])*$/i.test(path)

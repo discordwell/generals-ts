@@ -102,3 +102,23 @@ test('a page whose host is gone goes to the next one and says what it has', () =
   answer({ closed: 'elsewhere' })
   assert.equal(line.closed, 'elsewhere')
 })
+
+test('a page whose host is gone knows it, and one that was only busy itself does not think so', () => {
+  const { line, answer, open } = trial()
+  const pass = (from: number, to: number, each: number): void => { for (let now = from; now <= to; now += each) line.step(now) }
+  line.step(1000)
+  open()
+  answer({ heard: 0 })
+  pass(1030, 2000, 30)
+  answer({ heard: 0 })
+  assert.equal(line.isLost, false)
+  line.step(4000)
+  assert.equal(line.isLost, false)
+  answer({ heard: 0 })
+  pass(4030, 5400, 30)
+  assert.equal(line.isLost, false)
+  pass(5430, 5700, 30)
+  assert.equal(line.isLost, true)
+  answer({ heard: 0 })
+  assert.equal(line.isLost, false)
+})

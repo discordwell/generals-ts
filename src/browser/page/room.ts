@@ -2,6 +2,7 @@
 
 import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
+import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
 import type { Gone } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
@@ -38,7 +39,7 @@ const HIDES = 'hide link'
 const HIDDEN = 'link'
 const isHiding = (): boolean => ofBrowser.get(HIDES) !== null
 /** The link of a room is the address of the page with the code of the room behind it, and #generals for one of the first game. */
-export const codeOfLink = (): string => (RELAY ? location.pathname.slice(1) || (isHiding() ? ofTab.get(HIDDEN) ?? '' : '') : '')
+export const codeOfLink = (): string => (RELAY ? codeIn(location.pathname) || (isHiding() ? ofTab.get(HIDDEN) ?? '' : '') : '')
 /** The address of the page is the link of this room from now on, or nobody who sees the screen can read it there. */
 function setLink(code: string, hash = location.hash): void {
   ofTab.set(HIDDEN, isHiding() && code !== '' ? code : null)
@@ -46,7 +47,7 @@ function setLink(code: string, hash = location.hash): void {
 }
 /** As soon as the page is there, when it was opened by a link. */
 export function hideLink(): void {
-  if (RELAY && isHiding() && location.pathname !== '/') setLink(location.pathname.slice(1))
+  if (RELAY && isHiding() && location.pathname !== '/') setLink(codeOfLink())
 }
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 

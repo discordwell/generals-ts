@@ -29,6 +29,8 @@ export interface RoomOfMatch {
   /** As it was agreed on. */
   game: LANGameInfo
   hear(event: LineEvent): void
+  /** Whether nothing comes from the machine any more, in each round. */
+  lost(is: boolean): void
   /** This player has gone out of the match. */
   leave(): void
 }
@@ -84,6 +86,7 @@ export class GuestMatch {
     const isIn = G.TheGameLogic?.isInGame() ?? false
     if (this.room && this.isIn && !isIn) return this.end()
     this.isIn = isIn
+    this.room?.lost(isIn && this.hosted.isLost)
     if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     const { setup } = this.hosted
@@ -129,6 +132,7 @@ export class GuestMatch {
   /** What the engine was told for the time of the match it forgets again. */
   end(): void {
     this.hosted.close()
+    this.room?.lost(false)
     Clocks.end()
     seeThroughRust(false)
     for (const [it, name] of [[G.TheVictoryConditions, 'hasSinglePlayerBeenDefeated'], [G.TheRecorder, 'startRecording']] as const) Reflect.deleteProperty(it!, name)

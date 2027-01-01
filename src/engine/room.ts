@@ -73,7 +73,7 @@ export const LANRoomFile = {
   packMap: null as ((map: string) => Promise<Uint8Array>) | null,
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; leave(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; leave(): void }) => void) | null,
   /** It is not played after all. */
   endMatch: null as (() => void) | null,
   /** Somebody in this room has other files than this player. */
@@ -190,6 +190,8 @@ export class LANRoom {
   private m_played: Lobby['played'] = null
   private m_isOver = false
   private m_isLost = false
+  /** The same of the line to the machine that plays the match for all. */
+  private m_isMatchLost = false
   /** When this player was last gone himself. */
   private m_returnedAt = -Infinity
   /** Since when the clock stands still for a slot, or 0. */
@@ -329,7 +331,7 @@ export class LANRoom {
   }
 
   private lookAtLine(): void {
-    const { isLost } = this.m_lobby
+    const isLost = this.m_lobby.isLost || this.m_isMatchLost
     if (isLost !== this.m_isLost) this.say(isLost ? 'Reconnecting' : 'Connected')
     this.m_isLost = isLost
   }
@@ -789,7 +791,15 @@ export class LANRoom {
     this.fillGame(room)
     this.writePreferences()
     this.m_without = null
-    LANRoomFile.showMatch?.(played, { game: this.m_currentGame, hear: event => this.OnEvent(event), leave: () => this.m_lobby.leave() })
+    LANRoomFile.showMatch?.(played, {
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), lost: is => void (this.m_isMatchLost = is),
+      // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
+      hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
+    })
+  }
+  private hears(place: number): boolean {
+    const { seats, me } = this.m_room!, { isAll, ids } = this.m_lobby.muted
+    return place === me || !(isAll || ids.includes(seats.find(seat => seat.place === place)?.id ?? 0))
   }
 
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
