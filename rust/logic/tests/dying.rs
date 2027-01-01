@@ -549,6 +549,22 @@ fn who_has_no_end_for_his_death_is_gone_with_the_repairs() {
     }
 }
 
+/// What flies is no wreck: a bomb that leaves its gas above the ground falls on and bursts there. It was gone at once, and with it a third of the harm.
+#[test]
+fn a_bomb_that_dies_above_the_ground_falls_on_with_the_repairs_too() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let flies = files.flies(LocomotorAppearance::LOCO_THRUST);
+        let bomb = files.thing("bomb", &[KindOfType::KINDOF_PROJECTILE], 100.0, post(1.0), &[flies]);
+        let mut game = files.begin(way);
+        let it = game.put(bomb, 0, 0.0, 0.0, 50.0);
+        let number = game.w.number(it);
+        game.kill(it);
+        game.wait(0.1);
+        assert!(!isGone(&game.w, number), "{way:?}")
+    }
+}
+
 /// A closed fault: a building that is only begun goes off as a finished one when it is taken back.
 #[test]
 fn a_building_that_is_only_begun_does_no_harm_when_it_dies() {

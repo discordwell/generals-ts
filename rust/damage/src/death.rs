@@ -211,7 +211,7 @@ pub fn hit(w: &mut W, victim: Obj, damage: DamageInfoInput) {
     w.then(RANK, victim, move |w| Object::attemptDamage(w, victim, &mut DamageInfo { in_: damage, ..Default::default() }))
 }
 
-/// A closed fault: some units have no end for some kinds of death, as by being crushed, and lie there for ever, as an obstacle that nobody can destroy.
+/// A closed fault: some units have no end for some kinds of death, as by being crushed, and lie there for ever, as an obstacle that nobody can destroy. A projectile goes on: a bomb that dies at some height may burst a second time on the ground.
 fn isLeftLying(w: &W, this: Obj, damageInfo: &DamageInfo) -> bool {
     const ENDS: [u16; 4] = [classes::DESTROY_DIE, classes::INSTANT_DEATH_BEHAVIOR, classes::KEEP_OBJECT_DIE, classes::CRUSH_DIE];
     let endsIt = |module: Idx<BehaviorModule>| {
@@ -221,5 +221,5 @@ fn isLeftLying(w: &W, this: Obj, damageInfo: &DamageInfo) -> bool {
             ENDS.contains(&module.class()) && whoDies(w, module, damageInfo).is_some()
         }
     };
-    w[this].m_ai.is_some() && !w[this].m_behaviors.iter().any(|module| endsIt(*module))
+    w[this].m_ai.is_some() && !Object::isKindOf(w, this, KindOfType::KINDOF_PROJECTILE) && !w[this].m_behaviors.iter().any(|module| endsIt(*module))
 }
