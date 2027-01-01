@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { isSameEngine } from '../src/engine/all.ts'
 import { askedFor, chooseEngine, chosenEngine, lackingForRust, USUAL, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
+import { refusal } from '../tools/fallback.ts'
 import { gameOf } from '../tools/fault-rust.ts'
 
 test('the address says which engine plays, in each of its words', () => {
@@ -67,4 +68,13 @@ test('the file of a fault has all that plays a game of the engine in Rust again,
   assert.deepEqual([...gameOf({ handed: 'AQID', orders: [[1, 'Bw==']], sums: [[20, 5]], steps: 41, tookAt: 0 })], [0, ...numbers(3), 1, 2, 3, ...numbers(1, 1, 1), 7, ...numbers(1, 20, 5, 41)])
   kept.begins(Uint8Array.of(9))
   assert.deepEqual(game, { handed: 'CQ==', orders: [], sums: [], steps: 0, tookAt: 0 })
+})
+
+test('from the day on a change of the finished rules says why, and one of the client does not have to', () => {
+  const change = (files: string[], message: string) => refusal(files, message, 'rust')
+  const rule = 'src/engine/stealthupdate.ts', client = ['src/engine/controlbar.ts', 'src/engine/swayclientupdate.ts', 'src/engine/object.ts', 'rust/small/src/stealthupdate.rs']
+  assert.match(change([rule, ...client], 'Tanks hide a little faster'), /^src\/engine\/stealthupdate\.ts: these rules are finished/)
+  assert.equal(change([rule], 'Whoever hides can be loaded again\n\nfallback: a saved game did not load'), '')
+  assert.equal(change(client, 'The radar is round'), '')
+  assert.equal(refusal([rule], 'Tanks hide a little faster', 'typescript'), '', 'and before it nobody is asked')
 })

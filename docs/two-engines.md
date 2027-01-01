@@ -54,4 +54,4 @@ F10 and the file of a fault (`tools/fault.ts`) go by the engine that had the fra
 
 ## The day on which everybody plays the engine in Rust
 
-One word: `USUAL` in `src/browser/page/which.ts`, and the same word takes it back. From then on `tools/page.ts build` refuses to make a page without the engine in Rust, since all would fall back without a word.
+One word: `USUAL` in `src/browser/page/which.ts`, and the same word takes it back. From then on `tools/page.ts build` refuses to make a page without the engine in Rust, since all would fall back without a word. And `tools/fallback.ts` asks whoever changes the rules in `src/engine` for a reason in the commit message, since they are only the fallback then. The client there, two thirds of it, stays everybody's.
