@@ -84,6 +84,12 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 | Y and Z are exchanged on a German keyboard | Repaired, for each keyboard with Latin letters |
 | The clock of the computer is changed in the middle of a game | The game does not notice: a day back, two days and 400 days ahead were tried |
 | One bad map in the player's folder keeps the game from starting | It is left out of the list |
+| Two hours of play | 21 battles one after the other in the same page, 122 minutes of play, as fast as it went and without drawing: no error, and the memory stays between 210 and 225 MB from the 13th on. Until then it grows by the models of units that come for the first time |
+| A river is black when its corners lie beyond the edge of the map | Does not happen. The shroud is looked up for each pixel, not for each corner |
+| The credits creep on a large screen | A screen of them takes 10 seconds on each size |
+| A double click opens a menu twice, and the shell breaks | Tried on five buttons of the main menu with three speeds: it opens once |
+| Buttons do nothing while the view runs | They work |
+| Control, Alt or Shift stay down when they are let go inside a menu | They do not |
 | A map with thousands of objects | Armies of thousands have rules of their own: [large-battles.md](large-battles.md) |
 | The screen goes dark in a long recording or while one waits | It stays on while a game runs, where the browser allows it |
 | Many cores, much memory | The engine does not count either: it runs in a thread of its own, and a browser tells no page how much memory there really is |
