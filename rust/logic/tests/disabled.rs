@@ -144,3 +144,50 @@ fn who_is_destroyed_takes_his_rider_with_him() {
         assert!(w.find::<Object>(id).is_none(), "{order:?}: both are gone at the end of the frame")
     }
 }
+
+/// Whoever falls without a parachute does nothing until he is down, and then his powers go on as if nothing had been. They were switched on again at the end of each frame of his fall, once more often than off, and never loaded any more.
+#[test]
+fn who_falls_freely_is_disabled_until_he_is_down() {
+    const THINGS: &str = "
+SpecialPower Flood
+  Enum = SPECIAL_DAISY_CUTTER
+  ReloadTime = 1000
+End
+Object Man
+  Behavior = PhysicsBehavior ModuleTag_01
+    Mass = 5.0
+  End
+  Behavior = FireWeaponPower ModuleTag_02
+    SpecialPowerTemplate = Flood
+  End
+End
+";
+    for (order, steps) in [(Order::Exact, 30), (Order::Fast(1), 30), (Order::Fast(1), 60)] {
+        let mut rules = Rules { TheGlobalData: GlobalData { m_gravity: -0.07, ..Default::default() }, ..Default::default() };
+        INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+        rules.resolveAllNames();
+        let man = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Man").unwrap());
+        let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 2, Arc::new(Threads::new(1)));
+        let man = w.now(Obj::default(), |w| {
+            let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+            let man = TheThingFactory_newObject(w, man, team);
+            setPosition(&mut w.be(man), &math::basetype::Coord3D { x: 0.0, y: 0.0, z: 100.0 });
+            let physics = w[man].m_physics.unwrap();
+            w[physics].setFlag(enums::PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL, true);
+            w[physics].setFlag(enums::PhysicsBehavior_PhysicsFlagsType::IS_IN_FREEFALL, true);
+            man
+        });
+        let power: Idx<SpecialPowerModule> = w[man].m_behaviors.iter().find_map(|module| w.down(*module)).unwrap();
+        // The first turns are those of frame 1.
+        (0..2).for_each(|_| logic::update(&mut w));
+        let mut falls = 0;
+        while w[man].getPosition().z > 0.0 {
+            assert!(w[man].isDisabledByType(DisabledType::DISABLED_FREEFALL), "{order:?} at {steps}: after {falls} steps he could do something");
+            logic::update(&mut w);
+            falls += 1
+        }
+        assert!(falls > steps as i32 && !w[man].isDisabled(), "{order:?} at {steps}: {falls}");
+        (0..2 * steps).for_each(|_| logic::update(&mut w));
+        assert!(w.now(man, |w| SpecialPowerModule::isReady(w, power)), "{order:?} at {steps}: his power has loaded")
+    }
+}
