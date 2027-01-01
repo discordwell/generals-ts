@@ -329,6 +329,7 @@ export class Larger {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame)
     gl.viewport(0, 0, width, height)
     gl.disable(gl.CULL_FACE)
+    gl.colorMask(true, true, true, true) // The world leaves out how much of it one sees through.
     gl.useProgram(used)
     gl.activeTexture(gl.TEXTURE0)
     gl.bindSampler(0, null)

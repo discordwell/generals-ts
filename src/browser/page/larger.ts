@@ -25,7 +25,7 @@ interface Exports {
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 2
+const WAY = 3
 const ASTC = 0x93b0, RGBA8 = 0x8058
 /** `form` of rust/drawpage/src/larger.rs */
 const formOf = (format: number): number => (format === RGBA8 ? 2 : format === ASTC ? 1 : 0)
