@@ -161,7 +161,7 @@ class Figure:
         if 'hand' in pair: k = PRESSED if body else SOFT
         elif not body: k = .45 if 'clot' in pair else SOFT if 'head' in pair and {p.limb, S.limb} & set(HELD) else SEEN          # a coat gives way, and a cheek at the stock
         elif p.cloth and 'leg_' in pair: k = SOFT                            # a leg that comes out of a skirt
-        elif p.limb[:4] in arms: return s.thick[at] + .1                     # arms and legs press against the body and each other: a fault only when their middle is in it
+        elif p.limb[:4] in arms: return s.thick[at] + SEEN                   # arms and legs press against the body and each other: a fault only when their middle is in it
         else: k = 9 if arms else SOFT                                        # the same seen from the other one
         return np.full(len(at), k, np.float32)
     def depths(s, R, T, X):
@@ -212,7 +212,7 @@ def seen(man, X, at, a, b, hidden, floor, joint=None):
 
 # ---------------------------------------------------------------- what is a fault
 SEEN, LONG, DEEP, LINE = .25, .2, .5, .6    # from this depth on, and this length of the line where two things meet, an eye sees it; longer than this, or deeper, is among the worst
-SOFT, PRESSED = .35, .6                     # cloth gives way, and a hand to what it holds; more so the shoulder on which a weapon rests, in a ball round its joint, and a hand that lies on the body
+SOFT, PRESSED = .35, .75                    # cloth gives way, and a hand to what it holds; more so the shoulder on which a weapon rests, in a ball round its joint, and a hand that lies on the body
 GROUND, FLOATS, OFF = .7, .25, .3           # a hand's breadth in the ground; a dead man above it (his trunk may lie on his arms, but not higher than 1.2); a hand away from what it holds
 IN_THE_AIR = ('free_fall', 'chute_opens', 'hang', 'flail', 'blown_up', 'climb', 'slide_down')
 WORDS = {'trunk': 'trunk', 'head': 'head', 'arm_l': 'left arm', 'arm_r': 'right arm', 'hand_l': 'left hand', 'hand_r': 'right hand', 'leg_l': 'left leg', 'leg_r': 'right leg', 'weapon': 'weapon', 'load': 'load', 'other': 'other hand\'s', 'pack': 'pack', 'bag': 'bag'}
