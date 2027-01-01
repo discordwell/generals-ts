@@ -1,13 +1,13 @@
 // Where the two games lie on this machine: where they were last time, where Windows and Steam have written down that they are, where the system finds them by their names, and at last wherever they may be, likely folders first.
-// It ends at the first place where both are whole. Nothing but names and sizes is read, and no link is followed.
+// It ends at the first place where both are whole: with archives of the right names that begin as archives do and are as long as they say. Of a file no more than its first eight bytes are read, and no link is followed.
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, realpath as realpathOf } from 'node:fs'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { open, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { addGames, findGames, type GameFile, type Games, playable } from '../../src/browser/page/folders.ts'
+import { addGames, findGames, type GameFile, GAMES, type Games, playable } from '../../src/browser/page/folders.ts'
 import { canHoldGame, type Entry, search } from '../../src/browser/page/search.ts'
 
 /** Looks for links itself. The one of node:fs/promises asks the system, which knows no way to some disks (of memory, or encrypted ones) and may write a name in other letters than the folder has it. */
@@ -170,35 +170,66 @@ export async function findOnMachine(machine: Machine, last: string[], say: (part
   return { ...games }
 }
 
+/** Whether one of the game's own archives is none or was cut off, as src/browser/page/whole.ts says it to a player. What a disk does not give is not broken. */
+async function isBroken(files: readonly GameFile[]): Promise<boolean> {
+  const own = files.filter(({ path }) => /^[a-z][^/]*\.big$/i.test(path))
+  const broken = await Promise.all(own.map(async ({ source, size }) => {
+    const file = await open(source as string).catch(() => null)
+    if (file === null) return false
+    const head = Buffer.alloc(8)
+    return file.read(head, 0, 8, 0).then(() => head.toString('latin1', 0, 4) !== 'BIGF' || head.readUInt32LE(4) > size, () => false).finally(() => file.close())
+  }))
+  return broken.includes(true)
+}
+
 /** Puts what it finds into `games`. */
 async function lookThrough(machine: Machine, last: string[], say: (part: number) => void, ended: AbortSignal, games: Games): Promise<void> {
   const { system, home } = machine
   const isWhole = (): boolean => playable(games).includes('zeroHour')
+  /** Where broken copies lie, and the first of them: it is better than none, and the page says what is wrong with it. */
+  const broken: string[] = []
+  let first: Games | null = null
   const look = async (places: string[], say: (part: number) => void = () => {}): Promise<void> => {
-    const entryAt = reader(say)
-    const entries: Entry[] = []
-    for (const place of places) entries.push(...[await entryAt(place, 1 / places.length)].filter(entry => entry !== null))
-    const found = new AbortController()
-    await search(entries, (files: GameFile[]) => {
-      addGames(games, findGames(files))
-      if (isWhole()) found.abort()
-    }, AbortSignal.any([ended, found.signal]))
+    while (!ended.aborted) {
+      const entryAt = reader(say)
+      const entries: Entry[] = []
+      for (const place of places) entries.push(...[await entryAt(place, 1 / places.length)].filter(entry => entry !== null))
+      const found = new AbortController()
+      await search(entries, (files: GameFile[]) => {
+        addGames(games, findGames(files.filter(({ source }) => !broken.some(folder => (source as string).startsWith(folder + sep)))))
+        if (isWhole()) found.abort()
+      }, AbortSignal.any([ended, found.signal]))
+      if (!isWhole()) return
+      const states = await Promise.all(GAMES.map(game => isBroken(games[game] ?? [])))
+      if (!states.includes(true)) return
+      first ??= { ...games }
+      for (const [i, game] of GAMES.entries()) {
+        if (!states[i]) continue
+        broken.push(...foldersOf({ zeroHour: null, generals: null, [game]: games[game] }))
+        games[game] = null
+      }
+    }
   }
+  ended.addEventListener('abort', () => !isWhole() && first && Object.assign(games, first))
+  await lookInTurn()
+  if (!isWhole() && first) Object.assign(games, first)
 
-  await look(last)
-  const isKnown = playable(games).length > 0
-  if (isWhole()) return
+  async function lookInTurn(): Promise<void> {
+    await look(last)
+    const isKnown = playable(games).length > 0 && first === null
+    if (isWhole()) return
 
-  const inHome = (folders: string[] = []): string[] => folders.map(folder => join(home, folder))
-  const written = system === 'win32' ? await writtenByWindows(machine) : { games: [], steams: [] }
-  const libraries = await librariesOf([...written.steams, ...inHome(STEAMS[system])], machine)
-  const bySteam = (await Promise.all(libraries.flatMap(library => ['steamapps/common', 'steamapps/content'].map(async folder => {
-    const names = await namesIn(join(library, folder))
-    return names.filter(name => GAME.test(name) || FETCHED.test(name)).map(name => join(library, folder, name))
-  })))).flat()
-  await look([...written.games, ...bySteam])
-  if (!isWhole() && !ended.aborted) await look(await named(machine))
-  // Whoever has only the first game does not wait each time.
-  if (isWhole() || isKnown || ended.aborted) return
-  await look([...libraries.map(library => join(library, 'steamapps/compatdata')), ...inHome(BOTTLES[system]), ...(await disksOf(machine)), home], say)
+    const inHome = (folders: string[] = []): string[] => folders.map(folder => join(home, folder))
+    const written = system === 'win32' ? await writtenByWindows(machine) : { games: [], steams: [] }
+    const libraries = await librariesOf([...written.steams, ...inHome(STEAMS[system])], machine)
+    const bySteam = (await Promise.all(libraries.flatMap(library => ['steamapps/common', 'steamapps/content'].map(async folder => {
+      const names = await namesIn(join(library, folder))
+      return names.filter(name => GAME.test(name) || FETCHED.test(name)).map(name => join(library, folder, name))
+    })))).flat()
+    await look([...written.games, ...bySteam])
+    if (!isWhole() && !ended.aborted) await look(await named(machine))
+    // Whoever has only the first game does not wait each time.
+    if (isWhole() || isKnown || ended.aborted) return
+    await look([...libraries.map(library => join(library, 'steamapps/compatdata')), ...inHome(BOTTLES[system]), ...(await disksOf(machine)), home], say)
+  }
 }

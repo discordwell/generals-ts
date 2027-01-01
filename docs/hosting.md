@@ -74,7 +74,7 @@ The program looks for both games, which may lie in different places, and stops a
    **Linux:** the libraries of Steam, also as Flatpak and Snap, and what its console has fetched. Then `locate`, where it is there.
 3. Everywhere, with a bar that any key ends, and for a minute at most: what CrossOver, Whisky, PlayOnMac, Proton, Lutris, Heroic, Bottles and Wine keep, other disks, sticks and discs, a disk of Windows that Parallels shows, and the home folder. Likely folders come first.
 
-It reads names and sizes, follows no link, and writes down where the games are in `program/games.json`. When it finds nothing the page asks for the folder, which may be [one of these](playing.md#where-is-it). Whoever chooses another folder on the page keeps that one, and gets the one that was found when his own is gone.
+It reads names, sizes and the first eight bytes of each archive, follows no link, and writes down where the games are in `program/games.json`. A copy with a broken archive counts only when there is no whole one. When it finds nothing the page asks for the folder, which may be [one of these](playing.md#where-is-it). Whoever chooses another folder on the page keeps that one, and gets the one that was found when his own is gone.
 
 **They never leave the machine.** A player who joins needs a copy of his own. The files have a server of their own beside that of the rooms, and it answers only when all of this is right (`tools/host/files.ts`):
 

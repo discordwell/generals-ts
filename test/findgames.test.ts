@@ -12,16 +12,19 @@ interface Invented extends Machine {
   /** Puts a file there. */
   put(path: string, text?: string): void
   /** Puts all archives of a game into the folder. */
-  install(game: Game, folder: string): void
+  install(game: Game, folder: string, isWhole?: boolean): void
   root: string
 }
+
+/** Nothing but the head: four letters, and how long it is. */
+const ARCHIVE = 'BIGF\x08\0\0\0'
 
 function invent(context: TestContext, system: 'win32' | 'darwin' | 'linux', more: { registry?: string; said?: (at: (path: string) => string) => string } = {}): Invented {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'machine-')))
   context.after(() => rmSync(root, { recursive: true }))
   const at = (path: string): string => join(root, path.replace(/^([a-z]):/i, '$1').replaceAll('\\', '/'))
   const home = at({ win32: 'C:\\Users\\me', darwin: '/var/root', linux: '/root' }[system])
-  const put = (path: string, text = 'x'): void => {
+  const put = (path: string, text = path.endsWith('.big') ? ARCHIVE : 'x'): void => {
     const file = path.startsWith('~') ? join(home, path.slice(1)) : at(path)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)
@@ -29,8 +32,8 @@ function invent(context: TestContext, system: 'win32' | 'darwin' | 'linux', more
   mkdirSync(home, { recursive: true })
   return {
     system, home, at, root, put,
-    install(game, folder) {
-      for (const name of missingArchives(game, [])) put(`${folder}/${name}`)
+    install(game, folder, isWhole = true) {
+      for (const name of missingArchives(game, [])) put(`${folder}/${name}`, isWhole ? undefined : 'x')
     },
     ask: async () => more.said?.(at) ?? '',
     registry: async () => more.registry ?? '',
@@ -216,4 +219,20 @@ test('when it has ended the bar moves no more, or it would stand in the window f
   const { length } = parts
   await new Promise(resolve => setTimeout(resolve, 200))
   assert.equal(parts.length, length)
+})
+
+test('a broken copy counts only when there is no whole one, wherever that lies', async context => {
+  const machine = invent(context, 'linux')
+  const steam = '~/.local/share/Steam/steamapps/common'
+  machine.install('generals', `${steam}/Command & Conquer Generals`)
+  machine.install('zeroHour', `${steam}/Command & Conquer Generals - Zero Hour`, false)
+  const only = await find(machine)
+  assert.deepEqual(playable(only.games), ['zeroHour', 'generals']) // The page says what is wrong with it.
+  machine.install('zeroHour', '~/old disk/games/Zero Hour')
+  const { games } = await find(machine)
+  assert.deepEqual(playable(games), ['zeroHour', 'generals'])
+  assert.match(String(games.zeroHour![0]!.source), /old disk/)
+  assert.match(String(games.generals![0]!.source), /steamapps/)
+  // Also when the broken one is where it was the last time.
+  assert.match(String((await find(machine, foldersOf(only.games))).games.zeroHour![0]!.source), /old disk/)
 })
