@@ -42,7 +42,10 @@ impl TerrainLogic {
                 }
                 let Some(base) = self.placeOf(&words[1], &map, &areas) else { continue };
                 if line.does == EventWord::Place {
-                    let places = self.roomAt(base, &map, number(&words[2]) as usize, &words[3..]);
+                    let count = number(&words[2]) as usize;
+                    // All players have theirs around one place: each the next ones.
+                    let skip = if line.words[1].contains("<start>") { 0 } else { (start - 1) * count };
+                    let places = self.roomAt(base, &map, count, &words[3..], skip);
                     self.addWays(&words[0], &places, false)
                 } else {
                     id += 1;
@@ -99,11 +102,11 @@ impl TerrainLogic {
         let isOnMap = x >= lo.x + BORDER && y >= lo.y + BORDER && x <= hi.x - BORDER && y <= hi.y - BORDER;
         isOnMap && !self.m_map.isCliffCell(x, y) && self.isUnderwater(x, y).is_none()
     }
-    /// Of these distances as many places as are wanted where somebody can stand. Where there are too few several stand at one.
-    fn roomAt(&self, base: At, map: &Region3D, count: usize, distances: &[String]) -> Vec<At> {
+    /// Of these distances as many places as are wanted where somebody can stand, behind the first `skip`. Where there are too few several stand at one.
+    fn roomAt(&self, base: At, map: &Region3D, count: usize, distances: &[String], skip: usize) -> Vec<At> {
         let all = distances.iter().filter_map(|text| text.split_once(',')).map(|(dx, dy)| At { x: base.x + number(dx), y: base.y + number(dy) });
         let good: Vec<At> = all.filter(|at| self.canStand(*at, map)).collect();
-        (0..count).map(|i| if good.is_empty() { base } else { good[i % good.len()] }).collect()
+        (0..count).map(|i| if good.is_empty() { base } else { good[(skip + i) % good.len()] }).collect()
     }
     /// NAME 1, NAME 2 and so on. `isLinked`: each leads to the next one, and they are the path of this name.
     fn addWays(&mut self, name: &str, places: &[At], isLinked: bool) {

@@ -13,7 +13,7 @@ import {
  * event NAME               that there is one of this name: for people
  * army NAME COLOR          there are events, and who belongs to nobody belongs to this player
  * beaten WHEN              when somebody has lost: 'buildings' as ever, 'units', 'all', or 'events' when only an event says so
- * place NAME WHERE COUNT DX,DY...   so many way points, NAME 1 and on, at the first of these distances from there where one can stand
+ * place NAME WHERE COUNT DX,DY...   so many way points, NAME 1 and on, at the first of these distances from there where one can stand. With <start> in NAME and not in WHERE all players have theirs around one place: each the next ones
  * area NAME WHERE HALF     a square
  * way NAME WHERE...        way points that are linked, NAME 1 and on, and NAME is the path
  * team NAME WHOSE OWNER THINGS FREE BORN DIED IDLE   a kind of team of one unit: of several things that which its owner's side has. FREE 1: a computer may take it for its own plans. The scripts for when it is made, when it dies and when it has nothing to do
@@ -79,10 +79,10 @@ function placeOf(where: string, map: Region3D): { x: number; y: number } | null 
 }
 const canStand = ({ x, y }: { x: number; y: number }, { lo, hi }: Region3D): boolean =>
   x >= lo.x + BORDER && y >= lo.y + BORDER && x <= hi.x - BORDER && y <= hi.y - BORDER && !G.TheTerrainLogic!.isCliffCell(x, y) && !G.TheTerrainLogic!.isUnderwater(x, y)
-/** Of these distances as many places as are wanted where somebody can stand. Where there are too few several stand at one. */
-function roomAt(base: { x: number; y: number }, map: Region3D, count: number, distances: readonly string[]): { x: number; y: number }[] {
+/** Of these distances as many places as are wanted where somebody can stand, behind the first `skip`. Where there are too few several stand at one. */
+function roomAt(base: { x: number; y: number }, map: Region3D, count: number, distances: readonly string[], skip: number): { x: number; y: number }[] {
   const all = distances.map(text => text.split(',').map(Number)).map(([dx, dy]) => ({ x: Math.fround(base.x + dx!), y: Math.fround(base.y + dy!) })), good = all.filter(at => canStand(at, map))
-  return Array.from({ length: count }, (_, i) => (good.length === 0 ? base : good[i % good.length]!))
+  return Array.from({ length: count }, (_, i) => (good.length === 0 ? base : good[(skip + i) % good.length]!))
 }
 
 /** Places, areas and ways, behind those of the map. */
@@ -119,7 +119,7 @@ export function addEventPlaces(): void {
       }
       const base = placeOf(where, map)
       if (!base) continue
-      if (does === 'place') for (const [i, at] of roomAt(base, map, Number(more[0]), more.slice(1)).entries()) addWay(`${name} ${i + 1}`, at, '')
+      if (does === 'place') for (const [i, at] of roomAt(base, map, Number(more[0]), more.slice(1), words[1]!.includes('<start>') ? 0 : (start - 1) * Number(more[0])).entries()) addWay(`${name} ${i + 1}`, at, '')
       else {
         const area = square(name, base, Number(more[0]), map)
         lastArea ? lastArea.setNextPoly(area) : PolygonTrigger.addPolygonTrigger(area)

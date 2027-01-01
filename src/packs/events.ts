@@ -348,11 +348,12 @@ class Compiler {
   private spotsOf(node: Node, me: Whom, count: number, size: number, half: number | null): string {
     const { where, isHis } = this.placeOf(node, me), there = where.replace(`<${me} start>`, '<start>')
     const apart = half === null ? [14, 20, 30, 45, 70, 110].find(step => step >= size * 2.2) ?? 160 : Math.max(10, half / Math.sqrt(count)), room = [10, 30, 60, 100].find(room => room >= count)!
-    const key = `${there} ${half === null ? apart : `${half} wide`}`, spots = (): string[] => Array.from({ length: room * 2 }, (_, i) => {
+    // Where each player gets some at one and the same place they stand beside each other.
+    const isShared = me !== null && !isHis, key = `${there} ${half === null ? apart : `${half} wide`}${isShared ? ' for each' : ''}`, spots = (): string[] => Array.from({ length: isShared ? Math.min(390, room * 8) : room * 2 }, (_, i) => {
       const far = apart * Math.sqrt(i), turn = i * 2.39996323
       return `${Math.round(far * Math.cos(turn))},${Math.round(far * Math.sin(turn))}`
     })
-    return this.made('place', `${key} ${room}`, isHis, me, () => [there, String(room), ...spots()])
+    return this.made('place', `${key} ${room}`, isHis || isShared, me, () => [there, String(room), ...spots()])
   }
   private things(line: number, name: string): Found[] {
     const all = this.find(line, name).filter(({ kind }) => kind === 'Object')

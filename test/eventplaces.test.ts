@@ -14,6 +14,8 @@ const LINES: EventLine[] = [
   // Of those at the edge only some stand on the map, and one of them is there for two.
   { does: 'place', words: ['Pack.p2.<start>', 'edge:Player_<start>_Start', '6', '0,0', '40,0', '-40,0', '0,40', '0,-40', '17,-23'] },
   { does: 'place', words: ['Pack.p3.<start>', 'front:220:Player_<start>_Start', '2', '0,0', '-33,61'] },
+  // Around one place each player has his own.
+  { does: 'place', words: ['Pack.p5.<start>', 'map:25:25', '2', '0,0', '10,0', '20,0', '30,0', '40,0'] },
   { does: 'area', words: ['Pack.a1', 'way:Gate', '100'] }, { does: 'area', words: ['Pack.a2.<start>', 'way:Player_<start>_Start', '251'] },
   { does: 'way', words: ['Pack.w1', 'way:Gate', 'at:700:650', 'way:Nowhere', 'area:Pack.a1', 'map:94:6'] }, { does: 'place', words: ['Pack.p4', 'way:Nowhere', '1', '0,0'] },
 ]
