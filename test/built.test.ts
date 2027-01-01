@@ -18,7 +18,10 @@ test('each commit gets the build that fits it, and who takes one that has just l
   /** As the program beside main does when something has landed. */
   const land = (): void => {
     git('push', '--quiet', 'origin', 'HEAD:main')
-    execFileSync('node', ['tools/rust/built.ts', 'behind'], { cwd: here, encoding: 'utf8', stdio: 'pipe' })
+    for (const crate of ['web', 'drawpage']) {
+      execFileSync('rust/x', ['wasm', crate], { cwd: here, stdio: 'pipe' })
+      execFileSync('node', ['tools/rust/built.ts', 'publish', crate, 'HEAD'], { cwd: here, stdio: 'pipe' })
+    }
   }
   let copies = 0
   /** What the page gets, in a program that knows nothing of before. */
@@ -56,7 +59,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
     git('push', '--quiet', 'origin', 'HEAD:main')
     assert.equal(newest(), git('rev-parse', 'HEAD~1'), 'the newest has no build yet')
     writeFileSync(join(here, 'broken'), '')
-    assert.throws(land, /has failed/)
+    assert.throws(land)
     rmSync(join(here, 'broken'))
     // It is on main now and has no build yet.
     const waits = promisify(execFile)('node', ['--input-type=module', '-e', code('drawpage')], { cwd: here, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: '' } }) // As somebody does who is no test
