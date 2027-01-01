@@ -20,6 +20,7 @@
 
 use crate::{Bridge, TerrainLogic, update};
 
+use math::basetype::Coord3D;
 use object::*;
 use world::W;
 
@@ -41,6 +42,12 @@ pub fn fill() {
     slots::TerrainLogic_alignOnTerrain.fill(|w, angle, pos| Some(ground(w).alignOnTerrain(w, angle, pos, true).0));
     slots::TerrainLogic_isClearLineOfSight.fill(|w, pos, posOther| ground(w).m_map.isClearLineOfSight(pos, posOther));
     slots::TerrainLogic_getBridgeAttackPoints.fill(|w, bridge| ground(w).bridgeWithID(w.getID(bridge)).map(Bridge::getAttackPoints));
+    slots::PolygonTrigger_pointInTrigger.fill(|w, area, pos| ground(w).pointInTrigger(area, pos));
+    slots::PolygonTrigger_getCircle.fill(|w, area| {
+        let area = ground(w).trigger(area)?;
+        let center = area.getCenterPoint();
+        Some((Coord3D { z: ground(w).getGroundHeight(center.x, center.y), ..center }, area.getRadius()))
+    });
     slots::TerrainLogic_flattenTerrain.fill(|w, building| {
         let (pos, angle, geom) = shapeOf(w, building);
         w.the_mut::<TerrainLogic>().flattenTerrain(&pos, angle, &geom)

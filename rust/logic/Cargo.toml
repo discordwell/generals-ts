@@ -36,4 +36,5 @@ world = { path = "../world" }
 xfer = { path = "../xfer" }
 
 [dev-dependencies]
+ini = { path = "../ini" }
 fields = { path = "../fields" }

@@ -431,6 +431,9 @@ calls! {
     fn Team_setTeamTargetObject(w: &mut Now, this: Idx<Team>, target: Option<Obj>);
     /// One of its members has died: its script for that runs.
     fn Team_notifyTeamOfObjectDeath(w: &mut Now, this: Idx<Team>);
+    // air
+    /// Its bombs are gone, and only its airfield has new ones. False for whoever is no jet.
+    fn JetAIUpdate_isOutOfSpecialReloadAmmo(w: &W, this: Obj) -> bool = false;
     // computer players
     /// Player::getPlayerDifficulty
     fn Player_getPlayerDifficulty(w: &W, this: Idx<Player>) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
@@ -442,6 +445,8 @@ calls! {
     fn ScriptEngine_evaluateConditions(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>, player: Option<Idx<Player>>) -> bool = false;
     /// friend_executeAction with the script's actions
     fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
+    /// A script has said that computer players choose their victims as normal ones do, however hard they are.
+    fn ScriptEngine_getChooseVictimAlwaysUsesNormal(w: &W) -> bool = false;
     fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
     // computer players, and what they ask of others
     /// maySpawnSelfTaskAI: whether one more of his slaves may do what he likes, when so large a part of them may
@@ -526,6 +531,10 @@ calls! {
     fn AutoHealBehavior_stopHealing(w: &mut Now, this: Obj);
     /// It sees who hides, or no more.
     fn StealthDetectorUpdate_setSDEnabled(w: &mut Now, this: Obj, enabled: bool);
+    /// Is the place in this area of the map?
+    fn PolygonTrigger_pointInTrigger(w: &W, area: PolygonTriggerRef, pos: &Coord3D) -> bool = false;
+    /// The middle of the area, on the ground, and its radius
+    fn PolygonTrigger_getCircle(w: &W, area: PolygonTriggerRef) -> Option<(Coord3D, Real)> = None;
     /// Where a waypoint of the map is, by its ID, and to which ones it leads
     fn TerrainLogic_getWaypoint(w: &W, id: i32) -> Option<(Coord3D, Vec<i32>)> = None;
     /// A new object of his, or one that goes: what his battle plans do to it

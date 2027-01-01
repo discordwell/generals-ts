@@ -20,6 +20,9 @@
 //!
 //! What a state remembers lies in the unit's row of AIStates. A state that is derived from another one calls the functions of that one, as the C++ does, and says in a [`MoveTo`] what it has instead of them.
 
+use crate::aiguard::{guard, guardRetaliate};
+use crate::aihunt::{attackArea, attackSquad, hunt};
+use crate::aiwaypoints::{attackFollowWaypoints, attackMoveTo, followWaypoints, followWaypointsExactly};
 use crate::*;
 use bitflags::ModelConditionFlags;
 use enums::*;
@@ -66,27 +69,47 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
     }
     let mut all = [State::waits(AI_IDLE, AI_IDLE, AI_IDLE); AIStateType::NUM_AI_STATES.0 as usize];
     let list = [
-        state(S::AI_IDLE, idle::onEnter, idle::update, |_, _, _| {}),
+        state(S::AI_IDLE, |w, ai| idle::onEnter(w, ai, true), |w, ai| idle::update(w, ai, true), |_, _, _| {}),
         state(S::AI_MOVE_TO, moveTo::onEnter, moveTo::update, |w, ai, status| internalMoveTo::onExit(w, ai, status, &moveTo::CLASS)),
-        later!(AI_FOLLOW_WAYPOINT_PATH_AS_TEAM),
-        later!(AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS),
-        later!(AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT),
-        later!(AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT),
+        state(
+            S::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM,
+            |w, ai| followWaypoints::onEnter(w, ai, true),
+            |w, ai| followWaypoints::update(w, ai, true, false),
+            followWaypoints::onExit,
+        ),
+        state(
+            S::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS,
+            |w, ai| followWaypoints::onEnter(w, ai, false),
+            |w, ai| followWaypoints::update(w, ai, false, false),
+            followWaypoints::onExit,
+        ),
+        state(
+            S::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT,
+            |w, ai| followWaypointsExactly::onEnter(w, ai, true),
+            followWaypointsExactly::update,
+            followWaypointsExactly::onExit,
+        ),
+        state(
+            S::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT,
+            |w, ai| followWaypointsExactly::onEnter(w, ai, false),
+            followWaypointsExactly::update,
+            followWaypointsExactly::onExit,
+        ),
         state(S::AI_FOLLOW_PATH, |w, ai| followPath::onEnter(w, ai, false), followPath::update, followPath::onExit),
         state(S::AI_FOLLOW_EXITPRODUCTION_PATH, |w, ai| followPath::onEnter(w, ai, true), followPath::update, followPath::onExit),
         State::waits(S::AI_WAIT.0 as u32, AI_IDLE, AI_IDLE),
         state(S::AI_ATTACK_POSITION, |w, ai| attack::onEnter(w, ai, false, false), attack::update, attack::onExit),
         state(S::AI_ATTACK_OBJECT, |w, ai| attack::onEnter(w, ai, true, false), attack::update, attack::onExit),
         state(S::AI_FORCE_ATTACK_OBJECT, |w, ai| attack::onEnter(w, ai, true, true), attack::update, attack::onExit),
-        later!(AI_ATTACK_AND_FOLLOW_OBJECT),
+        state(S::AI_ATTACK_AND_FOLLOW_OBJECT, |w, ai| attack::begin(w, ai, true, true, false), attack::update, attack::onExit),
         state(S::AI_DEAD, dead::onEnter, dead::update, dead::onExit),
         state(S::AI_DOCK, crate::aidock::onEnter, crate::aidock::update, crate::aidock::onExit),
         state(S::AI_ENTER, enter::onEnter, enter::update, enter::onExit),
-        later!(AI_GUARD),
-        later!(AI_HUNT),
+        state(S::AI_GUARD, guard::onEnter, guard::update, guard::onExit),
+        state(S::AI_HUNT, hunt::onEnter, hunt::update, hunt::onExit),
         later!(AI_WANDER),
         later!(AI_PANIC),
-        later!(AI_ATTACK_SQUAD),
+        state(S::AI_ATTACK_SQUAD, attackSquad::onEnter, attackSquad::update, attackSquad::onExit),
         later!(AI_GUARD_TUNNEL_NETWORK),
         later!(AI_GET_REPAIRED),
         state(S::AI_MOVE_OUT_OF_THE_WAY, moveOutOfTheWay::onEnter, moveOutOfTheWay::update, moveOutOfTheWay::onExit),
@@ -100,11 +123,21 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
             S::AI_MOVE_AND_DELETE,
         ),
         state(S::AI_MOVE_AND_DELETE, moveAndDelete::onEnter, moveAndDelete::update, moveAndDelete::onExit),
-        later!(AI_ATTACK_AREA),
+        state(S::AI_ATTACK_AREA, attackArea::onEnter, attackArea::update, attackArea::onExit),
         later!(AI_HACK_INTERNET),
-        later!(AI_ATTACK_MOVE_TO),
-        later!(AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS),
-        later!(AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM),
+        state(S::AI_ATTACK_MOVE_TO, attackMoveTo::onEnter, attackMoveTo::update, attackMoveTo::onExit),
+        state(
+            S::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS,
+            |w, ai| attackFollowWaypoints::onEnter(w, ai, false),
+            |w, ai| attackFollowWaypoints::update(w, ai, false),
+            attackFollowWaypoints::onExit,
+        ),
+        state(
+            S::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM,
+            |w, ai| attackFollowWaypoints::onEnter(w, ai, true),
+            |w, ai| attackFollowWaypoints::update(w, ai, true),
+            attackFollowWaypoints::onExit,
+        ),
         state(S::AI_FACE_OBJECT, |w, ai| face::onEnter(w, ai, true), |w, ai| face::update(w, ai, true), |_, _, _| {}),
         state(S::AI_FACE_POSITION, |w, ai| face::onEnter(w, ai, false), |w, ai| face::update(w, ai, false), |_, _, _| {}),
         state(S::AI_RAPPEL_INTO, rappel::onEnter, rappel::update, rappel::onExit),
@@ -123,7 +156,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         ),
         State::waits(S::AI_BUSY.0 as u32, AI_IDLE, AI_IDLE),
         state(S::AI_EXIT_INSTANTLY, |w, ai| exit::onEnter(w, ai, true), exit::updateInstantly, exit::onExit),
-        later!(AI_GUARD_RETALIATE),
+        state(S::AI_GUARD_RETALIATE, guardRetaliate::onEnter, guardRetaliate::update, guardRetaliate::onExit),
     ];
     let mut i = 0;
     while i < list.len() {
@@ -249,25 +282,30 @@ fn setModelCondition(w: &mut W, flag: ModelConditionFlagType, set: bool) {
 }
 
 /// AIIdleState
-mod idle {
+pub(crate) mod idle {
     use super::*;
 
+    /// `looks`: for targets. The machine inside of a state that attacks has one that does not, with a memory of its own.
+    fn memory<'a>(w: &'a mut W<'_>, ai: Ai, looks: bool) -> &'a mut AIIdleState {
+        let states = AIStateMachine::states(w, ai);
+        let states = &mut w[states];
+        if looks { &mut states.m_idle } else { &mut states.m_machineIdle }
+    }
+
     /// Stake out our space.
-    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+    pub fn onEnter(w: &mut W, ai: Ai, looks: bool) -> StateReturn {
         AIUpdateInterface::resetNextMoodCheckTime(w, ai);
         // reset the idle countdown so that we don't do expensive checks too often, randomized so we avoid spikes
         let delay = idleCountdownDelay(w) as i32;
         let m_initialSleepOffset = w.int(0, delay) as u16;
-        let states = AIStateMachine::states(w, ai);
-        w[states].m_idle = AIIdleState { m_initialSleepOffset, m_shouldLookForTargets: true, m_inited: true };
+        *memory(w, ai, looks) = AIIdleState { m_initialSleepOffset, m_shouldLookForTargets: looks, m_inited: true };
         // never sleep at the start, since we have to do checkGoalPos first time thru
         Continue
     }
 
-    fn doInitIdleState(w: &mut W, ai: Ai) {
+    fn doInitIdleState(w: &mut W, ai: Ai, looks: bool) {
         // Only do it once, but do it in the update cause onEnter for idle is called during object creation. jba.
-        let states = AIStateMachine::states(w, ai);
-        if !std::mem::replace(&mut w[states].m_idle.m_inited, false) {
+        if !std::mem::replace(&mut memory(w, ai, looks).m_inited, false) {
             return;
         }
         let ultraAccurate = AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE));
@@ -293,23 +331,22 @@ mod idle {
     }
 
     /// Just sit there.
-    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
-        let states = AIStateMachine::states(w, ai);
+    pub fn update(w: &mut W, ai: Ai, looks: bool) -> StateReturn {
         // A closed fault: whoever has done what he was told and stands inside the walls of a building comes out.
         if w.isOptimized()
-            && w[states].m_idle.m_inited
+            && memory(w, ai, looks).m_inited
             && let Some(place) = Object_outOfWalls(w, w.me().idx())
         {
             AIUpdateInterface::aiMoveToPosition(w, ai, &place, CommandSourceType::CMD_FROM_AI);
             return Continue;
         }
-        doInitIdleState(w, ai);
+        doInitIdleState(w, ai, looks);
 
-        let oldSleepOffset = std::mem::take(&mut w[states].m_idle.m_initialSleepOffset);
+        let oldSleepOffset = std::mem::take(&mut memory(w, ai, looks).m_initialSleepOffset);
         let mut timeToSleep = idleCountdownDelay(w) + oldSleepOffset as u32;
 
         // This state is used internally some places, so we don't necessarily want to be looking for targets
-        if w[states].m_idle.m_shouldLookForTargets && !w[ai].m_stateMachine.m_locked {
+        if looks && !w[ai].m_stateMachine.m_locked {
             // if we are here, it's time to check again
             let me = w.me();
             // do repulsor logic
@@ -345,7 +382,7 @@ mod idle {
             if nextMoodCheckTime > now && nextMoodCheckTime - now < timeToSleep {
                 timeToSleep = nextMoodCheckTime - now;
                 // if we do this, save the random sleep offset for next time.
-                w[states].m_idle.m_initialSleepOffset = oldSleepOffset
+                memory(w, ai, looks).m_initialSleepOffset = oldSleepOffset
             }
         }
         Sleep(timeToSleep)
@@ -668,13 +705,16 @@ pub mod moveTo {
     }
 
     pub fn go(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
-        let me = w.me();
         let adjustment = AIUpdateInterface_getMoodMatrixActionAdjustment(w, ai.idx(), MoodMatrixAction::MM_Action_Move);
         if adjustment & MoodActionAdjustment::MAA_Action_To_AttackMove.0 as u32 != 0 {
             let goal = (class.memory)(w, ai).m_goalPosition;
             AIUpdateInterface::aiAttackMoveToPosition(w, ai, &goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
-
+        goOn(w, ai, class)
+    }
+    /// The movement alone, without a look at the mood: of an attack-move
+    pub fn goOn(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
+        let me = w.me();
         // if we have a goal object, move to it, as it may have moved
         let isMissile = Object::isKindOf(w, me.idx(), KindOfType::KINDOF_PROJECTILE);
         let ourPos = *w[me].getPosition();
@@ -908,15 +948,19 @@ pub mod followPath {
 }
 
 /// AIAttackState, as a state of this machine
-mod attack {
+pub(crate) mod attack {
     use super::*;
 
     fn state(w: &W, ai: Ai) -> Mine<AIAttackState> {
         w.mine(w[ai].m_attackState.expect("a unit gets it when it is made"))
     }
     pub fn onEnter(w: &mut W, ai: Ai, isAttackingObject: bool, isForceAttacking: bool) -> StateReturn {
+        begin(w, ai, false, isAttackingObject, isForceAttacking)
+    }
+    /// `follow`: until the victim is dead, wherever it goes.
+    pub fn begin(w: &mut W, ai: Ai, follow: bool, isAttackingObject: bool, isForceAttacking: bool) -> StateReturn {
         let this = state(w, ai);
-        (w[this].m_isAttackingObject, w[this].m_isForceAttacking) = (isAttackingObject, isForceAttacking);
+        (w[this].m_follow, w[this].m_isAttackingObject, w[this].m_isForceAttacking) = (follow, isAttackingObject, isForceAttacking);
         AIAttackState::onEnter(w, this)
     }
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {

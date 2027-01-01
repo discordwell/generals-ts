@@ -399,3 +399,14 @@ pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxS
         })
     }
 }
+
+/// The same order for each of them who has an AI: groupHunt, groupGuardPosition, groupFollowWaypointPath and all others that do nothing else.
+pub fn groupDo(w: &mut Now, group: &[Obj], parms: &AICommandParms) {
+    each(w, group, |w, ai| AIInterface::aiDoCommand(w, ai, parms))
+}
+pub fn groupGuardPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, guardMode: GuardMode, cmdSource: CommandSourceType) {
+    groupDo(w, group, &AICommandParms { m_pos: *pos, m_intValue: guardMode.0, ..AICommandParms::new(AICommandType::AICMD_GUARD_POSITION, cmdSource) })
+}
+pub fn groupGuardObject(w: &mut Now, group: &[Obj], objToGuard: Obj, guardMode: GuardMode, cmdSource: CommandSourceType) {
+    groupDo(w, group, &AICommandParms { m_obj: Some(objToGuard), m_intValue: guardMode.0, ..AICommandParms::new(AICommandType::AICMD_GUARD_OBJECT, cmdSource) })
+}

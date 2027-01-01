@@ -43,6 +43,8 @@ pub struct GameLogic {
     pub m_showBehindBuildingMarkers: bool,
     pub m_drawIconUI: bool,
     pub m_showDynamicLOD: bool,
+    /// When somebody has gone into an area of the map or out of one last
+    pub m_frameObjectsChangedTriggerAreas: u32,
     /// TheCaveSystem: caves with the same number are one.
     pub m_tunnelTrackerVector: Vec<TunnelTracker>,
 }
@@ -60,6 +62,7 @@ impl Default for GameLogic {
             m_showBehindBuildingMarkers: true,
             m_drawIconUI: true,
             m_showDynamicLOD: true,
+            m_frameObjectsChangedTriggerAreas: 0,
             m_tunnelTrackerVector: Vec::new(),
         }
     }
@@ -80,6 +83,7 @@ impl State for GameLogic {
         self.m_showBehindBuildingMarkers.put(to);
         self.m_drawIconUI.put(to);
         self.m_showDynamicLOD.put(to);
+        self.m_frameObjectsChangedTriggerAreas.put(to);
         self.m_tunnelTrackerVector.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
@@ -94,6 +98,7 @@ impl State for GameLogic {
         self.m_showBehindBuildingMarkers.take(from)?;
         self.m_drawIconUI.take(from)?;
         self.m_showDynamicLOD.take(from)?;
+        self.m_frameObjectsChangedTriggerAreas.take(from)?;
         self.m_tunnelTrackerVector.take(from)
     }
 }

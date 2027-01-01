@@ -1248,6 +1248,37 @@ impl AIUpdateInterface {
             C::AICMD_EVACUATE_INSTANTLY => Self::privateEvacuate(w, parms.m_intValue != 0, source, true),
             C::AICMD_DOCK => Self::privateToObject(w, this, obj, source, AIStateType::AI_DOCK),
             C::AICMD_HUNT => Self::privateState(w, this, source, AIStateType::AI_HUNT),
+            C::AICMD_ATTACK_AREA => {
+                w[this].m_areaToGuard = parms.m_polygon;
+                Self::privateState(w, this, source, AIStateType::AI_ATTACK_AREA)
+            }
+            C::AICMD_ATTACK_TEAM => {
+                if let Some(team) = parms.m_team {
+                    Self::privateAttackTeam(w, this, team, parms.m_intValue, source)
+                }
+            }
+            C::AICMD_GUARD_POSITION => Self::privateGuardPosition(w, this, pos, GuardMode(parms.m_intValue), source),
+            C::AICMD_GUARD_OBJECT => Self::privateGuardObject(w, this, obj, GuardMode(parms.m_intValue), source),
+            C::AICMD_GUARD_AREA => Self::privateGuardArea(w, this, parms.m_polygon, GuardMode(parms.m_intValue), source),
+            C::AICMD_GUARD_RETALIATE => Self::privateGuardRetaliate(w, this, obj, pos, parms.m_intValue, source),
+            C::AICMD_FOLLOW_WAYPOINT_PATH => {
+                Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS)
+            }
+            C::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM => {
+                Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM)
+            }
+            C::AICMD_FOLLOW_WAYPOINT_PATH_EXACT => {
+                Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS_EXACT)
+            }
+            C::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT => {
+                Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT)
+            }
+            C::AICMD_ATTACKFOLLOW_WAYPOINT_PATH | C::AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM if !w[this].m_isAiDead => {
+                let asTeam = parms.m_cmd == C::AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM;
+                let state = if asTeam { AIStateType::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM } else { AIStateType::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS };
+                Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, state);
+                Self::setMaxShotCount(w, parms.m_intValue)
+            }
             C::AICMD_WANDER_IN_PLACE => Self::privateState(w, this, source, AIStateType::AI_WANDER_IN_PLACE),
             C::AICMD_BUSY => {
                 AIStateMachine::clear(w, this);
@@ -1505,7 +1536,7 @@ impl AIUpdateInterface {
         }
     }
 
-    fn setMaxShotCount(w: &mut W, maxShotsToFire: i32) {
+    pub fn setMaxShotCount(w: &mut W, maxShotsToFire: i32) {
         if let Some(weapon) = w[w.me()].getCurrentWeapon() {
             let weapon = w.mine(weapon);
             w[weapon].m_maxShotCount = maxShotsToFire

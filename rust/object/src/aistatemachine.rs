@@ -240,7 +240,10 @@ fields! {
         /// One of `aiMachine`
         m_class: u8, state;
         m_goalPath: Vec<Coord3D>, state;
+        /// By its name, as a saved game has it
         m_goalWaypoint: WaypointRef, state;
+        /// The same by its number, when somebody is told to go there: it is read when that state begins.
+        m_goalWaypointID: WaypointID = WaypointID::INVALID_WAYPOINT_ID, state;
         m_goalSquad: Option<Vec<ObjectID>>, state;
         /// A temporary state to run for a while (usually AI_MOVE_OUT_OF_THE_WAY). It doesn't clear or reset the state machine, so that goes back to what it was doing.
         m_temporaryState: u32 = INVALID_STATE_ID, state;
@@ -361,11 +364,13 @@ impl AIStates {
                     self.m_attackMoveTo.m_frameToSleepUntil.xfer(xfer)?;
                     self.m_attackMoveTo.m_retryCount.xfer(xfer)?
                 }
+                self.m_hasMachine = true;
                 self.xferAttackThenIdle(attack, xfer)
             }
             AIStateType::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM | AIStateType::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS => {
                 xferVersion(xfer, 1)?;
                 self.xferFollowWaypointPath(xfer)?;
+                self.m_hasMachine = true;
                 self.xferAttackThenIdle(attack, xfer)
             }
             AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM | AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS => self.xferFollowWaypointPath(xfer),

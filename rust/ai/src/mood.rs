@@ -218,6 +218,24 @@ impl AIUpdateInterface {
     }
 }
 
+/// PartitionFilterRejectBuildings: never target buildings (unless they can attack).
+pub(crate) fn isRejectedBuilding(w: &W, me: Obj, it: Obj) -> bool {
+    if !Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) {
+        return false;
+    }
+    let Some(myPlayer) = Object::getPlayerIndex(w, me) else { return true };
+    // Get the controlling team of other.
+    let contain = w[it].m_contain;
+    let apparent = contain.and_then(|contain| ContainModuleInterface::getApparentControllingPlayer(w, contain, myPlayer)).or(Object::getPlayerIndex(w, it));
+    let list = w.the::<PlayerList>();
+    if !apparent.is_some_and(|player| list.getRelationship(myPlayer, player) == Relationship::ENEMIES) {
+        return true;
+    }
+    // if I am a computer-controlled opponent, auto-aquire enemy buildings (if we can see them!) Don't reject base defenses, and garrisoned buildings that can attack
+    let isComputer = w[list.getNthPlayer(myPlayer)].m_playerType == PlayerType::PLAYER_COMPUTER;
+    !isComputer && !Object::isKindOf(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) && !(contain.is_some() && Object::isAbleToAttack(w, it))
+}
+
 /// AI::findClosestEnemy: the closest enemy, according to the qualifiers.
 pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: AttackPriorityInfoRef, optional: impl Fn(Obj) -> bool) -> Option<Obj> {
     // PartitionFilterPossibleToAttack would filter out everything anyway, so just punt here.
@@ -226,8 +244,6 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         return None;
     }
     let myPlayer = Object::getPlayerIndex(w, me)?;
-    let isComputer = Object::getControllingPlayer(w, me).is_some_and(|player| w[player].m_playerType == PlayerType::PLAYER_COMPUTER);
-    let isEnemy = |player: u8| w.the::<PlayerList>().getRelationship(myPlayer, player) == Relationship::ENEMIES;
     // The filters are called in order, and once one rejects an object, the remaining ones are not called.
     let allow = |it: Obj| {
         let him = &w[it];
@@ -238,19 +254,8 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         {
             return false;
         }
-        // PartitionFilterRejectBuildings: never target buildings (unless they can attack). if I am a computer-controlled opponent, auto-aquire enemy buildings (if we can see them!)
-        let isStructure = Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE);
-        if isStructure && !wants(AI_ATTACK_BUILDINGS) {
-            // Get the controlling team of other.
-            let apparent =
-                him.m_contain.and_then(|contain| ContainModuleInterface::getApparentControllingPlayer(w, contain, myPlayer)).or(Object::getPlayerIndex(w, it));
-            if !apparent.is_some_and(isEnemy) {
-                return false;
-            }
-            // Don't reject base defenses, and garrisoned buildings that can attack
-            if !isComputer && !Object::isKindOf(w, it, KindOfType::KINDOF_FS_BASE_DEFENSE) && !(him.m_contain.is_some() && Object::isAbleToAttack(w, it)) {
-                return false;
-            }
+        if !wants(AI_ATTACK_BUILDINGS) && isRejectedBuilding(w, me, it) {
+            return false;
         }
         // PartitionFilterWithinAttackRange: ignore empty slots.
         if wants(AI_WITHIN_ATTACK_RANGE) && !w[me].m_weaponSet.m_weapons.iter().flatten().any(|weapon| Weapon::isWithinAttackRange(w, *weapon, me, it)) {
@@ -272,7 +277,7 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         }
         // (optional) only stuff that is significant
         if wants(AI_IGNORE_INSIGNIFICANT_BUILDINGS)
-            && isStructure
+            && Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE)
             && !Object::isFactionStructure(w, it)
             && him.m_contain.is_some_and(|contain| !ContainModuleInterface::isGarrisonable(w, contain) || w[contain].getContainCount() == 0)
         {

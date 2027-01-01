@@ -925,9 +925,11 @@ fn setOuterGoalObject(w: &mut W, ai: Ai, obj: Option<Obj>) {
         machine.m_goalPosition = goal.map_or(machine.m_goalPosition, |it| it.1)
     }
 }
-/// friend_setGoalObject: of the AI's own machine
+/// friend_setGoalObject: of the AI's own machine, also while a state holds it
 fn forgetGoal(w: &mut W, ai: Ai) {
-    AIStateMachine::setGoalObject(w, ai, None)
+    let locked = std::mem::take(&mut w[ai].m_stateMachine.m_locked);
+    AIStateMachine::setGoalObject(w, ai, None);
+    w[ai].m_stateMachine.m_locked = locked
 }
 
 #[members]

@@ -3,12 +3,15 @@
 mod aidock;
 mod aienter;
 mod aigroup;
+mod aiguard;
+mod aihunt;
 mod airappel;
 mod aistatemachine;
 mod aistates;
 mod aiteam;
 mod aiupdate;
 mod aiwander;
+mod aiwaypoints;
 mod assaulttransportaiupdate;
 mod columns;
 mod crowd;
@@ -20,12 +23,16 @@ mod mood;
 mod slavedupdate;
 mod turretai;
 pub use aienter::*;
+pub use aigroup::groupDo;
+pub use aiguard::*;
+pub use aihunt::*;
 pub use airappel::*;
 pub use aistatemachine::*;
 pub use aistates::*;
 pub use aiteam::*;
 pub use aiupdate::*;
 pub use aiwander::*;
+pub use aiwaypoints::*;
 pub use assaulttransportaiupdate::*;
 pub use columns::TheAI;
 pub use crowd::*;
@@ -66,5 +73,7 @@ pub fn fill() {
     slots::AIGroup_groupAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, false, victim, shots, source));
     slots::AIGroup_groupForceAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, true, victim, shots, source));
     slots::AIGroup_groupAttackPosition.fill(aigroup::groupAttackPosition);
-    slots::AIGroup_groupAttackMoveToPosition.fill(aigroup::groupAttackMoveToPosition)
+    slots::AIGroup_groupAttackMoveToPosition.fill(aigroup::groupAttackMoveToPosition);
+    slots::AIGroup_groupGuardPosition.fill(aigroup::groupGuardPosition);
+    slots::AIGroup_groupGuardObject.fill(aigroup::groupGuardObject)
 }
