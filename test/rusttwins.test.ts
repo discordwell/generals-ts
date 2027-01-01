@@ -284,3 +284,16 @@ test('a building that comes to the page cuts nobody off from the power: that say
   energy.addConsumption(5)
   assert.equal(asked, 1)
 })
+
+test('a twin that comes with an upgrade for its player has none of his others do theirs again: who has done what says Rust', () => {
+  let asked = 0
+  const other = { updateUpgradeModules: () => asked++, dlink_next_TeamMemberList: () => null }
+  const team = { getFirstItemIn_TeamMemberList: () => other, dlink_next_TeamInstanceList: () => null }
+  const player: Player = Object.assign(Object.create(Player.prototype), { m_playerTeamPrototypes: [{ getFirstItemIn_TeamInstanceList: () => team }] })
+  leavePlayersToRust(true)
+  player.onUpgradeCompleted(null)
+  assert.equal(asked, 0)
+  leavePlayersToRust(false)
+  player.onUpgradeCompleted(null)
+  assert.equal(asked, 1)
+})

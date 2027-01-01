@@ -306,7 +306,7 @@ impl SpawnBehavior {
     // ---- a mob is one
 
     /// Health for the spawner is calc'd by aggregating the sum of all spawn health, and dividing by optimal health of full population at full health, its box is drawn in the middle of them, and whoever has the higher rank gives
-    /// it to the others. Open: that all are selected when one of them is, which is the page's.
+    /// it to the others. That all are selected when one of them is does the page: keepMobsTogether in src/rust/small.ts.
     fn computeAggregateStates(w: &mut Now, this: Idx<SpawnBehavior>, me: Obj) {
         let slaves = Self::spawned(w, this);
         let vetLevel = w[me].m_experienceTracker.m_currentLevel;
