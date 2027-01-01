@@ -66,7 +66,7 @@ impl FirestormDynamicGeometryInfoUpdate {
             w[this].m_scorchPlaced = true
         }
         // scan and do some damage every once in a while
-        if now.wrapping_sub(w[this].m_lastDamageFrame) as Real >= d.m_delayBetweenDamageFrames {
+        if now.wrapping_sub(w[this].m_lastDamageFrame) >= wholeFrames(w, d.m_delayBetweenDamageFrames, false) {
             Self::doDamageScan(w, d);
             w[this].m_lastDamageFrame = now
         }

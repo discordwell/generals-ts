@@ -152,7 +152,13 @@ if (values.rust && values.first) {
     const some = alone.slice(from, from + 40), { answers, missing } = playInProgram(RUST, some.map(({ scene }) => scene), how)
     for (const what of missing) lacks.add(what)
     some.forEach((one, i) => {
-      const parting = whereTheyPart(unpack(one, playInTypeScript(one.scene, { isGenerals: values.generals }))[0]!.events, unpack(one, answers[i]!)[0]!.events), most = values.short ? 1 : 6
+      let mine: Line[] = []
+      try {
+        mine = playInTypeScript(one.scene, { isGenerals: values.generals })
+      } catch (error) {
+        return void console.log(`${nameOf(one.cells[0]!.cell)}: this engine stops: ${(error as Error).message}`)
+      }
+      const parting = whereTheyPart(unpack(one, mine)[0]!.events, unpack(one, answers[i]!)[0]!.events), most = values.short ? 1 : 6
       if (!parting) return void same++
       console.log(`${nameOf(one.cells[0]!.cell)}: at ${Number(parting.second.toFixed(3))} s\n${[...parting.here.slice(0, most).map(line => `  here  ${line}`), ...parting.there.slice(0, most).map(line => `  there ${line}`)].join('\n')}`)
     })
@@ -166,7 +172,8 @@ if (values.rust && !values.to) {
   const here = measuredNow()
   measured.clear()
   engine = RUST
-  play(packed)
+  // All things with several seeds say more than there is room for.
+  for (let from = 0; from < packed.length; from += 10) play(packed.slice(from, from + 10))
   const there = measuredNow()
   if (lacks.size) console.log(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
   tell(compare(here, there, values.rate === '60'), values.short)

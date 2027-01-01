@@ -67,9 +67,11 @@ impl Files {
         let weapon = WeaponTemplate { m_primaryDamage: damage, m_primaryDamageRadius: radius, m_attackRange: 1000.0, ..Default::default() };
         self.0.TheWeaponStore.put(self.0.TheNameKeyGenerator.nameToKey(name.as_bytes()), weapon, false)
     }
-    fn begin(self, (order, steps): (Order, u32)) -> Game {
-        let threads = Arc::new(Threads::new(if order == Order::Exact { 1 } else { 3 }));
-        let w = logic::begin(order, 7, Arc::new(self.0.finish(steps)), 3, threads);
+    fn begin(self, way: (Order, u32)) -> Game {
+        self.beginOn(if way.0 == Order::Exact { 1 } else { 3 }, way)
+    }
+    fn beginOn(self, threads: usize, (order, steps): (Order, u32)) -> Game {
+        let w = logic::begin(order, 7, Arc::new(self.0.finish(steps)), 3, Arc::new(Threads::new(threads)));
         let teams = w.the::<PlayerList>().m_players.iter().filter_map(|player| w[*player].m_defaultTeam).collect();
         Game { w, steps, teams }
     }
@@ -474,5 +476,52 @@ fn harm_that_disables_wears_off_to_the_end() {
         assert!(!game.w[it].isDisabledByType(DisabledType::DISABLED_SUBDUED), "{way:?}");
         let body = game.w.ask(|w| Object::getActiveBody(w, it)).unwrap();
         assert!(game.w[body].m_currentSubdualDamage <= 0.0, "{way:?}: {}", game.w[body].m_currentSubdualDamage)
+    }
+}
+
+/// A crowd in which each death kills more of them, by blasts that reach all around and throw them about. On eight threads it is to the last bit the one of one thread.
+#[test]
+fn a_crowd_dies_the_same_on_one_thread_and_on_eight() {
+    for steps in [30, 60] {
+        let [mut one, mut eight] = [1, 8].map(|threads| {
+            let mut files = Files::new();
+            let bomb = files.weapon("bomb", 60.0, 40.0);
+            let bursts = files.data::<FireWeaponWhenDeadBehavior>(FireWeaponWhenDeadBehaviorModuleData {
+                m_initiallyActive: true,
+                m_deathWeapon: bomb,
+                ..Default::default()
+            });
+            let sinks = files.data::<SlowDeathBehavior>(SlowDeathBehaviorModuleData {
+                m_probabilityModifier: 10,
+                m_sinkDelay: 10,
+                m_sinkDelayVariance: 20,
+                m_sinkRate: 0.1,
+                m_destructionDelay: 40,
+                m_destructionDelayVariance: 30,
+                ..Default::default()
+            });
+            let flies = files.data::<SlowDeathBehavior>(SlowDeathBehaviorModuleData {
+                m_probabilityModifier: 10,
+                m_destructionDelay: 60,
+                m_flingForce: 3.0,
+                m_flingForceVariance: 2.0,
+                m_flingPitch: 1.0,
+                ..Default::default()
+            });
+            let physics = files.physics();
+            let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(8.0), &[physics, bursts, sinks, flies]);
+            let mut game = files.beginOn(threads, (Order::Fast(1), steps));
+            let all: Vec<Obj> = (0..900).map(|i| game.put(soldier, i % 2, 12.0 * (i % 30) as Real, 12.0 * (i / 30) as Real, 0.0)).collect();
+            game.wait(0.2);
+            all[..30].iter().for_each(|it| game.kill(*it));
+            game
+        });
+        for step in 0..6 * steps {
+            logic::update(&mut one.w);
+            logic::update(&mut eight.w);
+            assert_eq!(one.w.sums(), eight.w.sums(), "after {step} steps of {steps} a second")
+        }
+        let left = one.w.all::<Object>().count();
+        assert!(left < 300, "{left} are left")
     }
 }

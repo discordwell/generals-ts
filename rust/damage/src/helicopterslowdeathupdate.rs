@@ -136,7 +136,7 @@ impl HelicopterSlowDeathBehavior {
         setTransformMatrix(w, &xfrm);
 
         // over time we change the rate at which we self spin around our center of gravity ... we will ping pong back and forth between the MinSelfSpin and MaxSelfSpin defined in INI
-        if d.m_selfSpinUpdateDelay != 0.0 && now.wrapping_sub(w[this].m_lastSelfSpinUpdateFrame) as Real > d.m_selfSpinUpdateDelay {
+        if d.m_selfSpinUpdateDelay != 0.0 && now.wrapping_sub(w[this].m_lastSelfSpinUpdateFrame) >= wholeFrames(w, d.m_selfSpinUpdateDelay, true) {
             let amount = d.m_selfSpinUpdateAmount / stepsPerSecond(w) as Real;
             let it = &mut w[this];
             if it.m_selfSpinTowardsMax {
