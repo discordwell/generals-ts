@@ -425,3 +425,21 @@ fn the_same_on_any_number_of_threads() {
         }
     }
 }
+
+/// The doors wait a frame longer than the file says, and with 60 steps a second as long: else ten bombs fell on a shorter way.
+#[test]
+fn what_a_plane_drops_falls_as_far_apart_with_60_steps() {
+    let apart = GAMES.map(|game| {
+        let mut f = field(game, THINGS);
+        let by = f.put(b"House", 1, 300.0, 300.0);
+        call(&mut f, b"Soldiers", by, Coord3D { x: 1000.0, y: 900.0, z: 0.0 });
+        let loads = f.w.ask(|w| named(w, b"Parachute"));
+        let [first, last] = [1, 3].map(|count| {
+            f.until(20, "they have jumped", |w| loads.iter().filter(|it| w[**it].m_containedBy.is_none()).count() == count);
+            f.w.frame as Real / f.steps as Real
+        });
+        last - first
+    });
+    // By Original the first one goes a frame later.
+    assert!((apart[1] - 14.0 / 30.0).abs() < 0.001 && (apart[2] - apart[1]).abs() < 0.001, "{apart:?} s")
+}

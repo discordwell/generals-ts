@@ -247,6 +247,27 @@ Object Missile
   Behavior = DumbProjectileBehavior Tag_1
   End
 End
+Weapon Beam
+  PrimaryDamage = 1
+  AttackRange = 200
+  DelayBetweenShots = 250
+End
+Object Lighthouse
+  KindOf = STRUCTURE IMMOBILE
+  Behavior = PointDefenseLaserUpdate Tag_1
+    WeaponTemplate = Beam
+    PrimaryTargetTypes = BALLISTIC_MISSILE
+    ScanRate = 100
+    ScanRange = 200
+  End
+End
+Object Balloon
+  KindOf = BALLISTIC_MISSILE
+  Body = ActiveBody Tag_1
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+End
 Object Recruit
   KindOf = INFANTRY SELECTABLE CAN_ATTACK
   IsTrainable = Yes
@@ -513,5 +534,18 @@ fn a_shot_may_be_the_last_one_of_its_weapon() {
             let weapons = w[one].m_weaponSet.m_weapons;
             weapons[0].is_none() && weapons[1].is_some()
         })
+    }
+}
+
+/// Its clock goes down to 0 and it shoots in the frame after that: each ninth frame, and with 60 steps a second as often.
+#[test]
+fn a_laser_of_a_point_defense_shoots_as_often_with_60_steps() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        game.put(b"Lighthouse", 1, 300.0, 300.0);
+        let balloon = game.put(b"Balloon", 2, 350.0, 300.0);
+        run(&mut game, 30.0);
+        let shots = 1000.0 - health(&mut game, balloon);
+        assert!((99.0..=101.0).contains(&shots), "{way:?}: {shots} shots in 30 s")
     }
 }

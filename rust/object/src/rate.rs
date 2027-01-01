@@ -56,6 +56,10 @@ pub fn stepsPerFrame(w: &W) -> Real {
 pub fn beginsFrame(w: &W, since: u32) -> bool {
     w.getFrame().wrapping_sub(since).is_multiple_of(stepsPerSecond(w) / ORIGINAL)
 }
+/// For a clock that goes down by one in each step and acts in the one after that in which it has come to 0: in the original that takes a frame more than it says, and here as long.
+pub fn andOneFrame(w: &W, steps: u32) -> u32 {
+    steps + frames(w, 1) - 1
+}
 /// Gravity as the original has it, in a frame and a frame: for rules that make a height of it.
 pub fn gravityPerFrame(w: &W) -> Real {
     rules(w).TheGlobalData.m_gravity * stepsPerFrame(w) * stepsPerFrame(w)

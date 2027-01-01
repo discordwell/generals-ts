@@ -94,7 +94,8 @@ impl PointDefenseLaserUpdate {
         if !w[target].isEffectivelyDead() {
             fireTempWeapon(w, d.m_weaponTemplate, WeaponSlotType::TERTIARY_WEAPON, Target::Object(target), Firing::default());
             // And now that we have shot, set our internal reload timer.
-            w[this].m_nextShotAvailableInFrames = getDelayBetweenShots(w, t, &bonus)
+            let delay = getDelayBetweenShots(w, t, &bonus).max(0);
+            w[this].m_nextShotAvailableInFrames = andOneFrame(w, delay as u32) as i32
         }
         w.again(move |w| {
             if w[target].isEffectivelyDead() {
