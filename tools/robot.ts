@@ -909,7 +909,8 @@ export class Robot {
   }
 
   /** Tries something that he has not tried so often. */
-  private async explore(now: Look): Promise<boolean> {
+  private async explore(): Promise<boolean> {
+    const now = await this.look() // Who was idle a moment ago may build since: nobody is to call him away.
     const kinds = new Map<string, Thing>()
     // Who brings the money or builds is left alone: he would stand still from then on.
     for (const thing of now.mine) if (thing.isSelectable && !thing.isInside && thing.isReady && thing.role !== 'harvester' && (thing.role !== 'dozer' || thing.isIdle)) kinds.set(thing.name, thing)
@@ -1575,7 +1576,7 @@ export class Robot {
         await this.checkTexts()
         continue
       }
-      if (!(await this.explore(now))) await this.wait(60)
+      if (!(await this.explore())) await this.wait(60)
     }
     this.say(`used: ${[...used].map(([power, times]) => `${times} ${power}`).join(', ')}`)
     const end = await this.look()
