@@ -215,19 +215,13 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let fogged = p.sight.fogged();
     let here = all.unwrap_or_else(|| p.registered());
     let here: Vec<(Obj, Players)> = here.into_iter().map(|it| (it, if p.isRegistered(it) { *p.sight.everSeen(it) } else { Players::NONE })).collect();
-    // Remove objects from partition manager so that any remaining cleared cells must be permanently revealed.
+    // Remove objects from partition manager so that any remaining cleared cells must be permanently revealed. A fault of the original that whole battles count on: what each of them thinks it has done is forgotten and not undone, so
+    // what a player sees at this moment he sees for good.
     for (it, _) in &here {
-        let more = w[*it].m_more;
-        if let Some(more) = more {
+        if let Some(more) = w[*it].m_more {
             let more = &mut w[more];
-            let looks = [&mut more.m_partitionLastLook, &mut more.m_partitionRevealAllLastLook].map(std::mem::take);
-            let shroud = std::mem::take(&mut more.m_partitionLastShroud);
-            (more.m_partitionLastThreat, more.m_partitionLastValue) = Default::default();
-            let p = w.the_mut::<PartitionManager>();
-            looks.iter().filter(|look| look.m_howFar != 0.0).for_each(|look| p.undoShroudReveal(&look.m_where, look.m_howFar, look.m_forWhom));
-            if shroud.m_howFar != 0.0 {
-                p.undoShroudCover(&shroud.m_where, shroud.m_howFar, shroud.m_forWhom)
-            }
+            (more.m_partitionLastLook, more.m_partitionRevealAllLastLook, more.m_partitionLastShroud) = Default::default();
+            (more.m_partitionLastThreat, more.m_partitionLastValue) = Default::default()
         }
         unRegisterObject(w, *it)
     }

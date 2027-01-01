@@ -176,6 +176,40 @@ fn what_a_cut_scene_has_shown_is_dark_again_on_a_smaller_map() {
     }
 }
 
+/// When a script gives the map another border, whatever somebody sees at that moment his player sees for good, also behind his death: a fault of the original. Who begins to build there afterwards may.
+#[test]
+fn what_somebody_sees_when_the_border_changes_his_player_sees_for_good() {
+    for (order, steps) in GAMES {
+        for changes in [false, true] {
+            let mut w = with(order, steps, vec![], vec![]);
+            let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+            map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }, ICoord2D { x: 100, y: 150 }];
+            logic::newMap(&mut w, ground::TerrainLogic::new(map));
+            w.the_mut::<PlayerList>().setPlayerRelationship(1, 1, Relationship::ALLIES);
+            let seen = |w: &mut World| {
+                w.ask(|w| PartitionManager_getShroudStatusForPlayer(w, 1, &Coord3D { x: 300.0, y: 300.0, z: 0.0 })) == CellShroudStatus::CELLSHROUD_CLEAR
+            };
+            let kind = w.rules::<Rules>().TheThingFactory.iter().next().unwrap().0;
+            let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+            let scout = w.now_nobody(|w| {
+                let it = TheThingFactory_newObject(w, kind, team);
+                w[it].m_shroudClearingRange = 200.0;
+                setPosition(&mut w.be(it), &Coord3D { x: 300.0, y: 300.0, z: 0.0 });
+                it
+            });
+            (0..3).for_each(|_| logic::update(&mut w));
+            assert!(seen(&mut w), "{order:?}");
+            if changes {
+                w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, 1))
+            }
+            w.now(scout, |w| TheGameLogic_destroyObject(w, scout));
+            // A look goes on for a while behind whoever had it.
+            (0..10 * steps).for_each(|_| logic::update(&mut w));
+            assert_eq!(seen(&mut w), changes, "{order:?}")
+        }
+    }
+}
+
 /// In a room nobody sits at a screen here, and what the scripts of a page count for its player sleeps with them. Which parameter is the counter depends on the action.
 #[test]
 fn what_a_page_counts_for_its_player_sleeps_in_a_room() {
