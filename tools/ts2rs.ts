@@ -950,7 +950,12 @@ function table(c: ts.ClassDeclaration): void {
   put(`..ModuleClass::of::<${c.name!.text}>()`); depth--; put('};'); put('')
 }
 function constant(d: ts.VariableDeclaration): void {
-  const i = d.initializer, name = ts.isIdentifier(d.name) && hidden.has(symbolOf(d.name)!) ? `${d.name.text}_const` : d.name.getText()
+  const i = d.initializer
+  if (i && ts.isObjectBindingPattern(d.name) && ts.isIdentifier(i) && /^[A-Z]/.test(i.text)) {
+    for (const b of d.name.elements) { put(`const ${b.name.getText()}: ${i.text} = ${i.text}::${(b.propertyName ?? b.name).getText()};`); done++ }
+    return
+  }
+  const name = ts.isIdentifier(d.name) && hidden.has(symbolOf(d.name)!) ? `${d.name.text}_const` : d.name.getText()
   if (/^(fround|F32|F64|U32|toInt)$/.test(name) || !i || !ts.isIdentifier(d.name)) return
   const v = symbolOf(d.name)!, el = elementOf(checker.getTypeAtLocation(d.name)), p = plain(i)
   if (scratchStruct(v) || /FieldParse/.test(d.type?.getText() ?? '')) return
@@ -993,9 +998,11 @@ for (const file of files) {
     findHidden()
     const notice = /^\/\*[\s\S]*?\*\//.exec(source.getFullText())?.[0]
     if (!only.length && notice) out.push(notice, '', ...(/^\/\/ Translated to TypeScript and changed: .*$/m.exec(source.getFullText())?.[0].replace('// Translated to TypeScript', '//! Translated to Rust') ?? '').split('\n'), '', 'use enums::*;', 'use math::basetype::Coord3D;', 'use members::members;', 'use object::*;', '')
+    const tops: string[] = []
     for (const s of source.statements) {
       if (ts.isFunctionDeclaration(s) && wanted(s.name?.text ?? '')) functionLike(s, null)
       else if (ts.isVariableStatement(s) && !only.length) s.declarationList.declarations.forEach(constant)
+      else if (ts.isVariableStatement(s)) s.declarationList.declarations.forEach(d => { const from = out.length; constant(d); tops.push(...out.splice(from)) })
       else if (ts.isClassDeclaration(s)) {
         const name = s.name!.text, whole = wanted(name), these = s.members.filter((m): m is ts.MethodDeclaration | ts.ConstructorDeclaration => (ts.isMethodDeclaration(m) || ts.isConstructorDeclaration(m)) && !TABLES.test(m.name?.getText() ?? '') && !/^\{\s*return this\s*\}$/.test(m.body?.getText() ?? '') && (whole || only.includes(`${name}.${m.name?.getText() ?? 'new'}`)))
         if (!these.length) continue
@@ -1005,6 +1012,11 @@ for (const file of files) {
         these.forEach(m => functionLike(m, s))
         depth--; put('}'); put('')
       }
+    }
+    if (only.length) {
+      const text = out.join('\n')
+      out.unshift(...tops.filter(line => { const name = /^const (\w+)/.exec(line)?.[1]; return name !== undefined && new RegExp(`\\b${name}\\b`).test(text) }), '')
+      for (const line of tops) { const name = /^todo_ts!.*?r#"(\w+)/.exec(line)?.[1]; if (name && new RegExp(`\\b${name}\\b`).test(text)) out.unshift(line) }
     }
   } catch (x) { console.error(`${file.split('/').at(-1)}: ${(x as Error).stack?.split('\n').slice(0, many ? 1 : 6).join('\n')}`); continue }
   allDone += done; allLeft += left

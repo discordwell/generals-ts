@@ -318,7 +318,7 @@ The logic asks models for places: windows from which one shoots, doors, docks, r
 
 ### Written by a tool, then by hand
 
-`node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`.
+`node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`. What came out for `PhysicsBehavior.update` and all that it calls, 400 lines, has the TypeScript's states bit by bit; 36 places were put right by hand, all of them such that the compiler named, or a name that `rust/` has in another form.
 Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes from `tools/rustfields.ts`. What is left to do by hand:
 
 - **`todo_ts!("why", r#"the text"#)`** is what it could not write. There is no such macro, so it does not compile as long as one stands there.
@@ -378,6 +378,8 @@ Here only `PhysicsBehavior` has turns, and what it would do to others is written
 
 The path finder is compared by its answers. `node judge/rustpaths.ts <Zero Hour> --start "<what>" --to FILE --chance 100` plays a game in TypeScript and writes down each question with the cells, zones and units as they stand then; `FAST=1 rust/x run judge-paths FILE <Zero Hour>` answers the same
 questions, compares every node of every way and the number of cells looked at, and says how long each kind of search takes.
+
+`node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 
 `node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is
 `rust/x run saves frames FILE ...`. A recording can be saved for it too (`node judge/port.ts <Zero Hour> <recording.rep> --save 100 --to <folder>`).
