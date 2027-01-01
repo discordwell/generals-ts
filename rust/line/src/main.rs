@@ -29,8 +29,8 @@
 
 mod flip;
 mod time;
-mod wild;
 mod trucks;
+mod wild;
 
 use line::{Game, History, Start};
 use object::Object;

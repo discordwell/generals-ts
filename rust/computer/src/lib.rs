@@ -27,12 +27,14 @@ mod base;
 mod playerai;
 mod superweapon;
 mod supplies;
+mod war;
 pub use aiplayer::*;
 pub use aiskirmishplayer::*;
 pub use base::*;
 pub use playerai::*;
 pub use superweapon::*;
 pub use supplies::*;
+pub use war::*;
 
 use ai::AIUpdateInterfaceMembers as _;
 use enums::*;
@@ -46,6 +48,9 @@ use world::{Idx, Now, W};
 pub fn fill() {
     slots::Player_update.fill(|w, player| {
         with(w, player, AIPlayer::update);
+        if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| isManyPlayers(w)) {
+            AISkirmishPlayer::wageWar(w, ai)
+        }
         Player::updateGenericScripts(w, player)
     });
     slots::Player_getPlayerDifficulty.fill(Player::getPlayerDifficulty);

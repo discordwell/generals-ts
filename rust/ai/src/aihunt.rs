@@ -165,8 +165,10 @@ pub(crate) fn teamVictim(w: &W) -> Option<Obj> {
 }
 /// HUGE_DIST
 const FARTHEST: Real = 1_000_000.0;
-/// They want to find everything.
-const EVERYWHERE: Real = 9999.9;
+/// They want to find everything. A map for more than eight is larger than the original's number.
+fn everywhere(w: &W) -> Real {
+    if isManyPlayers(w) { 99999.9 } else { 9999.9 }
+}
 
 /// AIHuntState: seek and destroy.
 pub(crate) mod hunt {
@@ -219,10 +221,10 @@ pub(crate) mod hunt {
         if common.is_some() && info.is_none() {
             return common;
         }
-        let mut victim = findClosestEnemy(w, me, EVERYWHERE, AI_CAN_ATTACK, info, |_| true);
+        let mut victim = findClosestEnemy(w, me, everywhere(w), AI_CAN_ATTACK, info, |_| true);
         if victim.is_none() && allHunt {
             // If we are doing an all hunt, try hunting without the attack priority info. jba.
-            victim = findClosestEnemy(w, me, EVERYWHERE, AI_CAN_ATTACK, AttackPriorityInfoRef::NONE, |_| true)
+            victim = findClosestEnemy(w, me, everywhere(w), AI_CAN_ATTACK, AttackPriorityInfoRef::NONE, |_| true)
         }
         if w[me].m_team.is_some_and(|team| Team::getTemplateInfo(w, team).m_attackCommonTarget) {
             // Check priorities.
@@ -262,7 +264,7 @@ pub(crate) mod attackArea {
             if area.is_none() {
                 return Failure;
             }
-            let victim = findClosestEnemy(w, me, EVERYWHERE, AI_CAN_ATTACK, info, |it| PolygonTrigger_pointInTrigger(w, area, w[it].getPosition()));
+            let victim = findClosestEnemy(w, me, everywhere(w), AI_CAN_ATTACK, info, |it| PolygonTrigger_pointInTrigger(w, area, w[it].getPosition()));
             ATTACK_THEN_IDLE.setGoalObject(w, this, victim);
             if victim.is_none() {
                 return Success;

@@ -27,6 +27,10 @@ struct Has {
     /// Of the army: at home, without an order, and who stands where he has stood a minute ago, at home and elsewhere
     home: usize,
     idle: usize,
+    /// In a bunker, a transport, a tunnel, or the slave of a building or a mob
+    inside: usize,
+    /// In a team that is not complete yet
+    making: usize,
     stillHome: usize,
     stillAway: usize,
     /// What the army has cost
@@ -59,6 +63,8 @@ pub struct Look<T: Write> {
     /// Where everybody was a minute ago
     places: BTreeMap<ObjectID, (Real, Real)>,
     changes: BTreeMap<u8, (Option<u8>, u32)>,
+    /// Who has hit whom in the last second, and whose superweapon strikes where
+    pub latest: (Vec<(u8, u8)>, Vec<(u8, Real, Real)>),
 }
 
 impl<T: Write> Look<T> {
@@ -77,6 +83,7 @@ impl<T: Write> Look<T> {
             weapons: BTreeMap::new(),
             places: BTreeMap::new(),
             changes: BTreeMap::new(),
+            latest: Default::default(),
         };
         let mut text = format!("{{\"what\":\"game\",\"steps\":{},\"players\":[", w.steps());
         for (at, player) in look.all.clone().into_iter().enumerate() {
@@ -95,6 +102,11 @@ impl<T: Write> Look<T> {
             );
         }
         look.say(&(text + "]}"));
+        if let Some(player) = look.whoseTeams {
+            let player = w.the::<PlayerList>().getNthPlayer(player);
+            let lines = look.ask(w, |w| kindsOfTeams(w, player));
+            look.say(&format!("{{\"what\":\"kinds\",\"teams\":[{}]}}", lines.join(",")))
+        }
         look
     }
     fn say(&mut self, line: &str) {
@@ -121,6 +133,7 @@ impl<T: Write> Look<T> {
     fn second(&mut self, w: &mut World) {
         let (now, second) = (w.frame, w.steps());
         let mut lines = Vec::new();
+        self.latest = Default::default();
         for player in self.all.clone() {
             let me = w[player].m_playerIndex;
             // Whom he is after
@@ -134,7 +147,8 @@ impl<T: Write> Look<T> {
             }
             let (hits, weapons) = self.ask(w, |w| (hittersOf(w, player, now - second), superweaponsOf(w, player)));
             for who in hits.into_iter().filter(|who| *who != me) {
-                *self.hits.entry((who, me)).or_default() += 1
+                *self.hits.entry((who, me)).or_default() += 1;
+                self.latest.0.push((who, me))
             }
             for (id, ready, reload, name) in weapons {
                 let Some(before) = self.weapons.insert(id, ready) else {
@@ -143,6 +157,11 @@ impl<T: Write> Look<T> {
                 };
                 if before <= now && ready > before && ready + 2 * second >= now + reload {
                     let waited = (ready - reload).saturating_sub(before) / second;
+                    let struck = warOf(w, player).filter(|war| war.m_struckFrame + 2 * second >= now && war.m_struckFrame > 0);
+                    let enemy = struck.map(|war| war.m_struckWhom).or(enemy);
+                    let base = enemy.map(|enemy| baseOfNumber(w, enemy)).unwrap_or_default();
+                    let at = struck.map_or(base, |war| war.m_struckAt);
+                    self.latest.1.push((me, at.x, at.y));
                     let on = enemy.map_or("null".into(), |enemy| enemy.to_string());
                     lines.push(format!("{{\"what\":\"strike\",\"frame\":{now},\"player\":{me},\"name\":\"{name}\",\"on\":{on},\"waited\":{waited}}}"))
                 }
@@ -166,7 +185,8 @@ impl<T: Write> Look<T> {
             let far = |other: u8| bases.iter().find(|it| it.0 == other).map_or(0.0, |it| distance(&it.1, &base));
             // How many live nearer than the one he is after
             let nearer = enemy.map_or(0, |enemy| self.alive.iter().filter(|other| *other != me && *other != enemy && far(*other) < far(enemy)).count());
-            let (has, supplies, things) = self.ask(w, |w| (self.count(w, player, &base), suppliesNear(w, &base), thingsOf(w, player)));
+            let (has, supplies, things, armies) =
+                self.ask(w, |w| (self.count(w, player, &base), suppliesNear(w, &base), thingsOf(w, player), armiesOf(w, player)));
             things.iter().for_each(|it| {
                 places.insert(it.id, (it.x, it.y));
             });
@@ -177,9 +197,9 @@ impl<T: Write> Look<T> {
             let _ = write!(
                 text,
                 "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
-                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"stillHome\":{},\"stillAway\":{},\
+                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\
                  \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\
-                 \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"things\":[{}]}}",
+                 \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"things\":[{}]}}",
                 if isFirst { "" } else { "," },
                 enemy.map_or("null".into(), |enemy| enemy.to_string()),
                 enemy.map_or(0.0, far),
@@ -198,6 +218,8 @@ impl<T: Write> Look<T> {
                 has.value,
                 has.home,
                 has.idle,
+                has.inside,
+                has.making,
                 has.stillHome,
                 has.stillAway,
                 has.buildings,
@@ -215,6 +237,7 @@ impl<T: Write> Look<T> {
                 score.m_totalBuildingsLost,
                 sum(&score.m_totalUnitsDestroyed),
                 sum(&score.m_totalBuildingsDestroyed),
+                armies.join(","),
                 things.iter().map(|it| format!("{},{:.0},{:.0}", it.isBuilding as u8, it.x, it.y)).collect::<Vec<_>>().join(",")
             );
             isFirst = false
@@ -229,9 +252,10 @@ impl<T: Write> Look<T> {
         self.lastHits = std::mem::take(&mut self.hits);
         self.out.flush().expect("the file can be written")
     }
+    /// By class, so that one sees which of them differ: a field more in one is no other game.
     pub fn sum(&mut self, w: &World) {
-        let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-        self.say(&format!("{{\"what\":\"sum\",\"frame\":{},\"sum\":\"{sum:016x}\"}}", w.frame))
+        let sums = w.sums().iter().map(|(class, sum)| format!("\"{class}\":\"{sum:016x}\"")).collect::<Vec<_>>().join(",");
+        self.say(&format!("{{\"what\":\"sum\",\"frame\":{},\"sums\":{{{sums}}}}}", w.frame))
     }
     fn count(&self, w: &W, player: Idx<Player>, base: &Coord3D) -> Has {
         let mut has = Has::default();
@@ -273,6 +297,11 @@ impl<T: Write> Look<T> {
             let pos = w[obj].getPosition();
             let isHome = distance(pos, base) < HOME;
             has.home += isHome as usize;
+            if w[obj].m_containedBy.is_some() || SlavedUpdate_getSlaverID(w, obj) != ObjectID::INVALID_ID {
+                has.inside += 1;
+                continue;
+            }
+            has.making += w[obj].m_team.is_some_and(|team| !w[team].m_active) as usize;
             has.idle += AIInterface::isIdle(w, ai) as usize;
             let isStill = self.places.get(&w.getID(obj)).is_some_and(|(x, y)| (pos.x - x).abs() + (pos.y - y).abs() < 30.0);
             has.stillHome += (isStill && isHome) as usize;
@@ -311,6 +340,22 @@ fn baseOf(w: &W, player: Idx<Player>) -> Coord3D {
 fn enemyOf(w: &World, player: Idx<Player>) -> Option<u8> {
     let ai = w.down::<AIPlayer, AISkirmishPlayer>(w[player].m_ai?)?;
     w[ai].m_currentEnemy.map(|enemy| w[enemy].m_playerIndex)
+}
+fn warOf(w: &World, player: Idx<Player>) -> Option<&War> {
+    Some(&w[w.down::<AIPlayer, AISkirmishPlayer>(w[player].m_ai?)?].m_war)
+}
+/// His armies that are out: how many, against whom, and where the first of them is
+fn armiesOf(w: &W, player: Idx<Player>) -> Vec<String> {
+    let army = |army: &Army| {
+        let all: Vec<Obj> = army.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+        let at = all.first().map_or(Coord3D::default(), |obj| *w[*obj].getPosition());
+        format!("[{},{},{:.0},{:.0}]", all.len(), if army.m_isHome { 0 } else { army.m_whom }, at.x, at.y)
+    };
+    let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai));
+    ai.map(|ai| w[ai].m_war.m_armies.iter().map(army).collect()).unwrap_or_default()
+}
+fn baseOfNumber(w: &World, player: u8) -> Coord3D {
+    w[w.the::<PlayerList>().getNthPlayer(player)].m_ai.map_or(Coord3D::default(), |ai| w[ai].m_baseCenter)
 }
 /// Whose things have hurt one of his since then
 fn hittersOf(w: &W, player: Idx<Player>, since: u32) -> BTreeSet<u8> {
@@ -357,6 +402,28 @@ fn thingsOf(w: &W, player: Idx<Player>) -> Vec<Thing> {
     };
     Player::objects(w, player).filter(isOne).map(thing).collect()
 }
+/// What his scripts can make: how many of which units, how urgent, how many such teams at a time, and by which scripts they live
+fn kindsOfTeams(w: &W, player: Idx<Player>) -> Vec<String> {
+    let kind = |proto: &Idx<TeamPrototype>| {
+        let (name, info) = (text::shown(&w[*proto].m_name), &w[*proto].m_teamTemplate);
+        let units =
+            info.m_unitsInfo.iter().map(|it| format!("{}-{} {}", it.minUnits, it.maxUnits, text::shown(&it.unitThingName))).collect::<Vec<_>>().join(", ");
+        let scripts = [
+            &info.m_productionCondition,
+            &info.m_scriptOnCreate,
+            &info.m_scriptOnIdle,
+            &info.m_scriptOnEnemySighted,
+            &info.m_scriptOnUnitDestroyed,
+            &info.m_scriptOnDestroyed,
+        ];
+        let scripts = scripts.into_iter().chain(&info.m_teamGenericScripts).map(|it| format!("\"{}\"", text::shown(it))).collect::<Vec<_>>().join(",");
+        format!(
+            "{{\"name\":\"{name}\",\"units\":\"{units}\",\"urgent\":{},\"most\":{},\"recruits\":{},\"reinforces\":{},\"scripts\":[{scripts}]}}",
+            info.m_productionPriority, info.m_maxInstances, info.m_isAIRecruitable, info.m_automaticallyReinforce
+        )
+    };
+    w[player].m_playerTeamPrototypes.iter().map(kind).collect()
+}
 /// A team with somebody in it: its name, how many, where the first of them stands, and in which states they are
 fn teamsOf(w: &W, player: Idx<Player>) -> Vec<String> {
     let all = Player::teams(w, player).filter_map(|team| {
@@ -364,12 +431,13 @@ fn teamsOf(w: &W, player: Idx<Player>) -> Vec<String> {
         let pos = w[*members.first()?].getPosition();
         let states = said(members.iter().map(|obj| (w[w[*obj].m_ai.unwrap()].getCurrentStateID() as u8, 1)));
         let name = text::shown(&w[w[team].m_proto].m_name);
+        let mut kinds = BTreeMap::<String, u32>::new();
+        members.iter().for_each(|obj| *kinds.entry(text::shown(&Object::getTemplate(w, *obj).m_nameString)).or_default() += 1);
+        let kinds = kinds.iter().map(|(kind, many)| format!("\"{kind}\":{many}")).collect::<Vec<_>>().join(",");
+        let (active, many) = (w[team].m_active, members.len());
         Some(format!(
-            "{{\"name\":\"{name}\",\"active\":{},\"many\":{},\"x\":{:.0},\"y\":{:.0},\"states\":{states}}}",
-            w[team].m_active,
-            members.len(),
-            pos.x,
-            pos.y
+            "{{\"name\":\"{name}\",\"active\":{active},\"many\":{many},\"x\":{:.0},\"y\":{:.0},\"states\":{states},\"kinds\":{{{kinds}}}}}",
+            pos.x, pos.y
         ))
     });
     all.collect()

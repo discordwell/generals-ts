@@ -48,8 +48,8 @@ const TURNS: u32 = 30;
 
 const INNER_PERIMETER: &str = "InnerPerimeter";
 const OUTER_PERIMETER: &str = "OuterPerimeter";
-const MY_INNER_PERIMETER: &str = "[Skirmish]MyInnerPerimeter";
-const MY_OUTER_PERIMETER: &str = "[Skirmish]MyOuterPerimeter";
+pub(crate) const MY_INNER_PERIMETER: &str = "[Skirmish]MyInnerPerimeter";
+pub(crate) const MY_OUTER_PERIMETER: &str = "[Skirmish]MyOuterPerimeter";
 const ENEMY_INNER_PERIMETER: &str = "[Skirmish]EnemyInnerPerimeter";
 const ENEMY_OUTER_PERIMETER: &str = "[Skirmish]EnemyOuterPerimeter";
 

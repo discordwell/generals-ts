@@ -127,15 +127,19 @@ struct Skirmish {
     me: Idx<Player>,
 }
 /// Player 1 is the computer, at 1000, 0 from the middle. Player 2 has nothing yet.
-fn skirmish((order, steps): (Order, u32)) -> Skirmish {
+fn skirmish(order: (Order, u32)) -> Skirmish {
+    among(order, 2)
+}
+/// The same with so many players, the computer one of them
+fn among((order, steps): (Order, u32), players: u8) -> Skirmish {
     let mut rules = Rules::default();
     let mut text = game().into_bytes();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), players as usize + 1, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     everything_is_due();
-    for player in 0..3 {
+    for player in 0..=players {
         let list = w.the_mut::<PlayerList>();
         list.setPlayerRelationship(0, player, Relationship::NEUTRAL);
         list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
@@ -434,20 +438,74 @@ fn it_waits_for_what_comes_out_of_a_hole() {
 #[test]
 fn nine_are_many_players() {
     for order in GAMES {
-        let isMany = |more: usize| {
-            let mut s = skirmish(order);
-            let list = &s.w.the::<PlayerList>().m_players;
-            let plays = |s: &Skirmish, player: &Idx<Player>| s.w[*player].m_isPlayableSide && !s.w[*player].m_observer;
-            let (they, other) = (list.iter().filter(|player| plays(&s, player)).count(), *list.iter().rfind(|player| plays(&s, player)).unwrap());
-            for _ in they..more {
-                let row = Player { m_isPlayerDead: true, ..s.w[other].clone() };
-                let row = s.w.now_nobody(|w| w.add_free(row));
-                s.w.the_mut::<PlayerList>().m_players.push(row)
-            }
-            s.w.ask(isManyPlayers)
+        assert!(!among(order, 8).w.ask(isManyPlayers), "{order:?}");
+        let mut s = among(order, 9);
+        assert_eq!(s.w.ask(isManyPlayers), order.0 != Order::Exact, "{order:?}");
+        for player in 3..=9 {
+            let player = s.w.the::<PlayerList>().getNthPlayer(player);
+            s.w[player].m_isPlayerDead = true
+        }
+        assert_eq!(s.w.ask(isManyPlayers), order.0 != Order::Exact, "{order:?}: whoever has lost has played")
+    }
+}
+
+/// Among many soldiers gather at home until there is an army, and then it sets out as a whole, but for those who stay with the base. Who comes later waits for the next one. Among few nobody goes but by a script.
+#[test]
+fn among_many_an_army_sets_out_together() {
+    for players in [8, 9] {
+        let mut s = among((FAST, 60), players);
+        s.put("Center", 2, -1000.0, 0.0);
+        let recruit = |s: &mut Skirmish, many: usize| -> Vec<Obj> {
+            (0..many).map(|i| s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real)).collect()
         };
-        assert!(!isMany(8), "{order:?}");
-        assert_eq!(isMany(9), order.0 != Order::Exact, "{order:?}")
+        let play = |s: &mut Skirmish, seconds: u32| (0..seconds * 60).for_each(|_| logic::update(&mut s.w));
+        let gone = |s: &Skirmish, all: &[Obj]| all.iter().filter(|obj| s.w[**obj].getPosition().x < 900.0).count();
+        let first = recruit(&mut s, 5);
+        play(&mut s, 20);
+        assert_eq!(gone(&s, &first), 0, "five are no army");
+        let more = recruit(&mut s, 20);
+        play(&mut s, 25);
+        let all: Vec<Obj> = first.into_iter().chain(more).collect();
+        if players == 8 {
+            assert_eq!(gone(&s, &all), 0, "few players");
+            continue;
+        }
+        assert!((18..25).contains(&gone(&s, &all)), "{} of 25 are on their way", gone(&s, &all));
+        let late = recruit(&mut s, 5);
+        play(&mut s, 20);
+        assert_eq!(gone(&s, &late), 0, "the next army has to gather first")
+    }
+}
+
+/// Among many it turns on whoever goes on striking it, though another one is a little nearer. Among few it stays with the first.
+#[test]
+fn among_many_it_turns_on_who_strikes_it() {
+    for players in [8, 9] {
+        let mut s = among((FAST, 60), players);
+        let (near, far) = (s.w.the::<PlayerList>().getNthPlayer(2), s.w.the::<PlayerList>().getNthPlayer(3));
+        s.put("Center", 2, 0.0, 1000.0);
+        s.put("Center", 3, 0.0, -1100.0);
+        // Who has nobody is crippled for the original.
+        s.put("Soldier", 2, 0.0, 1100.0);
+        let striker = s.put("Soldier", 3, 0.0, -1200.0);
+        let me = s.me;
+        let mine: Vec<Obj> = (0..12).map(|i| s.put("Soldier", 1, 1100.0 + 20.0 * i as Real, 150.0)).collect();
+        let play = |s: &mut Skirmish, strikes: bool| {
+            for step in 0..20 * 60 {
+                for &victim in mine.iter().filter(|_| strikes && step % 60 == 0) {
+                    let id = s.w.number(striker);
+                    s.w.now(striker, |w| {
+                        let mut blow = DamageInfo::default();
+                        (blow.in_.m_sourceID, blow.in_.m_amount) = (ObjectID(id as i32), 1.0);
+                        Object_attemptDamage(w, victim, &mut blow)
+                    })
+                }
+                logic::update(&mut s.w)
+            }
+            s.w.now(me, |w| Player::getCurrentEnemy(w, me))
+        };
+        assert_eq!(play(&mut s, false), Some(near));
+        assert_eq!(play(&mut s, true), Some(if players == 9 { far } else { near }), "{players} players")
     }
 }
 

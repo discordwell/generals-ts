@@ -255,7 +255,32 @@ fn inArea(w: &mut Now, c: &Condition, player: Idx<Player>, isOld: bool, count: i
 fn hasChanged(w: &W, c: &Condition) -> bool {
     engine(w).m_frameObjectCountChanged > knownSince(w, c)
 }
+/// Is this a question about my enemy before my own base? When more than eight play that is anybody who is no friend of mine, and not only the one whom I have chosen: then here are all who fight there. Looked up once a second.
+fn besiegers(w: &mut Now, c: &Condition, who: &Parameter, area: &Parameter, holds: impl FnOnce(&Now, &[Obj]) -> bool) -> Option<bool> {
+    let isMine = [MY_INNER_PERIMETER, MY_OUTER_PERIMETER].iter().any(|name| *area.getString() == **name);
+    if !isMine || *who.getString() != *THIS_PLAYER_ENEMY || !isManyPlayers(w) {
+        return None;
+    }
+    let now = w.getFrame();
+    if let Some(holds) = known(w, c).filter(|_| now < knownSince(w, c) + stepsPerSecond(w)) {
+        return Some(holds);
+    }
+    let (area, me) = (areaOf(w, area)?, engine(w).m_currentPlayer?);
+    let ((middle, radius), all) = (areaAround(w, area), w.the::<PlayerList>().enemiesOf(w[me].m_playerIndex));
+    let isThere = |obj: Obj| computer::isInvader(w, me, obj) && Object::isInside(w, obj, area);
+    let found = iterateObjectsInRangeOf(w, all, Around::Pos(middle), radius, DistanceCalculationType::FROM_CENTER_2D, isThere);
+    let found: Vec<Obj> = found.into_iter().map(|(obj, _)| obj).collect();
+    let holds = holds(w, &found);
+    Some(keep(w, c, holds, now))
+}
 pub(crate) fn evaluatePlayerHasUnitTypeInArea(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
+    let ofType = |w: &Now, all: &[Obj]| {
+        let types = typesNamed(w, p[3].getString());
+        compare(all.iter().filter(|obj| isNamed(w, **obj, &types)).count() as i32, &p[1], p[2].getInt())
+    };
+    if let Some(holds) = besiegers(w, c, &p[0], &p[4], ofType) {
+        return holds;
+    }
     let (Some(area), Some(player)) = (areaOf(w, &p[4]), playerOf(w, &p[0])) else { return false };
     let isOld = hasChanged(w, c);
     inArea(w, c, player, isOld, |w| {
@@ -279,6 +304,10 @@ pub(crate) fn evaluatePlayerHasUnitKindInArea(w: &mut Now, _: &Condition, p: &[P
     compare(Player::objects(w, player).filter(counts).count() as i32, &p[1], p[2].getInt())
 }
 pub(crate) fn evaluateSkirmishValueInArea(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
+    let ofValue = |w: &Now, all: &[Obj]| compare(all.iter().map(|obj| Object::getTemplate(w, *obj).m_buildCost as i32).sum(), &p[1], p[2].getInt());
+    if let Some(holds) = besiegers(w, c, &p[0], &p[3], ofValue) {
+        return holds;
+    }
     let (Some(player), Some(area)) = (playerOf(w, &p[0]), areaOf(w, &p[3])) else { return false };
     let isOld = engine(w).m_frameObjectCountChanged != knownSince(w, c);
     inArea(w, c, player, isOld, |w| {

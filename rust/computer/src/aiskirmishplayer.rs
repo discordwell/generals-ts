@@ -149,7 +149,9 @@ impl AISkirmishPlayer {
     /// Get the AI's enemy.  Recalc if it has been a while (5 seconds.)
     pub fn getAiEnemy(w: &mut Now, this: Idx<AISkirmishPlayer>) -> Option<Idx<Player>> {
         let now = w.getFrame();
-        if now >= w[this].m_frameToCheckEnemy {
+        if now >= w[this].m_frameToCheckEnemy && isManyPlayers(w) {
+            Self::chooseEnemy(w, this)
+        } else if now >= w[this].m_frameToCheckEnemy {
             w[this].m_frameToCheckEnemy = now + seconds(w, 5) as u32;
             Self::acquireEnemy(w, this)
         }

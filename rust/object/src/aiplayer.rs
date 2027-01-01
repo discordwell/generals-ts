@@ -22,6 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord2D, Coord3D};
+use std::collections::BTreeMap;
 use text::AsciiString;
 use world::Idx;
 use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
@@ -247,6 +248,33 @@ impl Snapshot for AIPlayer {
 }
 
 fields! {
+    /// An army of a computer player that is out
+    #[derive(Clone)]
+    pub struct Army, state {
+        m_soldiers: Vec<ObjectID>, state;
+        /// Against whom it has set out, and the building to which it goes now
+        m_whom: u8, state;
+        m_goal: Coord3D, state;
+        /// It has been called back, since the base is in danger.
+        m_isHome: bool, state;
+    }
+}
+fields! {
+    /// What a computer player remembers of its wars when more than eight play. Not in the original, and in no saved game of its form.
+    #[derive(Clone)]
+    pub struct War, state {
+        /// How hard each of the others has struck it lately: so many of its things, older ones count less
+        m_blows: BTreeMap<u8, Real>, state;
+        m_armies: Vec<Army>, state;
+        /// Since when the next army gathers
+        m_gathersSince: u32, state;
+        /// Where and whom its last superweapon has struck, and in which frame it was fired
+        m_struckAt: Coord3D, state;
+        m_struckWhom: u8, state;
+        m_struckFrame: u32, state;
+    }
+}
+fields! {
     /// The opponent of a skirmish: he lays out his base himself, chooses whom he hates, and builds what defends him.
     #[derive(Clone)]
     pub struct AISkirmishPlayer : AIPlayer, version 1 {
@@ -262,6 +290,7 @@ fields! {
         m_curRightFlankRightDefenseAngle: Real, save;
         m_frameToCheckEnemy: u32, state;
         m_currentEnemy: Option<Idx<Player>>, state;
+        m_war: War, state;
     }
 }
 class!(AISkirmishPlayer = classes::AI_SKIRMISH_PLAYER, shared, is AIPlayer);

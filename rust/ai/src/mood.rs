@@ -295,7 +295,9 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         return getClosestObjectOf(w, enemies, Around::Thing(me), range, DISTANCE, allow).map(|it| it.0);
     }
     let modifier = |distSqr: Real| REAL_TO_INT(distSqr.sqrt() / rules(w).TheAIData.m_attackPriorityDistanceModifier);
-    let worthOf = |priority: i32, distSqr: Real| ((priority - modifier(distSqr)).max(1), priority);
+    // Of all that are so far away that they are alike the original takes the one that it would like best, wherever he stands. On a map for more than eight that is most of them: there near stays better than far.
+    let far = if isManyPlayers(w) { 100_000 } else { 0 };
+    let worthOf = |priority: i32, distSqr: Real| ((far + priority - modifier(distSqr)).max(1), priority);
     let worth = |theEnemy: Obj, distSqr: Real| {
         let curPriority = AttackPriorityInfo_getPriority(w, info, theEnemy);
         if curPriority == 0 {

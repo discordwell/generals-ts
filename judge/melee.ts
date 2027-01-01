@@ -7,7 +7,7 @@
  *       --long             a line for each player at the end and every ten minutes
  *       --ground FILE.png  pictures too, one for two minutes: node tools/maps.ts meridian --check --picture FOLDER makes the ground. A line goes from each attacker to his victim: thin to the one he has chosen, thick to those whom he hits
  *       --every 2          so many minutes from picture to picture
- *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit
+ *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit. --but AISkirmishPlayer: what has got a new field
  *
  * Sides are those of the rules, 2 to 13, or -1 for one by chance.
  */
@@ -21,16 +21,16 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values, positionals: [game] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
-    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, long: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
   },
 })
 
 type Counts = Record<string, number>
 interface Stand {
   player: number; enemy: number | null; far: number; nearer: number; money: number; earned: number; spent: number; supplies: number; power: [number, number]
-  infantry: number; vehicles: number; aircraft: number; dozers: number; trucks: number; hackers: number; army: number; value: number; home: number; idle: number; stillHome: number; stillAway: number
+  infantry: number; vehicles: number; aircraft: number; dozers: number; trucks: number; hackers: number; army: number; value: number; home: number; idle: number; inside: number; making: number; stillHome: number; stillAway: number
   buildings: number; factories: number; defences: number; centers: number; derricks: number; markets: number; zones: number; superweapons: number; unfinished: number
-  built: [number, number]; lost: [number, number]; hitBy: Counts; killedUnits: Counts; killedBuildings: Counts; things: number[]
+  built: [number, number]; lost: [number, number]; hitBy: Counts; killedUnits: Counts; killedBuildings: Counts; /** How many, against whom (0: on the way home), and where */ armies: [number, number, number, number][]; things: number[]
 }
 interface Minute { what: 'minute'; frame: number; minute: number; took: number; players: Stand[] }
 interface Who { player: number; side: string; level: number; place: number; x: number; y: number }
@@ -41,7 +41,7 @@ type Line =
   | { what: 'superweapon'; frame: number; player: number; name: string }
   | { what: 'strike'; frame: number; player: number; name: string; on: number | null; waited: number }
   | { what: 'end'; frame: number; left: number[] }
-  | { what: 'sum'; frame: number; sum: string }
+  | { what: 'sum'; frame: number; sums: Record<string, string> }
 interface Game { name: string; steps: number; who: Map<number, Who>; lines: Line[]; minutes: Minute[] }
 
 const only = <K extends Line['what']>({ lines }: Game, what: K): Extract<Line, { what: K }>[] => lines.filter((line): line is Extract<Line, { what: K }> => line.what === what)
@@ -74,14 +74,14 @@ const minutesOf = (game: Game, frame: number): number => frame / game.steps / 60
 
 function tell(game: Game): void {
   console.log(`\n== ${game.name}: ${[...game.who.values()].map(({ player, side, level }) => `${player} ${side}${'EMH'[level] ?? level}`).join(', ')}`)
-  const rows: (string | number)[][] = [['min', 'alive', 'army', 'home%', 'idle%', 'still home%', 'still away%', 'buildings', 'money middle', 'most', 'poor', 'rich', 'earned/min', 'supplies', 'far', 'nearer', 'most after one', 'hit', 'sides', 'most sides', 'strikes', 's/min']]
+  const rows: (string | number)[][] = [['min', 'alive', 'army', 'inside%', 'home%', 'idle%', 'still home%', 'still away%', 'armies', 'largest', 'buildings', 'money middle', 'most', 'poor', 'rich', 'earned/min', 'supplies', 'far', 'nearer', 'most after one', 'hit', 'sides', 'most sides', 'strikes', 's/min']]
   let before: Minute | undefined
   for (const minute of game.minutes) {
     const of = (what: (stand: Stand) => number): number[] => minute.players.map(what), army = sum(of(it => it.army)), { hit, most: worst, average } = sides(minute)
     const earned = before ? sum(minute.players.map(it => it.earned - (before!.players.find(({ player }) => player === it.player)?.earned ?? 0))) : 0
     const struck = only(game, 'strike').filter(({ frame }) => frame <= minute.frame && frame > minute.frame - 60 * game.steps).length
     if (minute.minute <= 10 || Math.round(minute.minute) % 5 === 0 || minute === game.minutes.at(-1)) {
-      rows.push([minute.minute.toFixed(0), minute.players.length, army, share(sum(of(it => it.home)), army), share(sum(of(it => it.idle)), army), share(sum(of(it => it.stillHome)), army), share(sum(of(it => it.stillAway)), army), sum(of(it => it.buildings)),
+      rows.push([minute.minute.toFixed(0), minute.players.length, army, share(sum(of(it => it.inside)), army), share(sum(of(it => it.home)), army), share(sum(of(it => it.idle)), army), share(sum(of(it => it.stillHome)), army), share(sum(of(it => it.stillAway)), army), sum(of(it => it.armies.length)), Math.max(0, ...minute.players.flatMap(it => it.armies.map(([many]) => many))), sum(of(it => it.buildings)),
         middle(of(it => it.money)), Math.max(...of(it => it.money)), of(it => it.money).filter(money => money < 500).length, of(it => it.money).filter(money => money > 10000).length, earned, sum(of(it => it.supplies)),
         middle(of(it => it.far)).toFixed(0), middle(of(it => it.nearer)), most(minute), hit, average.toFixed(1), worst, struck, minute.took.toFixed(1)])
     }
@@ -97,9 +97,9 @@ function tell(game: Game): void {
 }
 function each(game: Game, { players }: Minute): string {
   const said = (counts: Counts): string => Object.entries(counts).sort(([, a], [, b]) => b - a).slice(0, 4).map(([who, n]) => `${who}:${n}`).join(' ')
-  return table([['player', 'after', 'far', 'nearer', 'money', 'earned', 'supplies', 'power', 'inf/veh/air', 'doz/tru/hack', 'home', 'idle', 'still h/a', 'bldg', 'fac', 'def', 'cen/der/mar/zon', 'super', 'built', 'lost', 'hit by (s)'], ...players.map(it => [
+  return table([['player', 'after', 'far', 'nearer', 'money', 'earned', 'supplies', 'power', 'inf/veh/air', 'doz/tru/hack', 'home', 'inside', 'making', 'idle', 'still h/a', 'armies', 'bldg', 'fac', 'def', 'cen/der/mar/zon', 'super', 'built', 'lost', 'hit by (s)'], ...players.map(it => [
     `${named(game, it.player)}${'EMH'[game.who.get(it.player)!.level] ?? ''}`, it.enemy ?? '-', it.far, it.nearer, it.money, it.earned, it.supplies, it.power.join('/'), `${it.infantry}/${it.vehicles}/${it.aircraft}`, `${it.dozers}/${it.trucks}/${it.hackers}`,
-    it.home, it.idle, `${it.stillHome}/${it.stillAway}`, `${it.buildings}${it.unfinished ? `(${it.unfinished})` : ''}`, it.factories, it.defences, `${it.centers}/${it.derricks}/${it.markets}/${it.zones}`, it.superweapons, it.built.join('/'), it.lost.join('/'), said(it.hitBy)])])
+    it.home, it.inside, it.making, it.idle, `${it.stillHome}/${it.stillAway}`, it.armies.map(([many, whom]) => `${many}>${whom || 'home'}`).join(' '), `${it.buildings}${it.unfinished ? `(${it.unfinished})` : ''}`, it.factories, it.defences, `${it.centers}/${it.derricks}/${it.markets}/${it.zones}`, it.superweapons, it.built.join('/'), it.lost.join('/'), said(it.hitBy)])])
 }
 /** All games beside each other: what the order asks of a large game */
 function compare(games: Game[]): void {
@@ -171,18 +171,18 @@ async function play(): Promise<string[]> {
   return done
 }
 
-/** The sums of both, minute by minute */
-function same([one, other]: string[]): void {
-  let parted = 0
-  const names = readdirSync(one!).filter(name => name.endsWith('.jsonl'))
+/** The sums of both, minute by minute and class by class */
+function same([one, other]: string[], but: string[]): void {
+  const names = readdirSync(one!).filter(name => name.endsWith('.jsonl')), apart = new Set<string>()
   for (const name of names) {
-    const sums = (folder: string): { frame: number; sum: string }[] => only(read(join(folder, name)), 'sum'), a = sums(one!), b = sums(other!), at = a.findIndex((it, i) => it.sum !== b[i]?.sum)
-    if (!a.length || a.length !== b.length || at >= 0) parted++
-    console.log(`${name}: ${!a.length ? 'has no sums' : at >= 0 ? `PARTS between frame ${at ? a[at - 1]!.frame : 0} and ${a[at]!.frame}` : a.length !== b.length ? `${a.length} minutes and ${b.length}` : `the same in all ${a.length} minutes`}`)
+    const sums = (folder: string): { frame: number; sums: Record<string, string> }[] => only(read(join(folder, name)), 'sum'), a = sums(one!), b = sums(other!)
+    const differ = (i: number): string[] => [...new Set([...Object.keys(a[i]!.sums), ...Object.keys(b[i]?.sums ?? {})])].filter(part => !but.includes(part) && a[i]!.sums[part] !== b[i]?.sums[part]), at = a.findIndex((_, i) => differ(i).length)
+    if (!a.length || a.length !== b.length || at >= 0) apart.add(name)
+    console.log(`${name}: ${!a.length ? 'has no sums' : at >= 0 ? `PARTS between frame ${at ? a[at - 1]!.frame : 0} and ${a[at]!.frame}: ${differ(at).join(', ')}` : a.length !== b.length ? `${a.length} minutes and ${b.length}` : `the same in all ${a.length} minutes`}`)
   }
-  process.exit(parted || !names.length ? 1 : 0)
+  process.exit(apart.size || !names.length ? 1 : 0)
 }
-if (values.same) same(values.same.split(','))
+if (values.same) same(values.same.split(','), values.but.split(','))
 
 const games = (values.read ? values.read.split(',') : await play()).map(read).filter(({ minutes }) => minutes.length)
 for (const one of games) {

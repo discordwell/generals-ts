@@ -1,0 +1,442 @@
+//! Not in the original: how a computer player wages war when more than eight play (`isManyPlayers`). The original's knows one opponent. It hates the nearest one until he is crippled, sends each team off by itself as soon as the clock of its
+//! scripts strikes, and sees only him when somebody stands before its base. Among many
+//!
+//! - it goes for whoever is near, weak and worth it, for who strikes it, and for who grows too large, and asks anew every few seconds,
+//! - what its scripts train gathers at home until it is stronger than what it will meet, or has waited long enough, and then all of it sets out together,
+//! - an army that has won goes on to the next building, and then to the next enemy from where it stands. It comes home when the base is in danger and is not strong enough alone,
+//! - a superweapon strikes when an army is there, or when it has waited a while, and not everybody strikes the same one.
+//!
+//! What it knows of others is what the original's scripts ask: how much somebody has, and where his buildings stand.
+
+use crate::*;
+use bitflags::KindOfMaskType;
+use math::trig::Sqrt;
+use members::members;
+
+/// How often it looks around: whom it fights, and who has struck it
+const SECONDS_BETWEEN_LOOKS: i32 = 5;
+/// What is left of an old blow at each look: after half a minute a third of it
+const BLOWS_FADE: Real = 0.85;
+/// So many blows lately are a war, and not a stray shell.
+const MANY_BLOWS: Real = 10.0;
+/// A distance that does not count, in units of the map: beside each other is beside each other
+const NEAR: Real = 1000.0;
+/// The square of a distance longer than any map
+const FAR_AWAY: Real = 1.0e10;
+/// What an army is worth that nobody needs to fear, in money
+const SMALL_ARMY: Real = 3000.0;
+/// Whom it has chosen it keeps unless another one is so much better.
+const LOYALTY: Real = 0.65;
+/// Who strikes it is so much nearer.
+const REVENGE: Real = 0.6;
+/// Each who is after somebody already makes him so much farther, so that not all go for the same one.
+const CROWD: Real = 0.35;
+/// So many times as large as the middle of those who live is a giant, and everybody near him sees the danger.
+const GIANT: Real = 2.5;
+const DANGER: Real = 0.6;
+/// What lies so far outside of the base as it was laid out is still at home.
+const AROUND_THE_BASE: Real = 600.0;
+/// So many seconds a team may be in the making before its soldiers go with an army all the same.
+const WAITS_FOR_A_TEAM: i32 = 90;
+/// An army has arrived when it is so near, and a superweapon helps it.
+const ARRIVED: Real = 1500.0;
+/// So many superweapons may strike one player in a minute.
+const MOST_STRIKES: usize = 3;
+
+/// An army has to be one larger for so many seconds that the war has lasted.
+const SECONDS_FOR_ONE_MORE: u32 = 120;
+
+/// What a level can do with its armies
+pub struct Generalship {
+    /// So many armies may be out at the same time.
+    fronts: usize,
+    /// So many seconds it gathers at most, if it has the smallest army then
+    patience: u32,
+    smallest: usize,
+    /// So much stronger than the other one it wants to be before it sets out earlier
+    caution: Real,
+}
+const EASY: Generalship = Generalship { fronts: 1, patience: 300, smallest: 6, caution: 1.5 };
+const MEDIUM: Generalship = Generalship { fronts: 1, patience: 210, smallest: 12, caution: 1.3 };
+const HARD: Generalship = Generalship { fronts: 2, patience: 180, smallest: 18, caution: 1.2 };
+
+/// What one knows of another player
+#[derive(Clone, Copy, Default)]
+struct Strength {
+    /// What his fighters and his guns have cost
+    army: Real,
+    /// What his buildings have cost
+    worth: Real,
+    /// How far his nearest building is, and where
+    far: Real,
+    at: Coord3D,
+}
+impl Strength {
+    fn size(&self) -> Real {
+        self.army + self.worth
+    }
+}
+fn within(x: Real, lo: Real, hi: Real) -> Real {
+    if x < lo {
+        lo
+    } else if x > hi {
+        hi
+    } else {
+        x
+    }
+}
+/// He fights, and is neither a building nor somebody who only works.
+pub fn isFighter(w: &W, obj: Obj) -> bool {
+    let works = KindOfMaskType::of([
+        KindOfType::KINDOF_STRUCTURE,
+        KindOfType::KINDOF_DOZER,
+        KindOfType::KINDOF_HARVESTER,
+        KindOfType::KINDOF_MONEY_HACKER,
+        KindOfType::KINDOF_PROJECTILE,
+        KindOfType::KINDOF_DRONE,
+    ]);
+    w[obj].m_ai.is_some() && !w[obj].isEffectivelyDead() && Object::isKindOf(w, obj, KindOfType::KINDOF_CAN_ATTACK) && !Object::isAnyKindOf(w, obj, works)
+}
+/// A fighter on the ground who goes where he is told: nobody in a bunker or a transport, and no slave of a building or a mob
+fn isSoldier(w: &W, obj: Obj) -> bool {
+    isFighter(w, obj)
+        && w[obj].m_containedBy.is_none()
+        && !Object::isKindOf(w, obj, KindOfType::KINDOF_AIRCRAFT)
+        && !Object::isKindOf(w, obj, KindOfType::KINDOF_IMMOBILE)
+        && SlavedUpdate_getSlaverID(w, obj) == ObjectID::INVALID_ID
+}
+/// Somebody who fights against this player and is nearer to his base than to his own: neighbours have their bases so close to each other that guards of one stand at the edge of the other.
+pub fn isInvader(w: &W, me: Idx<Player>, obj: Obj) -> bool {
+    let baseOf = |player: Idx<Player>| w[player].m_ai.map(|ai| w[ai].m_baseCenter);
+    let at = w[obj].getPosition();
+    let farFrom = |player: Option<Idx<Player>>| player.and_then(baseOf).map_or(FAR_AWAY, |base| distSqr(at, &base));
+    isFighter(w, obj) && getRelationship(w, me, obj) == Relationship::ENEMIES && farFrom(Some(me)) < farFrom(Object::getControllingPlayer(w, obj))
+}
+fn costOf(w: &W, obj: Obj) -> Real {
+    Object::getTemplate(w, obj).m_buildCost as Real
+}
+fn strengthOf(w: &W, player: Idx<Player>, from: &Coord3D) -> Strength {
+    let (mut it, mut nearest) = (Strength::default(), FAR_AWAY);
+    for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
+        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
+            let isGun = Object::isKindOf(w, obj, KindOfType::KINDOF_FS_BASE_DEFENSE);
+            *if isGun { &mut it.army } else { &mut it.worth } += costOf(w, obj);
+            let far = distSqr(w[obj].getPosition(), from);
+            if far < nearest {
+                (nearest, it.at) = (far, *w[obj].getPosition())
+            }
+        } else if isFighter(w, obj) {
+            it.army += costOf(w, obj)
+        }
+    }
+    it.far = Sqrt(nearest);
+    it
+}
+/// Whoever still plays and is an enemy of this one
+fn enemies(w: &W, me: Idx<Player>) -> Vec<Idx<Player>> {
+    let isEnemy = |player: &Idx<Player>| {
+        w[*player].m_isPlayableSide && w[*player].m_defaultTeam.is_some_and(|team| getRelationshipToTeam(w, me, team) == Relationship::ENEMIES)
+    };
+    let all = w.the::<PlayerList>().m_players.iter().copied();
+    all.filter(isEnemy).filter(|player| Player::hasAnyObjects(w, *player)).collect()
+}
+fn skirmishAI(w: &W, player: Idx<Player>) -> Option<Idx<AISkirmishPlayer>> {
+    w.down(w[player].m_ai?)
+}
+fn enemyOf(w: &W, player: Idx<Player>) -> Option<Idx<Player>> {
+    w[skirmishAI(w, player)?].m_currentEnemy
+}
+
+#[members(War)]
+impl AISkirmishPlayer {
+    /// Everything of its war that is not asked by scripts. They do not all think in the same step.
+    pub fn wageWar(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (every, turn) = (2 * stepsPerSecond(w), w[this].m_playerIndex as u32);
+        if (w.getFrame() + turn * 7) % every == 0 {
+            Self::leadArmies(w, this);
+            Self::callStrays(w, this);
+            Self::setOut(w, this)
+        }
+    }
+
+    // ---- whom
+
+    /// Whom it fights from now on, and when it thinks of that again
+    pub fn chooseEnemy(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (every, turn) = (seconds(w, SECONDS_BETWEEN_LOOKS) as u32, w[this].m_playerIndex as u32);
+        w[this].m_frameToCheckEnemy = (w.getFrame() / every + 1) * every + turn * 7 % every;
+        Self::countBlows(w, this, every);
+        let base = w[this].m_baseCenter;
+        let current = w[this].m_currentEnemy;
+        w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[])
+    }
+    /// Who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
+    fn bestEnemy(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
+        let me = w[this].m_player;
+        let all = enemies(w, me);
+        let strengths: Vec<Strength> = all.iter().map(|player| strengthOf(w, *player, from)).collect();
+        let mine = strengthOf(w, me, from);
+        let middle = (strengths.iter().map(Strength::size).sum::<Real>() + mine.size()) / (all.len() + 1) as Real;
+        let mut best = None::<(Idx<Player>, Real)>;
+        for (&enemy, his) in all.iter().zip(&strengths).filter(|(enemy, _)| !but.contains(&w[**enemy].m_playerIndex)) {
+            let isGiant = his.size() > GIANT * middle && his.size() > mine.size();
+            // Who is after him already, and what they have
+            let others = all.iter().zip(&strengths).filter(|(other, _)| **other != enemy && enemyOf(w, **other) == Some(enemy));
+            let (many, helpers) = others.fold((0, 0.0), |(many, army), (_, other)| (many + 1, army + other.army));
+            let friends = if isGiant { mine.army + helpers } else { mine.army };
+            let mut score = (his.far + NEAR) * within((his.army + SMALL_ARMY) / (friends + SMALL_ARMY), 0.5, 2.0);
+            score *= if isGiant { DANGER } else { 1.0 + CROWD * many as Real };
+            let blows = w[this].m_war.m_blows.get(&w[enemy].m_playerIndex).copied().unwrap_or(0.0);
+            score *= 1.0 - (1.0 - REVENGE) * within(blows / MANY_BLOWS, 0.0, 1.0);
+            if current == Some(enemy) {
+                score *= LOYALTY
+            }
+            if best.is_none_or(|(_, least)| score < least) {
+                best = Some((enemy, score))
+            }
+        }
+        best.map(|(enemy, _)| enemy)
+    }
+    /// Whose shots have hit something of mine since the last look, and how many of my things
+    fn countBlows(w: &mut Now, this: Idx<AISkirmishPlayer>, every: u32) {
+        let (me, since) = (w[this].m_player, w.getFrame().saturating_sub(every));
+        let hitter = |w: &Now, obj: Obj| {
+            let body = Object::getActiveBody(w, obj)?;
+            let at = w[body].m_lastDamageTimestamp;
+            let source = w.findObjectByID(w[body].m_lastDamageInfo.in_.m_sourceID).filter(|_| at != u32::MAX && at >= since)?;
+            Object::getPlayerIndex(w, source)
+        };
+        let hits: Vec<u8> = Player::objects(w, me).filter_map(|obj| hitter(w, obj)).collect();
+        let blows = &mut w[this].m_war.m_blows;
+        blows.values_mut().for_each(|it| *it *= BLOWS_FADE);
+        blows.retain(|_, it| *it > 0.1);
+        for player in hits {
+            *blows.entry(player).or_default() += 1.0
+        }
+    }
+
+    // ---- armies
+
+    fn generalship(w: &W, this: Idx<AISkirmishPlayer>) -> &'static Generalship {
+        match w[this].m_difficulty {
+            GameDifficulty::DIFFICULTY_EASY => &EASY,
+            GameDifficulty::DIFFICULTY_NORMAL => &MEDIUM,
+            _ => &HARD,
+        }
+    }
+    fn isAtHome(w: &W, this: Idx<AISkirmishPlayer>, at: &Coord3D) -> bool {
+        let far = w[this].m_baseRadius + AROUND_THE_BASE;
+        distSqr(at, &w[this].m_baseCenter) < far * far
+    }
+    /// Who stands at home and belongs to no army
+    fn atHome(w: &W, this: Idx<AISkirmishPlayer>) -> Vec<Obj> {
+        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
+        // A team that is still being made is waited for, but not for ever: what it lacks may never come.
+        let hasWaited = |team: Idx<Team>| {
+            let began = w[this].m_teamBuildQueue.iter().find(|queued| queued.m_team == Some(team)).map_or(0, |queued| queued.m_frameStarted);
+            began + seconds(w, WAITS_FOR_A_TEAM) as u32 <= w.getFrame()
+        };
+        let isReady = |obj: Obj| w[obj].m_team.is_some_and(|team| w[team].m_active || hasWaited(team));
+        Player::objects(w, w[this].m_player)
+            .filter(|obj| isSoldier(w, *obj) && isReady(*obj) && Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj))
+            .collect()
+    }
+    /// What the fighters of others who stand in its base are worth
+    fn dangerAtHome(w: &W, this: Idx<AISkirmishPlayer>) -> Real {
+        let all = w.the::<PlayerList>().enemiesOf(w[this].m_playerIndex);
+        let far = w[this].m_baseRadius + AROUND_THE_BASE;
+        let isOne = |obj: Obj| isInvader(w, w[this].m_player, obj);
+        let found = iterateObjectsInRangeOf(w, all, Around::Pos(w[this].m_baseCenter), far, DistanceCalculationType::FROM_CENTER_2D, isOne);
+        found.into_iter().map(|(obj, _)| costOf(w, obj)).sum()
+    }
+    /// A new army, when one may be out and it is strong enough
+    fn setOut(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (general, now) = (Self::generalship(w, this), w.getFrame());
+        if w[this].m_war.m_armies.len() >= general.fronts {
+            return;
+        }
+        let mut soldiers = Self::atHome(w, this);
+        let all: Real = soldiers.iter().map(|obj| costOf(w, *obj)).sum();
+        if soldiers.len() < general.smallest || Self::dangerAtHome(w, this) > all * 0.5 {
+            return;
+        }
+        // Another one than those against whom it has armies out
+        let base = w[this].m_baseCenter;
+        let out: Vec<u8> = w[this].m_war.m_armies.iter().map(|army| army.m_whom).collect();
+        let current = w[this].m_currentEnemy;
+        let Some(enemy) = Self::bestEnemy(w, this, &base, current, &out).or(current) else { return };
+        let his = strengthOf(w, enemy, &base);
+        let waited = now.wrapping_sub(w[this].m_war.m_gathersSince) / stepsPerSecond(w);
+        // Who is clearly the stronger one goes at once. Else it waits, and the longer the war the larger the army has to be; but not for ever, since the other one grows too.
+        let large = general.smallest + (w.getFrame() / stepsPerSecond(w) / SECONDS_FOR_ONE_MORE) as usize;
+        let isTime = waited > general.patience && soldiers.len() >= large || waited > general.patience * 3 / 2;
+        if all < his.army * general.caution && !isTime {
+            return;
+        }
+        // A fifth stays: those who stand nearest to the middle of the base.
+        soldiers.sort_by_key(|obj| (distSqr(w[*obj].getPosition(), &base) as i64, w.getID(*obj)));
+        let mut stays = all * 0.2;
+        soldiers.retain(|obj| {
+            let isGuard = stays > 0.0;
+            stays -= costOf(w, *obj);
+            !isGuard
+        });
+        // They leave their teams, whose scripts would call them back, and which the factories make anew only when nobody is in them any more.
+        let home = w[w[this].m_player].m_defaultTeam;
+        for &obj in &soldiers {
+            if w[obj].m_team != home {
+                Object_setTeam(w, obj, home)
+            }
+        }
+        setRecruitable(w, &soldiers, false);
+        let army = Army { m_soldiers: soldiers.iter().map(|obj| w.getID(*obj)).collect(), m_whom: w[enemy].m_playerIndex, m_goal: his.at, m_isHome: false };
+        AIGroup_groupAttackMoveToPosition(w, &soldiers, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI);
+        let war = &mut w[this].m_war;
+        war.m_armies.push(army);
+        war.m_gathersSince = now
+    }
+    /// Where its armies go next
+    fn leadArmies(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let armies = std::mem::take(&mut w[this].m_war.m_armies);
+        if armies.is_empty() {
+            return;
+        }
+        let me = w[this].m_player;
+        let atHome: Real = Self::atHome(w, this).iter().map(|obj| costOf(w, *obj)).sum();
+        // The guns of the base count too, but the original's computers never have many: an army is called when the others are the stronger ones.
+        let danger = Self::dangerAtHome(w, this);
+        let isInDanger = danger > SMALL_ARMY && danger > atHome * 1.5;
+        let mut stays = Vec::new();
+        for mut army in armies {
+            let isMine = |obj: &Obj| Object::getControllingPlayer(w, *obj) == Some(me) && isSoldier(w, *obj);
+            let soldiers: Vec<Obj> = army.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).filter(isMine).collect();
+            // The rest of a beaten army is none any more: it comes home and goes with the next one.
+            let base = w[this].m_baseCenter;
+            if soldiers.len() * 3 < Self::generalship(w, this).smallest {
+                if !soldiers.is_empty() {
+                    setRecruitable(w, &soldiers, true);
+                    AIGroup_groupMoveToPosition(w, &soldiers, &base, false, CommandSourceType::CMD_FROM_AI)
+                }
+                continue;
+            }
+            army.m_soldiers = soldiers.iter().map(|obj| w.getID(*obj)).collect();
+            let middle = middleOf(w, &soldiers);
+            if army.m_isHome && !isInDanger && Self::isAtHome(w, this, &middle) {
+                setRecruitable(w, &soldiers, true);
+                continue; // It is at home again, and the next army begins with it.
+            }
+            // It comes back only if that is shorter than to go on.
+            let isNearHome = distSqr(&middle, &base) < distSqr(&middle, &army.m_goal) * 2.0;
+            if isInDanger && !army.m_isHome && isNearHome && !Self::isAtHome(w, this, &middle) {
+                (army.m_isHome, army.m_goal) = (true, base);
+                AIGroup_groupAttackMoveToPosition(w, &soldiers, &base, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+            } else if !army.m_isHome {
+                Self::goOn(w, this, &mut army, &soldiers, &middle)
+            }
+            stays.push(army)
+        }
+        w[this].m_war.m_armies = stays
+    }
+    /// Who stands somewhere and belongs to nobody, neither to a team nor to an army, comes home: what his scripts have forgotten, and after loading all whose army nobody knows any more.
+    fn callStrays(w: &mut Now, this: Idx<AISkirmishPlayer>) {
+        let (me, base) = (w[this].m_player, w[this].m_baseCenter);
+        let isOut = |obj: Obj| w[this].m_war.m_armies.iter().any(|army| army.m_soldiers.contains(&w.getID(obj)));
+        let isStray = |obj: &Obj| {
+            isSoldier(w, *obj) && w[*obj].m_team == w[me].m_defaultTeam && isIdle(w, *obj) && !Self::isAtHome(w, this, w[*obj].getPosition()) && !isOut(*obj)
+        };
+        let strays: Vec<Obj> = Player::objects(w, me).filter(isStray).collect();
+        if !strays.is_empty() {
+            setRecruitable(w, &strays, true);
+            AIGroup_groupAttackMoveToPosition(w, &strays, &base, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+        }
+    }
+    /// The nearest building of the one against whom it fights, as seen from the army. When he has nothing left, the next enemy from there.
+    fn goOn(w: &mut Now, this: Idx<AISkirmishPlayer>, army: &mut Army, soldiers: &[Obj], middle: &Coord3D) {
+        let whom = w.the::<PlayerList>().getNthPlayer(army.m_whom);
+        let his = strengthOf(w, whom, middle);
+        let (whom, his) = if his.worth > 0.0 {
+            (whom, his)
+        } else {
+            let Some(next) = Self::bestEnemy(w, this, middle, None, &[]) else { return };
+            (next, strengthOf(w, next, middle))
+        };
+        let hasGoal = distSqr(&his.at, &army.m_goal) < NEAR;
+        (army.m_whom, army.m_goal) = (w[whom].m_playerIndex, his.at);
+        // Whoever is at work is left alone.
+        let idle: Vec<Obj> = soldiers.iter().copied().filter(|obj| isIdle(w, *obj)).collect();
+        if !idle.is_empty() && (!hasGoal || idle.len() * 4 > soldiers.len()) {
+            AIGroup_groupAttackMoveToPosition(w, &idle, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+        }
+    }
+    /// By the clock of its scripts it is time for an attack. What its teams are to do then its armies do here; but superweapons and generals' powers wait for the same word, and strike when an army is there, or when they have waited too long.
+    pub fn mayLaunch(w: &Now, this: Idx<AISkirmishPlayer>) -> bool {
+        let isThere = |army: &Army| {
+            let first = army.m_soldiers.iter().find_map(|id| w.findObjectByID(*id));
+            !army.m_isHome && first.is_some_and(|obj| distSqr(w[obj].getPosition(), &army.m_goal) < ARRIVED * ARRIVED)
+        };
+        w[this].m_war.m_armies.iter().any(isThere) || hasWaited(w, w[this].m_player)
+    }
+
+    // ---- superweapons
+
+    /// Whom a superweapon strikes: the one against whom an army is out, or else the one whom it fights. But not the same one all at once: who has just been struck so often that little can be left is left to those who have fired, and the
+    /// richest of the others nearby gets it.
+    pub fn whomToStrike(w: &mut Now, this: Idx<AISkirmishPlayer>) -> Option<Idx<Player>> {
+        let current = Self::getAiEnemy(w, this);
+        let list = w.the::<PlayerList>();
+        let fought = w[this].m_war.m_armies.iter().filter(|army| !army.m_isHome).map(|army| list.getNthPlayer(army.m_whom));
+        let isFree = |enemy: &Idx<Player>| Player::hasAnyObjects(w, *enemy) && strikesOn(w, *enemy) < MOST_STRIKES;
+        if let Some(enemy) = fought.chain(current).find(isFree) {
+            return Some(enemy);
+        }
+        let (me, base) = (w[this].m_player, w[this].m_baseCenter);
+        let all = enemies(w, me).into_iter().filter(isFree);
+        let others = all.map(|player| (player, strengthOf(w, player, &base))).map(|(player, his)| (player, his.worth / (his.far + NEAR)));
+        others.fold(None::<(Idx<Player>, Real)>, |best, it| if best.is_none_or(|best| it.1 > best.1) { Some(it) } else { best }).map(|it| it.0).or(current)
+    }
+    /// It has fired there.
+    pub fn hasStruck(w: &mut Now, this: Idx<AISkirmishPlayer>, whom: Idx<Player>, at: &Coord3D) {
+        let (now, whom) = (w.getFrame(), w[whom].m_playerIndex);
+        let war = &mut w[this].m_war;
+        (war.m_struckAt, war.m_struckWhom, war.m_struckFrame) = (*at, whom, now)
+    }
+}
+/// One of his superweapons has been ready for so many seconds.
+const WAITS_FOR_ARMY: i32 = 30;
+fn hasWaited(w: &W, player: Idx<Player>) -> bool {
+    let long = seconds(w, WAITS_FOR_ARMY) as u32;
+    let isOld = |obj: Obj| {
+        let module = w[obj].m_behaviors.iter().find_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module));
+        module.is_some_and(|module| SpecialPowerModule::isReady(w, module) && SpecialPowerModule::getReadyFrame(w, module) + long < w.getFrame())
+    };
+    Player::objects(w, player).any(|obj| Object::isKindOf(w, obj, KindOfType::KINDOF_FS_SUPERWEAPON) && isOld(obj))
+}
+/// How many computers have fired a superweapon at him in the last minute. Everybody hears that one is on its way.
+fn strikesOn(w: &W, player: Idx<Player>) -> usize {
+    let (whom, now) = (w[player].m_playerIndex, w.getFrame());
+    let isOn = |war: &War| war.m_struckFrame != 0 && war.m_struckWhom == whom && war.m_struckFrame + seconds(w, 60) as u32 > now;
+    w.the::<PlayerList>().m_players.iter().filter(|other| skirmishAI(w, **other).is_some_and(|ai| isOn(&w[ai].m_war))).count()
+}
+/// May new teams take them?
+fn setRecruitable(w: &mut Now, soldiers: &[Obj], may: bool) {
+    for ai in soldiers.iter().filter_map(|obj| w[*obj].m_ai).collect::<Vec<_>>() {
+        w[ai].m_isRecruitable = may
+    }
+}
+fn middleOf(w: &W, soldiers: &[Obj]) -> Coord3D {
+    let sum = soldiers.iter().map(|obj| w[*obj].getPosition()).fold((0.0, 0.0), |(x, y), at| (x + at.x, y + at.y));
+    let many = soldiers.len() as Real;
+    Coord3D { x: sum.0 / many, y: sum.1 / many, z: 0.0 }
+}
+/// The word of its scripts for an attack: does it count now?
+pub fn mayLaunch(w: &Now, player: Idx<Player>) -> bool {
+    skirmishAI(w, player).is_none_or(|ai| AISkirmishPlayer::mayLaunch(w, ai))
+}
+/// A team that is told by its scripts to attack somebody far away: soldiers at home wait for the army instead. Aircraft go by themselves, and so does who is out already.
+pub fn waitsForArmy(w: &W, player: Idx<Player>, team: Idx<Team>) -> bool {
+    isManyPlayers(w)
+        && skirmishAI(w, player).is_some_and(|ai| {
+            let isWaiting = |obj: Obj| isSoldier(w, obj) && AISkirmishPlayer::isAtHome(w, ai, w[obj].getPosition());
+            Team::members(w, team).any(isWaiting) && AISkirmishPlayer::dangerAtHome(w, ai) == 0.0
+        })
+}

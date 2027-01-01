@@ -27,7 +27,7 @@ use crate::engine::*;
 use crate::scripts::*;
 use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
-use computer::PlayerPlayerAI;
+use computer::{AISkirmishPlayerWar, PlayerPlayerAI};
 use damage::ActiveBodyMembers;
 use economy::{BuildAssistant, SupplyWarehouseDockUpdate};
 use enums::*;
@@ -160,7 +160,17 @@ pub(crate) fn subCounter(w: &mut Now, p: &[Parameter]) {
     let counter = w.the_mut::<ScriptEngine>().counter(&p[1]);
     counter.value = counter.value.wrapping_sub(p[0].getInt())
 }
+/// By this flag the scripts of a side say that it is time to attack: by the clock. Among more than eight it is a matter of its armies.
+const LAUNCH_ATTACK: &[u8] = b"_LAUNCH_ATTACK";
 pub(crate) fn setFlag(w: &mut Now, p: &[Parameter]) {
+    if p[1].getBool()
+        && w.the_mut::<ScriptEngine>().flag(&p[0]).name.strip_prefix(LAUNCH_ATTACK).is_some_and(|number| number.iter().all(u8::is_ascii_digit))
+        && isManyPlayers(w)
+        && let Some(player) = engine(w).m_currentPlayer
+        && !computer::mayLaunch(w, player)
+    {
+        return;
+    }
     w.the_mut::<ScriptEngine>().flag(&p[0]).value = p[1].getBool()
 }
 pub(crate) fn pauseTimer(w: &mut Now, p: &[Parameter]) {
@@ -375,6 +385,9 @@ fn approachPath(w: &mut Now, team: Idx<Team>, label: &AsciiString) -> Option<Way
     wayFrom(w, &pos, &path)
 }
 pub(crate) fn doTeamFollowSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
+    if waitsForArmy(w, &p[0]) {
+        return;
+    }
     let Some(team) = teamOf(w, &p[0]) else { return };
     let Some(way) = approachPath(w, team, p[1].getString()) else { return };
     if let (Some(player), Some(first)) = (engine(w).m_currentPlayer, all(w, team).first()) {
@@ -384,12 +397,20 @@ pub(crate) fn doTeamFollowSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
     let cmd = if p[2].getBool() { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM } else { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH };
     groupOf(w, team).into_iter().for_each(|obj| order(w, obj, follow(cmd, way)))
 }
+/// This team is at home, and its player has armies that go together: see war.rs.
+fn waitsForArmy(w: &Now, team: &Parameter) -> bool {
+    let (team, player) = (teamOf(w, team), engine(w).m_currentPlayer);
+    team.zip(player).is_some_and(|(team, player)| computer::waitsForArmy(w, player, team))
+}
 /// This waypoint and all behind it in the map's list. A fault of the original, which means the way: it goes by getNext and not by the links.
 fn behind(w: &W, way: WaypointID) -> Vec<Coord3D> {
     let ways = &w.the::<TerrainLogic>().m_waypoints;
     ways.0.iter().skip_while(|it| it.m_id != way.0).map(|it| it.m_location).collect()
 }
 pub(crate) fn doTeamMoveToSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
+    if waitsForArmy(w, &p[0]) {
+        return;
+    }
     let Some(team) = teamOf(w, &p[0]) else { return };
     let Some(way) = approachPath(w, team, p[1].getString()) else { return };
     let ways = &w.the::<TerrainLogic>().m_waypoints;
@@ -406,6 +427,9 @@ fn inArea(cmd: AICommandType, area: PolygonTriggerRef) -> AICommandParms {
     AICommandParms { m_polygon: area, m_intValue: GuardMode::GUARDMODE_NORMAL.0, ..command(cmd) }
 }
 pub(crate) fn doTeamAttackArea(w: &mut Now, p: &[Parameter]) {
+    if waitsForArmy(w, &p[0]) {
+        return;
+    }
     if let Some(area) = areaOf(w, &p[1]) {
         orderTeam(w, &p[0], |_, _| Some(inArea(AICommandType::AICMD_ATTACK_AREA, area)))
     }
@@ -434,6 +458,9 @@ pub(crate) fn doTeamExitAll(w: &mut Now, p: &[Parameter]) {
     }
 }
 pub(crate) fn doTeamHunt(w: &mut Now, p: &[Parameter]) {
+    if waitsForArmy(w, &p[0]) {
+        return;
+    }
     orderTeam(w, &p[0], |_, _| Some(command(AICommandType::AICMD_HUNT)))
 }
 pub(crate) fn doTeamHuntWithCommandButton(w: &mut Now, p: &[Parameter]) {
@@ -1313,6 +1340,10 @@ pub(crate) fn doSkirmishFireSpecialPowerAtMostCost(w: &mut Now, p: &[Parameter])
         else {
             continue;
         };
+        // Among many it may be another one: see whomToStrike.
+        let striker =
+            if isManyPlayers(w) && Object::isKindOf(w, obj, KindOfType::KINDOF_FS_SUPERWEAPON) { w[player].m_ai.and_then(|ai| w.down(ai)) } else { None };
+        let enemy = striker.and_then(|ai| AISkirmishPlayer::whomToStrike(w, ai)).unwrap_or(enemy);
         let mut location = Player::computeSuperweaponTarget(w, player, power, enemy, radius);
         if let Some(pos) = location.filter(|_| rules(w).specialPower(power).m_type == SpecialPowerType::SPECIAL_SNEAK_ATTACK) {
             // We need to modify the location. We're already calculated the sweet spot, but we need to modify that position if we can't place it in the current location.
@@ -1321,7 +1352,10 @@ pub(crate) fn doSkirmishFireSpecialPowerAtMostCost(w: &mut Now, p: &[Parameter])
             }
         }
         if let Some(pos) = location.filter(|pos| pos.x * pos.x + pos.y * pos.y + pos.z * pos.z > 0.0) {
-            SpecialPowerModule_doSpecialPowerAtLocation(w, obj, power, &pos, INVALID_ANGLE, CommandOption::COMMAND_FIRED_BY_SCRIPT.0 as u32)
+            SpecialPowerModule_doSpecialPowerAtLocation(w, obj, power, &pos, INVALID_ANGLE, CommandOption::COMMAND_FIRED_BY_SCRIPT.0 as u32);
+            if let Some(ai) = striker {
+                AISkirmishPlayer::hasStruck(w, ai, enemy, &pos)
+            }
         }
     }
 }

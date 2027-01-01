@@ -1,11 +1,12 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE]
 //!
-//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is.
+//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `track=FILE` writes what tools/warmap.ts draws.
 
 mod look;
+mod track;
 
 use files::FileSystem;
 use look::Look;
@@ -13,6 +14,7 @@ use object::{Player, PlayerList, Rules};
 use std::sync::Arc;
 use std::time::Instant;
 use threads::Threads;
+use track::Track;
 use world::{Idx, Order, World};
 
 fn main() {
@@ -58,10 +60,16 @@ fn play(words: &[String]) -> Result<(), String> {
 
     let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;
     let mut look = Look::new(&mut w, std::io::BufWriter::new(file), word("teams").and_then(|player| player.parse().ok()));
+    let failed = |error: std::io::Error| error.to_string();
+    let all = computers(&w);
+    let mut track = word("track").map(|path| Track::new(&mut w, path, all)).transpose().map_err(failed)?;
     let (last, mut began) = (number("minutes", 60)? * 60 * steps, Instant::now());
     while w.frame < last && !look.isOver {
         logic::update(&mut w);
         look.frame(&mut w);
+        if let Some(track) = track.as_mut().filter(|_| w.frame % steps == 0) {
+            track.second(&mut w, &look.latest.0, &look.latest.1).map_err(failed)?
+        }
         if w.frame % (60 * steps) == 0 || look.isOver {
             let took = std::mem::replace(&mut began, Instant::now()).elapsed().as_secs_f64();
             look.minute(&mut w, took);
@@ -69,6 +77,9 @@ fn play(words: &[String]) -> Result<(), String> {
                 look.sum(&w)
             }
         }
+    }
+    if let Some(track) = &mut track {
+        track.end().map_err(failed)?
     }
     println!("{}", look.end(&mut w));
     println!("Not there yet: {}", world::missing().join(", "));
