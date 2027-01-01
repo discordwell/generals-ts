@@ -9,6 +9,8 @@
 //! found when it begins (`kind_of`); its name is that of the first one.
 //!
 //! Whose shot throws him a step back has `brace` beside `fire`: he stands braced (`brace`) until the next shot hits him there (`fire_on`), and steps forward again (`recover`) when none has come for a while.
+//!
+//! Who is hit and does not fall flinches now and then, where he stands: `hurt` while he waits, `hurt_aim` while he aims, `hurt_brace` while he stands braced. It is for the eye alone: no shot waits for it, and nothing that he does with his hands is broken off.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
 pub mod state {
@@ -108,6 +110,10 @@ pub struct Playing {
     braces: bool,
     /// When he began what he does now his last rocket was away, and the next one not yet in the mouth.
     is_empty: bool,
+    hit: u8,
+    /// Seconds since the last blow that was not one with the blow before it
+    since_blow: f32,
+    since_flinch: f32,
     chance: u32,
 }
 
@@ -125,8 +131,18 @@ const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The endings that one way to fall may have beside its first
 const ENDINGS: [&str; 3] = ["", "_2", "_3"];
-/// At this part of `recover` and `reload` the next rocket is in the mouth of his launcher.
+/// So many seconds behind his shot the next rocket of who has `brace` comes out of the tube into the mouth of his launcher.
+const NEXT_ROCKET: f32 = 0.46;
+/// At this part of `reload` the next rocket is in the mouth of his launcher.
 const LOADED: f32 = 0.78;
+/// Of those who are hit this part flinches: in a crowd under fire not more than one in three at once.
+const FLINCHES: f32 = 0.25;
+/// Blows that come within so many seconds are one: the burst of a rifle. As long as he flinches at most, so that in a hail of blows the next ones do not begin while the first are still at it.
+const ONE_BLOW: f32 = 0.5;
+/// So many seconds lie at least between two times that one man flinches.
+const FLINCHES_AGAIN: f32 = 1.5;
+/// At this part of the movement of a shot he is back where the shot has found him.
+const SHOT_IS_OVER: f32 = 0.8;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -153,6 +169,9 @@ impl Playing {
             loads_after: f32::INFINITY,
             braces: all.find("brace").is_some(),
             is_empty: false,
+            hit: doing.hit,
+            since_blow: f32::INFINITY,
+            since_flinch: f32::INFINITY,
             chance: doing.number.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
         };
         playing.goal = playing.wanted(doing, all);
@@ -175,6 +194,13 @@ impl Playing {
         self.over = (was + self.passes * step).min(1.0);
         self.over_pace = if step > 0.0 { (self.over - was) / step } else { 0.0 };
         self.since_shot += step;
+        self.since_blow += step;
+        self.since_flinch += step;
+        let is_hit = doing.hit != self.hit && self.since_blow > ONE_BLOW;
+        self.hit = doing.hit;
+        if is_hit {
+            self.since_blow = 0.0;
+        }
         let fired = doing.shots != self.shots;
         self.shots = doing.shots;
         if fired {
@@ -204,7 +230,7 @@ impl Playing {
                 _ => self.further_shot(all),
             };
             self.start(name, all);
-        } else if self.is_thrown_back() && self.since_shot > BRACES_ON {
+        } else if self.is_thrown_back() && self.since_shot > BRACES_ON && self.name != "hurt_brace" {
             self.start("recover", all);
         } else if rounds > 0 && self.is_thrown_back() {
             if self.name != "brace" {
@@ -223,10 +249,16 @@ impl Playing {
                 }
             }
         }
-        if self.goal == "stand" && self.since_shot > self.loads_after && !matches!(self.name, "load" | "touch_down" | "recover") {
+        if self.goal == "stand" && self.since_shot > self.loads_after && !matches!(self.name, "load" | "touch_down" | "recover" | "hurt") {
             self.loads_after = f32::INFINITY;
             if all.find("load").is_some() {
                 self.start("load", all);
+            }
+        }
+        if is_hit && self.since_flinch > FLINCHES_AGAIN && flinches(doing) {
+            if let Some(name) = self.flinch(all) {
+                self.since_flinch = 0.0;
+                self.start(name, all);
             }
         }
         self.set_pace(doing, all);
@@ -319,9 +351,30 @@ impl Playing {
         if is(REALLYDAMAGED) && has("wounded").is_some() { "wounded" } else { "stand" }
     }
 
+    /// How he flinches from where he stands. None: he does something that nothing may break off, or he is still on his way to where he wants to stand.
+    fn flinch(&self, all: &impl Repertoire) -> Option<&'static str> {
+        let is_shot = self.name == "fire" || FURTHER.contains(&self.name);
+        let is_over = self.now.second > SHOT_IS_OVER * all.of(self.now.movement).seconds && !self.has_empty_launcher(all);
+        let name = match self.name {
+            _ if self.over < 1.0 => return None,
+            "stand" | "wounded" => "hurt",
+            "aim" => "hurt_aim",
+            "brace" => "hurt_brace",
+            _ if is_shot && is_over => {
+                if self.braces {
+                    "hurt_brace"
+                } else {
+                    "hurt_aim"
+                }
+            }
+            _ => return None,
+        };
+        all.find(name).map(|_| name)
+    }
+
     /// He stands a step back, where a shot has thrown him, or is on his way there.
     fn is_thrown_back(&self) -> bool {
-        self.braces && (matches!(self.name, "fire" | "brace") || FURTHER.contains(&self.name))
+        self.braces && (matches!(self.name, "fire" | "brace" | "hurt_brace") || FURTHER.contains(&self.name))
     }
 
     /// One of those that he has, and never the same one twice running: then a row of shots is no loop.
@@ -339,8 +392,8 @@ impl Playing {
             "walk" | "run" | "limp" => Carries::Low,
             "take_aim" | "halt" if is_first_half => Carries::Low,
             "set_off" | "dash_off" if !is_first_half => Carries::Low,
-            "stand" | "wounded" | "hurt" | "helmet" | "raise" | "aim" | "lower" | "fire" | "brace" | "recover" | "take_aim" | "halt" | "set_off"
-            | "dash_off" => Carries::High,
+            "stand" | "wounded" | "hurt" | "hurt_aim" | "hurt_brace" | "helmet" | "raise" | "aim" | "lower" | "fire" | "brace" | "recover" | "take_aim"
+            | "halt" | "set_off" | "dash_off" => Carries::High,
             name if FURTHER.contains(&name) => Carries::High,
             _ => return None,
         })
@@ -374,10 +427,11 @@ impl Playing {
     /// Whether the mouth of a launcher is empty now. Who flies through the air does not load.
     fn has_empty_launcher(&self, all: &impl Repertoire) -> bool {
         match self.name {
-            "fire" | "brace" => true,
-            "recover" | "reload" => self.now.second < LOADED * all.of(self.now.movement).seconds,
+            "fire" if !self.braces => true,
+            "fire" | "fire_on" | "fire_on_2" | "fire_on_3" => self.now.second < NEXT_ROCKET,
+            "reload" => self.now.second < LOADED * all.of(self.now.movement).seconds,
             "blown_up" | "flail" => self.is_empty,
-            name => FURTHER.contains(&name),
+            _ => false,
         }
     }
 
@@ -416,7 +470,9 @@ impl Playing {
                 // It begins where he stands, and its largest step is the first: nothing may soften that.
                 (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3") if is_still => 0.03,
                 (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
-                ("fire" | "fire_on" | "fire_on_2" | "fire_on_3", "brace") => 0.1,
+                ("fire" | "fire_on" | "fire_on_2" | "fire_on_3" | "hurt_brace", "brace") => 0.1,
+                // A blow is there at once too.
+                (_, "hurt" | "hurt_aim" | "hurt_brace") => 0.04,
                 // An order takes him out of it: his foot has a long way.
                 _ if self.is_thrown_back() || self.name == "recover" => 0.2,
                 (_, "set_off" | "dash_off") => 0.15,
@@ -451,6 +507,12 @@ impl Playing {
         self.chance ^= self.chance << 5;
         (self.chance >> 8) as f32 / (1 << 24) as f32
     }
+}
+
+/// Whether this blow makes him flinch. It hangs on him and on the blow alone: men who stand side by side and are hit by one blast do not do the same, and what else he does by chance stays as it is.
+fn flinches(doing: &Doing) -> bool {
+    let chance = doing.number.wrapping_add(doing.hit as u32 * 0x2f35).wrapping_mul(0x9e37_79b9) >> 8;
+    (chance as f32) < FLINCHES * (1 << 24) as f32
 }
 
 /// How many rounds have ended in this step: 1 for what is no round and has come to its end, each time.
@@ -860,8 +922,8 @@ mod tests {
         for number in 0..40 {
             let aims = Doing { states: ATTACKING, number, ..Doing::default() };
             let fired = Doing { shots: 1, ..aims };
-            // Behind the shot he stands braced for 1.3 s, and in `recover` the next rocket is in after 1.9 s.
-            for (after, is_empty) in [(2, true), (36, true), (60, true), (90, true), (104, false), (130, false)] {
+            // Nearly half a second behind the shot the next rocket comes into the mouth.
+            for (after, is_empty) in [(2, true), (8, true), (13, true), (15, false), (29, false), (36, false), (60, false), (130, false)] {
                 let mut playing = Playing::begin(&aims, &LAUNCHER);
                 frames(&mut playing, &aims, 30);
                 frames(&mut playing, &fired, after);
@@ -872,6 +934,160 @@ mod tests {
                 let lies = frames(&mut blown, &Doing { states: DYING | EXPLODED_BOUNCING, ..fired }, 60);
                 assert!(flies.iter().chain(&lies).all(|name| name.ends_with("_empty") == is_empty), "{after} pictures behind the shot: {flies:?} {lies:?}");
                 assert!(lies[0].starts_with("crash"), "{lies:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn who_loads_in_a_pause_has_an_empty_launcher_until_the_rocket_is_in() {
+        const LOADS: Man = Man(&[
+            ("stand", 5.0, true, 0.0),
+            ("aim", 4.0, true, 0.0),
+            ("fire", 2.0, false, 0.0),
+            ("reload", 2.0, false, 0.0),
+            ("die_back", 2.2, false, 0.0),
+            ("die_front", 2.2, false, 0.0),
+            ("die_spin", 2.2, false, 0.0),
+            ("die_back_empty", 2.2, false, 0.0),
+            ("die_front_empty", 2.2, false, 0.0),
+            ("die_spin_empty", 2.2, false, 0.0),
+        ]);
+        for (pause, after, is_empty) in [(RELOADING, 2, true), (RELOADING, 44, true), (RELOADING, 49, false), (0, 20, true), (0, 55, true)] {
+            let aims = Doing { states: ATTACKING, number: 3, ..Doing::default() };
+            let mut playing = Playing::begin(&aims, &LOADS);
+            let doing = Doing { states: ATTACKING | pause, shots: 1, ..aims };
+            (0..after).for_each(|_| playing.go_on(&doing, &LOADS, STEP));
+            playing.go_on(&Doing { states: DYING, ..doing }, &LOADS, STEP);
+            let falls = LOADS.0[playing.now.movement].0;
+            assert!(falls.starts_with("die_") && falls.ends_with("_empty") == is_empty, "{after} pictures behind the shot: {falls}");
+        }
+    }
+
+    /// Who fires a launcher or a rifle, and flinches when he is hit
+    const FIGHTS: [Man; 2] = [
+        Man(&[
+            ("stand", 5.0, true, 0.0),
+            ("run", 0.7333, true, 16.0),
+            ("aim", 4.0, true, 0.0),
+            ("fire", 1.0, false, 0.0),
+            ("brace", 4.0, true, 0.0),
+            ("fire_on", 1.0, false, 0.0),
+            ("fire_on_2", 1.0, false, 0.0),
+            ("recover", 1.2, false, 0.0),
+            ("load", 4.0, false, 0.0),
+            ("hurt", 0.5, false, 0.0),
+            ("hurt_aim", 0.3333, false, 0.0),
+            ("hurt_brace", 0.3333, false, 0.0),
+            ("die_back", 2.2, false, 0.0),
+            ("die_front", 2.2, false, 0.0),
+            ("die_spin", 2.2, false, 0.0),
+        ]),
+        Man(&[
+            ("stand", 5.0, true, 0.0),
+            ("run", 0.7333, true, 16.0),
+            ("aim", 4.0, true, 0.0),
+            ("fire", 0.8, false, 0.0),
+            ("load", 3.0, false, 0.0),
+            ("hurt", 0.5, false, 0.0),
+            ("hurt_aim", 0.3333, false, 0.0),
+            ("die_back", 2.2, false, 0.0),
+            ("die_front", 2.2, false, 0.0),
+            ("die_spin", 2.2, false, 0.0),
+        ]),
+    ];
+
+    #[test]
+    fn who_is_hit_flinches_where_he_stands_and_who_aims_is_back_within_a_third_of_a_second() {
+        for (man, states, shots, wait, hurt, back) in [
+            (0, 0, 0, 30, "hurt", "stand"),
+            (0, ATTACKING, 0, 30, "hurt_aim", "aim"),
+            (1, ATTACKING, 0, 30, "hurt_aim", "aim"),
+            (0, ATTACKING, 1, 36, "hurt_brace", "brace"),
+            (0, ATTACKING, 1, 27, "hurt_brace", "brace"),
+        ] {
+            let mut flinched = 0;
+            for number in 0..100 {
+                let begins = Doing { states, number, ..Doing::default() };
+                let mut playing = Playing::begin(&begins, &FIGHTS[man]);
+                (0..20).for_each(|_| playing.go_on(&begins, &FIGHTS[man], STEP));
+                let doing = Doing { shots, ..begins };
+                (0..wait).for_each(|_| playing.go_on(&doing, &FIGHTS[man], STEP));
+                playing.go_on(&Doing { hit: 1, ..doing }, &FIGHTS[man], STEP);
+                if playing.name == hurt {
+                    flinched += 1;
+                    let pictures = if hurt == "hurt" { 15 } else { 10 };
+                    (0..pictures).for_each(|_| playing.go_on(&Doing { hit: 1, ..doing }, &FIGHTS[man], STEP));
+                    assert_eq!(playing.name, back);
+                }
+            }
+            assert!((15..=33).contains(&flinched), "{hurt}: {flinched} of 100");
+        }
+    }
+
+    #[test]
+    fn of_a_crowd_under_fire_not_more_than_one_in_three_flinches_at_once_and_nobody_trembles() {
+        // A blast hits all at once; rifles hit each with three blows within a fifth of a second, some every second and some more often.
+        for (every, blows) in [(90, 1), (27, 3), (11, 3), (1, 1)] {
+            let count = 120;
+            let mut men: Vec<(Playing, Doing, u32, u32)> = (0..count)
+                .map(|number| {
+                    let doing = Doing { states: ATTACKING, number: 400 + number, ..Doing::default() };
+                    (Playing::begin(&doing, &FIGHTS[1]), doing, 1000, 0)
+                })
+                .collect();
+            let mut times = 0;
+            for frame in 0..900 {
+                let mut at_once = 0;
+                for (k, (playing, doing, since, _)) in men.iter_mut().enumerate() {
+                    let of_his = if blows == 1 { frame } else { frame + 7 * k as u32 };
+                    doing.hit = doing.hit.wrapping_add((of_his % every / 3 < blows && of_his % every % 3 == 0) as u8);
+                    playing.go_on(doing, &FIGHTS[1], STEP);
+                    *since += 1;
+                    if playing.name == "hurt_aim" && playing.now.second == 0.0 {
+                        assert!(*since >= 45, "again after {since} pictures");
+                        *since = 0;
+                        times += 1;
+                    }
+                    at_once += (playing.name == "hurt_aim") as u32;
+                }
+                assert!(at_once * 3 <= count, "{at_once} of {count} at once, hit every {every} pictures");
+            }
+            assert!(times > count, "one sees that they are hit: {times} times in half a minute");
+        }
+    }
+
+    #[test]
+    fn a_blow_changes_no_shot_and_breaks_off_no_shot_no_death_and_nothing_that_he_does_with_his_hands() {
+        for (man, all) in FIGHTS.iter().enumerate() {
+            for number in 0..60 {
+                let begins = Doing { states: ATTACKING, number, ..Doing::default() };
+                let (mut calm, mut hit) = (Playing::begin(&begins, all), Playing::begin(&begins, all));
+                let (mut doing, mut flinched) = (begins, false);
+                for frame in 0..900_u32 {
+                    // He fires, has a pause, runs, waits until he has loaded, and dies.
+                    let fires = matches!(frame, 30..=150 | 240..=330) && frame % [30, 27][man] == 0;
+                    doing.shots = doing.shots.wrapping_add(fires as u8);
+                    (doing.states, doing.speed) = match frame {
+                        0..=330 => (ATTACKING, 0.0),
+                        331..=390 => (MOVING, 20.0),
+                        391..=840 => (0, 0.0),
+                        _ => (DYING, 0.0),
+                    };
+                    calm.go_on(&doing, all, STEP);
+                    hit.go_on(&Doing { hit: (frame / 2) as u8, ..doing }, all, STEP);
+                    flinched |= hit.name.starts_with("hurt");
+                    let is_shot = |playing: &Playing| playing.name == "fire" || FURTHER.contains(&playing.name);
+                    if fires {
+                        assert!(is_shot(&calm) && is_shot(&hit) && hit.now.second == 0.0, "at {frame}: {} and {}", calm.name, hit.name);
+                    }
+                    if is_shot(&calm) && calm.now.second < SHOT_IS_OVER * all.of(calm.now.movement).seconds {
+                        assert!(is_shot(&hit) && hit.now.second == calm.now.second, "at {frame}: {} and {}", calm.name, hit.name);
+                    }
+                    if calm.name.starts_with("die_") || calm.name == "run" || hit.name == "load" {
+                        assert!(!hit.name.starts_with("hurt"));
+                    }
+                }
+                assert!(flinched && calm.name == hit.name && hit.name.starts_with("die_"), "{} and {}", calm.name, hit.name);
             }
         }
     }
