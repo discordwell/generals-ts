@@ -10,7 +10,7 @@ use paint::ground::Kind;
 use crate::enhance_ground::Own;
 use crate::enhance_light::Sheet;
 use crate::enhance_tracks::Tracks;
-use crate::enhance_windows::{Beam, Windows};
+use crate::enhance_windows::{Beam, LIGHT_UP, Windows};
 use crate::gl;
 use crate::ground::{Ground, Turn};
 use crate::scene::View;
@@ -477,7 +477,7 @@ void mistOver(inout vec3 c, Soil soil, vec3 level) {
 ";
 
 pub fn pixel() -> String {
-    PIXEL.replace("EXTENT", &format!("{:.1}", Kind::Litter.extent()))
+    LIGHT_UP.to_owned() + &PIXEL.replace("EXTENT", &format!("{:.1}", Kind::Litter.extent()))
 }
 
 #[cfg(test)]

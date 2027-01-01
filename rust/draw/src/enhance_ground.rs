@@ -700,7 +700,7 @@ pub const PIXEL_COLOUR: &str = "
   vec4 c = vec4(soil.colour * colour.rgb * relief(soil.lean), share);
 #endif
   if (soil.snow > 0.) c.rgb = mix(c.rgb, snowLit(c.rgb, soil.lean), soil.snow);
-  if (over.b > 0.) c.rgb += soil.colour * vec3(1.12, .84, .40) * over.b; // from windows
+  if (over.b > 0.) c.rgb = lightUp(c.rgb, soil.colour, over.b);
   shineOn(c.rgb, soil, likes, pool);
   mistOver(c.rgb, soil, colour.rgb);
 ";

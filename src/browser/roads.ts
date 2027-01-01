@@ -32,13 +32,16 @@ export class Roads {
       if (sides.every(side => side >= -0.01) || sides.every(side => side <= 0.01)) this.kinds[row * this.columns + column] = kind
     }
   }
-  /** Those with a road, for rust/draw/src/enhance_roads.rs: `kind`, how many, and for each four of them that are a cell of the map its column, its row in the upper half, and a bit for each of the four. */
+  /** Those with a road, for rust/draw/src/enhance_roads.rs: `kind`, how many, and for each four of them that are a cell of the map its column, its row in the upper half, and a bit for each of the four, and above them another one for each that is paved. */
   words(kind: number): Uint32Array {
     const words = [kind, 0], rows = this.kinds.length / this.columns
     for (let row = 0; row < rows; row += 2) {
       for (let column = 0; column < this.columns; column += 2) {
         let bits = 0
-        for (let k = 0; k < 4; k++) if (this.kinds[(row + (k >> 1)) * this.columns + column + (k & 1)]) bits |= 1 << k
+        for (let k = 0; k < 4; k++) {
+          const kind = this.kinds[(row + (k >> 1)) * this.columns + column + (k & 1)]
+          if (kind) bits |= (kind === Lies.ROAD ? 0x11 : 1) << k
+        }
         if (bits) words.push(column / 2 | row / 2 << 16, bits)
       }
     }

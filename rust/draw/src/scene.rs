@@ -925,6 +925,11 @@ impl Scene {
             roads.lay(view, ground, [sand, ground.light()], much, (self.skins[&SHROUD].texture, self.weather.shroud));
             ground.roads = roads;
         }
+        if !self.green.lit.is_empty() && ground.grown.texture != 0 && self.enhance.has(0, Without::Rich) {
+            let mut roads = std::mem::take(&mut ground.roads);
+            roads.light(view, ground, &self.green.lit, &ground.grown);
+            ground.roads = roads;
+        }
         self.tracks.lay_dust(view, ground);
         true
     }

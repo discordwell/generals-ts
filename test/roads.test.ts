@@ -13,7 +13,10 @@ test('a map may be as large as it likes and full of roads', () => {
   const road = { m_vb: { f32: Float32Array.of(0, 0, far, 0, far, far, 0, far) }, m_ib: Uint16Array.of(0, 1, 2, 0, 2, 3), m_numVertex: 4, m_uniqueID: 1 }
   const words = new Roads({ m_roads: [road], m_numRoads: 1, m_roadTypes: [] } as unknown as W3DRoadBuffer).words(9)
   assert.deepEqual([words[0], words[1], words.length], [9, across * across, 2 + 2 * across * across])
-  assert.deepEqual([...words.slice(-2)], [across - 1 | across - 1 << 16, 0b1111])
+  assert.deepEqual([...words.slice(-2)], [across - 1 | across - 1 << 16, 0b1111_1111])
+  // The ground is seen through one that is not paved.
+  const dirt = new Roads({ m_roads: [road], m_numRoads: 1, m_roadTypes: [{ getUniqueID: () => 1, getPath: () => 'dirt.tga' }] } as unknown as W3DRoadBuffer).words(9)
+  assert.equal(dirt.at(-1), 0b1111)
 })
 
 // Found with the editor: a road that goes straight over ground that falls by a step here and there had holes where the ground came through.

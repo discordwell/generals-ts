@@ -163,6 +163,20 @@ pub fn walls(faces: &[Face]) -> Vec<Wall> {
         .collect()
 }
 
+impl Beam {
+    /// `along`: what is before the wall is on its right.
+    pub fn new(middle: [f32; 2], along: [f32; 2], half: f32, row: usize) -> Beam {
+        Beam { place: [middle[0], middle[1], along[0], along[1]], size: [half, row as f32] }
+    }
+    /// The least and the greatest of where its light may fall
+    pub fn bounds(&self) -> [[f32; 2]; 2] {
+        let [x, y, a, b] = self.place;
+        let long = self.size[0] + 0.5 * REACH;
+        let corners = [(-long, 0.0), (long, 0.0), (-long, REACH), (long, REACH)].map(|(along, away)| [x + a * along + b * away, y + b * along - a * away]);
+        [f32::min, f32::max].map(|pick| [0, 1].map(|k| corners.iter().map(|corner| corner[k]).reduce(pick).unwrap()))
+    }
+}
+
 impl Wall {
     /// Of a house that stands here, with this row
     fn beam(&self, unit: &Unit, row: usize) -> Beam {
@@ -170,7 +184,7 @@ impl Wall {
         let half = 0.5 * self.long * unit.scale;
         let from = add(unit.place, rotate(turn, [self.from[0] * unit.scale, self.from[1] * unit.scale, 0.0]));
         let along = rotate(turn, [self.along[0], self.along[1], 0.0]);
-        Beam { place: [from[0] + half * along[0], from[1] + half * along[1], along[0], along[1]], size: [half, row as f32] }
+        Beam::new([from[0] + half * along[0], from[1] + half * along[1]], [along[0], along[1]], half, row)
     }
     fn points(&self, row: usize) -> impl Iterator<Item = (u32, [Point; 3])> + '_ {
         self.faces.iter().map(move |face| {
@@ -314,6 +328,14 @@ fn built(vertex: &str, pixel: &str, is_flat: bool) -> u32 {
     program
 }
 
+/// What the light does to a ground of the colour `paint`, which is `c` without it. However bright that is, snow too, it stays darker than a lit window is by night, which has some .8, .8, .6.
+pub const LIGHT_UP: &str = "
+vec3 lightUp(vec3 c, vec3 paint, float much) {
+  vec3 room = max(vec3(.70, .60, .42) - c, .001);
+  return c + room * (1. - exp(-paint * vec3(1.45, 1.1, .52) * much / room));
+}
+";
+
 /// Each instance is the wall at another height, and only the points at that height lie in its row.
 const WALL: &str = "
 layout(location=0) in vec4 point; // Point
@@ -371,7 +393,7 @@ void main() {
     float along = at.x + float(i) * wide;
     light += exp(-.25 * float(i * i)) * step(abs(along), halfAndRow.x) * texture(skin, vec2(.5 + .5 * along / halfAndRow.x, (halfAndRow.y + .5) / ROWS)).r;
   }
-  pixel = vec4(0., 0., .9 * min(.75 * light, 1.) * exp(-.115 * at.y) * smoothstep(REACH, .55 * REACH, at.y), 0.);
+  pixel = vec4(0., 0., .9 * min(1.1 * light, 1.) * exp(-.115 * at.y) * smoothstep(REACH, .55 * REACH, at.y), 0.);
 }
 ";
 
@@ -434,6 +456,8 @@ mod tests {
         let out = [b, -a];
         assert!([x - 130.0, y - 50.0, out[0] - 1.0, out[1]].iter().all(|off| off.abs() < 0.01), "{x} {y} {out:?}");
         assert!((size[0] - 40.0).abs() < 0.01 && size[1] == 3.0);
+        let [[left, low], [right, high]] = wall.beam(&unit, 3).bounds();
+        assert!([left - x, right - x - REACH, low - y + 40.0 + 0.5 * REACH, high - y - 40.0 - 0.5 * REACH].iter().all(|off| off.abs() < 0.01));
     }
 
     /// Lamps, beams and flames shone as the windows of a house do, around each derrick and along each wall.
