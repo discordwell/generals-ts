@@ -200,16 +200,17 @@ export class EffectRows {
   }
 
   private system(system: ParticleSystem, look: number, box: AABoxClass): void {
-    const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
+    const isHot = ((look >>> 16) & 255) === HEAT, count = system.getParticleCount(), isCrowd = !isHot && count > MOST_PARTICLES
     let to = this.puffs.room(count)
-    const isHot = ((look >>> 16) & 255) === HEAT
     const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
-    for (let p = system.getFirstParticle(), left = count; p && left > 0; p = p.m_systemNext, left--) {
+    // Of a crowd no more than so many are shown, and only who is in sight counts.
+    for (let p = system.getFirstParticle(), left = isCrowd ? MOST_PARTICLES : count; p; p = p.m_systemNext) {
       const row = p.m_row
-      if (!isIn(box, row, BESIDE)) {
+      if (left === 0 || !isIn(box, row, isCrowd ? 0 : BESIDE)) {
         this.puffs.count--
         continue
       }
+      left--
       f32[to] = from[row + POS]!
       f32[to + 1] = from[row + POS + 1]!
       f32[to + 2] = from[row + POS + 2]!

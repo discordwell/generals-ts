@@ -218,15 +218,15 @@ fn angle_from_up(x: f32, y: f32) -> f32 {
     }
 }
 
-/// MAX_POINTS_PER_GROUP: of a system no more than its oldest ones are shown.
+/// MAX_POINTS_PER_GROUP: of a system no more than the oldest ones in sight are shown.
 const MOST: usize = 512;
 
 /// All that are in the air, in the order of their numbers
 #[derive(Default)]
 pub struct Particles {
     list: Vec<Particle>,
-    /// Systems that have had more than `MOST`, and how many of each there are
-    crowds: BTreeMap<u32, usize>,
+    /// Systems that have had more than `MOST`: whether there are any left of each, and how many of them have been in sight
+    crowds: BTreeMap<u32, (bool, usize)>,
     /// Of those in bands: system and place in the list
     bands: Vec<(u32, u32)>,
 }
@@ -257,23 +257,29 @@ impl Particles {
             true
         });
         self.list.extend_from_slice(born);
-        self.crowds.extend(born.iter().filter(|particle| particle.is_in_crowd != 0).map(|particle| (particle.system, 1)));
+        self.crowds.extend(born.iter().filter(|particle| particle.is_in_crowd != 0).map(|particle| (particle.system, (true, 0))));
     }
 
     /// Adds how they look now, `steps` after the last time. Of bands only what is in the box counts, whose middle and extent this is (`W3DParticleSystemManager::doParticles`): so they end there, or take a short cut.
     pub fn show(&mut self, steps: u32, [middle, extent]: [Vector; 2], puffs: &mut Vec<Puff>, joints: &mut Vec<Joint>) {
         self.bands.clear();
-        self.crowds.retain(|_, shown| std::mem::take(shown) > 0);
+        self.crowds.retain(|_, (is_there, shown)| {
+            *shown = 0;
+            std::mem::take(is_there)
+        });
         for (at, particle) in self.list.iter().enumerate() {
-            if let Some(shown) = self.crowds.get_mut(&particle.system) {
-                *shown += 1;
-                if *shown > MOST {
+            let is_in_sight = (0..3).all(|k| (particle.place[k] - middle[k]).abs() <= extent[k] + particle.size);
+            if let Some((is_there, shown)) = self.crowds.get_mut(&particle.system) {
+                *is_there = true;
+                // Only who is in sight counts.
+                *shown += is_in_sight as usize;
+                if !is_in_sight || *shown > MOST {
                     continue;
                 }
             }
             if !particle.is_of_band() {
                 puffs.push(particle.puff(steps));
-            } else if (0..3).all(|k| (particle.place[k] - middle[k]).abs() <= extent[k] + particle.size) {
+            } else if is_in_sight {
                 self.bands.push((particle.system, at as u32));
             }
         }
@@ -340,6 +346,27 @@ mod tests {
         let (mut puffs, mut joints) = (Vec::new(), Vec::new());
         all.show(0, [[0.0; 3], [100.0; 3]], &mut puffs, &mut joints);
         assert_eq!(joints.iter().map(|joint| joint.place[0]).collect::<Vec<_>>(), [0.0, 20.0, 101.0]);
+    }
+
+    #[test]
+    fn of_a_crowd_those_count_that_are_in_sight() {
+        let one = |number: u32| Particle {
+            number,
+            left: NEVER,
+            system: 3,
+            is_in_crowd: (number > MOST as u32) as u32,
+            place: [if number <= 300 { 500.0 } else { 0.0 }, 0.0, 0.0],
+            ..Particle::default()
+        };
+        let mut all = Particles::default();
+        all.go_on(0, &[], &(1..=900).map(one).collect::<Vec<_>>());
+        let mut shown = |extent: f32| {
+            let mut puffs = Vec::new();
+            all.show(0, [[0.0; 3], [extent; 3]], &mut puffs, &mut Vec::new());
+            puffs.len()
+        };
+        // The first 300 are out of sight, and a picture in which nobody is seen does not make them forgotten.
+        assert_eq!([shown(100.0), shown(-1.0), shown(100.0), shown(1000.0)], [512, 0, 512, 512]);
     }
 
     #[test]
