@@ -20,6 +20,7 @@
 //   --cheat 1:40+20   player 1 sends for 20 seconds orders that nobody can give: for what is not his or that he may not have, in the name of the relay, and bytes that are no order at all
 //   --room 17         with --rust: a whole game among 2 to 8 that follows from the number, people and computers, all armies, with one or several troubles. At its end a line says how it went
 //   --referee FILE    with --rust: this program, `rust/x run line where` says it, plays along beside the relay and is right where two differ
+//   --list 1-80       only says what the rooms of these numbers are
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
 //   --recording       the recording of each player is played afterwards, by a fresh engine, and the sums that stand in it have to come out again
@@ -86,7 +87,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
-  snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, another: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, another: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, list: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, recording: { type: 'boolean', default: false }, flip: { type: 'string' }, referee: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
@@ -854,6 +855,11 @@ if (!values.player && !values.relay) {
   const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(known))
   const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, sides, sleep, cheat, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, crash, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
+  if (values.list) {
+    const [from, to] = values.list.split('-').map(Number) as [number, number]
+    for (let number = from; number <= to; number++) console.log(`${number} ${JSON.stringify(roomOf(number))}`)
+    process.exit()
+  }
   if (values.room) games.splice(0, Infinity, [`room ${values.room}`, roomOf(Number(values.room))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
