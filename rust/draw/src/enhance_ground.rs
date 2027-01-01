@@ -1,4 +1,4 @@
-//! "Enhanced", pictures from step 2 on: ground that we have drawn ourselves (rust/paint) in the place of the game's tiles, for the kinds of ground that have one. The others stay what they are.
+//! "Upscaled", pictures from step 2 on: ground that we have drawn ourselves (rust/paint) in the place of the game's tiles, for the kinds of ground that have one. The others stay what they are.
 //!
 //! What a cell is made of the map says, as before. Ours lies by its place in the world and not by the tile, shifted here and there, so nothing repeats before the eye. It takes the middle colour of the player's own tile, how
 //! far that goes from it and to which other colour, so that a map looks as its makers meant and units stand out from it as before. Where two kinds meet, the one that lies higher comes through first.
@@ -16,13 +16,16 @@ use crate::store::Table;
 const SQUARE: u32 = 4;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
-const ROW: u32 = 4;
+const ROW: u32 = 3;
 
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
 const LOOKS: u32 = 8;
 const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
+
+/// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter.
+const GRAIN: f32 = 0.8;
 
 /// One of the map's tiles, as the page has seen it
 #[repr(C)]
@@ -36,31 +39,16 @@ struct Class {
     middle: [f32; 3],
     /// How far its grain usually goes from the middle, as a part of it
     fine: f32,
-    /// To which other colour it goes, usually so far
+    /// To which other colour it goes, usually so far. Of a ground in patches (`is_patchy`) the way from its one colour to the other
     tone: [f32; 3],
     /// The same for its worlds
     broad: f32,
 }
 impl Plain for Class {}
 
-/// How a kind lies on the ground
-#[derive(Clone, Copy)]
-enum Way {
-    /// Shifted here and there
-    Loose = 0,
-    /// By the cells of the map
-    Set = 1,
-    /// Upright on what is steep, and another kind on top
-    Wall = 2,
-}
-
-fn way(kind: Kind) -> (Way, Kind) {
-    match kind {
-        Kind::Cobbles => (Way::Set, kind),
-        Kind::Cliff => (Way::Wall, Kind::Rock),
-        Kind::SnowyRock => (Way::Wall, Kind::Snow),
-        _ => (Way::Loose, kind),
-    }
+/// It has one colour and, in patches, another one.
+fn is_patchy(kind: Kind) -> bool {
+    kind == Kind::Tufts
 }
 
 #[derive(Default)]
@@ -73,6 +61,8 @@ pub struct Own {
     textures: [u32; 3],
     /// Where in them a kind lies
     layers: Vec<Option<u32>>,
+    /// How much of each kind has its other colour
+    shares: Vec<f32>,
 }
 
 impl Own {
@@ -105,11 +95,13 @@ impl Own {
     /// A bit for each kind that this map has
     pub fn wanted(&self) -> u32 {
         let kinds = self.classes.iter().filter_map(|class| KINDS.get(class.kind as usize));
-        kinds.fold(0, |all, &kind| all | 1 << kind as u32 | 1 << way(kind).1 as u32)
+        kinds.fold(0, |all, &kind| all | 1 << kind as u32)
     }
 
-    /// The kinds have come onto the card: `layers` says for each where it lies, or -1.
-    pub fn set_pictures(&mut self, [looks, slopes]: [u32; 2], layers: &[u32]) {
+    /// The kinds have come onto the card. The block says for each where it lies, or -1, and then for each how much of it has its other colour.
+    pub fn set_pictures(&mut self, [looks, slopes]: [u32; 2], block: &[u32]) {
+        let (layers, shares) = block.split_at(block.len() / 2);
+        self.shares = shares.iter().map(|&share| f32::from_bits(share)).collect();
         if self.textures[2] == 0 {
             self.textures[2] = wide();
         }
@@ -130,21 +122,12 @@ impl Own {
             .classes
             .iter()
             .flat_map(|class| {
-                let there = KINDS.get(class.kind as usize).and_then(|&kind| {
-                    let (way, top) = way(kind);
-                    Some((kind, way, top, self.layer(kind)?, self.layer(top)?))
-                });
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
-                // Snow with earth in it goes both ways alike. Other grounds are of one colour, and only some of it is of another.
-                let back = if matches!(there, Some((Kind::Thaw | Kind::SnowyRock, ..))) { 1.0 } else { 0.35 };
-                let first = match there {
-                    Some((kind, way, top, layer, top_layer)) => {
-                        [[layer as f32, 1.0 / kind.extent(), way as u32 as f32, class.fine], [top_layer as f32, 1.0 / top.extent(), 0.0, 0.0]]
-                    }
-                    None => [[-1.0, 0.0, 0.0, 0.0]; 2],
-                };
-                [first[0], [r, g, b, class.broad], [u, v, w, back], first[1]]
+                let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else { return [[-1.0; 4]; 3] };
+                // Patches are either of the one colour or of the other. Other grounds have one colour, and go only a little way from the other one.
+                let back = if is_patchy(kind) { 2.0 + self.shares.get(kind as usize).copied().unwrap_or(0.0) } else { 0.35 };
+                [[layer as f32, 1.0 / kind.extent(), 0.0, GRAIN * class.fine], [r, g, b, class.broad], [u, v, w, back]]
             })
             .collect();
         let table = self.table.get_or_insert_with(|| Table::new(ROW, gl::RGBA32F));
@@ -196,8 +179,8 @@ fn wide() -> u32 {
 
 pub const BETWEEN: &str = "
 #ifdef OWN
-flat VARYING vec4 firstClass[4];
-flat VARYING vec4 secondClass[4];
+flat VARYING vec4 firstClass[3];
+flat VARYING vec4 secondClass[3];
 #endif
 ";
 
@@ -210,14 +193,14 @@ uniform sampler2D classes;
 pub const VERTEX: &str = "
 #ifdef OWN
   int one = int(look.w >> 8 & 255u) - 1, two = int(look.w >> 16 & 255u) - 1;
-  for (int k = 0; k < 4; k++) {
+  for (int k = 0; k < 3; k++) {
     firstClass[k] = one < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, one), 0);
     secondClass[k] = two < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, two), 0);
   }
 #endif
 ";
 
-/// A class is four rows: layer, one over its extent, `Way`, grain; the middle colour and the worlds; the other one and how far it goes away from that; layer and one over the extent of what lies on top of a wall.
+/// A class is three rows: layer, one over its extent, nothing, grain; the middle colour and the spots; the other one and how far it goes away from that, or for patches 2 and how much has the other one.
 pub const PIXEL: &str = "
 #ifdef OWN
 uniform highp sampler2DArray looks; // grain, tone, height, worlds
@@ -238,51 +221,22 @@ void lay(vec3 at, vec2 dx, vec2 dy, out vec4 look, out vec2 slope) {
 vec2 shift(float k) { return fract(vec2(.754877, .569840) * k); }
 
 // `theirs` stays where there is none of ours.
-Soil soilOf(vec4 kind[4], vec3 theirs, vec3 theirLean) {
-  if (kind[0].x < 0.) return Soil(theirs, theirLean, .5);
+Soil soilOf(vec4 kind[3], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown, vec3 theirLean) {
+  if (kind[0].x < 0.) return Soil(textureGrad(tiles, tile, tileRight, tileDown).rgb, theirLean, .5);
   vec4 look, other; vec2 slope, turn;
-  vec3 lean;
-  float layer = kind[0].x, scale = kind[0].y, way = kind[0].z;
+  float layer = kind[0].x, scale = kind[0].y;
   vec2 at = world.xy * scale, dx = right.xy * scale, dy = down.xy * scale;
-  if (way == 0.) {
-    float k = wideNear.x * 9., whole = floor(k);
-    lay(vec3(at + shift(whole), layer), dx, dy, look, slope);
-    lay(vec3(at + shift(whole + 1.), layer), dx, dy, other, turn);
-    float k2 = smoothstep(.3, .7, k - whole + .5 * (other.z - look.z));
-    look = mix(look, other, k2);
-    slope = mix(slope, turn, k2);
-    lean = vec3(-slope, 0.);
-  } else if (way == 1.) {
-    lay(vec3(at, layer), dx, dy, look, slope);
-    lean = vec3(-slope, 0.);
-  } else {
-    vec3 share = pow(abs(up), vec3(6.));
-    share /= share.x + share.y + share.z;
-    float down1 = down.z * scale, right1 = right.z * scale;
-    look = vec4(0.);
-    lean = vec3(0.);
-    if (share.x > .02) {
-      lay(vec3(at.y, world.z * scale, layer), vec2(dx.y, right1), vec2(dy.y, down1), other, turn);
-      look += share.x * other;
-      lean -= share.x * vec3(0., turn);
-    }
-    if (share.y > .02) {
-      lay(vec3(at.x + .37, world.z * scale, layer), vec2(dx.x, right1), vec2(dy.x, down1), other, turn);
-      look += share.y * other;
-      lean -= share.y * vec3(turn.x, 0., turn.y);
-    }
-    if (share.z > .02) {
-      float ratio = kind[3].y / scale;
-      lay(vec3(at * ratio, kind[3].x), dx * ratio, dy * ratio, other, turn);
-      look += share.z * other;
-      lean -= share.z * vec3(turn, 0.);
-    }
-  }
+  float k = wideNear.x * 9., whole = floor(k);
+  lay(vec3(at + shift(whole), layer), dx, dy, look, slope);
+  lay(vec3(at + shift(whole + 1.), layer), dx, dy, other, turn);
+  float part = smoothstep(.3, .7, k - whole + .5 * (other.z - look.z));
+  look = mix(look, other, part);
+  slope = mix(slope, turn, part);
   float value = 2.9 * (kind[0].w * (look.x * 2. - 1.) + kind[1].w * (look.w * 2. - 1. + .5 * (wideFar.y + wideNear.y - 1.)));
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
-  tone = (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
-  vec3 colour = kind[1].rgb * max(.15, 1. + value) + kind[2].rgb * tone;
-  return Soil(max(colour, 0.), lean, look.z);
+  tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
+  vec3 colour = (kind[1].rgb + kind[2].rgb * tone) * max(.15, 1. + value);
+  return Soil(max(colour, 0.), vec3(-slope, 0.), look.z);
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged.
@@ -323,11 +277,11 @@ pub const PIXEL_COLOUR: &str = "
     lean = bent(up, world, dot(slope, tileRight.xy), dot(slope, tileDown.xy), DEEP) - up;
   }
 #endif
-  Soil soil = soilOf(firstClass, textureGrad(first, pictures.xy, tileRight.xy, tileDown.xy).rgb, lean);
+  Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy, lean);
   float share = 1.;
 #if PICTURES == 2
   if (colour.a > 0.) {
-    Soil upper = soilOf(secondClass, textureGrad(second, pictures.zw, tileRight.zw, tileDown.zw).rgb, lean);
+    Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw, lean);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k));
   }

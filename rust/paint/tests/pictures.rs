@@ -1,14 +1,13 @@
 //! A picture has no line in it that is not meant: neither where its sides meet nor inside.
 #![allow(clippy::disallowed_methods)]
-use paint::ground::{KINDS, Kind, paint};
+use paint::ground::{KINDS, paint};
 
 #[test]
 fn nothing_jumps_from_one_row_to_the_next() {
-    for kind in KINDS.into_iter().filter(|kind| !matches!(kind, Kind::Concrete | Kind::Asphalt | Kind::Cobbles)) {
+    for kind in KINDS {
         let picture = paint(kind, 512);
         let size = picture.size;
-        // The layers of a wall lie from side to side.
-        for across in [false, true].into_iter().skip(matches!(kind, Kind::Cliff | Kind::SnowyRock) as usize) {
+        for across in [false, true] {
             let at = |line: usize, k: usize| if across { k * size + line % size } else { line % size * size + k };
             // How far the slope up or to the side is from what it is on both sides of it: a step makes a thin line there.
             let steps: Vec<f32> = (0..size)

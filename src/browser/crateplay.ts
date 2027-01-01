@@ -54,7 +54,12 @@ export class CratePlayer implements CrateHere {
   take(what: number, number: number, bytes: Uint8Array): void {
     this.isNew = true
     const name = TOLD[what]!
-    if (name !== TOLD[TELL.RESTART]) return void this.with(drawing => drawing.tell(name, number, bytes))
+    if (name !== TOLD[TELL.RESTART]) {
+      return void this.with(drawing => {
+        drawing.tell(name, number, bytes)
+        if (what === TELL.GROUND && this.enhance >> 8 >= 2) this.own.look(drawing) // While the map loads there is time to draw them.
+      })
+    }
     this.with(drawing => drawing.destroy())
     this.drawing = this.isBroken || this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
   }

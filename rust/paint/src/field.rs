@@ -189,22 +189,6 @@ impl Field {
         all
     }
 
-    /// Sharp backs in place of soft hills, 0 to 1
-    pub fn backs(size: usize, across: usize, layers: u32, gain: f32, seed: u32) -> Field {
-        let mut all = Field::flat(size, 0.0);
-        let (mut height, mut sum) = (1.0, 0.0);
-        for layer in 0..layers {
-            let across = across << layer;
-            if 2 * across > size {
-                break;
-            }
-            all = all.with(&Field::noise(size, across, seed.wrapping_add(layer * 6971)), |k, l| k + height * (1.0 - (l.abs() * 1.6).min(1.0)));
-            sum += height;
-            height *= gain;
-        }
-        all.map(|k| k / sum)
-    }
-
     /// Seeds in a net of `across` by `down`, each somewhere in its own mesh; `wild` from 0 to 1 says how far from its middle. `push` moves the points, in seeds.
     pub fn cells(size: usize, across: usize, down: usize, wild: f32, seed: u32, push: Option<(&Field, &Field, f32)>) -> Cells {
         let seeds: Vec<[f32; 3]> = (0..across * down)

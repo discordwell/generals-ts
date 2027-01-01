@@ -12,7 +12,9 @@ const WORKERS = 2
 /** One that enhance_ground.rs binds anew for each draw */
 const UNIT = 10
 
-interface Painted { kind: number; look: ArrayBuffer; slope: ArrayBuffer }
+/** `share`: how much of it has its other colour, if it is a ground in patches: as enhance_ground.rs tells the two apart. */
+interface Painted { kind: number; look: ArrayBuffer; slope: ArrayBuffer; share: number }
+const IS_OTHER = [0.42 * 255, 0.58 * 255] as const
 
 /** Variants of each puff, and points on a side */
 const VARIANTS = 4, PUFF_SIZE = 512
@@ -46,7 +48,13 @@ export async function paintHere(link: ReturnType<typeof linkTo>, module: WebAsse
   }
   for (const kind of kinds) {
     const [look, slope] = drawing.paintGround(kind, SIZE)
-    link.send('painted', { kind, look, slope } satisfies Painted, [look, slope])
+    const points = new Uint8Array(look)
+    let share = 0
+    for (let at = 1; at < points.length; at += 4) {
+      const k = Math.min(1, Math.max(0, (points[at]! - IS_OTHER[0]) / (IS_OTHER[1] - IS_OTHER[0])))
+      share += k * k * (3 - 2 * k) / (SIZE * SIZE)
+    }
+    link.send('painted', { kind, look, slope, share } satisfies Painted, [look, slope])
   }
 }
 
@@ -55,6 +63,7 @@ export class OwnGrounds {
   /** Bits by kind: what the textures have a place for */
   private wanted = 0
   private readonly layers = new Int32Array(KINDS.length).fill(-1)
+  private readonly shares = new Float32Array(KINDS.length)
   private looks: WebGLTexture | null = null
   private slopes: WebGLTexture | null = null
   private come: Painted[] = []
@@ -65,15 +74,16 @@ export class OwnGrounds {
 
   constructor(gl: WebGL2RenderingContext) { this.gl = gl }
 
-  /** Before the ground is drawn, whose textures are bound already: only the unit UNIT is free. */
+  /** When a map has come, and before its ground is drawn, whose textures are bound already: only the unit UNIT is free. */
   look(drawing: Drawing): void {
     this.gl.activeTexture(this.gl.TEXTURE0 + UNIT)
     const wanted = drawing.ownGrounds()
     if (wanted & ~this.wanted || (wanted && this.looks && !this.gl.isTexture(this.looks))) this.order(wanted)
     const next = this.come.shift() // One for a picture, so that none is held up.
     if (next) this.put(next)
-    if (wanted && this.looks && (next || this.toldTo !== drawing || this.told !== wanted)) {
-      drawing.setOwnGrounds(this.looks, this.slopes!, this.layers)
+    // The ground changes once, when all of them are there.
+    if (wanted && this.looks && this.waiting === 0 && (this.toldTo !== drawing || this.told !== wanted)) {
+      drawing.setOwnGrounds(this.looks, this.slopes!, this.layers, this.shares)
       this.toldTo = drawing
       this.told = wanted
     }
@@ -86,6 +96,7 @@ export class OwnGrounds {
     gl.deleteTexture(this.looks)
     gl.deleteTexture(this.slopes)
     this.wanted = wanted
+    this.told = 0
     this.come = []
     this.layers.fill(-1)
     const kinds = KINDS.flatMap((_, kind) => (wanted >> kind & 1 ? [kind] : []))
@@ -114,17 +125,18 @@ export class OwnGrounds {
     return texture
   }
 
-  private put({ kind, look, slope }: Painted): void {
+  private put({ kind, look, slope, share }: Painted): void {
     const { gl } = this, target = gl.TEXTURE_2D_ARRAY
     let bits = this.wanted & ((1 << kind) - 1), layer = 0
     for (; bits; bits &= bits - 1) layer++
     gl.bindTexture(target, this.looks)
     gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(look))
-    gl.generateMipmap(target)
+    if (this.waiting === 1) gl.generateMipmap(target)
     gl.bindTexture(target, this.slopes)
     gl.texSubImage3D(target, 0, 0, 0, layer, SIZE, SIZE, 1, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(slope))
-    gl.generateMipmap(target)
+    if (this.waiting === 1) gl.generateMipmap(target)
     this.layers[kind] = layer
+    this.shares[kind] = share
     this.waiting--
   }
 }

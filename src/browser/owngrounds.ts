@@ -1,18 +1,17 @@
-// "Enhanced": which of the grounds that we have drawn ourselves (rust/paint) stands for a kind of ground of the player's game. It follows from the words by which his own rules name and class that kind, and from his picture of it
+// "Upscaled": which of the grounds that we have drawn ourselves (rust/paint) stands for a kind of ground of the player's game. It follows from the words by which his own rules name and class that kind, and from his picture of it
 // come only the middle colour, how far it goes from that and to which other colour. All of it is worked out here, on his machine.
 
 import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
 
 /** In the order of rust/paint/src/ground.rs */
-export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'rock', 'cliff', 'grass', 'tufts', 'snow', 'snowy rock', 'concrete', 'asphalt', 'cobbles', 'thaw'] as const
+export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'tufts', 'snow', 'concrete', 'asphalt'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
 const BY_WORDS: [RegExp, Kind | null][] = [
-  // Ours for cliffs and for snow with grass in it are not good enough yet, so these stay the game's: 'cliff', 'snowy rock', 'thaw'.
-  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|cliff|leaves|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
+  // Cliffs, paving and snow with rock or grass in it were tried, and the game's own looked better.
+  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|leaves|cliff|cobble|pav(ing|ement)|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
   [/snow/i, 'snow'],
-  [/cobble|pav(ing|ement)/i, 'cobbles'],
   [/rocks?|gravel|pebble|rubble/i, 'gravel'],
   [/grassy/i, 'tufts'],
   [/grass|lawn|meadow/i, 'grass'],
@@ -26,7 +25,7 @@ const BY_WORDS: [RegExp, Kind | null][] = [
 const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
 
 /** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
-const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], rock: [1, 0, -1], cliff: [1, 0, -1], dunes: [1, 0, -1] }
+const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], dunes: [1, 0, -1] }
 
 function kindOf({ name }: TXTextureClass): number {
   const found = BY_WORDS.find(([words]) => words.test(name)) ?? BY_CLASS.find(([words]) => words.test(terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0] ?? ''))
@@ -73,7 +72,35 @@ function lookAt(points: number[], other: [number, number, number]): [middle: num
 
 /** Snow whose points lie so far apart has earth or grass in it. */
 const PATCHY = 0.12
-const PATCHY_KINDS: readonly Kind[] = ['thaw', 'snowy rock']
+/** Grounds of two colours, and by what those points are known that have the other one: grass is greener than sand. */
+const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: (r, g, b) => g - r - 0.3 * b }
+
+/** From the one colour to the other, and how far a point usually is from its own, as a part of the middle one. */
+function patchesOf(points: number[], isOther: (r: number, g: number, b: number) => number): [way: number[], contrast: number] {
+  const values = Array.from({ length: points.length / 3 }, (_, i) => isOther(points[3 * i]!, points[3 * i + 1]!, points[3 * i + 2]!))
+  // Between two heaps lies the middle of their middles.
+  let border = values.reduce((sum, k) => sum + k, 0) / values.length
+  interface Heap { count: number; sum: number[]; value: number }
+  const heaps: [Heap, Heap] = [{ count: 0, sum: [0, 0, 0], value: 0 }, { count: 0, sum: [0, 0, 0], value: 0 }]
+  for (let round = 0; round < 8; round++) {
+    for (const heap of heaps) Object.assign(heap, { count: 0, sum: [0, 0, 0], value: 0 })
+    values.forEach((value, i) => {
+      const heap = heaps[value > border ? 1 : 0]
+      heap.count++
+      heap.value += value
+      for (let k = 0; k < 3; k++) heap.sum[k]! += points[3 * i + k]!
+    })
+    if (!heaps[0].count || !heaps[1].count) return [[0, 0, 0], 0.1]
+    border = (heaps[0].value / heaps[0].count + heaps[1].value / heaps[1].count) / 2
+  }
+  const [one, other] = heaps.map(({ count, sum }) => sum.map(k => k / count)) as [number[], number[]]
+  let far = 0
+  values.forEach((value, i) => {
+    const own = value > border ? other : one, middle = bright(own[0]!, own[1]!, own[2]!)
+    far += ((bright(points[3 * i]!, points[3 * i + 1]!, points[3 * i + 2]!) - middle) / Math.max(0.01, middle)) ** 2
+  })
+  return [other.map((k, i) => k - one[i]!), Math.sqrt(far / values.length)]
+}
 
 /** What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. */
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
@@ -87,7 +114,13 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
     const [middle, all] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
     if (KINDS[kind] === 'snow' && all > PATCHY) return
     words[at + 3] = kind
-    const most = (PATCHY_KINDS.includes(KINDS[kind]!) ? 0.4 : 0.12) * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
+    const isOther = PATCHES[KINDS[kind]!]
+    if (isOther) {
+      const [way, contrast] = patchesOf(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), isOther)
+      numbers.set([...middle, Math.min(0.25, Math.max(0.05, 0.8 * contrast)), ...way, Math.min(0.15, 0.5 * contrast)], at + 4)
+      return
+    }
+    const most = 0.12 * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
     numbers.set(middle, at + 4)
     numbers[at + 7] = Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
     numbers.set(tone.map(k => Math.min(1, most) * k), at + 8)

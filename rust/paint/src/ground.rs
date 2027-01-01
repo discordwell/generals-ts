@@ -10,42 +10,20 @@ pub enum Kind {
     Dunes,
     Earth,
     Gravel,
-    Rock,
-    Cliff,
     Grass,
     Tufts,
     Snow,
-    SnowyRock,
     Concrete,
     Asphalt,
-    Cobbles,
-    Thaw,
 }
 
-pub const KINDS: [Kind; 14] = [
-    Kind::Sand,
-    Kind::Dunes,
-    Kind::Earth,
-    Kind::Gravel,
-    Kind::Rock,
-    Kind::Cliff,
-    Kind::Grass,
-    Kind::Tufts,
-    Kind::Snow,
-    Kind::SnowyRock,
-    Kind::Concrete,
-    Kind::Asphalt,
-    Kind::Cobbles,
-    Kind::Thaw,
-];
+pub const KINDS: [Kind; 9] = [Kind::Sand, Kind::Dunes, Kind::Earth, Kind::Gravel, Kind::Grass, Kind::Tufts, Kind::Snow, Kind::Concrete, Kind::Asphalt];
 
 impl Kind {
     /// How much of the map a picture covers, in units: a soldier is about 10 high, a cell is 10 wide.
     pub fn extent(self) -> f32 {
         match self {
-            Kind::Cobbles => 60.0,
             Kind::Concrete | Kind::Asphalt => 80.0,
-            Kind::Cliff | Kind::SnowyRock => 120.0,
             _ => 100.0,
         }
     }
@@ -67,16 +45,11 @@ pub fn paint(kind: Kind, size: usize) -> Picture {
         Kind::Dunes => brush.dunes(),
         Kind::Earth => brush.earth(),
         Kind::Gravel => brush.gravel(),
-        Kind::Rock => brush.rock(),
-        Kind::Cliff => brush.cliff(),
         Kind::Grass => brush.grass(),
         Kind::Tufts => brush.tufts(),
         Kind::Snow => brush.snow(),
-        Kind::SnowyRock => brush.snowy_rock(),
         Kind::Concrete => brush.concrete(),
         Kind::Asphalt => brush.asphalt(),
-        Kind::Cobbles => brush.cobbles(),
-        Kind::Thaw => brush.thaw(),
     };
     finish(sheet, brush.unit)
 }
@@ -256,96 +229,6 @@ impl Brush {
         sheet
     }
 
-    /// Bare rock that lies flat: shelves that weather has taken down one below the other, cracks through them, rubble at their feet
-    fn rock(&self) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(4, 6, 0.56, 61);
-        let [push_x, push_y] = [62, 63].map(|seed| self.clouds(6, 4, 0.45, seed));
-        let plates = Field::cells(self.size, 7, 9, 1.0, 64, Some((&push_x, &push_y, 0.30)));
-        let parts = Field::cells(self.size, 22, 30, 1.0, 65, Some((&push_y, &push_x, 0.35)));
-        let (rough, veins) = (self.clouds(24, 5, 0.66, 66), Field::backs(self.size, 9, 4, 0.55, 67));
-        let grain = self.grain(68);
-        for at in 0..self.size * self.size {
-            let gap = |cells: &crate::field::Cells, wide: f32| 1.0 - smooth(0.0, wide, cells.next.points[at] - cells.near.points[at]);
-            let some = |cells: &crate::field::Cells, seed: u32| hash((cells.whose.points[at] * 9999.0) as u32, 1, seed);
-            // Each plate of the rock has its shelves a little higher or lower than the next one.
-            let level = 3.2 * wide.points[at] + 0.9 * plates.whose.points[at] + 0.25 * some(&parts, 71) + 0.10 * rough.points[at];
-            let (shelf, inside) = (level.floor(), level - level.floor());
-            let foot = 1.0 - smooth(0.0, 0.16, inside);
-            let (deep, fine) = (gap(&plates, 0.06) * smooth(0.25, 0.35, some(&plates, 72)), gap(&parts, 0.07) * smooth(0.5, 0.6, some(&parts, 69)));
-            sheet.height.points[at] = 0.9 * (shelf + smooth(0.0, 0.14, inside)) + 0.30 * inside + 0.20 * rough.points[at] - 0.8 * deep - 0.3 * fine;
-            sheet.value.points[at] = 0.34 * (hash((shelf + 20.0) as u32, (plates.whose.points[at] * 9999.0) as u32, 73) - 0.5)
-                + 0.16 * (some(&parts, 74) - 0.5)
-                + 0.24 * rough.points[at]
-                + 0.18 * grain.points[at]
-                + 0.18 * smooth(0.6, 1.0, inside)
-                - 0.34 * foot
-                - 0.55 * deep
-                - 0.28 * fine
-                + 0.25 * smooth(0.74, 0.95, veins.points[at]);
-            sheet.tone.points[at] = 0.8 * (some(&plates, 75) - 0.5) + 0.6 * wide.points[at] + 0.4 * rough.points[at];
-        }
-        let hollow = sheet.height.clone().with(&sheet.height.blurred(self.points(1.4) as usize), |height, around| around - height);
-        self.scatter(
-            &mut sheet,
-            Stones { count: 15000, sizes: [0.18, 1.5], steep: 2.1, round: 0.08, value: [-0.3, 0.45], tone: [-0.8, 0.9], seed: 70 },
-            |at| 0.03 + 0.8 * smooth(0.05, 0.5, hollow.points[at]),
-        );
-        sheet.shade(self.points(0.8) as usize, 0.2);
-        sheet
-    }
-
-    /// A wall of layers that lie on each other, some harder than others, with joints from top to bottom. The rows of the picture are heights.
-    fn cliff(&self) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let size = self.size as f32;
-        let bend = self.clouds(2, 5, 0.5, 81);
-        let [push_x, push_y] = [82, 83].map(|seed| self.clouds(6, 5, 0.42, seed));
-        let mut dice = Dice::new(84);
-        // Layers of all thicknesses: where each begins, how far it stands out, how bright it is
-        let mut layers: Vec<[f32; 4]> = Vec::new();
-        let mut from = 0.0;
-        while from < 1.0 {
-            layers.push([from, dice.between(-1.0, 1.0), dice.between(-1.0, 1.0), dice.between(-1.0, 1.0)]);
-            from += dice.size(0.018, 0.13, 0.9);
-        }
-        let blocks = Field::cells(self.size, 9, 13, 1.0, 85, Some((&push_x, &push_y, 0.35)));
-        let joints = Field::cells(self.size, 9, 2, 0.7, 86, Some((&push_x, &push_y, 0.45)));
-        let (rough, runs) = (self.clouds(12, 6, 0.6, 87), self.runs(46, 88));
-        let grain = self.grain(89);
-        for at in 0..self.size * self.size {
-            let y = (at / self.size) as f32 / size;
-            let k = y + 0.045 * bend.points[at] + 0.006 * rough.points[at];
-            let k = k - k.floor();
-            let number = layers.partition_point(|layer| layer[0] <= k) - 1;
-            let [begin, out, bright, hue] = layers[number];
-            let end = layers.get(number + 1).map_or(1.0, |layer| layer[0]);
-            let inside = (k - begin) * size;
-            let edge = smooth(0.0, 0.5 * self.unit, inside.min((end - k) * size));
-            let face = smooth(0.0, 1.0, (k - begin) / (end - begin));
-            let joint = 1.0 - smooth(0.0, 0.13, joints.next.points[at] - joints.near.points[at]);
-            let block = blocks.whose.points[at] - 0.5;
-            let gap = 1.0 - smooth(0.0, 0.10, blocks.next.points[at] - blocks.near.points[at]);
-            sheet.height.points[at] = 1.3 * out * edge + 0.8 * face * edge + 1.6 * block - 1.2 * joint - 0.6 * gap - 0.5 * (1.0 - edge)
-                + 0.45 * rough.points[at]
-                + 0.35 * runs.points[at];
-            sheet.value.points[at] = 0.30 * bright + 0.34 * block - 0.50 * joint - 0.22 * gap - 0.32 * (1.0 - edge)
-                + 0.24 * rough.points[at]
-                + 0.18 * runs.points[at]
-                + 0.18 * grain.points[at];
-            sheet.tone.points[at] = 0.8 * hue + 0.5 * rough.points[at] + 0.4 * runs.points[at];
-        }
-        sheet.shade(self.points(1.4) as usize, 0.24);
-        sheet
-    }
-    /// What water has drawn down a wall
-    fn runs(&self, across: usize, seed: u32) -> Field {
-        let line = Field::noise(self.size, across, seed);
-        let push = self.clouds(5, 3, 0.5, seed + 1);
-        let size = self.size as f32;
-        Field::of(self.size, |x, y| line.sample(x as f32 + 0.012 * size * push.at(x as i32, y as i32), 0.37 * size)).plus(&push, 0.4)
-    }
-
     /// A meadow from above: blades that lean in tufts, dry ones among them
     fn grass(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
@@ -465,61 +348,6 @@ impl Brush {
         all
     }
 
-    /// Snow through which rock comes. The tone is where the rock is.
-    fn snowy_rock(&self) -> Sheet {
-        let (mut sheet, snow) = (self.cliff(), self.snow());
-        let ledge = sheet.height.clone().with(&sheet.height.blurred(self.points(1.5) as usize), |height, around| height - around);
-        let deep = self.clouds(4, 5, 0.6, 121);
-        for at in 0..self.size * self.size {
-            // It lies where the rock below is lower than above.
-            let (x, y) = ((at % self.size) as i32, (at / self.size) as i32);
-            let up = sheet.height.at(x, y + 2) - sheet.height.at(x, y - 2);
-            let cover = smooth(-0.15, 0.35, deep.points[at] + 0.10 - 0.5 * ledge.points[at] - 0.9 * up.clamp(-0.6, 0.6));
-            sheet.value.points[at] = mix(0.6 * sheet.value.points[at] - 0.5, 0.75 + 0.3 * snow.value.points[at], cover);
-            sheet.tone.points[at] = mix(1.0, -1.0, cover);
-            sheet.height.points[at] = mix(sheet.height.points[at], sheet.height.points[at].max(0.0) * 0.5 + 0.8, cover);
-        }
-        sheet
-    }
-
-    /// Thin snow over a meadow: short grass stands out of it in bunches, and here and there the earth is bare. The tone is where the snow is not.
-    fn thaw(&self) -> Sheet {
-        let mut sheet = self.snow();
-        sheet.value = sheet.value.map(|k| 0.35 + 0.6 * k);
-        sheet.tone = sheet.tone.map(|_| -0.6);
-        let likes = self.clouds(5, 5, 0.62, 162);
-        let (thin, earth) = (self.clouds(26, 5, 0.66, 163), self.clouds(40, 3, 0.6, 164));
-        for at in 0..self.size * self.size {
-            let bare = smooth(0.5, 1.1, thin.points[at] + 0.8 * likes.points[at]);
-            sheet.value.points[at] = mix(sheet.value.points[at], -0.45 + 0.25 * earth.points[at], bare);
-            sheet.tone.points[at] = mix(sheet.tone.points[at], 0.7, bare);
-            sheet.height.points[at] -= 0.22 * bare;
-        }
-        let [lean_x, lean_y] = [165, 166].map(|seed| self.clouds(14, 3, 0.6, seed));
-        let mut dice = Dice::new(161);
-        for _ in 0..150_000 {
-            let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
-            let at = sheet.height.place(x as i32, y as i32);
-            if dice.part() > smooth(0.05, 1.0, 0.8 * likes.points[at] + 0.55 * thin.points[at]) {
-                continue;
-            }
-            let turn = lean_y.points[at].atan2(lean_x.points[at]) + dice.between(-1.3, 1.3);
-            let bright = dice.between(-0.3, 0.25);
-            let length = self.points(dice.between(0.7, 1.7));
-            sheet.blade(
-                [x, y],
-                turn,
-                dice.between(-0.9, 0.9),
-                [length, self.points(0.15)],
-                dice.between(0.3, 0.8),
-                [bright - 0.45, bright + 0.1],
-                dice.between(0.5, 1.5),
-            );
-        }
-        sheet.shade(self.points(0.5) as usize, 0.05);
-        sheet
-    }
-
     /// Poured and worn: stains, pits, fine cracks. It has no joints, since the map draws lines of its own on it.
     fn concrete(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
@@ -564,38 +392,6 @@ impl Brush {
         self.scatter(&mut sheet, Stones { count: 5000, sizes: [0.13, 0.3], steep: 2.0, round: 0.7, value: [-0.3, 0.5], tone: [-0.6, 0.9], seed: 148 }, |at| {
             smooth(-0.7, 0.7, worn.points[at])
         });
-        sheet
-    }
-
-    /// Rows of stones that were set by hand, with earth between them
-    fn cobbles(&self) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let (across, down) = (26usize, 36usize);
-        let [push_x, push_y] = [151, 152].map(|seed| self.clouds(12, 4, 0.55, seed));
-        let (wide, rough, grain) = (self.clouds(3, 4, 0.5, 153), self.clouds(50, 3, 0.6, 154), self.grain(155));
-        for at in 0..self.size * self.size {
-            let row = (at / self.size) as f32 / self.size as f32 * down as f32 + 0.10 * push_y.points[at];
-            let line = row.floor();
-            let line_name = line.rem_euclid(down as f32) as u32;
-            let column = (at % self.size) as f32 / self.size as f32 * across as f32
-                + 0.5 * (line_name % 2) as f32
-                + 0.3 * hash(line_name, 5, 156)
-                + 0.09 * push_x.points[at];
-            let stone = column.floor();
-            let name = stone.rem_euclid(across as f32) as u32;
-            let luck = |what: u32| hash(name, line_name, 157 + what);
-            let (u, v) = (2.0 * (column - stone) - 1.0, 2.0 * (row - line) - 1.0);
-            let (u, v) = (u * mix(1.0, 1.1, luck(0)), v * mix(1.0, 1.1, luck(1)));
-            let far = (u.abs().powi(5) + v.abs().powi(5)).powf(0.2);
-            let top = 1.0 - smooth(0.70, 0.97, far);
-            let bow = 1.0 - 0.35 * (u * u + v * v);
-            sheet.height.points[at] = 0.25 * wide.points[at] + top * (0.35 * bow + 0.12 * luck(2)) + 0.04 * rough.points[at];
-            sheet.value.points[at] = mix(-0.75 + 0.15 * rough.points[at], 0.6 * (luck(3) - 0.5) + 0.12 * rough.points[at] + 0.12 * bow, top)
-                + 0.18 * grain.points[at]
-                + 0.12 * wide.points[at];
-            sheet.tone.points[at] = mix(1.0, 1.4 * (luck(4) - 0.5), top);
-        }
-        sheet.shade(self.points(0.35) as usize, 0.12);
         sheet
     }
 }
