@@ -2,7 +2,7 @@
 
 use crate::bits::{Writer, freshGuesses};
 use crate::kinds::{KIND, NAMED, NOTE, wordsOf};
-use crate::letter::{GUESSES, Head, Heard, Key, Letter, Listed, Memory, WINDOW, confirmed, sayLetter};
+use crate::letter::{EVENT_KIND, GUESSES, Head, Heard, Key, Letter, Listed, Memory, NOTE_KIND, WINDOW, confirmed, sayLetter};
 use crate::row::{F, FIELDS, PITCH, PLACE, Row, TURN, ahead, round, rowOf};
 use crate::world::{About, At, Event, For, M, Note, Players, World, has};
 use std::borrow::Cow;
@@ -53,8 +53,18 @@ const UNSAID: i32 = -1;
 const SETTLED: i32 = -2;
 /// So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one.
 const FILLED: f64 = 0.9;
-/// Bits that an event takes, about
-const EVENT_BITS: f64 = 60.0;
+/// So many notes and rows a letter has at least, when there are any, however much else is in it.
+const LEAST_NOTES: f64 = 4.0;
+const LEAST_ROWS: usize = 8;
+/// So many of a kind in one letter say as much of their length as any number of them.
+const ENOUGH: f64 = 8.0;
+/// What one of a kind takes, when so many have taken that. Each letter says something of it, also one that has room for a few: where only long letters counted a guess that was too high once, behind a letter with half of the map in it, left room for so few that it never came down again.
+fn learn(guess: &mut f64, took: f64, count: f64) {
+    if count > 0.0 {
+        let much = if count < ENOUGH { count } else { ENOUGH };
+        *guess += (larger(took, count) / count - *guess) * much / ENOUGH / 8.0
+    }
+}
 /// What is farther from the middle of his view than so many times half of it he neither sees nor hears.
 const BEYOND: f64 = 2.5;
 /// Of notes that anybody may read who sees the thing: what he has seen so stays so for him when he looks away.
@@ -158,9 +168,8 @@ pub struct Viewer {
     pub(crate) cells: Vec<u8>,
     /// Cells whose turn he has not confirmed, each with the letter that said it.
     pub(crate) turned: BTreeMap<u32, i32>,
-    /// Bits that a row and a note have taken lately, to know how many have room
-    rowBits: f64,
-    noteBits: f64,
+    /// Bits that one of each has taken lately (`Letter::took`), to know how many have room
+    bitsOf: [f64; 5],
     pub(crate) waiting: Vec<Heard>,
     pub(crate) sure: Vec<Sure>,
     serial: u16,
@@ -201,8 +210,7 @@ impl Viewer {
             lost: BTreeSet::new(),
             cells: Vec::new(),
             turned: BTreeMap::new(),
-            rowBits: 40.0,
-            noteBits: 100.0,
+            bitsOf: [8.0, 40.0, 200.0, 100.0, 60.0],
             waiting: Vec::new(),
             sure: Vec::new(),
             serial: 0,
@@ -237,6 +245,13 @@ impl Viewer {
         ]
     }
 
+    /// By their kinds, how many events wait here until he has them for sure.
+    pub fn sureOf(&self) -> BTreeMap<u8, usize> {
+        self.sure.iter().fold(BTreeMap::new(), |mut all, it| {
+            *all.entry(it.heard.kind).or_default() += 1;
+            all
+        })
+    }
     /// What his machine says it has: the newest letter, and of the WINDOW before it which ones, the one just before it as the lowest bit.
     pub fn confirm(&mut self, newest: i32, before: u64) {
         if newest < 0 || newest >= self.number {
@@ -456,13 +471,10 @@ impl Viewer {
         let mut writer = Writer::new(guesses.unwrap_or_else(|| freshGuesses(GUESSES)), std::mem::take(&mut self.bytes));
         // A writer fails only at what nobody may write.
         sayLetter(&mut writer, &mut letter, &mut self.memory, self.player, across).expect("a letter that can be written");
-        let bits = writer.size() as f64 * 8.0 - letter.events.len() as f64 * EVENT_BITS;
-        let (rows, notes) = (letter.listed.len() as f64, letter.notes.len() as f64);
-        if rows > 20.0 {
-            self.rowBits += (larger(8.0, bits - notes * self.noteBits) / rows - self.rowBits) / 8.0
-        }
-        if notes > 4.0 {
-            self.noteBits += (larger(16.0, bits - rows * self.rowBits) / notes - self.noteBits) / 8.0
+        let mut counts = [0, 0, 0, letter.notes.len(), letter.events.len()];
+        letter.listed.iter().for_each(|(_, listed)| counts[listed.kind()] += 1);
+        for (i, guess) in self.bitsOf.iter_mut().enumerate() {
+            learn(guess, letter.took[i] as f64 * 8.0, counts[i] as f64)
         }
         let (body, guesses) = writer.end();
         self.memory.keep(&letter, guesses);
@@ -520,11 +532,12 @@ impl Viewer {
             (0..world.things.len() as u32).filter(|row| world.seenBy[*row as usize] & set != 0).collect()
         };
         strangers.retain(|row| self.byRow[*row as usize] == NAMELESS);
-        let strangers = self.placesIn(world, strangers);
+        let mut strangers = self.placesIn(world, strangers);
         let names = self.named(strangers.len());
         if names.len() < strangers.len() {
-            // Whoever has got none is looked for again.
-            self.world = 0
+            // Whoever has got none is looked for again, and until then he is not there: what goes on with him would be kept with each look.
+            self.world = 0;
+            strangers.truncate(names.len())
         }
         for (at, name) in strangers.iter().zip(names) {
             let it = &world.things[*at as usize];
@@ -588,7 +601,8 @@ impl Viewer {
             let row = rowOf(world, at as usize, self.player, holder);
             // Of a lost row nobody knows whether he has it, so it is told again in any case.
             let want = match known.sent.as_ref().filter(|_| !isLost) {
-                None => NEW,
+                // Of many who come at once, as behind a page that was loaded anew, those first where he looks.
+                None => NEW * (3 - zoneOf(&row, view)) as f64,
                 Some(sent) => wantOf(&row, sent, frame - known.sentFrame, view),
             };
             let goesFirst = if want < NEW { smaller(SETTLES, want * NEARER[zoneOf(&row, view)] * waits(frame - known.sentFrame)) } else { want };
@@ -600,13 +614,27 @@ impl Viewer {
             }
         }
         let runs = (0..letter.cells.len()).filter(|i| *i == 0 || letter.cells[*i].0 != letter.cells[i - 1].0 + 1).count();
-        let bits = FILLED * (self.settings.most * 8) as f64 - runs as f64 * 8.0 - letter.cells.len() as f64 / 4.0 - letter.events.len() as f64 * EVENT_BITS;
+        let bits = FILLED * (self.settings.most * 8) as f64
+            - runs as f64 * 8.0
+            - letter.cells.len() as f64 / 4.0
+            - letter.events.len() as f64 * self.bitsOf[EVENT_KIND];
+        let bitsOf = self.bitsOf;
+        let mut counts = [0; 3];
+        wanted.iter().for_each(|(.., listed)| counts[listed.kind()] += 1);
+        let all = counts[0] as f64 * bitsOf[0] + counts[1] as f64 * bitsOf[1] + counts[2] as f64 * bitsOf[2];
         // Notes have what rows leave them, and always a quarter.
-        let forNotes = larger(bits / 4.0, bits - wanted.len() as f64 * self.rowBits);
-        letter.notes = self.takeNotes(world, &letter.events, larger(4.0, (forNotes / self.noteBits).floor()) as usize);
-        let room = larger(8.0, ((bits - letter.notes.len() as f64 * self.noteBits) / self.rowBits).floor()) as usize;
-        if wanted.len() > room {
+        letter.notes = self.takeNotes(world, &letter.events, larger(LEAST_NOTES, (larger(bits / 4.0, bits - all) / bitsOf[NOTE_KIND]).floor()) as usize);
+        let left = bits - letter.notes.len() as f64 * bitsOf[NOTE_KIND];
+        if all > left {
             wanted.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+            let (mut room, mut sum) = (0, 0.0);
+            for (.., listed) in &wanted {
+                sum += bitsOf[listed.kind()];
+                if sum > left && room >= LEAST_ROWS {
+                    break;
+                }
+                room += 1
+            }
             // He has seen it, and is told so later, also when it is out of sight by then.
             for (_, name, listed) in wanted.drain(room..) {
                 if let Some(known) = self.known[name as usize].as_mut().filter(|known| known.isBuilding && known.sent.is_none()) {
@@ -768,7 +796,8 @@ impl Viewer {
 
     /// What must not get lost, and of the rest what is nearest to his view, as far as there is room.
     fn takeEvents(&mut self, world: &World, view: &View) -> Vec<Heard> {
-        let room = larger(8.0, (self.settings.most as f64 * 8.0 / 3.0 / EVENT_BITS).floor()) as usize;
+        // A third of a letter, for both together: in a large battle there is more to be seen and heard than anybody takes in, and who stands there comes before it.
+        let room = larger(LEAST_ROWS as f64, (self.settings.most as f64 * 8.0 / 3.0 / self.bitsOf[EVENT_KIND]).floor()) as usize;
         let mut told = Vec::new();
         let mut sure = std::mem::take(&mut self.sure);
         for it in sure.iter_mut().filter(|it| it.letter < 0 || self.lost.contains(&it.letter)).take(room) {
@@ -781,6 +810,7 @@ impl Viewer {
             told.push(it.heard.clone())
         }
         self.sure = sure;
+        let room = room.saturating_sub(told.len()).max(LEAST_ROWS);
         let mut waiting = std::mem::take(&mut self.waiting);
         waiting.sort_by(order);
         let far = |it: &Heard| larger((it.at[0] as f64 - view.x).abs() / view.across, (it.at[1] as f64 - view.y).abs() / view.up);

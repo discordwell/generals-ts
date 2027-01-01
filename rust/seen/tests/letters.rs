@@ -1,6 +1,6 @@
 //! The same worlds as test/seen.test.ts has, and the same letters to the last byte. `node judge/seenrust.ts --things 12 --frames 40 --keep rust/seen/tests/letters.bin` makes them anew, out of the host in TypeScript, when the form changes.
 
-use seen::{Guest, M, Settings, Thing, View, Viewer, World, has};
+use seen::{About, Event, For, Guest, KIND, M, NOTE, Note, Settings, Thing, View, Viewer, World, has};
 
 const VIEW: View = View { x: 800.0, y: 800.0, across: 300.0, up: 200.0 };
 
@@ -95,4 +95,86 @@ fn who_hears_nothing_for_long_takes_no_names_and_sees_all_when_he_is_back() {
     }
     assert_eq!(guest.shown.len(), 300);
     assert!(guest.shown.keys().all(|name| *name < 300))
+}
+
+/// A war on a large map: so many things, of which in each step some go and others come in their places, with what there is to say of them, and what is to be seen and heard of it.
+fn war(world: &mut World, step: u32, count: u32, chance: &mut impl FnMut(u32) -> u32) {
+    const LIVES: u32 = 100;
+    world.turn();
+    world.frame = step as i32 * 2;
+    for i in 0..count {
+        let id = 1 + i + count * ((step + i % LIVES) / LIVES);
+        let (x, y) = ((i % 60) as f32 * 160.0, (i / 60) as f32 * 160.0);
+        let look = 7 + (id.wrapping_mul(77) % 400) as u16;
+        let (health, of) = ((1 + chance(8)) as f32 / 8.0, [1u32, 3, 5, 7].map(|n| id.wrapping_mul(0x9e37_79b9).wrapping_mul(n)));
+        world.add(
+            Thing {
+                id,
+                x,
+                y,
+                owner: 1,
+                seemsOwner: 1,
+                look,
+                seemsLook: look,
+                health,
+                angle: (id % 7) as f32,
+                conditions: of,
+                seemsConditions: of,
+                ..Thing::default()
+            },
+            &[i],
+        );
+        let words = (0..12).map(|n| if n < 3 { chance(5000) as i32 } else { (id * n) as i32 }).collect();
+        world.notes.push(Note { kind: NOTE::STATE, about: About::Thing(i), to: For::Thing, words, ..Note::default() })
+    }
+    world.events = (0..300)
+        .map(|_| {
+            let cell = chance(world.clear.len() as u32);
+            let at = [(cell % world.cellsWide) as f32 * 30.0, (cell / world.cellsWide) as f32 * 30.0, 0.0];
+            Event { kind: KIND::EFFECT, number: chance(200 + 4 * step) as u16, at, cell: Some(cell), ..Event::default() }
+        })
+        .collect();
+    world.see()
+}
+/// A satellite shows somebody all of a large map at once, half a hundred thousand cells in one letter, and how long a row and a note are was guessed from the length of whole letters. From then on he had room for a few in each, and since few said nothing of their length it stayed so to
+/// the end of the match: his picture stood still, and what he could not be told piled up here.
+#[test]
+fn whoever_has_seen_the_whole_map_at_once_is_told_as_much_as_before() {
+    let (cells, mut number) = (320 * 320, 1u32);
+    let mut chance = |of: u32| {
+        number = number.wrapping_mul(1664525).wrapping_add(1013904223);
+        (number >> 8) % of
+    };
+    let mut world = World { across: 9600.0, cellsWide: 320, cellsHigh: 320, clear: vec![0; cells], explored: vec![0; cells], ..World::default() };
+    world.allies = vec![1, 2];
+    world.names = (0..4000).map(|i| format!("FX_Name{i}").into_bytes()).collect();
+    world.clear[..600].fill(1);
+    let mut viewer = Viewer::new(0, Settings { most: 2400, ..Settings::new(1) });
+    let (mut guest, mut longest) = (Guest::new(world.across, cells, 0), 0);
+    for step in 0..900 {
+        // From the 200th letter to the 400th he sees all, but what lies behind hills.
+        if step == 200 || step == 400 {
+            world.turned = (600..cells as u32).filter(|cell| (cell / 23) % 5 != 0 || cell % 7 < 2).collect();
+            world.turned.iter().for_each(|cell| world.clear[*cell as usize] = (step == 200) as u128)
+        }
+        war(&mut world, step, 3000, &mut chance);
+        viewer.look(&world);
+        world.turned.clear();
+        let letter = viewer.letter(&world, &VIEW);
+        if step % 50 == 0 {
+            println!("{step}: {} bytes, {} of {}, {:?}", letter.len(), guest.shown.len(), world.things.len(), viewer.counts())
+        }
+        if step > 20 && step != 200 && step != 400 {
+            longest = longest.max(letter.len())
+        }
+        guest.read(&letter).unwrap();
+        let (newest, before) = guest.confirmation();
+        viewer.confirm(newest, before)
+    }
+    let ending = viewer.counts().iter().find(|(name, _)| *name == "ending").unwrap().1;
+    let (seen, shown) = (world.seenBy.iter().filter(|it| has(**it, 0)).count(), guest.shown.len());
+    assert!(
+        ending < 200 && seen.abs_diff(shown) < 100 && longest <= 4800,
+        "{ending} wait for their end, he has {shown} on his screen of {seen} whom he sees, and a letter had {longest} bytes"
+    )
 }

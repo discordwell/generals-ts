@@ -61,7 +61,12 @@ export interface Letter {
   events: Heard[]
   /** By `keyOf` */
   notes: Told[]
+  /** Of a writer: bytes that those who are gone, have changed and are new have taken (`tookBy`), the notes and the events. */
+  took: [gone: number, changed: number, isNew: number, notes: number, events: number]
 }
+/** The place of a row of this kind in `Letter.took`, and those of notes and events */
+export const tookBy = (kind: number): 0 | 1 | 2 => (kind === GONE ? 0 : kind === CHANGED ? 1 : 2)
+export const NOTE_KIND = 3, EVENT_KIND = 4
 export const keyOf = ({ kind, about, isOfThing }: { kind: number; about: number; isOfThing: boolean }): number => kind * 0x20000 + (isOfThing ? 0x10000 : 0) + about
 
 const KINDS = 6, NUMBERS = 15, NOTES = 4, LATEST = 31
@@ -195,11 +200,13 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
     if (!c.bit(LISTED + state, isListed ? 1 : 0)) continue
     const last = Memory.confirmed(memory.versions[name], letter.number, isConfirmed), was = last?.row ?? null
     const listed = isListed ? letter.listed[next]! : letter.listed[next] = { name, kind: 0, row: new Int32Array(FIELDS) }
+    const from = c.size
     next++
     const isGone = c.bit(KIND + state, listed.kind === GONE ? 1 : 0)
     listed.kind = isGone ? GONE : was === null || c.bit(KIND + 4, listed.kind === NEW ? 1 : 0) ? NEW : CHANGED
     if (isGone) listed.row = null
     else sayRow(c, listed.row!, listed.kind === NEW ? null : was, listed.kind === NEW ? 0 : letter.frame - last!.frame, player, across)
+    letter.took[tookBy(listed.kind)] += c.size - from
   }
 
   const facts = Memory.confirmed(memory.facts, letter.number, isConfirmed)?.row
@@ -214,8 +221,12 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
     letter.cells[2 * i] = last
     before = letter.cells[2 * i + 1] = c.bit(G.STATE + before, letter.cells[2 * i + 1] === 2 ? 1 : 0) ? 2 : c.bit(G.STATE + 3, letter.cells[2 * i + 1] === 0 ? 1 : 0) ? 0 : 1
   }
+  const begun = c.size
   sayEvents(c, letter, across)
+  const from = c.size
+  letter.took[EVENT_KIND] = from - begun
   sayNotes(c, letter, memory, isConfirmed)
+  letter.took[NOTE_KIND] = c.size - from
 
   let sum = letter.listed.length
   for (const { name, row } of letter.listed) for (let i = 0; i < FIELDS; i++) sum = Math.imul(sum ^ (row?.[i] ?? name), 0x01000193)

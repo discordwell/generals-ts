@@ -1,7 +1,7 @@
 // The host's side of one player: what he has been told, what he is told next, and in what order when not everything has room. It reads the World and nothing else.
 
 import { freshGuesses, Writer } from './bits.ts'
-import { CHANGED, confirmedBy, GONE, GUESSES, type Heard, keyOf, type Letter, type Listed, Memory, NEW, sayLetter, type Told, WINDOW } from './letter.ts'
+import { CHANGED, confirmedBy, EVENT_KIND, GONE, GUESSES, type Heard, keyOf, type Letter, type Listed, Memory, NEW, sayLetter, type Told, tookBy, WINDOW } from './letter.ts'
 import { KIND, NAMED, NOTE, wordsOf } from './kinds.ts'
 import { ahead, F, FIELDS, PITCH, PLACE, rowOf, TURN } from './row.ts'
 import { type At, type Event, FOR, has, isHeard, M, mayRead, SET, type World } from './world.ts'
@@ -88,9 +88,8 @@ export class Viewer {
   private cells = new Uint8Array(0)
   /** Cells whose turn he has not confirmed, each with the letter that said it, or -1. */
   private readonly turned = new Map<number, number>()
-  /** Bits that a row has taken lately, to know how many have room */
-  private rowBits = 40
-  private noteBits = 100
+  /** Bits that one of each has taken lately (`Letter.took`), to know how many have room */
+  private readonly bitsOf: [gone: number, changed: number, isNew: number, notes: number, events: number] = [8, 40, 200, 100, 60]
   private waiting: Heard[] = []
   private sure: Sure[] = []
   private serial = 0
@@ -220,7 +219,7 @@ export class Viewer {
     this.giveUp(frame)
     const letter: Letter = {
       number: this.number, frame, base: this.base, confirmed: Array.from({ length: WINDOW }, (_, i) => this.confirmed.has(this.base - 1 - i)),
-      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(world, view), notes: [],
+      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(world, view), notes: [], took: [0, 0, 0, 0, 0],
     }
     // Before anybody asks what he has: a row that nobody has confirmed would count as his for this once, as it goes out of the window, and the one that he has would be forgotten for it.
     this.memory.settle(letter)
@@ -228,9 +227,9 @@ export class Viewer {
 
     const writer = new Writer(this.base >= 0 ? this.memory.guesses.get(this.base)!.slice() : freshGuesses(GUESSES))
     sayLetter(writer, letter, this.memory, this.player, across)
-    const bits = writer.size * 8 - letter.events.length * EVENT_BITS
-    if (letter.listed.length > 20) this.rowBits += (Math.max(8, bits - letter.notes.length * this.noteBits) / letter.listed.length - this.rowBits) / 8
-    if (letter.notes.length > 4) this.noteBits += (Math.max(16, bits - letter.listed.length * this.rowBits) / letter.notes.length - this.noteBits) / 8
+    const counts = [0, 0, 0, letter.notes.length, letter.events.length]
+    for (const { kind } of letter.listed) counts[tookBy(kind)]!++
+    for (const [i, count] of counts.entries()) if (count > 0) this.bitsOf[i]! += (Math.max(letter.took[i]! * 8, count) / count - this.bitsOf[i]!) * Math.min(count, ENOUGH) / ENOUGH / 8
     this.memory.keep(letter, writer.guesses)
     const body = writer.end(), bytes = new Uint8Array(stepOf(body.length + 3, this.settings.steps))
     bytes[0] = this.number & 0xff
@@ -297,16 +296,28 @@ export class Viewer {
       const holder = world.holder[known.at]!
       rowOf(world, known.at, this.player, holder >= 0 ? 1 + (this.byId.get(world.id[holder]!)?.name ?? -1) : 0, this.row)
       // Of a lost row nobody knows whether he has it, so it is told again in any case.
-      const frames = frame - known.sentFrame, want = known.sent === null || isLost ? FRESH : wantOf(this.row, known.sent, frames, view)
+      const frames = frame - known.sentFrame, want = known.sent === null || isLost ? FRESH * (3 - zoneOf(this.row, view)) : wantOf(this.row, known.sent, frames, view)
       if (want >= 1) wanted.push({ want: want < FRESH ? Math.min(SETTLES, want * NEARER[zoneOf(this.row, view)]! * waits(frames)) : want, listed: { name: known.name, kind: isKnown ? CHANGED : NEW, row: this.row.slice() }, known })
     }
     let runs = 0
     for (let i = 0; i < letter.cells.length; i += 2) if (letter.cells[i] !== letter.cells[i - 2]! + 1) runs++
-    const bits = FILLED * (this.settings.most * 8) - runs * 8 - letter.cells.length / 8 - letter.events.length * EVENT_BITS
+    const bits = FILLED * (this.settings.most * 8) - runs * 8 - letter.cells.length / 8 - letter.events.length * this.bitsOf[EVENT_KIND]
+    const counts: [number, number, number] = [0, 0, 0], [gone, changed, isNew, note] = this.bitsOf
+    for (const { listed } of wanted) counts[tookBy(listed.kind)]++
+    const all = counts[0] * gone + counts[1] * changed + counts[2] * isNew
     // Notes have what rows leave them, and always a quarter.
-    letter.notes = this.takeNotes(world, letter.events, Math.max(4, Math.floor(Math.max(bits / 4, bits - wanted.length * this.rowBits) / this.noteBits)))
-    const room = Math.max(8, Math.floor((bits - letter.notes.length * this.noteBits) / this.rowBits))
-    const told = wanted.length <= room ? wanted : wanted.sort((a, b) => b.want - a.want || a.listed.name - b.listed.name).slice(0, room)
+    letter.notes = this.takeNotes(world, letter.events, Math.max(LEAST_NOTES, Math.floor(Math.max(bits / 4, bits - all) / note)))
+    const left = bits - letter.notes.length * note
+    let room = wanted.length
+    if (all > left) {
+      wanted.sort((a, b) => b.want - a.want || a.listed.name - b.listed.name)
+      room = 0
+      for (let sum = 0; room < wanted.length; room++) {
+        sum += this.bitsOf[tookBy(wanted[room]!.listed.kind)]!
+        if (sum > left && room >= LEAST_ROWS) break
+      }
+    }
+    const told = wanted.slice(0, room)
     // He has seen it, and is told so later, also when it is out of sight by then.
     for (const { listed, known } of wanted.slice(told.length)) if (known?.isBuilding && !known.sent) known.memory = listed.row
     for (const { listed, known } of told) {
@@ -370,7 +381,7 @@ export class Viewer {
 
   /** What must not get lost, and of the rest what is nearest to his view, as far as there is room. */
   private takeEvents(world: World, view: View): Heard[] {
-    const room = Math.max(8, Math.floor(this.settings.most * 8 / 3 / EVENT_BITS)), told = this.sure.filter(({ letter }) => letter < 0 || this.lost.has(letter)).slice(0, room)
+    const both = Math.max(LEAST_ROWS, Math.floor(this.settings.most * 8 / 3 / this.bitsOf[EVENT_KIND])), told = this.sure.filter(({ letter }) => letter < 0 || this.lost.has(letter)).slice(0, both), room = Math.max(LEAST_ROWS, both - told.length)
     for (const sure of told) {
       sure.letter = this.number
       sure.heard.things = sure.ids.map((id, i) => sure.heard.things[i] === this.nameOf(id) ? sure.heard.things[i]! : -1)
@@ -410,8 +421,10 @@ const stateOf = (world: World, cell: number, player: number): number => has(worl
 
 /** So much of a letter is given away by what rows, notes and events take on the whole: a letter that is longer than its packet costs a second one. */
 const FILLED = 0.9
-/** Bits that an event takes, about */
-const EVENT_BITS = 60
+/** So many notes and rows a letter has at least, when there are any, however much else is in it. */
+const LEAST_NOTES = 4, LEAST_ROWS = 8
+/** So many of a kind in one letter say as much of their length as any number of them. Each letter says something of it: see `learn` in rust/seen/src/host.rs. */
+const ENOUGH = 8
 /** What is farther from the middle of his view than so many times half of it he neither sees nor hears. */
 const BEYOND = 2.5
 /** Of notes that anybody may read who sees the thing: what he has seen so stays so for him when he looks away. */

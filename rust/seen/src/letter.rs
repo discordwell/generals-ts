@@ -33,6 +33,14 @@ pub enum Listed {
     Gone,
 }
 impl Listed {
+    /// The place of its kind in `Letter::took`
+    pub(crate) fn kind(&self) -> usize {
+        match self {
+            Listed::Gone => 0,
+            Listed::Changed(_) => 1,
+            Listed::New(_) => 2,
+        }
+    }
     pub fn row(&self) -> Option<&Row> {
         match self {
             Listed::Changed(row) | Listed::New(row) => Some(row),
@@ -77,7 +85,12 @@ pub struct Letter {
     pub events: Vec<Heard>,
     /// None: it is no longer there.
     pub notes: Vec<(Key, Option<Vec<i32>>)>,
+    /// Of a writer: bytes that those who are gone, have changed and are new have taken (`Listed::kind`), the notes and the events
+    pub(crate) took: [usize; 5],
 }
+/// The places of notes and events in it
+pub(crate) const NOTE_KIND: usize = 3;
+pub(crate) const EVENT_KIND: usize = 4;
 
 const KINDS: u32 = 6;
 const NUMBERS: u32 = 15;
@@ -275,10 +288,11 @@ pub(crate) fn sayLetter<C: Coder>(c: &mut C, letter: &mut Letter, memory: &mut M
         if C::IS_READER {
             letter.listed.push((name, Listed::Changed([0; FIELDS])))
         }
-        let listed = &mut letter.listed[next].1;
+        let (listed, from) = (&mut letter.listed[next].1, c.size());
         next += 1;
         if c.bit(KIND + state, matches!(listed, Listed::Gone)) {
             *listed = Listed::Gone;
+            letter.took[0] += c.size() - from;
             continue;
         }
         let isNew = was.is_none() || c.bit(KIND + 4, matches!(listed, Listed::New(_)));
@@ -287,7 +301,8 @@ pub(crate) fn sayLetter<C: Coder>(c: &mut C, letter: &mut Letter, memory: &mut M
             None => sayRow(c, &mut row, None, 0, player, across)?,
             Some((was, frame)) => sayRow(c, &mut row, Some(&**was), letter.frame.wrapping_sub(frame), player, across)?,
         }
-        *listed = if isNew { Listed::New(row) } else { Listed::Changed(row) }
+        *listed = if isNew { Listed::New(row) } else { Listed::Changed(row) };
+        letter.took[listed.kind()] += c.size() - from
     }
 
     let facts = confirmed(&mut memory.facts, &head).and_then(|it| it.row.as_deref()).unwrap_or(&[]);
@@ -317,8 +332,12 @@ pub(crate) fn sayLetter<C: Coder>(c: &mut C, letter: &mut Letter, memory: &mut M
             letter.cells.push((last as u32, before))
         }
     }
+    let from = c.size();
     sayEvents(c, letter, across)?;
+    letter.took[EVENT_KIND] = c.size() - from;
+    let from = c.size();
     sayNotes(c, letter, memory, &head)?;
+    letter.took[NOTE_KIND] = c.size() - from;
 
     let mix = |sum: u32, value: i32| (sum ^ value as u32).wrapping_mul(0x0100_0193);
     let mut sum = letter.listed.len() as u32;

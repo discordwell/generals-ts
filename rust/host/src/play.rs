@@ -48,6 +48,8 @@ const LINES: f64 = 5.0;
 const LINE: f64 = 2.0;
 /// So often the relay hears what the computers have.
 const ARMIES: Duration = Duration::from_secs(5);
+/// With a second machine beside it this one keeps its own state only so often, in seconds, and lets the other one make it: when both have ended, and only this one comes again, it has so much to play again and not the whole match.
+const FETCHES: u32 = 120;
 /// So many steps lie between two sums that the second machine compares, and seconds between two states that are kept.
 const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
@@ -154,6 +156,8 @@ pub struct Play {
     wants: Option<u32>,
     /// The states that the second machine has kept
     friendKeeps: Vec<u32>,
+    /// The one of these that is on its way here, to be kept here too
+    fetches: Option<u32>,
     /// When the second machine has last got something
     toldFriendAt: Instant,
     toldArmiesAt: Option<Instant>,
@@ -303,6 +307,7 @@ impl Play {
             back: None,
             wants: None,
             friendKeeps: Vec::new(),
+            fetches: None,
             toldFriendAt: now,
             toldArmiesAt: None,
             load: Load::default(),
@@ -421,7 +426,7 @@ impl Play {
         let event = match self.ours.hear(&self.net, event) {
             Heard::Nothing => return,
             Heard::Friend(link) => return self.friend(link),
-            Heard::OfFriend(bytes) => return self.ofFriend(&bytes),
+            Heard::OfFriend(bytes) => return self.ofFriend(bytes),
             Heard::Wish(wish) => return self.wish(wish),
             Heard::Other(Event::Woken) => return self.sendLetters(),
             Heard::Other(event) => event,
@@ -436,6 +441,7 @@ impl Play {
     /// The second machine gets the whole match.
     fn friend(&mut self, link: Number) {
         self.friendKeeps.clear();
+        self.fetches = None;
         let mut all = vec![(link, Entry::Begin(self.setup.clone()).write())];
         if self.step > 0 {
             let stands = self.told.iter().flatten().copied().collect();
@@ -444,20 +450,32 @@ impl Play {
         self.net.send(all);
         self.watch.say("the second machine is here")
     }
-    fn ofFriend(&mut self, bytes: &[u8]) {
-        match Entry::read(bytes) {
-            Ok(Entry::Kept(step)) => {
-                // It keeps four, and says of each only that it is there.
-                self.friendKeeps.push(step);
-                let many = self.friendKeeps.len();
-                self.friendKeeps.drain(..many.saturating_sub(4));
-            }
-            Ok(Entry::State { step, .. }) if self.wants.take_if(|it| *it == step).is_some() => {
-                let isKept = self.log.as_mut().map(|log| log.keep(step, bytes));
+    fn ofFriend(&mut self, bytes: Vec<u8>) {
+        // A state is large, and is not taken apart here.
+        if let Some(step) = Entry::stepOfState(&bytes) {
+            if self.wants.take_if(|it| *it == step).is_some() {
+                let isKept = self.log.as_mut().map(|log| log.keep(step, &bytes));
                 self.back = isKept.is_some_and(|it| it.is_ok()).then_some(step)
+            } else if self.fetches.take_if(|it| *it == step).is_some() {
+                self.writes(step, bytes)
             }
-            _ => {}
+        } else if let Ok(Entry::Kept(step)) = Entry::read(&bytes) {
+            // It keeps four, and says of each only that it is there.
+            self.friendKeeps.push(step);
+            let many = self.friendKeeps.len();
+            self.friendKeeps.drain(..many.saturating_sub(4));
+            let own = self.log.as_ref().and_then(|log| log.stateBefore(u32::MAX)).unwrap_or(0);
+            if step >= own + FETCHES * self.setup.steps && self.wants.is_none() {
+                self.fetches = Some(step);
+                self.ours.send(&self.net, &Entry::Wants(step).write())
+            }
         }
+    }
+    /// Beside the match
+    fn writes(&mut self, step: u32, entry: Vec<u8>) {
+        let Some(folder) = self.log.as_ref().filter(|_| self.saving.is_none()).map(|log| log.folder().to_path_buf()) else { return };
+        let writes = Builder::new().name("writes a state".into()).spawn(move || Log::writeState(&folder, step, &entry));
+        self.saving = writes.ok().map(|it| (step, it))
     }
     /// The last state that is not behind this step: here, or with the second machine
     fn stateBefore(&self, step: u32) -> Option<u32> {
@@ -952,13 +970,14 @@ impl Play {
     }
     /// The clock waits only until the state is in memory. It is written beside the match.
     fn save(&mut self) {
-        let Some(log) = self.log.as_ref().filter(|_| self.saving.is_none()) else { return };
-        let (began, folder, step) = (Instant::now(), log.folder().to_path_buf(), self.step);
+        if self.log.is_none() || self.saving.is_some() {
+            return;
+        }
+        let (began, step) = (Instant::now(), self.step);
         let stands = self.told.iter().flatten().copied().collect();
         let entry = Entry::State { step, rate: self.game.rate(), stands, bytes: self.game.state() }.write();
         self.watch.saved(entry.len(), began);
-        let writes = Builder::new().name("writes a state".into()).spawn(move || Log::writeState(&folder, step, &entry));
-        self.saving = writes.ok().map(|it| (step, it))
+        self.writes(step, entry)
     }
     fn seeWhatIsSaved(&mut self) {
         if self.saving.as_ref().is_some_and(|(_, writes)| writes.is_finished()) {

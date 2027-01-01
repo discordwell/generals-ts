@@ -44,7 +44,7 @@ struct Took {
     bytes: usize,
 }
 
-/// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
+/// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `from=FILE`: it goes on from such a state. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
 /// `host opens`. `memory=yes`: with each line who holds the memory. It takes longer then.
 pub fn hours(words: &Words) -> Result<(), String> {
     let isWatched = words.text("memory").is_some();
@@ -59,6 +59,16 @@ pub fn hours(words: &Words) -> Result<(), String> {
     let mut game = Game::begin(&files, &setup, Arc::new(Threads::from_environment()))?;
     let mut log = Log::begin(folder, &setup).map_err(error)?;
     game.step(&[]);
+    let first = match words.text("from").map(std::fs::read).transpose().map_err(error)? {
+        Some(bytes) => match Log::stateIn(&bytes) {
+            Some(Entry::State { step, rate, bytes, .. }) => {
+                game.take(&bytes, rate)?;
+                step
+            }
+            _ => return Err("from=FILE is no state".into()),
+        },
+        None => 0,
+    };
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
     let players: Vec<u8> = game.players.iter().flatten().copied().cycle().take(words.number("viewers", 64)? as usize).collect();
@@ -66,7 +76,7 @@ pub fn hours(words: &Words) -> Result<(), String> {
     let threads = game.world.threads.clone();
     let middle = f64::from(door.world.across) / 2.0;
     let (began, mut took, mut before) = (Instant::now(), Took::default(), BTreeMap::new());
-    for step in 0..last {
+    for step in first..last {
         let orders = if isLasting && step.is_multiple_of(steps) { vec![order(start::KEEP_ALIVE)] } else { Vec::new() };
         if !orders.is_empty() {
             log.add(&Entry::Step { step, stands: Vec::new(), orders: orders.clone() }.write()).map_err(error)?
@@ -97,6 +107,10 @@ pub fn hours(words: &Words) -> Result<(), String> {
                 format!("{name} {} ({} at most)", all.clone().sum::<usize>() / counts.len(), all.max().unwrap_or(0))
             });
             println!("    a viewer has {}", told.collect::<Vec<_>>().join(", "));
+            let (kinds, whole) = (viewers.iter().map(|(viewer, ..)| viewer.sureOf()), viewers.len());
+            let mut most = kinds.max_by_key(|it| it.values().sum::<usize>()).unwrap_or_default().into_iter().collect::<Vec<_>>();
+            most.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            println!("    of {whole} the one with the most events that must not get lost has, by their kinds: {:?}", most.iter().take(8).collect::<Vec<_>>());
             said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?;
             if isWatched {
                 println!("{}", start::memory::now())

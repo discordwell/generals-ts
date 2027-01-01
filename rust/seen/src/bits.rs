@@ -13,6 +13,10 @@ pub trait Coder {
     /// `count` bits of which nobody knows anything beforehand.
     fn plain(&mut self, count: u32, value: u32) -> u32;
     fn guesses(&mut self) -> &mut [u32];
+    /// Of a writer: so many bytes are certain by now.
+    fn size(&self) -> usize {
+        0
+    }
 }
 
 /// So many places does `whole` take, and so many `signed`.
@@ -77,10 +81,6 @@ impl Writer {
         bytes.clear();
         Writer { guesses, bytes, low: 0, range: u32::MAX, held: 0, waiting: 1 }
     }
-    /// So many bytes are certain by now.
-    pub fn size(&self) -> usize {
-        self.bytes.len() + self.waiting + 4
-    }
     /// The bytes, of which the first is none of them, and the guesses as they are now
     pub fn end(mut self) -> (Vec<u8>, Guesses) {
         (0..5).for_each(|_| self.shift());
@@ -140,6 +140,9 @@ impl Coder for Writer {
     }
     fn guesses(&mut self) -> &mut [u32] {
         &mut self.guesses
+    }
+    fn size(&self) -> usize {
+        self.bytes.len() + self.waiting + 4
     }
 }
 

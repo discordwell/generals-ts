@@ -2,6 +2,7 @@
  * A match that a machine plays for all (rust/host, docs/hosted.md), with guests that a program makes: what it costs, and what becomes of them when the machine dies.
  *
  *   node judge/hosted.ts <folder of Zero Hour, with Generals in ZH_Generals> [--kills 10] [--people 8] [--computers 4] [--map Meridian] [--level M] [--threads 4] [--orders 300]
+ *   node judge/hosted.ts <folder of Zero Hour> --kills 0 --both                          both end at once after some minutes, and only the one that led comes again
  *   node judge/hosted.ts <folder of Zero Hour> --minutes 10 --people 64 --computers 0       one machine, nobody dies: what a minute costs
  *
  * Two programs stand by for each other. So many times the one that leads is killed, at any moment, and started again some seconds later. Everybody has to go on with the other one within ten seconds, no letter may be spoilt, and the two have to
@@ -10,7 +11,7 @@
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -18,11 +19,13 @@ import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
   kills: { type: 'string', default: '10' }, people: { type: 'string', default: '8' }, computers: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, level: { type: 'string', default: 'M' }, threads: { type: 'string', default: '4' },
-  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, led: { type: 'boolean', default: false }, watchers: { type: 'string', default: '0' }, late: { type: 'string', default: '0' }, away: { type: 'string', default: '0' }, port: { type: 'string', default: '8123' },
+  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, led: { type: 'boolean', default: false }, watchers: { type: 'string', default: '0' }, late: { type: 'string', default: '0' }, away: { type: 'string', default: '0' }, port: { type: 'string', default: '8123' }, both: { type: 'boolean', default: false },
 } })
 if (!game) throw new Error('usage: node judge/hosted.ts <folder of Zero Hour> [--kills 10 | --minutes 10] [--people 8] [--computers 4]')
 /** From the death of the one that led until the last guest is with the other one, in milliseconds. */
 const LONGEST = 10_000
+/** The same when both have ended and only the one that led comes again. It has a state of the other one's that is two or three minutes old, and plays from there: of a match of hours not more than of a short one. */
+const LONGEST_ALONE = 60_000, UNTIL_BOTH = 250_000
 
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(game), generals = join(folder, 'ZH_Generals'), place = join(root, 'build/hosted')
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', THREADS: values.threads }
@@ -64,6 +67,7 @@ class Machine {
       await sleep(100)
     }
   }
+  get hasState(): boolean { return readdirSync(join(place, this.name)).some(name => name.startsWith('state-')) }
   async kill(): Promise<void> {
     const over = new Promise(done => this.child!.once('exit', done))
     this.child!.kill('SIGKILL')
@@ -77,7 +81,7 @@ const before = loadavg()[0]!
 first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['patience=10'] : []], isLong ? null : second)
 await first.has('ticket', 120)
 if (!isLong) second.start(['stand', ...values.led ? ['led=yes'] : []], first)
-const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40
+const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40 + (values.both ? (UNTIL_BOTH + LONGEST_ALONE) / 1000 : 0)
 const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, `away=${values.away}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 all.add(guests)
 let told = ''
@@ -93,16 +97,29 @@ for (let i = 0; i < kills; ++i) {
   ;[first, second] = [second, first]
   await sleep(10_000)
 }
+const faults: string[] = []
+if (values.both) {
+  await sleep(UNTIL_BOTH)
+  // Without one it comes back all the same, only the later the longer the match has lasted.
+  if (!first.hasState) faults.push('the one that leads has no state of its own on its disk')
+  await Promise.all([first.kill(), second.kill()])
+  const from = Date.now(), before = first.said.length
+  first.start(['stand'], second)
+  while (Date.now() - from < LONGEST_ALONE && !first.said.slice(before).includes('goes on with the match')) await sleep(100)
+  const took = Date.now() - from
+  console.log(`both ended, and the one that led went on alone after ${(took / 1000).toFixed(1)} s`)
+  if (took >= LONGEST_ALONE) faults.push('alone it does not come to where the match was: it plays all of it again')
+}
 await over
 
-const faults: string[] = []
 const lines = told.trim().split('\n')
 for (const line of lines) {
   const back = (/came back \[([^\]]*)\]/.exec(line)?.[1] ?? '').split(', ').filter(Boolean).map(Number)
-  if (back.length !== kills && !(isAway && lines.indexOf(line) === 0)) faults.push(`${line.split(':')[0]} came back ${back.length} times after ${kills} deaths`)
+  const ends = kills + Number(values.both)
+  if (back.length !== ends && !(isAway && lines.indexOf(line) === 0)) faults.push(`${line.split(':')[0]} came back ${back.length} times after ${ends} deaths`)
   // He who stays away on purpose must be back as quickly after his time as the others.
   const meant = isAway && lines.indexOf(line) === 0 ? Number(values.away) * 1000 : 0
-  if (back.some(took => took - meant > LONGEST)) faults.push(`${line.split(':')[0]} was away for ${Math.max(...back)} ms`)
+  if (back.some((took, i) => took - meant > (i === kills ? LONGEST_ALONE : LONGEST))) faults.push(`${line.split(':')[0]} was away for ${Math.max(...back)} ms`)
   if (!/, 0 spoilt/.test(line)) faults.push(`${line.split(':')[0]} got letters that could not be read`)
   if (/closed/.test(line)) faults.push(line)
 }

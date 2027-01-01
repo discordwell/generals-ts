@@ -8,6 +8,8 @@ export interface Coder {
   bit(at: number, value: number): number
   /** `count` bits of which nobody knows anything beforehand. */
   plain(count: number, value: number): number
+  /** Of a writer: so many bytes are certain by now. */
+  readonly size: number
 }
 
 /** So many places does `whole` take, and so many `signed`. */
@@ -77,7 +79,6 @@ export class Writer implements Coder {
     }
     return value
   }
-  /** So many bytes are certain by now. */
   get size(): number { return this.length + this.waiting + 4 }
   end(): Uint8Array {
     for (let i = 0; i < 5; i++) this.shift()
@@ -113,6 +114,7 @@ export class Writer implements Coder {
 
 export class Reader implements Coder {
   readonly isReader = true
+  readonly size = 0
   readonly guesses: Uint32Array
   private readonly bytes: Uint8Array
   private at = 0

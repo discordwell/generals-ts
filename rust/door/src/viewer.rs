@@ -53,6 +53,9 @@ impl Viewer {
     pub fn counts(&self) -> [(&'static str, usize); 11] {
         self.seen.counts()
     }
+    pub fn sureOf(&self) -> std::collections::BTreeMap<u8, usize> {
+        self.seen.sureOf()
+    }
     /// What his machine says it has: `Guest::confirmation`
     pub fn confirm(&mut self, newest: i32, before: u64) {
         self.seen.confirm(newest, before)

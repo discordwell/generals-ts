@@ -53,5 +53,9 @@ fn a_war_that_grows_old_does_not_grow_large() {
     let young = generations(&mut w, &players, 100);
     let old = generations(&mut w, &players, 1000);
     // 16,000 things have gone. Of each the place behind his number is left, four bytes or eight, and a list grows by half of itself at once.
-    assert!(old[0] - young[0] < 0.001 && old[1] - young[1] < 0.5, "megabytes of the state and of all memory: {young:?} and then {old:?}\n{}", start::memory::now())
+    assert!(
+        old[0] - young[0] < 0.001 && old[1] - young[1] < 0.5,
+        "megabytes of the state and of all memory: {young:?} and then {old:?}\n{}",
+        start::memory::now()
+    )
 }

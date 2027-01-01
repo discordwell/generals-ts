@@ -68,6 +68,11 @@ pub enum Entry {
     Wants(u32),
 }
 impl Entry {
+    /// Of one in its bytes: whether it is a state, and of which step, without reading it
+    pub fn stepOfState(bytes: &[u8]) -> Option<u32> {
+        let (4, mut rest) = bytes.split_first()? else { return None };
+        uint(&mut rest).ok()
+    }
     /// The step before which it is, for those that have one
     pub fn step(&self) -> Option<u32> {
         match self {
@@ -333,7 +338,11 @@ impl Log {
         Ok((entries, (bytes.len() - from.len()) as u64, states))
     }
     pub fn state(folder: &Path, step: u32) -> Option<Entry> {
-        Entry::read(unframed(&mut &std::fs::read(folder.join(format!("state-{step}"))).ok()?[..])?).ok()
+        Log::stateIn(&std::fs::read(folder.join(format!("state-{step}"))).ok()?)
+    }
+    /// In the bytes of such a file
+    pub fn stateIn(mut bytes: &[u8]) -> Option<Entry> {
+        Entry::read(unframed(&mut bytes)?).ok()
     }
     /// The match that lies here, and whoever goes on writing it: its entries. None: there is none, or it was over.
     pub fn again(folder: &Path) -> std::io::Result<Option<(Log, Vec<Entry>)>> {

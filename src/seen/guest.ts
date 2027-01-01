@@ -46,7 +46,7 @@ export class Guest {
     const base = back === 0 ? -1 : number - back
     const guesses = base < 0 ? freshGuesses(GUESSES) : this.memory.guesses.get(base)?.slice()
     if (!guesses) throw new Parted(`letter ${number} goes on from ${base}, which is not here`)
-    const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [] }
+    const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [], took: [0, 0, 0, 0, 0] }
     const reader = new Reader(guesses, bytes.subarray(3))
     sayLetter(reader, letter, this.memory, this.player, this.bits, this.cells.length)
     this.memory.keep(letter, reader.guesses)

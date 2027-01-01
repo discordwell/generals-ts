@@ -19,7 +19,7 @@ import { KIND, NAMED, NOTE } from '../src/seen/kinds.ts'
 import { GUESSES, type Heard, keyOf, type Letter, Memory, Parted, sayLetter, WINDOW } from '../src/seen/letter.ts'
 
 const VIEW = { x: 800, y: 800, across: 300, up: 200 }
-const empty = (): Letter => ({ number: 0, frame: 1, base: -1, confirmed: [], names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [] })
+const empty = (): Letter => ({ number: 0, frame: 1, base: -1, confirmed: [], names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [], took: [0, 0, 0, 0, 0] })
 /** As no host writes it. */
 function forged(letter: Letter): Uint8Array {
   const writer = new Writer(freshGuesses(GUESSES))
