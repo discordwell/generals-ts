@@ -4,7 +4,7 @@
 
 use door::Door;
 use economy::{ProductionEntry, ProductionUpdate};
-use enums::ModelConditionFlagType;
+use enums::{ModelConditionFlagType, ObjectID};
 use object::*;
 use players::ObjectObjectUpgrades;
 use seen::{KIND, wordsOf};
@@ -146,7 +146,7 @@ PlayerTemplate Desert
   BeaconName = Beacon
 End
 Object Beacon
-  KindOf = IMMOBILE
+  KindOf = IMMOBILE ALWAYS_VISIBLE
   Draw = W3DModelDraw Tag_1
     ConditionState = NONE
       Model = Beacon
@@ -277,7 +277,27 @@ fn a_beacon_is_known_to_its_own_side_alone() {
         let row = door.world.things.iter().position(|row| row.id == w.number(it)).unwrap();
         [1, 2].map(|player| door.world.seenBy[row] >> player & 1 == 1)
     });
-    assert_eq!(seen, [[true, false], [true, true]])
+    assert_eq!(seen, [[true, false], [true, true]]);
+    // What goes on with it the others do not hear of either, whether somebody looks behind this step or only behind the next one.
+    for isBetween in [false, true] {
+        w.now_nobody(|w| {
+            for it in &all {
+                let who = ObjectID(w.number(*it) as i32);
+                let pos = *w[*it].getPosition();
+                show(w, Audience::Thing, Seen::Sound { name: AsciiString::from("Hum"), who, pos, owner: 1 })
+            }
+        });
+        if isBetween {
+            door.listen(&mut w)
+        }
+        door.look(&mut w);
+        let sounds: Vec<_> = door.world.events.iter().filter(|event| event.kind == KIND::SOUND).collect();
+        assert_eq!(
+            sounds.iter().map(|event| [1, 2].map(|player| door.world.isHeard(event, player))).collect::<Vec<_>>(),
+            [[true, false], [true, true]],
+            "{isBetween}"
+        )
+    }
 }
 
 /// The row in which this player is told of a thing, but for its place on the map, the notes about it that he may read, and what goes on with it that he hears of when he meets it

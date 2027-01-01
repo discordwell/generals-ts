@@ -424,6 +424,8 @@ struct Told {
     since: BTreeMap<(u8, u16), (u16, i32)>,
     /// Who was there for no longer than a person needs to see him: a program would know of him all the same.
     short: BTreeMap<u16, usize>,
+    /// What was heard from places that the reader does not see, by the kind of the event, and where first
+    dark: BTreeMap<u8, (usize, String)>,
 }
 impl Told {
     fn hold(&mut self, w: &mut World, door: &Door, player: u8, letter: &seen::Letter) {
@@ -433,6 +435,13 @@ impl Told {
         let mut rows = BTreeMap::<[i32; 5], Vec<usize>>::new();
         for i in (0..shown.len()).filter(|i| shown[*i]) {
             rows.entry(place(&seen::rowOf(&door.world, i, player, 0))).or_default().push(i)
+        }
+        // What has a number is told until it has come, also when he has gone from there meanwhile.
+        for event in letter.events.iter().filter(|it| it.serial.is_none() && it.at[..2] != [0, 0]) {
+            let cell = door.world.cellOf(f64::from(event.at[0]), f64::from(event.at[1]), door.world.cellSize());
+            if cell.is_none_or(|cell| !seen::has(door.world.clear[cell as usize], player)) {
+                self.dark.entry(event.kind).or_insert_with(|| (0, format!("player {player}, frame {frame}, {event:?}"))).0 += 1
+            }
         }
         for (name, listed) in &letter.listed {
             let Some(row) = listed.row() else {
@@ -471,6 +480,9 @@ impl Told {
         };
         for ((look, fault), (count, first)) in &self.wrong {
             println!("    {count} times {fault}: {} (first {first})", name(*look))
+        }
+        for (kind, (count, first)) in &self.dark {
+            println!("    {count} times an event of the kind {kind} at a place that he does not see (first {first})")
         }
         let mut short: Vec<(usize, String)> = self.short.iter().map(|(look, count)| (*count, name(*look))).collect();
         short.sort_by(|a, b| b.cmp(a));

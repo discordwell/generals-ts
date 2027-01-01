@@ -377,9 +377,14 @@ impl Door {
     /// Hidden by its art, or nothing that a person could see there: his own side alone knows of it. And in the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
     fn marksOf(&self, w: &W, it: Obj, row: &Thing) -> u16 {
         let isHouse = !self.isBegun && row.marks & M::BUILDING != 0 && isOfTheMap(w, it);
-        row.marks
-            | if self.heard.hidden.contains(&row.id) || rules(w).thing(w[it].m_template).drawsNothing() { M::INSIDE } else { 0 }
-            | if isHouse { M::ALWAYS } else { 0 }
+        row.marks | if self.isUnseen(rules(w), row.id, w[it].m_template) { M::INSIDE } else { 0 } | if isHouse { M::ALWAYS } else { 0 }
+    }
+    /// Its picture is hidden, or it has none that anybody else would see.
+    pub(crate) fn isUnseen(&self, rules: &Rules, id: u32, template: ThingTemplateRef) -> bool {
+        let template = rules.thing(template);
+        // Where somebody wants to meet his friends is theirs to know: nobody else's page shows it.
+        let isBeacon = || rules.ThePlayerTemplateStore.iter().any(|(_, side)| side.m_beaconTemplate == *template.getName());
+        self.heard.hidden.contains(&id) || template.drawsNothing() || template.isKindOf(KindOfType::KINDOF_ALWAYS_VISIBLE) && isBeacon()
     }
     /// One that stands still may have been hit, captured, entered, or have begun to burn.
     fn lookAgain(&mut self, w: &W, row: usize) {
@@ -429,18 +434,13 @@ impl Door {
         let is = |kind: KindOfType| template.m_kindof.test(kind);
         let mark = |kind: KindOfType, mark: u16| if is(kind) { mark } else { 0 };
         let look = template.m_templateID;
-        // Where somebody wants to meet his friends is theirs to know: nobody else's page shows it.
-        let isBeacon = rules(w).ThePlayerTemplateStore.iter().any(|(_, side)| side.m_beaconTemplate == *template.getName());
         // A mine in the fog is not remembered.
         let fixed = if is(KindOfType::KINDOF_MINE) { 0 } else { mark(KindOfType::KINDOF_IMMOBILE, M::BUILDING) };
         Twin {
             kind: kindOf(w, it),
             look,
             seemsLook: self.frontOf(look),
-            marks: fixed
-                | if isBeacon { M::INSIDE } else { 0 }
-                | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT)
-                | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
+            marks: fixed | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT) | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
             flies: is(KindOfType::KINDOF_PROJECTILE) || is(KindOfType::KINDOF_AIRCRAFT),
             row: u32::MAX,
             isStill: fixed != 0

@@ -65,8 +65,10 @@ impl Door {
             for raw in &mut waiting[before..] {
                 let there = if raw.event.to == For::Thing { raw.things.first().and_then(|id| w.find::<Object>(id.0 as u32)) } else { None };
                 let (partition, cell) = (w.the::<PartitionManager>(), self.cellOf(raw.event.at));
+                let isUnseen = there.is_some_and(|it| self.isUnseen(w.rules::<Rules>(), w.number(it), w[it].m_template));
                 raw.event.to = match (raw.event.to, there) {
-                    (For::Thing, Some(it)) if !self.heard.hidden.contains(&w.number(it)) => For::Of(partition.whoSees(w, it).0),
+                    (For::Thing, Some(it)) if isUnseen => w[it].m_team.map_or(For::Of(0), |team| For::Side(w[team].m_player)),
+                    (For::Thing, Some(it)) => For::Of(partition.whoSees(w, it).0),
                     (For::Place | For::Thing, _) => For::Of(cell.map_or(0, |cell| self.world.clear[cell as usize])),
                     (to, _) => to,
                 }
