@@ -211,7 +211,7 @@ test('a player who clicks twice in a row does not make his units wait', () => {
   G.TheAI = { pathfinder: () => ({ queueForPath: (id: number) => queued.push(id) }) } as unknown as typeof G.TheAI
   const ai: AIUpdateInterface = globalThis.Object.assign(globalThis.Object.create(AIUpdateInterface.prototype), {
     m_requestedDestination: new Coord3D(), m_pathTimestamp: 99, m_queueForPathFrame: 0, isAllowedToRespondToAiCommands: () => true, canComputeQuickPath: () => false,
-    getObject: () => ({ getID: () => 7 }), getWakeFrame: () => 0, privateMoveToPosition(pos: Coord3D) { ai.requestPath(pos, true) },
+    getObject: () => ({ getID: () => 7, isKindOf: () => false }), getWakeFrame: () => 0, privateMoveToPosition(pos: Coord3D) { ai.requestPath(pos, true) },
   })
   Large.on = true
   try {
