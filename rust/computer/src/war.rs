@@ -1,9 +1,10 @@
 //! Not in the original: how a computer player wages war when more than eight play (`isManyPlayers`). The original's knows one opponent. It hates the nearest one until he is crippled, sends each team off by itself as soon as the clock of its
 //! scripts strikes, and sees only him when somebody stands before its base. Among many
 //!
-//! - it goes for whoever is near, weak and worth it, for who strikes it, and for who grows too large, and asks anew every few seconds,
+//! - it goes for whoever is near and weak, for who strikes it, and for who grows too large, and asks anew every few seconds,
 //! - what its scripts train gathers at home until it is stronger than what it will meet, or has waited long enough, and then all of it sets out together,
-//! - an army that has won goes on to the next building, and then to the next enemy from where it stands. It comes home when the base is in danger and is not strong enough alone,
+//! - an army goes on from building to building, parts into squads when nobody can stop it any more, and then goes for the next enemy from where it stands. It comes home when the base is in danger and not strong enough alone,
+//! - who grows no more sets out with nearly all that he has: a war without supplies comes to its end too,
 //! - a superweapon strikes when an army is there, or when it has waited a while, and not everybody strikes the same one.
 //!
 //! What it knows of others is what the original's scripts ask: how much somebody has, and where his buildings stand.
@@ -40,6 +41,9 @@ const AROUND_THE_BASE: Real = 600.0;
 const WAITS_FOR_A_TEAM: i32 = 90;
 /// An army has arrived when it is so near, and a superweapon helps it.
 const ARRIVED: Real = 1500.0;
+/// Whoever has so many times less than an army cannot stop it any more: then it goes in squads of so many.
+const HELPLESS: Real = 4.0;
+const SQUAD: usize = 8;
 /// So far before the others somebody waits for them.
 const AHEAD: Real = 400.0;
 /// But not so near to where they go
@@ -49,7 +53,6 @@ const A_STEP: Real = 150.0;
 const STANDS_AT_MOST: i32 = 60;
 /// So many superweapons may strike one player in a minute.
 const MOST_STRIKES: usize = 3;
-
 /// Who has not got so much stronger at home in so many seconds, in money, grows no more.
 const GROWS_BY: Real = 3000.0;
 const LOOKS_BACK: i32 = 60;
@@ -124,6 +127,18 @@ pub fn isInvader(w: &W, me: Idx<Player>, obj: Obj) -> bool {
     let farFrom = |player: Option<Idx<Player>>| player.and_then(baseOf).map_or(FAR_AWAY, |base| distSqr(at, &base));
     isFighter(w, obj) && getRelationship(w, me, obj) == Relationship::ENEMIES && farFrom(Some(me)) < farFrom(Object::getControllingPlayer(w, obj))
 }
+/// Where the buildings of a player stand
+fn buildingsOf<'w>(w: &'w W, player: Idx<Player>) -> impl Iterator<Item = Coord3D> + 'w {
+    let isOne = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead();
+    Player::objects(w, player).filter(isOne).map(|obj| *w[obj].getPosition())
+}
+/// The nearest one to which these soldiers, or the first of them, can go: some stand on islands.
+fn nearestBuilding(w: &W, player: Idx<Player>, soldiers: &[Obj]) -> Option<Coord3D> {
+    let (first, middle) = (*soldiers.first()?, middleOf(w, soldiers));
+    let mut all: Vec<(Coord3D, Real)> = buildingsOf(w, player).map(|at| (at, distSqr(&at, &middle))).collect();
+    all.sort_by(|a, b| a.1.total_cmp(&b.1));
+    all.into_iter().map(|(at, _)| at).find(|at| Pathfinder_isQuickPathAvailable(w, first, at))
+}
 fn costOf(w: &W, obj: Obj) -> Real {
     Object::getTemplate(w, obj).m_buildCost as Real
 }
@@ -193,10 +208,12 @@ impl AISkirmishPlayer {
         let mut best = None::<(Idx<Player>, Real)>;
         for (&enemy, his) in all.iter().zip(&strengths).filter(|(enemy, _)| !but.contains(&w[**enemy].m_playerIndex)) {
             let middle = (whole - his.size()) / all.len() as Real;
-            let isGiant = all.len() > 1 && his.size() > GIANT * middle && his.size() > GIANT * 0.5 * mine.size();
+            // Whom it fights already stays one until he is much smaller, or it would change its mind with each of his buildings.
+            let giant = if current == Some(enemy) { GIANT * 0.7 } else { GIANT };
+            let isGiant = all.len() > 1 && his.size() > giant * middle && his.size() > giant * 0.5 * mine.size();
             // Who is after him already, and how strong he is beside me: both count for nothing with a giant, since all stand against him.
             let many = all.iter().filter(|other| **other != enemy && enemyOf(w, **other) == Some(enemy)).count();
-            let strength = within((his.army + SMALL_ARMY) / (mine.army + SMALL_ARMY), 0.5, 2.0);
+            let strength = within((his.army + SMALL_ARMY) / (mine.army + SMALL_ARMY), 0.25, 3.0);
             let mut score = (his.far + NEAR) * if isGiant { DANGER } else { strength * (1.0 + CROWD * many as Real) };
             let blows = w[this].m_war.m_blows.get(&w[enemy].m_playerIndex).copied().unwrap_or(0.0);
             score *= 1.0 - (1.0 - REVENGE) * within(blows / MANY_BLOWS, 0.0, 1.0);
@@ -313,9 +330,10 @@ impl AISkirmishPlayer {
         let army = Army {
             m_soldiers: soldiers.iter().map(|obj| w.getID(*obj)).collect(),
             m_whom: w[enemy].m_playerIndex,
-            m_goal: his.at,
+            m_goal: nearestBuilding(w, enemy, &soldiers).unwrap_or(his.at),
             m_stoodAt: base,
             m_stoodSince: now,
+            m_foughtLast: now,
             ..Default::default()
         };
         AIGroup_groupAttackMoveToPosition(w, &soldiers, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI);
@@ -382,23 +400,39 @@ impl AISkirmishPlayer {
     /// The nearest building of the one against whom it fights, as seen from the army. When he has nothing left, the next enemy from there.
     fn goOn(w: &mut Now, this: Idx<AISkirmishPlayer>, army: &mut Army, soldiers: &[Obj], middle: &Coord3D) {
         let now = w.getFrame();
-        if distSqr(middle, &army.m_stoodAt) > A_STEP * A_STEP || soldiers.iter().any(|obj| isAttacking(w, *obj)) {
+        if distSqr(middle, &army.m_stoodAt) > A_STEP * A_STEP {
             (army.m_stoodAt, army.m_stoodSince) = (*middle, now)
         }
-        // It stands there and fights with nobody: there is no way to him, and it goes for somebody else.
-        let isStuck = now - army.m_stoodSince > seconds(w, STANDS_AT_MOST) as u32;
+        if soldiers.iter().any(|obj| isAttacking(w, *obj)) {
+            army.m_foughtLast = now
+        }
+        // It stands there and fights with nobody, or for very long whatever it does: there is no way to him, and it goes for somebody else. A siege is neither.
+        let isLonger = |since: u32, most: i32| now - since > seconds(w, most) as u32;
+        let isStuck =
+            isLonger(army.m_stoodSince, STANDS_AT_MOST) && isLonger(army.m_foughtLast, STANDS_AT_MOST / 2) || isLonger(army.m_stoodSince, 4 * STANDS_AT_MOST);
         let whom = w.the::<PlayerList>().getNthPlayer(army.m_whom);
         let his = strengthOf(w, whom, middle);
-        let (whom, his) = if his.worth > 0.0 && !isStuck {
-            (whom, his)
-        } else {
-            army.m_stoodSince = now;
-            let but: &[u8] = if isStuck { &[army.m_whom] } else { &[] };
-            let Some(next) = Self::bestEnemy(w, this, middle, None, but) else { return };
-            (next, strengthOf(w, next, middle))
+        let goal = nearestBuilding(w, whom, soldiers);
+        let (whom, his, goal) = match goal.filter(|_| !isStuck) {
+            Some(goal) => (whom, his, goal),
+            None => {
+                army.m_stoodSince = now;
+                let but: &[u8] = if his.worth > 0.0 { &[army.m_whom] } else { &[] };
+                let next = Self::bestEnemy(w, this, middle, None, but).and_then(|next| Some((next, nearestBuilding(w, next, soldiers)?)));
+                match next {
+                    Some((next, goal)) => (next, strengthOf(w, next, middle), goal),
+                    // There is nobody else: each squad tries another way.
+                    None => return Self::sweep(w, soldiers, whom),
+                }
+            }
         };
-        let hasGoal = distSqr(&his.at, &army.m_goal) < NEAR;
-        (army.m_whom, army.m_goal) = (w[whom].m_playerIndex, his.at);
+        let hasGoal = distSqr(&goal, &army.m_goal) < NEAR;
+        (army.m_whom, army.m_goal) = (w[whom].m_playerIndex, goal);
+        // Who can hardly fight any more is not besieged house by house: the army parts, and each squad goes for another building, or he builds faster than they fall.
+        let all: Real = soldiers.iter().map(|obj| costOf(w, *obj)).sum();
+        if !isStuck && his.army * HELPLESS < all {
+            return Self::sweep(w, soldiers, whom);
+        }
         // Who is faster than the others waits for them on the way, so that an army arrives as one and not man by man.
         let ahead = if isStuck { Vec::new() } else { aheadOf(w, soldiers, &army.m_goal) };
         let halted: Vec<Obj> = ahead.iter().copied().filter(|obj| !isIdle(w, *obj) && !isAttacking(w, *obj)).collect();
@@ -407,6 +441,25 @@ impl AISkirmishPlayer {
         let idle: Vec<Obj> = soldiers.iter().copied().filter(|obj| (isStuck || isIdle(w, *obj)) && !ahead.contains(obj)).collect();
         if !idle.is_empty() && (!hasGoal || idle.len() * 4 > soldiers.len()) {
             AIGroup_groupAttackMoveToPosition(w, &idle, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+        }
+    }
+    /// Each squad goes for the building that is nearest to it, and not two for the same one as long as there are others. Who is at work is left alone.
+    fn sweep(w: &mut Now, soldiers: &[Obj], whom: Idx<Player>) {
+        let all: Vec<Coord3D> = buildingsOf(w, whom).collect();
+        let mut left = Vec::new();
+        for squad in soldiers.chunks(SQUAD) {
+            if left.is_empty() {
+                left = all.clone()
+            }
+            let at = middleOf(w, squad);
+            let canReach = |i: &usize| Pathfinder_isQuickPathAvailable(w, squad[0], &left[*i]);
+            let nearest = (0..left.len()).filter(canReach).map(|i| (i, distSqr(&left[i], &at))).min_by(|a, b| a.1.total_cmp(&b.1));
+            let Some((i, _)) = nearest else { continue };
+            let goal = left.swap_remove(i);
+            let idle: Vec<Obj> = squad.iter().copied().filter(|obj| isIdle(w, *obj)).collect();
+            if !idle.is_empty() {
+                AIGroup_groupAttackMoveToPosition(w, &idle, &goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+            }
         }
     }
     /// By the clock of its scripts it is time for an attack. What its teams are to do then its armies do here; but superweapons and generals' powers wait for the same word, and strike when an army is there, or when they have waited too long.

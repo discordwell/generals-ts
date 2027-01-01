@@ -490,5 +490,16 @@ fn teamsOf(w: &W, player: Idx<Player>) -> Vec<String> {
             pos.x, pos.y
         ))
     });
-    all.collect()
+    // His buildings stand with them, as teams of nobody: all, those that are not finished, and the factories that make nothing.
+    let isBuilding = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && !w[*obj].isEffectivelyDead();
+    let isSite = |obj: &Obj| w[*obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+    let isIdle = |obj: &Obj| !isSite(obj) && economy::ProductionUpdate::of(w, *obj).is_some_and(|it| w[it].m_productionCount == 0);
+    let group = |name: &str, is: &dyn Fn(&Obj) -> bool| {
+        let mut kinds = BTreeMap::<String, u32>::new();
+        let found: Vec<Obj> = Player::objects(w, player).filter(isBuilding).filter(|obj| is(obj)).collect();
+        found.iter().for_each(|obj| *kinds.entry(text::shown(&Object::getTemplate(w, *obj).m_nameString)).or_default() += 1);
+        let kinds = kinds.iter().map(|(kind, many)| format!("\"{kind}\":{many}")).collect::<Vec<_>>().join(",");
+        format!("{{\"name\":\"({name})\",\"active\":true,\"many\":{},\"x\":0,\"y\":0,\"states\":{{}},\"kinds\":{{{kinds}}}}}", found.len())
+    };
+    all.chain([group("buildings", &|_| true), group("not finished", &isSite), group("makes nothing", &isIdle)]).collect()
 }

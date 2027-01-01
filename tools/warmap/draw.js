@@ -11,7 +11,7 @@ const MAP = 1080
 /** @type {Map<number, Army>} */ let armies
 /** Whoever moves is lighter than the land of his army. @type {Map<number, string>} */ let bright
 /** @type {{ x: number, y: number, age: number, size: number, colour: string }[]} */ let flashes = []
-let scale = 1, title = '', line = '', shown = 0
+let scale = 1, size = [MAP, MAP], title = '', line = '', shown = 0
 
 /** @param {{ width: number, height: number, ground: number, armies: Army[], title: string, line: string }} war @param {Uint8Array} heights */
 export function begin(war, heights) {
@@ -21,7 +21,9 @@ export function begin(war, heights) {
   armies = new Map(war.armies.map(army => [army.player, army]))
   const lighter = (/** @type {string} */ colour) => '#' + [1, 3, 5].map(i => Math.round(parseInt(colour.slice(i, i + 2), 16) * 0.6 + 255 * 0.4).toString(16).padStart(2, '0')).join('')
   bright = new Map(war.armies.map(army => [army.player, lighter(army.colour)]))
-  scale = MAP / war.width
+  // A map that is not square stands at the lower left.
+  scale = MAP / Math.max(war.width, war.height)
+  size = [war.width * scale, war.height * scale]
   const plane = () => /** @type {OffscreenCanvasRenderingContext2D} */ (new OffscreenCanvas(MAP, MAP).getContext('2d'))
   ;[trails, lands] = [plane(), plane()]
   ground = paintGround(war.ground, heights)
@@ -73,7 +75,7 @@ export function draw(now) {
   screen.globalAlpha = 1
   screen.fillStyle = '#0a0d11'
   screen.fillRect(0, 0, screen.canvas.width, screen.canvas.height)
-  screen.drawImage(ground, 0, 0, MAP, MAP)
+  screen.drawImage(ground, 0, MAP - (size[1] ?? MAP), size[0] ?? MAP, size[1] ?? MAP)
   screen.globalAlpha = 0.55
   screen.drawImage(lands.canvas, 0, 0)
   screen.globalAlpha = 1

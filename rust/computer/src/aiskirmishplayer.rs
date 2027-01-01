@@ -155,7 +155,7 @@ impl AISkirmishPlayer {
     pub fn getAiEnemy(w: &mut Now, this: Idx<AISkirmishPlayer>) -> Option<Idx<Player>> {
         let now = w.getFrame();
         if now >= w[this].m_frameToCheckEnemy && isManyPlayers(w) {
-            Self::chooseEnemy(w, this)
+            w.timed("chooseEnemy", |w| Self::chooseEnemy(w, this))
         } else if now >= w[this].m_frameToCheckEnemy {
             w[this].m_frameToCheckEnemy = now + seconds(w, 5) as u32;
             Self::acquireEnemy(w, this)

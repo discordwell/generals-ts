@@ -260,6 +260,8 @@ fields! {
         /// Where its middle has been, and since when
         m_stoodAt: Coord3D, state;
         m_stoodSince: u32, state;
+        /// When somebody of it has fought last
+        m_foughtLast: u32, state;
     }
 }
 fields! {

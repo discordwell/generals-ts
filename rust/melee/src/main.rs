@@ -83,6 +83,11 @@ fn play(words: &[String]) -> Result<(), String> {
         }
     }
     if let Some(track) = &mut track {
+        // Who has won is seen when the last of the others has fallen.
+        for _ in 0..3 {
+            (0..steps).for_each(|_| logic::update(&mut w));
+            track.second(&mut w, &[], &[]).map_err(failed)?
+        }
         track.end().map_err(failed)?
     }
     println!("{}", look.end(&mut w));

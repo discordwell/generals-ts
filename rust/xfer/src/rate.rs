@@ -96,7 +96,7 @@ const AT: Table = &[
     ("AcademyStats", "m_lastUnitBuiltFrame m_oldestPowerOutFrame m_lastIncomeFrame"),
     ("ActiveBody", "m_nextDamageFXTime m_lastDamageTimestamp m_lastHealingTimestamp"),
     ("AnimationSteeringUpdate", "m_nextTransitionFrame"),
-    ("Army", "m_stoodSince"),
+    ("Army", "m_foughtLast m_stoodSince"),
     ("AutoDepositUpdate", "m_depositOnFrame"),
     ("AutoHealBehavior", "m_soonestHealFrame"),
     ("BattleBusSlowDeathBehavior", "m_groundCheckFrame m_penaltyDeathFrame"),

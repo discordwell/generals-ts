@@ -435,7 +435,7 @@ impl AIPlayer {
     }
     /// Not too many of them yet, and none is being built. In the C++ that is all that there is to it: see growth.rs.
     fn mayHaveAnother(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> bool {
-        let (most, atOnce) = Self::mostTeams(w, this, w[proto].m_teamTemplate.m_maxInstances);
+        let (most, atOnce) = Self::mostTeams(w, this, proto);
         TeamPrototype::countTeamInstances(w, proto) < most && Self::countInQueue(w, this, proto) < atOnce
     }
     /// currently building one of these.

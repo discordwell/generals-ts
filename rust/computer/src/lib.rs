@@ -54,7 +54,7 @@ pub fn fill() {
         with(w, player, AIPlayer::update);
         let holds = StandInPlayer::of(w, player).is_some_and(|it| w[it].onlyHolds());
         if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| !holds && isManyPlayers(w)) {
-            AISkirmishPlayer::wageWar(w, ai)
+            w.timed("wageWar", |w| AISkirmishPlayer::wageWar(w, ai))
         }
         w.timed("updateGenericScripts", |w| Player::updateGenericScripts(w, player))
     });
