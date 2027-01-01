@@ -117,7 +117,8 @@ wasm() {
     # What begins the C library in a library, its export _initialize: rustc has it and does not take it by itself. Without the other export the linker would let each function for the page begin and end the C library.
     start="-C link-arg=--export=_initialize -C link-arg=--export=__wasm_call_ctors -C link-arg=$(rustc --print sysroot)/lib/rustlib/wasm32-KIND/lib/self-contained/crt1-reactor.o"
   fi
-  export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$fixed ${start/KIND/wasip1}" CARGO_TARGET_WASM32_WASIP1_THREADS_RUSTFLAGS="$fixed ${start/KIND/wasip1-threads}"
+  # Memory that threads share has to say how far it may grow. Without that rustc says 1 GB. src/rust/program.ts asks the browser for it.
+  export CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS="$fixed ${start/KIND/wasip1}" CARGO_TARGET_WASM32_WASIP1_THREADS_RUSTFLAGS="$fixed -C link-arg=--max-memory=2147483648 ${start/KIND/wasip1-threads}"
   # shellcheck disable=SC2046
   cargo build --quiet --profile "$profile" -p "$crate" $part $(printf -- '--target wasm32-%s ' "$@")
   for kind; do

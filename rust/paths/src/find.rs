@@ -35,7 +35,13 @@ fn apart(a: ICoord2D, b: &PathfindCellInfo) -> Real {
 /// The first part of every search: how the unit looks at the ground, and an empty field.
 pub fn search<R>(w: &W, who: &Who, ignore: ObjectID, does: impl FnOnce(&mut Search) -> R) -> R {
     let pf = w.the::<Pathfinder>();
-    withField(|f| does(&mut Search { s: Seeker { w, pf, who, ignore }, f, start: ICoord2D::default(), goal: None }))
+    withField(|f| {
+        // In the original a search that has given up early leaves this behind for the next one. Here the next one on this thread is another one with each number of threads.
+        if !w.isExact() {
+            f.m_isTunneling = false
+        }
+        does(&mut Search { s: Seeker { w, pf, who, ignore }, f, start: ICoord2D::default(), goal: None })
+    })
 }
 impl Search<'_, '_> {
     fn blocks(&self) -> usize {
@@ -609,4 +615,23 @@ fn pathInRegion(path: &Path, bounds: &Region2D) -> bool {
         at = next as usize
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use threads::Threads;
+    use world::{Order, World};
+
+    /// Two machines with one thread and with eight had other ways from then on: a search that had given up let the next one on its thread go through walls.
+    #[test]
+    fn a_search_does_not_hear_how_the_one_before_it_ended() {
+        let mut w = World::new(Order::Fast(1), 1, Arc::new(()), Arc::new(Threads::new(1)));
+        w.put(Pathfinder::default());
+        w.ask(|w| {
+            search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| search.f.m_isTunneling = true);
+            assert!(!search(w, &Who::nobody(), ObjectID::INVALID_ID, |search| search.f.m_isTunneling))
+        })
+    }
 }

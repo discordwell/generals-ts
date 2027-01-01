@@ -26,9 +26,17 @@ export interface Program {
 }
 
 const MEGABYTE = 16 // Pages of 64 KB.
-/** What a program for several threads begins with. It says in its import how far its memory may grow. */
+/** What a program for several threads begins with. */
 const FIRST = 32 * MEGABYTE
-const MOST = 1024 * MEGABYTE
+/** How far its memory may grow has to be said at once, and the program itself says no more than 2 GB (rust/x): beyond that its addresses are below 0 here. Sixty-four players on a large map need more than one of them. A browser that has no room for so much gives less. */
+function sharedMemory(): WebAssembly.Memory {
+  const upTo = (most: number): WebAssembly.Memory => new WebAssembly.Memory({ initial: FIRST, maximum: most * MEGABYTE, shared: true })
+  try {
+    return upTo(2048)
+  } catch {
+    return upTo(1024)
+  }
+}
 
 export const isThreaded = (module: WebAssembly.Module): boolean => WebAssembly.Module.imports(module).some(({ kind }) => kind === 'memory')
 
@@ -69,7 +77,7 @@ export async function load(module: WebAssembly.Module, system: Omit<System, 'spa
     const memory = instance.exports['memory'] as WebAssembly.Memory
     return { exports: instance.exports, memory, end: () => {} }
   }
-  const memory = new WebAssembly.Memory({ initial: FIRST, maximum: MOST, shared: true })
+  const memory = sharedMemory()
   const room = waitingRoom(helpers.length)
   // Before those of the helpers: the first instance fills the memory, and what belongs to one thread (thread_local) lies there for it alone.
   const instance = await WebAssembly.instantiate(module, { ...importsFor(() => memory, { ...system, spawn: start => startIn(room, start) }), env: { memory } })

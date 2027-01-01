@@ -241,6 +241,8 @@ V8, seen in Node 24, can die of a loop over `n * n` that asks for `% n` and `/ n
 The targets are `wasm32-wasip1` and, for several threads, `wasm32-wasip1-threads`: Rust's standard library comes built for both, so `println!`, `Instant` and `std::thread` work, and one program runs in all ways. What the library asks for
 is a small table of functions, `src/rust/system.ts`. `src/rust/program.ts` loads a program. Its threads are workers that wait before it begins (`helper.ts`, `thread.ts`, `waiting.ts`), since a worker that waits for its threads can start none.
 
+Memory that threads share has to say at once how far it may grow. `rust/x` says 2 GB (rustc alone says 1), and `src/rust/program.ts` asks the browser for it, and for less where it refuses. For more the page would have to read addresses as numbers without a sign.
+
 A page may share memory between workers only when it is alone in its process: with HTTPS or on the machine itself, and with the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Elsewhere the
 program for one thread runs, with the same results. SIMD is of the fixed kind, which every browser since 2023 has. In one without it the engine in TypeScript plays.
 
