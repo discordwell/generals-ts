@@ -136,13 +136,14 @@ export class Battle {
     this.tellGround()
   }
   private tellGround(): void {
-    const before = [G.TheWritableGlobalData, W3DDisplay.m_3DScene] as const, white = { red: 0.8, green: 0.8, blue: 0.8 }
+    const before = [G.TheWritableGlobalData, W3DDisplay.m_3DScene, G.TheTerrainLogic] as const, white = { red: 0.8, green: 0.8, blue: 0.8 }
+    G.TheTerrainLogic = { areCornersUnderwater: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height) } as unknown as typeof G.TheTerrainLogic
     G.TheWritableGlobalData = { m_use3WayTerrainBlends: false, m_terrainAmbient: [white], m_terrainDiffuse: [white], m_terrainLightPos: [{ x: 0.5, y: 0.3, z: -0.8 }], m_numGlobalLights: 1, m_waterPositionZ: 0 } as unknown as GlobalData
     W3DDisplay.m_3DScene = null
     try {
       this.teller.tell(this.terrain)
     } finally {
-      ;[G.TheWritableGlobalData, W3DDisplay.m_3DScene] = before
+      ;[G.TheWritableGlobalData, W3DDisplay.m_3DScene, G.TheTerrainLogic] = before
     }
   }
   private placeOf(army: number): [x: number, y: number] {
