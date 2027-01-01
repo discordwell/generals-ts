@@ -75,6 +75,13 @@ What is painted black is not black in a match: where it looks at the sun it shin
 An aircraft's shadow falls far below it, and a hole in it runs as a bright slit over the ground. The drawing takes two faces that are bent by less than a quarter of a degree for one, also where the sun lights only one of them, and then leaves out the wall of the shadow between them. So no two faces of an aircraft are bent
 that little: `settled` makes them flat or bends them by .3 degrees, and no corner moves by more than some hundredths of a unit.
 
+**The shadow of what flies** is thrown by an unseen body that `shadow_parts.py` makes out of the aircraft's own faces: import it and set `v.cast = {}`, or name there the bones of wings that swing. Without it a dark bar runs over the ground from the aircraft to its shadow now and then, when the sun stands just between two
+faces that are nearly in one plane. `bombers_parts.py` has what large aircraft want: `gap` (one deep joint before the flaps), `chevrons` (in place of a number), `burner` (an engine whose fire one sees from above), `polish` (polished metal: a bright band along the back, a second one on each flank, painted; with `lifted`, so that a tube is not black with the sun behind it). For a damaged one: `hits` of `Flown`, holes that are black and deep with a torn lip on ONE side only (a pale line of even width all round looks printed on), and `Ripped`, a wing whose end is gone, with one or two deep narrow rips (an even zigzag looks cut with scissors), painted by `scorched`, with a `spar` or two standing out of it. Put its lamps out too.
+
+`helix_parts.py` has what was first made for the Helix: `trunk` (a hull with flat sides and round corners), `sheeted` (sheets riveted onto it), `louvres`, `window` and `glass` (dull armoured panes), `war_star`, `field` (one large soft-edged field of camouflage), `lifted` (upright walls that take some of the light from above, so that one sees what is
+painted on the side away from the sun), and `Loose`: what turns, or what the game hides until an upgrade brings it, stands under `v.on(.., turns=True)` and leaves no shade on the hull. `Heavy` is a `Craft` that has burnt: `blazes`, each one broad trail of soot out of its source (`plume`), `wounds`, the torn black burns by which one tells a hit one from a whole one at a glance (`wound`), and `dents`;
+`shot` is a hole in thin metal without a pale ring.
+
 ## What a vehicle must have
 
 - **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
