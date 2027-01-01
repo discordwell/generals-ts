@@ -343,7 +343,7 @@ for and nobody has written yet stands in the upper right corner of the page.
 ### A match of sixty-four
 
 `http://localhost:8000/?rust&armies=64` begins one at once: 64 computers, medium and hard, everybody against everybody, and whoever sits at the page watches. `&play=40&army=China` is one of them instead. `&map=Lantern City` says another of our maps, `&seed=7` always the same match, `&threads=8` on how many threads; without
-it all but two that the machine has. With `&offer` in the address the menu of a skirmish has it too, under "More".
+it all but two that the machine has. The menu of a skirmish has it too, under "More", on a machine with 8 GB and eight processors at least (`offer.ts`).
 
 - **The game knows nothing of it.** `src/rust/match/match.ts` puts the same settings together that the menu would, and begins a skirmish with them. The twelve armies come equally often, and the same ones live far apart.
 - **A page with `&armies` has room for 64** (`src/engine/many.ts`): the lists of the engine in TypeScript are as long as its two numbers from the moment in which it is loaded. Every other page has the 8 and 16 of the original. Windows that have eight rows show eight. The sets of players of that engine end at 32, so nothing that
@@ -354,7 +354,7 @@ it all but two that the machine has. With `&offer` in the address the menu of a 
   of the map at that moment.
 - **Nobody tells 64 colours apart,** so each has a number too, at his base, at whatever the mouse points at, in the list and on the radar around the mouse (`signs.ts`).
 - **With its game it ends:** in the next one from the menu nothing is left of list, numbers and camera, and a saved match that is loaded has them again.
-- `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it and says who has what, with `--blind` plays it as fast as it goes, and with `--end 90` until one is left.
+- `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it and says who has what, with `--blind` plays it as fast as it goes, and with `--end 130` until one is left. `--hands` tries with mouse and keys what somebody can do who watches.
 
 `?rust=show` starts this engine alone, and `src/browser/page/which.ts` is the place where the page chooses between the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
 

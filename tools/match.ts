@@ -2,7 +2,7 @@
 //
 //   node tools/match.ts FOLDER [--armies 8] [--map NAME] [--seed 1] [--play] [--threads 4] [--size 1440x900] [--at 20,60,120] [--steps 'wheel,follow'] [--out .audit/match] [--profile 10] [--blind] [--card]
 //
-// --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins. --hands: what whoever watches can do with mouse and keys, each with yes or NO. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
+// --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins (only where src/rust/match/offer.ts shows it). --hands: what whoever watches can do with mouse and keys, each with yes or NO. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,9 +26,10 @@ if (!folder) throw new Error('usage: node tools/match.ts FOLDER [options], see t
 mkdirSync(options.out, { recursive: true })
 const [width, height] = options.size.split('x').map(Number) as [number, number]
 const game = await openGame(folder, {
-  width, height, rust: options.threads, ...(options.menu ? { asked: { offer: '' } } : { asked: { armies: options.armies, seed: options.seed, ...(options.map && { map: options.map }), ...(options.play && { play: '1' }) } }), hasCard: options.card, isCardIdle: options.blind, fast: options.blind || Number(options.quick) > 0, isUnlimited: options.blind || Number(options.quick) > 0,
+  width, height, rust: options.threads, ...(!options.menu && { asked: { armies: options.armies, seed: options.seed, ...(options.map && { map: options.map }), ...(options.play && { play: '1' }) } }), hasCard: options.card, isCardIdle: options.blind, fast: options.blind || Number(options.quick) > 0, isUnlimited: options.blind || Number(options.quick) > 0,
   settings: {}, onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
+const left = (): Promise<number> => game.page.evaluate(() => Number.parseInt(document.querySelector('.armies header')?.textContent ?? '99'))
 const begun = performance.now()
 if (options.menu) {
   const { page } = game, pause = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
@@ -133,10 +134,27 @@ if (options.hands) {
     return { x: all.hi.x, y: all.hi.y }
   })
   check((await follow.isVisible()) && far(middle, { x: extent.x / 2, y: extent.y / 2 }) < extent.x / 8, `a click on the radar takes it there: ${middle.x.toFixed()},${middle.y.toFixed()} of ${extent.x},${extent.y}`)
+
+  const units = (): Promise<string> => page.locator('.armies header span').first().textContent().then(text => text ?? '')
+  const saved = await units(), frame = await game.ask(() => {
+    const { G, SaveFileType } = Engine
+    G.TheGameState!.saveGame('many.sav', 'many', SaveFileType.SAVE_FILE_TYPE_NORMAL)
+    return G.TheGameLogic!.getFrame()
+  })
+  await wait(15)
+  await game.ask(() => {
+    const { G, AvailableGameInfo } = Engine, info = new AvailableGameInfo()
+    info.filename = 'many.sav'
+    G.TheGameState!.loadGame(info)
+  })
+  await wait(4)
+  check((await page.locator('.armies').isVisible()) && (await left()) === Number(options.armies) && !(await follow.isVisible()), `behind a saved match that is loaded the list is there again, and the camera goes by itself: ${saved} when it was saved, ${await units()} now, frame ${frame} and ${await game.frame()}`)
+  const loaded = await at()
+  await wait(25)
+  check(far(loaded, await at()) > 5, `and the camera goes on: ${far(loaded, await at()).toFixed()} from there after 25 s`)
 }
 /** Of so few it may be over in the next minute. Then a picture every so many frames, and the last ones are kept. */
 const FEW = 3, EACH = 450, LAST = 4
-const left = (): Promise<number> => game.page.evaluate(() => Number.parseInt(document.querySelector('.armies header')?.textContent ?? '99'))
 if (Number(options.quick) > 0) {
   await game.evaluate(`void (self.eyes = (${makeEyes})())`)
   await game.ask(every => eyes.drawEvery(every), Number(options.quick))
