@@ -2,7 +2,7 @@
 from vehicles.kit import *
 
 REPLACES, DAMAGED = 'avleopard', 'avleopard_d'
-SAND, PALE, OLIVE, SLEEVE, BARREL = rgb(174, 163, 136), rgb(194, 185, 160), rgb(130, 122, 98), rgb(136, 110, 80), rgb(200, 195, 180)
+SAND, PALE, OLIVE, SLEEVE, BARREL = rgb(166, 157, 133), rgb(185, 177, 155), rgb(124, 117, 95), rgb(134, 108, 79), rgb(212, 206, 192)
 ROAD = [(x, 1.75) for x in (-8.4, -5.1, -1.8, 1.5, 4.8, 8.1)]; IDLER, DRIVE = (11.9, 3.75, 1.1), (-10.6, 3.7, 1.15)
 PLAN = [(8.2, 1.9), (8.2, -1.9), (5.4, -5), (1.2, -5.6), (.4, -6.9), (-4.4, -6.9), (-6.6, -4.8), (-8.2, -3.2), (-8.2, 3.4), (-6.6, 5.4), (-4.6, 6.4), (.4, 6.4), (1.4, 5.6), (5.4, 5)]          # of the turret, from above
 
@@ -23,31 +23,32 @@ def make(hurt=False):
     skirt(-11.7, -4.1, both=True); skirt(3.9, 11.7, both=not hurt)
     if hurt: skirt(-3.9, 3.7, at=put((-.4, .2, -.7), turned(('x', -4), ('y', 8))))                                                    # one hangs, and two are gone on the right
     else: skirt(-3.9, 3.7, both=True)
-    v.wheel([(x, 6.9, z) for x, z in ROAD], 1.42, 2.4, dark); v.wheel([(IDLER[0], 6.9, IDLER[1])], 1.1, 2.4, dark); v.cog((DRIVE[0], 6.9, DRIVE[1]), 1.15, 2.4, paint=dark)
+    v.wheel([(x, 6.9, z) for x, z in ROAD], 1.42, 2.4); v.wheel([(IDLER[0], 6.9, IDLER[1])], 1.1, 2.4); v.cog((DRIVE[0], 6.9, DRIVE[1]), 1.15, 2.4)
     v.track(('TREADSL01', 'TREADSR01'), [(x, z, 1.42) for x, z in ROAD] + [IDLER, DRIVE], (5.6, 8.1))
     # On its slanted front: the driver's lid, a strip against splashes, spare links, lamps, hooks
     slope = lambda x, y: put((x, y, 6.5 - (x - 8.3) * .452), turned(('y', 24.3)))
     v.stack([(1, .9), (-.7, 1.3), (-.7, -1.3), (1, -.9)], [(-.1, 0), (.22, .05)], at=slope(10.5, -2.6)); v.box((-.12, .12), (-5, 5), (-.1, .3), at=[slope(8.9, 0)])
     v.box((-.5, .5), (-.5, .5), (-.1, .22), STEEL, at=[slope(10.9, y) for y in (1.5, 2.6, 3.7)])
-    v.round([(-.5, .3), (.1, .42), (.22, .34), (.22, 0)], put((12.2, 4.5, 5.1)), lambda c: (main(c), c.lay(step(.2, .21, c.a), PALE * 1.2)), both=True, cols=10)
-    v.hull([(12.4, 2.9), (13.1, 2.9), (13.1, 3.5), (12.4, 3.7)], (3.2, 3.7), STEEL, both=True)
+    v.round([(-.5, .3), (.1, .42), (.22, .34), (.22, 0)], put((12, 4.5, 5)), lambda c: (main(c), c.lay(step(.2, .21, c.a), PALE * 1.2)), both=True, cols=10)
+    v.hull([(11, 2.8), (12.5, 2.8), (12.5, 3.3), (11, 3.6)], (3.2, 3.7), STEEL, both=True)
     # Boxes on the fenders; behind, a vent and lamps
     for a, b in ((-11, -7.4), (-7.2, -3.6)): v.box((a, b), (5.5, 7.6), (5.5, 6.5), dark, both=True)
     v.box((-.2, .2), (-3.4, 3.4), (-.7, .7), lambda c: (c.lay(c.all, STEEL * .7), c.lay(.5 + .5 * np.sin(c.c * 13), DARK)), at=[put((-14.9, 0, 4.9), turned(('y', 21)))])
     v.round([(0, .3), (.15, .26), (.15, 0)], put((-14.9, 4.5, 6.2), turned(('z', 180))), rgb(150, 50, 36), both=True, cols=8, w=0)
 
     v.on('HOUSECOLOR02', lean=put((.2, 0, .25), turned(('x', -2), ('y', 1.5))) if hurt else None)
-    v.box((-15.1, -8.9), (-5.3, 5.3), (6.5, 7.3), army, top=.25); v.box((-14.2, -9.8), (-4.3, 4.3), (7.2, 7.5)); v.grille((-13.3, -10.7), (-3.5, 3.5), 7.5, 9, along='x')
+    v.box((-15.1, -8.9), (-5.3, 5.3), (6.5, 7.3), army, top=.25); v.box((-14.2, -9.8), (-4.3, 4.3), (7.2, 7.5)); v.grille((-13.3, -10.7), (-3.5, 3.5), 7.5, 9, lie='x')
 
     # The turret: plates, the commander's box with his lid, the gunner's sight, smoke, and what the crew carries outside
     v.on('TURRET', turns=True, lean=turret)
     def plates(c): main(c); gaps(c, np.where((c.N[:, 2] > .9) & (c.y > -.7), c.x - 1.4, 9), np.where((c.N[:, 2] > .9) & (c.x > 1.4), np.abs(c.y + .1) - 2.3, 9))
     v.stack(PLAN, [(6.9, .35), (7.5, 0), (9.6, 1.2)], plates, w=.2)
-    v.stack([(.4, -.7), (.4, -4.4), (-.6, -5.5), (-4.4, -5.6), (-6.2, -4), (-6.2, -.7)], [(9.4, 0), (10.1, 0), (10.6, .5)]); v.hatch((-3, -3, 10.55), 1.2, .15)
+    v.stack([(.2, -.7), (.2, -4), (-.8, -5.2), (-4.2, -5.3), (-5.6, -4), (-5.6, -.7)], [(8.3, 0), (10.1, 0), (10.6, .5)]); v.hatch((-3, -2.9, 10.55), 1.15, .15)
     v.box((-.2, .2), (-.35, .35), (0, .4), lambda c: (main(c), c.lay(step(.9, .95, c.N @ V(1, 0, 0)), GLASS)), at=[put((-1.3, y, 10.45)) for y in (-4, -3, -2)], w=.06)
-    v.hatch((.2, 3.9, 9.55), 1.05, .15)
+    v.hatch((-.5, 3.5, 9.55), 1, .15)
     v.hull([(1.9, 9.5), (6, 9.5), (6, 9.9), (5.6, 10.3), (1.9, 10.3)], (-1.5, 1.3)); v.grille((2.3, 5.2), (-1.1, .9), 10.3, 5)
-    for s in (1, -1): v.round([(0, .27), (.9, .27), (.8, .15), (.8, 0)], [put((4.9 - .62 * i, s * (4.95 + .12 * i), 8.5 + .1 * i), turned(('y', -25), ('z', s * 38))) for i in range(4)], OLIVE, cols=8, w=0)
+    def tubes(c): main(c); c.lay(step(.2, .15, np.hypot((c.b * 2 + 2) % 1 / 2 - .25, c.c)) * (c.LN[:, 0] > .9), DARK)
+    for s in (1, -1): v.box((-.6, .5), (-1, 1), (-.35, .35), tubes, at=[put((3.9, s * 4.75, 8.5), turned(('y', -14), ('z', s * 55)))], w=.1)
     v.box((-6.6, -2.2), (5.6, 7.1), (7.6, 9.1), dark, turn=turned(('z', 22)))
     v.tube([(-7.8, -3.3, 7.9), (-9.3, -3.2, 7.9), (-9.3, 3.2, 7.9), (-7.8, 3.3, 7.9)], .1, OLIVE); v.roll((-8.7, -3, 8.45), (-8.7, 1.2, 8.45), .55); v.can((-8.7, 2.2, 7.9), turned(('z', 90)), dark, size=(.7, 1, 1.5))
     v.on('HOUSECOLOR03', turns=True, lean=turret)

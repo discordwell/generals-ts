@@ -1,0 +1,39 @@
+# Vehicles of our own
+
+With "Graphics: Upscaled" vehicles are to be models that we have made ourselves. Each is made by a program, out of numbers: a list of calls, one page long. The programs lie in `tools/models/vehicles/`, the form of the file is in [own-models.md](own-models.md).
+Nothing of the game's goes into them: one looks at its model and makes one's own.
+
+    python3 tools/models/vehicles/make.py crusader OUT.glb [--damaged] [--look FOLDER] [--grey]
+    node tools/models/check.ts OUT.glb FOLDER --out FOLDER2
+
+The first makes it in some ten seconds, the same bytes each time on one machine. It needs numpy, Pillow and a C compiler. `--damaged` makes the damaged form, `--look` takes four pictures, `--grey` leaves the paint away. The second holds it against the game's, and its
+sheet is what counts. Shape first, in grey and from where one plays; then paint.
+
+## What a vehicle's program has
+
+`crusader.py` is the pattern. `REPLACES` and `DAMAGED` name the game's models in whose place it stands. `make(hurt)` gives a `Vehicle(coat(base, light, dark), ring=(x, y))`; `ring` is the axis about which the turret turns. X is ahead, Y to the left, Z up, one unit is one of the game's.
+
+**`v.on('TURRET', turns=True)`** says to which part of the game's model all that follows belongs. Each part that the game turns, moves, hides or colours needs its own. `turns`: it goes with the turret, `lean`: all of it stands a little askew.
+
+| Call | What for |
+|---|---|
+| `hull(outline, wide)` | a body by its outline from the side: tub, glacis, mudguard, skirt (`wide=(from, to)` for what lies at one side) |
+| `stack(plan, levels)` | a body by its outline from above: a turret of plates, a lid. A level says how high it is and how far all sides have moved inwards |
+| `box`, `grille`, `hatch`, `handle`, `can` | what stands on it |
+| `round(profile, at)` | whatever is round: a cast turret, a lamp, a drum. Its axis is the X of `at` |
+| `gun(a, b, profile)` | a barrel from its root to where shots start, with sleeve and muzzle |
+| `wheel(places, r, wide)`, `cog`, `track(parts, wheels, y)` | wheels (`tyre` and `deep` make those of a truck), the drive wheel, the track round all of them |
+| `tube(path, r)`, `roll`, `tarp(net)` | cables and aerials, rolled canvas, canvas over hoops |
+| `add(solid(rings))`, `add(lathe(profile))`, `add(soft(net))` | what none of these can |
+
+All take `paint` (a colour, or a function of the points: `army`, `coat(...)`, or one's own with `c.lay(mask, colour)`, `gaps` and `bolts`), `both` (also on the right), `at` (`put(place, turned(('y', 20)))`, or a list of places that share one piece of the picture)
+and `fine` (more or fewer points of the picture). Edges are cut off and rounded by themselves. So are the faces that nobody sees taken away, and shade, light edges and dust laid on: `LOOK` has the numbers, `v.look['dusty'] = .5` changes one. `v.soot` says where it has burnt.
+
+## What a vehicle must have
+
+- **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
+- **The army's colour where the game has it**, on large plates seen from above, 1.2 to 1.5 times as much of it.
+- **Calm and soft:** as bright as the game's, one colour with large soft fields, no black lines, no white rims, no scratches. What is fine is for near by: paint it or leave it.
+- **Barrel, turret and tracks as parts of their own.** The barrel slides back when it fires: so its root lies deep in the turret, and the mantlet belongs to the turret. The track's picture moves and its shape does not; `v.look['links']` is how many links lie on the width of the picture, and with it how fast they go.
+- **A damaged form with another outline:** something bent, something that hangs, soot with a brown edge.
+- **4,000 to 7,000 triangles**, 400 KB at most. Wheels take most of them.

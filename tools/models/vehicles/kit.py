@@ -10,7 +10,7 @@ from kit import ARMY, V, about, band, camo, cloud, mix, rgb, step, unit
 
 SIZE, PAD, STRIP = 1024, 3, 64       # points of the picture, around each piece in it, and how high the strip of the tracks is
 EDGE = .16                           # how wide edges are cut off
-LINKS, PITCH = 4, 1.5                # links of a track on the width of the picture, and how long one is. The game moves the picture of a track by two widths in a second.
+OUTSIDE, BESIDE, INSIDE = (0, .6), (.6, .75), (.75, 1)       # of a track, in parts of the strip's height
 FLIP = np.diag([1., -1, 1, 1])
 RUBBER, STEEL, DARK = rgb(52, 50, 46), rgb(112, 108, 98), rgb(30, 29, 27)
 CANVAS, GLASS, SOOT, RUST = rgb(122, 112, 84), rgb(44, 58, 64), rgb(32, 29, 26), rgb(112, 76, 48)
@@ -65,13 +65,13 @@ def solid(rings, w=EDGE):
     sharp = lambda a, b: ((a * b).sum(-1) < .94).mean() > .3
     return [grid(at, no, ([i for i in range(0, 2 * R - 1, 2) if sharp(no[i], no[i + 1])], [j for j in range(1, 2 * N, 2) if sharp(no[1:-1, j], no[1:-1, j + 1])]))] + ends
 
-def lathe(profile, cols=16, w=EDGE, cut=None):
-    """A round body about X: (x, radius) from its back to its front. Corners of more than 30 degrees are edges and cut off. cut: degrees from and to, if it does not go all the way round."""
+def lathe(profile, cols=16, w=EDGE):
+    """A round body about X: (x, radius) from its back to its front. Corners of more than 30 degrees are edges and cut off."""
     p = np.array(profile, float); d = np.diff(p, axis=0); long = np.linalg.norm(d, axis=1); t = d / long[:, None]; n = np.c_[-t[:, 1], t[:, 0]]; rows, hard = [(p[0], n[0])], []
     for i in range(1, len(p) - 1):
         if n[i - 1] @ n[i] > .87: rows.append((p[i], unit(n[i - 1] + n[i]))); continue
         hard.append(len(rows)); rows += [(p[i] - t[i - 1] * min(w, .4 * long[i - 1]), n[i - 1]), (p[i] + t[i] * min(w, .4 * long[i]), n[i])]
-    rows.append((p[-1], n[-1])); a = np.radians(np.linspace(*(cut or (-90, 270)), cols + 1)); ring = np.stack([np.zeros_like(a), np.cos(a), np.sin(a)], -1); X = V(1, 0, 0)
+    rows.append((p[-1], n[-1])); a = np.radians(np.linspace(-90, 270, cols + 1)); ring = np.stack([np.zeros_like(a), np.cos(a), np.sin(a)], -1); X = V(1, 0, 0)
     return [grid(np.array([X * q[0] + ring * q[1] for q, _ in rows]), np.array([X * m[0] + ring * m[1] for _, m in rows]), (hard, ()))]
 
 def soft(net, loop=False):
@@ -98,58 +98,61 @@ class Piece:
     def __init__(p, part, turns, sheets, places, paint, fine): p.part, p.turns, p.sheets, p.places, p.paint, p.fine = part, turns, sheets, places, paint, fine
 
 class Canvas(men.Canvas):
-    """The points of the picture on one piece. x, y, z: place on the vehicle; a, b, c: in the shape's own space; edge: way to the next hard edge; col and team (the army's share) are painted, with `lay`."""
-    def __init__(c, at, normal, own, edge):
-        c.P, c.N, c.L, c.edge = at, normal, own, edge; c.x, c.y, c.z = at.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(at) + .5; c.team, c.H, c.rough, c.bare = np.zeros((4, len(at))); c.all = np.ones(len(at))
+    """The points of the picture on one piece. x, y, z: place on the vehicle; N: where it looks; a, b, c and LN: the same in the shape's own space; edge: way to the next hard edge; col and team (the army's share) are painted, with `lay`."""
+    def __init__(c, M, own, normal, edge):
+        c.L, c.LN, c.edge = own, unit(normal), edge; c.P, c.N = own @ M[:3, :3].T + M[:3, 3], unit(normal @ M[:3, :3].T); c.x, c.y, c.z = c.P.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(own) + .5; c.team, c.H, c.rough, c.bare = np.zeros((4, len(own))); c.all = np.ones(len(own))
 
 class Vehicle:
     """coat: f(Canvas), the paint of all that has none of its own. ring: x and y of the axis about which the turret turns. look: `LOOK`, for who wants another. soot: (x, y, z, radius) where it has burnt."""
-    def __init__(v, coat, ring=(0, 0), damaged=False): v.coat, v.ring, v.damaged, v.look, v.pieces, v.part, v.turns, v.tracks = coat, ring, damaged, dict(LOOK), [], None, False, []; v.lean, v.soot = np.eye(4), []
+    def __init__(v, coat, ring=(0, 0)): v.coat, v.ring, v.look, v.soot, v.pieces, v.tracks = coat, ring, dict(LOOK), [], [], []
     def on(v, part, turns=False, lean=None):
         """What follows belongs to this part of the game's model. turns: it goes with the turret. lean: all of it is moved so, a matrix."""
         v.part, v.turns, v.lean = part, turns, np.eye(4) if lean is None else lean
+    def painter(v, paint): return paint if callable(paint) else v.coat if paint is None else men.plain(paint)
     def add(v, sheets, paint=None, at=None, both=False, fine=1.):
-        """at: where it stands, a matrix (`put`, `along`), or several that share one piece of the picture. both: also on the other side. paint: f(Canvas), a colour, or None for the coat. fine: points of the picture for a length."""
-        places = [np.eye(4)] if at is None else [at] if np.ndim(at) == 2 and np.shape(at) == (4, 4) else list(at); places = [v.lean @ M for M in places]
-        v.pieces.append(Piece(v.part, v.turns, sheets, places + ([FLIP @ M for M in places] if both else []), paint if callable(paint) else v.coat if paint is None else men.plain(paint), fine))
+        """paint: f(Canvas), a colour, or None for the coat. at: where it stands, a matrix (`put`, `along`), or several that share one piece of the picture. both: also on the other side. fine: points of the picture for a length."""
+        places = [v.lean @ M for M in ([np.eye(4)] if at is None else [at] if np.shape(at) == (4, 4) else at)]
+        v.pieces.append(Piece(v.part, v.turns, sheets, places + [FLIP @ M for M in places if both], v.painter(paint), fine))
 
     # ---- plates and boxes
     def hull(v, outline, wide, paint=None, w=EDGE, **k):
         """A body out of its outline from the side, (x, z), and half its width: one number, one for each corner, or (from, to) for what lies at one side."""
-        o = np.array(outline, float); lo, hi = (-np.ones(len(o)) * wide, np.ones(len(o)) * wide) if not isinstance(wide, tuple) else np.ones((2, len(o))) * np.array(wide)[:, None]
-        v.add(solid([np.c_[o[:, 0], y, o[:, 1]] for y in (lo, hi)], w), paint, **k)
+        o = np.array(outline, float); ends = wide if isinstance(wide, tuple) else (-np.array(wide), np.array(wide))
+        v.add(solid([np.c_[o[:, 0], np.ones(len(o)) * y, o[:, 1]] for y in ends], w), paint, **k)
     def stack(v, plan, levels, paint=None, w=EDGE, **k):
         """A body out of its outline from above, (x, y): a turret of plates, a hatch. levels: (z, how far all sides have moved inwards there), from below to above."""
         o = np.array(plan, float); o = np.c_[o, np.zeros(len(o))]; up = unit(area(o)); v.add(solid([inset(o, up, g, False) + V(0, 0, z) for z, g in levels], w), paint, **k)
-    def box(v, x, y, z, paint=None, w=EDGE, top=0., turn=None, **k):
-        """From x[0] to x[1] and so on. top: its upper face is smaller by so much on each side. turn: about its own middle."""
+    def box(v, x, y, z, paint=None, w=EDGE, top=0., turn=None, at=None, **k):
+        """From x[0] to x[1] and so on. top: its upper face is smaller by so much on each side. turn: about its own middle. at: several places, as matrices."""
         m = V(sum(x), sum(y), sum(z)) / 2; a, b, c = V(x[1] - x[0], y[1] - y[0], z[1] - z[0]) / 2; r = lambda a, b, z: [(a, b, z), (-a, b, z), (-a, -b, z), (a, -b, z)]
-        v.add(solid([r(a, b, -c), r(a - top, b - top, c)], w), paint, at=[M @ put(m, turn) for M in k.pop('at', [np.eye(4)])], **k)
-    def grille(v, x, y, z, bars, paint=None, along="y", **k):
-        """Bars over a dark hole, in a field that lies at the height z."""
-        v.box(x, y, (z - .3, z + .03), DARK, w=.02, fine=.4); i, (lo, hi) = (0, x) if along == 'y' else (1, y); s = (hi - lo) / bars
-        for n in range(bars): q = [x, y]; q[i] = (lo + s * (n + .2), lo + s * (n + .8)); v.box(*q, (z - .1, z + .16), paint, w=.07, fine=.7, **k)
+        v.add(solid([r(a, b, -c), r(a - top, b - top, c)], w), paint, at=[M @ put(m, turn) for M in at or [np.eye(4)]], **k)
+    def grille(v, x, y, z, bars, paint=None, lie='y'):
+        """So many bars over a dark hole, in a field that lies at the height z. lie: the axis along which each of them goes."""
+        v.box(x, y, (z - .3, z + .03), DARK, w=.02, fine=.4); lo, hi = x if lie == 'y' else y; s = (hi - lo) / bars
+        for a, b in ((lo + s * (n + .2), lo + s * (n + .8)) for n in range(bars)): v.box(*(((a, b), y) if lie == 'y' else (x, (a, b))), (z - .1, z + .16), paint, w=.07, fine=.7)
 
     # ---- round things
-    def round(v, profile, at, paint=None, cols=16, w=EDGE, cut=None, **k): v.add(lathe(profile, cols, w, cut), paint, at, **k)
+    def round(v, profile, at, paint=None, cols=16, w=EDGE, **k):
+        """A round body, its axis the X of `at`: (x, radius) from its back to its front."""
+        v.add(lathe(profile, cols, w), paint, at, **k)
     def tube(v, path, r, paint=None, cols=5, **k):
         """A handle, a cable, an aerial: round along a path, r thick, or so thick at each of its points."""
         v.add(soft(men.pipe(path, np.broadcast_to(r, len(path)), cols, up=(.01, .02, 1), close=(True, True)), True), paint, fine=k.pop('fine', .5), **k)
     def handle(v, a, b, high, paint=None, r=.08, **k): a, b = V(*a), V(*b); h = V(*high); d = (b - a) * .12; v.tube([a, a + h * .7 + d * .2, a + h + d, b + h - d, b + h * .7 - d * .2, b], r, paint, 4, **k)
     def gun(v, a, b, profile, paint=None, bore=.5, cols=14, **k):
         """A barrel from a to where shots start, b. profile: (way from a to b from 0 to 1, radius). Its end is open, `bore` of its last radius."""
-        M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); p = [(t * long, r) for t, r in profile]; x, r = p[-1]; coat = paint if callable(paint) else v.coat if paint is None else men.plain(paint)
+        M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); p = [(t * long, r) for t, r in profile]; x, r = p[-1]; coat = v.painter(paint)
         def hollow(c): coat(c); c.lay(step(r * bore + .06, r * bore - .02, np.hypot(c.b, c.c)) * (c.a > x - 1), DARK); c.bare = np.maximum(c.bare, 1. * (c.a > x - 1))
         v.round(p + ([(x, r * bore), (x - .7, r * bore * .9), (x - .7, 0)] if bore else []), M, hollow, cols, w=.1, **k)
-    def hatch(v, at, r, high=.3, paint=None, turn=None):
-        """A round lid with a raised middle, a hinge and a handle."""
-        M = put(at, (np.eye(3) if turn is None else turn) @ UP); v.round([(-.1, r), (high, r), (high, r * .72), (high + .1, r * .66), (high + .12, 0)], M, paint, 14); on = lambda *p: (M @ np.r_[V(*p), 1])[:3]; lift = M[:3, 0]
-        v.handle(on(high, -r * .5, r * .3), on(high, -r * .5, -r * .3), lift * .3, paint)
+    def hatch(v, at, r, high=.3, paint=None):
+        """A round lid with a raised middle and a handle."""
+        v.round([(-.1, r), (high, r), (high, r * .72), (high + .1, r * .66), (high + .12, 0)], put(at, UP), paint, 14)
+        x, y, z = at; v.handle((x - r * .5, y - r * .3, z + high), (x - r * .5, y + r * .3, z + high), (0, 0, .3), paint)
 
     # ---- what it goes on
     def wheel(v, at, r, wide, paint=None, tyre=.2, cols=14, deep=.25, both=True, **k):
         """Wheels that look to the left, at each place in `at`: a tyre, `tyre` of the radius thick, and a dish with a hub, `deep` inside of it."""
-        h, rim, hub = wide / 2, r * (1 - tyre), r * .3; coat = paint or v.coat
+        h, rim, hub = wide / 2, r * (1 - tyre), r * .3; coat = v.painter(paint)
         def skin(c):
             q, turn = np.hypot(c.b, c.c), np.arctan2(c.b, c.c) * 3 / np.pi; coat(c); c.lay(step(rim - .03, rim + .03, q), RUBBER); holes = np.hypot(q - r * .54, ((turn + .5) % 1 - .5) * np.pi / 3 * q)
             c.col = c.col * (1 - .35 * np.exp(-((q - rim) / .1) ** 2) - .25 * np.exp(-((q - hub) / .1) ** 2) - .5 * step(r * .13, r * .08, holes))[:, None]
@@ -158,20 +161,14 @@ class Vehicle:
         """A drive wheel with teeth, which reach into the track."""
         a = (np.arange(4 * teeth) + .5) * np.pi / 2 / teeth; q = np.where(np.arange(4 * teeth) % 4 < 2, r + .22, r - .18); o = np.c_[q * np.cos(a), q * np.sin(a)]
         v.add(solid([np.c_[o[:, 0], np.full(len(o), s * wide * .12), o[:, 1]] for s in (-1, 1)], .03), STEEL * .8, [put(at)], both=True, fine=.5); v.wheel([at], r - .1, wide, paint, tyre=.05, **k)
-    def track(v, parts, wheels, y, thick=.34):
-        """A track round wheels (x, z, radius), from y[0] to y[1], on the left and mirrored on the right; parts: the game's names of both. Its links are painted, since only its picture moves."""
-        a = np.radians(np.arange(0, 360, 15)); q = np.concatenate([np.c_[x + r * np.cos(a), z + r * np.sin(a)] for x, z, r in wheels]); left = q[np.lexsort((q[:, 1], q[:, 0]))]; turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-        def half(points):
-            out = []
-            for p in points:
-                while len(out) > 1 and turn(out[-2], out[-1], p) <= 1e-6: out.pop()
-                out.append(p)
-            return out[:-1]
-        p = np.array((half(left) + half(left[::-1]))[::-1]); s = np.linalg.norm(np.roll(p, -1, 0) - p, axis=1); p = np.concatenate([p[i] + (np.roll(p, -1, 0)[i] - p[i]) * np.linspace(0, 1, 1 + int(s[i] > 3) * 3, endpoint=False)[:, None] for i in range(len(p))])
-        d = unit(np.roll(p, -1, 0) - np.roll(p, 1, 0)); n = np.c_[-d[:, 1], d[:, 0]]; way = np.r_[0, np.cumsum(np.linalg.norm(np.roll(p, -1, 0) - p, axis=1))]; u = way / way[-1] * round(way[-1] / PITCH) / LINKS
-        ring = lambda q, y: np.c_[q[:, 0], np.full(len(q), y), q[:, 1]][np.r_[:len(q), 0]]; N, Y = ring(n, 0), np.broadcast_to(V(0, 1., 0), (len(p) + 1, 3)); inner, outer = p, p + n * thick
-        for a, b, normal, lo, hi in ((ring(outer, y[0]), ring(outer, y[1]), N, 0, .6), (ring(outer, y[1]), ring(inner, y[1]), Y, .6, .75), (ring(outer, y[0]), ring(inner, y[0]), -Y, .6, .75), (ring(inner, y[0]), ring(inner, y[1]), -N, .75, 1)):
-            v.tracks.append((parts, grid(np.stack([a, b], 1), np.stack([normal, normal], 1)), np.stack([np.c_[u, np.full(len(u), q)] for q in (lo + .03, hi - .03)], 1).reshape(-1, 2) * (1, STRIP / SIZE)))
+    def track(v, parts, wheels, y, thick=.42):
+        """A track round wheels (x, z, radius), from y[0] to y[1], on the left and mirrored on the right; parts: the game's names of both. Its links are painted, since only its picture moves. A dark wall stands behind the wheels, so that their shadow is a calm one."""
+        p = belt(wheels); after = np.roll(p, -1, 0); p = np.concatenate([a + (b - a) * np.linspace(0, 1, 4 if math.dist(a, b) > 3 else 1, endpoint=False)[:, None] for a, b in zip(p, after)]); after = np.roll(p, -1, 0)
+        d = unit(after - np.roll(p, 1, 0)); n = np.c_[-d[:, 1], d[:, 0]]; way = np.r_[0, np.cumsum(np.linalg.norm(after - p, axis=1))]; u = way / way[-1] * round(way[-1] / v.look['pitch']) / v.look['links']
+        v.add(solid([np.c_[p[:, 0], np.full(len(p), y[0] + k), p[:, 1]] for k in (.1, .5)], 0), DARK, both=True, fine=.2)
+        ring = lambda q, y: np.c_[q[:, 0], np.full(len(q), y), q[:, 1]][np.r_[:len(q), 0]]; out, side = ring(n, 0), np.broadcast_to(V(0, 1., 0), (len(p) + 1, 3)); q = p + n * thick
+        for a, b, normal, (lo, hi) in ((ring(q, y[0]), ring(q, y[1]), out, OUTSIDE), (ring(q, y[1]), ring(p, y[1]), side, BESIDE), (ring(q, y[0]), ring(p, y[0]), -side, BESIDE), (ring(p, y[0]), ring(p, y[1]), -out, INSIDE)):
+            v.tracks.append((parts, grid(np.stack([a, b], 1), np.stack([normal, normal], 1)), np.stack([np.c_[u, np.full(len(u), k)] for k in (lo + .03, hi - .03)], 1).reshape(-1, 2) * (1, STRIP / SIZE)))
 
     # ---- what hangs on it
     def roll(v, a, b, r, colour=CANVAS, straps=2, **k):
@@ -181,11 +178,21 @@ class Vehicle:
         v.round([(0, 0), (.02, r * .75)] + [(t, k_) for t, k_ in zip(x, q)][1:-1] + [(long - .02, r * .75), (long, 0)], along(a, b), skin, 10, **k)
     def can(v, at, turn=None, paint=None, size=(.55, 1.5, 2.), **k):
         """A petrol can, standing."""
-        a, b, c = size
-        def skin(q): (paint or v.coat)(q); d = np.minimum(np.abs(q.b / b - q.c / c), np.abs(q.b / b + q.c / c)); q.col = q.col * (1 - .18 * np.exp(-(d / .06) ** 2) * (np.maximum(np.abs(q.b / b), np.abs(q.c / c)) < .38))[:, None]
+        (a, b, c), coat = size, v.painter(paint)
+        def skin(q): coat(q); d = np.minimum(np.abs(q.b / b - q.c / c), np.abs(q.b / b + q.c / c)); q.col = q.col * (1 - .18 * np.exp(-(d / .06) ** 2) * (np.maximum(np.abs(q.b / b), np.abs(q.c / c)) < .38))[:, None]
         r = lambda z, g: [(a / 2, b / 2 - g, z), (-a / 2, b / 2 - g, z), (-a / 2, -b / 2 + g, z), (a / 2, -b / 2 + g, z)]; v.add(solid([r(-c / 2, 0), r(c * .36, 0), r(c / 2, .28)], .13), skin, put(V(*at) + V(0, 0, c / 2), turn), **k)
     def tarp(v, net, colour=CANVAS, **k): v.add(soft(net), lambda c: cloth(c, colour), **k)
 
+def belt(wheels):
+    """The way of a belt round circles (x, z, radius), clockwise as one sees it from the right: the corners of the hull round all of them."""
+    a = np.radians(np.arange(0, 360, 15)); q = np.concatenate([np.c_[x + r * np.cos(a), z + r * np.sin(a)] for x, z, r in wheels]); q = q[np.lexsort((q[:, 1], q[:, 0]))]
+    def half(points):
+        out = []
+        for p in points:
+            while len(out) > 1 and np.linalg.det([out[-1] - out[-2], p - out[-1]]) <= 1e-6: out.pop()
+            out.append(p)
+        return out[:-1]
+    return np.array(half(q) + half(q[::-1]))[::-1]
 def bolts(c, places, r=.13):
     """Round heads at these places on the vehicle, painted."""
     for p in places: d = np.linalg.norm(c.P - V(*p), axis=1) / r; c.col = c.col * (1 + .22 * step(1, .5, d) - .35 * band(.9, 1.7, d, .25))[:, None]
@@ -257,9 +264,10 @@ def pack(v, top):
     for i, (p, sh, least, size) in enumerate(items): sh.spot = lambda q, o=V(*where[i]), least=least, k=lo * p.fine, lying=size[1] >= size[0]: o + (q - least)[:, ::-1 if lying else 1] * k
 
 def links(h, v):
-    """The strip with the links of all tracks: outside, one side, inside, over all the width of the picture. From below to above: 0 to .6 outside, to .75 the side, to 1 inside."""
-    y, x = np.meshgrid((np.arange(h) + .5) / h, (np.arange(SIZE) + .5) / SIZE * LINKS, indexing='ij'); t = np.abs(x % 1 - .5) * 2; d = np.abs(y / .6 - .5) * 2; out, side, inner = y < .6, (y >= .6) & (y < .75), y >= .75
-    pad = (1 - step(.66, .82, t)) * (1 - step(.84, .97, d)) * (1 - .75 * band(-.1, .1, d, .05)); k = np.where(out, .5 + .62 * pad, np.where(side, .42 + .5 * (1 - step(.6, .9, t)), .30 + .25 * (1 - step(.5, .9, t))))
+    """The strip with the links of all tracks, over all the width of the picture, h points high."""
+    y, x = np.meshgrid((np.arange(h) + .5) / h, (np.arange(SIZE) + .5) / SIZE * v.look['links'], indexing='ij'); t = np.abs(x % 1 - .5) * 2; d = np.abs(y / OUTSIDE[1] - .5) * 2; out, side = y < OUTSIDE[1], y < BESIDE[1]
+    pad = step(.84, .66, t) * step(.97, .84, d) * step(.04, .2, d); rib = np.exp(-((x % 1 - .2) / .07) ** 2) * pad
+    k = np.where(out, .34 + .66 * pad + .25 * rib, np.where(side, .22 + .9 * step(.86, .66, t), .30 + .3 * step(.9, .5, t)))
     return np.array(v.look['track'])[None, None] * k[..., None]
 
 def finish(v, grey=False):
@@ -270,7 +278,7 @@ def finish(v, grey=False):
     for p in v.pieces:
         M, rows = p.places[0], []
         for sh in p.sheets: on = points[cuts[i]:cuts[i + 1]]; t = sh.tri[which[on] - first[i]]; b = np.c_[share[on], 1 - share[on].sum(1)][..., None]; rows.append((on, (sh.at[t] * b).sum(1), (sh.normal[t] * b).sum(1), sh.edge((sh.flat[t] * b).sum(1)))); i += 1
-        on, own, normal, edge = (np.concatenate(q) for q in zip(*rows)); c = Canvas(own @ M[:3, :3].T + M[:3, 3], unit(normal @ M[:3, :3].T), own, edge); p.paint(c); made.append((p, on, c))
+        on, own, normal, edge = (np.concatenate(q) for q in zip(*rows)); c = Canvas(M, own, normal, edge); p.paint(c); made.append((p, on, c))
     for turns in (False, True):
         mine = [(on, c) for p, on, c in made if p.turns == turns]
         if not mine: continue
@@ -293,7 +301,9 @@ def light(v, c, a):
     for *p, r in v.soot: k = step(1.25, .25, np.linalg.norm(c.P - V(*p), axis=1) / r + .9 * (cloud(c.P, .35, 40, 3) - .5)); col = mix(col, mix(np.broadcast_to(RUST, col.shape), SOOT, step(.3, .8, k)), .88 * k); c.team = c.team * (1 - .5 * k)
     rim = np.exp(-(c.edge / .2) ** 2) * step(.35, .8, a) * (.4 + .6 * step(-.2, .6, c.N[:, 2])) * (1 - bare); col = col * (1 + L['rim'] * rim)[:, None]
     shade = (L['deep'] + (1 - L['deep']) * a) * (L['side'] + (1 - L['side']) * step(-.3, .95, c.N[:, 2])); return np.clip(col * L['bright'] * shade[:, None] * (1 - (1 - shade)[:, None] * V(0, .03, .08)), 0, 1)
-LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.18, deep=.28, side=.40, bright=1.08, track=rgb(96, 92, 82))
+# Colour and share of the dust; how light edges are; how dark what lies deep and what looks down gets; how bright all is. Of a track: its colour, how long a link is, and how many lie on the width of the picture. The game moves that
+# by two widths in a second for most, by four for some: so here the links go at 12 units in a second.
+LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.18, deep=.28, side=.40, bright=1.05, track=rgb(112, 106, 94), pitch=1.5, links=4)
 
 
 # ---------------------------------------------------------------- the file
