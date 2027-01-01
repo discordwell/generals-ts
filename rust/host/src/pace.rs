@@ -202,18 +202,25 @@ pub fn pace(words: &Words) -> Result<(), String> {
             let each = |time: f64| time * f64::from(rate) / f64::from(many);
             let (rules, reads, letters) = (each(sum(0, &steps)), each(sum(1, &steps)), each(guests.took.as_secs_f64() * 1000.0));
             steps.sort_by_key(|[ran, read]| std::cmp::Reverse(*ran + *read));
+            // Of the rules alone: in the middle, and of 99 in 100
+            let mut rulesOnly: Vec<f64> = steps.iter().map(|[ran, _]| ran.as_secs_f64() * 1000.0).collect();
+            rulesOnly.sort_by(f64::total_cmp);
+            let share = |share: f64| rulesOnly.get((rulesOnly.len() as f64 * share) as usize).copied().unwrap_or(0.0);
             let worst = &steps[..steps.len().min(WORST)];
             let ofWorst = |of: usize| sum(of, worst) / worst.len().max(1) as f64;
             let [ran, read] = steps.first().copied().unwrap_or_default();
             println!(
-                "  {count} threads, {rate} steps: of a second {rules:.0} ms for the rules and {reads:.0} to read the engine, {:.0} % in all, beside it {letters:.0} for letters; {:.1} ms a step for the rules, in the worst {} {:.1} and {:.1} to read, the longest {:.0} with both; the clock at {:.0} %",
+                "  {count} threads, {rate} steps: of a second {rules:.0} ms for the rules and {reads:.0} to read the engine, {:.0} % in all, beside it {letters:.0} for letters; {:.1} ms a step for the rules, {:.1} in the middle, {:.1} of 99 in 100, in the worst {} {:.1} and {:.1} to read, the longest {:.0} with both; the clock at {:.0} %; {} MB",
                 (rules + reads) / 10.0,
                 rules / f64::from(rate),
+                share(0.5),
+                share(0.99),
                 worst.len(),
                 ofWorst(0),
                 ofWorst(1),
                 (ran + read).as_secs_f64() * 1000.0,
-                f64::from(many) / f64::from(rate) / lasted.as_secs_f64() * 100.0
+                f64::from(many) / f64::from(rate) / lasted.as_secs_f64() * 100.0,
+                crate::hours::memory()[0]
             );
             stages.say(f64::from(rate));
             deeply(&other.world, f64::from(many) / f64::from(rate));

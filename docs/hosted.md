@@ -139,6 +139,9 @@ When the machine has no room for sixty steps of the engine in a second, all go o
 Nothing else gives way. When thirty are too many as well the clock falls behind, for all alike: 64 armies of strong computers on a machine with eight processors of 4.2 GHz, which also made the 64 guests, went at full speed for thirteen minutes, and then at 63 to 96 percent of it. The line that the program says each minute has the speed of the clock, in the worst second too, and how many steps there are. Two more lines say for what the clock has waited in a step, in the middle and in the worst hundred of the minute, and how many processors the threads of each name have had and waited for.
 `rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty, also from a state that `host hours` has kept; and `host lays` makes of such a state a match that `host stand` goes on with, for guests and all.
 
+**How much fits** is measured with a battle as large as one likes: `rust/x run host battle total=10000 people=2 after=0,10 save=FOLDER` gives each side as many units, of every kind that its army can train and for as much money of each, lays them opposite each other in eight rows and lets them fight.
+With `computers=64` instead of `people=2` each goes for its nearest neighbour, and with `from=FILE` a kept state of a real war is filled up so. Every ten seconds it says how many live, attack and have shot, and what a step has taken, and the seconds of `after=` are kept as states for `host pace` and `host lays`.
+
 ## Who watches
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they

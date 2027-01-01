@@ -30,6 +30,7 @@
 compile_error!("A fault in the letters of one guest would end the match of all. rust/x builds this program so that it does not: `unwinds` in Cargo.toml");
 
 mod along;
+mod battle;
 mod bytes;
 mod disk;
 mod faults;
@@ -109,12 +110,13 @@ pub fn run() {
         "pace" => pace::pace(&words),
         "lays" => lays(&words),
         "hours" => hours::hours(&words),
+        "battle" => battle::battle(&words),
         "opens" => hours::opens(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|again|pace|lays|hours|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|pace|lays|hours|battle|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
