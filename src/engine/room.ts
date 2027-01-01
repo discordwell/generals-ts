@@ -570,7 +570,8 @@ export class LANRoom {
   }
   /** For whom the host of a room for up to eight waits before he can start. */
   getNotReady(): string[] {
-    const { seats, phase, me } = this.m_room!
+    if (!this.m_room) return [] // The relay has answered, and the menu is not there yet.
+    const { seats, phase, me } = this.m_room
     if (!this.AmIHost() || phase !== 'room' || this.isMany()) return []
     return seats.filter(({ place, kind, isReady, isHere }) => place < SLOTS && place !== me && kind === 'player' && !(isReady && isHere)).map(({ name }) => name)
   }

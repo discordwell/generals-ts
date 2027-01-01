@@ -206,6 +206,12 @@ test('when somebody else becomes the host he is told so, and the others who it i
   assert.equal(hear(2, 5, [{ ...seats[0]!, place: 5 }, ...seats.slice(1)]), undefined)
 })
 
+test('the page asks for the room as soon as the relay has answered, which is before the main menu is there and the room is shown', () => {
+  const { room } = roomOf(1, player(0, 'A'), player(1, 'B'))
+  Object.assign(room, { m_room: null })
+  assert.deepEqual([room.getNotReady(), room.isListed(), room.isHosted(), room.isMany(), room.mayRule(), room.looksOn(), room.GetMyName()], [[], false, false, false, false, false, ''])
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room
