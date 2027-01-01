@@ -19,10 +19,10 @@
 //! Translated to Rust and changed: OCLSpecialPower.cpp and OCLSpecialPower.h: a power that makes something: a bomber that comes in over the edge of the map, soldiers out of nowhere, a scan.
 
 use crate::*;
-use damage::createAtPosition;
+use damage::{createAtPosition, createByCarrier};
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 
 fields! {
@@ -92,6 +92,11 @@ impl OCLSpecialPower {
             _ => target,
         };
         let ocl = Self::findOCL(w, this);
+        // A plane that carries the load itself. In Zero Hour the compiler takes another function than Electronic Arts mean, and another plane comes.
+        if RTS::GENERALS() && data.m_createLoc == L::USE_OWNER_OBJECT {
+            createByCarrier(w, ocl, me, &creation, target);
+            return;
+        }
         createAtPosition(w, ocl, Some(me), &creation, Some(target), angle, 0);
     }
     fn doSpecialPower(w: &mut Now, this: Idx<SpecialPowerModule>, commandOptions: u32) {
@@ -103,7 +108,7 @@ impl OCLSpecialPower {
         SpecialPowerModule::doSpecialPowerAtLocation(w, this, &pos, INVALID_ANGLE, commandOptions);
         if w[this].m_availableOnFrame != FRAME_OF_REFUSED_LAUNCH {
             let ocl = Self::findOCL(w, this);
-            createAtPosition(w, ocl, Some(me), &pos, Some(pos), INVALID_ANGLE, 0);
+            createByCarrier(w, ocl, me, &pos, pos);
         }
     }
 }

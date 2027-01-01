@@ -559,6 +559,12 @@ impl SpecialAbilityUpdate {
         let bone = &Self::data(w, this).m_specialObjectAttachToBoneName;
         let start = Object::getSingleLogicalBonePosition(w, me, bone).pos;
         let end = w[target].m_geometryInfo.getCenterPosition(w[target].getPosition());
+        if RTS::GENERALS() {
+            // LaserUpdate::initLaser of the first game puts the thing itself between its ends, or it would not be drawn.
+            let sum = start + end;
+            let middle = Coord3D { x: sum.x * 0.5, y: sum.y * 0.5, z: sum.z * 0.5 };
+            w.then(rank::PLACE, me, move |w| setPosition(&mut w.be(specialObject), &middle))
+        }
         let (laser, from, to) = (w.getID(specialObject), w.getID(me), w.getID(target));
         show(w, Audience::Thing, Seen::Laser { laser, from, to, start, end, bone: Default::default() })
     }

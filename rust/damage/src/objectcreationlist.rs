@@ -35,6 +35,8 @@ struct At {
     mtx: Option<Matrix3D>,
     orientation: Real,
     source: Option<Obj>,
+    /// He carries what is delivered himself: `createOwner` is false.
+    isCarrier: bool,
     /// How long it lives, or 0 for as the lists say
     lifetimeFrames: u32,
 }
@@ -47,6 +49,7 @@ pub fn createForObject(w: &mut Now, ocl: ObjectCreationListRef, primary: Obj, se
         mtx: Some(*w[primary].getTransformMatrix()),
         orientation: w[primary].getOrientation(),
         source: Some(primary),
+        isCarrier: false,
         lifetimeFrames,
     };
     create(w, ocl, &at, to)
@@ -62,7 +65,11 @@ pub fn createAtPosition(
     lifetimeFrames: u32,
 ) -> Option<Obj> {
     let orientation = if orientation == INVALID_ANGLE { 0.0 } else { orientation };
-    create(w, ocl, &At { pos: *primary, mtx: None, orientation, source: primaryObj, lifetimeFrames }, secondary)
+    create(w, ocl, &At { pos: *primary, mtx: None, orientation, source: primaryObj, isCarrier: false, lifetimeFrames }, secondary)
+}
+/// The same by somebody who flies there himself with what he delivers, and sends nobody
+pub fn createByCarrier(w: &mut Now, ocl: ObjectCreationListRef, carrier: Obj, primary: &Coord3D, secondary: Coord3D) -> Option<Obj> {
+    create(w, ocl, &At { pos: *primary, mtx: None, orientation: 0.0, source: Some(carrier), isCarrier: true, lifetimeFrames: 0 }, Some(secondary))
 }
 
 fn create(w: &mut Now, ocl: ObjectCreationListRef, at: &At, to: Option<Coord3D>) -> Option<Obj> {
@@ -100,7 +107,7 @@ fn create(w: &mut Now, ocl: ObjectCreationListRef, at: &At, to: Option<Coord3D>)
                 }
                 None
             }
-            (ObjectCreationNugget::DeliverPayload(d), Some(source)) => to.and_then(|to| DeliverPayloadNugget_create(w, d, source, &at.pos, &to, true)),
+            (ObjectCreationNugget::DeliverPayload(d), Some(source)) => to.and_then(|to| DeliverPayloadNugget_create(w, d, source, &at.pos, &to, !at.isCarrier)),
             _ => None,
         };
         first = first.or(made)
