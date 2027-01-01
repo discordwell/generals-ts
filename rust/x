@@ -125,7 +125,7 @@ tests() (
   [ -z "${WASM:-}" ] || export CARGO_BUILD_TARGET=wasm32-wasip1 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $root/tools/rust.ts file" RUSTFLAGS=$fixed
   sorts ${names[@]+"${names[@]}"}
   # Without the lines of crates that have no tests.
-  one() { cargo test $how "$@" ${words[@]+"${words[@]}"} | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; } || bad=1; }
+  one() { { [ -z "${LOUD:-}" ] || exec 2>&1; cargo test $how "$@" ${words[@]+"${words[@]}"}; } | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; } || bad=1; }
   ! has 'tests/*.rs' || one --test '*' "${others[@]}"
   [ ${#within[@]} = 0 ] || one --all-targets "${within[@]}"
   exit $bad

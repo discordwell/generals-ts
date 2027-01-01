@@ -99,11 +99,12 @@ def once(tip, last, bad):
     minutes = (time.monotonic() - began) / 60
     fresh = [check for check in found if check not in bad]
     again = attempt(tip, fresh) if fresh else {}
-    real = {check: found[check] for check in fresh if check in again}
-    chance = {check: found[check] for check in fresh if check not in again}
+    # Whatever fails the second time is wrong, also when it bears another name then.
+    real = {check: why for check, why in again.items() if check not in bad}
+    chance = {check: found[check] for check in fresh} if not real else {}
     mended = [check for check in bad if check not in found]
     commits = between(last, tip) if last else []
-    say("state", commit=tip, before=last, commits=len(commits), minutes=round(minutes, 1), bad=[check for check in found if check in bad or check in real], real=real, chance=chance, mended=mended, load=os.getloadavg()[0])
+    say("state", commit=tip, before=last, commits=len(commits), minutes=round(minutes, 1), bad=[check for check in found if check in bad] + list(real), real=real, chance=chance, mended=mended, load=os.getloadavg()[0])
     for check in mended:
         bad.pop(check)
     bad.update(real)
