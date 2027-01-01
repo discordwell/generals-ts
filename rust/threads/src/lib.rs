@@ -22,11 +22,14 @@ use std::cell::UnsafeCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
-use std::thread::{Builder, JoinHandle, available_parallelism, park, yield_now};
+use std::thread::{Builder, JoinHandle, available_parallelism, park_timeout, yield_now};
 use std::time::Duration;
 
 /// So many looks a thread takes for new work before it sleeps: some 20 microseconds, longer than from one batch of a frame to the next.
 const LOOKS: u32 = 2000;
+
+/// So long a thread sleeps at a time. Safari before 27.3 ends no worker whose thread waits for ever, and keeps the memory of every game that has ended (WebKit 147482360); one that wakes now and then it ends at once.
+pub(crate) const NAP: Duration = Duration::from_secs(1);
 
 type Job<'a> = &'a (dyn Fn(usize) + Sync);
 
@@ -243,7 +246,7 @@ fn serve(shared: &Shared, sleeps: &AtomicBool) {
             }
             sleeps.store(true, SeqCst);
             if shared.job.load(SeqCst) == seen {
-                park();
+                park_timeout(NAP);
             }
             sleeps.store(false, SeqCst);
         }

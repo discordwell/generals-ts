@@ -3,8 +3,10 @@
 use std::hint::spin_loop;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread::Builder;
+
+use crate::NAP;
 
 type Order<T> = Box<dyn FnOnce(&mut T) + Send>;
 
@@ -26,8 +28,12 @@ impl<T: 'static> Beside<T> {
             let (maker, still_open) = (make.clone(), open.clone());
             let thread = Builder::new().name(name.into()).spawn(move || {
                 let mut thing = maker();
-                for order in told {
-                    order(&mut thing);
+                loop {
+                    match told.recv_timeout(NAP) {
+                        Ok(order) => order(&mut thing),
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
                     still_open.fetch_sub(1, SeqCst);
                 }
             });
