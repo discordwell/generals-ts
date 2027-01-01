@@ -9,7 +9,7 @@
 //   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
 // --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
-// --note FILE: a line for each, with a line above the first that says what is what, and tabs between. Below full speed in the worst ten seconds it ends with 1.
+// --note FILE: a line for each, with a line above the first that says what is what, and tabs between. Below full speed in the worst ten seconds it ends with 1, and when more than 2 % of its time was taken from a rented machine meanwhile: then the line is no figure.
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -174,6 +174,12 @@ function worst(looks: readonly Look[]): { speed: number; from: number } {
   return least
 }
 const a = (time: number): string => time.toFixed(1)
+/** What a rented machine was kept from doing, since its owner gave the processors to somebody else meanwhile: of all its time so far, and that time. Linux. Over MOST_TAKEN percent a time says nothing about the program. */
+const taken = (): [taken: number, all: number] => {
+  const times = process.platform === 'linux' ? /^cpu +(.*)/.exec(readFileSync('/proc/stat', 'utf8'))![1]!.split(' ').map(Number) : [0, 0, 0, 1, 0, 0, 0, 0]
+  return [times[7] ?? 0, times.slice(0, 8).reduce((sum, time) => sum + time, 0)]
+}
+const MOST_TAKEN = 2
 const commit = (() => { try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim() } catch { return '?' } })()
 let isRed = false
 if (values['settings-of']) {
@@ -203,7 +209,7 @@ for (const name of values.only.split(',')) {
     const load = loadavg()[0]!
     await game.evaluate(`(${watch})()`)
     await game.screen()?.evaluate(watchScreen)
-    const seconds = Number(values.seconds ?? scene.seconds)
+    const seconds = Number(values.seconds ?? scene.seconds), before = taken()
     if (values.profile) {
       const profile = await game.profile(Number(values.profile))
       if (profile) {
@@ -212,6 +218,7 @@ for (const name of values.only.split(',')) {
       }
     }
     await sleep(1000 * seconds)
+    const after = taken(), lost = (after[0] - before[0]) / Math.max(1, after[1] - before[1]) * 100, isNone = lost > MOST_TAKEN
     const looks = JSON.parse(await game.evaluate<string>('JSON.stringify(looks)')) as Look[], seen = (await game.screen()?.evaluate('seen') ?? []) as Seen[]
     const ran = JSON.parse(await game.evaluate<string>('JSON.stringify(ran)')) as [number, number][], rules = worstOf(ran), heard = worst(looks), first = looks[0]!, last = looks.at(-1)!, mean = (last.frame - first.frame) / (last.at - first.at) / 0.0003
     const between = (from: number, to: number): string => {
@@ -221,17 +228,17 @@ for (const name of values.only.split(',')) {
     }
     const at = looks.findLast(look => look.at <= rules.at) ?? first, whole = (ran.length - 1) / (ran.at(-1)![0] - ran[0]![0]) / 0.0003, shown = (from: number): Seen | undefined => seen.find(it => it.at >= from), thirty = looks.filter(({ steps }) => steps === 30).length / looks.length * 100
     const given = `enhance ${shown(first.at)?.enhance.toString(16)} to ${shown(at.at + SPAN)?.enhance.toString(16)}, level ${looks.find(look => look.at >= at.at + SPAN)?.spared} of what gives way, ${looks.map(({ spared }) => spared).sort().at(-1)} at most, 30 steps for ${a(thirty)} % of the time`
-    console.log(`${name}, ${threads || 'as many as it takes'} threads, ${last.units} units that the page knows, load ${a(load)}${scene.isSlow ? `, each thread with ${part.toFixed(2)} of a processor` : ''}
+    console.log(`${name}, ${threads || 'as many as it takes'} threads, ${last.units} units that the page knows, load ${a(load)}, ${a(lost)} % of its time taken from the machine${isNone ? ': SO THIS IS NO FIGURE' : ''}${scene.isSlow ? `, each thread with ${part.toFixed(2)} of a processor` : ''}
   WORST TEN SECONDS ${a(rules.speed)} % with ${a(rules.steps)} steps a second by the clock of the rules, ${a((at.at - first.at) / 1000)} s after the beginning (the page heard of ${a(heard.speed)} % in its worst ones): ${between(at.at, at.at + SPAN)}
   the whole ${a(whole)} % (heard of: ${a(mean)}): ${between(first.at, last.at)}
   ${given}`)
     const stood = looks.flatMap((look, i) => { const before = looks[i - 1]; return before && look.frame - before.frame < (look.at - before.at) * 0.015 ? [`${a((look.at - first.at) / 1000)}: ${look.frame - before.frame} frames in ${a(look.at - before.at)} ms ${look.why}`] : [] })
     if (stood.length > 0) console.log(`  it stood or went at less than half its speed ${stood.length} times: ${stood.slice(0, 12).join('; ')}`)
-    isRed ||= rules.speed < FULL
+    isRed ||= isNone || rules.speed < FULL
     if (values.note) {
-      const head = 'time\tcommit\tscene\tthreads\tworst ten seconds, %\tsteps a second in them\tmean, %\tthe page heard of, worst and mean\tin the worst ones\tin the mean\tgiven way\tload\n'
+      const head = 'time\tcommit\tscene\tthreads\tworst ten seconds, %\tsteps a second in them\tmean, %\tthe page heard of, worst and mean\tin the worst ones\tin the mean\tgiven way\tload\ttaken from the machine, %\n'
       if (!statSync(values.note, { throwIfNoEntry: false })?.size) appendFileSync(values.note, head)
-      appendFileSync(values.note, `${new Date().toISOString().slice(0, 16)}Z\t${commit}\t${name}\t${threads}\t${a(rules.speed)}\t${a(rules.steps)}\t${a(whole)}\t${a(heard.speed)}, ${a(mean)}\t${between(at.at, at.at + SPAN)}\t${between(first.at, last.at)}\t${given}\t${a(load)}\n`)
+      appendFileSync(values.note, `${new Date().toISOString().slice(0, 16)}Z\t${commit}\t${name}\t${threads}\t${a(rules.speed)}\t${a(rules.steps)}\t${a(whole)}\t${a(heard.speed)}, ${a(mean)}\t${between(at.at, at.at + SPAN)}\t${between(first.at, last.at)}\t${given}\t${a(load)}\t${a(lost)}\n`)
     }
     await game.check()
   } catch (error) {
