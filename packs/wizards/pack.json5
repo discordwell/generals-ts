@@ -1,0 +1,8 @@
+{
+  name: "Wizard Wars", author: "examples", version: 1, for: "Zero Hour",
+  says: "Your wizards make gold. At night the dead want it back.",
+  brand: {
+    logo: "logo.png", title: "title.jpg", theme: "theme.ogg", music: ["battle.ogg"],
+    colors: { mark: "#e8c04a", ink: "#eef0ff", back: "#14152c" },
+  },
+}
