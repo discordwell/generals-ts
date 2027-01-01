@@ -13,7 +13,7 @@ import { RustLogic } from '../rust/logic.ts'
 import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
 import { Clocks } from './clocks.ts'
-import { Letters } from './letters.ts'
+import { Letters, WATCHER } from './letters.ts'
 import { GuestLine, readerOf, type SeatNow } from './line.ts'
 import { Lists } from './lists.ts'
 import { Own } from './own.ts'
@@ -33,6 +33,8 @@ export interface RoomOfMatch {
   hear(event: LineEvent): void
   /** Whether nothing comes from the machine any more, in each round. */
   lost(is: boolean): void
+  /** So many seconds later than it happens whoever watches sees it, and whoever has lost. */
+  late(): number
   /** This player has gone out of the match. */
   leave(): void
 }
@@ -53,6 +55,8 @@ export class GuestMatch {
   private isIn = false
   /** A match begins: so many slots it has, and the names of the people in them. */
   onBegin: (slots: number, names: ReadonlyMap<number, string>) => void = () => {}
+  /** The slot of this player, as the host has said it last. */
+  private me = -1
   /** Who has the frames of other games on this page. */
   before: { UPDATE(): void } | null = null
   /** Of a room: this page is out of the match. */
@@ -103,6 +107,9 @@ export class GuestMatch {
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     if (this.hasScore && isIn) this.learnAll()
     const { setup } = this.hosted
+    // Whoever has lost watches from then on. His base stands again there, and he has to know that this is the past.
+    if (setup && setup.match === this.begun && this.me !== setup.me && this.isLate) this.say(`You have lost. You see the rest ${this.room!.late() / 60} min late.`)
+    this.me = setup?.me ?? -1
     if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
     this.begun = setup.match
     Object.assign(this.times, { told: now, loaded: 0, shown: 0 })
@@ -238,10 +245,16 @@ export class GuestMatch {
     else if (event.kind === 'held') this.say('Paused')
     else if (event.kind === 'goes on') this.say('Resumed')
   }
+  /** He watches, and the room has said that they see the match later. */
+  private get isLate(): boolean {
+    const { setup } = this.hosted
+    return setup !== null && readerOf(setup) === WATCHER && (this.room?.late() ?? 0) > 0
+  }
   /** For the upper edge of the page: why the clock of the match stands, as it is said before a name, the name, and what comes behind it. */
   waits(now: number): readonly [string, string, string] | null {
     const stands = this.line?.stands
-    if (!stands) return null
+    // He has the map at once, and then nothing for these minutes.
+    if (!stands) return this.isLate && this.letters?.ran === 0 ? [`You see this match ${this.room!.late() / 60} min late. It has not begun for you yet.`, '', ''] : null
     const { why, name, more, until } = stands, left = Math.max(0, Math.ceil((until - now) / 1000)), time = until > 0 ? ` ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''
     if (why === 'most') return ['Most players have lost their connection. Waiting.', '', time]
     if (why === 'loading') return ['Waiting for ', name, `${more > 0 ? ` and ${more} more` : ''}.${time}`]

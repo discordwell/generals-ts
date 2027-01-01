@@ -80,7 +80,7 @@ export const LANRoomFile = {
   packMap: null as ((map: string) => Promise<Uint8Array>) | null,
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; leave(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void }) => void) | null,
   /** It is not played after all. */
   endMatch: null as (() => void) | null,
   /** Somebody in this room has other files than this player. */
@@ -929,7 +929,7 @@ export class LANRoom {
     this.writePreferences()
     this.m_without = null
     LANRoomFile.showMatch?.(played, {
-      game: this.m_currentGame, leave: () => this.m_lobby.leave(), lost: is => void (this.m_isMatchLost = is),
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
       // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })
