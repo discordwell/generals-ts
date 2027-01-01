@@ -29,7 +29,7 @@ The ready sets lie in `rules/`, and others may when their writers want it.
 - **A weapon, an armor and a way to move belong to several units in the files.** Here only who is named gets the new one.
 - **A mistake says its line** and what may have been meant ("There is no "Raptr": Raptor?"). All mistakes are told at once, and a set with one cannot be played. Each number has its ends.
 
-`node judge/balance.ts <folder of Zero Hour> FILE` says the same without the page: mistakes, and what is different.
+`node judge/balance.ts <folder of Zero Hour> FILE` says the same without the page: mistakes, and what is different. With `--chance 1-20` in the place of a file computers play sets by chance, and `--broken 1-200 FILE` changes letters of a set and of its list, to see that both engines play it or refuse it and nothing stops.
 
 ## The words
 
@@ -66,7 +66,7 @@ These tables are written from the code (`node tools/packs.ts`).
 | `shots` | How many are in the magazine | 1 to 1000 |
 | `range` | How far it shoots | 1 to 3000 |
 | `minRange` | How near is too near | 0 to 3000 |
-| `aim` | Seconds before the first shot | 0 to 3600 s |
+| `aim` | Seconds that it aims: before each shot, or where the files of the game have it so only before the first one of a magazine or at somebody | 0 to 3600 s |
 | `scatter` | How far it may miss | 0 to 500 |
 | `scatterInfantry` | How far it may miss soldiers | 0 to 500 |
 | `shell` | How far its shell or missile flies in a second. 999999 and more: it hits at once | 10 to 100000000 |
@@ -195,7 +195,7 @@ It is one line of ASCII and stands in the settings of a game behind the slots, a
 
 - **Where:** `src/engine/changes.ts` and `rust/rules/src/changes.rs` do it, `src/packs/compile.ts` makes it. Whoever hands on the settings of a game hands on the list: recordings, the Rust engine, tools. Saved games have it in a block `CHUNK_Balance`, and lie whole with it.
 - **A game without a set** has nothing of all this, and is the same byte for byte as before there were any.
-- **From somebody else** a list is looked at like all that comes from a network: its size, its lines, whether a set could say each of them, and the ends of each number (`src/packs/check.ts`). The engine in Rust looks at the last two once more, since a machine that plays for a room has only the word of its host (`ends.rs`, written from the same table). Nothing in it is an address, a path, or something that runs. In the page its words are text and never HTML.
+- **From somebody else** a list is looked at like all that comes from a network: its size, its lines, whether a set could say each of them, and the ends of each number (`src/packs/check.ts`). The engine in Rust looks at the numbers once more, and at what a set may give a thing to do, since a machine that plays for a room has only the word of its host (`ends.rs`, written from the same table). Nothing in it is an address, a path, or something that runs. In the page its words are text and never HTML.
 
 ## In a room
 

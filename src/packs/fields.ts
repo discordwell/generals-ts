@@ -51,7 +51,7 @@ export const WEAPON: readonly Field[] = [
   field('shots', 'How many are in the magazine', '', [1, 1000], 'whole', 'ClipSize'),
   field('range', 'How far it shoots', '', [1, 3000], 'number', 'AttackRange'),
   field('minRange', 'How near is too near', '', LENGTH, 'number', 'MinimumAttackRange'),
-  field('aim', 'Seconds before the first shot', 's', TIME, 'time', 'PreAttackDelay'),
+  field('aim', 'Seconds that it aims: before each shot, or where the files of the game have it so only before the first one of a magazine or at somebody', 's', TIME, 'time', 'PreAttackDelay'),
   field('scatter', 'How far it may miss', '', [0, 500], 'number', 'ScatterRadius'),
   field('scatterInfantry', 'How far it may miss soldiers', '', [0, 500], 'number', 'ScatterRadiusVsInfantry'),
   field('shell', 'How far its shell or missile flies in a second. 999999 and more: it hits at once', '', [10, 1e8], 'speed', 'WeaponSpeed'),
