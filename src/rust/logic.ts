@@ -688,8 +688,9 @@ export class RustLogic {
     const isMine = audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     switch (kind) {
       case SHOT: {
-        const id = words.int as ObjectID, who = logic.findObjectByID(id), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
-        if (who && weapon) seeShot(who, weapon, slot, barrel, victim, pos)
+        const id = words.int as ObjectID, who = logic.findObjectByID(id), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, at = words.int, victim = logic.findObjectByID(at), pos = words.coord()
+        if (who && weapon && !who.getDrawable()?.isAsleep()) seeShot(who, weapon, slot, barrel, victim, pos)
+        else if (weapon && at === 0 && !this.onFight) seeShotBeside(who, weapon, pos)
         this.onFight?.(victim?.getPosition() ?? pos, id)
         break
       }
@@ -774,6 +775,14 @@ function wantRetaliation(frame: number): void {
 export const isHiddenShot = (who: Thing, weapon: WeaponTemplate): boolean =>
   !who.isLocallyControlled() && who.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && !who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED) &&
   !who.isKindOf(KindOfType.KINDOF_MINE) && !weapon.isPlayFXWhenStealthed()
+/**
+ * Whoever blows himself up beside the picture, as a rocket where it comes down, has gone when his shot is read: the page never had him, or has him asleep. His bang carries farther than the picture, and is where he was.
+ * Of all others out there Rust says itself what one hears (Twins::heard). Who watches (onFight) is told of each shot, also of those at a place far from the gun.
+ */
+function seeShotBeside(who: Thing | null, weapon: WeaponTemplate, pos: Coord3D): void {
+  if (who && isHiddenShot(who, weapon)) return
+  FXList.doFXPos(weapon.getFireFX(who?.getVeterancyLevel() ?? VeterancyLevel.LEVEL_REGULAR), pos, null, weapon.getWeaponSpeed(), pos, weapon.m_primaryDamageRadius)
+}
 /** What WeaponTemplate::fireWeaponTemplate has for the eye and the ear. */
 function seeShot(who: Thing, weapon: WeaponTemplate, slot: WeaponSlotType, barrel: number, victim: Thing | null, pos: Coord3D): void {
   const drawable = who.getDrawable()

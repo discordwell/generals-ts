@@ -208,6 +208,26 @@ test('what has burned in the last game takes no smoke away in the next one', () 
   assert.deepEqual(ended, [1])
 })
 
+/** The storm of rockets across the map came down without a sound: each rocket had gone when the page read of its bang. */
+test('what blows itself up beside the picture is heard where it was, whether the page never had it or has it asleep', () => {
+  const heard: number[] = [], [SHOT, TO_THING, ROCKET, VICTIM] = [1, 2, 901, 902]
+  const bang = { doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real: (at: Coord3D) => heard.push(at.x) }
+  const weapon = { getFireFX: () => bang, getWeaponSpeed: () => 0, m_primaryDamageRadius: 50, isPlayFXWhenStealthed: () => false } as unknown as WeaponTemplate
+  const { readSeen } = RustLogic.prototype as unknown as { readSeen(this: object, words: Words, logic: GameLogic): void }
+  const read = (victim: number, rocket: Thing | null, onFight: (() => void) | null = null): number => {
+    heard.length = 0
+    const words = [SHOT, TO_THING, 0, ROCKET, 0, 0, 0, victim, ...new Int32Array(Float32Array.of(700, 0, 0).buffer)], here = { findObjectByID: (id: number) => id === ROCKET ? rocket : null } as unknown as GameLogic
+    readSeen.call({ kinds: { weapons: [weapon] }, onFight }, new Words(Int32Array.from(words).buffer, 0, words.length), here)
+    return heard.length
+  }
+  const asleep = Object.assign(thing(ROCKET), { getDrawable: () => ({ isAsleep: () => true }), testStatus: () => false, isLocallyControlled: () => false, getVeterancyLevel: () => VeterancyLevel.LEVEL_REGULAR })
+  assert.deepEqual([read(0, null), heard[0]], [1, 700])
+  assert.deepEqual([read(0, asleep), heard[0]], [1, 700])
+  // Not at the place of a victim, far from the gun, nor for whoever watches and is told of each shot.
+  assert.equal(read(VICTIM, null), 0)
+  assert.equal(read(0, null, () => {}), 0)
+})
+
 test('a line and a sound for one player are not for the others', () => {
   const said: string[] = [], [ME, HIM] = [2, 3], [SOUND, MESSAGE, FOR_ONE] = [6, 7, 3], name = [4, 0x65656c62]
   G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => ME }) } as unknown as typeof G.ThePlayerList
