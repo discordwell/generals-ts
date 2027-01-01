@@ -297,6 +297,8 @@ async function goFar(cut: Cut, program: string): Promise<void> {
     renameSync(`${theirs}.new`, theirs)
   }
   const a = briefOf(theirs)
+  // Whoever has won goes back to the menu, where the frames begin anew.
+  while (a.length > 1 && a.at(-1)!.frame < a.at(-2)!.frame) a.pop()
   let broken = '', missing: string[] = []
   try { missing = (await run(program, ['turns', cut.file, `beside=${beside}`, `seed=${a[0]!.draws}`, `last=${a.at(-1)!.frame}`, `brief=${ours}`], { env, maxBuffer: 1 << 28 })).stdout.split('\n').filter(Boolean) } catch (error) {
     broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
