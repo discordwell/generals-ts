@@ -14,19 +14,28 @@ export class Camera {
   /** What the player has chosen */
   private scrollsAtEdge = false
 
+  /** The view is the player's again, as it was before. */
+  readonly end: () => void
+
   /** `visit`: a base to look at while nobody fights. */
   constructor(visit: () => Place | null, onTaken: () => void) {
     this.onTaken = onTaken
     const all = new Region3D(), view = G.TheTacticalView!
     G.TheTerrainLogic!.getExtent(all)
     // In flight it goes higher than a player's, and he may too.
-    const usual = view.m_maxHeightAboveGround
+    const usual = view.m_maxHeightAboveGround, { m_cameraHeight, m_edgeScroll } = Comfort, steered: string[] = []
+    this.end = () => {
+      for (const name of steered) Reflect.deleteProperty(view, name)
+      Object.assign(Comfort, { m_cameraHeight, m_edgeScroll })
+      view.limitHeight()
+    }
     Comfort.m_cameraHeight = 1.5
     view.limitHeight()
     const high = view.m_maxHeightAboveGround
     this.director = new Director(all.hi.x, all.hi.y, { low: usual, usual: Math.min(1.3 * usual, high), high }, visit, visit() ?? view.getPosition_void(), seconds())
     const taken = <K extends 'scrollBy' | 'lookAt' | 'zoomBy' | 'setAngle' | 'setPitch' | 'setLocation'>(name: K, counts = (..._: unknown[]): boolean => true): void => {
       const own = (view[name] as (...words: unknown[]) => void).bind(view)
+      steered.push(name)
       Object.assign(view, { [name]: (...words: unknown[]) => {
         if (!this.isSteering && counts(...words)) this.take()
         own(...words)

@@ -34,7 +34,7 @@ export class Signs {
     const radar = G.TheRadar as W3DRadar, { drawIcons } = radar
     this.end = () => {
       Drawable.prototype.drawIconUI = drawIconUI
-      radar.drawIcons = drawIcons
+      Reflect.deleteProperty(radar, 'drawIcons')
     }
     radar.drawIcons = (x, y, width, height) => {
       drawIcons.call(radar, x, y, width, height)

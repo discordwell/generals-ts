@@ -2,7 +2,7 @@
 
 import type { Link } from '../../browser/link.ts'
 import { startSkirmish } from '../../browser/page/skirmish.ts'
-import { canStartWith, ControlBarObserverFile, Coord3D, G, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
 import { colourEach } from '../../engine/manycolours.ts'
 import type { RustLogic } from '../logic.ts'
 import type { Asked } from './asked.ts'
@@ -12,11 +12,13 @@ import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
-export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; frame: number }
+export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; frame: number }
 /** From there: the camera goes back to where most fight, or to the base of this number. */
 export interface FromList { look: number | null }
 
 const CASH = 10000
+/** A part of the picture's width, behind which the list does not reach */
+const BESIDE_LIST = 0.23
 
 /** Of a seed always the same numbers, from 0 to 1. */
 class Chance {
@@ -76,12 +78,33 @@ export class Match {
   }
   /** It is over, and so are its list and its numbers. */
   end(): void {
-    this.signs?.end()
-    this.logic.onFight = this.logic.onLaunch = this.logic.onHit = null
-    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, frame: 0 } satisfies ToList)
+    this.rest()
     this.hasEnded = true
   }
+  /** This game is over. When the page loads it again, or one of as many, all begins anew. */
+  private rest(): void {
+    if (!this.tally) return
+    this.signs?.end()
+    this.camera?.end()
+    this.giveBack()
+    Reflect.deleteProperty(G.TheControlBar!, 'populateObserverList')
+    this.logic.onFight = this.logic.onLaunch = this.logic.onHit = null
+    this.tally = this.camera = this.signs = null
+    this.attacks.clear()
+    this.known.clear()
+    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, frame: 0 } satisfies ToList)
+  }
+  /** Whether what runs now is a game of so many, and not the next one from the menu */
+  private isOurs(): boolean {
+    const logic = G.TheGameLogic!
+    if (this.hasEnded || logic.isLoadingMap() || logic.getFrame() < 2) return false
+    return this.names ? logic.isInGame() && !logic.isInShellGame() : logic.isInSkirmishGame() && G.TheGameInfo?.getNumPlayers() === this.count
+  }
+  private frame = 0
+  /** What belongs to the game's own windows */
+  private giveBack = (): void => {}
   private hasEnded = false
+  private isCovered = false
   private signs: Signs | null = null
   /** Null: this page has begun it itself. */
   private readonly names: ReadonlyMap<number, string> | null
@@ -106,18 +129,23 @@ export class Match {
   /** Before each picture, and between two of them */
   step(): void {
     const logic = G.TheGameLogic!
-    if (this.hasEnded || !(this.names ? logic.isInGame() && !logic.isInShellGame() : logic.isInSkirmishGame()) || logic.isLoadingMap() || logic.getFrame() < 2) return
+    // Within one round a saved game may have been loaded.
+    const isOurs = this.isOurs(), isAnother = logic.getFrame() < this.frame
+    this.frame = logic.getFrame()
+    if (!isOurs || isAnother) this.rest()
+    if (!isOurs) return
     if (!this.tally) this.start()
     // Who plays looks where he likes. Who is out watches the others.
     if (!this.camera && !this.tally!.me) this.watch()
     this.camera?.step()
-    const now = performance.now()
-    if (now - this.counted < 1000) return
+    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden()
+    if (now - this.counted < 1000 && isCovered === this.isCovered) return
+    this.isCovered = isCovered
     this.counted = now
     this.tally!.count()
     this.look(now)
     this.camera?.crowd(this.tally!.stands)
-    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, frame: logic.getFrame() } satisfies ToList)
+    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, frame: logic.getFrame() } satisfies ToList)
   }
 
   /** What the game's own bar has for whoever watches: the numbers of one player. It is the one of whom most is in the picture. */
@@ -153,6 +181,10 @@ export class Match {
 
   private start(): void {
     const tally = (this.tally = new Tally(this.count, this.names)), signs = (this.signs = new Signs(tally, member => this.placeOf(member)))
+    // The game says in the upper left corner who has been defeated, and there the list lies.
+    const { m_messagePosition } = G.TheInGameUI!, { x } = m_messagePosition
+    m_messagePosition.x = Math.max(x, Math.round(BESIDE_LIST * G.TheDisplay!.getWidth()))
+    this.giveBack = () => void (m_messagePosition.x = x)
     // Some shoot thirty times a second and others once: it is how many fight that counts.
     const shot = new Map<number, number>()
     this.logic.onFight = (at, who) => {

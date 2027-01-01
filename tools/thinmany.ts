@@ -174,13 +174,18 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const told = await rows.evaluateAll(rows => rows.map(row => [...row.children].map(it => it.textContent ?? '')))
     check(told.length === count, `the list has all: ${told.length}`)
     check(told.filter(row => row[2] !== '').length === 1, `and the units of him alone: ${told.filter(row => row[2] !== '').map(row => row.join(' ')).join(', ')}`)
-    await page.locator('.armies header').click()
-    await shot('many-list')
-    await page.locator('.armies header').click()
+    // Small at first, then away, whole, and small again
+    const shown = (): Promise<number> => rows.evaluateAll(rows => rows.filter(row => row.getClientRects().length > 0).length), sizes = [await shown()]
+    for (let times = 0; times < 3; times++) {
+      await page.locator('.armies header').click()
+      sizes.push(await shown())
+      if (times === 1) await shot('many-list')
+    }
+    check(sizes[0]! > 0 && sizes[0]! < 9 && sizes[1] === 0 && sizes[2] === count && sizes[3] === sizes[0], `a click on its head makes it less and more: ${sizes.join(', ')} rows`)
   },
   /** The window of the original with its eight rows */
   async diplomacy({ game, wait, check, shot, count }) {
-    const { mouse } = (game as unknown as { page: Page }).page
+    const { page } = game as unknown as { page: Page }, { mouse } = page
     const window = (name: string): Promise<{ x: number; y: number; width: number; height: number; text: string } | null> => game.ask(name => eyes.window(name), name)
     const rows = async (): Promise<string[]> => (await Promise.all(Array.from({ length: ROWS }, (_, at) => window(`Diplomacy.wnd:StaticTextPlayer${at}`)))).map(it => it?.text ?? '')
     const open = (await window('ControlBar.wnd:PopupCommunicator'))!
@@ -197,6 +202,7 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     await wait(8)
     const last = await rows()
     await shot('many-diplomacy-end')
+    check(!(await page.locator('.armies').isVisible()), 'the list of the match does not lie over this window')
     check(last.every(name => name !== '' && !first.includes(name)), `the wheel goes on to the last ones: ${last.join(', ')}`)
     await game.ask(() => Engine.HideDiplomacy(), null)
     await wait(20)
@@ -222,6 +228,7 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const rows = async (): Promise<string[]> => (await Promise.all(Array.from({ length: ROWS }, (_, at) => window(`ScoreScreen.wnd:StaticTextPlayer${at}`)))).map(it => it?.text ?? '')
     const first = await rows()
     await shot('many-score')
+    check(!(await page.locator('.armies').isVisible()), 'the list of the match is gone with it')
     check(first.includes(own), `the numbers at the end have himself, ${own}: ${first.join(', ')}`)
     const middle = (await window('ScoreScreen.wnd:StaticTextPlayer3'))
     if (!middle) return
@@ -249,6 +256,8 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const players = await game.ask(() => Engine.G.TheGameInfo!.getNumPlayers(), null)
     check((await isPlaying()) >= 90 && players < 9, `a usual game goes on behind it, frame ${await isPlaying()} with ${players} players`)
     await shot('many-again')
+    const isFree = await game.ask(() => !Object.hasOwn(Engine.G.TheTacticalView!, 'lookAt') && !Object.hasOwn(Engine.G.TheRadar!, 'drawIcons'), null)
+    check(isFree && !(await page.locator('.armies').isVisible()), 'and has nothing of the match: no list, no numbers, a camera of its own')
   },
 }
 

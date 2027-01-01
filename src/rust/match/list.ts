@@ -87,7 +87,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
 
   let isWatchingNow = false
   const entries = new Map<number, { row: HTMLElement; cells: HTMLElement[] }>(), gone: number[] = []
-  link.on<ToList>('match', ({ standings, isWatching, isFollowing, frame }) => {
+  link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, frame }) => {
     if (standings.length === 0) {
       // It is over, and the next one has others.
       all.hidden = true
@@ -101,6 +101,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     // Whoever plays wants to see the map, and so does whoever watches on a small screen.
     if (all.hidden) size = isWatching && innerWidth >= 1600 ? '' : 'small'
     all.hidden = false
+    all.style.visibility = isCovered ? 'hidden' : ''
     isWatchingNow = isWatching
     follow.hidden = isFollowing || !isWatching
     const alive = standings.filter(it => it.isAlive)

@@ -2,7 +2,7 @@
 //
 //   node tools/match.ts FOLDER [--armies 8] [--map NAME] [--seed 1] [--play] [--threads 4] [--size 1440x900] [--at 20,60,120] [--steps 'wheel,follow'] [--out .audit/match] [--profile 10] [--blind] [--card]
 //
-// --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
+// --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ declare const times: import('../src/browser/page/worker.ts').Times
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    armies: { type: 'string', default: '8' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, play: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, at: { type: 'string', default: '20,60,120' },
+    armies: { type: 'string', default: '8' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, play: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, at: { type: 'string', default: '20,60,120' }, row: { type: 'string', default: '1,0' },
     out: { type: 'string', default: '.audit/match' }, profile: { type: 'string', default: '0' }, blind: { type: 'boolean', default: false }, card: { type: 'boolean', default: false },
   },
 })
@@ -41,7 +41,11 @@ const now = (): Promise<string> => game.ask(() => {
 for (const second of options.at.split(',').map(Number)) {
   await game.until(second * 30)
   console.log(`${second} s, ${((performance.now() - begun) / 1000).toFixed()} s here: ${await now()}\n    ${await list()}`)
-  if (!options.blind) await game.shot(join(options.out, `${String(second).padStart(4, '0')}.png`))
+  const [count, apart] = options.row.split(',').map(Number) as [number, number]
+  for (let at = 0; at < count && !options.blind; at++) {
+    await game.until((second + at * apart) * 30)
+    await game.shot(join(options.out, `${String(second).padStart(4, '0')}${count > 1 ? `-${at}` : ''}.png`))
+  }
   const profile = Number(options.profile) > 0 ? await game.profile(Number(options.profile)) : null
   if (profile) console.log(describeProfile(profile, Number(options.profile), 30))
 }
