@@ -29,6 +29,9 @@ sheet is what counts. Shape first, in grey and from where one plays; then paint.
 All take `paint` (a colour, or a function of the points: `army`, `coat(...)`, or one's own with `c.lay(mask, colour)`, `gaps` and `bolts`), `both` (also on the right), `at` (`put(place, turned(('y', 20)))`, or a list of places that share one piece of the picture)
 and `fine` (more or fewer points of the picture). Edges are cut off and rounded by themselves. So are the faces that nobody sees taken away, and shade, light edges and dust laid on: `LOOK` has the numbers, `v.look['dusty'] = .5` changes one. `v.soot` says where it has burnt.
 
+`crusader_parts.py` has what was first made for the Crusader and fits others: `Tank` (a `Vehicle` whose right side leans with the hull, and whose `burns` and `holes` leave the army's colour clean), `worn` (edges rubbed pale, brown stains, bleached fields), `rivets` and `panel` (large enough to be seen from
+where one plays), `badge` and `chevron` (made up, nobody's real ones), `against` (the middle of a side of a turret, to lay something on it) and `hinged` (a plate that hangs on one corner).
+
 ## What a vehicle must have
 
 - **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
