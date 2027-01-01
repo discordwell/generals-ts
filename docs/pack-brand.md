@@ -57,6 +57,7 @@ New things and those of the game alike, in `rules/`:
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
 - **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out.
+- **Words in several languages:** `text/de.json5` has behind each text of the pack what it is in German: `{ "Wizard": "Zauberer", "The dead rise": "Die Toten stehen auf" }`. Everybody reads his own, by the language of his game, also in one room. de, fr, it, es, pl, ko, zh, pt, ru and ja.
 - **Whatever is broken, too large or of another kind** leaves the game's own in its place, with a word to the author in the console of the browser. No state of a game goes by a picture or a sound, so somebody without them plays with everybody else.
 
 ## Where it is seen
@@ -80,6 +81,8 @@ With `--game`, the folder of your own copy, the file also says what the names in
 - GitHub hears neither from which page it is asked nor for whom.
 - Nothing of it is asked for over the net while one plays.
 - The link of a room has `?pack=` in it, so whoever comes by it finds the same game.
+
+**A pack on another pack** has that one in it: its folder as `on/`, and `on: "somebody/wizards"` in `pack.json5`. Its own rules, events, pictures and maps count over those. So one file holds everything, and a new version of the other one changes nothing here. The page names both.
 
 The examples in `packs/` come with the page: `?pack=examples/wizards`.
 

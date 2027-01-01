@@ -223,6 +223,7 @@ async function room(isHosted = false): Promise<void> {
     }
     const [host, guest] = games as [Game, Game], name = isHosted ? 'hosted' : 'room'
     if (isHosted) {
+      if (!(await host.page.locator('.shield input').isVisible())) await host.page.locator('.fold > summary').click()
       await host.page.locator('.shield input').check({ timeout: 20_000 })
       await until('word that a machine plays', () => guest.ask(() => Engine.G.TheLAN!.isHosted()), 20)
     }

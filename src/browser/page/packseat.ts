@@ -5,7 +5,9 @@ import { SLOTS } from '../../net/protocol.ts'
 import { type AtHand, showTitle, wear } from '../../packs/looks.ts'
 import { playRoom, playSkirmish } from '../../packs/playas.ts'
 import type { Link } from '../link.ts'
+import { storeZip } from '../../formats/zip.ts'
 import type { PackWish } from './brand.ts'
+import { isOfMap } from './ownmap.ts'
 import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf, type SaidBefore } from './packwork.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -110,6 +112,13 @@ export class PackSeat {
       if (file) await this.ofRoom.take(file, list)
       return file !== null
     },
+  }
+
+  /** All that lies in the folder of this map, as one file, when it is one of the pack's: for the machine that plays a match for all */
+  packMap(map: string): Promise<Uint8Array> | null {
+    const [, folder] = /^maps\\([^\\]+)\\/i.exec(map) ?? [], maps = [...this.worn?.here.pack.maps ?? []]
+    const files = maps.flatMap(([path, content]) => (folder !== undefined && path.toLowerCase().startsWith(`${folder.toLowerCase()}/`) ? [{ name: path.slice(folder.length + 1), content }] : [])).filter(({ name }) => isOfMap(name) && !/^mapcache\.ini$/i.test(name))
+    return files.length === 0 ? null : Promise.resolve(storeZip(files))
   }
 
   /** Between two frames. `game`: that of the menu which is open, a skirmish or a room, or null */

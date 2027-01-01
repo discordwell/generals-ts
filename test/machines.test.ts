@@ -182,6 +182,22 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   start()
   assert.equal(hex(machines.begun[3]!.map), hex(own), 'it is here already')
 
+  // Of a map that is in the pack of the room everybody knows but the machine.
+  machines.state = { seconds: 0, isOver: true, back: 0 }
+  wait(1)
+  set('map', 'maps\\hill\\hill.map')
+  set('mapCRC', '4711')
+  set('mapOf', 'pack')
+  wait(1)
+  start()
+  assert.equal(machines.begun.length, 4, 'without that map it does not begin')
+  const hill = new TextEncoder().encode('a hill')
+  machines.state = { seconds: 0, isOver: false, back: 0 }
+  host.client.offer('4711', hill)
+  wait(5)
+  assert.equal(hex(machines.begun[4]!.map), hex(hill))
+  set('mapOf', '')
+
   // His balance set is waited for as well: without it the machine would play another game than the one that everybody has agreed to.
   machines.state = { seconds: 0, isOver: true, back: 0 }
   wait(1)
@@ -189,15 +205,15 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   set('balance', '0123456789abcdef Mine')
   wait(1)
   start()
-  assert.equal(machines.begun.length, 4, 'without its balance set it does not begin')
+  assert.equal(machines.begun.length, 5, 'without its balance set it does not begin')
   machines.state = { seconds: 0, isOver: false, back: 0 }
   host.client.offer('balance 0123456789abcdef', new TextEncoder().encode(list))
   wait(5)
-  assert.ok(machines.begun[4]!.settings.endsWith(`:${list}:;`))
+  assert.ok(machines.begun[5]!.settings.endsWith(`:${list}:;`))
   assert.deepEqual(machines.hosts, [])
   host.client.quit()
   wait(200)
-  assert.deepEqual(machines.hosts, [hex(machines.begun[4]!.seats[1]!.ticket)], 'and who becomes the host while it goes on, too')
+  assert.deepEqual(machines.hosts, [hex(machines.begun[5]!.seats[1]!.ticket)], 'and who becomes the host while it goes on, too')
 })
 
 test('whoever is sent away has no ticket for the match any more, nor has who watched and left, and one who played comes back to his army', () => {

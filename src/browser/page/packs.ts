@@ -90,7 +90,16 @@ export class PackPlace {
     this.address = address
     this.line = lineFor(address)
   }
-  /** What its author says of it now, or what he has said when somebody here last asked. Throws with a word for people. */
+  /** What its author has said of it when somebody here last asked, or null */
+  async kept(): Promise<Shelf | null> {
+    try {
+      const text = await (await keeper())?.shelf(this.address)
+      return text ? readShelf(text) : null
+    } catch {
+      return null
+    }
+  }
+  /** What he says of it now. Throws with a word for people. */
   async shelf(): Promise<Shelf> {
     const keep = await keeper()
     let status = 0
@@ -102,8 +111,6 @@ export class PackPlace {
       if (!(error instanceof LineError)) throw new Error(`What ${this.address} says of itself cannot be read: ${(error as Error).message}.`)
       ;({ status } = error)
     }
-    const kept = await keep?.shelf(this.address).catch(() => null)
-    if (kept) return readShelf(kept)
     throw new Error(status === 404 ? `There is no pack at ${this.address}.` : `${this.address} does not answer.`)
   }
   /** One of its files. Null when it does not come, or is not what versions.json says. */

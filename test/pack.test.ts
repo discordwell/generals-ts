@@ -69,7 +69,7 @@ test('a pack that builds on another one has what that has, and its own behind it
   assert.deepEqual([...pack!.assets.keys()], ['a.png', 'b.png'])
   assert.deepEqual(pack!.set.split('\n').filter(line => line.startsWith('"')), ['"somebody/wizards:rules/a.json5":', '"rules/a.json5":'])
   assert.deepEqual(whereIs(pack!.set, pack!.set.split('\n').findIndex(line => line.includes('price: 8')) + 1), { file: 'rules/a.json5', line: 2 })
-  assert.match(openPack(files({}, '{ name: "More", author: "another", on: "somebody/wizards" }')).notes[0]!.text, /which is not here/)
+  assert.match(openPack(files({}, '{ name: "More", author: "another", on: "somebody/wizards" }')).mistakes[0]!.text, /that is not here: put the folder/)
 })
 
 test('a folder is read as it lies there, without what is hidden', () => {
@@ -125,4 +125,17 @@ test('what the names of an author mean stands in a file of its own, and nothing 
   const names = new Map([['Hütte "am See"', ['Hut', 'Hut_2']], ['archer', ['Archer']]]), { pack, mistakes } = openPack(new Map([...files({}), [NAMES, namesFile(names)]]))
   assert.deepEqual([mistakes, [...pack!.names].sort()], [[], [...names].sort()])
   for (const wrong of ['{ "a": "Hut" }', '{ "a": [] }', '{ "a": ["x y"] }', '{ "a": ["../x"], }', `{ "a": [${'"Hut",'.repeat(501)}] }`]) assert.match(said({ [NAMES]: wrong }).join(), /names\.json5:1: behind each name/, wrong.slice(0, 30))
+})
+
+test('the pack on which one builds lies in it, and what is wrong there is told with its folder', () => {
+  const inside = (more: Record<string, string>, folder: string, head: string): Record<string, string> => Object.fromEntries(Object.entries({ 'pack.json5': head, ...more }).map(([path, text]) => [`${folder}${path}`, text]))
+  const top = '{ name: "More", author: "another", on: "somebody/wizards" }', first = '{ name: "Wizard Wars", author: "somebody" }'
+  const { pack, mistakes } = openPack(files({ 'rules/a.json5': '{ "Ranger": { price: 8 } }', ...inside({ 'rules/a.json5': '{ "Ranger": { price: 7 } }', 'assets/a.png': '1' }, 'on/', first) }, top))
+  assert.deepEqual(mistakes, [])
+  assert.deepEqual([pack!.name, pack!.on, [...pack!.assets.keys()]], ['More', 'somebody/wizards', ['a.png']])
+  assert.ok(pack!.set.indexOf('price: 7') < pack!.set.indexOf('price: 8') && pack!.set.includes('"somebody/wizards:rules/a.json5"'), pack!.set)
+  assert.match(openPack(files(inside({ 'rules/a.txt': '' }, 'on/', first), top)).mistakes.map(({ file, text }) => `${file} ${text}`).join(), /^on\/rules\/a\.txt in rules/)
+  assert.match(openPack(files(inside({}, 'on/', first), first)).mistakes[0]!.text, /does not say which/)
+  const deep = Object.assign({}, ...Array.from({ length: 7 }, (_, i) => inside({}, 'on/'.repeat(i + 1), top))) as Record<string, string>
+  assert.match(openPack(files(deep, top)).mistakes.map(({ text }) => text).join(), /4 deep at most/)
 })

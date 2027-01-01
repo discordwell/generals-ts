@@ -435,7 +435,7 @@ function openLines(rooms: Rooms): void {
   hasSecond = rooms.second !== ''
   LANRoomFile.main = rooms.main
   LANRoomFile.pack = packs.ofRoom
-  LANRoomFile.packMap = map => packMap(kept, map)
+  LANRoomFile.packMap = map => packs.packMap(map) ?? packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
     LANRoomFile.recorded = (path, winners) => {

@@ -24,7 +24,7 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, type Player, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
-  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, readChanges, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
+  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, isMapOfPack, readChanges, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
@@ -498,7 +498,9 @@ export class LANRoom {
     if (!this.moveSet() || !this.movePack()) return // One file after the other, and the map can be in the pack.
     const map = game.getMap()
     const name = this.m_room!.values.get('mapCRC')
-    if (!name || !packMap || !unpackMap || !isPathInDirectory(map, G.TheMapCache!.getUserMapDir())) return
+    // Everybody has that of a pack but the machine that plays for all.
+    const isForMachine = this.isHosted() && this.AmIHost() && isMapOfPack(map)
+    if (!name || !packMap || !unpackMap || !(isForMachine || isPathInDirectory(map, G.TheMapCache!.getUserMapDir()))) return
     if (this.m_hasMap) {
       if (!this.AmIHost() || name === this.m_offeredMap) return
       const old = this.m_offeredMap
@@ -606,7 +608,7 @@ export class LANRoom {
   }
 
   /** What stands in the game itself, by the host. */
-  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapCRC' | 'mapSize' | 'rules' | 'pro' | 'reach' | 'balance' | 'pack' | typeof ROOM_ON_MAP, value: string | number): void {
+  RequestGameSetting(name: 'cash' | 'limit' | 'map' | 'mapOf' | 'mapCRC' | 'mapSize' | 'rules' | 'pro' | 'reach' | 'balance' | 'pack' | typeof ROOM_ON_MAP, value: string | number): void {
     if (this.m_room!.values.get(name) !== String(value)) this.m_lobby.tell({ kind: 'set', place: GAME, name, value: String(value) })
   }
 
@@ -937,6 +939,7 @@ export class LANRoom {
     pref.write()
     this.RequestGameSetting('mapCRC', sumOfMap(map))
     this.RequestGameSetting('mapSize', md.m_filesize)
+    this.RequestGameSetting('mapOf', isMapOfPack(map) ? 'pack' : '')
     this.RequestGameSetting('map', G.TheGameState!.realMapPathToPortableMapPath(map))
     // reset the start positions. Each player does it for himself.
     for (const { place, kind, values } of this.m_room!.seats) if (kind === 'computer' && values.get('start')) this.RequestSole(place, 'start', -1)

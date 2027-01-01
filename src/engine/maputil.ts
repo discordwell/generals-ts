@@ -109,7 +109,9 @@ export const MapUtilFile = {
   onNewMap: (_read: number, _all: number): void => {},
 }
 
-export const isOwnMap = (path: string): boolean => [...MapUtilFile.m_ownMaps, ...MapUtilFile.m_mapsOfPack].some(name => startsWithNoCase(path, `Maps\\${name}\\`))
+const isOneOf = (names: readonly string[], path: string): boolean => names.some(name => startsWithNoCase(path, `Maps\\${name}\\`))
+export const isMapOfPack = (path: string): boolean => isOneOf(MapUtilFile.m_mapsOfPack, path)
+export const isOwnMap = (path: string): boolean => isOneOf(MapUtilFile.m_ownMaps, path) || isMapOfPack(path)
 
 /** What one machine has to have the same as another: the map, and the rules that lie beside it (GameLogic.loadMapINI). The original compares the map alone. Empty when it is not there. */
 export function sumOfMap(map: string): string {

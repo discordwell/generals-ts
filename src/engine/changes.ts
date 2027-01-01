@@ -169,6 +169,8 @@ export const Looks = {
   dies: new Map<string, string>(),
   /** A game of the pack with this sum begins: its music plays in the place of the game's. Gives the way back. */
   begin: null as ((pack: PackMark) => (() => void) | null) | null,
+  /** What the texts of the pack are in this player's language, where its author has them in it */
+  words: null as { sum: string; texts: ReadonlyMap<string, string> } | null,
   /** The title picture of the pack with this sum, behind what the loading screen says */
   title: null as { sum: string; image: Image; width: number; height: number } | null,
 }
@@ -393,7 +395,7 @@ function changeOne(change: Change, pack: PackMark | null): void {
     case '+': return newLike(change)
     case '#': return addModule(change)
     case '>': return useInstead(change)
-    case "'": return void G.TheGameText!.m_ownStrings.set(change.label.toLowerCase(), change.text)
+    case "'": return void G.TheGameText!.m_ownStrings.set(change.label.toLowerCase(), (pack !== null && Looks.words?.sum === pack.sum && Looks.words.texts.get(change.text)) || change.text)
     case '-': return ban(change)
     case '<':
       Bans.limits.push({ most: change.most, things: new Set(change.things.map(thingToChange)) })

@@ -37,8 +37,8 @@ async function until(what: string, is: () => Promise<boolean>, seconds = 120): P
   for (const end = performance.now() + seconds * 1000; !(await is()); await sleep(200)) if (performance.now() > end) throw new Error(`no ${what} after ${seconds} s`)
 }
 const say = (text: string): void => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`  ${text.slice(0, 400)}`) }
-const { address, ticket, server } = await serve(0, folder, undefined, [], undefined, resolve(values.packs))
-const page = `${address}?pack=examples/${values.pack}`
+const plain = await serve(0, folder, undefined, [], undefined, resolve(values.packs))
+const page = `${plain.address}?pack=examples/${values.pack}`
 
 async function press(game: Game, name: string): Promise<void> {
   for (let tries = 0; ; tries++) {
@@ -111,7 +111,7 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
 }
 
 async function alone(): Promise<void> {
-  const game = await openGame(folder, { link: `${page}#${ticket}`, width, height, rust: values.rust, isCardIdle: values['idle-card'], fast: values.fast, isUnlimited: values.fast, ...(values.enhance && { enhance: values.enhance }), words: ['-nologo', '-noshellmap'], settings: {}, onMessage: say })
+  const game = await openGame(folder, { link: `${page}#${plain.ticket}`, width, height, rust: values.rust, isCardIdle: values['idle-card'], fast: values.fast, isUnlimited: values.fast, ...(values.enhance && { enhance: values.enhance }), words: ['-nologo', '-noshellmap'], settings: {}, onMessage: say })
   try {
     for (const name of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish', 'SkirmishGameOptionsMenu.wnd:ButtonStart']) await press(game, name)
     await until('game', () => isPlaying(game), 240)
@@ -143,6 +143,8 @@ async function room(isHosted = false): Promise<void> {
   const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
   const ready = (game: Game): Promise<void> => game.ask(() => (Engine.G.TheLAN!.AmIHost() ? Engine.G.TheLAN!.RequestGameStart() : Engine.G.TheLAN!.RequestAccept()))
   try {
+    // A page's server looks for machines when it begins.
+    const own = isHosted ? await serve(0, folder, undefined, [], undefined, resolve(values.packs)) : null, { address, ticket } = own ?? plain
     const line = isHosted ? {} : { rust: values.rust, line: `ws://127.0.0.1:${await run([join(import.meta.dirname, 'netpages.ts'), '--relay', '0'])}/line` }
     for (const i of [0, 1]) {
       const code = i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)
@@ -156,6 +158,7 @@ async function room(isHosted = false): Promise<void> {
     }
     const [host, guest] = games as [Game, Game], name = isHosted ? 'hosted' : 'room'
     if (isHosted) {
+      if (!(await host.page.locator('.shield input').isVisible())) await host.page.locator('.fold > summary').click()
       await host.page.locator('.shield input').check({ timeout: 20_000 })
       await until('word that a machine plays', () => guest.ask(() => Engine.G.TheLAN!.isHosted()), 20)
     }
@@ -190,7 +193,7 @@ try {
     await act()
   }
 } finally {
-  server.close()
+  plain.server.close()
 }
 console.log(failures === 0 ? 'all as it should be' : `${failures} things are not as they should be`)
 process.exit(failures === 0 ? 0 : 1)

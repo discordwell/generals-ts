@@ -1089,7 +1089,7 @@ export class RelayRoom {
     values.set(name, value)
     if (place === GAME && name === 'balance') this.need(this.nameOfSet())
     if (place === GAME && name === 'pack') this.need(this.nameOfPack())
-    if (place === GAME && (name === 'map' || name === ANTI_MAPHACK)) this.need(this.nameOfMap())
+    if (place === GAME && (name === 'map' || name === 'mapOf' || name === ANTI_MAPHACK)) this.need(this.nameOfMap())
     this.isChanged = true
     if (FACTS.has(name)) return
     if (place === GAME) this.changeSetup()
@@ -1165,9 +1165,9 @@ export class RelayRoom {
     const [, sum, size] = /^([\da-f]{16}) (\d{1,8})\b/.exec(this.values.get('pack') ?? '') ?? []
     return sum === undefined || Number(size) > MOST.file ? '' : `pack ${sum}`
   }
-  /** That with a map of the host's own, when a machine plays the matches of this room: it has only those of the game and ours. Its checksum is the name. */
+  /** That with a map of the host's own or of his pack, when a machine plays the matches of this room: it has only those of the game and ours. Its checksum is the name. */
   private nameOfMap(): string {
-    return this.values.get(ANTI_MAPHACK) === '1' && isOwnMap(this.values.get('map') ?? '') ? this.values.get('mapCRC') ?? '' : ''
+    return this.values.get(ANTI_MAPHACK) === '1' && (isOwnMap(this.values.get('map') ?? '') || this.values.get('mapOf') === 'pack') ? this.values.get('mapCRC') ?? '' : ''
   }
   /** What the machine that plays the next match has to have of the host and has not yet */
   private get lacking(): string[] {

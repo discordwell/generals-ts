@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, DamageType, G, isForbidden, kindsOf, LocomotorSetType, MOST, type Player, readChanges, RecorderClass, type ThingTemplate,
+  applyChanges, DamageType, G, isForbidden, kindsOf, LocomotorSetType, Looks, MOST, type Player, readChanges, RecorderClass, type ThingTemplate,
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
@@ -206,6 +206,19 @@ test('the look and the voices of a thing are files of its pack, and its shell lo
   assert.deepEqual([shellOf('Pack_Mage'), shellOf('Soldier')], ['Pack.Shell1', 'Shell'])
   applyChanges('')
   assert.deepEqual(differences(list).filter(({ title }) => title === 'Soldier').map(({ what }) => what.join()), ['has another picture'], 'what of the game looks otherwise everybody is told')
+})
+
+test('the words of a pack are read in the language of each player, and count as those of its author', () => {
+  const { list } = inPack('"Mage": { like: "Soldier", about: "Makes gold" }'), titleOf = (): string => thing('Pack_Mage').getDisplayName()
+  Looks.words = { sum: SUM, texts: new Map([['Mage', 'Zauberer']]) }
+  applyChanges(list)
+  assert.equal(titleOf(), 'Zauberer')
+  applyChanges('')
+  Looks.words = { sum: '1'.repeat(64), texts: new Map([['Mage', 'Zauberer']]) }
+  applyChanges(list)
+  assert.equal(titleOf(), 'Mage', 'those of another pack do not count')
+  applyChanges('')
+  Looks.words = null
 })
 
 test('whatever a pack names is there, and is of the sort that belongs there', () => {

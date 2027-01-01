@@ -75,7 +75,7 @@ const claim = new Claim(() => write(), () => {
 })
 /** The game of a pack (docs/packs.md), when the address of the page names one */
 let pack: PackPage | null = packOfPage()
-const opening = pack?.open().then(showPack)
+const opening = pack?.open(showPack)
 function packOfPage(): PackPage | null {
   const words = new URLSearchParams(location.search), address = packIn(words)
   return address !== '' ? new PackPage(address) : words.get('pack') === 'mine' ? ownPack() : null

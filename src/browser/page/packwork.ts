@@ -1,7 +1,7 @@
 // The pack of a game in the engine's worker: its file is opened, its rules are compiled with the numbers of the player's own copy, and of its files those that somebody has in the game are made into what the engine reads (src/packs/looks.ts).
 // A file that is broken or too large is left out with a word for the author, and everybody plays with the game's own in its place.
 
-import { type Changes, G, MapUtilFile, mountFolder, type PackMark, readChanges, toLower } from '../../engine/all.ts'
+import { type Changes, G, GetRegistryLanguage, MapUtilFile, mountFolder, type PackMark, readChanges, toLower } from '../../engine/all.ts'
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
@@ -13,6 +13,7 @@ import { type Brand, brandIn } from '../../packs/brand.ts'
 import { compile, type Compiled } from '../../packs/compile.ts'
 import type { AtHand } from '../../packs/looks.ts'
 import { openPack, type Pack, type Said, sumOf, unpackFile, whereIs } from '../../packs/pack.ts'
+import { tidy } from '../../packs/words.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
 /** What the page makes of a sound, since no worker can (main.ts): whole numbers, the channels side by side */
@@ -110,6 +111,8 @@ async function waveOf(bytes: Bytes, hear: Hear): Promise<Bytes> {
   return encodeWav(heard.channels, heard.rate, heard.samples)
 }
 
+/** The languages that the game was sold in, by what it calls them, as text/ has them */
+const LANGUAGES: Record<string, string> = { german: 'de', french: 'fr', italian: 'it', spanish: 'es', polish: 'pl', korean: 'ko', chinese: 'zh', brazilian: 'pt', russian: 'ru', japanese: 'ja' }
 /** So much room may all pictures take that lie ready in memory, and all sounds, and on the card the points of all pictures of models: 48 million are 250 MB, and a file of some kilobytes has four. */
 const ROOM = { pictures: 64 << 20, sounds: 128 << 20, points: 48 << 20 }
 
@@ -155,7 +158,8 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
   })
   if (brand.theme !== '') await tune(brand.theme, bytes => void (theme = bytes))
   for (const file of brand.music) await tune(file, bytes => void music.push(bytes))
-  return { sum: mark.sum, pictures, sounds, theme, music, models }
+  const words = new Map([...pack.texts.get(LANGUAGES[GetRegistryLanguage().toLowerCase().replace(/\d+$/, '')] ?? 'en') ?? []].map(([text, ours]) => [text, tidy(ours)]))
+  return { sum: mark.sum, pictures, sounds, theme, music, words, models }
 }
 
 /** Those of a pack that are there now */

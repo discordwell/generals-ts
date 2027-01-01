@@ -90,14 +90,21 @@ export class PackPage {
 
   constructor(address: string) { this.address = address }
 
-  async open(): Promise<void> {
-    try {
-      this.shelf = await this.place.shelf()
-      this.version = this.shelf.versions[0]!
-      this.isHere = await this.place.isHere(this.version)
-    } catch (error) {
-      this.why = (error as Error).message
+  /** Ends as soon as it is known what it is: whoever was here before sees it at once, and hears behind that whether there is a new version. `shown` each time that there is something to show. */
+  async open(shown: () => void): Promise<void> {
+    const take = async (shelf: Shelf): Promise<void> => {
+      const version = shelf.versions[0]!, isHere = await this.place.isHere(version)
+      Object.assign(this, { shelf, version, isHere })
+      shown()
     }
+    const kept = await this.place.kept()
+    if (kept) await take(kept)
+    const now = this.place.shelf().then(shelf => (JSON.stringify(shelf) === JSON.stringify(kept) ? undefined : take(shelf)), error => {
+      if (kept) return
+      this.why = (error as Error).message
+      shown()
+    })
+    if (!kept) await now
   }
 
   /** What it has put onto the page, for when it is another one now */

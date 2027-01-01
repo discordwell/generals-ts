@@ -55,6 +55,8 @@ const KB = 1 << 10, MB = 1 << 20
 /** What a pack may be at most. Everything is counted while it is read, and nothing believed. */
 export const LARGEST = { pack: 64 * MB, files: 500, path: 120, text: 64 * KB, map: 16 * MB } as const
 
+/** In this folder lies the pack on which it builds, and in that its own, so many deep at most. */
+const ON = 'on/', DEEPEST = 4
 const HEAD = 'pack.json5'
 /** tools/pack.ts writes it. Nobody has to. */
 export const NAMES = 'names.json5'
@@ -139,8 +141,8 @@ const WORDS: Record<string, Reader> = {
 
 // ---- All of it
 
-/** Opens the files of a pack. All mistakes are told at once; with one of them it cannot be played. What is wrong in the rules and events themselves compile() says, and `whereIs` in which file. `on`: the pack that it builds on, when it says one. */
-export function openPack(given: Files, on?: Pack): Opened {
+/** Opens the files of a pack. All mistakes are told at once; with one of them it cannot be played. What is wrong in the rules and events themselves compile() says, and `whereIs` in which file. `on`: the pack that it builds on, when somebody has opened that one already. */
+export function openPack(given: Files, on?: Pack, depth = 0): Opened {
   const mistakes: Said[] = [], notes: Said[] = [], files = ownFiles(given)
   const tell = (file: string, text: string, line = 1): void => void mistakes.push({ file, line, text })
   const reads = (file: string): Node | null => {
@@ -154,6 +156,18 @@ export function openPack(given: Files, on?: Pack): Opened {
     }
   }
   const pack: Pack = { name: '', author: '', version: '1', says: '', for: on?.for ?? 'Zero Hour', on: '', play: { ...on?.play }, head: [], set: '', assets: new Map(), maps: new Map(), names: new Map(), texts: new Map() }
+  // The pack on which it builds lies in it as a whole, so nobody has to get a second one, and no new version of that changes this one.
+  const below = new Map([...files].filter(([path]) => path.startsWith(ON)).map(([path, bytes]) => [path.slice(ON.length), bytes]))
+  if (below.size > 0 && !on) {
+    for (const path of below.keys()) files.delete(ON + path)
+    const other = depth < DEEPEST ? openPack(below, undefined, depth + 1) : { pack: null, mistakes: [{ file: HEAD, line: 1, text: `packs build on each other ${DEEPEST} deep at most` }], notes: [] }
+    mistakes.push(...other.mistakes.map(said => ({ ...said, file: ON + said.file })))
+    notes.push(...other.notes.map(said => ({ ...said, file: ON + said.file })))
+    if (!other.pack) return { pack: null, mistakes, notes }
+    const opened = openPack(files, other.pack, depth)
+    if (opened.pack?.on === '') opened.mistakes.push({ file: HEAD, line: 1, text: 'there is another pack in on/, and it does not say which: on: "author/pack"' })
+    return { pack: opened.mistakes.length === 0 ? opened.pack : null, mistakes: opened.mistakes, notes: [...notes, ...opened.notes] }
+  }
   if (!files.has(HEAD)) return { pack: null, mistakes: [{ file: HEAD, line: 1, text: 'there is no pack.json5 in it, which says what the pack is called' }], notes }
 
   let size = 0
@@ -194,7 +208,7 @@ export function openPack(given: Files, on?: Pack): Opened {
         if (node?.is === 'group') for (const { name, line, value } of node.all) value.is === 'text' && value.text.length <= 1000 ? all.set(name, value.text) : tell(path, 'behind each text stands what it is in this language, in quotes', line)
         texts.set(language, all)
       }
-    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, rules/, events/, assets/, maps/ and text/')
+    } else if (folder !== '' || !PAPERS.test(name)) tell(path, 'this belongs to none of pack.json5, rules/, events/, assets/, maps/, text/ and on/')
   }
   if (size > LARGEST.pack) tell(HEAD, `a pack has ${LARGEST.pack / MB} MB at most, and not ${Math.ceil(size / MB)}`)
 
@@ -212,7 +226,7 @@ export function openPack(given: Files, on?: Pack): Opened {
     }
     for (const word of ['name', 'author'] as const) if (pack[word] === '' && !head.all.some(({ name }) => name === word)) tell(HEAD, `it says no ${word} yet, as ${word}: "${word === 'name' ? 'Wizard Wars' : 'somebody'}"`)
   }
-  if (pack.on !== '' && !on) notes.push({ file: HEAD, line: 1, text: `it builds on ${pack.on}, which is not here` })
+  if (pack.on !== '' && !on) tell(HEAD, `it builds on ${pack.on}, and that is not here: put the folder of that pack into this one, as on/`)
   Object.assign(pack, { assets, maps, names, texts, set: joined(pack, sets.map(path => [path, textOf(files.get(path)!)]), on) } satisfies Partial<Pack>)
   const length = new TextEncoder().encode(pack.set).length
   if (length > LARGEST.text) tell(HEAD, `its rules and events have ${Math.ceil(length / KB)} KB together, and ${LARGEST.text / KB} is the most`)

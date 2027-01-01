@@ -14,6 +14,8 @@ export interface AtHand {
   /** As they are, OGG or MP3: in the menu, and in battle one after the other */
   theme: Uint8Array<ArrayBuffer> | null
   music: readonly Uint8Array<ArrayBuffer>[]
+  /** Its words in this player's language, by those of its author */
+  words: ReadonlyMap<string, string>
   /** Where the page has each, and how it is moved */
   models: ReadonlyMap<string, OwnAddress>
 }
@@ -52,6 +54,7 @@ function playInstead(files: readonly string[]): void {
 export function wear(pack: AtHand | null): void {
   worn = pack
   Looks.title = null
+  Looks.words = pack && { sum: pack.sum, texts: pack.words }
   const before = pack ? `PACK\\${pack.sum.slice(0, 12)}-` : '', theme = pack?.theme ? [`${before}theme`] : [], music = pack?.music.map((_, i) => `${before}${i}`) ?? []
   mountFolder(TRACKS, folderOf(new Map(pack ? [...(pack.theme ? [[theme[0]!.slice(5), pack.theme] as const] : []), ...pack.music.map((bytes, i) => [music[i]!.slice(5), bytes] as const)] : [])))
   playInstead(theme)

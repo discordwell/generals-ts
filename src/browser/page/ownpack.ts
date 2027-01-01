@@ -67,7 +67,10 @@ export class OwnPack extends PackPage {
   /** The page shows it: main.ts */
   onShown = (): void => {}
   constructor() { super('mine') }
-  override open(): Promise<void> { return Promise.resolve() }
+  override async open(shown: () => void): Promise<void> {
+    await null // The page is not whole yet.
+    shown()
+  }
 
   async take(source: Source): Promise<void> {
     this.source = source
