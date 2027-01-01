@@ -77,7 +77,7 @@ const dataFieldParse: readonly FieldParse<ParticleUplinkCannonUpdateModuleData>[
   ['TotalFiringTime', INI.parseDurationUnsignedInt, null, 'm_totalFiringFrames'],
   ['RevealRange', INI.parseReal, null, 'm_revealRange'],
   ['OuterEffectBoneName', INI.parseAsciiString, null, 'm_outerEffectBaseBoneName'],
-  ['OuterEffectNumBones', INI.parseUnsignedInt, null, 'm_outerEffectNumBones'],
+  ['OuterEffectNumBones', INI.parseUnsignedCount, null, 'm_outerEffectNumBones'],
   ['OuterNodesLightFlareParticleSystem', INI.parseAsciiString, null, 'm_outerNodesLightFlareParticleSystemName'],
   ['OuterNodesMediumFlareParticleSystem', INI.parseAsciiString, null, 'm_outerNodesMediumFlareParticleSystemName'],
   ['OuterNodesIntenseFlareParticleSystem', INI.parseAsciiString, null, 'm_outerNodesIntenseFlareParticleSystemName'],

@@ -3426,7 +3426,9 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     else startAngle = options.startAngle
 
     // start the search at the most inner ring (minRadius) and expand to outer most ring (maxRadius)
-    for (let dist = options.minRadius; dist <= options.maxRadius; dist = fround(dist + ringSpacing)) {
+    // Not in the C++: nor beyond the map, where no place is ever good. A number of a file can be so large that a step more is the same one again, for ever.
+    const farthest = Math.min(options.maxRadius, fround(extent.width() + extent.height()))
+    for (let dist = options.minRadius; dist <= farthest; dist = fround(dist + ringSpacing)) {
       //
       // given the spacing that we've been using for the angles on the 'idea' inner circle,
       // we will need more points on larger circles to cover more ground

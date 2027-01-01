@@ -76,9 +76,12 @@ pub fn findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOpt
     // pick a random angle from the center location to start at
     let startAngle = options.startAngle.unwrap_or_else(|| w.real(0.0, TWO_PI));
     // start the search at the most inner ring (minRadius) and expand to outer most ring (maxRadius)
+    // Not in the C++: nor beyond the map, where no place is ever good. A number of a file can be so large that a step more is the same one again, for ever.
+    let extent = TerrainLogic_getMaximumPathfindExtent(w);
+    let wholeMap = extent.width() + extent.height();
     let mut dist = options.minRadius;
     let mut crowd = None;
-    while dist <= options.maxRadius {
+    while dist <= options.maxRadius && dist <= wholeMap {
         if dist > options.minRadius && crowd.is_none() && !w.isExact() {
             crowd = Some(Crowd::around(w, center, options))
         }

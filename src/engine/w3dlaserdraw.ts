@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DLaserDraw.h and W3DLaserDraw.cpp.
 
 import {
-  Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
+  Coord3D, Cos, DrawModule, type FieldParse, G, GameGetColorComponentsReal, INI, type INIFieldParseProc, type LaserDrawInterface, type LaserUpdate, type Matrix3D, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, PI,
   SegLineRendererClass_TextureMapMode, SegmentedLineClass, ShaderClass, StaticNameKey, SurfaceClass_SurfaceDescription, type TextureClass, TextureLoader, type Thing, Vector2, Vector3, W3DDisplay, WW3DAssetManager, type Xfer, ref,
 } from './all.ts'
 
@@ -39,8 +39,14 @@ const vector = new Coord3D()
 const laserPoints = [new Vector3(), new Vector3()] as const
 const laserVector = new Vector3()
 
+/** Not in the C++: as many lines are made as beams times segments. The game has twenty of either at most. */
+const parseFew: INIFieldParseProc = (ini, instance, store) => {
+  INI.parseUnsignedInt(ini, instance, store, null)
+  store.value = Math.min(store.value, 100)
+}
+
 const dataFieldParse: readonly FieldParse<W3DLaserDrawModuleData>[] = [
-  ['NumBeams', INI.parseUnsignedInt, null, 'm_numBeams'],
+  ['NumBeams', parseFew, null, 'm_numBeams'],
   ['InnerBeamWidth', INI.parseReal, null, 'm_innerBeamWidth'],
   ['OuterBeamWidth', INI.parseReal, null, 'm_outerBeamWidth'],
   ['InnerColor', INI.parseColorInt, null, 'm_innerColor'],
@@ -50,7 +56,7 @@ const dataFieldParse: readonly FieldParse<W3DLaserDrawModuleData>[] = [
   ['Texture', INI.parseAsciiString, null, 'm_textureName'],
   ['ScrollRate', INI.parseReal, null, 'm_scrollRate'],
   ['Tile', INI.parseBool, null, 'm_tile'],
-  ['Segments', INI.parseUnsignedInt, null, 'm_segments'],
+  ['Segments', parseFew, null, 'm_segments'],
   ['ArcHeight', INI.parseReal, null, 'm_arcHeight'],
   ['SegmentOverlapRatio', INI.parseReal, null, 'm_segmentOverlapRatio'],
   ['TilingScalar', INI.parseReal, null, 'm_tilingScalar'],

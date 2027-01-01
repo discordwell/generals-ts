@@ -33,7 +33,7 @@ const heldMask = MAKE_DISABLED_MASK(DisabledType.DISABLED_HELD)
 const dataFieldParse: readonly FieldParse<CountermeasuresBehaviorModuleData>[] = [
   ['FlareTemplateName', INI.parseAsciiString, null, 'm_flareTemplateName'],
   ['FlareBoneBaseName', INI.parseAsciiString, null, 'm_flareBoneBaseName'],
-  ['VolleySize', INI.parseUnsignedInt, null, 'm_volleySize'],
+  ['VolleySize', INI.parseUnsignedCount, null, 'm_volleySize'],
   ['VolleyArcAngle', INI.parseAngleReal, null, 'm_volleyArcAngle'],
   ['VolleyVelocityFactor', INI.parseReal, null, 'm_volleyVelocityFactor'],
   ['DelayBetweenVolleys', INI.parseDurationUnsignedInt, null, 'm_framesBetweenVolleys'],

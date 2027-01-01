@@ -40,6 +40,8 @@ interface SegInfo {
   wobbleAxisY: number
 }
 
+const MOST_SEGMENTS = 1000
+
 /** W3D rope draw */
 export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
   /** the rope render object in the W3D scene */
@@ -71,7 +73,8 @@ export class W3DRopeDraw extends DrawModule implements RopeDrawInterface {
   buildSegments(): void {
     this.m_segments.length = 0
 
-    const numSegs = Math.ceil(fround(this.m_maxLen / this.m_wobbleLen)) | 0
+    // The end is not in the C++: a rope of the game has some ten, and a file can ask for a thousand million.
+    const numSegs = Math.min(Math.ceil(fround(this.m_maxLen / this.m_wobbleLen)) | 0, MOST_SEGMENTS)
     const eachLen = fround(this.m_maxLen / fround(numSegs))
     const pos = this.getDrawable()!.getPosition()!.clone()
     for (let i = 0; i < numSegs; ++i, pos.z = fround(pos.z + eachLen)) {

@@ -49,7 +49,7 @@ class MapMetaDataReader {
     ['isMultiplayer', INI.parseBool, null, 'm_isMultiplayer'],
     ['extentMin', INI.parseCoord3D, null, 'm_extent.lo'],
     ['extentMax', INI.parseCoord3D, null, 'm_extent.hi'],
-    ['numPlayers', INI.parseInt, null, 'm_numPlayers'],
+    ['numPlayers', INI.parseCount, null, 'm_numPlayers'],
     ['fileSize', INI.parseUnsignedInt, null, 'm_filesize'],
     ['fileCRC', INI.parseUnsignedInt, null, 'm_CRC'],
     ['timestampLo', INI.parseUnsignedInt, null, 'm_timestamp.m_lowTimeStamp'],

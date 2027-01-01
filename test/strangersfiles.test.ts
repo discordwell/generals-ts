@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -222,6 +222,24 @@ test('no more than a thousand of something are made at once', () => {
   }
 })
 
+test('what a module makes again and again, or line by line, is never more than a thousand', () => {
+  for (const [data, names] of [
+    [CountermeasuresBehaviorModuleData, ['VolleySize']],
+    [ParticleUplinkCannonUpdateModuleData, ['OuterEffectNumBones']], [W3DLaserDrawModuleData, ['NumBeams', 'Segments']],
+  ] as const) {
+    const fields = new MultiIniFieldParse(), read = (text: string): INI => standIn<INI>({ getNextToken: () => text })
+    data.buildFieldParse(fields)
+    const all = Array.from({ length: fields.getCount() }, (_, i) => fields.getNthFieldParse(i) ?? []).flat()
+    for (const name of names) {
+      const parse = all.find(([token]) => token === name)![1]!, count = ref(0)
+      parse(read('12'), null, count, null)
+      assert.equal(count.value, 12, name)
+      parse(read('2000000000'), null, count, null)
+      assert.ok(count.value <= 1000, `${name} ${count.value}`)
+    }
+  }
+})
+
 test('a train goes round a track, and is somewhere on one of no length', () => {
   assert.deepEqual([aroundTrack(250, 100), aroundTrack(-30, 100), aroundTrack(100, 100)], [50, 70, 100])
   for (const [distance, length] of [[5, 0], [-5, 0], [0, 0], [1e30, 100], [Infinity, 100], [NaN, 100]] as const) assert.equal(aroundTrack(distance, length), 0)
@@ -406,4 +424,27 @@ test('who sees farther than the map sees all of it, and no more', () => {
   const all = WIDE * HIGH, some = look(600, 400, 150)
   assert.ok(some > 20 && some < all)
   for (const [x, y] of [[600, 400], [0, 0], [-4000, 9000]] as const) for (const far of [20_000, 1e9]) assert.equal(look(x, y, far), all, `${x} ${y} ${far}`)
+})
+
+test('a free place is looked for on the map and not behind it, however far a file wants to go', () => {
+  G.TheTerrainLogic = standIn<typeof G.TheTerrainLogic>({ getMaximumPathfindExtent: (extent: { lo: Coord3D; hi: Coord3D }) => { extent.lo = new Coord3D(0, 0, 0); extent.hi = new Coord3D(400, 300, 0) } } as never)
+  const look = (minRadius: number, maxRadius: number, freeAt: number): { found: boolean; tries: number } => {
+    let tries = 0
+    const manager = standIn<PartitionManager>({ tryPosition: (_center: Coord3D, dist: number) => { tries++; return dist >= freeAt } } as never)
+    const options = Object.assign(new FindPositionOptions(), { minRadius, maxRadius, startAngle: 0 })
+    return { found: PartitionManager.prototype.findPositionAround.call(manager, new Coord3D(200, 100, 0), options, new Coord3D()), tries }
+  }
+  assert.equal(look(0, 100, 100).found, true)
+  assert.equal(look(0, 99, 100).found, false)
+  assert.equal(look(0, 1e9, 500).found, true) // from one corner to the other
+  for (const [from, to] of [[0, 1e9], [1e9, 1e9], [0, Infinity]] as const) assert.ok(look(from, to, Infinity).tries < 100_000)
+})
+
+test('a rope has no more than a thousand pieces, and one whose waves have no length has none', () => {
+  const pieces = (m_maxLen: number, m_wobbleLen: number): number => {
+    const rope = standIn<W3DRopeDraw>({ m_segments: [], m_maxLen, m_wobbleLen, getDrawable: () => ({ getPosition: () => new Coord3D() }) } as never)
+    W3DRopeDraw.prototype.buildSegments.call(rope)
+    return rope.m_segments.length
+  }
+  assert.deepEqual([pieces(100, 10), pieces(95, 10), pieces(100, 0), pieces(100, 1e-7)], [10, 10, 0, 1000])
 })

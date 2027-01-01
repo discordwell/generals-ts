@@ -28,7 +28,7 @@ fields! {
         m_flareTemplateName: AsciiString, "FlareTemplateName": INI::parseAsciiString;
         m_flareBoneBaseName: AsciiString, "FlareBoneBaseName": INI::parseAsciiString;
         m_evasionRate: Real, "EvasionRate": INI::parsePercentToReal;
-        m_volleySize: u32, "VolleySize": INI::parseUnsignedInt;
+        m_volleySize: u32, "VolleySize": INI::parseUnsignedCount;
         m_volleyArcAngle: Real, "VolleyArcAngle": INI::parseAngleReal;
         m_volleyVelocityFactor: Real = 1.0, "VolleyVelocityFactor": INI::parseReal;
         m_framesBetweenVolleys: u32, "DelayBetweenVolleys": INI::parseDurationUnsignedInt;

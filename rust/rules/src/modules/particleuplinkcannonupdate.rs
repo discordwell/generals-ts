@@ -32,7 +32,7 @@ fields! {
         m_totalFiringFrames: u32, "TotalFiringTime": INI::parseDurationUnsignedInt;
         m_framesBetweenLaunchFXRefresh: u32 = 30, "DelayBetweenLaunchFX": INI::parseDurationUnsignedInt;
         m_outerEffectBaseBoneName: AsciiString, "OuterEffectBoneName": INI::parseAsciiString;
-        m_outerEffectNumBones: u32, "OuterEffectNumBones": INI::parseUnsignedInt;
+        m_outerEffectNumBones: u32, "OuterEffectNumBones": INI::parseUnsignedCount;
         m_outerNodesLightFlareParticleSystemName: AsciiString, "OuterNodesLightFlareParticleSystem": INI::parseAsciiString;
         m_outerNodesMediumFlareParticleSystemName: AsciiString, "OuterNodesMediumFlareParticleSystem": INI::parseAsciiString;
         m_outerNodesIntenseFlareParticleSystemName: AsciiString, "OuterNodesIntenseFlareParticleSystem": INI::parseAsciiString;

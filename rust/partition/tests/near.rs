@@ -3,7 +3,7 @@
 use bitflags::KindOfMaskType;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord3D, sqr};
+use math::basetype::{Coord3D, Region3D, sqr};
 use object::*;
 use partition::{PartitionManager, Shape, collidesWith};
 use std::sync::Arc;
@@ -431,5 +431,19 @@ fn a_search_inside_of_a_search_hides_whom_it_has_met() {
         };
         assert_eq!(found(&mut f, false), near.len(), "{order:?}: all of them");
         assert_eq!(found(&mut f, true), if order == Order::Exact { 1 } else { near.len() }, "{order:?}: with a search inside")
+    }
+}
+
+/// A file can say that a place is looked for a thousand million far away, where one step more is the same number again.
+#[test]
+fn a_place_is_looked_for_on_the_map_and_not_behind_it() {
+    let mut f = Field::new(FAST, 1);
+    let field = Region3D { lo: Coord3D::default(), hi: Coord3D { x: 400.0, y: 300.0, z: 0.0 } };
+    f.w.put(ground::TerrainLogic::field(field));
+    let center = Coord3D { x: 200.0, y: 100.0, z: 0.0 };
+    for (minRadius, maxRadius) in [(0.0, 1e9), (1e9, 1e9), (0.0, f32::INFINITY)] {
+        // No place is high enough.
+        let options = FindPositionOptions { minRadius, maxRadius, maxZDelta: -1.0, startAngle: Some(0.0), ..Default::default() };
+        assert!(f.w.now_nobody(|w| PartitionManager_findPositionAround(w, &center, &options)).is_none())
     }
 }

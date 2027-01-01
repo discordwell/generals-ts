@@ -60,7 +60,7 @@ fields! {
         m_fireWeapon: bool, "FireWeapon": INI::parseBool;
         m_selfDestructObject: bool, "SelfDestructObject": INI::parseBool;
         /// The number of visible bones to process.
-        m_visibleNumBones: i32, "VisibleNumBones": INI::parseInt;
+        m_visibleNumBones: i32, "VisibleNumBones": INI::parseCount;
         m_diveStartDistance: Real, "DiveStartDistance": INI::parseReal;
         m_diveEndDistance: Real, "DiveEndDistance": INI::parseReal;
         m_strafingWeaponSlot: WeaponSlotType = WeaponSlotType(-1), "StrafingWeaponSlot": INI::parseLookupList(TheWeaponSlotTypeNamesLookupList);

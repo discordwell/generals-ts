@@ -695,7 +695,7 @@ const DeliverPayloadData_dataFieldParse: readonly FieldParse<DeliverPayloadData>
   ['VisibleItemsDroppedPerInterval', INI.parseInt, null, 'm_visibleItemsDroppedPerInterval'],
   ['VisibleDropBoneBaseName', INI.parseAsciiString, null, 'm_visibleDropBoneName'],
   ['VisibleSubObjectBaseName', INI.parseAsciiString, null, 'm_visibleSubObjectName'],
-  ['VisibleNumBones', INI.parseInt, null, 'm_visibleNumBones'],
+  ['VisibleNumBones', INI.parseCount, null, 'm_visibleNumBones'],
   ['VisiblePayloadTemplateName', INI.parseAsciiString, null, 'm_visiblePayloadTemplateName'],
   ['VisiblePayloadWeaponTemplate', INI.parseWeaponTemplate, null, 'm_visiblePayloadWeaponTemplate'],
   ['SelfDestructObject', INI.parseBool, null, 'm_selfDestructObject'],

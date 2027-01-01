@@ -79,7 +79,7 @@ fields! {
         m_RefundPercent: Real, "RefundPercent": INI::parsePercentToReal;
         m_commandCenterHealRange: Real, "CommandCenterHealRange": INI::parseReal;
         m_commandCenterHealAmount: Real, "CommandCenterHealAmount": INI::parseReal;
-        m_maxLineBuildObjects: i32, "MaxLineBuildObjects": INI::parseInt;
+        m_maxLineBuildObjects: i32, "MaxLineBuildObjects": INI::parseCount;
         m_maxTunnelCapacity: i32, "MaxTunnelCapacity": INI::parseInt;
         m_weaponBonusSet: WeaponBonusSet, "WeaponBonus": WeaponBonusSet::parseWeaponBonusSet;
         m_healthBonus: [Real; LEVELS] = [1.0; LEVELS], "HealthBonus_Veteran": place(1, INI::parsePercentToReal), "HealthBonus_Elite": place(2, INI::parsePercentToReal), "HealthBonus_Heroic": place(3, INI::parsePercentToReal);
