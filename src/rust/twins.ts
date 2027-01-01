@@ -171,10 +171,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   }
   if (isMade && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
     // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.
-    if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
-      G.TheTerrainLogic!.flattenTerrain(thing)
-      G.TheTerrainVisual!.removeTreesAndPropsForConstruction(thing.getPosition()!, thing.getGeometryInfo(), thing.getOrientation())
-    }
+    if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) levelGround(thing)
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(thing)
   }
   if (mask & (NEW | STATUS | POWERS)) showTimers(thing)
@@ -212,6 +209,12 @@ export function showTimers(thing: Thing): void {
     const science = power.getSpecialPowerTemplate()?.getRequiredScience() ?? ScienceType.SCIENCE_INVALID
     if (power instanceof SpecialPowerModule && (science === ScienceType.SCIENCE_INVALID || thing.getControllingPlayer()?.hasScience(science))) power.addPublicTimer()
   }
+}
+
+/** What a dozer does before he begins: the ground is flat there, and no tree stands on it any more. */
+export function levelGround(building: Thing): void {
+  G.TheTerrainLogic!.flattenTerrain(building)
+  G.TheTerrainVisual!.removeTreesAndPropsForConstruction(building.getPosition(), building.getGeometryInfo(), building.getOrientation())
 }
 
 function putInside(rider: Thing, container: Thing | null): void {

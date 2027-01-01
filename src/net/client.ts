@@ -395,7 +395,7 @@ export class Client implements Line, States {
   }
   leave(): void {
     this.isIn = false
-    this.tell({ kind: 'leave', game: this.game })
+    this.tell({ kind: 'leave', game: Math.max(this.game, this.played?.game ?? 0) })
     this.step()
   }
   events(): LineEvent[] {

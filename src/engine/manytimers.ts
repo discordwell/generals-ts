@@ -1,7 +1,7 @@
 // Ours and not translated: the timers of superweapons at the edge of the screen when there are more of them than places. The original shows the first few, in the order of players, and three dots for the rest. Here those of one player and
 // one kind share a line, with how many they are and when the first of them is ready; the soonest stands on top, and the last line says how many timers are left out. Only in Optimized: Original shows what the original shows.
 
-import { format, type DisplayString, G, GameMakeColor, isPowerForbidden, LOGICFRAMES_PER_SECOND, ObjectStatusTypes, type SuperweaponInfo } from './all.ts'
+import { format, type DisplayString, G, GameMakeColor, type InGameUI, isPowerForbidden, LOGICFRAMES_PER_SECOND, ObjectStatusTypes, type SuperweaponInfo } from './all.ts'
 
 interface Group { player: number; name: string; count: number; isReady: boolean; readyFrame: number; color: number }
 interface Font { name: string; size: number; isBold: boolean }
@@ -40,16 +40,16 @@ export class ManyTimers {
   private timers = 0
 
   /** Whether there are more than places. Then they are drawn here, and not one by one. */
-  look(superweapons: readonly ReadonlyMap<string, readonly SuperweaponInfo[]>[], places: number): boolean {
+  look(superweapons: readonly ReadonlyMap<string, readonly SuperweaponInfo[]>[], places: number, clockOf: InGameUI['m_clockOf'] = null): boolean {
     this.groups = []
     this.timers = 0
     for (const [player, kinds] of superweapons.entries()) {
       for (const [name, list] of kinds) {
         let group: Group | null = null
         for (const info of list) {
-          const power = info.getSpecialPowerTemplate(), thing = info.m_hiddenByScript || info.m_hiddenByScience ? null : G.TheGameLogic!.findObjectByID(info.m_id)
-          if (!thing || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(thing, power)) continue
-          const module = thing.getSpecialPowerModule(power)
+          const power = info.getSpecialPowerTemplate(), thing = info.m_hiddenByScript || info.m_hiddenByScience || clockOf ? null : G.TheGameLogic!.findObjectByID(info.m_id)
+          if (!clockOf && (!thing || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(thing, power))) continue
+          const module = clockOf ? clockOf(info) : thing!.getSpecialPowerModule(power)
           if (!module) continue
           if (!group) this.groups.push(group = { player, name, count: 0, isReady: false, readyFrame: 0xffffffff, color: info.m_color })
           group.count++

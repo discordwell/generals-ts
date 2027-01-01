@@ -32,7 +32,9 @@ import {
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
   isPowerForbidden, isNoEnemy,
-  truceLeft, Large, ManyTimers,
+  type SpecialPowerModuleInterface,
+  truceLeft, Large,
+  ManyTimers,
 } from './all.ts'
 
 const fround = Math.fround
@@ -83,13 +85,11 @@ function insert<T>(map: Map<string, T>, name: string, value: T): void {
 }
 
 /** The Eva event of postDraw. */
-function sayThatSuperweaponIsReady(type: SpecialPowerType, owningObject: Object): void {
-  const localPlayer = G.ThePlayerList!.getLocalPlayer()!
-
+function sayThatSuperweaponIsReady(type: SpecialPowerType, owner: Player | null, isEnemy: boolean): void {
   // Note: counting relationship NEUTRAL as ally. Not sure if this makes a difference???
   const say = (own: EvaMessage, ally: EvaMessage, enemy: EvaMessage): void => {
-    if (localPlayer === owningObject.getControllingPlayer()) G.TheEva!.setShouldPlay(own)
-    else if (isNoEnemy(localPlayer, owningObject)) G.TheEva!.setShouldPlay(ally)
+    if (G.ThePlayerList!.getLocalPlayer() === owner) G.TheEva!.setShouldPlay(own)
+    else if (!isEnemy) G.TheEva!.setShouldPlay(ally)
     else G.TheEva!.setShouldPlay(enemy)
   }
   if (
@@ -188,6 +188,11 @@ export function toggleReplayControls(): void {
     const show = G.TheGameLogic!.isInReplayGame() && InGameUIFile.m_replayWindow.winIsHidden()
     InGameUIFile.m_replayWindow.winHide(!show)
   }
+}
+
+export interface ClockElsewhere extends Pick<SpecialPowerModuleInterface, 'isReady' | 'getReadyFrame' | 'getSpecialPowerTemplate'> {
+  owner: Player
+  isEnemy: boolean
 }
 
 export class SuperweaponInfo {
@@ -342,6 +347,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_videoBuffer: VideoBuffer | null = null
   m_videoStream: VideoStreamInterface | null = null
   m_uiMessages: InGameUI_UIMessage[] = Array.from({ length: InGameUI_MAX_UI_MESSAGES }, () => new InGameUI_UIMessage())
+  /** Not in the C++: where the clocks of superweapons come from when the buildings are not here, since another machine plays the match (src/guest). Null: from the buildings. */
+  m_clockOf: ((info: SuperweaponInfo) => ClockElsewhere | null) | null = null
   m_superweapons: Map<string, SuperweaponInfo[]>[] = Array.from({ length: MAX_PLAYER_COUNT }, () => new Map())
   m_superweaponPosition: Coord2D = new Coord2D(fround(0.7), fround(0.7))
   m_superweaponFlashDuration: number = 1
@@ -2054,7 +2061,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       const bottomMargin = REAL_TO_INT(fround(fround(G.TheTacticalView!.getFramedHeight()) * fround(0.82)))
 
       const height = Math.max(1, getFont(this.m_superweaponNormalFont, this.m_superweaponNormalPointSize, this.m_superweaponNormalBold)!.height), places = Math.ceil((bottomMargin - startY) / height)
-      const areMany = Large.on && !this.m_superweaponHiddenByScript && this.m_manyTimers.look(this.m_superweapons, places)
+      const areMany = Large.on && !this.m_superweaponHiddenByScript && this.m_manyTimers.look(this.m_superweapons, places, this.m_clockOf)
       if (areMany) this.drawManyTimers(startX, startY, height, places, frame)
       let marginExceeded = areMany
 
@@ -2072,15 +2079,15 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
                 marginExceeded = true
               }
 
-              const owningObject = G.TheGameLogic!.findObjectByID(info.m_id)
-              if (owningObject) {
+              const clock = this.m_clockOf?.(info) ?? null, owningObject = this.m_clockOf ? null : G.TheGameLogic!.findObjectByID(info.m_id)
+              if (owningObject || clock) {
                 // We don't draw our timers until we are finished with construction.
                 // It is important that let the SpecialPowerUpdate is add its timer in its contructor,,
                 // since the science for it could be added before construction is finished,
                 // And thus the timer set to READY before the timer is first drawn, here
-                if (owningObject.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(owningObject, info.getSpecialPowerTemplate())) continue
+                if (owningObject && (owningObject.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(owningObject, info.getSpecialPowerTemplate()))) continue
 
-                const module = owningObject.getSpecialPowerModule(info.getSpecialPowerTemplate())
+                const module = clock ?? owningObject!.getSpecialPowerModule(info.getSpecialPowerTemplate())
                 if (module) {
                   // found one - draw it
                   const isReady = module.isReady()
@@ -2094,7 +2101,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
                   // Only if we actually changed the ready status do we want to play an Eva event.
                   if (!RTS.GENERALS && isReady && !info.m_evaReadyPlayed) {
-                    if (frame > 0) sayThatSuperweaponIsReady(module.getSpecialPowerTemplate()!.getSpecialPowerType(), owningObject)
+                    const localPlayer = G.ThePlayerList!.getLocalPlayer()!
+                    if (frame > 0) sayThatSuperweaponIsReady(module.getSpecialPowerTemplate()!.getSpecialPowerType(), clock ? clock.owner : owningObject!.getControllingPlayer(), clock ? clock.isEnemy : !isNoEnemy(localPlayer, owningObject!))
                     info.m_evaReadyPlayed = true
                   } else {
                     if (!isReady) info.m_evaReadyPlayed = false // Reset Eva for next time

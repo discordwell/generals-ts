@@ -1,0 +1,214 @@
+// A match that another machine plays and this page only shows (docs/seen-only.md): the host sends what this player sees, and his orders go there. The engine has a game over a network for it, whose frames are src/rust/logic.ts
+// over the letters, and whose line is line.ts of this folder.
+
+import {
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions,
+} from '../engine/all.ts'
+import { abreast } from '../net/abreast.ts'
+import type { Connect } from '../net/client.ts'
+import { HostedLine, type HostedPlayer, type HostedScore } from '../net/hosted.ts'
+import type { LineEvent } from '../net/line.ts'
+import { seeThroughRust } from '../rust/fog.ts'
+import { RustLogic } from '../rust/logic.ts'
+import { NOTE } from '../seen/kinds.ts'
+import { keyOf } from '../seen/letter.ts'
+import { Clocks } from './clocks.ts'
+import { Letters } from './letters.ts'
+import { GuestLine } from './line.ts'
+import { Lists } from './lists.ts'
+import { Own } from './own.ts'
+import { LetterTwins } from './twins.ts'
+
+/** Milliseconds from one word about the view to the next, and how much of the ground is seen each way, by the height of the camera. */
+const LOOKS = 100, ACROSS = 0.95, UP = 0.92
+/** Places in NOTE.WHO */
+const ALIVE = 0
+
+/** What a room has to do with a match that it has agreed on: `showMatch` of src/engine/room.ts. */
+export interface RoomOfMatch {
+  /** As it was agreed on. */
+  game: LANGameInfo
+  hear(event: LineEvent): void
+  /** This player has gone out of the match. */
+  leave(): void
+}
+
+export class GuestMatch {
+  readonly twins = new LetterTwins()
+  readonly logic: GuestLogic
+  line: GuestLine | null = null
+  letters: Letters | null = null
+  private readonly hosted: HostedLine
+  /** The room in which it was agreed on, or null: then all stands in what the host says. */
+  private readonly room: RoomOfMatch | null
+  /** The match that has been begun here. */
+  private begun = -1
+  /** Its map has been begun. */
+  private isIn = false
+  /** Who has the frames of other games on this page. */
+  before: { UPDATE(): void } | null = null
+  /** Of a room: this page is out of the match. */
+  onEnd: () => void = () => {}
+  private players: readonly HostedPlayer[] = []
+
+  constructor(hosted: HostedLine, room: RoomOfMatch | null = null) {
+    this.hosted = hosted
+    this.room = room
+    this.logic = new GuestLogic(this.twins)
+    this.twins.onSuperweapon = (owner, look) => this.warn(owner, look)
+  }
+  /** `ticket`: 32 hexadecimal digits. `then` is called when something has come. */
+  static at(addresses: readonly string[], ticket: string | Uint8Array, then: () => void, room: RoomOfMatch | null = null): GuestMatch {
+    const bytes = typeof ticket === 'string' ? Uint8Array.from({ length: 16 }, (_, i) => parseInt(ticket.slice(2 * i, 2 * i + 2), 16)) : ticket
+    const calling = (connect: Connect): Connect => events => connect({ ...events, packet(bytes) {
+      events.packet(bytes)
+      then()
+    } })
+    return new GuestMatch(new HostedLine(addresses.map(address => calling(abreast(address))), bytes), room)
+  }
+
+  /** In each round of the page. */
+  update(now: number): void {
+    if (this.line) this.line.step(now)
+    else this.hosted.step(now)
+    this.look(now)
+    const isIn = G.TheGameLogic?.isInGame() ?? false
+    if (this.room && this.isIn && !isIn) return this.end()
+    this.isIn = isIn
+    if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
+    const { setup } = this.hosted
+    if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
+    this.begun = setup.match
+    this.hasScore = false
+    this.players = setup.players
+    const me = setup.players.find(({ slot }) => slot === setup.me), names = new Map(setup.players.map(({ slot, name }) => [slot, name]))
+    this.twins.letters = this.letters = new Letters(me?.index ?? WATCHER, { across: setup.across, cells: setup.wide * setup.high }, this.hosted)
+    this.line = new GuestLine(me?.slot ?? -1, this.hosted, this.letters, id => this.twins.nameOf(id), names)
+    this.line.step(now)
+
+    const game = this.room?.game ?? new LANGameInfo()
+    if (!this.room) {
+      game.enterGame()
+      // The seed is the host's secret, and the line is nothing without one.
+      if (!ParseAsciiStringToGameInfo(game, `SD=0;${setup.settings}`)) throw new Error(`These settings nobody can read: ${setup.settings}`)
+    }
+    // What was left to chance the host has drawn, and says as much of it as this player may know.
+    for (const { slot, name, side, color, start } of setup.players) {
+      const place = game.getSlot(slot)
+      if (!place) continue
+      if (!this.room && place.isHuman()) place.setName(name)
+      if (side > 0) place.setPlayerTemplate(side - 1)
+      if (color > 0) place.setColor(color - 1)
+      if (start > 0) place.setStartPos(start - 1)
+    }
+    this.line.onLeave = () => this.room?.leave()
+    startNetworkGame(game, me?.slot ?? -1, this.line)
+    G.TheNetwork!.onEvent = event => this.hear(event, game)
+    // The orders of one player alone are no recording of a game.
+    G.TheRecorder!.startRecording = () => {}
+    this.decide()
+  }
+
+  /** What the engine was told for the time of the match it forgets again. */
+  end(): void {
+    this.hosted.close()
+    Clocks.end()
+    seeThroughRust(false)
+    for (const [it, name] of [[G.TheVictoryConditions, 'hasSinglePlayerBeenDefeated'], [G.TheRecorder, 'startRecording']] as const) Reflect.deleteProperty(it!, name)
+    this.onEnd()
+  }
+
+  /** The headquarters say that a superweapon stands, and whose, as a building that is here does it. */
+  private warn(owner: number, look: number): void {
+    const player = G.ThePlayerList!.getNthPlayer(owner), powers = Lists.powersOf(this.twins.lists?.things.get(look))
+    const building = { m_interfaces: { m_specialPower: [] }, hasSpecialPower: (power: SpecialPowerType) => powers.includes(power), getControllingPlayer: () => player, getTeam: () => player?.getDefaultTeam() ?? null }
+    player?.tellOfSuperweapon(building as unknown as Thing)
+  }
+
+  private hasScore = false
+  /** What stood in nobody's letters as long as the match went on. */
+  private score(scores: readonly HostedScore[]): void {
+    this.hasScore = true
+    for (const it of scores) {
+      const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${it.slot}`)), to = player?.getScoreKeeper()
+      if (!player || !to) continue
+      Object.assign(to, { m_totalUnitsBuilt: it.unitsBuilt, m_totalUnitsLost: it.unitsLost, m_totalBuildingsBuilt: it.buildingsBuilt, m_totalBuildingsLost: it.buildingsLost, m_totalMoneyEarned: it.earned })
+      // It counts for each enemy, and only the sum is shown. What one destroys of his own does not count.
+      const other = (player.getPlayerIndex() + 1) % G.ThePlayerList!.getPlayerCount()
+      to.m_totalUnitsDestroyed.fill(0)
+      to.m_totalBuildingsDestroyed.fill(0)
+      to.m_totalUnitsDestroyed[other] = it.unitsDestroyed
+      to.m_totalBuildingsDestroyed[other] = it.buildingsDestroyed
+    }
+  }
+
+  private lookedAt = 0
+  /** What the screen shows comes first in the letters. */
+  private look(now: number): void {
+    if (now - this.lookedAt < LOOKS || !G.TheGameLogic?.isInGame()) return
+    this.lookedAt = now
+    const view = G.TheTacticalView!, at = new Coord3D(), high = view.getHeightAboveGround()
+    view.getPosition(at)
+    this.hosted.look({ x: at.x, y: at.y, across: high * ACROSS, up: high * UP })
+  }
+
+  /** Who has lost the host says: most of what others have is not here. */
+  private decide(): void {
+    const isOut = (player: Player | null): boolean => {
+      const words = player && this.letters?.guest?.notes.get(keyOf({ kind: NOTE.WHO, about: player.getPlayerIndex(), isOfThing: false }))?.words
+      return words ? words[ALIVE] === 0 : false
+    }
+    ;(G.TheVictoryConditions as VictoryConditions).hasSinglePlayerBeenDefeated = isOut
+  }
+
+  private hear(event: LineEvent, game: GameInfo): void {
+    if (this.room && event.kind === 'chat') this.room.hear(event)
+    else if (event.kind === 'chat') this.hearChat(event.slot, `[${event.name}] ${event.text}`, game)
+    else if (event.kind === 'held') this.say('Paused')
+    else if (event.kind === 'goes on') this.say('Resumed')
+    else if (event.kind === 'gone') this.say(`${this.nameOf(event.slot)}: Reconnecting`)
+    else if (event.kind === 'back') this.say(`${this.nameOf(event.slot)}: Back`)
+  }
+  private nameOf(slot: number): string { return this.players.find(player => player.slot === slot)?.name ?? '' }
+  private say(text: string): void { G.TheInGameUI!.message('%s', text) }
+
+  /** As LANRoom.OnChatInGame. */
+  private hearChat(slot: number, line: string, game: GameInfo): void {
+    const player = slot < 0 ? null : G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))
+    if (player && G.ThePlayerList!.getLocalPlayer()!.isPlayerActive() && (!player.isPlayerActive() || game.getConstSlot(slot)!.isMuted())) return
+    if (!player) return this.say(line)
+    const rgb = new RGBColor()
+    rgb.setFromInt(player.getPlayerColor())
+    G.TheInGameUI!.messageColor(rgb, '%s', line)
+    G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
+  }
+}
+/** Whoever only looks on is nobody's owner. */
+const WATCHER = 254
+
+/** The frames of RustLogic, with the letters in the place of the program. */
+class GuestLogic extends RustLogic {
+  private readonly twins: LetterTwins
+  constructor(twins: LetterTwins) {
+    super(twins.program, 'GUEST', 1, [], () => {})
+    this.twins = twins
+  }
+  private readonly clocks = new Clocks()
+  private own = new Own()
+  /** The game for which the clocks have begun. */
+  private letters: Letters | null = null
+  override UPDATE(): void {
+    super.UPDATE()
+    const { letters } = this.twins
+    if (!letters?.guest || letters.ran === 0) return
+    if (letters !== this.letters) {
+      this.letters = letters
+      this.clocks.begin()
+      this.own = new Own()
+    }
+    this.own.update(letters.guest, G.ThePlayerList!.getLocalPlayer()!)
+    this.clocks.update(letters.guest)
+    this.twins.ground()
+    this.twins.turrets()
+  }
+}

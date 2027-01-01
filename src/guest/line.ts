@@ -1,0 +1,98 @@
+// The line to the host of the match, as the engine and its windows know a line (src/net/line.ts): so a game that is only shown here is a game over a network for them like any other.
+
+import { GameMessage_Type, GameMessageArgumentDataType, orderFromBytes, orderToBytes, type GameMessage } from '../engine/all.ts'
+import type { HostedLine, News } from '../net/hosted.ts'
+import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
+import type { Letters } from './letters.ts'
+
+const T = GameMessage_Type
+/** What these change only this page shows: they count at once. */
+const AT_ONCE: ReadonlySet<GameMessage_Type> = new Set([T.MSG_CREATE_SELECTED_GROUP, T.MSG_CREATE_SELECTED_GROUP_NO_SOUND, T.MSG_REMOVE_FROM_SELECTED_GROUP, T.MSG_DESTROY_SELECTED_GROUP])
+/** The host says himself how his units shall answer, and hears each second of it otherwise. */
+const isAtOnce = (type: GameMessage_Type): boolean => AT_ONCE.has(type) || (type >= T.MSG_CREATE_TEAM0 && type <= T.MSG_ADD_TEAM9)
+
+interface Given { bytes: Uint8Array; block: number }
+
+export class GuestLine implements Line {
+  readonly slot: number
+  private readonly hosted: HostedLine
+  private readonly letters: Letters
+  /** The name that the host has given to the thing with this number, or -1. */
+  private readonly nameOf: (id: number) => number
+  private given: Given[] = []
+  private told: LineEvent[] = []
+  private readonly names: ReadonlyMap<number, string>
+  /** What the score is in the end. */
+  over: Extract<News, { kind: 'over' }> | null = null
+  onLeave: () => void = () => {}
+
+  constructor(slot: number, hosted: HostedLine, letters: Letters, nameOf: (id: number) => number, names: ReadonlyMap<number, string>) {
+    this.slot = slot
+    this.hosted = hosted
+    this.letters = letters
+    this.nameOf = nameOf
+    this.names = names
+  }
+
+  /** In each round: hears and answers. */
+  step(now: number): void {
+    this.hosted.step(now)
+    for (const letter of this.hosted.letters()) this.letters.read(letter, now)
+    for (const news of this.hosted.takeNews()) this.hear(news)
+  }
+  private hear(news: News): void {
+    switch (news.kind) {
+      case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: this.names.get(news.slot) ?? '', text: news.text }); break
+      case 'pause': this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' }); break
+      case 'seat': if (news.is === 'gone' || news.is === 'here') this.told.push({ kind: news.is === 'gone' ? 'gone' : 'back', slot: news.slot }); break
+      case 'over': this.over = news; break
+      case 'setup': break
+    }
+  }
+
+  take(_frame: number): readonly FrameEntry[] | null {
+    if (!this.letters.isReady) return null
+    const { heard } = this.hosted, back = this.given.filter(({ block }) => block < heard)
+    if (back.length > 0) this.given = this.given.filter(({ block }) => block >= heard)
+    return back.map(({ bytes }) => ({ slot: this.slot, bytes }))
+  }
+  due(now: number, most: number): number {
+    this.step(now)
+    return this.letters.due(now, most)
+  }
+  wait(now: number): number { return this.letters.wait(now) }
+  time(now: number): number { return this.letters.time(now) }
+
+  send(...orders: Uint8Array[]): void {
+    for (const bytes of orders) {
+      const order = orderFromBytes(bytes)
+      if (!order) continue
+      const isOnlyHere = isAtOnce(order.getType())
+      const block = this.hosted.order(this.letters.newest, orderToBytes(this.withNames(order))!)
+      this.given.push({ bytes, block: isOnlyHere ? -1 : block })
+    }
+  }
+  /** 1 and the name for each thing, 0 for nobody. */
+  private withNames(order: GameMessage): GameMessage {
+    for (let i = 0; i < order.getArgumentCount(); i++) {
+      if (order.getArgumentDataType(i) === GameMessageArgumentDataType.ARGUMENTDATATYPE_OBJECTID) order.getArgument(i).objectID = 1 + this.nameOf(order.getArgument(i).objectID)
+    }
+    return order
+  }
+
+  ran(): void {}
+  loaded(): void {}
+  chat(text: string, to: readonly number[] | null): void { this.hosted.say({ kind: 'chat', isForAllies: to !== null && to.length > 0 && to.length < this.names.size, text }) }
+  askPause(is: boolean): void { this.hosted.say({ kind: 'pause', is }) }
+  leave(): void {
+    this.hosted.say({ kind: 'leave' })
+    this.onLeave()
+  }
+  events(): LineEvent[] {
+    const { told } = this
+    this.told = []
+    if (this.hosted.closed) told.push({ kind: 'closed', reason: this.hosted.closed })
+    return told
+  }
+  get delay(): number { return this.hosted.roundTrip + this.letters.cushion }
+}

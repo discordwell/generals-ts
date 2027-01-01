@@ -23,6 +23,7 @@
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
 //   --draw old        with ?draw=old behind the address of the page: the engine's worker draws, and none of its own (src/browser/page/picture.ts)
 //   --rust 1          with ?rust behind it: the logic is the engine in Rust, on so many threads (src/rust/logic.ts)
+//   --match ws://127.0.0.1:8123,1    shows a match that another machine plays (src/guest/match.ts): where that is, and the ticket
 //   --enhance 213     with ?enhance=213 there: what of the better graphics is on (src/rust/enhance.ts)
 //   --settings best   the settings of a player who has changed none, or some as JSON: src/browser/page/settings.ts. Without it all is as in the original
 //   --words=-quickstart    words of the game's command line, with a space between them
@@ -160,6 +161,12 @@ export interface Game {
   /** Throws what stopped the engine, if something did. */
   check(): Promise<void>
   close(): Promise<void>
+}
+
+/** ADDRESS,TICKET. A short ticket has zeros before it. */
+export function matchOf(words: string | undefined): Start['match'] {
+  const [address, ticket = '0'] = words?.split(',') ?? []
+  return address ? { addresses: [address], ticket: ticket.padStart(32, '0') } : undefined
 }
 
 const sleep = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
@@ -584,7 +591,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       fast: { type: 'boolean', default: false },
       card: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
-      draw: { type: 'string' }, rust: { type: 'string' },
+      draw: { type: 'string' }, rust: { type: 'string' }, match: { type: 'string' },
       enhance: { type: 'string' },
       pictures: { type: 'string', default: '30' },
       settings: { type: 'string', default: '{}' },
@@ -599,7 +606,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle: values['idle-card'], draw: values.draw, rust: values.rust, enhance: values.enhance, pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle: values['idle-card'], draw: values.draw, rust: values.rust, match: matchOf(values.match), enhance: values.enhance, pictures: Number(values.pictures),
     ...(values.maps && { maps: values.maps }), ...(values.models && { models: values.models }), art: values.art, settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1

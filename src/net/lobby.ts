@@ -11,6 +11,8 @@ export interface Lobby extends Line {
   readonly closed: Closed | null
   /** The room at the start of the game whose frames come, the same for all. Null until they come. */
   readonly setup: Room | null
+  /** A machine plays this game of the room for all, and lets this player in with the ticket (hosted.ts). With the game 0 none was free. Another object each time it is said. */
+  readonly played: { game: number; match: string; ticket: Uint8Array } | null
   /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */
   readonly speed: number
   /** Nothing comes from the relay any more, and the line tries again. */

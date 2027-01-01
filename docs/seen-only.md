@@ -3,7 +3,7 @@
 A plan, with a trial of its middle part. In the original and here every machine works out the whole game, so whoever changes his own page sees the whole map ([multiplayer.md](multiplayer.md), "What it cannot prevent"). In a room of the kind described here one machine works the
 game out, the host. The others get what their side sees, draw it, and send orders. What a machine does not have nobody can read out of it.
 
-It exists so far as `src/seen` (what a host tells, how it is written and read) and `judge/seen.ts` (whole games through it: what it costs, how old it is, and the proof that nothing hidden is in it). No game uses it yet. The page says what has to be built, for the engine
+It exists so far as `src/seen` (what a host tells, how it is written and read), `src/guest` (the page that only shows it) and `judge/seen.ts` (whole games through it: what it costs, how old it is, and the proof that nothing hidden is in it). No game uses it yet. The page says what has to be built, for the engine
 in TypeScript as for the one in Rust, and why.
 
 ## Who does what
@@ -273,6 +273,27 @@ For the engine in Rust, from its first day. None of it costs a usual game more t
 7. `ObjectID`s, counts and the seed never reach a letter.
 
 How much that is: in TypeScript `World.see` takes 0.4 ms for 10,000 things and 64 players, since each thing asks its few cells once for all. The sets are 160 KB for the things and 4 MB each for the 250,000 cells of a map 20,000 units wide, less where squares exist only when somebody looks.
+
+## The page of a guest
+
+`src/guest` is a player's machine in such a match. It is the page of `?rust` ([rust.md](rust.md)) with letters in the place of the engine: today's client, its windows, its pointer and its picture stand over objects that have no turns of their own, and what becomes of them comes from
+outside. So there is no second client, and no rule of the game runs on that machine: neither the Rust program nor any script is loaded.
+
+| File | What |
+|---|---|
+| `match.ts` | begins the game that the host plays, shows who has lost, the score, who talks, and says what the screen looks at |
+| `line.ts` | the line to the host (`src/net/hosted.ts`) in the form that the engine has for a game over a network: an order goes out with names, and comes back here when the host has taken it |
+| `letters.ts` | reads each letter at once, and says which frame it is time for. It uses the clock of rooms (`src/net/pace.ts`) |
+| `twins.ts` | makes the same words out of the letters that `rust/engine/src/twins.rs` writes, so `src/rust/logic.ts` is the same for both |
+| `own.ts`, `clocks.ts` | what a player knows of himself; the clocks of superweapons, whose buildings are mostly not here |
+
+- **Who has gone into the dark** goes on as he went for two seconds, which is when the picture lets him go in the original too. Nothing more has come about him. Whoever ends where somebody looks is gone at once.
+- **A letter that is late or lost** is not seen: frames go on for up to six thirtieths of a second by what was known, and where that was wrong the thing glides to its place within a tenth of a second. Then all stands still until something comes.
+- **The houses of the map** stand there from the map's own file. The first letter names them, and what it does not name goes before the first picture.
+- **The first picture** waits until all has come that this player knows, four seconds at most. So loading the page again in the middle of a match is the same as coming for the first time.
+- **May I build here** and which pointer there is his own page answers by what it has, which is what he knows.
+
+`node tools/play.ts FOLDER --match ws://HOST:PORT/,TICKET` opens such a page. `judge/guesthost.ts` is a small host for trying it, with the engine in TypeScript.
 
 ## The first form that can be played
 

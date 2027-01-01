@@ -26,6 +26,7 @@ import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { type Built, RustLogic } from '../../rust/logic.ts'
+import { GuestMatch } from '../../guest/match.ts'
 import { drawsHere } from './candraw.ts'
 import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
@@ -73,6 +74,8 @@ export interface Start {
   pictures?: number
   /** Null on a page without a relay. */
   rooms?: Rooms | null
+  /** A match that another machine plays and this page only shows: where that is, and his ticket, 32 hexadecimal digits. */
+  match?: { addresses: string[]; ticket: string } | undefined
   /** What the last start has read, and each of the last maps (hosted.ts). */
   before?: string[]
   mapsRead?: Record<string, Notes>
@@ -116,6 +119,8 @@ if (EYES) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkir
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
+/** A match that another machine plays, and this page only shows. */
+let guest: GuestMatch | null = null
 let canvas: OffscreenCanvas
 const kept = new KeptFiles()
 /** The card of the worker that draws, if this one does not. */
@@ -167,7 +172,7 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language }, { files: generals, language: ofGenerals }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
@@ -266,7 +271,16 @@ async function start({ isGenerals = false, withMods = false, width, height, word
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
   const asked = new URLSearchParams(self.location.search)
-  if (RUST && asked.has('rust')) {
+  if (match) {
+    guest = GuestMatch.at(match.addresses, match.ticket, runDue)
+    starting.m_logicElsewhere = guest.logic
+    // Without the map behind the menu, which he does not see.
+    words = [...words, '-quickstart', '-noshellmap']
+    if (DEVELOPMENT) {
+      Object.assign(self, { guest })
+      measure(guest.logic, 'UPDATE', times.logic)
+    }
+  } else if (RUST && asked.has('rust')) {
     // TODO: auto for everybody, as soon as the program for several threads may have more than 1 GB and a long game is the same with one and with eight.
     const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
     starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
@@ -316,6 +330,19 @@ function openLines(rooms: Rooms): void {
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
   LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '' })
+  LANRoomFile.showMatch = ({ match, ticket }, room) => {
+    const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere
+    guest?.end()
+    const own = guest = GuestMatch.at([lineOf(G.TheLAN!.m_lobby.room!.code).replace(/line$/, `play/${match}`)], ticket, runDue, room)
+    own.before = usual
+    running.m_logicElsewhere = own.logic
+    own.onEnd = () => {
+      if (guest !== own) return
+      guest = null
+      running.m_logicElsewhere = usual
+    }
+    if (DEVELOPMENT) Object.assign(self, { guest: own })
+  }
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
 /** So many frames behind the others is worth a bar. */
@@ -490,6 +517,7 @@ function frame(now: number, screenStep: number): boolean {
   const begun = performance.now()
   round = begun
   if (wanted && changeSize(wanted.width, wanted.height, settings)) wanted = null
+  guest?.update(begun)
   running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
   keep(times.frames, performance.now() - begun)
@@ -552,9 +580,10 @@ let quiet = 0
 setInterval(() => {
   const now = performance.now()
   if (++quiet * STEP < UNSEEN && !WinMainFile.IsIconic) return
-  if (!engine || !(G.TheNetwork ?? G.TheLAN) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
+  if (!engine || !(G.TheNetwork ?? G.TheLAN ?? guest) || (!G.TheNetwork?.isInGame() && now - lastUnseen < UNSEEN)) return
   lastUnseen = now
   run(running => {
+    guest?.update(now)
     running.serviceWindowsOS()
     running.updateUnseen()
     faults.round()

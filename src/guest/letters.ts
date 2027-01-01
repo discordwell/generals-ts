@@ -1,0 +1,114 @@
+// What has come from the host (src/seen): read at once, so that he knows what is here, and shown when its time is there. Nothing here knows the engine.
+
+import type { Letter as HostedLetter } from '../net/hosted.ts'
+import { Pace } from '../net/pace.ts'
+import { Guest } from '../seen/guest.ts'
+import { GONE, type Heard, NEW, Parted } from '../seen/letter.ts'
+
+const PERIOD = 1000 / 30
+/** So many frames go on without a letter: what moves goes on as it went. Then all stands still. */
+const ALONE = 6
+/** Before the first picture: so many things may be new in a letter when all that he knows is here, and so many milliseconds it may take. */
+const FEW = 12, LONGEST = 4000
+
+/** What the host is told of what is here. */
+export interface Answers {
+  confirm(newest: number, before: readonly boolean[]): void
+  again(): void
+}
+export interface MapSize { across: number; cells: number }
+
+export class Letters {
+  guest: Guest | null = null
+  /** The frame of the host behind which this page's first one comes. */
+  before = 0
+  /** So many frames have run here. */
+  ran = 0
+  /** Since somebody took them. */
+  private events: Heard[] = []
+  /** Names that have ended: who has one of them now is somebody else. */
+  private readonly ended = new Set<number>()
+  private cells: number[] = []
+  /** Counts on when what was known is no longer so. */
+  series = 0
+  private pace = new Pace()
+  private since = 0
+  private isSettled = false
+  private readonly player: number
+  private readonly size: MapSize
+  private readonly answers: Answers
+
+  constructor(player: number, size: MapSize, answers: Answers) {
+    this.player = player
+    this.size = size
+    this.answers = answers
+  }
+
+  /** `now` is when it is read. */
+  read({ bytes, at, speed, cameAt, isFirst }: HostedLetter, now: number): void {
+    if (isFirst) this.begin()
+    const { guest } = this
+    if (!guest) return // He has asked for everything anew, and this is still from before.
+    let letter
+    try {
+      letter = guest.read(bytes)
+    } catch (error) {
+      if (!(error instanceof Parted || error instanceof RangeError)) throw error
+      console.warn(`a letter does not fit: ${error.message}`)
+      this.guest = null
+      return this.answers.again()
+    }
+    if (!letter) return
+    this.answers.confirm(...guest.confirmation())
+    this.events.push(...letter.events)
+    for (const cell of letter.cells) this.cells.push(cell)
+    for (const { name, kind } of letter.listed) if (kind === GONE) this.ended.add(name)
+    if (this.since === 0) this.since = now
+    // He stays at his own place in time when only the letters have begun anew.
+    if (this.ran === 0) this.before = guest.frame - 1
+    this.isSettled ||= letter.listed.filter(({ kind }) => kind === NEW).length <= FEW || now - this.since > LONGEST
+    const frame = letter.frame - this.before
+    if (frame > 0) this.pace.heard(now, cameAt, frame, at, 0, Math.max(1, speed), frame)
+  }
+  private begin(): void {
+    this.guest = new Guest(this.size.across, this.size.cells, this.player)
+    this.events = []
+    this.cells = []
+    this.ended.clear()
+    this.series++
+  }
+
+  /** Enough is here for the first picture. */
+  get isReady(): boolean { return this.isSettled && this.guest !== null }
+  /** The newest letter that has been read. */
+  get newest(): number { return this.guest?.newest ?? 0 }
+  private get have(): number { return this.guest ? Math.max(0, this.guest.frame - this.before) : 0 }
+
+  /** So many frames shall run now. */
+  due(now: number, most: number): number {
+    const inTime = Math.min(this.have, this.pace.frame(now)), alone = Math.min(this.have + ALONE, Math.floor(this.pace.time(now)))
+    return Math.max(0, Math.min(most, Math.max(inTime, this.have > 0 ? alone : 0) - this.ran))
+  }
+  time(now: number): number { return this.pace.time(now) }
+  wait(now: number): number { return this.have > this.ran ? this.pace.until(this.ran + 1, now) : PERIOD }
+  get cushion(): number { return this.pace.cushion }
+
+  /** A frame runs: its number with the host. */
+  next(): number { return this.before + ++this.ran }
+  takeEvents(): Heard[] {
+    const { events } = this
+    this.events = []
+    return events
+  }
+  takeEnded(): Set<number> {
+    const ended = new Set(this.ended)
+    this.ended.clear()
+    return ended
+  }
+  /** Pairs of a cell and what it is now. */
+  takeCells(): number[] {
+    const { cells } = this
+    this.cells = []
+    return cells
+  }
+}

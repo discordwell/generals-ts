@@ -69,6 +69,8 @@ export const LANRoomFile = {
   /** All that lies in the folder of a map of the player's own, as one file, and back. */
   packMap: null as ((map: string) => Promise<Uint8Array>) | null,
   unpackMap: null as ((map: string, bytes: Uint8Array) => Promise<void>) | null,
+  /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; leave(): void }) => void) | null,
   /** The recording of a game against others lies there, and these have won, if that is known. */
   recorded: null as ((path: string, winners: string[]) => void) | null,
 }
@@ -138,6 +140,7 @@ export class LANRoom {
   /** The number of the game in this room that this machine has begun, and the room as it was at its start. */
   private m_begun = 0
   private m_setup: Room | null = null
+  private m_played: Lobby['played'] = null
   private m_isOver = false
   private m_isLost = false
   /** When this player was last gone himself. */
@@ -212,6 +215,14 @@ export class LANRoom {
       G.TheNetwork.detach()
       this.m_begun = setup.game
       this.OnGameStart(setup)
+    }
+    const { played } = this.m_lobby
+    if (played && played !== this.m_played && (played.game === 0 || (played.game === room.game && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap))) {
+      // It is said again whenever the line to the relay is a new one.
+      const isAnother = played.match !== this.m_played?.match
+      this.m_played = played
+      if (played.game === 0) this.say('No machine is free to play the match.')
+      else if (isAnother) this.OnMatch(room, played)
     }
     // Nobody waits for somebody who still looks at the score of the game that goes on.
     if (setup && setup.back !== null && setup.game > this.m_begun && room.phase === 'loading' && G.TheShell!.top()?.m_update === ScoreScreenUpdate) G.TheShell!.pop()
@@ -635,6 +646,14 @@ export class LANRoom {
     this.m_patience = new Patience(setup)
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
     G.TheNetwork!.onChange = change => this.OnChange(change)
+  }
+
+  /** A machine plays the match for all, and this page only shows what its player sees. */
+  private OnMatch(room: Room, played: NonNullable<Lobby['played']>): void {
+    this.fillGame(room)
+    this.writePreferences()
+    this.m_without = null
+    LANRoomFile.showMatch?.(played, { game: this.m_currentGame, hear: event => this.OnEvent(event), leave: () => this.m_lobby.leave() })
   }
 
   /** While a game runs: for whom the clock stands still, and who asks for a pause. */
