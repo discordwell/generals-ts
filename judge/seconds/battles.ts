@@ -9,14 +9,14 @@
  * --level 2        0 easy, 1 medium, 2 hard
  * --optimized      by the rules Optimized, in the engine in TypeScript as far as it has them
  * --generals       the first game: <folder> is that of Generals
- * --engine "PROGRAM WORDS" --rate 60 --rules optimized      another engine: a program that is given `battle NAME MAP FACTION FACTION SEED LEVEL` and `end SECOND`, and says `T over WINNER` (1, 2 or 0) and `T score PLAYER WHAT NUMBER` for each of the words in WHAT
+ * --engine "PROGRAM WORDS" --rate 60 --rules optimized      another engine: a program that is given `battle NAME SEED SECONDS SETTINGS`, the settings as they stand in the head of a recording, and says behind `battle NAME SEED`, up to `end`, `T over WINNER` (1, 2 or 0) and `T score PLAYER WHAT NUMBER` for each of the words in WHAT
  *
  * Game n is the same pair of sides with the same seed in every engine. The sides change places from one round to the next.
  */
 import { execFile } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { parseArgs, promisify } from 'node:util'
-import { G, NAMEKEY } from '../../src/engine/all.ts'
+import { G, NAMEKEY, REPAIRS } from '../../src/engine/all.ts'
 import { start } from '../start.ts'
 import { factions } from './kinds.ts'
 import { ask } from './program.ts'
@@ -69,16 +69,17 @@ function play(folder: string, game: number): Battle {
   const area = ({ m_extent: { lo, hi } }: { m_extent: { lo: { x: number; y: number }; hi: { x: number; y: number } } }): number => (hi.x - lo.x) * (hi.y - lo.y)
   const map = values.map || [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial && map.m_numPlayers === 2).sort((a, b) => area(a[1]) - area(b[1]) || (a[0] < b[0] ? -1 : 1))[0]![0].split(/[\\/]/).at(-2)!
   const scores: [Score, Score] = [0, 1].map(() => Object.fromEntries(WHAT.map(what => [what, 0]))) as [Score, Score]
+  const level = ['CE', 'CM', 'CH'][Number(values.level)]!, slots = sides.map((side, i) => `${level},${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(side)},${i},-1`)
+  const settings = `${values.generals ? '' : 'US=1;SR=0;SC=10000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${values.optimized || values.rules === 'optimized' ? `R1:F${REPAIRS}:` : ''};`
   if (values.engine) {
-    const text = `battle ${game} ${map.replaceAll(' ', '_')} ${sides.join(' ')} ${seed} ${values.level}\nend ${last}\n`, { answers, ended } = ask(values.engine, text, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
+    const { answers, ended } = ask(values.engine, `battle ${game} ${seed} ${last} ${settings}\n`, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
     const [lines] = answers.values()
     if (!lines) throw new Error(ended)
     for (const [, verb, player, what, number] of lines) if (verb === 'score') scores[(player as number) - 1]![what as 'units'] = number as number
     const over = lines.find(([, verb]) => verb === 'over')
     return { game, sides, scores, winner: over ? (over[2] as number) - 1 : byHarm(scores), seconds: over?.[0] ?? last, isOver: over !== undefined }
   }
-  const level = ['CE', 'CM', 'CH'][Number(values.level)]!, slots = sides.map((side, i) => `${level},${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(side)},${i},-1`)
-  start(`skirmish ${values.generals ? '' : 'US=1;SR=0;SC=10000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${values.optimized ? 'R1:F1:' : ''};`)
+  start(`skirmish ${settings}`)
   const step = (): void => {
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()

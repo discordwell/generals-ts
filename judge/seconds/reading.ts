@@ -149,7 +149,7 @@ export function drive(log: Log, who: number, order: number, until = log.end): Va
   return only({
     'sets off': [crossing(t, gone, 0.5, from) - order, 's'], 'is 50 away': [crossing(t, gone, 50, from) - order, 's'], 'is 200 away': [crossing(t, gone, 200, from) - order, 's'], 'speed on the way': [end > 20 ? end / 2 / (late - early) : NaN, 'x'],
     'way in all': [end > 0.5 ? end : NaN, 'x'], 'stands': [end > 0.5 && still < last ? t[still]! - order : NaN, 's'], 'ends beside its start': [end > 0.5 ? Math.hypot(x[last]! - x[from]!, y[last]! - y[from]!) : NaN, 'x'],
-    'a quarter turn': [most > 91 ? crossing(t, turned, 90, from) - order : NaN, 's'], 'nearly a half turn': [most > 170 ? crossing(t, turned, 170, from) - order : NaN, 's'],
+    'nearly a quarter turn': [most > 80 ? crossing(t, turned, 75, from) - order : NaN, 's'], 'nearly a half turn': [most > 172 ? crossing(t, turned, 165, from) - order : NaN, 's'],
   })
 }
 /** From an order to stop until it stands. */
