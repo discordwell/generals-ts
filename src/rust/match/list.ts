@@ -27,6 +27,7 @@ const STYLE = `
   .armies.away header span { display: none }
   .armies li.out { opacity: .35; filter: grayscale(1) }
   .won { pointer-events: none; position: absolute; top: 18%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #131310e0; font-size: 1.8rem; font-weight: 600; border-radius: .4rem }
+  .won.later { top: auto; bottom: 1%; padding: .4rem 1.4rem; font-size: 1.3rem }
   .won b { padding: 0 .8rem; border-radius: .3rem }
 `
 
@@ -94,6 +95,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     if (standings.length === 0) {
       // It is over, and the next one has others.
       all.hidden = true
+      won.classList.add('later') // Between the buttons below the game's numbers
       list.replaceChildren()
       entries.clear()
       gone.length = 0
@@ -147,6 +149,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     // To whoever has won himself the game says it.
     if (alive.length === 1 && isWatching && !isDecided) {
       isDecided = true
+      won.className = 'won'
       won.replaceChildren(badge(alive[0]!), `${alive[0]!.army} has won`)
       stage.append(won)
     }

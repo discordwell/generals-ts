@@ -2,7 +2,7 @@
 //
 //   node tools/match.ts FOLDER [--armies 8] [--map NAME] [--seed 1] [--play] [--threads 4] [--size 1440x900] [--at 20,60,120] [--steps 'wheel,follow'] [--out .audit/match] [--profile 10] [--blind] [--card]
 //
-// --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
+// --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins. --hands: what whoever watches can do with mouse and keys, each with yes or NO. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
 
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +19,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '8' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, play: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, at: { type: 'string', default: '20,60,120' }, row: { type: 'string', default: '1,0' }, end: { type: 'string', default: '0' }, quick: { type: 'string', default: '0' },
-    out: { type: 'string', default: '.audit/match' }, profile: { type: 'string', default: '0' }, menu: { type: 'string' }, blind: { type: 'boolean', default: false }, card: { type: 'boolean', default: false },
+    out: { type: 'string', default: '.audit/match' }, profile: { type: 'string', default: '0' }, menu: { type: 'string' }, hands: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, card: { type: 'boolean', default: false },
   },
 })
 if (!folder) throw new Error('usage: node tools/match.ts FOLDER [options], see the head of this file')
@@ -77,6 +77,63 @@ for (const second of options.at.split(',').map(Number)) {
   const profile = Number(options.profile) > 0 ? await game.profile(Number(options.profile)) : null
   if (profile) console.log(describeProfile(profile, Number(options.profile), 30))
 }
+if (options.hands) {
+  const { page } = game, { mouse, keyboard } = page, follow = page.getByRole('button', { name: /^Follow/ })
+  const check = (is: boolean, what: string): void => {
+    console.log(`${is ? 'yes' : 'NO '} ${what}`)
+    if (!is) process.exitCode = 1
+  }
+  const wait = async (seconds: number): Promise<void> => void (await new Promise(done => setTimeout(done, seconds * 1000)))
+  const at = (): Promise<{ x: number; y: number; height: number }> => game.ask(() => {
+    const view = Engine.G.TheTacticalView!, { x, y } = view.getPosition_void()
+    return { x, y, height: view.m_heightAboveGround }
+  })
+  const far = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
+  const rows = (): Promise<number> => page.locator('.armies li').evaluateAll(rows => rows.filter(row => row.getClientRects().length > 0).length)
+  await mouse.move(width / 2, height / 3)
+  await wait(2)
+  check(!(await follow.isVisible()), 'at first nobody has touched the camera, and there is no button to give it back')
+  const before = await at()
+  await mouse.wheel(0, 300)
+  await wait(2)
+  const taken = await at()
+  await wait(14)
+  check(await follow.isVisible(), 'the wheel takes the camera')
+  check(far(taken, await at()) < 1, `and it stays where it is for 14 s: ${far(taken, await at()).toFixed()} away, ${before.height.toFixed()} then ${taken.height.toFixed()} high`)
+  const small = await rows()
+  await keyboard.press('KeyL')
+  await wait(0.5)
+  const away = await rows()
+  await keyboard.press('KeyL')
+  await wait(1.5)
+  check(small > 0 && away === 0 && (await rows()) === Number(options.armies), `L makes the list small, puts it away, and shows all of it: ${small}, ${away}, ${await rows()} rows`)
+  const last = page.locator('.armies li').last(), number = Number(await last.locator('b').textContent())
+  await last.scrollIntoViewIfNeeded()
+  await last.click()
+  await wait(13)
+  const base = await game.ask(number => {
+    const player = Engine.G.ThePlayerList!.findPlayerWithNameKey(Engine.NAMEKEY(`player${number - 1}`)), all: { x: number; y: number }[] = []
+    for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === player && it.isKindOf(Engine.KindOfType.KINDOF_STRUCTURE)) all.push({ x: it.getPosition()!.x, y: it.getPosition()!.y })
+    return all
+  }, number)
+  const there = await at()
+  check(Math.min(...base.map(it => far(it, there))) < 200, `a click on number ${number} flies to his base: ${Math.min(...base.map(it => far(it, there))).toFixed()} from a building of his`)
+  await keyboard.press('KeyF')
+  await wait(1.5)
+  check(!(await follow.isVisible()), 'F gives the camera back')
+  const given = await at()
+  await wait(20)
+  check(far(given, await at()) > 5, `and it goes on by itself: ${far(given, await at()).toFixed()} from there after 20 s`)
+  const radar = (await game.windows()).find(it => it.name === 'ControlBar.wnd:LeftHUD')!
+  await mouse.click(radar.x + radar.width / 2, radar.y + radar.height / 2)
+  await wait(2)
+  const middle = await at(), extent = await game.ask(() => {
+    const all = new Engine.Region3D()
+    Engine.G.TheTerrainLogic!.getExtent(all)
+    return { x: all.hi.x, y: all.hi.y }
+  })
+  check((await follow.isVisible()) && far(middle, { x: extent.x / 2, y: extent.y / 2 }) < extent.x / 8, `a click on the radar takes it there: ${middle.x.toFixed()},${middle.y.toFixed()} of ${extent.x},${extent.y}`)
+}
 /** Of so few it may be over in the next minute. Then a picture every so many frames, and the last ones are kept. */
 const FEW = 3, EACH = 450, LAST = 4
 const left = (): Promise<number> => game.page.evaluate(() => Number.parseInt(document.querySelector('.armies header')?.textContent ?? '99'))
@@ -97,7 +154,8 @@ for (let minute = Math.ceil((await game.frame()) / 1800); minute <= Number(optio
     await new Promise(done => setTimeout(done, 200))
     await look()
   }
-  console.log(`${minute} min: ${await now()}\n    ${await list()}`)
+  const memory = minute % 5 === 1 ? await game.memory() : null
+  console.log(`${minute} min: ${await now()}${memory ? `, MB ${JSON.stringify(memory)}` : ''}\n    ${await list()}`)
   if (!(await won.count())) continue
   console.log(`won: ${await won.textContent()}; the last picture before it is last-${(shots + LAST - 1) % LAST}.png`)
   if (!options.blind) await game.shot(join(options.out, 'won.png'))
