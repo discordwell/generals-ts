@@ -103,6 +103,7 @@ function byDistance(most: number): Drawable[] {
   return near.sort((a, b) => a.distance - b.distance).map(({ drawable }) => drawable)
 }
 function* modelsOf(drawable: Drawable): Generator<RenderObjClass> {
+  if (drawable.m_row < 0) return // It is gone since somebody listed it.
   for (const module of drawable.getDrawModules()) {
     const model = module instanceof W3DModelDraw ? module.getRenderObject() : null
     if (model) yield model

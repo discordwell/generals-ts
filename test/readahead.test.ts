@@ -1,0 +1,29 @@
+// Pictures of what stands on the map are read while the game runs, a few in each round. The list of it is made once, and whoever had died by the time his turn came ended the whole game.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Drawable, G, type RenderObjClass, W3DModelDraw, readAhead, startReadingAhead } from '../src/engine/all.ts'
+
+test('whoever dies while pictures are still read does not end the game', () => {
+  const read: string[] = []
+  const stand = (name: string, x: number): Drawable => {
+    let isRead = false
+    const picture = { Is_Initialized: () => isRead, Init: () => { isRead = true; read.push(name) } }
+    const model = { Get_Material_Info: () => ({ Texture_Count: () => 1, Peek_Texture: () => picture }), Get_Num_Sub_Objects: () => 0 } as unknown as RenderObjClass
+    const module = Object.assign(Object.create(W3DModelDraw.prototype) as W3DModelDraw, { m_renderObject: model })
+    return Object.assign(Object.create(Drawable.prototype) as Drawable, { m_modules: [[module], null], m_isModelDirty: false, m_row: 0, getObject: () => null, getPosition: () => ({ x, y: 0 }) })
+  }
+  const first = stand('first', 1), second = stand('second', 2), third = stand('third', 3)
+  Object.assign(first, { m_nextDrawable: second })
+  Object.assign(second, { m_nextDrawable: third })
+  Object.assign(third, { m_nextDrawable: null })
+  Object.assign(G, {
+    TheWritableGlobalData: { m_timeOfDay: 0, m_weather: 0 }, TheGameClient: { firstDrawable: () => first }, TheGameLogic: { isInGame: () => true, isInShellGame: () => false, getFirstObject: () => null },
+    TheTeamFactory: { m_prototypes: new Map() }, TheSidesList: { getNumSides: () => 0 },
+  })
+  startReadingAhead()
+  assert.equal(readAhead(), true)
+  assert.deepEqual(read, ['first'])
+  Object.assign(second, { m_modules: [null, null], m_row: -1 }) // What Drawable.destroy and GameClient.destroyDrawable leave.
+  while (readAhead());
+  assert.deepEqual(read, ['first', 'third'])
+})
