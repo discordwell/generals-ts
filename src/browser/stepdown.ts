@@ -1,10 +1,16 @@
 // The better graphics (src/rust/enhance.ts) take the card time. Here the dearest step goes before a picture takes the card so long that fewer than 60 come in a second, and comes back when there has been room for it for a while.
 
-/** From everything to the least, the dearest first: the light, then the shapes. Larger pictures need memory and hardly any time, so they stay. */
+import { WITHOUT } from '../rust/enhance.ts'
+
+/** From the second step of the light on a point has several samples, if they are not left out. */
+const hasSamples = (enhance: number): boolean => (enhance & 15) >= 2 && !(enhance & WITHOUT.samples)
+
+/** From everything to the least, the dearest first: the samples of a point, of which one sees the least too, then the light, then the shapes. Larger pictures need memory and hardly any time, so they stay. */
 export function stepsOf(most: number): number[] {
   const steps = [most]
   let shapes = most >> 4 & 15, light = most & 15
-  const put = (): void => void steps.push(most & 0xf00 | shapes << 4 | light)
+  const put = (): void => void steps.push((light >= 2 ? WITHOUT.samples : 0) | most & 0xf00 | shapes << 4 | light)
+  if (hasSamples(most)) put()
   while (light > 0) (light--, put())
   while (shapes > 0) (shapes--, put())
   return steps
@@ -62,7 +68,7 @@ export class StepDown {
   constructor(most: number, first: number, isThere: (enhance: number) => boolean = () => true) {
     this.isThere = isThere
     this.steps = stepsOf(most)
-    const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15))
+    const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15) && (hasSamples(first) || !hasSamples(step)))
     this.at = begin < 0 ? this.steps.length - 1 : begin
     this.worth = this.steps.map(() => UNKNOWN)
     this.slow = this.steps.map(() => -Infinity)

@@ -489,13 +489,13 @@ impl Scene {
 
     /// Has all programs built with which the things that are known now are drawn when this is on, beside whoever draws: a step that comes up in the middle of a fight must not wait for them. How many are still to come.
     pub fn prepare(&mut self, enhance: &Enhance) -> u32 {
-        let is_apart = enhance.light >= enhance_light::EDGES;
+        let (is_apart, is_sampled) = (enhance.light >= enhance_light::EDGES, enhance.has(enhance_light::EDGES, Without::Samples));
         for Turn { look, model, .. } in &self.turns {
             let is_solid = look.stage <= Stage::Edges;
             let lit = Lit {
                 is_fine: enhance.has(enhance_light::FINE, Without::Units),
                 has_matter: enhance.has(enhance_matter::MATTER, Without::Units),
-                is_apart,
+                is_sampled,
                 glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
                 glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
             };
@@ -511,7 +511,7 @@ impl Scene {
             ground.prepare(*enhance);
         }
         if let Some(trees) = &mut self.trees {
-            trees.prepare(is_apart);
+            trees.prepare(is_sampled);
         }
         gl::programs_to_come()
     }
@@ -884,7 +884,7 @@ impl Scene {
             gl::blend_func(gl::ONE, gl::ZERO)
         }
         for (material, (first, count)) in self.ours.parts(model, level) {
-            let is_sampled = self.light.is_open && material.holes > 0.0 && !is_veiled;
+            let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
             let mut traits = shader::OURS | FINE;
             for (is_so, bit) in [
                 (self.models[model].is_controlled, CONTROLLED),
@@ -1161,11 +1161,11 @@ impl Scene {
             gl::bind_vertex_array(if is_round { self.shapes.array } else { self.array });
             gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         }
-        let is_sampled = self.light.is_open && look.alpha_test && look.blend == Blend::None && !is_veiled;
+        let is_sampled = self.light.is_sampled() && look.alpha_test && look.blend == Blend::None && !is_veiled;
         let lit = Lit {
             is_fine: self.light.has(enhance_light::FINE, Without::Units),
             has_matter: self.light.has(enhance_matter::MATTER, Without::Units),
-            is_apart: self.light.is_open,
+            is_sampled: self.light.is_sampled(),
             glows: self.is_glowing,
             glares: self.is_glaring,
         };
@@ -1234,18 +1234,18 @@ impl Default for Scene {
     }
 }
 
-/// What of the better light there is for something that is drawn: `FINE`, `MATTER`, the world drawn apart, and whether it says how it shines and what of the sun it throws back
+/// What of the better light there is for something that is drawn: `FINE`, `MATTER`, several samples for a point, and whether it says how it shines and what of the sun it throws back
 #[derive(Clone, Copy)]
 struct Lit {
     is_fine: bool,
     has_matter: bool,
-    is_apart: bool,
+    is_sampled: bool,
     glows: bool,
     glares: bool,
 }
 
 /// What the program of a part of a unit has to do. `body`: what its model and its skin ask for, `Scene::body`
-fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter, is_apart, glows, glares }: Lit) -> Traits {
+fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter, is_sampled, glows, glares }: Lit) -> Traits {
     let traits = [
         (look.alpha_test, ALPHA_TEST),
         (look.detail_kind == 2, DETAIL_SCALE),
@@ -1255,7 +1255,7 @@ fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter,
         (is_fine, FINE),
         // What takes the player's colour point by point is a soldier, in cloth.
         (has_matter && !is_veiled && body & TAKES_COLOUR == 0 && look.blend == Blend::None, MATTER),
-        (is_apart && look.alpha_test && look.blend == Blend::None && !is_veiled, SAMPLED),
+        (is_sampled && look.alpha_test && look.blend == Blend::None && !is_veiled, SAMPLED),
         (glows, GLOWS),
         (glares, GLARES),
         (glows && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),

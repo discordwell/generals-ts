@@ -21,7 +21,7 @@ interface Exports {
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
   open_world(width: number, height: number): number
-  darken_world(color: number, mask: number): void
+  darken_world(color: number, mask: number): number
   begin_water(): void
   end_water(): void
   close_world(to: number): void
@@ -225,10 +225,10 @@ export class Drawing {
   }
   /** The better light has the world drawn into this framebuffer until it is closed: enhance_light.rs. Null: its step needs none. */
   openWorld(width: number, height: number): WebGLFramebuffer | null { return this.objects[this.crate.open_world(width, height)] as WebGLFramebuffer | null }
-  /** `color` is that of a shadow, as Direct3D has it, and `mask` says where in the stencil buffer they are. */
-  darkenWorld(view: Float32Array, color: number, mask: number): void {
+  /** `color` is that of a shadow, as Direct3D has it, and `mask` says where in the stencil buffer they are. From then on the world is drawn into this framebuffer. */
+  darkenWorld(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null {
     this.put(view)
-    this.crate.darken_world(color, mask)
+    return this.objects[this.crate.darken_world(color, mask)] as WebGLFramebuffer | null
   }
   /** What is drawn until `endWater` is water, writes its depth and leaves something in the stencil buffer, which is empty now. */
   beginWater(): void { this.crate.begin_water() }

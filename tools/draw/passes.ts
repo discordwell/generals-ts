@@ -74,7 +74,9 @@ export async function recordPicture(number: number): Promise<Recorded> {
     return now
   }
   const drawn = (): void => {
-    begin().draws++
+    const pass = begin(), [, , wide, high] = gl.getParameter(gl.VIEWPORT) as Int32Array
+    pass.points = Math.max(pass.points, wide! * high!) // Who clears has not yet said how large it is.
+    pass.draws++
     draws++
     programs.add(program)
   }
@@ -129,7 +131,11 @@ export async function recordPicture(number: number): Promise<Recorded> {
       return own[name]!.apply(gl, words)
     }
   }
+  // For as long as larger pictures are still to come they go to the card between two pictures, and those that have just come become sharp step by step.
+  const { larger } = player
+  if (larger) Object.assign(larger, { work: () => {}, blurOf: () => 0 })
   draw()
+  for (const name of ['work', 'blurOf'] as const) if (larger) delete (larger as Partial<typeof larger>)[name]
   for (const name of Object.keys(say)) if (typeof say[name] === 'function') delete say[name]
   return { passes, calls, draws, programs: programs.size, read, held: [...held].map(([name, times]) => `${times} ${name}`) }
 }

@@ -102,7 +102,7 @@ export class CratePlayer implements CrateHere {
       return drawing.openWorld(width, height)
     })
   }
-  darken(view: Float32Array, color: number, mask: number): void { this.with(drawing => drawing.darkenWorld(view, color, mask)) }
+  darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null { return this.with(drawing => drawing.darkenWorld(view, color, mask)) }
   beginWater(enhance: number): boolean {
     return (enhance & 15) >= 4 && this.with(drawing => {
       drawing.beginWater()

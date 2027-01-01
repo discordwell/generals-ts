@@ -10,7 +10,7 @@ pub struct Enhance {
     pub light: u32,
     /// How much of the highest step of the light is there, from 0 to 1: it goes and comes slowly.
     pub strength: f32,
-    /// What is left out of the light: the bits of `Without`. No player has any of them.
+    /// What is left out of the light: the bits of `Without`.
     pub without: u32,
 }
 
@@ -23,7 +23,7 @@ pub enum Without {
     /// The same for units
     Units = 2,
     // 4 is for what the crate does not do: textures that stay sharp where they lie flat to the eye.
-    /// More than one sample for a point
+    /// More than one sample for a point. The one part that a player's picture may be without: src/browser/stepdown.ts
     Samples = 8,
     /// Shadows that are soft, and all that needs to know how far away things are
     Soft = 16,

@@ -40,8 +40,8 @@ export interface CrateHere {
   prepare(enhance: number): number
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
-  /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. */
-  darken(view: Float32Array, color: number, mask: number): void
+  /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
+  darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null
   /** The surface of water comes next. False: its step does nothing with it. */
   beginWater(enhance: number): boolean
   /** Water has been drawn, with its depth and with marks in the stencil buffer: it mirrors what stands around it. */
@@ -708,7 +708,11 @@ export class Player {
           break
         case OP.DARKEN:
           if (!card!.isInstead) break
-          if (!isDarkened) card!.lendCard(() => crate!.darken(this.worldView(phase, 0), w[at]!, w[at + 1]!))
+          if (!isDarkened) {
+            let next: WebGLFramebuffer | null = null
+            card!.lendCard(() => { next = crate!.darken(this.worldView(phase, 0), w[at]!, w[at + 1]!) })
+            card!.instead = next ?? card!.instead
+          }
           isDarkened = isLeftOut = w[at + 1] !== 0
           break
         case OP.WATER:

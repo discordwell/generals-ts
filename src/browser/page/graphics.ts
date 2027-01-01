@@ -1,5 +1,6 @@
 // What of the better graphics each picture has, in the worker that draws: as much of what the player has chosen as the card can bear.
 
+import { picturesOf } from '../larger.ts'
 import { CardTime, StepDown } from '../stepdown.ts'
 
 /** What a card could bear, for the next visit. */
@@ -71,7 +72,7 @@ export class Graphics {
     this.most = isFixed || !this.card.isProcessor ? most : 0
     if (isFixed || this.most === 0) return
     const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
-    const pictures = Math.min(most >> 8, picturesFor, isKnown ? borne.enhance >> 8 : 15)
+    const pictures = Math.min(picturesOf(most), picturesFor, isKnown ? picturesOf(borne.enhance) : 15)
     this.steps = new StepDown(pictures * PICTURES | most & 0xff, isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
   }
 
@@ -91,7 +92,7 @@ export class Graphics {
   }
   /** The browser has taken the card away. Mostly it has too little memory. */
   lost(): void {
-    if (!this.steps || this.last < PICTURES) return
+    if (!this.steps || picturesOf(this.last) === 0) return
     const borne = { card: this.card.name, points: this.points, enhance: this.last - PICTURES }
     this.remember(borne)
     this.choose({ ...this.asked!, borne })

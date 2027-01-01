@@ -61,6 +61,7 @@ const LINES: Line[] = [
   { name: '323 without lamps', number: 0x323 | without('lamps') },
   { name: '323 one sample', number: 0x323 | without('samples') },
   { name: '324 mirror', number: 0x324 },
+  { name: '324 one sample', number: 0x324 | without('samples') },
   ...(values.plant ? [
     { name: 'planted: worker', number: base, planted: 'worker' as const }, { name: 'planted: card', number: base, planted: 'card' as const }, { name: 'planted: programs', number: base, planted: 'programs' as const },
   ] : []),

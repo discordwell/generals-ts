@@ -60,15 +60,19 @@ impl Sheet {
     }
 }
 
-/// What the world is drawn into: several samples for each point, and what is made of them.
+/// What the world is drawn into, and what is made of it. Without several samples for each point, the dearest of all that the light does, the pictures that it is drawn into are read as they are, and nothing is copied.
 struct Plate {
     size: [i32; 2],
-    /// Whether a point has several samples
     is_sampled: bool,
-    /// The world, and beside it what it throws back of the sun and where the shadows are, later how it shines. Both are drawn into all the time, and `Light::shed` says what is written of the second one: with another number of pictures a
-    /// card that draws in tiles stores all of them and loads them again.
-    world: u32,
-    stores: [u32; 3],
+    /// The world until the shadows are laid on, and from then on: two framebuffers, since nobody may read what he draws into, or with several samples the same one. Beside the world they have what it throws back of the sun and where the
+    /// shadows are, and then how it shines. Both are drawn into all the time, and `Light::shed` says what is written of the second one: with another number of pictures a card that draws in tiles stores all of them and loads them again.
+    worlds: [u32; 2],
+    /// Which of them it is now
+    now: Cell<usize>,
+    /// With several samples: what the world is drawn into
+    stores: Vec<u32>,
+    /// With one: the world, how it shines, and a copy of its depth for whoever draws into it and asks how deep it is
+    single: Option<[Sheet; 3]>,
     /// The depth with one sample for each point
     deep: Sheet,
     /// Marks in the first number, shading in the second, the distance in the last two; then the same with shadows soft to the sides, and two at half the size
@@ -85,36 +89,79 @@ struct Plate {
 
 impl Plate {
     fn new(size: [i32; 2], is_sampled: bool) -> Plate {
-        let [width, height] = size.map(|k| k as u32);
-        let samples = if is_sampled { gl::limit_samples(gl::RGBA8).min(gl::limit_samples(gl::DEPTH24_STENCIL8)).min(4) } else { 0 };
-        let stores = [gl::RGBA8, gl::RGBA8, gl::DEPTH24_STENCIL8].map(|format| gl::create_renderbuffer(samples, format, width, height));
-        let world = gl::create_framebuffer();
-        gl::bind_framebuffer(gl::FRAMEBUFFER, world);
-        for (attachment, store) in [gl::COLOR_ATTACHMENT0, gl::COLOR_ATTACHMENT0 + 1, gl::DEPTH_STENCIL_ATTACHMENT].into_iter().zip(stores) {
-            gl::framebuffer_renderbuffer(gl::FRAMEBUFFER, attachment, store);
-        }
-        gl::draw_buffers(2);
         let half = size.map(|k| (k + 1) / 2);
-        let sheet = |format, size| Sheet::new(format, gl::COLOR_ATTACHMENT0, size);
+        let sheet = |size| Sheet::new(gl::RGBA8, gl::COLOR_ATTACHMENT0, size);
         gl::active_texture(gl::TEXTURE0);
+        let [deep, under] = [is_sampled, is_sampled].map(|_| Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size));
+        let glare = sheet(size);
+        let attachments = [gl::COLOR_ATTACHMENT0, gl::COLOR_ATTACHMENT0 + 1, gl::DEPTH_STENCIL_ATTACHMENT];
+        let mut stores = Vec::new();
+        let (worlds, single) = if is_sampled {
+            under.free();
+            let samples = gl::limit_samples(gl::RGBA8).min(gl::limit_samples(gl::DEPTH24_STENCIL8)).min(4);
+            stores.extend([gl::RGBA8, gl::RGBA8, gl::DEPTH24_STENCIL8].map(|format| gl::create_renderbuffer(samples, format, size[0] as u32, size[1] as u32)));
+            let world = gl::create_framebuffer();
+            gl::bind_framebuffer(gl::FRAMEBUFFER, world);
+            for (attachment, &store) in attachments.into_iter().zip(&stores) {
+                gl::framebuffer_renderbuffer(gl::FRAMEBUFFER, attachment, store);
+            }
+            gl::draw_buffers(2);
+            ([world; 2], None)
+        } else {
+            let (colours, shine) = (sheet(size), sheet(size));
+            let worlds = [&glare, &shine].map(|second| {
+                let world = gl::create_framebuffer();
+                gl::bind_framebuffer(gl::FRAMEBUFFER, world);
+                for (attachment, texture) in attachments.into_iter().zip([colours.texture, second.texture, deep.texture]) {
+                    gl::framebuffer_texture(gl::FRAMEBUFFER, attachment, texture);
+                }
+                gl::draw_buffers(2);
+                world
+            });
+            (worlds, Some([colours, shine, under]))
+        };
         Plate {
             size,
             is_sampled,
-            world,
+            worlds,
+            now: Cell::new(0),
             stores,
-            deep: Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size),
-            facts: sheet(gl::RGBA8, size),
-            soft: sheet(gl::RGBA8, size),
-            glare: sheet(gl::RGBA8, size),
-            halves: [half, half].map(|size| sheet(gl::RGBA8, size)),
-            tiles: [0; 2].map(|_| sheet(gl::RGBA8, size.map(|k| (k + TILE - 1) / TILE))),
-            glows: GLOW.map(|(rows, _)| [0; 2].map(|_| sheet(gl::RGBA8, [(size[0] * rows / size[1]).max(1), rows]))),
+            single,
+            deep,
+            facts: sheet(size),
+            soft: sheet(size),
+            glare,
+            halves: [half, half].map(sheet),
+            tiles: [0; 2].map(|_| sheet(size.map(|k| (k + TILE - 1) / TILE))),
+            glows: GLOW.map(|(rows, _)| [0; 2].map(|_| sheet([(size[0] * rows / size[1]).max(1), rows]))),
         }
+    }
+
+    fn world(&self) -> u32 {
+        self.worlds[self.now.get()]
+    }
+
+    /// The world with one sample for each point, as it is so far
+    fn colours(&self) -> &Sheet {
+        if let Some([colours, ..]) = &self.single {
+            return colours;
+        }
+        self.take(&self.soft, gl::COLOR_BUFFER_BIT);
+        &self.soft
+    }
+
+    /// The same for what shines. With several samples it takes the place of the facts, which nobody needs any more then.
+    fn shine(&self) -> &Sheet {
+        if let Some([_, shine, _]) = &self.single {
+            return if self.now.get() == 0 { &self.glare } else { shine };
+        }
+        self.take_shed(&self.facts);
+        &self.facts
     }
 
     /// The second picture of the world
     fn take_shed(&self, to: &Sheet) {
-        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, self.world);
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, self.world());
         gl::read_buffer(gl::COLOR_ATTACHMENT0 + 1);
         self.take(to, gl::COLOR_BUFFER_BIT);
         gl::read_buffer(gl::COLOR_ATTACHMENT0);
@@ -122,7 +169,7 @@ impl Plate {
 
     /// The samples of each point become one.
     fn take(&self, to: &Sheet, bits: u32) {
-        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, self.world);
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, self.world());
         gl::bind_framebuffer(gl::DRAW_FRAMEBUFFER, to.frame);
         let is_deep = bits == gl::DEPTH_BUFFER_BIT;
         gl::invalidate(if is_deep { gl::DEPTH | gl::STENCIL } else { gl::FIRST });
@@ -133,11 +180,22 @@ impl Plate {
     }
 
     fn free(self) {
-        gl::delete_framebuffer(self.world);
+        let [first, second] = self.worlds;
+        gl::delete_framebuffer(first);
+        if second != first {
+            gl::delete_framebuffer(second);
+        }
         for store in self.stores {
             gl::delete_renderbuffer(store);
         }
-        for sheet in [self.deep, self.facts, self.soft, self.glare].into_iter().chain(self.halves).chain(self.tiles).chain(self.glows.into_iter().flatten()) {
+        let single = self.single.into_iter().flatten();
+        for sheet in [self.deep, self.facts, self.soft, self.glare]
+            .into_iter()
+            .chain(single)
+            .chain(self.halves)
+            .chain(self.tiles)
+            .chain(self.glows.into_iter().flatten())
+        {
             sheet.free();
         }
     }
@@ -217,24 +275,29 @@ impl Light {
             }
         }
         self.prepare();
-        let world = self.plate.as_ref()?.world;
-        gl::bind_framebuffer(gl::FRAMEBUFFER, world);
+        let plate = self.plate.as_ref()?;
+        plate.now.set(0);
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
         gl::color_mask(gl::COLOUR | gl::ALPHA);
-        Some(world)
+        Some(plate.world())
+    }
+
+    /// Whether what is drawn now has several samples for each point
+    pub fn is_sampled(&self) -> bool {
+        self.is_open && self.plate.as_ref().is_some_and(|plate| plate.is_sampled)
     }
 
     /// The world is done and comes into `to`, 0 for the canvas.
     pub fn close(&mut self, to: u32) {
         self.is_open = false;
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
-        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
         gl::invalidate(gl::DEPTH | gl::STENCIL);
-        plate.take(&plate.soft, gl::COLOR_BUFFER_BIT);
+        let colours = plate.colours();
         self.begin();
         let has_glow = self.has_glow.take();
         if has_glow {
-            plate.take_shed(&plate.facts);
-            let mut from = &plate.facts;
+            let mut from = plate.shine();
             for ([one, other], (_, wide)) in plate.glows.iter().zip(GLOW) {
                 gl::viewport(0, 0, one.size[0], one.size[1]);
                 for (pass, to, numbers) in [
@@ -264,7 +327,7 @@ impl Light {
             gl::invalidate(gl::FIRST | gl::DEPTH | gl::STENCIL);
         }
         gl::viewport(0, 0, plate.size[0], plate.size[1]);
-        see([plate.soft.texture, if has_glow { plate.glows[0][0].texture } else { 0 }]);
+        see([colours.texture, if has_glow { plate.glows[0][0].texture } else { 0 }]);
         if has_glow {
             gl::active_texture(gl::TEXTURE0 + 2);
             gl::bind_texture(gl::TEXTURE_2D, plate.glows[1][0].texture);
@@ -307,20 +370,22 @@ impl Light {
     /// Lets somebody copy from the picture as it is so far, with one sample for each point.
     pub fn read(&self, act: impl FnOnce()) {
         let Some(plate) = self.plate.as_ref().filter(|_| self.is_open) else { return act() };
-        plate.take(&plate.soft, gl::COLOR_BUFFER_BIT);
-        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, plate.soft.frame);
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, plate.colours().frame);
         act();
-        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
     }
 
-    /// Darkens what lies in a shadow, wherever `mask` leaves something of the stencil buffer, and what others stand close to. Behind what nobody sees through, and before all else.
-    pub fn darken(&self, view: &View, shade: [f32; 3], mask: u32) {
-        let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
+    /// Darkens what lies in a shadow, wherever `mask` leaves something of the stencil buffer, and what others stand close to. Behind what nobody sees through, and before all else. From then on the world is drawn into the framebuffer with
+    /// this number.
+    pub fn darken(&self, view: &View, shade: [f32; 3], mask: u32) -> Option<u32> {
+        let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return None };
         self.begin();
         // The world may take only a part of the picture.
         let [left, low, wide, high] = view.viewport;
         gl::viewport(left, low, wide, high);
         if !self.has(EDGES, Without::Soft) {
+            plate.now.set(1);
+            gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
             gl::enable(gl::STENCIL_TEST);
             gl::stencil_func(gl::NOTEQUAL, 0, mask);
             gl::color_mask(gl::COLOUR);
@@ -329,7 +394,8 @@ impl Light {
             gl::blend_func(gl::ZERO, gl::SRC_COLOR);
             run(&passes.mark, [shade[0], shade[1], shade[2], 1.0], [0.0; 4]);
             gl::disable(gl::STENCIL_TEST);
-            return end();
+            end();
+            return Some(plate.world());
         }
 
         gl::color_mask(0);
@@ -344,8 +410,10 @@ impl Light {
         gl::stencil_mask(255);
         gl::color_mask(gl::COLOUR | gl::ALPHA);
         gl::invalidate(gl::STENCIL);
-        plate.take_shed(&plate.glare);
-        plate.take(&plate.deep, gl::DEPTH_BUFFER_BIT);
+        if plate.is_sampled {
+            plate.take_shed(&plate.glare);
+            plate.take(&plate.deep, gl::DEPTH_BUFFER_BIT);
+        }
 
         let is_whole = view.viewport == [0, 0, plate.size[0], plate.size[1]];
         let onto = |sheet: &Sheet, from: [u32; 2]| {
@@ -382,7 +450,8 @@ impl Light {
         run(&passes.soften, [reach, 0.0, 0.0, 0.0], [0.0; 4]);
         let has_glare = self.has_glare.take() && mask != 0;
 
-        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        plate.now.set(1);
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
         gl::invalidate(gl::SECOND);
         gl::color_mask(gl::COLOUR);
         gl::mask_second(0);
@@ -399,15 +468,17 @@ impl Light {
         see([plate.soft.texture, plate.halves[1].texture]);
         run(&passes.darken, [0.0, reach * eye.lying, 0.0, 0.0], [shade[0], shade[1], shade[2], if is_around { self.strength } else { 0.0 }]);
         end();
+        Some(plate.world())
     }
 
     /// Over water that is drawn, with its depth, and that has left something in the stencil buffer. `sky` is the way to the first sun, its colour, and where the shroud lies.
     pub fn mirror(&self, view: &View, [way, colour, veil]: [[f32; 4]; 3], shroud: u32) {
         let (Some(plate), Some(passes)) = (&self.plate, &self.passes) else { return };
+        let deep = plate.single.as_ref().map_or(&plate.deep, |[.., under]| under);
         plate.take(&plate.soft, gl::COLOR_BUFFER_BIT);
-        plate.take(&plate.deep, gl::DEPTH_BUFFER_BIT);
+        plate.take(deep, gl::DEPTH_BUFFER_BIT);
         self.begin();
-        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
+        gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world());
         gl::mask_second(0);
         let [left, low, wide, high] = view.viewport.map(|k| k as f32);
         gl::viewport(view.viewport[0], view.viewport[1], view.viewport[2], view.viewport[3]);
@@ -416,7 +487,7 @@ impl Light {
         gl::stencil_mask(0);
         gl::enable(gl::BLEND);
         gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
-        see([plate.soft.texture, plate.deep.texture]);
+        see([plate.soft.texture, deep.texture]);
         for (unit, texture) in [(2, plate.facts.texture), (3, shroud)] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
