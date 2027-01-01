@@ -39,7 +39,9 @@ pub fn search<R>(w: &W, who: &Who, ignore: ObjectID, does: impl FnOnce(&mut Sear
         if !w.isExact() {
             f.forgetTheLast()
         }
-        does(&mut Search { s: Seeker { w, pf, who, ignore }, f, start: ICoord2D::default(), goal: None })
+        let found = does(&mut Search { s: Seeker { w, pf, who, ignore }, f: &mut *f, start: ICoord2D::default(), goal: None });
+        f.keepInfos(&pf.m_cells);
+        found
     })
 }
 impl Search<'_, '_> {

@@ -75,6 +75,8 @@ pub struct Field {
     /// By cell: its info, or 0
     m_infoOf: Vec<u32>,
     pub infos: Vec<PathfindCellInfo>,
+    /// `keepInfos` has been here since the search began.
+    m_isKept: bool,
     /// How many more the original has
     m_infosLeft: u32,
     /// By cell what the running search knows of it: the number of the search in the upper half, and in the lower one what search.rs says.
@@ -144,6 +146,8 @@ pub fn takeCellsExamined() -> u32 {
 impl Field {
     /// A new search. It knows nothing of the cells.
     pub fn begin(&mut self, cells: &Cells) {
+        self.keepInfos(cells); // those of the search before it for the same way
+        self.m_isKept = false;
         if self.m_infoOf.len() != cells.len() {
             // What was said of this search before it begins stays. Else the first one of each thread would be another, and on each machine another thread comes first.
             *self = Field { m_passable: std::mem::take(&mut self.m_passable), m_isTunneling: self.m_isTunneling, ..Field::default() };
@@ -165,6 +169,12 @@ impl Field {
         (self.m_openCount, self.m_closedCount, self.m_lowest) = (0, 0, 0);
         self.m_infosLeft = cells.infosLeft();
         self.forgetCells()
+    }
+    /// Once behind each search, before anything changes in the cells
+    pub fn keepInfos(&mut self, cells: &Cells) {
+        if !std::mem::replace(&mut self.m_isKept, true) {
+            cells.keepBlockedByAlly(self.infos.iter().skip(1).map(|info| (info.cell(), info.m_blockedByAlly)))
+        }
     }
     /// What it knows of the cells
     pub fn forgetCells(&mut self) {
@@ -226,7 +236,7 @@ impl Field {
             self.m_infosLeft -= 1
         }
         let info = self.infos.len() as u32;
-        self.infos.push(PathfindCellInfo { m_cell: cell.0, m_x: x as u16, m_y: y as u16, ..Default::default() });
+        self.infos.push(PathfindCellInfo { m_cell: cell.0, m_x: x as u16, m_y: y as u16, m_blockedByAlly: cells.wasBlockedByAlly(cell), ..Default::default() });
         self.m_infoOf[cell.0 as usize] = info;
         Some(info)
     }
@@ -361,5 +371,30 @@ mod tests {
             field.begin(&cells);
             assert!(field.m_isTunneling && field.m_passable == [true])
         }
+    }
+
+    /// By the rules Original: whoever comes to a cell from another layer asks nobody for it, and goes by what an earlier search has said, as long as somebody stands there.
+    #[test]
+    fn what_a_search_has_found_stays_where_somebody_stands() {
+        let mut cells = Cells::new(true, IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 9, y: 9 } });
+        let (cell, mut field) = (cells.ground(1, 1), Field::default());
+        let mut isBlocked = |cells: &Cells, finds: Option<bool>| {
+            field.begin(cells);
+            let info = field.allocateInfo(cells, cell, 1, 1).unwrap();
+            if let Some(finds) = finds {
+                field.infoMut(info).m_blockedByAlly = finds
+            }
+            let isBlocked = field.info(info).m_blockedByAlly;
+            field.keepInfos(cells);
+            isBlocked
+        };
+        isBlocked(&cells, Some(true));
+        assert!(!isBlocked(&cells, None), "nobody stands there");
+        cells.setPosUnit(cell, ObjectID(7));
+        isBlocked(&cells, Some(true));
+        assert!(isBlocked(&cells, None) && isBlocked(&cells, None));
+        cells.setPosUnit(cell, ObjectID::INVALID_ID);
+        cells.setPosUnit(cell, ObjectID(8));
+        assert!(!isBlocked(&cells, None), "he has gone, and another one has come")
     }
 }

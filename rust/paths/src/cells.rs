@@ -24,7 +24,9 @@ use crate::seeker::Room;
 use enums::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D};
-use xfer::Runs;
+use std::collections::BTreeSet;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use xfer::{Runs, State};
 
 pub const CELL_CLEAR: u8 = PathfindCell_CellType::CELL_CLEAR.0 as u8;
 pub const CELL_WATER: u8 = PathfindCell_CellType::CELL_WATER.0 as u8;
@@ -68,6 +70,32 @@ impl Cell {
     }
 }
 
+/// By the rules Original. The original keeps the info of a cell as long as something stands there, from one search to the next, and in it whether an ally stood in the way. Who comes to the cell from another layer does not look again and
+/// goes by what an earlier search has found: these are the cells where one did.
+#[derive(Debug, Default)]
+pub struct BlockedByAlly(Mutex<BTreeSet<u32>>);
+impl BlockedByAlly {
+    fn all(&self) -> MutexGuard<'_, BTreeSet<u32>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+impl Clone for BlockedByAlly {
+    fn clone(&self) -> Self {
+        BlockedByAlly(Mutex::new(self.all().clone()))
+    }
+}
+impl State for BlockedByAlly {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.all().iter().copied().collect::<Vec<u32>>().put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let mut all = Vec::<u32>::new();
+        all.take(from)?;
+        *self.all() = all.into_iter().collect();
+        Ok(())
+    }
+}
+
 fields! {
     #[derive(Clone)]
     pub struct Cells, state {
@@ -93,6 +121,7 @@ fields! {
         /// Of how many cells the original has an info because something stands there. With its rules there are CELL_INFOS of them for these and for a search together.
         m_infos: u32, state;
         m_hasLimits: bool, state;
+        m_blockedByAlly: BlockedByAlly, state;
         /// A bit for each 16 cells of which one is another for who wants to go there than it was when the crate `large` looked last. After loading it looks at all.
         m_changed: Vec<u64>, derived;
         /// The same for whoever counts zones (`zones.rs`), which has its own time for it
@@ -279,7 +308,24 @@ impl Cells {
     fn change(&mut self, cell: Cell, change: impl FnOnce(&mut Self)) {
         let had = self.hasInfo(cell);
         change(self);
-        self.m_infos = self.m_infos + self.hasInfo(cell) as u32 - had as u32
+        let has = self.hasInfo(cell);
+        self.m_infos = self.m_infos + has as u32 - had as u32;
+        if self.m_hasLimits && had && !has {
+            self.m_blockedByAlly.all().remove(&cell.0);
+        }
+    }
+    /// What the last search that has looked at this cell left in the info that it keeps
+    pub fn wasBlockedByAlly(&self, cell: Cell) -> bool {
+        self.m_hasLimits && self.hasInfo(cell) && self.m_blockedByAlly.all().contains(&cell.0)
+    }
+    /// A search is over: what it leaves behind in the cells that keep their infos
+    pub fn keepBlockedByAlly(&self, searched: impl Iterator<Item = (Cell, bool)>) {
+        if self.m_hasLimits {
+            let mut all = self.m_blockedByAlly.all();
+            for (cell, isBlocked) in searched.filter(|it| self.hasInfo(it.0)) {
+                if isBlocked { all.insert(cell.0) } else { all.remove(&cell.0) };
+            }
+        }
     }
 
     /// Reset the cell to default values
