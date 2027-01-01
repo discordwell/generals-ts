@@ -47,6 +47,10 @@ fields! {
         m_wallHeight: Real, state;
         /// Who waits for a way, the longest first. In the fast order several who have asked in the same batch stand there by lot.
         m_queuedPathfindRequests: VecDeque<ObjectID>, state;
+        /// In the fast order: so many get their ways in a frame, until nobody waits any more.
+        m_pathsPerFrame: u32, state;
+        /// How many cells the searches of large battles have looked at in this frame
+        m_largeCells: u32, state;
         /// Number of pathfind cells examined. in this frame
         m_cumulativeCellsAllocated: u32, state;
     }

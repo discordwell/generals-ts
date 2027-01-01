@@ -13,9 +13,11 @@ ground = { path = "../ground" }
 files = { path = "../files" }
 logic = { path = "../logic" }
 math = { path = "../math" }
+moving = { path = "../moving" }
 object = { path = "../object" }
 paths = { path = "../paths" }
 saves = { path = "../saves" }
 threads = { path = "../threads" }
 weapons = { path = "../weapons" }
 world = { path = "../world" }
+partition = { path = "../partition" }

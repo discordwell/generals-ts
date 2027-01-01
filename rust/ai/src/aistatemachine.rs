@@ -487,7 +487,13 @@ pub mod internalMoveTo {
         }
 
         let mut forceRecompute = !hasPath;
-        if w[ai].m_isBlockedAndStuck || w[ai].m_blockedFrames as u32 > frames(w, 2 * LOGICFRAMES_PER_SECOND) {
+        let isStuck = if w.isOptimized() {
+            // In a large battle a new way could lead around who bars this one, but not past a queue.
+            Crowd_isBarred(w, ai) && now - (class.memory)(w, ai).m_blockedRepathTimestamp > frames(w, 5 * LOGICFRAMES_PER_SECOND)
+        } else {
+            w[ai].m_isBlockedAndStuck || w[ai].m_blockedFrames as u32 > frames(w, 2 * LOGICFRAMES_PER_SECOND)
+        };
+        if isStuck {
             forceRecompute = true;
             (class.memory)(w, ai).m_blockedRepathTimestamp = now
         }
@@ -542,6 +548,11 @@ pub mod internalMoveTo {
             w[ai].setLocomotorGoalPositionOnPath()
         }
 
+        if w.isOptimized() && canSettle(w, ai, class) && Crowd_isPlaceFull(w, ai, &goal) {
+            arrive(w, ai, class);
+            return Success;
+        }
+
         // Check if we have reached our destination
         let onPathDistToGoal = AIUpdateInterface::getLocomotorDistanceToGoal(w, ai);
         if AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| onPathDistToGoal < loco.m_closeEnoughDist) {
@@ -555,12 +566,42 @@ pub mod internalMoveTo {
                 }
             }
             // we have reached the end of the path
-            if getAdjustsDestination(w, ai, class) {
-                w[ai].setLocomotorGoalNone()
-            }
+            arrive(w, ai, class);
             return Success;
         }
+        if w.isOptimized() && onPathDistToGoal > 6.0 * PATHFIND_CELL_SIZE_F && canRest(w, ai) {
+            // In a large battle a unit that is far from its goal looks at its order in each sixth frame only, each one in another, while its locomotor goes on.
+            let rest = frames(w, 6);
+            return Sleep(rest - (now + w.number(me.idx())) % rest);
+        }
         Continue
+    }
+    fn arrive(w: &mut W, ai: Ai, class: &MoveTo) {
+        if getAdjustsDestination(w, ai, class) {
+            w[ai].setLocomotorGoalNone();
+            // Not on its way to a dock
+            if w.isOptimized() && !isAttack(w, ai) && !w[ai].isInState(AIStateType::AI_DOCK) {
+                Crowd_settleDown(w, ai)
+            }
+        }
+    }
+
+    // ---- in a large battle
+
+    fn isAttack(w: &W, ai: Ai) -> bool {
+        w[ai].m_isAttackPath || w[w.me()].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING)
+    }
+    fn isMakingRoom(w: &W, ai: Ai) -> bool {
+        w[AIStateMachine::states(w, ai)].m_temporaryState != INVALID_STATE_ID
+    }
+    /// May it stay where it is when those who came before it stand on its place or around it?
+    fn canSettle(w: &mut W, ai: Ai, class: &MoveTo) -> bool {
+        !isAttack(w, ai) && !isMakingRoom(w, ai) && !isComingOut(w, ai) && getAdjustsDestination(w, ai, class)
+    }
+    fn canRest(w: &W, ai: Ai) -> bool {
+        let isGoing = w[ai].isInState(AIStateType::AI_MOVE_TO) && w[ai].m_stateMachine.m_goalObjectID == ObjectID::INVALID_ID;
+        let isLooking = w[ai].m_nextMoodCheckTime <= w.getFrame() + frames(w, 6);
+        !isMakingRoom(w, ai) && (isGoing || w[ai].isInState(AIStateType::AI_ATTACK_MOVE_TO) && !isLooking && !isAttack(w, ai))
     }
 }
 

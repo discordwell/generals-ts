@@ -4,15 +4,18 @@
 //!     judge-paths FILE... FOLDER show=5   the first so many that differ, whole
 //!     judge-paths cells FILE GAME.sav FOLDER
 //!                                         makes the cells of the saved game's map with all that stands on it, and holds them against those of the file, which has the same game: --start "load GAME.sav" --at 0
+//!     judge-paths FILE... FOLDER large=1  of a game with large battles: the crate large
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
+
+mod march;
 
 use enums::*;
 use files::{FileSystem, Folder};
 use ground::{Bridge, TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, ICoord2D, IRegion2D};
+use moving::LocomotorMembers;
 use object::*;
 use paths::*;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use weapons::ObjectWeapons;
@@ -64,7 +67,7 @@ impl Words<'_> {
 
 /// Somebody and a computer. Whose ally he is says the team.
 const PLAYERS: [PlayerType; 2] = [PlayerType::PLAYER_HUMAN, PlayerType::PLAYER_COMPUTER];
-const QUESTIONS: [&str; 17] = [
+const QUESTIONS: [&str; 20] = [
     "",
     "findPath",
     "findClosestPath",
@@ -82,6 +85,9 @@ const QUESTIONS: [&str; 17] = [
     "isAttackViewBlockedByObstacle",
     "clientSafeQuickDoesPathExist",
     "getAircraftPath",
+    "largeFindAttackPath",
+    "largeGroupPlaces",
+    "placeAttackers",
 ];
 #[derive(Default, Clone)]
 struct Count {
@@ -98,32 +104,84 @@ fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let (options, mut files): (Vec<_>, Vec<_>) = words.into_iter().partition(|word| word.contains('='));
     let show = options.iter().find_map(|word| word.strip_prefix("show=")?.parse().ok()).unwrap_or(3);
+    let isLarge = options.iter().any(|word| word == "large=1");
     let folder = files.pop().expect("the folder of the game");
     let mut all = FileSystem::default();
     all.mount(b"", Folder::new(&folder));
     all.init(b"");
-    let rules = Arc::new(Rules::load(&Arc::new(all)).unwrap_or_else(|error| panic!("{error}")));
+    let all = Arc::new(all);
+    let rules = Arc::new(Rules::load(&all).unwrap_or_else(|error| panic!("{error}")));
     if let [word, file, game] = &files[..]
         && word == "cells"
     {
         return compareCells(file, game, rules, show);
     }
+    let numbers = |name: &str, or: u32| -> Vec<u32> {
+        let word = options.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
+        word.map_or(vec![or], |word| word.split(',').filter_map(|number| number.parse().ok()).collect())
+    };
     let mut isGood = true;
+    if let [last] = numbers("march", 0)[..]
+        && last > 0
+    {
+        for file in &files {
+            for steps in numbers("steps", 30) {
+                let mut sums = Vec::new();
+                for (i, threads) in numbers("threads", 1).into_iter().enumerate() {
+                    let rules = Arc::new(Rules::load(&all).unwrap_or_else(|error| panic!("{error}")).finish(steps));
+                    let (mut w, scene) = begin(&read(file), rules, threads as usize);
+                    sums.push(march::march(&mut w, &scene, last, i == 0))
+                }
+                isGood &= sums.iter().all(|sum| *sum == sums[0])
+            }
+        }
+        println!("not there yet: {}", world::missing().join(", "));
+        std::process::exit(!isGood as i32)
+    }
     for file in files {
-        let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{file}: {error}"));
-        let words: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
-        isGood &= compare(&file, &words, rules.clone(), show)
+        isGood &= compare(&file, &read(&file), rules.clone(), show, isLarge)
     }
     std::process::exit(!isGood as i32)
 }
 
-fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
+fn read(file: &str) -> Vec<u32> {
+    let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+    bytes.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect()
+}
+/// The world of a file that has a scene and no questions
+fn begin(words: &[u32], rules: Arc<Rules>, threads: usize) -> (World, march::Scene) {
+    let (mut w, _, scene) = answer("", words, rules, 0, Order::Fast(1), threads);
+    w.frame = 60 * w.steps() / 30;
+    (w, scene.expect("judge/rustpaths.ts --many writes a scene"))
+}
+
+fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, isLarge: bool) -> bool {
+    let order = if isLarge { Order::Fast(1) } else { Order::Exact };
+    let (_, counts, _) = answer(file, words, rules, show, order, 1);
+    println!("{file}:");
+    for (name, count) in QUESTIONS.iter().zip(&counts).filter(|(_, count)| count.asked > 0) {
+        let middle = count.time.as_secs_f64() * 1e6 / count.asked as f64;
+        println!(
+            "  {name}: {} asked, {} other answers, {} other work; {middle:.1} us each, {:.0} us the longest, {} cells",
+            count.asked,
+            count.other,
+            count.otherWork,
+            count.longest.as_secs_f64() * 1e6,
+            count.cells / count.asked as u64
+        )
+    }
+    counts.iter().all(|count| count.other == 0)
+}
+/// Reads what was written down and answers each question on its way.
+fn answer(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, order: Order, threads: usize) -> (World, Vec<Count>, Option<march::Scene>) {
+    let isLarge = order != Order::Exact;
     let mut from = Words(words, 0);
-    let mut w = logic::begin(Order::Exact, 1, rules, PLAYERS.len(), Arc::new(threads::Threads::new(1)));
+    let mut w = logic::begin(order, 1, rules, PLAYERS.len(), Arc::new(threads::Threads::new(threads)));
     for (i, m_playerType) in PLAYERS.into_iter().enumerate() {
         let player = w.the::<PlayerList>().getNthPlayer(i as u8);
         w[player].m_playerType = m_playerType
     }
+    let mut scene = None;
     slots::TheThingFactory_newObject
         .fill(|w, template, _| panic!("{} makes something by itself", text(&w.rules::<Rules>().TheThingFactory[template].m_nameString)));
     let mut teams = Vec::new();
@@ -152,6 +210,11 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
             }
             7 => {
                 let at = from.1;
+                if isLarge {
+                    // A frame begins, if it is another one.
+                    let frame = std::mem::replace(&mut w.frame, words[at + 1]);
+                    if frame != w.frame { Large_beginFrame(&mut w) } else { Large_beforeWays(&mut w) }
+                }
                 let (kind, difference, time, cells) = ask(&mut w, &mut from);
                 let count = &mut counts[kind];
                 count.asked += 1;
@@ -170,25 +233,12 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
                     }
                 }
             }
+            10 => scene = Some(march::Scene::read(&mut from)),
             8 => w.the_mut::<Pathfinder>().m_logicalExtent = IRegion2D { lo: from.cell(), hi: from.cell() },
             kind => panic!("{file}: {kind} at word {}", from.1),
         }
     }
-    println!("{file}:");
-    let mut by = BTreeMap::new();
-    for (name, count) in QUESTIONS.iter().zip(&counts).filter(|(_, count)| count.asked > 0) {
-        by.insert(name, count);
-        let middle = count.time.as_secs_f64() * 1e6 / count.asked as f64;
-        println!(
-            "  {name}: {} asked, {} other answers, {} other work; {middle:.1} us each, {:.0} us the longest, {} cells",
-            count.asked,
-            count.other,
-            count.otherWork,
-            count.longest.as_secs_f64() * 1e6,
-            count.cells / count.asked as u64
-        )
-    }
-    counts.iter().all(|count| count.other == 0)
+    (w, counts, scene)
 }
 
 /// The cells that the file begins with, and those that this engine makes for the same saved game
@@ -333,6 +383,7 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
     let (team, isComputers, layer) = (from.int(), from.is(), PathfindLayerEnum(from.int()));
     let (hasAI, canPathThroughUnits, ignored, isIdle, isDisabled) = (from.is(), from.is(), from.id(), from.is(), from.is());
     let (container, goalCell) = (from.id(), from.cell());
+    let (isSite, leaves) = (from.is(), from.is());
     let (pos, angle, radius) = (from.coord(), from.real(), from.real());
     let (locomotor, weapon) = (from.text(), from.text());
     while (teams.len() as i32) <= team {
@@ -359,6 +410,7 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
         (it.m_team, it.m_layer, it.m_containedBy) = (team, layer, container);
         it.keepTransform(&logic::at(pos.x, pos.y, pos.z));
         (it.m_cachedPos, it.m_cachedAngle, it.m_geometryInfo.m_boundingCircleRadius) = (pos, angle, radius);
+        it.m_constructionPercent = if isSite { 0.0 } else { object::CONSTRUCTION_COMPLETE };
         it.m_disabledMask.set(DisabledType::DISABLED_DEFAULT, isDisabled);
         if let Some(weapon) = weapon.filter(|it| it.is_some()) {
             let has = |slot: &usize| w[object].m_weaponSet.m_weapons[*slot].is_some_and(|it| w[it].m_template == weapon);
@@ -377,10 +429,15 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
         let Some(ai) = w[object].m_ai else { return };
         (w[ai].m_canPathThroughUnits, w[ai].m_ignoreObstacleID, w[ai].m_pathfindGoalCell) = (canPathThroughUnits, ignored, goalCell);
         w[ai].m_stateMachine.m_currentState = if isIdle { AIStateType::AI_IDLE } else { AIStateType::AI_MOVE_TO }.0 as u32;
+        w[ai].m_waitingForPath = leaves;
         let Some(set) = w[ai].m_locomotorSet else { return };
-        w[ai].m_curLocomotor = locomotor.filter(|it| it.is_some()).map(|m_template| {
-            w[set].m_locomotors = vec![Locomotor { m_template, ..Default::default() }];
-            0
+        w[ai].m_curLocomotor = locomotor.filter(|it| it.is_some()).map(|template| {
+            let at = w[set].m_locomotors.iter().position(|it| it.m_template == template);
+            at.unwrap_or_else(|| {
+                let new = Locomotor::new(&mut w.be(object), template);
+                w[set].m_locomotors.push(new);
+                w[set].m_locomotors.len() - 1
+            }) as u32
         })
     })
 }
@@ -407,7 +464,7 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
             ints.push(from.int());
             number = from.real()
         }
-        3 | 14 => {
+        3 | 14 | 17 => {
             coords(from, &mut reals, 1);
             ints.push(from.int());
             coords(from, &mut reals, 1)
@@ -444,7 +501,14 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
             ints.extend([from.int(), from.int(), from.int(), from.int()]);
             coords(from, &mut reals, 2)
         }
+        18 | 19 => {
+            ints = (0..from.int()).map(|_| from.int()).collect();
+            if kind == 18 { coords(from, &mut reals, 1) } else { ints.push(from.int()) }
+        }
         _ => panic!("nobody asks {kind}"),
+    }
+    if kind >= 17 {
+        return askLarge(w, from, kind, who, &reals, &ints);
     }
     // What came of it there
     let givesPath = matches!(kind, 1..=7 | 16);
@@ -518,6 +582,9 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
         let time = begin.elapsed();
         (gotPath, got, paths::takeCellsExamined(), time)
     });
+    if let (5, Some(ai)) = (kind, object.and_then(|it| w[it].m_ai)) {
+        w[ai].m_hasPath = false
+    }
 
     let mut why = Vec::new();
     if givesPath {
@@ -548,6 +615,65 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
     };
     (kind, other, time, gotCells)
 }
+/// What the crate large alone is asked
+fn askLarge(w: &mut World, from: &mut Words, kind: usize, who: ObjectID, reals: &[Coord3D], ints: &[i32]) -> (usize, Option<Other>, Duration, u32) {
+    let (mut answer, mut path, mut places) = (0, None, Vec::new());
+    match kind {
+        17 => {
+            answer = from.int();
+            path = if answer == 1 { from.path() } else { None }
+        }
+        18 => places = (0..from.int()).map(|_| (from.int(), from.coord())).collect(),
+        _ => {}
+    }
+    let all: Vec<Option<Obj>> = ints.iter().map(|id| w.find::<Object>(*id as u32)).collect();
+    let units: Vec<Obj> = all.iter().copied().flatten().collect();
+    let asker = w.find::<Object>(who.0 as u32).expect("he is there");
+    let begin = Instant::now();
+    let why = w.now(asker, |w| match kind {
+        17 => {
+            let set = w[w[asker].m_ai.expect("he thinks")].m_locomotorSet.map(|set| w.mine(set)).expect("he has locomotors");
+            let weapon = w[asker].getCurrentWeapon().expect("he has a weapon");
+            let (got, way) = match Large_findAttackPath(w, set, &reals[0], all[0], &reals[1], weapon).expect("a large battle") {
+                LargeAttackWay::NoWay => (0, None),
+                LargeAttackWay::Way(way) => (1, Some(way)),
+                LargeAttackWay::Stays => (2, None),
+            };
+            if got == answer { differ(path.as_ref(), way.as_ref()) } else { Some(format!("answers {got}, there {answer}")) }
+        }
+        18 => {
+            let got = Large_groupPlaces(w, &units, &reals[0]);
+            let isSame = |((id, a), (it, b)): (&(i32, Coord3D), &(Obj, Coord3D))| *id == w.getID(*it).0 && a.x == b.x && a.y == b.y;
+            let wrong = places.iter().zip(&got).filter(|both| !isSame(*both)).count();
+            let first = places.iter().zip(&got).position(|both| !isSame(both)).unwrap_or(0);
+            let text = |(id, pos): (i32, Coord3D)| format!("{id} {} {}", pos.x, pos.y);
+            let here: Vec<String> = got.iter().map(|(it, pos)| text((w.getID(*it).0, *pos))).collect();
+            let there: Vec<String> = places.iter().map(|it| text(*it)).collect();
+            let at = |all: &[String]| {
+                let mut all: Vec<&str> = all.iter().filter_map(|it| it.split_once(' ')).map(|it| it.1).collect();
+                all.sort_unstable();
+                all.join(", ")
+            };
+            let samePlaces = at(&here) == at(&there);
+            let some = |all: &[String]| all[first..all.len().min(first + 6)].join(", ");
+            (wrong > 0 || got.len() != places.len()).then(|| {
+                format!(
+                    "{wrong} of {} places are others, from {first} on, the same places: {samePlaces}: {}\n    there {}",
+                    places.len(),
+                    some(&here),
+                    some(&there)
+                )
+            })
+        }
+        _ => {
+            let (victim, attackers) = units.split_last().expect("a victim");
+            Large_placeAttackers(w, attackers, *victim);
+            None
+        }
+    });
+    let other = why.map(|why| Other::Answer(format!("of {}, {} units, {reals:?}:\n    {why}", who.0, units.len())));
+    (kind, other, begin.elapsed(), 0)
+}
 /// The way there and the one here
 fn differ(there: Option<&Path>, here: Option<&Path>) -> Option<String> {
     let (there, here) = match (there, here) {
@@ -556,7 +682,8 @@ fn differ(there: Option<&Path>, here: Option<&Path>) -> Option<String> {
         (there, _) => return Some(format!("a way only {}", if there.is_some() { "there" } else { "here" })),
     };
     if there.m_nodes.len() != here.m_nodes.len() {
-        return Some(format!("{} nodes, there {}", here.m_nodes.len(), there.m_nodes.len()));
+        let all = |path: &Path| path.m_nodes.iter().take(40).map(|node| format!("{} {}", node.m_pos.x, node.m_pos.y)).collect::<Vec<_>>().join(", ");
+        return Some(format!("{} nodes, there {}: {}\n    there {}", here.m_nodes.len(), there.m_nodes.len(), all(here), all(there)));
     }
     for (i, (a, b)) in there.m_nodes.iter().zip(&here.m_nodes).enumerate() {
         let isSame = a.m_pos == b.m_pos && a.m_layer == b.m_layer;

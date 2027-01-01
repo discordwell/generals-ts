@@ -328,7 +328,9 @@ fn a_barracks_trains() {
         b.until(6 * SECOND, |b| b.count(b.soldier) == 2);
         assert_eq!(b.until(6 * SECOND, |b| b.count(b.soldier) == 3), 5 * SECOND);
         b.steps(8 * SECOND);
-        assert_eq!(b.w.all::<Object>().filter(|it| b.away(*it, 100.0, 80.0) < 3.0).count(), 2, "{order:?}");
+        // By the rules of large battles nobody stands in somebody else.
+        let near = if order == FAST { 15.0 } else { 3.0 };
+        assert_eq!(b.w.all::<Object>().filter(|it| b.away(*it, 100.0, 80.0) < near).count(), 2, "{order:?}");
 
         // Without the power plant it goes at half the speed.
         b.w.now(plant, |w| TheGameLogic_destroyObject(w, plant));

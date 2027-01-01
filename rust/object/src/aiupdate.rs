@@ -46,6 +46,10 @@ fields! {
         isWide: bool, state;
         victim: ObjectID, state;
         depth: i32, state;
+        /// In a crowd: the number of what the order counts of who goes where, or 0
+        flow: u32, state;
+        /// and the ground, by its version, for which this unit is counted there
+        countedIn: u32, state;
     }
 }
 saved_fields! { LargeOrder { x y groupX groupY block width rank lane isWide victim depth } }
@@ -134,6 +138,8 @@ fields! {
         m_crateCreated: ObjectID, state;
         m_tmpInt: i32, state;
         m_largeOrder: Option<LargeOrder>, state;
+        /// It stands in the queue of the path finder.
+        m_isQueuedForPath: bool, state;
         /// What the states of m_stateMachine remember
         m_states: Option<Idx<AIStates>>, state;
         /// Only while it is saved or loaded

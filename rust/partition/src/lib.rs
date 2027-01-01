@@ -27,7 +27,7 @@
 mod areas;
 pub mod cells;
 mod collide;
-mod columns;
+pub mod columns;
 mod contacts;
 mod exact;
 mod few;
@@ -114,6 +114,13 @@ impl PartitionManager {
         all.sort_unstable_by_key(|member| member.0);
         all.into_iter().map(|(_, it)| it).collect()
     }
+    /// Of what is on the move the small ones (0) and the large ones (1), as they stand when nobody moves
+    pub fn onTheMove(&self, set: usize) -> &Columns {
+        &self.sets[set]
+    }
+    pub fn standing(&self, it: Obj) -> &Standing {
+        &self.standing[it.place()]
+    }
     pub fn isRegistered(&self, it: Obj) -> bool {
         self.home.get(it.place()).is_some_and(|home| *home != NONE)
     }
@@ -191,6 +198,9 @@ fn standingOf(w: &W, it: Obj) -> Standing {
         reach: Shape::reach(geom),
         player: Object::getPlayerIndex(w, it).unwrap_or(NOBODY),
         isGhost: Object::isKindOf(w, it, KindOfType::KINDOF_NO_COLLIDE),
+        crowd: crowdKindOf(w, it),
+        crusher: Object::getTemplate(w, it).m_crusherLevel,
+        crushable: Object::getTemplate(w, it).m_crushableLevel,
     }
 }
 

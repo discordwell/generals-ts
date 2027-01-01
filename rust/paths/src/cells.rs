@@ -91,6 +91,8 @@ fields! {
         /// Of how many cells the original has an info because something stands there. With its rules there are CELL_INFOS of them for these and for a search together.
         m_infos: u32, state;
         m_hasLimits: bool, state;
+        /// A bit for each 16 cells of which one is another for who wants to go there than it was when the crate `large` looked last. After loading it looks at all.
+        m_changed: Vec<u64>, derived;
         /// Grid extent limits, of the ground: it begins at 0.
         m_extent: IRegion2D = NO_MAP, state;
     }
@@ -151,6 +153,7 @@ impl Cells {
         for bits in [&mut self.m_occupied, &mut self.m_impassable, &mut self.m_notClear] {
             bits.resize((all >> 5) + 2, 0)
         }
+        self.m_changed.resize((all >> 10) + 1, 0);
         first as u32
     }
     pub fn len(&self) -> usize {
@@ -177,14 +180,25 @@ impl Cells {
         self.m_connectsToLayer[cell.at()]
     }
     pub fn setConnectLayer(&mut self, cell: Cell, layer: u8) {
-        self.m_connectsToLayer[cell.at()] = layer
+        if std::mem::replace(&mut self.m_connectsToLayer[cell.at()], layer) != layer {
+            self.touch(cell)
+        }
+    }
+    fn touch(&mut self, cell: Cell) {
+        let at = cell.at() >> 4;
+        if self.m_changed.len() <= at >> 6 {
+            self.m_changed.resize((self.len() >> 10) + 1, 0)
+        }
+        self.m_changed[at >> 6] |= 1 << (at & 63)
     }
     #[inline(always)]
     pub fn getPinched(&self, cell: Cell) -> bool {
         self.m_pinched[cell.at()]
     }
     pub fn setPinched(&mut self, cell: Cell, pinched: bool) {
-        self.m_pinched[cell.at()] = pinched
+        if std::mem::replace(&mut self.m_pinched[cell.at()], pinched) != pinched {
+            self.touch(cell)
+        }
     }
     #[inline(always)]
     pub fn getZone(&self, cell: Cell) -> u32 {
@@ -233,7 +247,10 @@ impl Cells {
     }
 
     fn writeType(&mut self, cell: Cell, kind: u8) {
-        self.m_type[cell.at()] = kind;
+        if std::mem::replace(&mut self.m_type[cell.at()], kind) == kind {
+            return;
+        }
+        self.touch(cell);
         setBit(&mut self.m_impassable, cell.at(), IS_IMPASSABLE(kind));
         setBit(&mut self.m_notClear, cell.at(), kind != CELL_CLEAR)
     }
@@ -249,6 +266,7 @@ impl Cells {
         self.change(cell, |all| {
             let at = cell.at();
             all.writeType(cell, CELL_CLEAR);
+            all.touch(cell);
             (all.m_zone[at], all.m_pinched[at], all.m_connectsToLayer[at]) = (0, false, LAYER_INVALID);
             (all.m_obstacleID[at], all.m_obstacleFlags[at], all.m_goalAircraft[at]) = (NOBODY, 0, NOBODY);
             (all.m_posUnit[at], all.m_goalUnit[at]) = (NOBODY, NOBODY);

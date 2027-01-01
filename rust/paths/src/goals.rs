@@ -31,14 +31,21 @@ const GROUND: PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
 
 /// The cells of somebody: he has them, or goes to them. On a layer, on the ground, or on both where the two overlap.
 #[derive(Clone, Copy)]
-struct Place {
+pub struct Place {
     cell: ICoord2D,
     room: Room,
     layer: PathfindLayerEnum,
     isOnGround: bool,
 }
 impl Place {
-    fn each(self, w: &mut Now, mut does: impl FnMut(&mut Cells, Cell)) {
+    /// Where somebody goes, if he goes anywhere
+    pub fn goalOf(w: &W, it: Obj) -> Option<(Idx<AIUpdateInterface>, Place)> {
+        let ai = w[it].m_ai?;
+        let (cell, layer) = (w[ai].m_pathfindGoalCell, w[it].m_destinationLayer);
+        let room = Room::of(w[it].m_geometryInfo.m_boundingCircleRadius);
+        (cell.x >= 0 && cell.y >= 0).then_some((ai, Place { cell, room, layer, isOnGround: layer == GROUND }))
+    }
+    pub fn each(self, w: &mut Now, mut does: impl FnMut(&mut Cells, Cell)) {
         let pf = w.the_mut::<Pathfinder>();
         for (i, j) in self.room.around(self.cell) {
             for layer in [(self.layer != GROUND).then_some(self.layer), self.isOnGround.then_some(GROUND)].into_iter().flatten() {
@@ -122,6 +129,29 @@ pub fn removeGoal(w: &mut W) {
             }
         })
     })
+}
+
+/// While nobody else is at work: somebody gives up the cells to which he goes, and gets others at once. Whoever is asked next sees it.
+pub fn leaveGoal(w: &mut Now, it: Obj) {
+    let Some((ai, mut place)) = Place::goalOf(w, it) else { return };
+    (place.room.radius, place.isOnGround) = (place.room.radius.max(1), true);
+    w[ai].m_pathfindGoalCell = NO_CELL;
+    let id = w.getID(it);
+    place.each(w, |cells, cell| {
+        if cells.getGoalUnit(cell) == id {
+            cells.setGoalUnit(cell, ObjectID::INVALID_ID)
+        }
+    })
+}
+pub fn claimGoal(w: &mut Now, it: Obj, pos: &Coord3D, layer: PathfindLayerEnum) {
+    leaveGoal(w, it);
+    let Some(ai) = w[it].m_ai else { return };
+    let room = Room::of(w[it].m_geometryInfo.m_boundingCircleRadius);
+    let cell = room.cellOf(pos);
+    w[it].m_destinationLayer = layer;
+    w[ai].m_pathfindGoalCell = cell;
+    let (id, isOnGround) = (w.getID(it), layer == GROUND || TerrainLogic_objectInteractsWithBridgeEnd(w, it, layer));
+    Place { cell, room, layer, isOnGround }.each(w, |cells, cell| cells.setGoalUnit(cell, id))
 }
 
 /// The cells in which the unit is
@@ -304,6 +334,10 @@ fn allyAt(w: &W, cell: Option<Cell>, asked: &[Obj], isAlsoWhileAttacking: bool) 
 
 /// Whoever stands on the way of the unit is told to let it pass. `depth` is 1 for one who wants to go somewhere, and more for one who makes way himself.
 pub fn moveAllies(w: &mut W, depth: i32) {
+    // In a large battle the crowd asks those who stand in the way.
+    if w.isOptimized() {
+        return;
+    }
     let me = w.me();
     let Some(ai) = w[me].m_ai.map(|ai| w.mine(ai)).filter(|ai| w[*ai].m_hasPath) else { return };
     let Some(path) = w[ai].m_path.map(|path| w.mine(path)) else { return };

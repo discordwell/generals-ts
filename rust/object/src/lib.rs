@@ -21,6 +21,7 @@ mod dockupdate;
 mod exit;
 mod gamelogic;
 mod holes;
+mod large;
 mod locomotor;
 mod machine;
 mod modules;
@@ -64,6 +65,7 @@ pub use dockupdate::*;
 pub use exit::*;
 pub use gamelogic::*;
 pub use holes::*;
+pub use large::*;
 pub use locomotor::*;
 pub use machine::*;
 pub use modules::*;
@@ -114,6 +116,7 @@ pub mod ones {
     pub const BUILD_ASSISTANT: usize = 21;
     pub const CAVE_SYSTEM: usize = 22;
     pub const TEAM_FACTORY: usize = 23;
+    pub const LARGE: usize = 30;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

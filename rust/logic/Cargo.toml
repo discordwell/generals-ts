@@ -26,6 +26,7 @@ object = { path = "../object" }
 partition = { path = "../partition" }
 paths = { path = "../paths" }
 teams = { path = "../teams" }
+large = { path = "../large" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 threads = { path = "../threads" }

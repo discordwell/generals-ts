@@ -132,7 +132,7 @@ fn a_house_that_goes_is_in_nobodys_way() {
     }
 }
 
-/// A tank stands in the only gap between two houses. One of its own side wants through: it makes way, and both are somewhere else afterwards than inside of each other.
+/// A tank stands in the only gap between two houses. One of its own side wants through: it makes way, and both are afterwards outside of each other.
 #[test]
 fn an_ally_makes_way() {
     for order in [Order::Exact, FAST] {
@@ -150,7 +150,8 @@ fn an_ally_makes_way() {
         f.send(comes, 500.0, 700.0);
         (0..900).for_each(|_| logic::update(&mut f.w));
         assert!(f.away(comes, 500.0, 700.0) < 30.0, "{order:?}: stands at {:?}", f.pos(comes));
-        assert!(f.away(stands, 500.0, 500.0) > 20.0, "{order:?}: still stands at {:?}", f.pos(stands));
+        // By the rules of large battles he goes back to his place when the other one is through.
+        assert!((f.away(stands, 500.0, 500.0) > 20.0) == (order == Order::Exact), "{order:?}: stands at {:?}", f.pos(stands));
         assert!((f.pos(comes) - f.pos(stands)).length() > 15.0)
     }
 }

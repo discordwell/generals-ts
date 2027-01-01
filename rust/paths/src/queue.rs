@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of AIPathfind.cpp the queue of those who wait for a way.
 
+use crate::goals::{self, Place};
 use crate::*;
 use world::{Sees, World};
 
@@ -25,17 +26,28 @@ use world::{Sees, World};
 const PATHFIND_CELLS_PER_FRAME: u32 = 5000;
 /// WAYS in docs/fast-order.md
 const WAYS: u32 = 5;
-/// In the fast order so many search at the same time, and then it is asked whether there is time for more.
-const ROUND: usize = 8;
+
+// In the fast order, which has no limits:
+/// So many search at the same time, and then it is asked whether there is time for more.
+const ROUND: usize = 64;
+/// Whoever waits now has his way within half a second: so many parts of thirty frames of a second. And so many at least get theirs in each.
+const WITHIN: u32 = 15;
+const AT_LEAST: u32 = 80;
+/// But no more when those who go around others that stand there have looked at so many cells.
+const LARGE_CELLS_PER_FRAME: u32 = 40000;
+/// Of several who have chosen the same place to shoot from one gets it, and the others choose again: so often in one frame.
+const ROUNDS: usize = 8;
 
 /// Queues an object to do a pathfind.
 /// It will call the object's ai update.doPathfind() during processPathfindQueue().
 pub fn queueForPath(w: &mut W) {
-    let id = w.getID(w.me().idx());
-    w.then(rank::COUNT, w.me().idx(), move |w| {
-        let hasRoom = |waiting: usize| w.isOptimized() || waiting + 1 < PATHFIND_QUEUE_LEN as usize;
-        let queue = &w.the::<Pathfinder>().m_queuedPathfindRequests;
-        if !queue.contains(&id) && hasRoom(queue.len()) {
+    let me = w.me().idx();
+    w.then(rank::COUNT, me, move |w| {
+        let id = w.getID(me);
+        let Some(ai) = w[me].m_ai else { return };
+        let waiting = w.the::<Pathfinder>().m_queuedPathfindRequests.len();
+        if !w[ai].m_isQueuedForPath && (w.isOptimized() || waiting + 1 < PATHFIND_QUEUE_LEN as usize) {
+            w[ai].m_isQueuedForPath = true;
             w.the_mut::<Pathfinder>().m_queuedPathfindRequests.push_back(id)
         }
     })
@@ -54,34 +66,107 @@ pub fn processPathfindQueue(w: &mut World) {
     w.now_nobody(|w| {
         w.with(|pf: &mut Pathfinder, w| {
             pf.readLogicalExtent(w);
-            pf.m_cumulativeCellsAllocated = 0
+            (pf.m_cumulativeCellsAllocated, pf.m_largeCells) = (0, 0)
         })
     });
-    let most = PATHFIND_CELLS_PER_FRAME * LOGICFRAMES_PER_SECOND as u32 / w.steps();
-    while w.the::<Pathfinder>().m_cumulativeCellsAllocated < most {
-        // In the original's order one after the other, and he who has his way at this moment still has his place in the queue.
-        let count = if w.isExact() { 1 } else { ROUND };
-        let queue = &mut w.the_mut::<Pathfinder>().m_queuedPathfindRequests;
-        let next: Vec<ObjectID> = queue.drain(..count.min(queue.len())).collect();
+    if w.isExact() {
+        // One after the other, and he who has his way at this moment still has his place in the queue.
+        while w.the::<Pathfinder>().m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME
+            && let Some(&id) = w.the::<Pathfinder>().m_queuedPathfindRequests.front()
+        {
+            let it = w.find::<Object>(id.0 as u32);
+            leaveQueue(w, 1);
+            if let Some(it) = it {
+                w.now(it, |w| doPathfind(w))
+            }
+        }
+        return;
+    }
+    Large_beforeWays(w);
+    let steps = w.steps();
+    let pf = w.the_mut::<Pathfinder>();
+    let waiting = pf.m_queuedPathfindRequests.len() as u32;
+    let inStep = |n: u32| (n * LOGICFRAMES_PER_SECOND as u32).div_ceil(steps);
+    pf.m_pathsPerFrame = if waiting == 0 { 0 } else { pf.m_pathsPerFrame.max(inStep(AT_LEAST)).max(inStep(waiting.div_ceil(WITHIN))) };
+    let most = |cells: u32| cells * LOGICFRAMES_PER_SECOND as u32 / steps;
+    let mut left = pf.m_pathsPerFrame as usize;
+    while left > 0
+        && w.the::<Pathfinder>().m_largeCells < most(LARGE_CELLS_PER_FRAME)
+        && w.the::<Pathfinder>().m_cumulativeCellsAllocated < most(PATHFIND_CELLS_PER_FRAME)
+    {
+        let mut next = leaveQueue(w, left.min(ROUND));
         if next.is_empty() {
             return;
         }
-        let next: Vec<Obj> = next.iter().filter_map(|id| w.find(id.0 as u32)).collect();
-        if w.isExact() {
-            next.into_iter().for_each(|it| w.now(it, |w| doPathfind(w)))
-        } else {
+        left -= next.len();
+        for round in 1.. {
             w.batch_of_long(WAYS, next.len(), Sees::All, |w, i| {
                 w.begin(next[i], classes::PATH);
                 doPathfind(w)
-            })
+            });
+            next = if round < ROUNDS { whoComesTooLate(w, &next) } else { Vec::new() };
+            if next.is_empty() {
+                break;
+            }
         }
     }
+}
+/// The first ones of the queue, without those who have gone meanwhile
+fn leaveQueue(w: &mut World, count: usize) -> Vec<Obj> {
+    let queue = &mut w.the_mut::<Pathfinder>().m_queuedPathfindRequests;
+    let next: Vec<ObjectID> = queue.drain(..count.min(queue.len())).collect();
+    let next: Vec<Obj> = next.iter().filter_map(|id| w.find(id.0 as u32)).collect();
+    for it in &next {
+        if let Some(ai) = w[*it].m_ai {
+            w[ai].m_isQueuedForPath = false
+        }
+    }
+    next
+}
+/// Side by side several may have chosen the same place to shoot from. Who has waited longest gets it, and these have to choose again: they see then who goes where.
+fn whoComesTooLate(w: &mut World, all: &[Obj]) -> Vec<Obj> {
+    let attacks = |w: &World, it: Obj| w[it].m_ai.is_some_and(|ai| w[ai].m_isAttackPath && w[ai].m_hasPath);
+    if !all.iter().any(|it| attacks(w, *it)) {
+        return Vec::new();
+    }
+    w.now_nobody(|w| {
+        let mut taken = std::collections::BTreeSet::new();
+        // Whoever goes somewhere else has no choice.
+        let (attackers, others): (Vec<Obj>, Vec<Obj>) = all.iter().partition(|it| w[**it].m_ai.is_some_and(|ai| w[ai].m_isAttackPath && w[ai].m_hasPath));
+        let mut late = Vec::new();
+        for it in others.into_iter().chain(attackers) {
+            let Some((ai, place)) = Place::goalOf(w, it) else { continue };
+            let mut cells = Vec::new();
+            place.each(w, |_, cell| cells.push(cell.0));
+            let isLate = w[ai].m_isAttackPath && w[ai].m_hasPath && cells.iter().any(|cell| taken.contains(cell));
+            if isLate {
+                goals::removeGoal(&mut w.be(it));
+                w[ai].m_waitingForPath = true;
+                late.push(it)
+            } else {
+                taken.extend(cells)
+            }
+        }
+        // The last ones who have claimed a cell have it now, and those who stay get theirs again.
+        for it in all.iter().filter(|it| !late.contains(it)) {
+            if let Some((_, place)) = Place::goalOf(w, *it) {
+                let id = w.getID(*it);
+                place.each(w, |cells, cell| cells.setGoalUnit(cell, id))
+            }
+        }
+        late
+    })
 }
 fn doPathfind(w: &mut W) {
     let me = w.me();
     let Some(ai) = w[me].m_ai.map(|ai| w.mine(ai)) else { return };
     takeCellsExamined();
+    Large_takeCellsExamined();
     AIUpdateInterface_doPathfind(w, ai);
-    let cells = takeCellsExamined();
-    w.then(rank::COUNT, me.idx(), move |w| w.the_mut::<Pathfinder>().m_cumulativeCellsAllocated += cells)
+    let (cells, large) = (takeCellsExamined(), Large_takeCellsExamined());
+    w.then(rank::COUNT, me.idx(), move |w| {
+        let pf = w.the_mut::<Pathfinder>();
+        pf.m_cumulativeCellsAllocated += cells;
+        pf.m_largeCells += large
+    })
 }

@@ -83,6 +83,10 @@ fields! {
         player: u8, state;
         /// It touches nobody: KINDOF_NO_COLLIDE.
         isGhost: bool, state;
+        /// What it is for the crowd: bits of `object::inCrowd`
+        crowd: u8, state;
+        crusher: u8, state;
+        crushable: u8, state;
     }
 }
 

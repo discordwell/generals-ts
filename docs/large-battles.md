@@ -2,6 +2,10 @@
 
 What "Rules: Optimized" means in a skirmish and in a room, beside the known faults that are repaired ([repairs.md](repairs.md)): thousands of units. "Original" is the game of 2003 bit for bit, with its limits and its faults. None of this is translated. `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs.
 
+The engine in Rust has all of this in the crate `large`, in files of the same names, and with it every game that is not Original. Ways, places of groups and places to shoot from are the same there, node by node. The crowd goes by the same numbers and rules, but all look at the same moment and are then moved together
+([fast-order.md](fast-order.md)), so it is the same as a whole and not unit by unit. What differs on purpose: who waits for a way gets it side by side with many others, and where two of them choose the same place to shoot from the one who has waited longer gets it, and the other one chooses again. What an order counts of who goes through which gate is
+worked out anew in each frame in which somebody asks.
+
 ## How a game says it
 
 `GameInfo.getRules()` is `RULES_ORIGINAL` (0) or `RULES_LARGE_BATTLES` (1). `GameLogic.startNewGame` sets `Large.on` before the map loads, and the end of `GameEngine.reset` takes it back, so what a large battle has built

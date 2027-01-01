@@ -39,7 +39,7 @@ mod seeker;
 mod zones;
 pub use cells::*;
 pub use field::Viewer;
-pub use goals::{isFence, leavesFootprint, newMap};
+pub use goals::{claimGoal, isFence, leaveGoal, leavesFootprint, newMap};
 pub use groundpath::Width;
 pub use layer::*;
 pub use pathfinder::*;
@@ -164,14 +164,28 @@ pub fn fill() {
     // ---- ways
     Pathfinder_queueForPath.fill(queue::queueForPath);
     Pathfinder_processPathfindQueue.fill(queue::processPathfindQueue);
-    Pathfinder_findPath.fill(
-        |w, set, from, to, ignore| {
-            if isReady(w) { find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to)) } else { straight(w, to) }
-        },
-    );
+    Pathfinder_findPath.fill(|w, set, from, to, ignore| {
+        if !isReady(w) {
+            return straight(w, to);
+        }
+        if w.isOptimized()
+            && let Some(way) = object::Large_findPath(w, set, from, to, ignore, 0.0)
+        {
+            return way;
+        }
+        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to))
+    });
     Pathfinder_findClosestPath.fill(|w, set, from, to, blocked, pathCostMultiplier, _, ignore| {
         if !isReady(w) {
             return straight(w, to);
+        }
+        if w.isOptimized()
+            && let Some(way) = object::Large_findPath(w, set, from, to, ignore, pathCostMultiplier)
+        {
+            if let Some(end) = way.as_ref().and_then(|way| way.m_nodes.last()) {
+                *to = end.m_pos
+            }
+            return way;
         }
         find::search(w, &me(w).with(&w[set]), ignore, |search| search.findClosestPath(from, to, blocked, pathCostMultiplier))
     });
@@ -181,11 +195,21 @@ pub fn fill() {
         if !isReady(w) {
             return None;
         }
+        if w.isOptimized() {
+            let (from, end) = (*w[w.me()].getPosition(), w[original].m_nodes.last()?.m_pos);
+            if let Some(way) = object::Large_findPath(w, set, &from, &end, ObjectID::INVALID_ID, 0.0) {
+                return way;
+            }
+        }
         find::search(w, &me(w).with(&w[set]), ignore, |search| search.patchPath(&w[original], blocked))
     });
     Pathfinder_findAttackPath.fill(|w, set, from, victim, victimPos, weapon| {
         if !isReady(w) {
-            return straight(w, victimPos);
+            // Not into him, but as near as the weapon wants it
+            let way = *victimPos - *from;
+            let (far, range) = (Coord3D { z: 0.0, ..way }.length(), Weapon::getAttackDistance(w, weapon, w.me().idx(), victim) * 0.9);
+            let part = if far > range { (far - range) / far } else { 0.0 };
+            return straight(w, &Coord3D { x: from.x + way.x * part, y: from.y + way.y * part, z: victimPos.z });
         }
         find::search(w, &me(w).with(&w[set]), ObjectID::INVALID_ID, |search| search.findAttackPath(from, victim, victimPos, weapon))
     });

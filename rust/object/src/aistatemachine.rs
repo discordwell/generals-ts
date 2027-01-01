@@ -245,6 +245,8 @@ fields! {
         /// A temporary state to run for a while (usually AI_MOVE_OUT_OF_THE_WAY). It doesn't clear or reset the state machine, so that goes back to what it was doing.
         m_temporaryState: u32 = INVALID_STATE_ID, state;
         m_temporaryStateFramEnd: u32, state;
+        /// Of large battles
+        m_inCrowd: InCrowd, state;
 
         m_idle: AIIdleState, state;
         /// Of AI_MOVE_TO alone, of AI_MOVE_OUT_OF_THE_WAY alone, and of all others that are derived from AIInternalMoveToState: of the three one can be the temporary state while another waits.

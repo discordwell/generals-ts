@@ -1,0 +1,284 @@
+//! Large battles: how thousands of units find their ways and keep clear of each other. It is ours and no translation: docs/large-battles.md says how it works and why, and src/engine/large*.ts is the same in TypeScript.
+//!
+//! - **The ground** (`ground.rs`, `tile.rs`, `gates.rs`): for each kind of mover what a step onto each cell costs, cut into tiles with gates between them. **The way** (`trace.rs`, `taut.rs`, `way.rs`) is read off it, and followed (`follow.rs`).
+//! - **Groups** (`group.rs`): a place for each, and who attacks from where. `flow.rs` counts who goes through which gate.
+//! - **The crowd** (`crowd.rs`): who stands where, and how somebody gets past him.
+//!
+//! In a turn all of it is only read, by all threads at once. The ground is made anew between the batches, where the path finder's cells have changed: before all think, and before those who wait get their ways.
+//! Nothing of it has any effect in a game by the original's rules.
+
+mod crowd;
+mod flow;
+mod follow;
+mod gates;
+mod ground;
+mod group;
+mod taut;
+mod tile;
+mod trace;
+mod way;
+
+use crowd::Crowd;
+use enums::*;
+use flow::{AllWaits, Flow};
+use ground::{Kind, LargeMap};
+use math::basetype::Coord3D;
+use object::*;
+use paths::{Pathfinder, Who};
+use std::sync::Arc;
+use threads::Threads;
+use way::Attack;
+use world::{One, World};
+use xfer::State;
+
+/// What there is once of large battles
+#[derive(Default)]
+pub struct Large {
+    /// It goes up when the ground changes: what a ground or a path was made with.
+    stamp: u32,
+    flows: Vec<Flow>,
+    lastFlow: u32,
+    /// The grounds that there are, with their versions. They say all that `map` is made of, beside the cells.
+    kinds: Vec<(Kind, u32)>,
+    // What can be worked out again
+    map: LargeMap,
+    /// Of each flow, for this frame
+    waits: Vec<AllWaits>,
+    /// Kinds of movers whose ground somebody has asked for, and there was none
+    wanted: Vec<Kind>,
+    crowd: Crowd,
+    threads: Option<Arc<Threads>>,
+}
+impl One for Large {
+    const NUMBER: usize = ones::LARGE;
+}
+impl State for Large {
+    fn put(&self, to: &mut Vec<u8>) {
+        (self.stamp, self.lastFlow).put(to);
+        self.flows.put(to);
+        self.kinds.put(to);
+        self.wanted.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        *self = Large { threads: self.threads.take(), ..Default::default() };
+        let mut numbers = (0u32, 0u32);
+        numbers.take(from)?;
+        (self.stamp, self.lastFlow) = numbers;
+        self.flows.take(from)?;
+        self.kinds.take(from)?;
+        self.wanted.take(from)
+    }
+}
+
+impl Large {
+    /// The kinds of these units that have no ground yet
+    fn missing(&self, w: &Now, units: impl Iterator<Item = Obj>) -> Vec<Kind> {
+        // The one thing that kindOf asks of it: whether one plays on a part of the map only
+        let hasOutside = self.map.hasOutside(w.the::<Pathfinder>());
+        let mut all: Vec<Kind> = Vec::new();
+        for unit in units {
+            let kind = Kind::of(&group::whoOf(w, unit), hasOutside);
+            if kind.surfaces != 0 && self.map.find(kind).is_none() && !all.contains(&kind) {
+                all.push(kind)
+            }
+        }
+        all
+    }
+    /// Makes the grounds anew where the cells are others, and those that are wanted and not there yet.
+    fn renew(&mut self, w: &mut Now, wanted: &[Kind]) {
+        let Some(threads) = self.threads.clone() else { return };
+        let mut touched = std::mem::take(&mut w.the_mut::<Pathfinder>().m_cells.m_changed);
+        // Whoever has taken over a state has none, and makes those that there were.
+        let isAfterLoading = self.map.count() == 0 && !self.kinds.is_empty();
+        let before = std::mem::take(&mut self.kinds);
+        let mut all: Vec<Kind> = before.iter().map(|(kind, _)| *kind).chain(self.wanted.drain(..)).collect();
+        all.extend(wanted);
+        let isSite = |id| w.findObjectByID(id).is_some_and(|it| w[it].m_constructionPercent == 0.0);
+        let hasChanged = self.map.renew(w.the::<Pathfinder>(), &threads, &mut touched, self.stamp + 1, &all, isSite);
+        if isAfterLoading {
+            self.map.setVersions(&before)
+        } else {
+            self.stamp += hasChanged as u32
+        }
+        self.kinds = self.map.kinds();
+        w.the_mut::<Pathfinder>().m_cells.m_changed = touched;
+        if hasChanged {
+            self.forgetWaits()
+        }
+    }
+    fn forgetWaits(&mut self) {
+        self.waits = self.flows.iter().map(|_| AllWaits::new(self.map.count())).collect()
+    }
+}
+/// While nobody else is at work: the ground as it is now, for these units
+fn renewNow(w: &mut Now, units: &[Obj]) {
+    w.with(|large: &mut Large, w| {
+        let wanted = large.missing(w, units.iter().copied());
+        large.renew(w, &wanted)
+    })
+}
+/// Between two batches
+fn renewBetween(w: &mut World) {
+    let pf = w.the::<Pathfinder>();
+    if w.isExact() || !pf.m_isMapReady {
+        return;
+    }
+    let threads = w.threads.clone();
+    w.now_nobody(|w| {
+        w.with(|large: &mut Large, w| {
+            large.threads = Some(threads);
+            let mut wanted = if large.map.count() == 0 && large.kinds.is_empty() { kindsOfTemplates(w) } else { Vec::new() };
+            let waiting = w.the::<Pathfinder>().m_queuedPathfindRequests.iter().filter_map(|id| w.findObjectByID(*id));
+            wanted.extend(large.missing(w, waiting));
+            large.renew(w, &wanted)
+        })
+    })
+}
+/// Before all think
+fn beginFrame(w: &mut World) {
+    if w.isExact() {
+        return;
+    }
+    renewBetween(w);
+    let (frame, steps) = (w.frame, w.steps());
+    // Once in ten seconds: an order that nobody has any more counts nothing.
+    if frame % (10 * steps) == 0 && !w.the::<Large>().flows.is_empty() {
+        let mut used: Vec<u32> = w.all::<Object>().filter_map(|it| w[w[it].m_ai?].m_largeOrder.as_ref().map(|order| order.flow)).collect();
+        used.sort_unstable();
+        w.the_mut::<Large>().flows.retain(|flow| used.binary_search(&flow.number).is_ok())
+    }
+    let threads = w.threads.clone();
+    w.with(|large: &mut Large, w| {
+        large.forgetWaits();
+        large.map.forget();
+        large.crowd.fill(w, &threads)
+    })
+}
+/// The grounds of all that can be built and moves on the ground are made at the start of a game, so that no order has to wait for them.
+fn kindsOfTemplates(w: &W) -> Vec<Kind> {
+    let rules = rules(w);
+    let mut all = Vec::new();
+    for (_, template) in rules.TheThingFactory.iter() {
+        let is = |kind| template.m_kindof.test(kind);
+        if !template.isBuildableItem() || is(KindOfType::KINDOF_AIRCRAFT) || !is(KindOfType::KINDOF_VEHICLE) && !is(KindOfType::KINDOF_INFANTRY) {
+            continue;
+        }
+        let surfaces = surfacesOf(rules, template);
+        let isAirborne = surfaces & LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32 != 0;
+        let radius = paths::Room::of(template.m_geometryInfo.m_boundingCircleRadius).radius;
+        let kind = Kind { surfaces, isCrusher: template.m_crusherLevel > 0, radius, isInside: false };
+        if surfaces != 0 && !isAirborne && !all.contains(&kind) {
+            all.push(kind)
+        }
+    }
+    all
+}
+
+/// Of all the locomotors with which it begins
+fn surfacesOf(rules: &Rules, template: &ThingTemplate) -> u32 {
+    let Some(ai) = template.friend_getAIModuleInfo(rules) else { return 0 };
+    let locomotors = rules.moduleDatas.get::<AIUpdateModuleData>(ai).getLocomotorSet(LocomotorSetType::LOCOMOTORSET_NORMAL);
+    locomotors.into_iter().flatten().filter(|it| it.is_some()).fold(0, |all, it| all | rules.TheLocomotorStore[*it].m_surfaces)
+}
+
+/// A new order to many counts who goes where.
+fn newFlow(w: &mut Now) -> u32 {
+    let large = w.the_mut::<Large>();
+    large.lastFlow += 1;
+    large.flows.push(Flow { number: large.lastFlow, ..Default::default() });
+    large.waits.push(AllWaits::new(large.map.count()));
+    large.lastFlow
+}
+
+// ---- what others call
+
+/// Pathfinder::findPath and findClosestPath. None: it is a way for the original's search.
+fn findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID, lazy: Real) -> Option<Option<Path>> {
+    if !way::isLargeWay(w, to, ignore) {
+        return None;
+    }
+    let me = w.me();
+    let ai = w[me].m_ai.map(|ai| w.mine(ai))?;
+    let who = Who::of(w, me.idx()).with(&w[set]);
+    let order = w[ai].m_largeOrder.clone();
+    let found = match way::Mover::of(w, who) {
+        Some(mover) => mover.findPath(from, to, order.as_ref(), lazy as f64),
+        None => {
+            wantGround(w, set);
+            return None;
+        }
+    };
+    let found = found?;
+    if let Some((gates, version)) = found.counted
+        && let Some(order) = &mut w[ai].m_largeOrder
+    {
+        order.countedIn = version;
+        let (flow, kind) = (order.flow, way::kindOf(w, &Who::of(w, me.idx()).with(&w[set])));
+        if flow != 0 && !gates.is_empty() {
+            w.then(rank::COUNT, me.idx(), move |w| count(w, flow, kind, version, &gates))
+        }
+    }
+    Some(Some(found.path))
+}
+fn count(w: &mut Now, flow: u32, kind: Kind, version: u32, gates: &[u32]) {
+    let frame = w.getFrame();
+    let large = w.the_mut::<Large>();
+    let Some(at) = large.map.find(kind).filter(|at| large.map.at(*at).crowd.version == version) else { return };
+    if let Some(i) = large.flows.iter().position(|it| it.number == flow) {
+        large.flows[i].add(&large.map.at(at).crowd, gates, frame)
+    }
+}
+/// Nobody like him was there before. He goes the original's way, and the next one will find his ground.
+fn wantGround(w: &mut W, set: Mine<LocomotorSet>) {
+    let me = w.me().idx();
+    let kind = way::kindOf(w, &Who::of(w, me).with(&w[set]));
+    w.then(rank::COUNT, me, move |w| {
+        let large = w.the_mut::<Large>();
+        if large.map.find(kind).is_none() && !large.wanted.contains(&kind) {
+            large.wanted.push(kind)
+        }
+    })
+}
+fn findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<LargeAttackWay> {
+    let me = w.me();
+    let who = Who::of(w, me.idx()).with(&w[set]);
+    let order = w[me].m_ai.and_then(|ai| w[w.mine(ai)].m_largeOrder.clone());
+    let Some(mover) = way::Mover::of(w, who) else {
+        wantGround(w, set);
+        return None;
+    };
+    Some(match mover.findAttackPath(from, victim, victimPos, weapon, order.as_ref()) {
+        Some(Attack::Way(path)) => LargeAttackWay::Way(path),
+        Some(Attack::Stays) => LargeAttackWay::Stays,
+        None => LargeAttackWay::NoWay,
+    })
+}
+
+/// How far the middles of two such units have to be from each other, side by side or one behind the other
+fn roomFor(w: &W, it: Obj) -> Real {
+    let long = 2.0 * w[it].m_geometryInfo.m_majorRadius;
+    if Object::isKindOf(w, it, KindOfType::KINDOF_INFANTRY) { SHOULDER * long } else { long + 2.0 * MARGIN }
+}
+/// So much of their size keeps two soldiers apart. In the original they walk through each other, and thousands would stand in one place.
+const SHOULDER: Real = 0.6;
+/// What a unit keeps between itself and the others
+const MARGIN: Real = 1.5;
+
+/// Puts the functions that other areas call into their slots.
+pub fn fill() {
+    use slots::*;
+    Large_beginFrame.fill(beginFrame);
+    Large_beforeWays.fill(renewBetween);
+    Large_findPath.fill(findPath);
+    Large_findAttackPath.fill(findAttackPath);
+    Large_pointOnPath.fill(follow::pointOnPath);
+    Large_groupPlaces.fill(group::groupPlaces);
+    Large_placeAttackers.fill(group::placeAttackers);
+    Large_takeCellsExamined.fill(|| trace::withDesk(|desk| std::mem::take(&mut desk.work)));
+    Crowd_steer.fill(crowd::steer);
+    Crowd_placeAside.fill(crowd::placeAside);
+    Crowd_isAside.fill(crowd::isAside);
+    Crowd_isBarred.fill(crowd::isBarred);
+    Crowd_isPlaceFull.fill(crowd::isPlaceFull);
+    Crowd_settleDown.fill(crowd::settleDown)
+}

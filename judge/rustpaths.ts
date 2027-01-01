@@ -4,7 +4,12 @@
  *   node judge/rustpaths.ts <folder of Zero Hour> --start "<what>" --to <file> [--last 740] [--chance 300] [--at 1,400] [--only findPath,findAttackPath] [--generals]
  *   FAST=1 rust/x run judge-paths <file>... <folder of Zero Hour>
  *
+ *   ... --start "skirmish ...R1:..." --many gap,500 --groups 20      and with `large=1` behind the files: the ways of large battles, rust/large
+ *
+ *   ... --start "skirmish ...R1:..." --many gap,500 --last 60         and with `march=900` behind the files: the scene goes on in Rust, as in judge/many.ts
+ *
  * --start has all that a game can begin with: judge/start.ts. --chance asks so many questions more in the frames of --at, or in the last one (0: before the first one of a saved game): units that are there, for a way to places and victims by chance.
+ * --many puts a scene of tools/many.ts on the map. --groups: so many orders to groups of 1 to all of its units, each with the places that they get and the way of each of them.
  */
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -12,10 +17,12 @@ import { parseArgs } from 'node:util'
 import {
   type Bridge, Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, LocomotorSet, mountFolder, type Object as Thing, Path, PathfindCellBlock, Pathfinder, PathfindZoneManager, playGenerals, PlayerType, setStringInRegistry, type Team, Version, type Weapon,
 } from '../src/engine/all.ts'
+import * as Engine from '../src/engine/all.ts'
+import { kindsOf, type Many, placeMany, type Running } from '../tools/many.ts'
 import { nodeFolder } from './disk.ts'
 import { start as begin } from './start.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, start: { type: 'string' }, to: { type: 'string' }, last: { type: 'string', default: '740' }, chance: { type: 'string', default: '0' }, at: { type: 'string' }, only: { type: 'string' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, start: { type: 'string' }, to: { type: 'string' }, last: { type: 'string', default: '740' }, chance: { type: 'string', default: '0' }, at: { type: 'string' }, only: { type: 'string' }, many: { type: 'string' }, groups: { type: 'string', default: '0' } } })
 const [game] = positionals
 if (!game || !values.start || !values.to) throw new Error('usage: node judge/rustpaths.ts <folder of Zero Hour> --start "<what>" --to <file>')
 
@@ -48,7 +55,7 @@ class Words {
 }
 const out = new Words()
 // As `record` in rust/judge-paths/src/main.rs
-const MAP = 1, CELLS = 2, ZONES = 3, THING = 4, RELATIONS = 5, GONE = 6, ASK = 7, EXTENT = 8, HEIGHTS = 9
+const MAP = 1, CELLS = 2, ZONES = 3, THING = 4, RELATIONS = 5, GONE = 6, ASK = 7, EXTENT = 8, HEIGHTS = 9, SCENE = 10
 
 // ---- what is there
 
@@ -144,6 +151,7 @@ function tellThings(): void {
     here.add(id)
     const state = [
       teamOf(thing), isComputers(thing) ? 1 : 0, thing.getLayer(), ai ? 1 : 0, ai?.canPathThroughUnits() ? 1 : 0, ai?.getIgnoredObstacleID() ?? 0, ai?.isIdle() ? 1 : 0, thing.isDisabled() ? 1 : 0, thing.getContainedBy()?.getID() ?? 0, ai?.getPathfindGoalCell()?.x ?? 0, ai?.getPathfindGoalCell()?.y ?? 0,
+      thing.getConstructionPercent() === 0 ? 1 : 0, ai?.getPath() || ai?.isWaitingForPath() ? 1 : 0,
     ]
     const places = [pos.x, pos.y, pos.z, thing.getOrientation(), thing.getGeometryInfo().getBoundingCircleRadius()]
     const locomotor = ai?.getCurLocomotor()?.m_template?.m_name ?? '', weapon = thing.getCurrentWeapon()?.getName() ?? ''
@@ -313,6 +321,60 @@ function ask(count: number): void {
   isByChance = false
 }
 
+// ---- large battles: what no method of the path finder is
+
+const countLarge = (name: string): void => void counts.set(name, [(counts.get(name)?.[0] ?? 0) + 1, 0])
+function askLarge(number: number, thing: Thing, asks: Value[], does: () => void): void {
+  isInside = true
+  tellAll()
+  const { m_validLocomotorSurfaces, m_downhillOnly } = thing.getAIUpdateInterface()!.getLocomotorSet()
+  out.int(ASK, number, G.TheGameLogic!.getFrame(), thing.getID(), pathfinder().m_ignoreObstacleID, m_validLocomotorSurfaces, m_downhillOnly ? 1 : 0)
+  asks.forEach(tell)
+  does()
+  isInside = false
+}
+const placeAt = (x: number, y: number): Coord3D => new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
+function askGroups(count: number): void {
+  isByChance = true
+  const { lo, hi } = pathfinder().m_logicalExtent, logic = G.TheGameLogic as unknown as { m_frame: number }
+  const units: Thing[] = []
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getAIUpdateInterface()?.isDoingGroundMovement() && !it.isKindOf(KindOfType.KINDOF_IMMOBILE) && !it.isContained()) units.push(it)
+  for (let i = 0; i < count; i++) {
+    const middle = units[chance(units.length)]!.getPosition()!, many = [1, 2, 4, 5, 9, 24, 39, 40, 80, 200, 600][chance(11)]!
+    const some = [...units].sort((a, b) => Math.hypot(a.getPosition()!.x - middle.x, a.getPosition()!.y - middle.y) - Math.hypot(b.getPosition()!.x - middle.x, b.getPosition()!.y - middle.y) || a.getID() - b.getID()).slice(0, many)
+    const goal = placeAt(Math.fround((lo.x + chance(hi.x - lo.x)) * 10 + 5), Math.fround((lo.y + chance(hi.y - lo.y)) * 10 + 5))
+    for (const unit of some) pathfinder().removeGoal(unit)
+    const places: { unit: Thing; pos: Coord3D }[] = []
+    askLarge(18, some[0]!, [{ ints: [some.length, ...some.map(unit => unit.getID())] }, at(goal)], () => {
+      places.push(...Engine.largeGroupPlaces(some, goal))
+      out.int(places.length)
+      for (const { unit, pos } of places) {
+        out.int(unit.getID())
+        out.coord(pos)
+      }
+      countLarge('largeGroupPlaces')
+    })
+    places.forEach(({ unit, pos }, i) => {
+      pathfinder().findPath(unit, unit.getAIUpdateInterface()!.getLocomotorSet(), unit.getPosition()!, pos.clone())
+      if (i % 50 === 49) logic.m_frame++
+    })
+    // An attack on somebody, and on a place
+    const victim = units[chance(units.length)]!, attackers = some.filter(unit => unit !== victim && unit.getCurrentWeapon())
+    if (attackers.length > 0) askLarge(19, attackers[0]!, [{ ints: [attackers.length, ...attackers.map(unit => unit.getID()), victim.getID()] }], () => Engine.placeAttackers(attackers, victim))
+    for (const unit of attackers.slice(0, 40)) {
+      const aim = chance(4) ? victim : null, pos = aim ? victim.getPosition()! : goal
+      askLarge(17, unit, [at(unit.getPosition()), { ints: [aim?.getID() ?? 0] }, at(pos)], () => {
+        const way = Engine.largeFindAttackPath(pathfinder(), unit, unit.getAIUpdateInterface()!.getLocomotorSet(), aim, pos, unit.getCurrentWeapon()!)
+        out.int(way === null ? 0 : way === 'stays' ? 2 : 1)
+        if (way && way !== 'stays') tell({ path: way })
+        countLarge('largeFindAttackPath')
+      })
+    }
+    logic.m_frame++
+  }
+  isByChance = false
+}
+
 // ---- the game
 
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -328,6 +390,7 @@ G.TheGameEngine = new HeadlessGameEngine()
 G.TheGameEngine.init_int_char(2, ['rustpaths', '-headless'])
 begin(values.start)
 G.TheMessageStream!.propagateMessages()
+let running: Running | null = null
 const last = Number(values.last), isReplay = values.start.startsWith('replay ')
 const when = new Set((values.at ?? values.last).split(',').map(Number))
 if (values.start.startsWith('load ') && when.has(0)) ask(Math.max(1, Number(values.chance)))
@@ -335,7 +398,32 @@ for (let frames = when.has(0) ? 1 : 0; frames === 0 || (G.TheGameLogic!.isInGame
   G.TheGameClient!.updateHeadless()
   if (!isReplay) G.TheMessageStream!.propagateMessages()
   G.TheGameLogic!.UPDATE()
+  if (values.many && G.TheGameLogic!.getFrame() === 30) {
+    const [scene, count] = values.many.split(',') as [Many['scene'], string]
+    isInside = true // The scene looks for its places by the original's ways.
+    running = placeMany(Engine, { scene, count: Number(count), kinds: [] }, kindsOf(Engine))
+    isInside = false
+  }
   if (Number(values.chance) > 0 && when.has(G.TheGameLogic!.getFrame())) ask(Number(values.chance))
+  if (Number(values.groups) > 0 && when.has(G.TheGameLogic!.getFrame())) askGroups(Number(values.groups))
+}
+// The scene, for whoever goes on with it: judge-paths march=900
+if (running !== null) {
+  const { orders, units, near } = running as Running
+  tellAll()
+  out.int(SCENE)
+  out.real(near)
+  out.int(orders.length)
+  for (const { player, ids, x, y, isAttack } of orders) {
+    out.int(player, isAttack ? 1 : 0)
+    out.coord(placeAt(x, y))
+    out.list(ids)
+  }
+  out.int(units.length)
+  for (const { id, goalX, goalY } of units) {
+    out.int(id)
+    out.real(goalX, goalY)
+  }
 }
 out.int(0)
 out.done()

@@ -22,7 +22,7 @@
 //! touches him: by their numbers, and a shot from the nearest to the farthest, so that it hits the one whose centre is closest.
 
 use crate::cells::NONE;
-use crate::columns::{Columns, TOUCHED, each_bit, fours, placeOf, setOf};
+use crate::columns::{Columns, Standing, TOUCHED, each_bit, fours, placeOf, setOf};
 use crate::{Contact, PartitionManager, SETS, Shape, collidesWith};
 use enums::*;
 use math::four::F32x4;
@@ -150,6 +150,9 @@ impl PartitionManager {
                             return;
                         }
                         let other: Obj = w.at_place(place as usize);
+                        if !self.canMeet(w, me, other) {
+                            return;
+                        }
                         if !isSolid(other) {
                             return;
                         }
@@ -165,6 +168,16 @@ impl PartitionManager {
                 }
             }
         }
+    }
+    /// Of two units on the ground nobody has to know that they touch: the crowd of large battles keeps them apart. But one may run over the other, carry a bomb, or want to get in there.
+    fn canMeet(&self, w: &World, one: Obj, other: Obj) -> bool {
+        let (a, b) = (&self.standing[one.place()], &self.standing[other.place()]);
+        if a.crowd & b.crowd & inCrowd::MEMBER == 0 || (a.crowd | b.crowd) & inCrowd::TOUCHES != 0 {
+            return true;
+        }
+        let runsOver = |a: &Standing, b: &Standing| a.crusher > b.crushable || a.crusher > 0 && b.crowd & inCrowd::SQUISHABLE != 0;
+        let isTarget = |of: Obj, it: Obj| w[of].m_ai.is_some_and(|ai| w[ai].m_ignoreObstacleID.0 as u32 == w.number(it));
+        a.player != b.player && (runsOver(a, b) || runsOver(b, a)) || isTarget(one, other) || isTarget(other, one)
     }
     /// Do those in these columns look who touches them, when they have moved?
     fn looksAround(&self, set: &Columns) -> bool {

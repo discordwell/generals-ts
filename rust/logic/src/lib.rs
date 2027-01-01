@@ -60,6 +60,7 @@ fn fill() {
         contain::fill();
         powers::fill();
         paths::fill();
+        large::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
@@ -91,6 +92,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(contain::CaveSystem::default());
     w.put(GameLogic::default());
     w.put(paths::Pathfinder::default());
+    w.put(large::Large::default());
     w.put(Holes::default());
     w.knows(&[
         Object::INFO,
@@ -167,6 +169,7 @@ pub fn update(w: &mut World) {
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
     head.into_iter().for_each(|part| run(w, part));
+    Large_beginFrame(w);
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
     let behind: [(Part, fn(&mut World)); 7] = [
         (Part::paths, Pathfinder_processPathfindQueue),

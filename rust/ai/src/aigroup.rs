@@ -111,6 +111,26 @@ fn computeIndividualDestination(w: &mut W, ai: Ai, groupDest: &Coord3D, center: 
     dest
 }
 
+/// In a large battle each unit on the ground gets a place of its own in a block around the goal: these, in the order in which they set off, and all others.
+fn placeLargeGroup(w: &mut Now, group: &[Obj], pos: &Coord3D) -> (Vec<(Obj, Coord3D)>, Vec<Obj>) {
+    if w.isExact() {
+        return (Vec::new(), group.to_vec());
+    }
+    let isOnGround = |w: &mut Now, it: Obj| {
+        let Some(ai) = w[it].m_ai else { return false };
+        let canGo = !isHeld(w, it) && !Object::isKindOf(w, it, KindOfType::KINDOF_IMMOBILE);
+        canGo && AIUpdateInterface::isDoingGroundMovement(&w.be(it), ai)
+    };
+    let (units, mut others): (Vec<Obj>, Vec<Obj>) = group.iter().partition(|it| isOnGround(w, **it));
+    let mut goal = *pos;
+    clampWaypointPosition(w, &mut goal, toInt(PATHFIND_CELL_SIZE_F * 4.0));
+    let placed = if units.is_empty() { Vec::new() } else { Large_groupPlaces(w, &units, &goal) };
+    if placed.is_empty() {
+        others = group.to_vec()
+    }
+    (placed, others)
+}
+
 /// Move to given position(s)
 pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoint: bool, cmdSource: CommandSourceType) {
     const STD_WAYPOINT_CLAMP_MARGIN: Real = PATHFIND_CELL_SIZE_F * 4.0;
@@ -130,6 +150,19 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
     }
     let mut goalPos = *pos;
     clampWaypointPosition(w, &mut goalPos, toInt(STD_WAYPOINT_CLAMP_MARGIN + extraMargin));
+    let (placed, others) = placeLargeGroup(w, group, pos);
+    for (it, pos) in placed {
+        each(w, &[it], |w, ai| {
+            let me = w.me();
+            w[me].m_formationID = FormationID::NO_FORMATION_ID;
+            if addWaypoint {
+                AIUpdateInterface::aiFollowPathAppend(w, ai, &pos, cmdSource)
+            } else {
+                AIUpdateInterface::aiMoveToPosition(w, ai, &pos, cmdSource)
+            }
+        })
+    }
+    let group = &others[..];
 
     let sorted = nearToFar(w, movers(w, group), &goalPos);
     // Works better if you let the near units get the first paths... jba. Reduces collision problems later.
@@ -190,6 +223,10 @@ pub fn groupAttackObject(w: &mut Now, group: &[Obj], forced: bool, victim: Obj, 
             AIUpdateInterface::aiAttackObject(w, ai, victim, maxShotsToFire, cmdSource)
         }
     };
+    if w.isOptimized() {
+        let onGround: Vec<Obj> = movers(w, group).collect();
+        Large_placeAttackers(w, &onGround, victim)
+    }
     let pos = *w[victim].getPosition();
     for it in nearToFar(w, group.iter().copied().filter(|&it| !isHeld(w, it)), &pos) {
         // Determine if this object is a garrisoned container capable of firing! If so, order everyone inside to attack as well!
@@ -215,12 +252,15 @@ pub fn groupAttackPosition(w: &mut Now, group: &[Obj], pos: Option<Coord3D>, max
     }
 }
 pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxShotsToFire: i32, cmdSource: CommandSourceType) {
-    each(w, group, |w, ai| {
-        // isAbleToAttack
-        if w[w.me()].getCurrentWeapon().is_some() {
-            AIUpdateInterface::aiAttackMoveToPosition(w, ai, pos, maxShotsToFire, cmdSource)
-        } else {
-            AIUpdateInterface::aiMoveToPosition(w, ai, pos, cmdSource)
-        }
-    })
+    let (placed, others) = placeLargeGroup(w, group, pos);
+    for (it, pos) in placed.into_iter().chain(others.into_iter().map(|it| (it, *pos))) {
+        each(w, &[it], |w, ai| {
+            // isAbleToAttack
+            if w[w.me()].getCurrentWeapon().is_some() {
+                AIUpdateInterface::aiAttackMoveToPosition(w, ai, &pos, maxShotsToFire, cmdSource)
+            } else {
+                AIUpdateInterface::aiMoveToPosition(w, ai, &pos, cmdSource)
+            }
+        })
+    }
 }

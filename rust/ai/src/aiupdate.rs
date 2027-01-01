@@ -527,7 +527,7 @@ impl AIUpdateInterface {
         let (ignore, layer) = (w[this].m_ignoreObstacleID, w[me].m_layer);
         // sanity check - if destination cell is invalid, don't bother pathing
         let surfaces = w[set].m_validLocomotorSurfaces as u32;
-        if !w[this].m_isFinalGoal && Pathfinder_isLinePassable(w, me.idx(), surfaces, layer, &pos, destination, false, true) {
+        if w.isExact() && !w[this].m_isFinalGoal && Pathfinder_isLinePassable(w, me.idx(), surfaces, layer, &pos, destination, false, true) {
             return Self::computeQuickPath(w, this, destination);
         }
         let destinationLayer = TerrainLogic_getLayerForDestination(w, destination);
@@ -643,7 +643,19 @@ impl AIUpdateInterface {
             Self::friend_setPath(w, this, Some(path))
         } else {
             // compute a ground-based path
-            let path = Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon);
+            let way = if w.isOptimized() { Large_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon) } else { None };
+            let path = match way {
+                Some(LargeAttackWay::Way(path)) => Some(path),
+                Some(LargeAttackWay::NoWay) => None,
+                Some(LargeAttackWay::Stays) => {
+                    // All places near the victim are taken. It waits where it is, and asks again after a while.
+                    Self::destroyPath(w, this);
+                    w[this].m_pathTimestamp = w.getFrame();
+                    w[this].setUnblocked();
+                    return true;
+                }
+                None => Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon),
+            };
             Self::friend_setPath(w, this, path);
             if let Some((mut goal, _)) = Self::endOfPath(w, this) {
                 if !RTS::GENERALS() && !Weapon::isGoalPosWithinAttackRange(w, weapon, source, &goal, target) {
@@ -810,7 +822,10 @@ impl AIUpdateInterface {
         if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_IMMOBILE) {
             return UPDATE_SLEEP_FOREVER;
         }
-        Self::chooseGoodLocomotorFromCurrentSet(w, this);
+        // In a large battle each unit looks four times in thirty frames, on what ground it stands.
+        if w.isExact() || w[this].m_curLocomotor.is_none() || (w.getFrame() + w.number(me.idx())) % frames(w, 4) == 0 {
+            Self::chooseGoodLocomotorFromCurrentSet(w, this)
+        }
 
         w[this].m_blockedFrames = if w[this].m_isBlocked { w[this].m_blockedFrames + 1 } else { 0 };
         w[this].m_isBlocked = false;
@@ -826,7 +841,7 @@ impl AIUpdateInterface {
             loco.setPhysicsOptions(w);
             let isDead = w[this].m_isAiDead && !loco.template(w).m_locomotorWorksWhenDead;
             let result = isDead || Self::drive(w, this, loco, &mut blocked);
-            if !blocked && w[this].m_blockedFrames > 1 {
+            if !blocked && w[this].m_blockedFrames > 1 && w.isExact() {
                 w[this].m_blockedFrames = 1
             }
             // After our movement for the frame, update our AirborneTarget flag.
@@ -863,7 +878,8 @@ impl AIUpdateInterface {
             AIUpdateInterface_LocoGoalType::POSITION_ON_PATH => {
                 let Some(path) = Self::getPath(w, this) else { return true };
                 let pos = *w[me].getPosition();
-                let (onPathDistToGoal, goalPos) = if !Self::isDoingGroundMovement(w, this) {
+                let isOnGround = Self::isDoingGroundMovement(w, this);
+                let (onPathDistToGoal, mut goalPos) = if !isOnGround {
                     // airborne locomotor.  Get the goal and distance direct to the goal, don't consider obstacles.
                     w[path].computeFlightDistToGoal(&pos)
                 } else {
@@ -876,8 +892,18 @@ impl AIUpdateInterface {
                 };
                 let mut speed = mySpeed(w, loco);
                 let (slower, faster) = (eachStep(w, 0.95), eachStep(w, 1.05));
+                let inCrowd = if w.isOptimized() && isOnGround && !w[this].m_canPathThroughUnits {
+                    Crowd_steer(w, this, &mut goalPos, onPathDistToGoal, speed)
+                } else {
+                    None
+                };
                 let ai = &mut w[this];
-                if *blocked && speed > ai.m_curMaxBlockedSpeed {
+                if let Some(free) = inCrowd {
+                    *blocked = free < speed;
+                    // It counts as blocked when it hardly moves.
+                    ai.m_isBlocked = free < speed * 0.1;
+                    speed = free
+                } else if *blocked && speed > ai.m_curMaxBlockedSpeed {
                     speed = ai.m_curMaxBlockedSpeed;
                     if ai.m_bumpSpeedLimit > speed {
                         ai.m_bumpSpeedLimit = speed
@@ -906,7 +932,19 @@ impl AIUpdateInterface {
                 w[this].m_doFinalPosition = false;
                 true
             }
-            _ => loco.locoUpdate_maintainCurrentPosition(w),
+            _ => {
+                if w.isExact() || !Crowd_isAside(w, this) {
+                    return loco.locoUpdate_maintainCurrentPosition(w);
+                }
+                // It lets somebody pass.
+                let maxSpeed = loco.getMaxSpeedForCondition(w, damageState(w, me.idx()));
+                let way = Crowd_placeAside(w, this, maxSpeed);
+                w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_MOVING, way.is_some());
+                let Some((to, pace)) = way else { return loco.locoUpdate_maintainCurrentPosition(w) | Crowd_isAside(w, this) };
+                *blocked = pace < maxSpeed;
+                loco.locoUpdate_moveTowardsPosition(w, &to, 0.0, pace, blocked);
+                true
+            }
         }
     }
 
@@ -925,6 +963,9 @@ impl AIUpdateInterface {
             return false;
         }
         let Some(aiOther) = w[other].m_ai else { return false };
+        if w.isOptimized() && crowdKindOf(w, other) != 0 && !w[this].m_isAiDead {
+            return false; // Crowd_steer keeps them apart.
+        }
         if !Self::isDoingGroundMovement(w, this) || !Self::isDoingGroundMovement(w, aiOther) {
             return false;
         }
@@ -1150,6 +1191,14 @@ impl AIUpdateInterface {
             return;
         }
         let (pos, obj, source) = (&parms.m_pos, parms.m_obj, parms.m_cmdSource);
+        if w.isOptimized() && source == CommandSourceType::CMD_FROM_PLAYER {
+            // Whoever asks for a way again within three frames has to wait for a second or two, so that he does not ask forever. A new order of the player is no such case.
+            w[this].m_pathTimestamp = 0;
+            if w[this].m_queueForPathFrame != 0 {
+                w[this].m_queueForPathFrame = 0;
+                Pathfinder_queueForPath(w)
+            }
+        }
         match parms.m_cmd {
             C::AICMD_MOVE_TO_POSITION | C::AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING => Self::privateMoveToPosition(w, this, pos, source),
             C::AICMD_MOVE_TO_OBJECT => Self::privateMoveToObject(w, this, obj, source),

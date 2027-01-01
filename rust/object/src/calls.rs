@@ -242,6 +242,33 @@ calls! {
     fn Pathfinder_getAircraftPath(w: &mut W, to: &Coord3D) -> Option<Path> = None;
     /// Out of the way of somebody else, and of a second one
     fn Pathfinder_getMoveAwayFromPath(w: &mut Now, other: Obj, pathToAvoid: Idx<Path>, other2: Option<Obj>, pathToAvoid2: Option<Idx<Path>>) -> Option<Path> = None;
+    // large battles (crate large): asked first in a game that is not the original's, and with None the original's function goes on
+    /// Of the one whose turn it is: his way, or that there is none. `lazy` is findClosestPath's pathCostMultiplier, and 0 for findPath.
+    fn Large_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID, lazy: Real) -> Option<Option<Path>> = None;
+    fn Large_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<LargeAttackWay> = None;
+    /// Path::computePointOnPath
+    fn Large_pointOnPath(w: &mut W, path: Mine<Path>, pos: &Coord3D) -> Option<ClosestPointOnPathInfo> = None;
+    /// A place of its own for each of these units on the ground, in the order in which they should set off
+    fn Large_groupPlaces(w: &mut Now, units: &[Obj], goal: &Coord3D) -> Vec<(Obj, Coord3D)> = Vec::new();
+    fn Large_placeAttackers(w: &mut Now, units: &[Obj], victim: Obj);
+    /// On its way to `goal` a unit goes around whoever stands or drives there. `goal` becomes the point to drive to now, and the answer is how fast: `speed`, or less when somebody is in front of it. `left` is how far it has to go.
+    /// None if it is no part of the crowd.
+    fn Crowd_steer(w: &mut W, this: Mine<AIUpdateInterface>, goal: &mut Coord3D, left: Real, speed: Real) -> Option<Real> = None;
+    /// Of somebody without an order: where he goes now to let somebody pass, or back again, and how fast. None if he can stay where he is.
+    fn Crowd_placeAside(w: &mut W, this: Mine<AIUpdateInterface>, maxSpeed: Real) -> Option<(Coord3D, Real)> = None;
+    /// He stands in the way of somebody, or has to go back to his place.
+    fn Crowd_isAside(w: &W, this: Mine<AIUpdateInterface>) -> bool = false;
+    /// Does somebody bar his way who is not going anywhere? A new way could lead around him, but not past a queue.
+    fn Crowd_isBarred(w: &W, this: Mine<AIUpdateInterface>) -> bool = false;
+    /// Does he stay where he is, since those who came before him stand on his place or around it?
+    fn Crowd_isPlaceFull(w: &W, this: Mine<AIUpdateInterface>, goal: &Coord3D) -> bool = false;
+    /// He has come to the end of his way. If he stands in somebody he goes on to the next free place.
+    fn Crowd_settleDown(w: &mut W, this: Mine<AIUpdateInterface>);
+    /// Before all think, and before those who wait get their ways: the ground as it is now
+    fn Large_beginFrame(w: &mut World);
+    fn Large_beforeWays(w: &mut World);
+    /// How many cells the searches of this thread among those who stand around have looked at since this was asked last
+    fn Large_takeCellsExamined() -> u32 = 0;
     /// Whoever stands on his way is told to let him pass. `depth`: 1 for one who wants to go somewhere, and one more than what he was told (AICommandParms::m_intValue) for one who makes way himself.
     fn Pathfinder_moveAllies(w: &mut W, depth: i32);
     fn Pathfinder_moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D);

@@ -131,6 +131,12 @@ impl Path {
             path.m_cpopValid = false;
             return ClosestPointOnPathInfo { layer: PathfindLayerEnum::LAYER_GROUND, ..Default::default() };
         }
+        if w.isOptimized()
+            && let Some(point) = Large_pointOnPath(w, this, pos)
+        {
+            return point;
+        }
+        let path = &mut w[this];
         if path.m_cpopValid && path.m_cpopCountdown > 0 && isReallyClose(pos, &path.m_cpopIn) {
             path.m_cpopCountdown -= 1;
             return path.m_cpopOut.clone();
