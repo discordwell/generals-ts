@@ -313,10 +313,7 @@ export class RecorderClass extends SubsystemInterface {
 
         this.startRecording(diff, this.m_originalGameMode, rankPoints, maxFPS)
       } else if (msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) {
-        if (this.m_file !== null) {
-          this.writeToFile(msg)
-          this.stopRecording()
-        }
+        if (this.m_file !== null) this.stopRecording()
         this.m_fileName = ''
       } else {
         if (this.m_file !== null) {
@@ -425,6 +422,7 @@ export class RecorderClass extends SubsystemInterface {
   stopRecording(): void {
     this.logGameEnd()
     if (this.m_file !== null) {
+      this.writeEnd()
       this.m_file.close()
       this.m_file = null
       if (this.m_keptGame) {
@@ -446,9 +444,15 @@ export class RecorderClass extends SubsystemInterface {
   recordedSoFar(): void {
     if (this.m_file === null || !this.m_keptGame || this.m_lacks) return
     this.logGameEnd()
+    const next = this.m_file.position()
+    this.writeEnd()
     this.m_file.flush()
     LANRoomFile.recorded?.(this.getReplayDir() + this.m_fileName, winnersOf(this.m_keptGame.info))
+    this.m_file.seek(next, File_seekMode.START) // If the game goes on the next order takes the place of this end.
   }
+
+  /** In the C++ only whoever has left the game has written that, and any other recording ends with its last order: nobody who plays it sees how the game went on. */
+  private writeEnd(): void { this.writeToFile(new GameMessage(GameMessage_Type.MSG_CLEAR_GAME_DATA)) }
 
   /** Write this game message to the record file. This also writes the game message's execution frame. */
   writeToFile(msg: GameMessage): void {
