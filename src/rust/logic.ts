@@ -72,6 +72,9 @@ export interface Exports {
   play_words(): number
 }
 
+/** So much memory a program may have behind a game and still play the next one, in bytes: twice what it has behind one on a small map. */
+const LARGE = 256e6
+
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, NAMED = 20, DONE = 40, LAUNCH = 69
 
@@ -121,27 +124,53 @@ export class RustLogic {
     if (!isRead) throw new Error(this.complaints.splice(0).join('\n'))
   }
   private static async start(module: WebAssembly.Module, built: Built, share: GameFile[][], count: number, tellMissing: (names: string[]) => void, isAuto: boolean): Promise<RustLogic> {
-    const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
     const complaints: string[] = []
     const print = (line: string, isError: boolean): void => {
       ;(isError ? console.error : console.log)(line)
       if (isError && complaints.push(line) > 20) complaints.shift()
     }
+    const make = async (): Promise<Program> => {
+      const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
+      try {
+        return await load(module, { words: ['engine'], print }, helpers, {
+          share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+        })
+      } catch (error) {
+        for (const helper of helpers) helper.end()
+        throw error
+      }
+    }
+    const logic = new RustLogic(await make(), built.build, count, complaints, tellMissing, isAuto)
+    logic.make = make
+    return logic
+  }
+
+  /** Makes the program once more. Null: whoever began it can make no other one, or it is being made. */
+  private make: (() => Promise<Program>) | null = null
+  /** The memory of a program never gets smaller. So behind a game on a large map the next one begins in a new program, which is made while nobody plays. */
+  private async renew(): Promise<void> {
+    const { make, program: old } = this
+    if (!make || old.memory.buffer.byteLength <= LARGE) return
+    this.make = null
     try {
-      const program = await load(module, { words: ['engine'], print }, helpers, {
-        share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
-      })
-      return new RustLogic(program, built.build, count, complaints, tellMissing, isAuto)
+      const program = await make()
+      if (this.isPlaying || this.preparedFor) program.end()
+      else {
+        initialize(program)
+        this.program = program
+        this.exports = program.exports as unknown as Exports
+        old.end()
+      }
+      this.make = make
     } catch (error) {
-      for (const helper of helpers) helper.end()
-      throw error
+      console.warn('The engine in Rust keeps the memory of its last game.', error)
     }
   }
 
   /** For tests: the last seconds are played again, and what there is of the state is older. */
   get isHealing(): boolean { return this.together?.isHealing ?? false }
 
-  private readonly exports: Exports
+  private exports: Exports
   private beganAt = 0
   /** The frame that comes next, as Rust has left it. */
   private frame = -1
@@ -165,7 +194,7 @@ export class RustLogic {
   /** The file of a game that Rust has saved and that is just loaded. It goes on from there, and no frame runs here. */
   private loaded: Uint8Array | null = null
 
-  private readonly program: Program
+  private program: Program
   private readonly threads: number
   /** Small games are worked out on one thread. */
   private readonly areForMany: boolean
@@ -228,6 +257,7 @@ export class RustLogic {
     const mission = newMission(logic)
     logic.UPDATE()
     if (this.frame !== -1) this.end()
+    if (!logic.isInGame()) void this.renew()
     if (!isOurs(logic)) return
     this.steps = stepsOf(logic)
     this.beginOrGiveUp(logic, mission)
