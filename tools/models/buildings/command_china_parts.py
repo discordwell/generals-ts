@@ -9,11 +9,18 @@
 # portal, treads, mat, posts   a steel door frame before a wall, its steps, the mat before them; red posts at the corners of a house
 # hanging                      cloth that hangs from a bar and is waved by the game's bones
 # stars, wreath                a star in two colours, a round sign in a wreath: paint
-# rifle, tank_, atom           how far a place is from such a sign, below 0 inside it
+# rifle, tank_, atom           how far a place is from such a sign, below 0 inside it, some 25 to 32 units long
+# signboard, signs             a row of star, ring, star in strong yellow, in place of writing; a board with it on a wall, which may be torn
+# flagstones, earth            on the ground: big stones with round corners in dark joints; brown dirt along walls
+# rays, fire_edge              soot thrown out of a burnt house; how far a place is from a wall, uneven, for `ash`
+# old_tiles, old_wood, drift   tiles of a roof no two rows alike, with dirt and dark joints; the boards along its edge; how much snow or sand lies there
+# creased, sagging             how a long house breaks across, as `folded` of the toolbox; such a fold for `Brim` and `Gable`
 # reeds                        a fence of bamboo that may be broken
 from buildings.china_site import *
+from buildings import kit
 
 TURN = math.tan(math.pi / 8)
+YELLOW = rgb(255, 212, 38) * 1.25                                        # strong, for all signs that catch the eye; above white, since a whole house is toned down to the game's (`look`)
 HIP, TIMBER, GILT, PALE = rgb(184, 128, 90), rgb(58, 44, 38), rgb(236, 186, 62), rgb(232, 214, 168) * 1.24
 side_of = lambda i: (V(math.cos(math.radians(45 * i)), math.sin(math.radians(45 * i)), 0), V(-math.sin(math.radians(45 * i)), math.cos(math.radians(45 * i)), 0))
 def eight(x, y, r):
@@ -31,10 +38,55 @@ def convex(u, v, *shapes):
     """How far places are from the nearest of these shapes, each a list of corners against the clock that has none inwards."""
     def one(q): q = np.array(q, float); d = unit(np.roll(q, -1, 0) - q); return np.max([(u - x) * b - (v - y) * a for (x, y), (a, b) in zip(q, d)], 0)
     return np.min([one(q) for q in shapes], 0)
-def rifle(u, v): return convex(u, v, [(-5.6, -.9), (-2.6, .1), (-2.6, .8), (-5.6, .4)], [(-2.7, 0), (1.4, 0), (1.4, .95), (-2.7, .95)], [(1.3, .2), (3.3, .25), (3.3, .95), (1.3, .95)], [(3, .4), (5.8, .4), (5.8, .8), (3, .8)], [(4.9, .7), (5.5, .7), (5.35, 1.5), (5.05, 1.5)], [(-2.3, -1.5), (-1.5, -1.5), (-1., .1), (-1.9, .1)], [(.7, -2.3), (1.6, -2.), (.9, .1), (-.3, .1)])
-def tank_(u, v): return convex(u, v, [(-4.2, -2.), (3.6, -2.), (4.8, -.6), (4.3, .2), (-4.6, .2), (-4.8, -.7)], [(-2.8, .1), (2.3, .1), (2.3, .7), (1.2, 1.7), (-2.3, 1.7)], [(1.9, .75), (6.2, 1.05), (6.2, 1.45), (1.9, 1.3)])
-def atom(u, v): q, a = np.hypot(u, v), np.degrees(np.arctan2(v, u)) % 120; return np.minimum(np.minimum(np.maximum(np.maximum(1.7 - q, q - 4.6), np.radians(np.abs(a - 90) - 29) * q), q - 1.), np.abs(q - 5.6) - .4)
+def rifle(u, v):
+    """Its barrel towards u, its magazine towards -v."""
+    return convex(u, v, [(-16, -4.), (-9.2, -1.2), (-8.6, 1.3), (-15.6, -.2)], [(-9, -1.3), (1.7, -1.3), (1.7, 1.5), (-9, 1.5)], [(-7.8, 1.4), (.8, 1.4), (.2, 2.2), (-7.2, 2.2)], [(1.5, -1), (8.2, -.6), (8.2, 1.5), (1.5, 1.7)], [(8, 0), (16, 0), (16, .95), (8, .95)], [(12.5, .8), (14.1, .8), (13.7, 2.7), (12.9, 2.7)],
+                  [(14.9, -.2), (16.4, -.2), (16.4, 1.15), (14.9, 1.15)], [(-7.6, -4.9), (-5.5, -5.1), (-4.1, -1.2), (-6.7, -1.2)], [(-1.9, -1.2), (-1.4, -3.9), (1.9, -3.4), (1.6, -1.2)], [(-1.4, -3.8), (.1, -6.6), (3.2, -5.2), (1.9, -3.3)])
+def tank_(u, v):
+    """From its left side, its gun towards u; its wheels are rings that the ground shows through."""
+    wheels = np.min([np.abs(np.hypot(u - q, v + 2.5) - 1.2) - .24 for q in (-8.6, -4.5, -.4, 3.7, 7.8)], 0)
+    return np.maximum(convex(u, v, [(-10.6, -4.3), (9.6, -4.3), (12, -2.1), (11.5, -.8), (-11.8, -.8), (-12.2, -2.3)], [(-12, -1), (11.3, -1), (8.9, .9), (-11.4, .9)], [(-7, .7), (4.4, .7), (5.2, 1.9), (2.4, 3.9), (-5, 3.9), (-7.3, 2.4)], [(3.7, 1.7), (15, 2.5), (15, 3.4), (3.7, 2.9)], [(13.2, 2.1), (15.2, 2.2), (15.2, 3.7), (13.2, 3.6)], [(-3.3, 3.7), (-.5, 3.7), (-.9, 4.9), (-2.9, 4.9)]), -wheels)
+def atom(u, v):
+    """The sign for radiation in a ring."""
+    q, a = np.hypot(u, v), np.degrees(np.arctan2(-v, u)) % 120; return np.minimum(np.minimum(np.maximum(np.maximum(3.1 - q, q - 7.9), np.radians(np.abs(a - 90) - 27) * q), q - 1.5), np.abs(q - 10.2) - .62)
+def signboard(c, on, u, v, wide, high, field=rgb(42, 34, 32), sign=YELLOW):
+    """star, ring, star .. as often as there is room, between two lines: it stands where the original has writing, and is nobody's flag."""
+    r = high * .3; n = max(1, int((wide / 2 - 1.6 * r) / (2.5 * r))); d = np.minimum(wide / 2 - np.abs(u), high / 2 - np.abs(v)); c.lay(on * step(-.05, .05, d), field); c.lay(on * band(high * .05, high * .05 + .36, d, .06), sign); k = np.clip(np.round(u / (2.5 * r)), -n, n); p = u - k * 2.5 * r; star_ = (k + n) % 2 == 0
+    c.lay(on * star_ * step(.07, -.07, star(p, v, r)), sign); c.lay(on * ~star_ * band(r * .42, r * .82, np.hypot(p, v), .06), sign); c.lies -= on * step(-.05, .05, d)
+def signs(b, M, wide, high, field=rgb(42, 34, 32), torn=0., seed=1):
+    """A board with such a row. M, torn: as of `banner`."""
+    def coat(c):
+        signboard(c, c.all, c.a, c.b, wide, high, field); dirt = cloud(c.L * (1, .6, 1), .45, seed + 8, 2); c.col = c.col * (.84 + .3 * dirt)[:, None]; torn and c.lay(.95 * step(.62, .4, (c.b / high + .5) + .5 * (c.a / wide) + .6 * (dirt - .5) + .5 * (1 - torn)), SOOT)
+    o = [(-wide / 2, -high / 2), (wide / 2, -high / 2), (wide / 2, high / 2), (-wide / 2, high / 2)]; b.add([panel(put((0, 0, .22)), o if not torn else bitten(o, [(-wide / 2, -high / 2, high * .8 * torn), (wide * .2, -high / 2, high * .45 * torn)], seed))], coat, M, fine=1.3); q = [(M @ (x * wide / 2, y * high / 2, .2, 1))[:3] for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; bars(b, [e for i, e in enumerate(zip(q, q[1:] + q[:1])) if not torn or i in (1, 2)], .24, BLACK_, 4)
 def studs(c, on, way, pitch=2.2, colour=GILT): c.lay(on * step(.62, .5, np.abs(way / pitch % 1 - .5) * 2), colour)
+
+def flagstones(c, size, inside, seed=4, pale=rgb(204, 197, 164), joint=rgb(104, 92, 58)):
+    """Big flat stones with round corners, no two alike in size and tone, in broad dark joints of earth and moss. size: of a cell; inside: f(x, y), where there are any (asked for the middle of each). Out: where stones are, 0 to 1."""
+    row = np.floor(c.y / size[1]); near, tone = np.full(len(row), 9.), np.zeros(len(row)); warp = .16 * (cloud(c.P, .5, seed, 2) - .5)
+    for j in (-1, 0, 1):
+        r = row + j; u = c.x / size[0] + .5 * (r % 2); col = np.floor(u)
+        for i in (-1, 0, 1):
+            k = col + i; dice_ = lambda n: kit.chance(r, k, seed=seed + n); x, y = (k + .5 - .5 * (r % 2)) * size[0], (r + .5) * size[1]; d = ((np.abs((c.x - x - dice_(1) + .5) / (size[0] * (.4 + .06 * dice_(2)))) ** 5 + np.abs((c.y - y - .8 * dice_(3) + .4) / (size[1] * (.4 + .06 * dice_(4)))) ** 5) ** .2 + warp); d = np.where(inside(x, y), d, 9.); new = d < near; near = np.where(new, d, near); tone = np.where(new, dice_(5), tone)
+    stone = step(1.03, .95, near); c.lay(.82 * step(1.42, 1.14, near) * step(.2, .5, cloud(c.P, .6, seed + 3, 2)), joint); c.lay(.95 * stone, mix(pale * .84, pale * 1.1, tone)); c.col = c.col * (1 + stone * (.1 * band(.74, .93, near, .05) - .07 * step(.7, .3, near)) - .16 * stone * step(.5, .66, cloud(c.P, .3, seed + 9, 3)))[:, None]; return stone
+def earth(c, near, reach=7., much=.9, seed=31, colour=rgb(84, 66, 36)):
+    """Brown dirt that rain has washed to the foot of a wall. near: how far from it each point is. Out: how much lies there."""
+    n, f = cloud(c.P, .13, seed, 3), cloud(c.P, .62, seed + 4, 2); k = much * step(1., .12, near / (reach * (.2 + 1.6 * n)) + .7 * (f - .5)); c.lay(k, colour * (.82 + .4 * f)[:, None]); return k
+def rays(c, x, y, r, long, seed=1, much=.7):
+    """Soot thrown out of a house that has burnt: streaks away from x, y, from r on, no two as long."""
+    a, q = np.arctan2(c.y - y, c.x - x), np.hypot(c.x - x, c.y - y) - r; way = np.stack([np.cos(a), np.sin(a), 0 * a], -1); far = long * (.1 + 1.5 * men.noise(way * 3.1 + 7, 1., seed)); k = much * step(.4, .66, .7 * men.noise(way * 11 + 3, 1., seed + 1) + .3 * cloud(c.P, .8, seed + 2, 2)) * step(1.1, .25, q / far) * (q > -4); c.col = mix(c.col, np.minimum(c.col, SOOT), k); c.lies -= .8 * k
+def fire_edge(c, near, least, most, seed=1):
+    """For `ash`: 0 at a wall (near: how far each point is from it), 1 where the cinders before it end, which is from `least` to `most` away."""
+    n = np.clip(1.9 * (men.noise(c.P * V(1, 1, 0), .11, seed) - .5) + .5, 0, 1); return np.maximum(near, 0) / (least + (most - least) * n ** 1.6)
+def creased(x, y, down):
+    """As `folded`, for a long house: lines across it at the places x and along it at y, and for each x how far it has come down at each y. Between them it goes evenly, and no slanting line cuts what gives way: a third of the triangles."""
+    x, y, D = (np.array(q, float) for q in (x, y, down))
+    def f(at):
+        p, q = np.clip(np.asarray(at)[:, 0], x[0], x[-1]), np.clip(np.asarray(at)[:, 1], y[0], y[-1]); i, j = (np.clip(np.searchsorted(w, k, 'right') - 1, 0, len(w) - 2) for w, k in ((x, p), (y, q))); lx, ly = np.diff(x)[i], np.diff(y)[j]; u, v = (p - x[i]) / lx, (q - y[j]) / ly; a, b, c, d = D[i, j], D[i + 1, j], D[i, j + 1], D[i + 1, j + 1]
+        return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v, np.stack([((b - a) * (1 - v) + (d - c) * v) / lx, ((c - a) * (1 - u) + (d - b) * u) / ly], 1), i * len(y) + j
+    return f, [(V(q, 0), V(1., 0)) for q in x[1:]] + [(V(0, q), V(0, 1.)) for q in y[1:-1]]
+def sagging(fold):
+    """The same for `Brim` and `Gable`, whose nets follow it by themselves."""
+    return lambda x, y: fold[0](np.c_[np.ravel(x), np.ravel(y)])[0].reshape(np.shape(x))
 
 
 # ---------------------------------------------------------------- roofs with eight sides
@@ -49,9 +101,25 @@ class Brim:
     def skin(o, i, paint):
         """c.t runs along the side, c.s up the slope from the eaves."""
         n, t = side_of(i)
-        def coat(c): q = c.L - V(o.x, o.y, 0); c.t, c.s = q @ t, (o.r0 - q @ n) * 1.06; c.side = i; paint(c)
+        def coat(c): q = c.L - V(o.x, o.y, 0); c.t, c.s = q @ t, (o.r0 - q @ n) * 1.06; c.side, c.high = i, (o.r0 - o.r1) * 1.06; paint(c)
         return coat
     def spot(o, degrees, r, up=0.): i = round(degrees / 45); return o.at(i % 8, math.tan(math.radians(degrees - 45 * i)) / TURN, r, up)
+CLAY = rgb(166, 98, 62), rgb(150, 108, 72), rgb(126, 106, 84), rgb(178, 130, 84), rgb(140, 84, 56)
+def old_tiles(pitch=1.8, tile=3.3, bright=1., seed=3):
+    """Tiles of a `Brim` or a `Gable` that have lain there for long: each row has its own tone from red-brown to grey-brown, some are patched with others, dark joints between some rows, dirt below the ridge and at the eaves."""
+    def paint(c):
+        row = np.floor(c.t / pitch + .5); who = lambda *n, k=0: kit.chance(*n, seed=seed + k); side = c.t * 0 + 7. * (c.side + 2); tint = who(np.floor(row / 2), side); down = (c.s + tile * who(row, side, k=1)) / tile; col = np.floor(down); tone = np.array(CLAY)[np.clip((.72 * tint + .28 * who(row, side, k=2)) * 5, 0, 4).astype(int)]; odd = who(row, side, col, k=3)
+        c.lay(c.all, rgb(154, 104, 68)); c.col = mix(c.col, tone, .8); c.col = mix(c.col, np.array(CLAY)[(odd * 4.99).astype(int)], .62 * (odd > .78)); c.col = c.col * (bright * (.9 + .2 * who(row, side, col, k=4)) * (.8 + .28 * ridges(c.t, pitch)))[:, None]
+        lip = np.abs(down % 1 - .5); gap = np.abs((c.t / pitch) % 1 - .5) * pitch; c.col = c.col * (1 - .26 * step(.43, .49, lip) - .5 * (who(np.floor(c.t / pitch), side, k=6) > .55) * step(.42, .12, gap + .25 * (cloud(c.P, 1.2, seed, 2) - .3)))[:, None]
+        dirt = cloud(np.c_[c.t * .55, c.s * .16, c.t * 0 + side], 1., seed + 5, 3); low = np.maximum(step(3.4, .2, c.s + 3 * (dirt - .5)), .8 * step(c.high - 3.2, c.high - .2, c.s + 3 * (dirt - .5))); c.col = mix(c.col, c.col * .5 + rgb(64, 52, 36) * .18, np.clip(.75 * low + .5 * step(.54, .7, dirt), 0, 1)); c.rough[:] = .85; drift(c, .18 + .82 * step(.42, .6, cloud(c.P, .1, seed + 8, 3)) + .4 * step(2.4, .4, c.s))
+    return paint
+def drift(c, much):
+    """Snow, and on a desert the film of sand, lies on what is level only as thick as this, 0 to 1: a roof or a yard without it would be white all over, or one pale brown."""
+    c.lies += np.clip(much, 0, 1) - 1
+def old_wood(base=rgb(198, 146, 98), long=5.4, seed=6):
+    """The boards along the edge of such a roof: one beside the other, unlike in tone, grey where the weather gets at them."""
+    def paint(c): at = c.t / long; n = np.floor(at); e = np.abs(at % 1 - .5) * long; grain = cloud(np.c_[c.t * .22, c.P[:, 2] * 2.4 + c.s * 2.4, n], 1., seed, 2); c.lay(c.all, base, .85); c.col = c.col * (.82 + .3 * kit.chance(n, n * 0 + getattr(c, 'side', 0), seed=seed) + .22 * (grain - .5))[:, None]; c.col = mix(c.col, rgb(142, 130, 112), .5 * step(.5, .72, cloud(c.P, .35, seed + 2, 2))); c.col = c.col * (1 - .55 * step(long / 2 - .34, long / 2 - .1, e))[:, None]; drift(c, .5)
+    return paint
 def along_(n): s = np.linspace(-1, 1, n); return np.sign(s) * np.abs(s) ** .8                # places along a side, closer where its corners rise
 def tiles_on(b, o, paint=None, sides=range(8), rows=5, n=6, torn=(), net=(7, 12), **k):
     """torn: the sides that get a net fine enough to tear holes into."""
@@ -59,12 +127,12 @@ def tiles_on(b, o, paint=None, sides=range(8), rows=5, n=6, torn=(), net=(7, 12)
 def moulding(b, o, r, section, paint=None, sides=range(8), n=6, torn=(), **k):
     """An edge that runs round the roof at r from its middle. section: (further out than r, above the tiles), from outside below over its top to the inside."""
     for i in sides:
-        s = along_(n if i not in torn else 12); _, t = side_of(i); q = np.array(section, float); sheets = []
+        s = along_(n if i not in torn else 10); _, t = side_of(i); q = np.array(section, float); sheets = []
         for a, e in zip(q, q[1:]): net = np.stack([o.at(i, s, r + w[0], w[1]) for w in (a, e)]); g = np.cross(np.broadcast_to(t, net[0].shape), net[1] - net[0]); sheets.append(grid(net, np.broadcast_to(unit(g), net.shape)))
         b.add(sheets, o.skin(i, b.painter(paint)), **{'fine': .8, **k})
 def hips(b, o, r=.55, paint=None, tip=1., sides=range(8), **k):
     """tip: how much their ends turn up."""
-    w = np.linspace(o.r0 + .1, o.r1, 5); ends = np.array([.9 * tip, .15 * tip, 0, 0, 0]); [b.tube(o.at(i, 1, w, .2 + ends), np.r_[r * .7, np.full(4, r)], paint if paint is not None else HIP, 5, **{'fine': .6, **k}) for i in sides]
+    w = np.linspace(o.r0 + .1, o.r1, 5); ends = np.array([.9 * tip, .15 * tip, 0, 0, 0]); [b.tube(o.at(i, 1, w, .2 + ends), np.r_[r * .7, np.full(4, r)], paint if paint is not None else HIP, 4, **{'fine': .6, **k}) for i in sides]
 def bars(b, ends, r, paint, cols=3):
     """As `rods`, for what is so thin that nobody sees that it has three sides and no ends: a third of the room in the file."""
     long = {}; [long.setdefault(round(math.dist(a, e), 1), []).append(along(a, e)) for a, e in ends]
@@ -86,7 +154,7 @@ def railing_on(b, x, y, r, z, sign=0., signs=(), gone={}, bays=1, thick=.3, cros
             if n in gone.get(i, ()): continue
             u, w = n / bays, (n + 1) / bays; rails += [(at(u, h), at(w, h)) for h in (lo + .4, hi - thick)]; posts_ |= {(at(t, lo), at(t, hi)) for t in (u, w)}; bars_ += [(at(u, lo + .5), at(w, hi - thick)), (at(u, hi - thick), at(w, lo + .5))]
         if sign and i in signs and not gone.get(i): m, (n, _) = V(*at(.5, (lo + hi) / 2)), side_of(i); star_disc(b, along(m, m + n), sign)
-    bars(b, rails, thick, rail); bars(b, sorted(posts_), thick * 1.3, cross, 4); bars(b, bars_, thick * .7, cross)
+    bars(b, rails, thick, rail); bars(b, sorted(posts_), thick * 1.3, cross, 3); bars(b, bars_, thick * .7, cross)
 def beam_round(b, plan, z, thick, paint, bites=()):
     """A beam round a house; where a bite has been taken it ends."""
     left = runs(plan, bites) if bites else None; [b.walls(q, z, thick, paint=paint, closed=left is None) for q in (left if left is not None else [plan])]
@@ -108,19 +176,19 @@ class Gable:
         if o.sag: P[..., 2] -= o.sag(P[..., 0], P[..., 1])
         return P
     def slope(o, side, paint):
-        def coat(c): c.t, c.s = c.L[:, 0], (o.w - side * (c.L[:, 1] - o.y)) * 1.1; c.side = side; paint(c)
+        def coat(c): c.t, c.s = c.L[:, 0], (o.w - side * (c.L[:, 1] - o.y)) * 1.1; c.side, c.high = side, o.w * 1.1; paint(c)
         return coat
-def ridge(b, o, paint, z=-.2, past=.7, gap=None, n=1):
-    """The beam on the ridge in n pieces, which follow it where it has given way. gap: (from, to) along X, where it has broken out."""
-    x = np.linspace(o.x[0] - past, o.x[1] + past, n + 1); at = lambda q: (q, o.y, o.at(1, (q - o.x[0]) / (o.x[1] - o.x[0]), 1, z)[2])
+def ridge(b, o, paint, z=-.2, past=.7, gap=None, n=1, bends=()):
+    """The beam on the ridge in n pieces, which follow it where it has given way. gap: (from, to) along X, where it has broken out; bends: places where it has a kink."""
+    x = sorted({*np.linspace(o.x[0] - past, o.x[1] + past, n + 1), *bends, *(gap or ())}); at = lambda q: (q, o.y, o.at(1, (q - o.x[0]) / (o.x[1] - o.x[0]), 1, z)[2])
     for a, e in zip(x, x[1:]):
-        if not (gap and e > gap[0] and a < gap[1]): b.bar(at(a), at(e), [(-.95, 0), (.95, 0), (.75, 1.1), (-.75, 1.1)], paint, w=.2 if n == 1 else .1)
-def gable_roof(b, o, paint=None, edge=None, n=13, rows=6, **k):
-    """Tiles on both slopes, a board along the eaves and the ends."""
+        if not (gap and gap[0] <= (a + e) / 2 <= gap[1]): b.bar(at(a), at(e), [(-.95, 0), (.95, 0), (.75, 1.1), (-.75, 1.1)], paint, w=.2 if n == 1 else .1)
+def gable_roof(b, o, paint=None, edge=None, n=13, rows=6, at=None, **k):
+    """Tiles on both slopes, a board along the eaves and the ends. at: the columns of its net, 0 to 1 along the ridge, closer where it is torn."""
     edge = edge if edge is not None else HIP
     for s in (1, -1):
-        u, v = np.linspace(0, 1, n), np.linspace(0, 1, rows); b.add(sheet_up(o.at(s, u[None], v[:, None])), o.slope(s, paint or tiled()), **k)
-        low = [o.at(s, u, q, h) for q, h in ((-.012, -1.), (-.02, .3), (.075, .5), (.08, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, n, 3))) for p, q, w in zip(low, low[1:], (V(0, s, 0), V(0, 0, 1.), V(0, -s, 0)))], edge, fine=.7)
+        u, v = np.linspace(0, 1, n) if at is None else np.asarray(at), np.linspace(0, 1, rows); b.add(sheet_up(o.at(s, u[None], v[:, None])), o.slope(s, paint or tiled()), **k)
+        low = [o.at(s, u, q, h) for q, h in ((-.012, -1.), (-.02, .3), (.075, .5), (.08, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, len(u), 3))) for p, q, w in zip(low, low[1:], (V(0, s, 0), V(0, 0, 1.), V(0, -s, 0)))], edge, fine=.7)
         for e, out in ((0, -1), (1, 1)):                                  # the board along the slope at each end
             long = o.x[1] - o.x[0]; line = [o.at(s, e + out * d / long, v, h) for d, h in ((.25, -1.3), (.3, .45), (-1.5, .5), (-1.6, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, rows, 3))) for p, q, w in zip(line, line[1:], (V(out, 0, 0), V(0, 0, 1.), V(-out, 0, 0)))], edge, fine=.7)
 def horn(b, a, out, long=4.2, high=3., wide=.95, paint=None):
@@ -141,7 +209,7 @@ def treads(b, x, y, turn, wide, long=3., high=1.3, z=.9, n=2, paint=None):
     for i in range(n): b.box((-.5, long * (n - i) / n), (-wide / 2, wide / 2), (-.5, z + high * (i + 1) / n), paint, at=[M], w=.2, fine=.8)
 def mat(c, x, y, r=(2.6, 2.6)):
     """Painted on the ground: black with a red border and a golden sign."""
-    d = np.maximum(np.abs(c.x - x) - r[0], np.abs(c.y - y) - r[1]); c.lay(step(.1, -.1, d), rgb(176, 42, 32)); c.lay(step(-.45, -.6, d), rgb(42, 38, 38)); q = np.hypot(c.x - x, c.y - y); c.lay(band(1.35, 1.75, q, .08), GILT); c.lay(step(.08, -.08, star(c.y - y, c.x - x, 1.05)), GILT)
+    d = np.maximum(np.abs(c.x - x) - r[0], np.abs(c.y - y) - r[1]); c.lay(step(.1, -.1, d), rgb(176, 42, 32)); c.lay(step(-.45, -.6, d), rgb(42, 38, 38)); q = np.hypot(c.x - x, c.y - y); c.lay(band(1.35, 1.75, q, .08), GILT); c.lay(step(.08, -.08, star(c.y - y, c.x - x, 1.05)), GILT); c.lies -= .8 * step(.2, -.1, d)
 
 
 # ---------------------------------------------------------------- cloth
