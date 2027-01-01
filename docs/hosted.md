@@ -157,7 +157,7 @@ and so none is lost and none counts twice. Where the first one had confirmed mor
 - **Who stops the engine by an order again and again** is not heard any more: the second time if it was surely his, the third time if others had given orders in the same step. A computer plays for him to the end, and the others see that as of anybody who is gone. A stop in a step without orders counts for nobody.
 - **A match to which nobody comes back** is over after half an hour, and at once when its room wants the next one: the relay may have ended it while the machine was not there to hear it.
 - Without a second machine the one keeps the state itself, each minute.
-- `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
+- `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on. `node tools/hostedroom.ts FOLDER --dies` does it once with two real pages, in a pause, and plays on to the score.
 
 ## The computer of a player
 

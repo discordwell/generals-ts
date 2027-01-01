@@ -11,6 +11,7 @@
  * --one            the room is one for more than eight: nobody chooses it, the relay has a machine play (ONE_RUNS in src/net/runs.ts), and the room says who runs the game
  * --over           each page works the match out, as usual, and while it runs one bit of the guest's game is turned twice (src/net/goesover.ts): the second time the match goes over to the machine, and is played there to its end. It says how long
  *                  each page had nothing new to show. 'rust/x wasm web' has to have made the engine before
+ * --dies           two machines stand by for each other. In the middle of the first match both ask for a pause, and in it the one that plays is killed: the match goes on at the other one, nobody reads that it is paused, and the orders of both count
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
  * --pass WORD      with --at: that with which the host gets a machine for his room there. Only he has it
@@ -38,7 +39,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  page: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
+  page: { type: 'boolean', default: false }, dies: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -53,12 +54,16 @@ function build(): string {
 }
 const program = at || values.page ? '' : values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
 writeFileSync(join(out, 'key'), key)
-const host: ChildProcess | null = at || values.page ? null : spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
 const saidByHost: string[] = []
-if (host) for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
-  saidByHost.push(line)
-  console.log(`[host] ${line}`)
-})
+function startHost(which: number): ChildProcess {
+  const other = values.dies ? [`other=127.0.0.1:${port + 1 - which}`] : [], host = spawn(program, ['stand', `port=${port + which}`, `key=${join(out, 'key')}`, `save=${join(out, `host-${port}-${which}`)}`, ...other], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
+    saidByHost.push(line)
+    console.log(`[host${values.dies ? ` ${which + 1}` : ''}] ${line}`)
+  })
+  return host
+}
+const hosts = at || values.page ? [] : values.dies ? [startHost(0), startHost(1)] : [startHost(0)]
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const eyes: import('./eyes.ts').Eyes
@@ -134,6 +139,21 @@ async function goesOver(players: readonly Player[]): Promise<void> {
     console.log(`${name}: nothing new for ${Math.round(seen[at]![0] - seen[from]![0])} ms when it went over, and ${Math.round(longest!)} ms at the longest in all`)
   }
 }
+/** The one that plays is killed while the match is paused. */
+async function dies(players: readonly Player[]): Promise<void> {
+  await sleep(Number(values.minutes) * 30_000)
+  for (const { game } of players) await game.evaluate('guest.line.askPause(true)')
+  for (const player of players) await player.until('the pause', () => player.game.evaluate("guest.line.stands?.why === 'pause'"), 10)
+  // What somebody orders in a pause has come, and is told him to have come, before a step has run.
+  for (const { game } of players) await game.ask(() => Engine.G.TheMessageStream!.appendMessage_GameMessage_Type(Engine.GameMessage_Type.MSG_DO_STOP))
+  await sleep(2000)
+  const which = saidByHost.filter(line => line.startsWith('follows match')).length, leads = (await Promise.all([0, 1].map(async i => (await fetch(`http://127.0.0.1:${port + i}/health`)).ok))).indexOf(true), from = performance.now()
+  if (which === 0 || leads < 0) throw new Error('the second machine does not stand by')
+  hosts[leads]!.kill('SIGKILL')
+  for (const player of players) await player.until('the match at the other machine', () => player.game.evaluate('guest.line.stands === null && !guest.hosted.isLost'), 20)
+  console.log(`the machine that played is dead, and both go on at the other one after ${((performance.now() - from) / 1000).toFixed(1)} s`)
+  hosts[leads] = startHost(leads)
+}
 interface Served { address: string; ticket: string; kill(): void; end(): void }
 /** A web server that leads everybody on to this port, and how it dies. */
 async function leadTo(to: number, port: number): Promise<() => void> {
@@ -169,7 +189,7 @@ async function serveHere(): Promise<Served> {
 /** At the address of the evening. */
 const servedThere = (): Served => ({ address: new URL('/', at).href, ticket: '', kill() {}, end() {} })
 values.twins ||= values.named
-Object.assign(process.env, values.page ? { ONE_RUNS: '1' } : { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key, ...((values.one || values.over) && { ONE_RUNS: '1' }) })
+Object.assign(process.env, values.page ? { ONE_RUNS: '1' } : { MACHINES: [port, ...(values.dies ? [port + 1] : [])].map(port => `ws://127.0.0.1:${port}`).join('+'), MACHINES_KEY: key, ...((values.one || values.over) && { ONE_RUNS: '1' }) })
 const { address, ticket, kill, end } = at ? servedThere() : values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
 try {
@@ -258,7 +278,7 @@ try {
       console.log(values.named ? 'the server of the name is dead' : 'the first relay is dead')
     }, Number(values.minutes) * 30_000))
     let begun = (): void => {}
-    const hasBegun = new Promise<void>(done => (begun = done)), over = values.over && match === 1 ? hasBegun.then(() => goesOver(players)) : null
+    const hasBegun = new Promise<void>(done => (begun = done)), over = match > 1 ? null : values.over ? hasBegun.then(() => goesOver(players)) : values.dies ? hasBegun.then(() => dies(players)) : null
     await Promise.all([first.play(match, 1 + match, false, () => void (runs(), begun())), second.play(match, 2 + match, true, () => {}, over), over])
     for (const player of players) for (const [what, { count, first }] of player.robot.faults) player.say(`${count} times: ${what} (first: ${first})`)
   }
@@ -279,7 +299,7 @@ try {
   for (const player of players) await player.shot('stuck')
 } finally {
   await Promise.all(players.map(({ game }) => game.close().catch(() => {})))
-  host?.kill()
+  for (const host of hosts) host.kill()
   end()
 }
 process.exit()

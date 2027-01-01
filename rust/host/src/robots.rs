@@ -243,7 +243,8 @@ impl Guest {
         let bytes = up.write();
         for _ in 0..3 {
             self.lineTurn = (self.lineTurn + 1) % 3;
-            if let Some(line) = &mut self.lines[self.lineTurn] {
+            // He may just have heard that he shall come again, and then he has none.
+            if let Some(line) = self.lines.get_mut(self.lineTurn).and_then(Option::as_mut) {
                 return line.send(&bytes);
             }
         }

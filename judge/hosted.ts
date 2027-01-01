@@ -7,7 +7,7 @@
  *
  * Two programs stand by for each other. So many times the one that leads is killed, at any moment, and started again some seconds later. Everybody has to go on with the other one within ten seconds, no letter may be spoilt, and the two have to
  * come to the same sums. --orders: milliseconds between two orders of a guest, 0: none. --watchers 2 --late 20: so many more who watch, so many seconds behind. --away 20: the first guest is gone for so long, a computer plays for him from the tenth second on, and he
- * gets his army back. --led: computers lead the armies of the guests, as in a whole match.
+ * gets his army back. --led: computers lead the armies of the guests, as in a whole match, which it is only with --orders 0.
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -132,9 +132,9 @@ if (values.watchers !== '0' && (behind < Number(values.late) - 0.5 || behind > N
 for (const machine of [first, second]) for (const line of machine.said.split('\n')) if (/differ|panicked|is over|no longer/.test(line)) faults.push(line)
 console.log([...first.said.split('\n'), ...isLong ? [] : ['-- the other one', ...second.said.split('\n')]].filter(line => !line.startsWith('ticket')).join('\n').trim())
 console.log(lines.length > 12 ? [...lines.slice(0, 6), `... ${lines.length - 6} more`].join('\n') : lines.join('\n'))
-// Two minutes after the beginning a computer has built more than he began with. A match in which nobody plays is quick and says nothing.
+// Two minutes after the beginning a computer has built more than he began with. A match in which nobody plays is quick and says nothing. Where the guests give orders they send the builders of their computers about, and nothing is built.
 const grown = lines.slice(0, Number(values.people)).filter(line => Number(/, (\d+) units of his own/.exec(line)?.[1]) > 6).length
-if (values.led && !values.blind && Math.max(...seen) > 120 && grown < Number(values.people) / 4) faults.push(`only ${grown} of ${values.people} armies have grown: the computers do not play`)
+if (values.led && values.orders === '0' && !values.blind && Math.max(...seen) > 120 && grown < Number(values.people) / 4) faults.push(`only ${grown} of ${values.people} armies have grown: the computers do not play`)
 console.log(`${values.people} guests, ${kills} deaths, load ${before.toFixed(1)} before and ${loadavg()[0]!.toFixed(1)} after: ${faults.length === 0 ? 'all went on' : `${faults.length} FAULTS`}`)
 for (const fault of faults) console.log(fault)
 process.exit(faults.length === 0 ? 0 : 1)
