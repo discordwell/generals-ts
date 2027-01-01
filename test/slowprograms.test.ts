@@ -6,6 +6,7 @@ import { Graphics } from '../src/browser/page/graphics.ts'
 import { MOST } from '../src/rust/enhance.ts'
 import { Battle } from '../tools/cardbattle.ts'
 import { IdleCard } from '../tools/idlecard.ts'
+import { allBuilt } from '../tools/models/show.ts'
 import { built } from '../tools/rust/built.ts'
 
 const program = built('drawpage'), skip = program ? false : 'the page is without the crate that draws: rust/x wasm drawpage'
@@ -73,11 +74,12 @@ test('a browser that builds one program after the other is asked for one at a ti
   battle.end()
 })
 
+/** A triangle of one material on the first bone: `Words::read` in rust/draw/src/enhance_own.rs */
+const TRIANGLE = Uint32Array.from([3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...floats(1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0), ...new Array<number>(3 * (8 + 4)).fill(0), 0, 1, 2])
+
 test('a model of our own stands in the place of the game’s when its programs are there', { skip }, () => {
   const { battle, drawing, card, steps } = slowly()
-  // A triangle of one material on the first bone: `Words::read` in rust/draw/src/enhance_own.rs
-  const words = Uint32Array.from([3, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, ...floats(1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0), ...new Array<number>(3 * (8 + 4)).fill(0), 0, 1, 2])
-  assert.ok(drawing.setOwn(0, words))
+  assert.ok(drawing.setOwn(0, TRIANGLE))
   assert.deepEqual([drawing.showOurs(), steps(20)], [false, 0])
   card.finish()
   assert.deepEqual([drawing.showOurs(), drawing.showOurs(), steps(20)], [true, false, 0])
@@ -91,6 +93,20 @@ test('who can be seen through is drawn with programs that were asked for while t
   card.finish()
   size.hasHouses = true
   assert.equal(steps(40), 0)
+  battle.end()
+})
+
+// The first cells of its sheets had the game's own model in the place of ours, and so had what it counted in them.
+test('tools/models/check.ts draws no model before its programs are there', { skip }, async () => {
+  const { battle, drawing, card } = slowly()
+  assert.ok(drawing.setOwn(0, TRIANGLE))
+  let isThere = false
+  const all = allBuilt(drawing, MOST).then(() => void (isThere = true))
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.equal(isThere, false)
+  card.finish()
+  await all
+  assert.equal(drawing.showOurs(), true)
   battle.end()
 })
 

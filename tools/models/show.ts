@@ -126,9 +126,15 @@ async function stageOf({ wasm, model, animations, skins, file, men, wish, size, 
   return (stage = { key, canvas, gl, look, drawing, said, isWarm: false })
 }
 
+/** Until the programs of the card are there with which the models are drawn. Before that the crate shows the game's own in the place of ours, and the first cells of a sheet had it in both columns. */
+export async function allBuilt(drawing: Drawing, enhance: number): Promise<void> {
+  while (drawing.prepare(enhance) > 0) await new Promise(resolve => setTimeout(resolve, 5))
+}
+
 async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
   const { weather, night, enhance, background, size, rows, heads, names, kept = null } = order
   const own = await stageOf(order), { canvas, gl, look, drawing, said } = own, saidOfTheirs: string[] = []
+  await allBuilt(drawing, enhance)
   if (canvas.width !== size) canvas.width = canvas.height = size
   drawing.setWeather(new Float32Array(bytesOf(weather).buffer))
 
