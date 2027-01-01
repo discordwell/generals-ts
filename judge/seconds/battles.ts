@@ -4,7 +4,7 @@
  *   node judge/seconds/battles.ts <folder of Zero Hour, with Generals in ZH_Generals> --games 0-199 --to FILE [--at-once 4]     each game a line of JSON; a file that is there is gone on with
  *   node judge/seconds/battles.ts --compare FILE,FILE
  *
- * --map NAME       the folder of a map for two. Without it the smallest of the game's own
+ * --map NAME       the folder of a map for two. On the very smallest some computers hardly build, by the original's rules too, so it is not the one that is taken without this word
  * --minutes 30     so long a battle goes at most: then whoever has destroyed more has won
  * --level 2        0 easy, 1 medium, 2 hard
  * --optimized      by the rules Optimized, in the engine in TypeScript as far as it has them
@@ -29,7 +29,7 @@ interface Battle { game: number; sides: [string, string]; /** 0 and 1, or -1 for
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    games: { type: 'string', default: '0-77' }, to: { type: 'string' }, map: { type: 'string', default: '' }, minutes: { type: 'string', default: '30' }, level: { type: 'string', default: '2' }, optimized: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
+    games: { type: 'string', default: '0-77' }, to: { type: 'string' }, map: { type: 'string', default: 'tournament desert' }, minutes: { type: 'string', default: '30' }, level: { type: 'string', default: '2' }, optimized: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
     'at-once': { type: 'string', default: '4' }, one: { type: 'string' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, compare: { type: 'string' },
   },
 })
@@ -66,11 +66,9 @@ function pairOf(game: number, sides: readonly string[]): [string, string] {
 function play(folder: string, game: number): Battle {
   openEngine(folder, values.generals, [])
   const sides = pairOf(game, factions().map(({ name }) => name)), seed = game * 7919 + 13, last = Number(values.minutes) * 60
-  const area = ({ m_extent: { lo, hi } }: { m_extent: { lo: { x: number; y: number }; hi: { x: number; y: number } } }): number => (hi.x - lo.x) * (hi.y - lo.y)
-  const map = values.map || [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial && map.m_numPlayers === 2).sort((a, b) => area(a[1]) - area(b[1]) || (a[0] < b[0] ? -1 : 1))[0]![0].split(/[\\/]/).at(-2)!
   const scores: [Score, Score] = [0, 1].map(() => Object.fromEntries(WHAT.map(what => [what, 0]))) as [Score, Score]
   const level = ['CE', 'CM', 'CH'][Number(values.level)]!, slots = sides.map((side, i) => `${level},${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(side)},${i},-1`)
-  const settings = `${values.generals ? '' : 'US=1;SR=0;SC=10000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${values.optimized || values.rules === 'optimized' ? `R1:F${REPAIRS}:` : ''};`
+  const settings = `${values.generals ? '' : 'US=1;SR=0;SC=10000;O=N;'}M=07maps/${values.map};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${values.optimized || values.rules === 'optimized' ? `R1:F${REPAIRS}:` : ''};`
   if (values.engine) {
     const { answers, ended } = ask(values.engine, `battle ${game} ${seed} ${last} ${settings}\n`, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
     const [lines] = answers.values()

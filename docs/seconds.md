@@ -7,9 +7,13 @@ It is there to hold engines against each other: the original (the engine in Type
 
 ## What is the same
 
-<!-- judge/seconds.ts --table writes from here -->
+<!-- judge/seconds.ts --table writes from here: Zero Hour -->
 
-<!-- to here -->
+<!-- to here: Zero Hour -->
+
+<!-- judge/seconds.ts --table writes from here: Generals -->
+
+<!-- to here: Generals -->
 
 ## Against the engine in Rust
 

@@ -184,6 +184,19 @@ fn an_attack_move_arrives() {
 }
 
 /// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.
+/// He sees farther than he shoots. With 60 steps he crept to his victim: between two decisions of the attack he had no goal.
+#[test]
+fn an_attack_on_the_way_goes_near_at_full_speed() {
+    for (order, second) in GAMES {
+        let mut f = field(order, second);
+        let (tank, victim) = (f.put(f.tank, 1, 0.0, 0.0), f.put(f.truck, 2, 400.0, 0.0));
+        f.order(&[tank], AICommandParms { m_pos: at(700.0, 0.0), ..says(AICommandType::AICMD_ATTACKMOVE_TO_POSITION) });
+        // 250 on until he sees him and 50 more until he can shoot: five seconds at 60 a second
+        let victim = f.w.number(victim);
+        f.until(8 * second, |f| f.isGone(victim))
+    }
+}
+
 #[test]
 fn who_has_earned_a_crate_fetches_it() {
     for (order, second) in GAMES {

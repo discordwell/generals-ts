@@ -43,7 +43,8 @@ export const moving: Record<string, Experiment> = {
     })]
   },
   /** From the air to the ground. */
-  fall: kind => (kind.moves && !kind.flies ? [40, 120] : []).map(high => cellOf('fall', kind, `from ${high}`, {
+  // Not from 40: that is as high as one may fall unharmed, and there a hair decides.
+  fall: kind => (kind.moves && !kind.flies ? [60, 120] : []).map(high => cellOf('fall', kind, `from ${high}`, {
     reach: 60 + kind.radius, end: 12, lines: at => [[0, 'put', at.n(1), kind.name, 1, at.x(0), at.y(0), 0, high], [0, 'watch', at.n(1)]],
     read(log) {
       const { t, z } = track(log, 1), low = Math.min(...z), down = t[z.findIndex(height => height < low + 1)]!

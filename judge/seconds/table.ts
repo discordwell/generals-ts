@@ -54,10 +54,11 @@ export function print(all: readonly Measured[]): void {
   for (const { title, hows, text } of groups.values()) console.log(`${title}: ${hows.join('; ')}\n${text}`)
 }
 
-const COLUMNS = ['by the rules Original, 30 steps', 'Optimized, 30 steps', 'Optimized, 60 steps']
-const BEGIN = '<!-- judge/seconds.ts --table writes from here -->', END = '<!-- to here -->'
-/** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play. `others` may be fewer, as long as some are not measured yet. */
-export function writeTable(path: string, others: readonly Comparison[]): void {
+const HERE = ['by the rules Original, 30 steps', 'Optimized, 30 steps', 'Optimized, 60 steps', 'Optimized, 60 steps against 30']
+/** The table of the document: how many numbers the engine in Rust has as the original has them, in each of its ways to play, and in the last column how many stay the same when nothing but the steps is another. Null is what is not measured yet. */
+export function writeTable(path: string, isGenerals: boolean, comparisons: readonly (Comparison | null)[]): void {
+  const columns = comparisons.flatMap((one, i) => (one ? [HERE[i]!] : [])), others = comparisons.filter(one => one !== null)
+  const game = isGenerals ? 'Generals' : 'Zero Hour', begin = `<!-- judge/seconds.ts --table writes from here: ${game} -->`, end = `<!-- to here: ${game} -->`
   const count = (one: Comparison): number => one.same + one.differences.length, abouts = [...new Set(others.flatMap(({ about }) => [...about.keys()]))], [first] = others
   // What counts is a whole thing, and not each of its numbers: one with a single wrong number is wrong.
   const wrongs = (one: Comparison): number => new Set(one.differences.map(({ title }) => title)).size
@@ -70,12 +71,12 @@ export function writeTable(path: string, others: readonly Comparison[]): void {
     return `${part(same, all)}${far ? ` (${far})` : ''}`
   }
   const lines = [
-    `**${others.map((one, i) => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')} numbers are the same ${COLUMNS[i]}`).join('; ')}.** ${others.map((one, i) => `${wrongs(one).toLocaleString('en')} small games have a number that differs ${COLUMNS[i]}`).join('; ')}.`, '',
-    `| What | Numbers | ${others.map((_, i) => `Rust, ${COLUMNS[i]}`).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
+    `**In ${game} ${others.map((one, i) => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')} numbers are the same ${columns[i]}`).join('; ')}.** ${others.map((one, i) => `${wrongs(one).toLocaleString('en')} small games have a number that differs ${columns[i]}`).join('; ')}.`, '',
+    `| What | Numbers | ${others.map((_, i) => columns[i]).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
     ...abouts.map(name => `| ${ABOUT[name] ?? name} | ${(first!.about.get(name)?.all ?? 0).toLocaleString('en')} | ${others.map(one => share(one, name)).join(' | ')} |`), '',
     `In brackets the worst of each kind: a time, and a sum.${others.some(({ sooner }) => sooner) ? ` With 60 steps in a second ${others.reduce((sum, { sooner }) => sum + sooner, 0).toLocaleString('en')} things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.` : ''}`,
   ]
-  const text = readFileSync(path, 'utf8'), [before, rest] = text.split(BEGIN) as [string, string | undefined]
-  if (rest === undefined) throw new Error(`${path} has no place for the table: ${BEGIN}`)
-  writeFileSync(path, `${before}${BEGIN}\n\n${lines.join('\n')}\n\n${END}${rest.split(END)[1]}`)
+  const text = readFileSync(path, 'utf8'), [before, rest] = text.split(begin) as [string, string | undefined]
+  if (rest === undefined) throw new Error(`${path} has no place for the table: ${begin}`)
+  writeFileSync(path, `${before}${begin}\n\n${lines.join('\n')}\n\n${end}${rest.split(end)[1]}`)
 }

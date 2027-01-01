@@ -285,7 +285,7 @@ fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
     let attack: Attack = attackOf(w, ai);
     &mut w[attack].m_moveTo
 }
-fn attackOf(w: &W, ai: Ai) -> Attack {
+pub(crate) fn attackOf(w: &W, ai: Ai) -> Attack {
     w.mine(w[ai].m_attackState.expect("a unit gets it when it is made"))
 }
 /// The turret looks at the victim on the way there; on the first way it takes whoever comes near.

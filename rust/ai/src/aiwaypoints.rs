@@ -22,6 +22,7 @@
 
 use crate::aihunt::{ATTACK_MOVE, fetchCrate};
 use crate::aistatemachine::{MoveTo, internalMoveTo, memory, moveTo};
+use crate::aistates::attackOf;
 use crate::*;
 use enums::*;
 use math::basetype::{Coord2D, Coord3D, RTS, sqr};
@@ -389,8 +390,11 @@ fn attackOnTheWay(w: &mut W, ai: Ai, over: fn(&mut W, Ai), found: fn(&mut W, Ai)
     let (me, this) = (w.me(), AIStateMachine::states(w, ai));
     let wasAttacking = w[this].m_machine.m_currentState != IDLE;
     if wasAttacking {
-        w[ai].setLocomotorGoalNone();
-        w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_MOVING, false);
+        // Between two of the original's frames the attack decides nothing, so he goes on where he was going.
+        if beginsFrame(w, w[attackOf(w, ai)].m_beganIn) {
+            w[ai].setLocomotorGoalNone();
+            w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_MOVING, false)
+        }
         ATTACK_MOVE.updateStateMachine(w, this);
         // if the machine is now idling, then we need to attempt to get a new target
         if w[this].m_machine.m_currentState != IDLE {

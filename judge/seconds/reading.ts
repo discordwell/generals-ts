@@ -165,10 +165,10 @@ export function turret(log: Log, who: number, order: number): Values {
   const turns = log.of('turret', who) as unknown as [number, string, number, number, number][]
   let top = 0, lift = 0
   const turn = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * DEGREES
-  // Over a tenth of a second, so that it does not matter how fine the steps are.
+  // Over a tenth of a second, so that it does not matter how fine the steps are. What has not been said anew has stayed: a turn that takes less than that counts as a whole.
   for (let i = 0, j = 0; j < turns.length; j++) {
-    while (turns[j]![0] - turns[i]![0] > 0.1 + 1e-6) i++
-    if (turns[i]![0] >= order && turns[j]![0] - turns[i]![0] > 0.1 - 1e-6) [top, lift] = [Math.max(top, turn(turns[j]![3], turns[i]![3]) * 10), Math.max(lift, turn(turns[j]![4], turns[i]![4]) * 10)]
+    while (turns[i + 1]! && turns[i + 1]![0] <= turns[j]![0] - 0.1 + 1e-6) i++
+    if (turns[j]![0] >= order) [top, lift] = [Math.max(top, turn(turns[j]![3], turns[i]![3]) * 10), Math.max(lift, turn(turns[j]![4], turns[i]![4]) * 10)]
   }
   return only({ 'turret, degrees a second': [top || NaN, 'x'], 'turret, up and down': [lift || NaN, 'x'] })
 }
