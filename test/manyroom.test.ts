@@ -130,6 +130,24 @@ test('among more than eight everybody has the place of his number and the color 
   assert.match(settingsOf(now, 1), /;S=HP1,0,0,TT,4,-1,0,0,1:HP2,0,0,TT,3,-1,1,0,1:HP3,0,0,TT,2,-1,2,0,1:X:X:X:X:X:X:CE,7,-1,9,1:X:CE,-1,-1,-1,-1:/)
 })
 
+test('whoever is out of a match and loses his line for minutes has his place again, however many watch, and only behind the match it is free', () => {
+  const company = new Company(12)
+  company.begin()
+  for (let i = 0; i < WATCHING - 1; ++i) company.come()
+  const out = [4, 7, 9]
+  for (const i of out) company.tell({ kind: 'leave', game: 1 }, i)
+  company.wait(2)
+  for (const i of out) company.kill(i)
+  company.wait(150)
+  for (const i of out.slice(1)) company.reload(i)
+  company.wait(3)
+  assert.deepEqual(out.slice(1).map(i => [company.robots[i]!.client.closed, company.robots[i]!.client.room?.me]), [[null, 7], [null, 9]])
+  assert.equal(company.room.seats[4]!.kind, 'player')
+  for (const i of [0, 1, 2, 3, 5, 6, 8, 10, 11]) company.tell({ kind: 'leave', game: 1 }, i)
+  company.wait(3)
+  assert.deepEqual([company.room.phase, company.room.seats[4]!.kind], ['room', 'open'])
+})
+
 test('whoever has only the link hears how many can play there, so that his page is made for it', () => {
   const company = new Company(3), relay = company.service.relay!, { code } = company.room
   assert.deepEqual([relay.slotsOf(code), relay.slotsOf('nowhere')], [8, 8])

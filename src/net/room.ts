@@ -1708,7 +1708,8 @@ export class RelayRoom {
       member.tell({ kind: 'over', game: game.number, frames: game.closed })
     }
     for (const member of this.members) {
-      if (!member.connection && member.beside === '' && now - member.goneAt > FORGOTTEN && !(this.phase !== 'room' && member.seat.place < SLOTS && !member.hasLeft)) {
+      // While a match runs nobody else can have the place of somebody who sits there, also when he is out of it: and when he comes back later than others who only watch he would find none.
+      if (!member.connection && member.beside === '' && now - member.goneAt > FORGOTTEN && !(this.phase !== 'room' && member.seat.place < SLOTS)) {
         this.remove(member)
         this.absent = [member, ...this.absent].slice(0, ABSENT)
         if (member.isOwner) this.owner = { token: member.token, goneAt: member.goneAt }
