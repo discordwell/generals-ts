@@ -925,7 +925,7 @@ export class Robot {
     this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 })
     await this.ask(() => eyes.slowest(), null)
     await this.shot('start')
-    let lastSaid = 0
+    let lastSaid = 0, lastUnit = 0
     let halfway = false, isOften = false
     for (;;) {
       const now = await this.look()
@@ -962,7 +962,9 @@ export class Robot {
         await this.wait(200)
         continue
       }
-      if (options.aim === 'lose') {
+      // With houses alone and nobody to send there is nothing to be won.
+      if (now.mine.some(({ isBuilding, isSelectable }) => !isBuilding && isSelectable)) lastUnit = now.frame
+      if (options.aim === 'lose' || now.frame - lastUnit > 3600) {
         await this.sellAll(now)
         continue
       }
