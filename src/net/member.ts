@@ -73,7 +73,8 @@ export class Toll {
 }
 
 export class Member {
-  readonly token: string
+  /** Another one when somebody has come from another computer: RelayRoom.giveSeat. */
+  token: string
   /** Seat.id. */
   readonly id: number
   seat: Seat
@@ -113,6 +114,7 @@ export class Member {
   readonly muted = new Set<string>()
   hearsNobody = false
   toldMuted = ''
+  toldClaims = ''
   /** Behind this frame of the game his engine has ended with an error. */
   fell: number | null = null
   /** His page was in the middle of the game when this relay began, and has not said yet how far it is. */
@@ -189,7 +191,7 @@ export class Member {
       this.letters = new Outflow(new Store())
       this.wants = null
       this.knows = -1
-      this.toldMuted = ''
+      this.toldMuted = this.toldClaims = ''
     }
     this.connection = connection
     this.seat.isHere = this.owesConfirm = true

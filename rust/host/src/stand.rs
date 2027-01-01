@@ -175,6 +175,11 @@ impl Beside {
                     self.people.unseat(net, who)
                 }
             }
+            Entry::Again { was, ticket } => {
+                if let Some(who) = setup.find(was) {
+                    self.people.again(net, who, *ticket)
+                }
+            }
             _ => {}
         }
     }

@@ -206,6 +206,21 @@ fn whoever_is_sent_away_is_out_at_once_and_his_ticket_is_good_for_nothing() {
 }
 
 #[test]
+fn whoever_comes_from_another_computer_has_his_place_by_another_ticket_and_the_old_one_is_good_for_nothing() {
+    let mut table = Table::new();
+    let mut old = table.page('a', 1, 77, (0, vec![chat("hello")]));
+    table.people.again(&table.net, 1, [9; 16]);
+    table.run(60);
+    assert_eq!(closed(&mut old), Some(Closed::Elsewhere as u8));
+    let mut again = table.page('b', 1, 77, (1, vec![chat("still me")]));
+    assert_eq!(closed(&mut again), Some(Closed::Ticket as u8));
+    let mut new = open(&table.address(), &"c".repeat(32), 0).expect("it listens");
+    new.send(&hello([9; 16], 78, (0, vec![chat("from my other computer")])));
+    table.run(60);
+    assert_eq!((closed(&mut new), &table.said[..]), (None, &["1 comes", "1: hello", "1 comes", "1: from my other computer"].map(String::from)[..]))
+}
+
+#[test]
 fn who_says_nothing_gets_no_letters_until_he_is_heard_again() {
     let mut table = Table::new();
     let mut page = table.page('a', 1, 77, (0, vec![]));

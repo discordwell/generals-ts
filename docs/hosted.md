@@ -50,6 +50,8 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
   A map that only the host has goes with it, as his page has packed it for the others. The machine reads the map and what it changes of the rules, and nothing else in it; when it cannot play it, it says so, and all are back in the room.
 - **The machine** lets in who has a ticket, and nobody else. It knows no account and no address, and its log has neither names nor tickets.
 - **Whoever is sent away** from the room has no ticket any more: the relay says so to the machine (`unseat`), which ends his lines at once and has a computer lead his army, and writes it down for the second machine. When he may come again he gets another ticket and watches. So does whoever has only watched and comes back to the room.
+- **Whoever comes back from another computer** and has nothing by which the relay knows him gets his seat by a word of the host ([multiplayer.md](multiplayer.md#what-the-host-can-do-about-somebody)). He has another ticket then, and the relay tells the machine which one it stands for (`again`), for half a minute again and
+  again: it may have died with the first word. The old one is good for nothing any more, on both machines.
 - **Whoever comes late** watches, or takes the army of a computer ([multiplayer.md](multiplayer.md#whoever-comes-late)): every five seconds the machine tells the relay what its computers have, and the relay gives him another ticket, for the slot of one of them (`sit`). The computer plays on until he sees what is his.
 - **The page** comes to the machine through the relay, at `/play/MATCH/...`. The relay leads the line on without looking into it. So a page needs no other address, and does not notice which of two machines answers.
 

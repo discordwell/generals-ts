@@ -93,6 +93,15 @@ impl Setup {
         self.seats[who].ticket = NOBODY;
         Some(who)
     }
+    /// He comes from another computer, and with the old ticket nobody gets in any more.
+    pub fn again(&mut self, was: &Ticket, ticket: Ticket) -> Option<usize> {
+        let who = self.find(was)?;
+        self.seats[who].ticket = ticket;
+        if self.host == *was {
+            self.host = ticket
+        }
+        Some(who)
+    }
     pub fn rename(&mut self, ticket: &Ticket, name: &str) -> Option<usize> {
         let who = self.find(ticket)?;
         self.seats[who].name = name.into();
@@ -121,6 +130,13 @@ mod tests {
             setup.unseat(&[ticket; 16]);
         }
         assert_eq!(setup.seats.len(), 5)
+    }
+    #[test]
+    fn whoever_has_another_ticket_keeps_his_place_and_is_the_host_if_he_was() {
+        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new() };
+        let mut setup = Setup { seats: vec![seat(0, 1), seat(1, 2)], host: [2; 16], ..Default::default() };
+        assert_eq!([setup.again(&[2; 16], [7; 16]), setup.again(&[2; 16], [7; 16]), setup.again(&NOBODY, [8; 16])], [Some(1), None, None]);
+        assert_eq!((setup.find(&[7; 16]), setup.find(&[2; 16]), setup.host), (Some(1), None, [7; 16]))
     }
     #[test]
     fn it_comes_back_and_its_seed_is_told_to_nobody() {

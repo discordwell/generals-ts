@@ -58,7 +58,7 @@ function absences(came: Came): [from: number, until: number][] {
   const [first] = of(came, 'match'), late: [number, number][] = came.guest.comes === null && first ? [[first.at - 5000, first.at + RETURNS * 1000]] : []
   return late.concat(of(came, 'away').map(({ at, seconds, why }) => {
     // Loading the page again lasts until his game runs again.
-    const back = why === 'reload' || why === 'tab' ? of(came, 'match').find(match => match.at > at)?.at ?? Infinity : seconds === null ? Infinity : at + seconds * 1000
+    const back = why === 'reload' || why === 'tab' || why === 'moves' ? of(came, 'match').find(match => match.at > at)?.at ?? Infinity : seconds === null ? Infinity : at + seconds * 1000
     return [at - 1000, back + RETURNS * 1000] as [number, number]
   }))
 }

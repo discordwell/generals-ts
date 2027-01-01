@@ -1,6 +1,7 @@
 // What the engine needs of the room in which the players meet before and after a game. client.ts of this folder does it.
 
 import type { Line } from './line.ts'
+import type { Asking } from './claims.ts'
 import type { Army, Closed, Room, UpLetter } from './protocol.ts'
 
 /** One stays from the first game of a room to the last. Until one begins, line.ts's events() is what is said in the room. */
@@ -27,6 +28,8 @@ export interface Lobby extends Line {
   readonly progress: { ran: number; closed: number }
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
   readonly muted: { isAll: boolean; ids: readonly number[] }
+  /** These say at the start page that they were playing in this match. Only the host and whoever stands in for him hears of them, and answers. */
+  readonly claims: readonly Asking[]
   tell(letter: UpLetter): void
   /** He has lost, or gives up, and sees the rest of the game so many seconds later. It begins anew for him. */
   lookOn(seconds: number): void

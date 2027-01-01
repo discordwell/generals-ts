@@ -3,7 +3,7 @@
 
 import { USUAL_SLOTS } from '../../net/protocol.ts'
 import type { Entry } from '../../net/room.ts'
-import { codeOfLink, forgetLastRoom, hasSeat, lastRoom } from './room.ts'
+import { codeOfLink, forgetLastRoom, hasSeat, knownWord, lastRoom } from './room.ts'
 
 /** Milliseconds from one question to the next, as long as the start page is there. Somebody may have gone, or the match is over. */
 const AGAIN = 20_000
@@ -22,6 +22,8 @@ export class Door {
   isShut = false
   /** More than eight can play there, and the engine has to have room for them from its beginning. */
   isForMany = false
+  /** Somebody is missing in the match there, and it could be he: claim.ts. */
+  isMissing = false
   /** Without a link: there is a room that this player has not left (lastRoom). */
   canGoBack = false
   /** The first answer has not come yet. */
@@ -43,16 +45,22 @@ export class Door {
   }
   private async ask(): Promise<void> {
     const [last = ''] = this.isWanted() && codeOfLink() === '' ? (await lastRoom()).split('#') : []
-    if (!this.isStrange && last === '') return this.hear('open')
-    const code = codeOfLink() || last
-    const [answer = '', slots] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
+    const code = codeOfLink() || last, { isStrange } = this, seat = knownWord(code)
+    if (code === '' || !this.isWanted()) return this.hear('open')
+    const [answer = '', slots, missing] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { ...(seat && { headers: { seat } }), cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
     this.isAsking = false
     if (!this.isWanted()) return
-    this.isForMany = Number(slots) > USUAL_SLOTS
-    if (last === '') return this.hear(answer in WORDS ? answer as Entry : 'open', true)
+    this.isMissing = missing === 'missing' && last === ''
+    if (isStrange || last !== '') this.isForMany = Number(slots) > USUAL_SLOTS
+    if (last === '') return this.hear(isStrange && answer in WORDS ? answer as Entry : 'open', true)
     if (answer === 'none') forgetLastRoom()
     this.canGoBack = answer in WORDS && answer !== 'none'
     this.changed()
+  }
+  /** The host has given him his place. */
+  letIn(): void {
+    this.isMissing = false
+    this.hear('open')
   }
   private hear(entry: Entry, isAnswer = false): void {
     const { line } = this

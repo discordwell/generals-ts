@@ -52,6 +52,8 @@ export const toMachine = message({
   name: { match: text(40), ticket: exactly(16), name: text(60) },
   /** Somebody who has come late takes the army of the computer in this slot. */
   sit: { match: text(40), ticket: exactly(16), name: text(60), slot: upTo(SLOTS - 1) },
+  /** Who had the ticket `was` has this one from now on, since he comes from another computer. With the old one nobody gets in any more. */
+  again: { match: text(40), was: exactly(16), ticket: exactly(16) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -103,6 +105,8 @@ export interface Machines {
   back(match: string, seconds: number): void
   host(match: string, ticket: Uint8Array): void
   name(match: string, ticket: Uint8Array, name: string): void
+  /** Who had the ticket `was` has another one. Said twice it changes nothing more. */
+  again(match: string, was: Uint8Array, ticket: Uint8Array): void
   /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
   stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null
   /** The armies of its computers, as it has said them last. */

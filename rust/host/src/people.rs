@@ -322,6 +322,12 @@ impl People {
         self.end(net, who, Closed::Over);
         self.bundles.values_mut().filter(|it| it.who == Some(who)).for_each(|it| it.who = None)
     }
+    /// He comes from another computer, with this ticket. Until then he is gone, and the page that had the old one is nobody's.
+    pub fn again(&mut self, net: &Net, who: usize, ticket: Ticket) {
+        self.all[who].ticket = ticket;
+        self.end(net, who, Closed::Elsewhere);
+        self.bundles.values_mut().filter(|it| it.who == Some(who)).for_each(|it| it.who = None)
+    }
     /// What comes from a guest. `leads`: whether this program plays the match. If not he is only counted, and shall come again.
     pub fn hear(&mut self, net: &Net, event: Event, leads: bool) -> Vec<Said> {
         match event {

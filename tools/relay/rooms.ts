@@ -54,6 +54,14 @@ function checkKey(key: string): void {
   if (key.length < 32) throw new Error('The key of two relays has 32 letters at least.')
 }
 
+function decoded(text: string): string {
+  try {
+    return decodeURIComponent(text).slice(0, 100)
+  } catch {
+    return ''
+  }
+}
+
 export class Rooms {
   readonly relay: Relay
   /** Null when whoever runs it wants none. */
@@ -100,6 +108,14 @@ export class Rooms {
     return { rooms: this.relay.seen(this.now()), machines: this.machines?.stands ?? [], hasSecond: this.beside?.isSure ?? null }
   }
 
+  /** The answer to ENTRY of server.ts. */
+  entryFor(request: IncomingMessage): string {
+    const { relay } = this, { seat, name } = request.headers, code = request.url!.split('/')[3]!, token = /^[0-9a-f]{32}$/.test(String(seat)) ? String(seat) : ''
+    if (token !== '' && name !== undefined) return relay.claim(code, token, decoded(String(name)), this.addressOf(request), this.now())
+    // Whoever sits at this machine hosts, and comes into his own rooms always.
+    const entry = relay.entryOf(code)
+    return `${entry !== 'none' && this.isOwner(request) ? 'open' : entry} ${relay.slotsOf(code)} ${relay.missingFor(code, token)}`.trim()
+  }
   /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. */
   keepIn(disk: Disk): number {
     this.relay.shelf = disk

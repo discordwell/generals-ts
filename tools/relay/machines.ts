@@ -185,6 +185,7 @@ export class PlayingMachines implements Machines {
   back(match: string, seconds: number): void { this.tell(match, { kind: 'back', match, seconds }) }
   host(match: string, ticket: Uint8Array): void { this.tell(match, { kind: 'host', match, ticket }) }
   name(match: string, ticket: Uint8Array, name: string): void { this.tell(match, { kind: 'name', match, ticket, name }) }
+  again(match: string, was: Uint8Array, ticket: Uint8Array): void { this.tell(match, { kind: 'again', match, was, ticket }) }
   end(match: string): void {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })

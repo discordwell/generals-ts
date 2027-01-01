@@ -7,7 +7,8 @@ import type { Machines } from './machines.ts'
 import type { Referees } from './referee.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
-import { type Entry, RelayRoom, type RoomNow, type RoomSeen } from './room.ts'
+import type { Answer } from './claims.ts'
+import { type Entry, type Missing, RelayRoom, type RoomNow, type RoomSeen } from './room.ts'
 import { Memory } from './saves.ts'
 import { fromEntries, type Shelf } from './shelf.ts'
 
@@ -216,6 +217,10 @@ export class Relay {
   entryOf(code: string): Entry {
     return this.rooms.get(code)?.room.entry ?? (this.standing.has(code) || this.beside?.knows(code) ? 'open' : 'none')
   }
+  /** Whether somebody is missing in the match of this room whom whoever has this token could be. */
+  missingFor(code: string, token: string): Missing { return this.rooms.get(code)?.room.missingFor(token) ?? '' }
+  /** Somebody who has loaded nothing yet says that he was playing there, by this name. `address` as in open. */
+  claim(code: string, token: string, name: string, address: string, now: number): Answer { return this.rooms.get(code)?.room.claim(token, name, address, now) ?? 'nobody' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {
     return this.rooms.get(code)?.room.slotCount ?? USUAL_SLOTS

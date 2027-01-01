@@ -1,6 +1,7 @@
 // A room of the relay: who is in it, what they have chosen, and what goes to each of them. It knows no sockets, no time of its own and nothing of what is played.
 
 import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
+import { Claims, type Answer } from './claims.ts'
 import { Countdown, type Neighbours, NEXT, sameIn, startsIn } from './beside.ts'
 import { blocksOf, type Differing, Game, type View } from './game.ts'
 import { Handover } from './handover.ts'
@@ -53,8 +54,12 @@ const KEEPS = 5000
 const KEEPS_AGAIN = 30_000
 /** After a power cut the others have so long to come back and say whether they have the same of the game: their pages knock every three seconds. */
 const SURE = 5000
-/** So long no machine may say that it plays the match of this room until it is given up: the second one needs some seconds to go on with it. */
-const UNHEARD = 60_000
+/** So long no machine may say that it plays the match of this room until it is given up. The second one needs some seconds to go on with it. When both are gone it can go on at a new one (tools/evening-side.ts replace), which takes some minutes, and until
+ * then the host can end it. Beside a large match nobody waits for that. */
+const UNHEARD = 20 * 60_000
+const UNHEARD_BESIDE = 60_000
+/** For so long a machine is told again and again that somebody has another ticket: it may have died with the first word, and the other one goes on. */
+const MOVES = 30_000
 /** Whoever was sent away so often does not come again. */
 const SENT_AWAY = 2
 /** Nor does anybody new from an address where it was so often, also when others from there are in the room: they may all be his. */
@@ -134,6 +139,8 @@ export interface RoomSeen extends Pick<RoomNow, 'code' | 'phase' | 'game' | 'sec
 
 /** What awaits somebody new with the link of a room: a place to play, or only to watch before or during a match, or the army of a computer in it, or none. */
 export type Entry = 'open' | 'watch' | 'late' | 'take' | 'full' | 'locked' | 'none'
+/** And somebody is missing in the match who was playing, whom the host can let in again by his name (claims.ts). */
+export type Missing = 'missing' | ''
 
 /** What a room needs of the relay beside what is given to all. */
 export interface RoomOptions {
@@ -207,6 +214,10 @@ export class RelayRoom {
   private lookedBesideAt = -Infinity
   /** The match that a machine plays for this room, and the ticket of each who was given one. */
   private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number; host: string } | null = null
+  /** These have another ticket there since a moment ago. */
+  private moved: { was: Uint8Array; ticket: Uint8Array; until: number; at: number }[] = []
+  /** Who says at the start page that he was playing in this match */
+  private claims = new Claims()
   private readonly machines: Machines | null
   /** So many games have begun here. */
   games: number
@@ -397,6 +408,8 @@ export class RelayRoom {
       if (member.seat.place === this.host) this.askNewHost()
     }
     if (this.played) this.giveTicket(member)
+    // Who watches under the name of somebody who is missing is asked about without a word of his own.
+    if (member.seat.place >= SLOTS) this.claim(token, name, address, now)
     this.isChanged = true
     if (isNew && fell && fell.game === this.running?.number) this.takeFall(member, fell.frame, now)
     return member
@@ -614,6 +627,72 @@ export class RelayRoom {
     member.took = took
     this.handover?.forget(member)
   }
+
+  // Whoever comes from another computer (claims.ts)
+
+  /** Nobody is there for them, and their armies wait, or a computer leads them. */
+  private get missing(): Member[] {
+    const { played, game } = this
+    if (this.phase === 'room' || this.mainCode !== '') return []
+    return this.members.filter(member => member.seat.place < SLOTS && !member.connection && !member.hasLeft && member.beside === '' && (played ? played.tickets.has(member.token) : game!.players.includes(member)))
+  }
+  /** For the start page of whoever has this token, or none: whether it makes sense that he says he was playing. */
+  missingFor(token: string): Missing {
+    return this.missing.length > 0 && !this.members.some(member => member.token === token && member.seat.place < SLOTS) ? 'missing' : ''
+  }
+  /** Somebody says it. His page asks again and again, and with this token he comes into the room when the answer is yes. */
+  claim(token: string, name: string, address: string, now: number): Answer {
+    if (this.members.some(member => member.token === token && member.seat.place < SLOTS)) return 'yes'
+    const wanted = looks(cleanName(name, MOST.player)), isHis = ({ seat }: Member): boolean => looks(seat.name) === wanted
+    const of = this.missing.find(isHis)
+    if (!of) return this.members.some(member => member.seat.place < SLOTS && member.connection !== null && isHis(member)) ? 'here' : 'nobody'
+    if (this.staysAway(token, address)) return 'no'
+    return this.claims.ask({ token, address, of: of.token, name: of.seat.name, isSameHouse: address !== '' && address === of.address }, now)
+  }
+  /** The host, and whoever stands in for him: when it is the host himself who has come from elsewhere the other one has to say so. */
+  private mayAnswer(member: Member, now: number): boolean { return member.isOwner || this.mayRule(member, now) }
+  private answer(id: number, is: boolean): void {
+    const claim = this.claims.get(id), member = claim && this.missing.find(({ token }) => token === claim.of)
+    if (!claim) return
+    if (!is) return this.claims.refuse(claim)
+    // As long as no machine leads the match nobody there can be told. He asks on.
+    if (!member || (this.played && !this.machines?.stateOf(this.played.name))) return
+    this.claims.grant(claim)
+    this.giveSeat(member, claim.token)
+  }
+  /** Whoever has this token is he from now on, as if he had loaded his page again. With the old one nobody is known here any more. */
+  private giveSeat(member: Member, token: string): void {
+    const { token: old } = member, { played } = this, guest = this.members.find(other => other.token === token)
+    if (guest) {
+      if (guest.connection) closeWith(guest.connection, 'seated')
+      this.remove(guest)
+    }
+    this.absent = this.absent.filter(other => other.token !== token)
+    for (const places of [this.began, this.came]) {
+      const at = places.get(old)
+      if (places.delete(old)) places.set(token, at!)
+    }
+    for (const set of [this.nameless, ...this.members.map(({ muted }) => muted)]) if (set.delete(old)) set.add(token)
+    Object.assign(member, { token, life: null, address: '' })
+    const was = played?.tickets.get(old)
+    if (was) {
+      const ticket = this.random(16)
+      played!.tickets.delete(old)
+      played!.tickets.set(token, ticket)
+      this.moved.push({ was, ticket, until: this.next + MOVES, at: -Infinity })
+    }
+  }
+  private tellClaims(now: number): void {
+    const asking = this.claims.asking(now, token => this.members.some(member => member.token === token && member.connection !== null)), ids = asking.map(({ id }) => id).join()
+    if (ids === '' && this.members.every(({ toldClaims }) => toldClaims === '')) return
+    for (const member of this.members) {
+      const wanted = member.connection && this.mayAnswer(member, now) ? ids : ''
+      if (!member.connection || member.isFull || member.toldClaims === wanted) continue
+      member.toldClaims = wanted
+      member.tell({ kind: 'claims', all: wanted === '' ? [] : asking.map(({ id, name, isSameHouse }) => ({ id, name, isSameHouse })) })
+    }
+  }
+
   private tellArmies(member: Member): void {
     if (!member.isFull) member.tell({ kind: 'armies', armies: this.mayTake(member) ? this.armies : [] })
   }
@@ -898,6 +977,10 @@ export class RelayRoom {
         if (ticket) this.machines?.name(this.played!.name, ticket, other.seat.name)
         break
       }
+      case 'answer':
+        if (!this.mayAnswer(member, now)) return
+        this.answer(letter.id, letter.is)
+        break
       case 'aside': return this.goBeside(member, now)
       case 'armies': return this.tellArmies(member)
       case 'take':
@@ -928,8 +1011,13 @@ export class RelayRoom {
         return
       case 'end':
         if (!this.mayRule(member, now) || phase === 'room' || letter.game !== (this.played ? this.games : game?.number)) return
-        if (this.played) this.machines?.over(this.played.name)
-        else {
+        if (this.played && this.machines?.stateOf(this.played.name)) this.machines.over(this.played.name)
+        else if (this.played) {
+          // Should a machine still come with it nobody is there.
+          this.machines?.end(this.played.name)
+          this.played = null
+          this.afterMatch(now)
+        } else {
           game!.end()
           this.afterMatch(now)
         }
@@ -1117,6 +1205,7 @@ export class RelayRoom {
     this.handover = null
     this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
     this.came.clear()
+    this.claims = new Claims()
     if (this.values.get(ANTI_MAPHACK) === '1') return this.haveItPlayed(players)
     this.game?.saves.forget()
     this.reached = this.falls = 0
@@ -1250,9 +1339,14 @@ export class RelayRoom {
       played.host = this.hostsToken
       this.machines!.host(played.name, ticket)
     }
+    this.moved = this.moved.filter(({ until }) => now < until)
+    for (const moved of state ? this.moved.filter(({ at }) => now - at > 1000) : []) {
+      moved.at = now
+      this.machines!.again(played.name, moved.was, moved.ticket)
+    }
     // All who were in it are out and play beside it: nobody is left to see how the computers go on.
     if (state && !state.isOver && this.members.length > 0 && this.members.every(({ beside }) => beside !== '')) this.machines!.over(played.name)
-    if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
+    if (state ? !state.isOver : now - played.heardAt < (this.mainCode === '' ? UNHEARD : UNHEARD_BESIDE)) return
     if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
     this.played = null
     this.afterMatch(now)
@@ -1346,6 +1440,7 @@ export class RelayRoom {
     if (this.game?.phase === 'playing' || (this.game?.phase === 'loading' && this.game.from > 0)) (this.handover ??= new Handover(this.game)).step(this.members, now)
     else this.handover = null
     this.tellNews(now)
+    this.tellClaims(now)
     for (const member of this.members) {
       if (!member.connection) continue
       this.send(member, member.connection, now)

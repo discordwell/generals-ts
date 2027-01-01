@@ -4,6 +4,7 @@ import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, USUAL_SLOTS, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
+import type { Asking } from '../../net/claims.ts'
 import type { Gone } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
@@ -124,6 +125,15 @@ async function tokenFor(code: string): Promise<string> {
   return token
 }
 
+/** The word with which this page comes into the room of its link. */
+export const ownWord = (): Promise<string> => (token ??= tokenFor(codeOfLink()))
+/** The word with which this browser was there before, or ''. */
+export const knownWord = (code: string): string => seats().find(([of]) => of === code)?.[1] ?? ''
+/** It has a place there now. */
+export function keepSeat(code: string, word: string): void {
+  ofBrowser.set(SEATS, JSON.stringify([[code, word], ...seats().filter(([, token]) => token !== word)].slice(0, KEPT)))
+}
+
 /** By its largest file. 0 when the browser had it already. Whoever hosts hears by it how much his line carries. */
 function speedOfPage(): number {
   const files = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(({ name, transferSize }) => name.startsWith(document.baseURI) && transferSize > 200_000)
@@ -145,7 +155,7 @@ let token: Promise<string> | null = null
 export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | null> {
   if (!RELAY) return null
   const code = codeOfLink(), side = besideOf(code)
-  const hex = await (token ??= tokenFor(code))
+  const hex = await ownWord()
   ofTab.set('seat', hex)
   return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
@@ -186,6 +196,8 @@ export interface InRoom {
   waits: readonly [before: string, name: string, behind: string] | null
   /** For whom the game stands still. */
   gone: readonly Gone[]
+  /** These say at the start page that they were playing, and he, as the host or for him, knows whether it is so. */
+  asking: readonly Asking[]
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
   slow: { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
@@ -285,7 +297,7 @@ const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'i
 const GONE_SHOWN = 4
 
 /** At the upper edge of the picture, where it hides nothing of the fight, and only its button takes a click. */
-function goneLines(vote: (slot: number) => void): { element: HTMLElement; show(gone: readonly Gone[], waits: InRoom['waits']): void } {
+function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolean) => void): { element: HTMLElement; show(now: Pick<InRoom, 'gone' | 'waits' | 'asking'>): void } {
   const element = document.createElement('div')
   element.className = 'gone'
   element.role = 'status'
@@ -295,16 +307,26 @@ function goneLines(vote: (slot: number) => void): { element: HTMLElement; show(g
   let shown = ''
   return {
     element,
-    show(gone, waits) {
-      element.hidden = gone.length === 0 && !waits
+    show({ gone, waits, asking }) {
+      element.hidden = gone.length === 0 && !waits && asking.length === 0
       waits?.forEach((text, i) => (waiting.children[i]!.textContent = text))
       const texts = gone.slice(0, GONE_SHOWN).map(({ name, why, time, votes, of }) => [name, ` ${WHY[why]}. ${time}.${votes > 0 ? ` ${votes} of ${of} want to go on.` : ''}`] as const)
-      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote]), waits !== null])
+      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote]), waits !== null, asking])
       if (now === shown) return
       shown = now
       // A button that somebody is about to press stays the same one while the seconds run.
       const before = new Map([...element.children].map(line => [(line as HTMLElement).dataset.slot, line as HTMLElement]))
-      element.replaceChildren(...(waits ? [waiting] : []), ...texts.map(([name, text], i) => {
+      const questions = asking.map(({ id, name, isSameHouse }) => {
+        const key = `asks ${id}`, known = before.get(key)
+        if (known) return known
+        const line = Object.assign(document.createElement('div'), { innerHTML: '<bdi></bdi><span></span>' })
+        line.dataset.slot = key
+        line.children[0]!.textContent = name
+        line.children[1]!.textContent = ` wants to come back, with another computer or browser.${isSameHouse ? ' Same address as before.' : ''}`
+        line.append(button(`Yes, that is ${name}`, () => answer(id, true)), button('No', () => answer(id, false)))
+        return line
+      })
+      element.replaceChildren(...questions, ...(waits ? [waiting] : []), ...texts.map(([name, text], i) => {
         const { slot, canVote } = gone[i]!
         const line = before.get(String(slot)) ?? Object.assign(document.createElement('div'), { innerHTML: '<bdi></bdi><span></span>' })
         line.dataset.slot = String(slot)
@@ -437,6 +459,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const gone = goneLines(slot => {
     link.send('without', slot)
     canvas.focus()
+  }, (id, is) => {
+    link.send('answer', { id, is })
+    canvas.focus()
   })
   canvas.after(gone.element)
   /** In the game they stand where the Escape menu brings them up. */
@@ -475,7 +500,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -518,7 +543,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     showTournament()
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
-    gone.show(now.gone, now.waits)
+    gone.show(now)
     notReady.hidden = now.notReady.length === 0
     notReady.firstChild!.nodeValue = `Not ready: ${some(now.notReady, 1)}. `
     notReady.title = now.notReady.join(', ')
@@ -532,7 +557,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     ofBrowser.set(LAST, now.code === '' ? null : `${now.code}${isGenerals ? '#generals' : ''}`)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
-    ofBrowser.set(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
+    keepSeat(...seat)
   })
   return {
     get delay() {

@@ -58,6 +58,9 @@ impl Follower {
             Entry::Unseat(ticket) => {
                 self.setup.unseat(&ticket);
             }
+            Entry::Again { was, ticket } => {
+                self.setup.again(&was, ticket);
+            }
             Entry::Name(seat) => {
                 self.setup.rename(&seat.ticket, &seat.name);
             }

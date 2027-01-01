@@ -25,6 +25,7 @@
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Guest 3>Hide name@70' in the list of players. More than once for several
+//   --moves 'name@90' so many seconds after it the first guest's computer is gone, and he comes from another one: with his name, which the host has to confirm, or with his 'own link'
 //   --leave 90        so many seconds after it he goes for good, and somebody else is the host
 //   --late 60         those who watch, and whoever has lost where a machine plays, see the match so many seconds later
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
@@ -56,7 +57,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -94,8 +95,10 @@ const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'ta
   const [words = '', at = '60'] = pressed.split('@')
   return { kind: 'press', words, at: Number(at) }
 }), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
+const [movesWith = '', movesAt = '90'] = values.moves.split('@')
+if (movesWith !== '' && movesWith !== 'name' && movesWith !== 'own link') throw new Error("--moves 'name@90' or --moves 'own link@90'")
 const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: true, deeds: HOSTS_DEEDS }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest)]
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest).map((guest, i): Guest => i === 0 && (movesWith === 'name' || movesWith === 'own link') ? { ...guest, about: `comes from another computer with his ${movesWith}`, deeds: [{ kind: 'moves', at: Number(movesAt), seconds: 10, with: movesWith }] } : guest)]
 
 // What came of it
 

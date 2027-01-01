@@ -26,6 +26,7 @@ test('the relay and a machine that plays mean the same', () => {
     toBytes(toMachine, { kind: 'over', match: 'abc-2' }), toBytes(toMachine, { kind: 'back', match: 'abc-2', seconds: 240 }), toBytes(toMachine, { kind: 'host', match: 'abc-2', ticket: ticket(255) }),
     toBytes(toMachine, { kind: 'name', match: 'abc-2', ticket: ticket(0), name: 'Player 12' }), toBytes(toMachine, { kind: 'sit', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë', slot: 12 }),
     toBytes(fromMachine, { kind: 'armies', match: 'abc-2', armies: [{ slot: 12, side: 4, units: 300, buildings: 9 }] }),
+    toBytes(toMachine, { kind: 'again', match: 'abc-2', was: new Uint8Array(16).fill(7), ticket: new Uint8Array(16).fill(8) }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -69,6 +70,8 @@ class Trial implements Machines {
   back(match: string, seconds: number): void { this.ended.push(`${match} back to ${seconds}`) }
   readonly hosts: string[] = []
   host(_: string, ticket: Uint8Array): void { this.hosts.push(hex(ticket)) }
+  readonly moved: string[] = []
+  again(match: string, was: Uint8Array, ticket: Uint8Array): void { this.moved.push(`${match} ${hex(was)} ${hex(ticket)}`) }
   readonly named: string[] = []
   name(match: string, ticket: Uint8Array, name: string): void { this.named.push(`${match} ${hex(ticket)} ${name}`) }
   stateOf(): ReturnType<Machines['stateOf']> { return this.state }
@@ -148,9 +151,17 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   start()
   assert.equal(guest.client.played!.match, `${code}-2`)
   assert.equal(machines.begun.length, 2)
+  // Both are gone: the match is kept for a new one, and the host can end it.
   machines.state = null
-  wait(70)
-  assert.equal(guest.client.room!.phase, 'room', 'nobody plays it any more')
+  wait(600)
+  assert.equal(guest.client.room!.phase, 'playing')
+  machines.ended.splice(0)
+  guest.client.tell({ kind: 'end', game: 2 })
+  wait(1)
+  assert.equal(guest.client.room!.phase, 'playing')
+  host.client.tell({ kind: 'end', game: 2 })
+  wait(1)
+  assert.deepEqual([guest.client.room!.phase, machines.ended.splice(0)], ['room', [`${code}-2`]])
 
   // A map that only the host has goes to the machine too, and when he is quicker than it the match begins as soon as it is there.
   const own = new Uint8Array(100_000).map((_, i) => i * 7), set = (name: string, value: string): void => host.client.tell({ kind: 'set', place: GAME, name, value })

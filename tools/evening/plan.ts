@@ -13,6 +13,8 @@ export type Deed =
   | { kind: 'reload'; at: number }
   /** He closes the computer without a word. So many seconds later he opens the link again, or never. */
   | { kind: 'close'; at: number; seconds: number | null }
+  /** His computer is gone for good. So many seconds later he sits at another one, which knows nothing of him: with his own link, or with that of the room, and says on the start page who he is, and the host lets him in (src/browser/page/claim.ts). */
+  | { kind: 'moves'; at: number; seconds: number; with: 'own link' | 'name' }
   /** He closes the tab, and so many seconds later opens the address alone, without the code of the room: the start page asks him whether he wants to go back (src/browser/page/entry.ts). */
   | { kind: 'tab'; at: number; seconds: number }
   /** He brings up the Escape menu and presses what begins with these words, and once more when it asks "Sure?". With > between them one after the other, also a name in a list: 'Players>Guest 3>Make host'. */

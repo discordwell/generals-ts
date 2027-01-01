@@ -13,6 +13,7 @@ import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
 import { canTakeRust, engineWorker, graphicsOf, hasEyes, isBlind, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
+import { Claim } from './claim.ts'
 import { Door } from './entry.ts'
 import { Finder } from './find.ts'
 import { type Games, inShort, missingLine, ONLY_GENERALS, playable, replaceGames, ROOM_WANTS_ZERO_HOUR } from './folders.ts'
@@ -64,6 +65,14 @@ const door = new Door(isAtStart, () => {
   show()
   write()
 })
+/** For somebody who was playing in the match there and comes from another computer */
+const claim = new Claim(() => write(), () => {
+  door.letIn()
+  prepareForRoom()
+  show()
+  write()
+  for (const id of ['play', 'first']) if (!element(id).hidden) element(id).focus()
+})
 /** The game of a pack (docs/packs.md), when the address of the page names one */
 let pack: PackPage | null = packOfPage()
 const opening = pack?.open().then(showPack)
@@ -93,8 +102,12 @@ const say: Say = (words, act) => {
 /** That nobody gets into the room comes before all else. */
 function write(): void {
   const isSilent = said[0] === '' && said[1] === ''
-  if (isSilent && door.canGoBack) element('note').replaceChildren('You were in a room.', button('Go back?', goBack))
-  else element('note').replaceChildren(...(!door.isShut && isSilent && pack?.words.length ? pack.words : door.isShut || isSilent ? [door.line] : said))
+  const note = element('note'), missing = door.isMissing ? [claim.element] : []
+  if (claim.isOn && (door.isShut || isSilent)) {
+    // What he is writing there stays.
+    if (note.firstChild !== claim.element) note.replaceChildren(claim.element)
+  } else if (isSilent && door.canGoBack) note.replaceChildren('You were in a room.', button('Go back?', goBack))
+  else note.replaceChildren(...(!door.isShut && isSilent && pack?.words.length ? [...pack.words, ...missing] : door.isShut || isSilent ? [door.line, ...missing] : said))
 }
 function goBack(): void {
   takeLastRoom()

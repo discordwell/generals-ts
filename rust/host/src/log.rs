@@ -50,6 +50,11 @@ pub enum Entry {
     Name(Seat),
     /// The match has gone back to before this step: whatever stands here of this step and of later ones has not been.
     Back(u32),
+    /// Who had the first ticket has the second one from now on.
+    Again {
+        was: Ticket,
+        ticket: Ticket,
+    },
     /// Only between two machines: the second one has kept the state before this step
     Kept(u32),
     /// and the first one wants it.
@@ -60,7 +65,15 @@ impl Entry {
     pub fn step(&self) -> Option<u32> {
         match self {
             Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } => Some(*step),
-            Entry::Begin(_) | Entry::End | Entry::Seat(_) | Entry::Unseat(_) | Entry::Name(_) | Entry::Back(_) | Entry::Kept(_) | Entry::Wants(_) => None,
+            Entry::Begin(_)
+            | Entry::End
+            | Entry::Seat(_)
+            | Entry::Unseat(_)
+            | Entry::Name(_)
+            | Entry::Back(_)
+            | Entry::Again { .. }
+            | Entry::Kept(_)
+            | Entry::Wants(_) => None,
         }
     }
 }
@@ -138,6 +151,11 @@ impl Entry {
                 to.byte(11);
                 to.uint(*step)
             }
+            Entry::Again { was, ticket } => {
+                to.byte(12);
+                to.put(was);
+                to.put(ticket)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -164,6 +182,7 @@ impl Entry {
             9 => Entry::Back(uint(from)?),
             10 => Entry::Kept(uint(from)?),
             11 => Entry::Wants(uint(from)?),
+            12 => Entry::Again { was: exactly(from)?, ticket: exactly(from)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -268,6 +287,7 @@ impl Log {
                 entries.iter_mut().for_each(|it| match it {
                     Entry::Seat(seat) | Entry::Name(seat) => hide(seat),
                     Entry::Unseat(ticket) => *ticket = NOBODY,
+                    Entry::Again { was, ticket } => (*was, *ticket) = (NOBODY, NOBODY),
                     _ => {}
                 });
                 std::fs::write(to.join("match"), entries.iter().flat_map(|it| framed(&it.write())).collect::<Vec<_>>())?;
@@ -344,7 +364,13 @@ mod tests {
     fn entries() -> Vec<Entry> {
         let stands = vec![Stand { who: 3, life: 77, heard: 5, is: Is::Computer }];
         let orders = vec![Message { kind: enums::GameMessage_Type(1068), player: 4, arguments: vec![Argument([1, 2, 3, 4]), Argument([5, 0, 0, 0])] }];
-        vec![Entry::Step { step: 7, stands, orders }, Entry::Unseat([9; 16]), Entry::Ran(90), Entry::Sum { step: 100, sum: 1 << 60 }]
+        vec![
+            Entry::Step { step: 7, stands, orders },
+            Entry::Unseat([9; 16]),
+            Entry::Again { was: [8; 16], ticket: [7; 16] },
+            Entry::Ran(90),
+            Entry::Sum { step: 100, sum: 1 << 60 },
+        ]
     }
     #[test]
     fn a_match_that_was_cut_off_goes_on_from_what_is_whole() {
@@ -365,9 +391,9 @@ mod tests {
         std::fs::write(folder.join("state-60"), b"nonsense").expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(u32::MAX);
-        assert_eq!(found, all[..4]);
+        assert_eq!(found, all[..5]);
         assert!(matches!(state, Some(Entry::State { step: 50, .. })));
-        log.add(&entries()[3].write()).expect("there is room");
+        log.add(&entries()[4].write()).expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(49);
         assert_eq!(found, all);

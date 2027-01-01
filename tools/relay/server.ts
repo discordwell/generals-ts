@@ -16,7 +16,10 @@ export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origi
 
 const POLICY = 'content-security-policy'
 
-/** What the start page asks before it loads the game: /SIGN/room/CODE (src/browser/page/entry.ts). The answer is a word, and how many can play there. */
+/**
+ * What the start page asks before it loads the game: /SIGN/room/CODE (src/browser/page/entry.ts). The answer is a word, how many can play there, and whether somebody is missing in the match there whom he could be. With a name in its head, whoever
+ * asks says that he was playing by this name, and the answer says what has become of that (src/net/claims.ts). `seat` is the word with which he comes into the room.
+ */
 export const ENTRY = /^\/[a-z0-9]{1,8}\/room\/[a-z0-9]{1,40}$/
 
 /** Connections of any kind. Whoever sits at the machine itself always gets in. */
@@ -172,10 +175,8 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
       const isLink = isOfRoom(request.url!.replace(/\?.*/, ''))
       response.writeHead(429, { 'retry-after': '60', connection: 'close', ...(isLink && { refresh: '30', 'content-type': 'text/plain' }) }).end(isLink ? 'Too many visitors at once. This page tries again in half a minute.' : '')
     } else if (ENTRY.test(request.url!)) {
-      const code = request.url!.split('/')[3]!, entry = rooms.relay.entryOf(code)
       response.shouldKeepAlive = false
-      // Whoever sits at this machine hosts, and comes into his own rooms always.
-      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(`${entry !== 'none' && isHere(request) ? 'open' : entry} ${rooms.relay.slotsOf(code)}`)
+      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(rooms.entryFor(request))
     } else if (!answer(request, response)) page.answer(request, response)
   })
   // No line is used twice. What somebody asks behind his first question gets a short no.

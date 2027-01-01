@@ -55,6 +55,12 @@ pub enum Wish {
         name: String,
         slot: u8,
     },
+    /// Who had the ticket `was` comes from another computer, and has this one from now on.
+    Again {
+        of: String,
+        was: Ticket,
+        ticket: Ticket,
+    },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
@@ -69,6 +75,7 @@ impl Wish {
             6 => Wish::Host { of: text(from, 40)?, ticket: exactly(from)? },
             7 => Wish::Name { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             8 => Wish::Sit { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)?, slot: upTo(from, 63)? as u8 },
+            9 => Wish::Again { of: text(from, 40)?, was: exactly(from)?, ticket: exactly(from)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -272,6 +279,7 @@ mod tests {
         ];
         more.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(6 + i)).as_ref(), Ok(wish)));
         assert_eq!(armies("abc-2", &[Army { slot: 12, side: 4, units: 300, buildings: 9 }]), line(11));
+        assert_eq!(Wish::read(&line(12)), Ok(Wish::Again { of: of(), was: [7; 16], ticket: [8; 16] }));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

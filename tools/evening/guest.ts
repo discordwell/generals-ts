@@ -135,6 +135,8 @@ class Visitor {
   private startedFor = -1
   private pressedAt = 0
   private readonly deeds: Deed[]
+  /** At another computer: what he has there to show who he is. */
+  private moved: { with: 'own link' | 'name'; name: string; at: number } | null = null
   private taken = 0
   private news: News | null = null
   private drawn = 0
@@ -262,6 +264,13 @@ class Visitor {
     })
     this.drawn += pictures
     await this.tell(texts)
+    if (this.moved && isStart && this.moved.with === 'name') await this.sayWho(this.moved.name)
+    const asked = page.getByRole('button', { name: /^Yes, that is / }).first()
+    if (!isStart && (await asked.isVisible())) {
+      const picture = await this.shot()
+      await asked.click({ timeout: 10_000 })
+      say({ kind: 'did', what: `says that it is he, ${picture ?? ''}` })
+    }
     if (isStart) return this.begin(canPlay, needsFolder)
     if (!this.worker) return
     if (this.seeing !== this.worker) {
@@ -285,9 +294,21 @@ class Visitor {
     await this.tell(news.texts)
     await this.act(news)
   }
+  /** What he sees first, and then his name and the host's answer. His folder he chooses meanwhile. */
+  private async sayWho(name: string): Promise<void> {
+    const note = this.page!.locator('#note'), offer = note.getByRole('button', { name: 'I was playing' })
+    if (!(await offer.isVisible())) return
+    const before = await this.shot()
+    await offer.click({ timeout: 10_000 })
+    await note.locator('input').fill(name)
+    await note.getByRole('button', { name: 'Ask the host' }).click({ timeout: 10_000 })
+    say({ kind: 'did', what: `says that he is ${name}, ${before ?? ''} ${await this.shot() ?? ''}` })
+  }
   private async begin(canPlay: boolean, needsFolder: boolean): Promise<void> {
     const page = this.page!, { folder, map } = this.options
     this.match = 0
+    // Until the host has answered he would only watch.
+    if (canPlay && this.moved?.with === 'name' && (await page.locator('.claim').count()) > 0 && !/let you in/.test(await page.locator('#note').innerText())) return
     if (canPlay && map && !this.hasBrought) {
       this.hasBrought = true
       await page.locator('#ownOpen').click()
@@ -321,6 +342,8 @@ class Visitor {
     if (place === 'match' && game > 0 && this.match !== game) { // For a moment a page that comes back does not know yet which match it is in.
       this.match = game
       this.ended = ''
+      if (this.moved) say({ kind: 'did', what: `is in the match again after ${((Date.now() - this.moved.at) / 1000).toFixed(0)} s, with his ${this.moved.with}, place ${me}` })
+      this.moved = null
       say({ kind: 'match', game, place: me, engine: news.engine })
     }
     if (place === 'match') {
@@ -531,6 +554,9 @@ class Visitor {
       await this.page!.locator('#note button').click({ timeout: 20_000 })
       return say({ kind: 'did', what: 'has closed the tab, and goes back by the button of the start page' })
     }
+    // What he had copied before, and his name as the others read it.
+    const own = deed.kind === 'moves' ? await this.page!.evaluate(() => (JSON.parse(localStorage.getItem('seats') ?? '[]') as [string, string][])[0]) : undefined
+    const name = deed.kind === 'moves' ? await this.ask(() => Engine.G.TheLAN!.GetMyName(), null) : ''
     this.isAway = true
     await this.letGo().catch(() => {})
     say({ kind: 'line', is: 'cut' })
@@ -543,7 +569,14 @@ class Visitor {
       await sleep(1000)
       this.workers = []
       this.seeing = null
+      if (deed.kind === 'moves') {
+        this.moved = { with: deed.with, name, at: Date.now() }
+        this.options.profile += '-other'
+      }
+      const { link } = this.options
+      if (deed.kind === 'moves' && deed.with === 'own link') this.options.link = `${link}#seat=${own![1]}`
       await this.open()
+      this.options.link = link
     }
     this.isAway = false
     say({ kind: 'did', what: deed.kind === 'sleep' ? 'wakes the computer' : 'has opened the computer again' })

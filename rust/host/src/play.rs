@@ -468,6 +468,12 @@ impl Play {
                 let isFree = self.game.isComputers(usize::from(slot)) && self.nameOf(usize::from(slot)).is_none();
                 self.sit(setup::Seat { ticket, slot: if isFree { slot } else { WATCHER }, name })
             }
+            Wish::Again { of, was, ticket } if of == self.setup.name => {
+                // It is said more than once.
+                let Some(who) = self.setup.again(&was, ticket) else { return };
+                self.write(&Entry::Again { was, ticket });
+                self.people.again(&self.net, who, ticket)
+            }
             Wish::Unseat { of, ticket } if of == self.setup.name => {
                 self.write(&Entry::Unseat(ticket));
                 if let Some(who) = self.setup.unseat(&ticket) {

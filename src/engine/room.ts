@@ -126,6 +126,10 @@ const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
 export const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.', comes: 'The army is yours now.' } as const
 
+/** Another one takes over within seconds. When it is this long neither of two is there. */
+const SERVER_GONE = 20_000
+export const WITHOUT_SERVER = 'The game server is down. Your match is saved, and goes on when the server is back.'
+
 export const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.`, comes: (name: string) => `${name} plays the army of a computer now.` } as const
 
 /** What a page looks like with which the host cannot start, and why. */
@@ -286,6 +290,7 @@ export class LANRoom {
   private m_isLost = false
   /** The same of the line to the machine that plays the match for all. */
   private m_isMatchLost = false
+  private m_matchLostAt = Infinity
   /** When this player was last gone himself. */
   private m_returnedAt = -Infinity
   /** Since when the clock stands still for a slot, or 0. */
@@ -481,6 +486,9 @@ export class LANRoom {
     const isLost = this.m_lobby.isLost || this.m_isMatchLost
     if (isLost !== this.m_isLost) this.say(isLost ? 'Reconnecting' : 'Connected')
     this.m_isLost = isLost
+    // The room is there, and who plays the match for all is not.
+    if (!this.m_isMatchLost || this.m_lobby.isLost) this.m_matchLostAt = Infinity
+    else if (this.m_matchLostAt === Infinity) this.m_matchLostAt = Clock.timeGetTime()
   }
 
   /** A map of the host's own goes to those who lack it. Its checksum is the name of the file. */
@@ -707,6 +715,7 @@ export class LANRoom {
   getWithout(): string {
     const { me } = this.m_room!
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
+    if (Clock.timeGetTime() - this.m_matchLostAt > SERVER_GONE) return `${WITHOUT_SERVER}${this.mayRule() ? ' To give it up press Escape, then End match.' : ''}`
     if (this.m_isLost) return 'Reconnecting'
     const { held, game } = this.m_room!, late = this.beginsLate()
     if (held?.reason === 'pause' && game === this.m_lobby.setup?.game) return this.sayPause()
@@ -878,6 +887,8 @@ export class LANRoom {
   /** All see the score. */
   RequestEnd(): void { this.m_lobby.tell({ kind: 'end', game: this.m_room!.game }) }
   /** Somebody else is the host from now on, and this player stands in for him. */
+  /** Who asks for the place of somebody who is missing is he, or not. */
+  RequestAnswer(id: number, is: boolean): void { this.m_lobby.tell({ kind: 'answer', id, is }) }
   RequestHost(id: number): void { this.m_lobby.tell({ kind: 'host', id }) }
   /** This player has lost, and wants to see the rest so many seconds later than it happens. */
   RequestLookOn(seconds: number): void {
@@ -977,6 +988,7 @@ export class LANRoom {
   OnClosed(reason = ''): void {
     const { closed } = this.m_lobby
     const wasShown = this.m_isShown
+    if (closed === 'seated' && this.m_room) return this.goTo(this.m_room.code, this.isMany())
     // Beside the first room there is always one to go back to.
     if (LANRoomFile.main !== '' && closed !== 'elsewhere') return this.goTo(LANRoomFile.main, this.m_room?.main?.isMany ?? null)
     LANRoomFile.reason = reason || (closed && OWN_REASONS[closed]) || (closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone')

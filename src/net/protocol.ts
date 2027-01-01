@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 23
+export const PROTOCOL = 24
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -275,6 +275,8 @@ export const upLetter = message({
   end: { game: uint },
   /** This one is the host from now on, as if the room were his too, by the host. Whoever had it keeps it beside him: each of them stands in for the other. */
   host: { id: uint },
+  /** Somebody at the start page is the one he says he is, and has his place from now on, or is not, by the host or whoever stands in for him: 'claims'. */
+  answer: { id: uint, is: flag },
   /** He hears nothing more of what this one says, or with 0 of what anybody says. It holds for him alone. */
   mute: { id: uint, is: flag },
   /** He is out of the game, or gives it up, and sees the rest of it so many seconds later. All of it comes to him anew. */
@@ -312,6 +314,8 @@ export const downLetter = message({
   chat: { place, name, text: text(MOST.chat) },
   /** Whom he does not hear: these, or nobody at all. */
   muted: { isAll: flag, ids: list(uint, PLACES) },
+  /** To the host and whoever stands in for him: these say on the start page that they were playing and come from another computer or browser (claims.ts). `isSameHouse`: from the address of the one who is missing. */
+  claims: { all: list(record({ id: uint, name, isSameHouse: flag }), 8) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
   /** To those who watch, when they have all of it, and to whoever was gone at the end: everybody has left this game, and it has so many frames. */
@@ -340,8 +344,9 @@ export const downLetter = message({
 export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
 
-/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there, and for 'anew': the relay knows nothing of the streams of this page, which has to begin them anew. */
-export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed', 'anew', 'locked'] as const
+/** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there, for 'anew': the relay knows nothing of the streams of this page, which has to begin them anew, and for 'seated': he has watched, and has the
+ * place of somebody who plays from now on, for which his page has to load the game anew. */
+export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed', 'anew', 'locked', 'seated'] as const
 export type Closed = (typeof CLOSED)[number]
 
 export class OtherProtocol extends Error {}

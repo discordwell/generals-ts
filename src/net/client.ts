@@ -1,6 +1,7 @@
 // A player's end of the line to the relay: the room, the frames of the game, and coming back by itself when the line has broken off. Nothing here waits, and somebody has to call `step` or `due` all the time.
 
 import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
+import type { Asking } from './claims.ts'
 import { Freight } from './freight.ts'
 import type { FrameEntry, Line, LineEvent, States } from './line.ts'
 import { changed, isSame } from './news.ts'
@@ -107,6 +108,7 @@ export class Client implements Line, States {
   roundTrip: number = 0
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
   muted: { isAll: boolean; ids: readonly number[] } = { isAll: false, ids: [] }
+  claims: readonly Asking[] = []
 
   private readonly options: ClientOptions
   private readonly now: () => number
@@ -667,6 +669,9 @@ export class Client implements Line, States {
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
       case 'muted':
         this.muted = letter
+        return
+      case 'claims':
+        this.claims = letter.all
         return
       case 'aside':
         this.aside = { code: letter.code }
