@@ -24,6 +24,7 @@ use math::basetype::RTS;
 use math::randomvalue::RandomValue;
 use object::*;
 use text::{AsciiString, UnicodeString, equalNoCase};
+use xfer::State;
 
 /// As many places as a game of the original has
 pub const MAX_SLOTS: usize = 8;
@@ -129,6 +130,45 @@ fields! {
         /// Of TheGlobalData and the level of detail: whether bushes are there, and whether what a building clears away is no more than seen
         m_useTrees: bool, state;
         m_forceFluffToProp: bool, state;
+        /// Who plays beside the map's own person. Mostly nobody
+        m_partners: Vec<Partner>, state;
+    }
+}
+fields! {
+    /// He has an army of his own, allied with that of the map's person (docs/own-armies.md).
+    #[derive(Clone)]
+    pub struct Partner, state {
+        m_name: UnicodeString, state;
+        /// A number among the colours of TheMultiplayerSettings
+        m_color: i32, state;
+        /// His side by its number, or -1: that of the first one
+        m_playerTemplate: i32 = -1, state;
+        m_begins: Begins, state;
+        /// Where
+        m_x: f32, state;
+        m_y: f32, state;
+    }
+}
+/// What he has in the first frame
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Begins {
+    /// What scripts give him, or what comes to him from the first one
+    #[default]
+    WithNothing,
+    /// As his side begins a skirmish: a command centre, and somebody who builds
+    WithBase,
+    /// Somebody who builds
+    WithBuilder,
+}
+impl State for Begins {
+    fn put(&self, to: &mut Vec<u8>) {
+        (*self as i32).put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let mut number = 0i32;
+        number.take(from)?;
+        *self = [Begins::WithNothing, Begins::WithBase, Begins::WithBuilder].get(number as usize).copied().unwrap_or_default();
+        Ok(())
     }
 }
 

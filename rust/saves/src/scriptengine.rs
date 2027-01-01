@@ -41,7 +41,9 @@ pub(crate) fn loadScripts(w: &mut World, names: &mut Names, game: &SavedGame) ->
     if !bytes.is_empty() {
         return Err(Error("the page writes other scripts than this engine reads"));
     }
-    w.put(ScriptEngine::new(begin));
+    let (gifts, party) = partyOf(game)?;
+    w.put(ScriptEngine::new(Begin { party, ..begin }));
+    w.the_mut::<ScriptEngine>().m_gifts = gifts;
     for (name, xferBlock) in BLOCKS {
         if let Some(block) = game.block(name) {
             let mut xfer = XferLoad::new(block);
@@ -55,6 +57,24 @@ pub(crate) fn loadScripts(w: &mut World, names: &mut Names, game: &SavedGame) ->
     w.the_mut::<ScriptEngine>().leaveToPages();
     names.attackInfos = attackInfos(w);
     Ok(namedObjects)
+}
+/// Not the original's: only a mission that several play has it, each with an army of his own. src/engine/party.ts writes it, and only it knows what stands behind the numbers of the players.
+const PARTY: &[u8] = b"CHUNK_Party";
+/// How much scripts have given to them, and who they are
+fn partyOf(game: &SavedGame) -> xfer::Result<(u32, Vec<u8>)> {
+    let Some(block) = game.block(PARTY) else { return Ok((0, Vec::new())) };
+    let xfer = &mut XferLoad::new(block);
+    xferVersion(xfer, 1)?;
+    let (mut gifts, mut count) = (0u32, 0i32);
+    gifts.xfer(xfer)?;
+    count.xfer(xfer)?;
+    let most = MOST_MEMBERS as i32;
+    let members = (0..count.clamp(0, most)).map(|_| {
+        let mut member = 0i32;
+        member.xfer(xfer).map(|()| member as u8)
+    });
+    let members = members.collect::<xfer::Result<Vec<u8>>>()?;
+    if (2..=most).contains(&count) { Ok((gifts, members)) } else { Err(Error("SC_INVALID_DATA")) }
 }
 pub(crate) fn findNamedObjects(w: &mut World, ids: Vec<ObjectID>) -> Done {
     for (at, id) in ids.into_iter().enumerate() {
@@ -73,6 +93,11 @@ type Block = fn(&mut Now, &mut Linked, &mut Vec<ObjectID>) -> Done;
 const BLOCKS: [(&[u8], Block); 2] = [(SCRIPT_ENGINE, xferScriptEngine), (SIDES_LIST, xferSidesList)];
 /// Both blocks anew, if there are scripts
 pub(crate) fn saveScripts(w: &mut World, names: &mut Names, game: &mut SavedGame) -> Done {
+    // Behind the version
+    let gifts = w.the::<ScriptEngine>().m_gifts.to_le_bytes();
+    for (_, data) in game.blocks.iter_mut().filter(|(name, _)| text::equalNoCase(name, PARTY)) {
+        data[1..5].copy_from_slice(&gifts)
+    }
     if game.block(b"CHUNK_Scripts").is_some() {
         for (name, xferBlock) in BLOCKS {
             let mut xfer = XferSave::default();

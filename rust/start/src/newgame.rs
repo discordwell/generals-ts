@@ -19,10 +19,11 @@
 //! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
 use crate::events;
-use crate::gameinfo::{GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
+use crate::gameinfo::{Begins, GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, Partner, isLocked, lockedSides};
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
+use economy::SupplyWarehouseDockUpdate;
 use damage::{ActiveBodyMembers, ExperienceTrackerMembers};
 use enums::*;
 use files::FileSystem;
@@ -162,6 +163,12 @@ pub fn startNewGame(
             placeNetworkBuildingsForPlayer(&mut w, game.m_slot[i].m_startPos, player)
         }
     }
+    for (i, partner) in mission.iter().flat_map(|mission| mission.m_partners.iter().enumerate()) {
+        if let Some(player) = playerOf(&w, &sides, i + 1) {
+            placePartner(&mut w, partner, player)
+        }
+    }
+    fillStores(&mut w);
     // We need to do the initial update so that it can be queried during the first frame.  jba.
     PartitionManager_update(&mut w);
     for player in w.the::<PlayerList>().m_players.clone() {
@@ -193,20 +200,22 @@ pub fn startNewGame(
 /// Establish local player relationships with other teams as they're set up for "ThePlayer" in challenge mode map. Some designers have used "ThePlayer" as an empty player for Generals' Challenge maps which they reference in script
 /// and by which they set player relationships. If there is no "ThePlayer", we have to assume that all players on the map are the local player's enemy, except neutral and civilian players.
 fn challengeRelations(w: &mut World) {
-    let Some(local) = w.the::<ScriptEngine>().m_localPlayer else { return };
+    let it = w.the::<ScriptEngine>();
+    let Some(local) = it.m_localPlayer else { return };
+    let party = if it.m_party.is_empty() { vec![local] } else { it.m_party.clone() };
     let named = |name: &str| w.the::<PlayerList>().m_players.iter().position(|player| w[*player].m_playerName == *name).map(|at| at as u8);
     let (thePlayer, civilian) = (named("ThePlayer"), named("PlyrCivilian"));
     let list = w.the_mut::<PlayerList>();
-    for that in 0..list.m_players.len() as u8 {
+    for (that, me) in (0..list.m_players.len() as u8).flat_map(|that| party.iter().map(move |me| (that, *me))) {
         let relation = match thePlayer {
             Some(thePlayer) if list.getRelationship(thePlayer, that) != Relationship::ENEMIES => continue,
             Some(_) => Relationship::ENEMIES,
-            None if that == local => Relationship::ALLIES,
+            None if party.contains(&that) => Relationship::ALLIES,
             None if that == 0 || Some(that) == civilian => Relationship::NEUTRAL,
             None => Relationship::ENEMIES,
         };
-        list.setPlayerRelationship(that, local, relation);
-        list.setPlayerRelationship(local, that, relation)
+        list.setPlayerRelationship(that, me, relation);
+        list.setPlayerRelationship(me, that, relation)
     }
 }
 
@@ -385,7 +394,14 @@ fn newScripts(w: &mut World, sides: &SidesList, standIns: Vec<Option<StandIn>>, 
     let localPlayer = players.clone().position(|side| side.multiplayerIsLocal).or_else(|| mission.and_then(|_| players.position(|side| side.playerIsHuman)));
     let has = (0..sides.m_sides.len()).filter(|i| !sides.m_sides[*i].playerName.is_empty());
     let computers = std::iter::once(false).chain(has.map(|i| sides.isSkirmishAI(i, rules))).collect();
-    let begin = Begin { lists, standIns, computers, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
+    let localPlayer = localPlayer.map(|at| at as u8 + 1);
+    let partners = mission.map_or(0, |mission| mission.m_partners.len());
+    let party = if partners == 0 {
+        Vec::new()
+    } else {
+        localPlayer.into_iter().chain((0..partners).filter_map(|i| sides.numberOf(&format!("player{}", i + 1)))).collect()
+    };
+    let begin = Begin { lists, standIns, computers, playerNames, localPlayer, party, ..Default::default() };
     let mut engine = ScriptEngine::new(match mission {
         Some(mission) => Begin { isChallengeCampaign: mission.m_isChallengeCampaign, isSinglePlayerGame: true, ..begin },
         None => begin,
@@ -627,8 +643,31 @@ fn placeObjectAtPosition(w: &mut Now, name: &AsciiString, pos: &mut Coord3D, pla
 pub(crate) fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: Idx<Player>) {
     let ground = w.the::<TerrainLogic>();
     let (start, rally) = (startOf(ground, place), waypoint(ground, format!("Player_{}_Rally", place + 1)));
+    if let Some(start) = start {
+        placeBase(w, start, rally, player, true)
+    }
+}
+/// Each of several armies can earn as much as the one for which the map was made: what its stores hold is so many times as much.
+fn fillStores(w: &mut World) {
+    let armies = w.the::<ScriptEngine>().m_party.len().max(1) as i32;
+    if armies == 1 {
+        return;
+    }
+    let players = w.the::<PlayerList>().m_players.clone();
+    let stores = w.ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter_map(|obj| SupplyWarehouseDockUpdate::of(w, obj)).collect::<Vec<_>>());
+    w.now_nobody(|w| stores.into_iter().for_each(|store| w[store].m_boxesStored *= armies))
+}
+/// Where the map has no place for him: the point is ours, and what he begins with is what his side has.
+fn placePartner(w: &mut World, partner: &Partner, player: Idx<Player>) {
+    if partner.m_begins != Begins::WithNothing {
+        placeBase(w, Coord3D { x: partner.m_x, y: partner.m_y, z: 0.0 }, None, player, partner.m_begins == Begins::WithBase)
+    }
+}
+fn placeBase(w: &mut World, start: Coord3D, rally: Option<Coord3D>, player: Idx<Player>, hasBuilding: bool) {
     let side = w[player].m_playerTemplate;
-    let Some(start) = start.filter(|_| side.is_some()) else { return };
+    if side.is_none() {
+        return;
+    }
     let (building, units) = {
         let side = &w.rules::<Rules>().ThePlayerTemplateStore[side];
         (side.m_startingBuilding.clone(), side.m_startingUnits.clone())
@@ -637,6 +676,9 @@ pub(crate) fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: 
         return;
     }
     let radius = w.now(player, |w| {
+        if !hasBuilding {
+            return Some(40.0);
+        }
         let mut pos = Coord3D { z: getGroundHeight(w, start.x, start.y), ..start };
         let conYard = placeObjectAtPosition(w, &building, &mut pos, player)?;
         Player::onStructureConstructionComplete(w, player, None, conYard, false);

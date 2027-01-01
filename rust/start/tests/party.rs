@@ -1,0 +1,180 @@
+//! Two people play a mission, each with an army of his own (docs/own-armies.md): who stands where and how to whom, and what the sentences of its scripts mean for the two.
+
+use enums::{Condition_ConditionType as C, Parameter_ParameterType as P, ScriptAction_ScriptActionType as A, *};
+use files::FileSystem;
+use math::basetype::Coord3D;
+use object::*;
+use scripts::{Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
+use start::{Begins, GameInfo, Mission, Partner, startNewGame};
+use std::sync::Arc;
+use threads::Threads;
+use world::{Idx, Order, World};
+
+mod written;
+use written::*;
+
+const SPOT: (f32, f32) = (1000.0, 1400.0);
+/// The person of this map is "Hero", at war with "Rival", who has him in his list of enemies; "Crowd" is nobody's enemy.
+fn begin(partners: usize, order: Order) -> World {
+    let mut files = FileSystem::default();
+    files.mount(b"Maps\\field", Arc::new(OneFile("field.map", mission())));
+    let mut rules = Rules::default();
+    rules.TheGlobalData.m_partitionCellSize = 40.0;
+    INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    rules.resolveAllNames();
+    let second = Partner { m_name: text::UnicodeString::default(), m_color: 1, m_playerTemplate: -1, m_begins: Begins::WithBase, m_x: SPOT.0, m_y: SPOT.1 };
+    let mut game = GameInfo {
+        m_map: "Maps\\field\\field.map".into(),
+        m_startingCash: 1000,
+        m_mission: Some(Mission { m_difficulty: 1, m_partners: vec![second; partners], ..Default::default() }),
+        ..Default::default()
+    };
+    startNewGame(rules, &files, &mut game, order, 30, Arc::new(Threads::new(1))).unwrap().0
+}
+fn player(w: &World, name: &str) -> Idx<Player> {
+    let all = &w.the::<PlayerList>().m_players;
+    *all.iter().find(|it| w[**it].m_playerName == *name).unwrap_or_else(|| panic!("nobody is called {name}"))
+}
+fn has(w: &mut World, who: Idx<Player>) -> Vec<(String, i32, i32)> {
+    let all = w.ask(|w| {
+        Player::objects(w, who).map(|it| (text::shown(&rules(w).TheThingFactory[w[it].m_template].m_nameString), *w[it].getPosition())).collect::<Vec<_>>()
+    });
+    all.into_iter().map(|(name, at): (String, Coord3D)| (name, at.x as i32, at.y as i32)).collect()
+}
+
+fn of(kind: P, text: &str) -> Parameter {
+    Parameter { m_string: text.into(), ..Parameter::new(kind, 0) }
+}
+fn number(kind: P, int: i32) -> Parameter {
+    Parameter::new(kind, int)
+}
+fn hero() -> Parameter {
+    of(P::SIDE, "Hero")
+}
+/// Does this hold? And what then is done, if it does.
+fn script(w: &mut World, asks: C, asked: Vec<Parameter>, actions: Vec<(A, Vec<Parameter>)>) -> bool {
+    let said = (A::SET_FLAG, vec![of(P::FLAG, "said"), number(P::BOOLEAN, 1)]);
+    let script = Script {
+        m_scriptName: "asks".into(),
+        m_condition: vec![vec![Condition { m_conditionType: asks, m_parms: asked, ..Default::default() }]],
+        m_action: actions.into_iter().chain([said]).map(|(kind, parms)| ScriptAction { m_actionType: kind, m_parms: parms }).collect(),
+        ..Default::default()
+    };
+    let it = w.the::<ScriptEngine>();
+    let (gifts, begin) = (
+        it.m_gifts,
+        scripts::Begin {
+            lists: vec![None, Some(ScriptList { m_firstScript: vec![script], ..Default::default() })],
+            playerNames: it.m_playerNames.clone(),
+            party: it.m_party.clone(),
+            localPlayer: it.m_localPlayer,
+            isSinglePlayerGame: true,
+            ..Default::default()
+        },
+    );
+    w.put(ScriptEngine::new(begin));
+    w.the_mut::<ScriptEngine>().m_gifts = gifts;
+    logic::update(w);
+    w.the::<ScriptEngine>().isFlagSet(b"said")
+}
+fn does(w: &mut World, action: A, parms: Vec<Parameter>) {
+    assert!(script(w, C::CONDITION_TRUE, vec![], vec![(action, parms)]))
+}
+/// A thing for one of Hero's side, at the gate
+fn comes(w: &mut World, thing: &str) {
+    does(w, A::CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT, vec![of(P::OBJECT_TYPE, thing), of(P::TEAM, "teamHero"), of(P::WAYPOINT, "Gate")])
+}
+fn counts(w: &mut World, who: &[Idx<Player>]) -> Vec<usize> {
+    who.iter().map(|who| has(w, *who).len()).collect()
+}
+const ORDERS: [Order; 2] = [Order::Exact, Order::Fast(1)];
+
+#[test]
+fn the_second_one_stands_at_his_point_allied_with_the_first_and_at_war_with_his_enemies() {
+    for order in ORDERS {
+        let mut w = begin(1, order);
+        let [hero, rival, crowd, second] = ["Hero", "Rival", "Crowd", "player1"].map(|name| player(&w, name));
+        let relation = |one: Idx<Player>, other: Idx<Player>| w.the::<PlayerList>().getRelationship(w[one].m_playerIndex, w[other].m_playerIndex);
+        for (one, other, is) in [
+            (hero, second, Relationship::ALLIES),
+            (rival, second, Relationship::ENEMIES),
+            (crowd, second, Relationship::NEUTRAL),
+            (rival, hero, Relationship::ENEMIES),
+        ] {
+            assert_eq!([relation(one, other), relation(other, one)], [is; 2], "{order:?}")
+        }
+        assert_eq!(w[second].m_money.countMoney(), w[hero].m_money.countMoney());
+        let his = has(&mut w, second);
+        assert!(his.contains(&("House".into(), SPOT.0 as i32, SPOT.1 as i32)), "{his:?}");
+        assert_eq!(his.len(), 2, "a house and somebody who builds: {his:?}");
+        assert_eq!(has(&mut w, hero), vec![], "the first has what the map gives him")
+    }
+}
+
+#[test]
+fn a_mission_for_one_has_no_second() {
+    let w = begin(0, Order::Exact);
+    assert!(w.the::<PlayerList>().m_players.iter().all(|it| w[*it].m_playerName != *"player1"));
+    assert!(w.the::<ScriptEngine>().m_party.is_empty())
+}
+
+#[test]
+fn each_of_two_can_earn_what_the_one_alone_could() {
+    let holds = |w: &mut World| {
+        let crowd = player(w, "Crowd");
+        w.ask(|w| Player::objects(w, crowd).filter_map(|it| economy::SupplyWarehouseDockUpdate::of(w, it)).map(|it| w[it].m_boxesStored).collect::<Vec<_>>())
+    };
+    assert_eq!([0, 1].map(|partners| holds(&mut begin(partners, Order::Exact))), [vec![40], vec![80]])
+}
+
+#[test]
+fn what_a_script_gives_and_asks_goes_for_the_two() {
+    let more = |count: i32| vec![hero(), number(P::COMPARISON, Parameter_GREATER_EQUAL), number(P::INT, count), of(P::OBJECT_TYPE, "House")];
+    for order in ORDERS {
+        let mut w = begin(1, order);
+        let two = ["Hero", "player1"].map(|name| player(&w, name));
+        // The first has nothing yet, and the second a house and a dozer.
+        assert!(!script(&mut w, C::PLAYER_ALL_DESTROYED, vec![hero()], vec![]), "{order:?}: lost is who has nothing, and one of them has");
+        assert!(!script(&mut w, C::PLAYER_ALL_DESTROYED, vec![of(P::SIDE, "<Local Player>")], vec![]), "{order:?}: so he is called too");
+        assert!(script(&mut w, C::BUILT_BY_PLAYER, vec![of(P::OBJECT_TYPE, "House"), hero()], vec![]), "{order:?}: one of them has built it");
+        assert!(!script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(2), vec![]));
+        // What comes goes to the second, the first, the second.
+        for turn in [[0, 3], [1, 3], [1, 4]] {
+            comes(&mut w, "House");
+            assert_eq!(counts(&mut w, &two), turn, "{order:?}")
+        }
+        assert!(script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(4), vec![]), "{order:?}: one and three are four");
+        assert!(!script(&mut w, C::PLAYER_HAS_OBJECT_COMPARISON, more(5), vec![]));
+        // Money each, and both purses together.
+        does(&mut w, A::PLAYER_SET_MONEY, vec![hero(), number(P::INT, 700)]);
+        assert_eq!(two.map(|it| w[it].m_money.countMoney()), [700, 700]);
+        let atLeast = |count: i32| vec![number(P::INT, count), number(P::COMPARISON, Parameter_LESS_EQUAL), hero()];
+        assert!(script(&mut w, C::PLAYER_HAS_CREDITS, atLeast(1400), vec![]) && !script(&mut w, C::PLAYER_HAS_CREDITS, atLeast(1401), vec![]));
+        // Peace with somebody is peace for both.
+        does(&mut w, A::PLAYER_RELATES_PLAYER, vec![of(P::SIDE, "Rival"), hero(), number(P::RELATION, Relationship::NEUTRAL.0)]);
+        let rival = player(&w, "Rival");
+        assert_eq!(two.map(|it| w.the::<PlayerList>().getRelationship(w[rival].m_playerIndex, w[it].m_playerIndex)), [Relationship::NEUTRAL; 2]);
+        // And when both have nothing it is over.
+        for it in two.iter().flat_map(|it| w.ask(|w| Player::objects(w, *it).collect::<Vec<_>>())).collect::<Vec<_>>() {
+            w.now(it, |w| Object_kill(w, it))
+        }
+        (0..60).for_each(|_| logic::update(&mut w));
+        assert!(script(&mut w, C::PLAYER_ALL_DESTROYED, vec![hero()], vec![]), "{order:?}")
+    }
+}
+
+#[test]
+fn a_team_that_comes_goes_whole_to_one_and_the_next_to_the_other() {
+    for order in ORDERS {
+        let mut w = begin(1, order);
+        let two = ["Hero", "player1"].map(|name| player(&w, name));
+        let ownerOf = |w: &mut World, team: &str| {
+            let kind = w.ask(|w| TeamFactory::findTeamPrototype(w, team.as_bytes())).unwrap();
+            w.the::<PlayerList>().getNthPlayer(w[kind].m_owningPlayer)
+        };
+        does(&mut w, A::CREATE_REINFORCEMENT_TEAM, vec![of(P::TEAM, "Helpers"), of(P::WAYPOINT, "Gate")]);
+        assert_eq!(ownerOf(&mut w, "Helpers"), two[1], "{order:?}");
+        does(&mut w, A::TEAM_TRANSFER_TO_PLAYER, vec![of(P::TEAM, "teamRival"), hero()]);
+        assert_eq!(ownerOf(&mut w, "teamRival"), two[0], "{order:?}")
+    }
+}

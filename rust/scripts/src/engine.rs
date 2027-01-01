@@ -25,6 +25,7 @@
 
 use crate::conditions::{KindsAsked, compareBy, isCommandButtonReady, isTeamContained};
 use crate::page::{ActionRef, showAction};
+use crate::party;
 use crate::scripts::*;
 use crate::templates::*;
 use computer::PlayerPlayerAI;
@@ -161,12 +162,20 @@ fields! {
         m_isSinglePlayerGame: bool, state;
         /// Who sits at this screen. Only what the screen shows asks for him, and games for one.
         m_localPlayer: Option<u8>, derived;
+        /// The numbers of those who play a mission together, each with an army of his own, or nothing: party.rs. The first is the map's own person.
+        m_party: Vec<u8>, state;
+        /// How scripts call the first
+        m_partyNames: Vec<AsciiString>, state;
+        /// Of whom a script speaks just now when it names him: his place in `m_party`
+        m_member: u8, derived;
+        /// How many teams and buildings scripts have given to them
+        m_gifts: u32, state;
         /// What is another than in the file, by the number of the script, the group and the condition
         m_isActive: Vec<bool>, state;
         m_frameToEvaluateAt: Vec<u32>, state;
         m_conditionTeamName: Vec<AsciiString>, state;
         m_isGroupActive: Vec<bool>, state;
-        /// m_customData and m_customFrame of each condition: 1 true, -1 false, 0 not asked yet, and when that was
+        /// m_customData and m_customFrame of each condition: 1 true, -1 false, 0 not asked yet, and when that was. Of a party all for the first one, and then again for each of the others
         m_custom: Vec<(i32, u32)>, state;
 
         /// Each of them: first who does it now, behind him what he does afterwards
@@ -257,6 +266,8 @@ pub struct Begin {
     pub isChallengeCampaign: bool,
     pub isSinglePlayerGame: bool,
     pub localPlayer: Option<u8>,
+    /// See `m_party`. It does not stand among the bytes: who is in it comes with the mission or the saved game.
+    pub party: Vec<u8>,
     /// See `m_audioLengths`
     pub audioLengths: BTreeMap<AsciiString, f32>,
     /// Somebody shows what scripts do, and says when a film or the camera has come to its end.
@@ -314,7 +325,8 @@ impl ScriptEngine {
             m_frameToEvaluateAt: scripts.scripts.iter().map(|it| it.m_frameToEvaluateAt).collect(),
             m_conditionTeamName: scripts.scripts.iter().map(|it| it.m_conditionTeamName.clone()).collect(),
             m_isGroupActive: scripts.groups.iter().map(|it| it.m_isGroupActive).collect(),
-            m_custom: vec![(0, 0); scripts.conditions as usize],
+            m_custom: vec![(0, 0); scripts.conditions as usize * begin.party.len().max(1)],
+            m_party: begin.party,
             m_counters: vec![TCounter::default()],
             m_flags: vec![TFlag::default()],
             m_attackPriorityInfo: vec![AttackPriorityInfo::default()],
@@ -328,6 +340,7 @@ impl ScriptEngine {
                 it.letStandInSleep(player)
             }
         }
+        it.m_partyNames = it.namesOfFirst();
         it.fadeIn();
         it.knowCounters();
         it
@@ -602,6 +615,9 @@ impl ScriptEngine {
         holds
     }
     fn evaluateCondition(w: &mut Now, condition: &Condition) -> bool {
+        if engine(w).isParty() { party::evaluate(w, condition, Self::ask) } else { Self::ask(w, condition) }
+    }
+    fn ask(w: &mut Now, condition: &Condition) -> bool {
         let template = conditionTemplate(condition.m_conditionType);
         match template.asks {
             Some(asks) => w.timed(template.m_internalName, |w| asks(w, condition, &condition.m_parms)),
@@ -626,11 +642,15 @@ impl ScriptEngine {
         if let Some(trace) = &mut w.the_mut::<ScriptEngine>().m_trace {
             trace.push(format!("{now}   {}", template.m_internalName))
         }
+        let isParty = engine(w).isParty();
+        let forAll = |w: &mut Now, does: fn(&mut Now, &[Parameter])| {
+            if isParty { party::act(w, action, |w| does(w, &action.m_parms)) } else { does(w, &action.m_parms) }
+        };
         match template.does {
-            Some(Does::Here(does)) => w.timed(template.m_internalName, |w| does(w, &action.m_parms)),
+            Some(Does::Here(does)) => w.timed(template.m_internalName, |w| forAll(w, does)),
             Some(Does::Page) => showAction(w, which),
             Some(Does::Both(does)) => {
-                does(w, &action.m_parms);
+                forAll(w, does);
                 showAction(w, which)
             }
             None => notYet(template.m_internalName),
@@ -779,7 +799,7 @@ impl ScriptEngine {
         if *teamName == *TEAM_THE_PLAYER.as_bytes() && it.m_isChallengeCampaign {
             // Designers have built their Generals' Challenge maps, referencing "teamThePlayer" meaning the local player's default (parent) team.
             // However, they've also built many of their single player maps with this string, where "teamThePlayer" is not intended as an alias.
-            return Self::getLocalPlayer(w).and_then(|player| w[player].m_defaultTeam);
+            return Self::getLocalPlayer(w).and_then(|player| w[Self::member(w, player)].m_defaultTeam);
         }
         if *teamName == *THIS_TEAM.as_bytes() {
             return it.m_callingTeam.or(it.m_conditionTeam);
@@ -789,11 +809,19 @@ impl ScriptEngine {
         }
         let proto = &w[TeamFactory::findTeamPrototype(w, teamName)?];
         let team = proto.m_teamInstances.first().copied();
+        let player = w.the::<PlayerList>().getNthPlayer(proto.m_owningPlayer);
+        if it.isParty() && team == w[player].m_defaultTeam {
+            return w[Self::member(w, player)].m_defaultTeam;
+        }
         // A singleton that is not active is no team.
         team.filter(|team| !proto.m_isSingleton || w[*team].m_active)
     }
+    fn member(w: &W, player: Idx<Player>) -> Idx<Player> {
+        w.the::<PlayerList>().getNthPlayer(engine(w).memberFor(w[player].m_playerIndex))
+    }
     pub fn getLocalPlayer(w: &W) -> Option<Idx<Player>> {
-        engine(w).m_localPlayer.map(|player| w.the::<PlayerList>().getNthPlayer(player))
+        // Of a party another one sits at each screen, and scripts mean the same one everywhere.
+        engine(w).m_party.first().copied().or(engine(w).m_localPlayer).map(|player| w.the::<PlayerList>().getNthPlayer(player))
     }
     pub fn getSkirmishEnemyPlayer(w: &mut Now) -> Option<Idx<Player>> {
         let current = engine(w).m_currentPlayer?;
@@ -811,7 +839,7 @@ impl ScriptEngine {
         if is(LOCAL_PLAYER) || is(THE_PLAYER) && it.m_isChallengeCampaign {
             // Designers have built their Generals' Challenge maps, referencing "ThePlayer" meaning the local player.
             // However, they've also built many of their single player maps with this string, where "ThePlayer" is not intended as an alias.
-            return Self::getLocalPlayer(w);
+            return Self::getLocalPlayer(w).map(|player| Self::member(w, player));
         }
         if is(THIS_PLAYER) {
             return it.m_currentPlayer;
@@ -820,7 +848,7 @@ impl ScriptEngine {
             return Self::getSkirmishEnemyPlayer(w);
         }
         let at = it.m_playerNames.iter().position(|name| **name == *playerString)?;
-        w.the::<PlayerList>().m_players.get(at).copied()
+        w.the::<PlayerList>().m_players.get(it.memberFor(at as u8) as usize).copied()
     }
     /// The name of an area as the map has it: the one around my base, or the one around that of my enemy, has his number.
     pub fn qualifiedAreaName(w: &mut Now, name: &AsciiString) -> Option<AsciiString> {

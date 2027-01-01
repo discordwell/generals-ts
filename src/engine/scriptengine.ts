@@ -25,7 +25,7 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger,
   REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType,
   ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
-  TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType, ref,
+  type ScriptedParty, partyOfMission, together, TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType, ref,
   isNetworkGame, refTo, theTypeTable,
 } from './all.ts'
 
@@ -762,6 +762,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   m_acquiredSciences: ((ScienceType)[])[] = Array.from({ length: MAX_PLAYER_COUNT }, () => [])
   m_toppleDirections: ([string, Coord3D])[] = []
   m_namedReveals: (NamedReveal)[] = []
+  /** Not in the C++: who plays a mission together, each with an army of his own (party.ts). Nobody where one plays alone. */
+  m_party: ScriptedParty | null = null
   m_breezeInfo: BreezeInfo = new BreezeInfo()
   m_gameDifficulty: GameDifficulty = 0 as GameDifficulty
   m_freezeByScript: boolean = false
@@ -1086,6 +1088,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     this.notifyOfTeamDestruction(team)
   }
   newMap(): void {
+    this.m_party = partyOfMission()
     this.m_numCounters = 1
     for (const counter of this.m_counters) {
       counter.value = 0
@@ -1225,7 +1228,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     if (teamName === TEAM_THE_PLAYER && is_GeneralsChallengeContext) {
       // Designers have built their Generals' Challenge maps, referencing "teamThePlayer" meaning the local player's default (parent) team.
       // However, they've also built many of their single player maps with this string, where "teamThePlayer" is not intended as an alias.
-      return G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam()
+      return this.memberFor(this.missionPlayer())!.getDefaultTeam()
     }
     if (teamName === THIS_TEAM) {
       if (this.m_callingTeam) return this.m_callingTeam
@@ -1240,7 +1243,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     const theTeamProto = G.TheTeamFactory!.findTeamPrototype(teamName)
     if (theTeamProto === null) return null
     if (theTeamProto.getIsSingleton()) {
-      const theTeam = theTeamProto.getFirstItemIn_TeamInstanceList()
+      let theTeam = theTeamProto.getFirstItemIn_TeamInstanceList()
+      if (this.m_party && theTeam === theTeamProto.getControllingPlayer()?.getDefaultTeam()) theTeam = this.memberFor(theTeamProto.getControllingPlayer())!.getDefaultTeam()
       if (theTeam && theTeam.isActive()) {
         return theTeam
       }
@@ -1278,7 +1282,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     if (playerString === LOCAL_PLAYER || (playerString === THE_PLAYER && is_GeneralsChallengeContext)) {
       // Designers have built their Generals' Challenge maps, referencing "ThePlayer" meaning the local player.
       // However, they've also built many of their single player maps with this string, where "ThePlayer" is not intended as an alias.
-      return G.ThePlayerList!.getLocalPlayer()
+      return this.memberFor(this.missionPlayer())
     }
     if (playerString === THIS_PLAYER) return this.getCurrentPlayer()
     else if (playerString === THIS_PLAYER_ENEMY) {
@@ -1287,12 +1291,15 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       const key = NAMEKEY(playerString)
       const pPlayer = G.ThePlayerList!.findPlayerWithNameKey(key)
       if (pPlayer !== null) {
-        return pPlayer
+        return this.memberFor(pPlayer)
       }
     }
 
     return null
   }
+  /** Not in the C++: whom a mission means by the one at the screen. Of several who play it together another one sits at each screen. */
+  private missionPlayer(): Player | null { return this.m_party?.members[0] ?? G.ThePlayerList!.getLocalPlayer() }
+  private memberFor(player: Player | null): Player | null { return this.m_party ? this.m_party.memberFor(player) : player }
   setObjectsShouldReceiveDifficultyBonus(receive: boolean): void { this.m_objectsShouldReceiveDifficultyBonus = receive }
   getObjectsShouldReceiveDifficultyBonus(): boolean { return this.m_objectsShouldReceiveDifficultyBonus }
   setChooseVictimAlwaysUsesNormal(receive: boolean): void { this.m_ChooseVictimAlwaysUsesNormal = receive }
@@ -1807,7 +1814,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
 
     const pos = way.getLocation()!
 
-    G.ThePartitionManager!.doShroudReveal(pos.x, pos.y, reveal.m_radiusToReveal, player.getPlayerMask())
+    for (const each of together(player)) G.ThePartitionManager!.doShroudReveal(pos.x, pos.y, reveal.m_radiusToReveal, each.getPlayerMask())
   }
   undoNamedMapReveal(revealName: string): void {
     const reveal = this.m_namedReveals.find(it => it.m_revealName === revealName)
@@ -1828,7 +1835,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
 
     const pos = way.getLocation()!
 
-    G.ThePartitionManager!.undoShroudReveal(pos.x, pos.y, reveal.m_radiusToReveal, player.getPlayerMask())
+    for (const each of together(player)) G.ThePartitionManager!.undoShroudReveal(pos.x, pos.y, reveal.m_radiusToReveal, each.getPlayerMask())
   }
   removeNamedMapReveal(revealName: string): void {
     const it = this.m_namedReveals.findIndex(reveal => reveal.m_revealName === revealName)
@@ -2657,7 +2664,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   evaluateCondition(pCondition: Condition): boolean {
     switch (pCondition.getConditionType()) {
       default:
-        return G.TheScriptConditions!.evaluateCondition(pCondition)
+        return this.m_party ? this.m_party.evaluate(pCondition, () => G.TheScriptConditions!.evaluateCondition(pCondition)) : G.TheScriptConditions!.evaluateCondition(pCondition)
       case Condition_ConditionType.CONDITION_FALSE: return false
       case Condition_ConditionType.CONDITION_TRUE: return true
       case Condition_ConditionType.COUNTER: return this.evaluateCounter(pCondition)
@@ -2669,7 +2676,10 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
   executeActions(pActionHead: ScriptAction | null): void {
     for (let pCurAction = pActionHead; pCurAction; pCurAction = pCurAction.getNext()) {
       switch (pCurAction.getActionType()) {
-        default: if (G.TheScriptActions) G.TheScriptActions.executeAction(pCurAction); break
+        default:
+          if (this.m_party) this.m_party.act(pCurAction, () => G.TheScriptActions?.executeAction(pCurAction))
+          else G.TheScriptActions?.executeAction(pCurAction)
+          break
         case ScriptAction_ScriptActionType.SET_COUNTER: this.setCounter(pCurAction); break
         case ScriptAction_ScriptActionType.SET_TREE_SWAY: this.setSway(pCurAction); break
         case ScriptAction_ScriptActionType.INCREMENT_COUNTER: this.addCounter(pCurAction); break

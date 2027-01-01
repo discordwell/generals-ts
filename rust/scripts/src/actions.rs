@@ -1059,7 +1059,9 @@ pub(crate) fn doSetToppleDirection(w: &mut Now, p: &[Parameter]) {
 }
 pub(crate) fn doSetWarehouseValue(w: &mut Now, p: &[Parameter]) {
     if let Some(warehouse) = unitOf(w, &p[0]).and_then(|unit| SupplyWarehouseDockUpdate::of(w, unit)) {
-        SupplyWarehouseDockUpdate::setCashValue(w, warehouse, p[1].getInt())
+        // Of a party each can take as much as the one alone could.
+        let armies = engine(w).m_party.len().max(1) as i32;
+        SupplyWarehouseDockUpdate::setCashValue(w, warehouse, p[1].getInt().wrapping_mul(armies))
     }
 }
 
@@ -1995,7 +1997,9 @@ fn placeOfReveal(w: &mut Now, look: &AsciiString) -> Option<(Coord3D, Real, u128
     let reveal = engine(w).m_namedReveals.iter().find(|it| it.m_revealName == *look)?.clone();
     let (_, pos) = waypointNamed(w, &reveal.m_waypointName)?;
     let player = ScriptEngine::getPlayerFromAsciiString(w, &reveal.m_playerName)?;
-    Some((pos, reveal.m_radiusToReveal, Players::of(w[player].m_playerIndex).0))
+    // A look at the map that has a name is for all of a party.
+    let players = crate::party::together(w, player).iter().flatten().fold(0, |all, player| all | Players::of(w[*player].m_playerIndex).0);
+    Some((pos, reveal.m_radiusToReveal, players))
 }
 pub(crate) fn doRevealMapAtWaypointPermanent(w: &mut Now, p: &[Parameter]) {
     let look = p[3].getString();

@@ -18,7 +18,8 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { MAX_PLAYER_COUNT, ORIGINAL_PLAYERS, type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, InForce, MOST, REPAIRS, readChanges, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
+import { MAX_PLAYER_COUNT, ORIGINAL_PLAYERS, type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, InForce, MOST, REPAIRS, readChanges, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile, PARTY_BLOCK_STRING, Party, PartySnapshot,
+} from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -340,6 +341,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.addSnapshotBlock(RULES_BLOCK_STRING, new GameRulesSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(PRO_RULES_BLOCK_STRING, new ProRulesSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(BALANCE_BLOCK_STRING, new BalanceSnapshot(), SNAPSHOT_SAVELOAD)
+    this.addSnapshotBlock(PARTY_BLOCK_STRING, new PartySnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_GameStateMap', G.TheGameStateMap, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(TAKE_OVER_BLOCK_STRING, new TakeOverSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock('CHUNK_TerrainLogic', G.TheTerrainLogic, SNAPSHOT_SAVELOAD)
@@ -528,6 +530,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     this.m_savedProRules = ''
     this.m_savedBalance = ''
     this.m_savedRepairs = 0
+    Party.partners = []
     try {
       // load the save data
       let error = false
@@ -853,6 +856,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '' && Pro.repairs === 0)) continue
         if (blockName.value === BALANCE_BLOCK_STRING && InForce.list === '') continue
         if (blockName.value === TAKE_OVER_BLOCK_STRING && !wasTakenOver()) continue
+        if (blockName.value === PARTY_BLOCK_STRING && !G.TheScriptEngine!.m_party) continue
         if (blockName.value === MANY_PLAYERS_BLOCK_STRING && xfer.m_players <= ORIGINAL_PLAYERS) continue
 
         //

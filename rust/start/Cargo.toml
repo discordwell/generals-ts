@@ -33,3 +33,4 @@ teams = { path = "../teams" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }
+xfer = { path = "../xfer" }

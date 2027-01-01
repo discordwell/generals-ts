@@ -61,6 +61,20 @@ Object Mine
     NumVirtualMines = 1
   End
 End
+Object Store
+  KindOf = STRUCTURE SUPPLY_SOURCE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 20
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = SupplyWarehouseDockUpdate ModuleTag_02
+    NumberApproachPositions = 1
+    StartingBoxes = 40
+  End
+End
 Object Dozer
   KindOf = VEHICLE
   VisionRange = 50
@@ -92,6 +106,7 @@ pub struct MapWriter {
 pub enum Value<'a> {
     Int(i32),
     Text(&'a str),
+    Yes,
 }
 impl MapWriter {
     pub fn number(&mut self, name: &'static str) -> u32 {
@@ -107,11 +122,16 @@ impl MapWriter {
     pub fn dict(&mut self, pairs: &[(&'static str, Value)]) -> Vec<u8> {
         let mut data = (pairs.len() as u16).to_le_bytes().to_vec();
         for (name, value) in pairs {
-            let kind = if let Value::Int(_) = value { 1 } else { 3 };
+            let kind = match value {
+                Value::Yes => 0,
+                Value::Int(_) => 1,
+                Value::Text(_) => 3,
+            };
             data.extend((self.number(name) << 8 | kind).to_le_bytes());
             match value {
                 Value::Int(number) => data.extend(number.to_le_bytes()),
                 Value::Text(text) => data.extend(string(text)),
+                Value::Yes => data.push(1),
             }
         }
         data
@@ -128,6 +148,57 @@ impl MapWriter {
         file
     }
 }
+fn flat(to: &mut MapWriter) -> Vec<u8> {
+    let points = ROW * APART / 10 + 1;
+    let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
+    to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat())
+}
+fn waypoint(to: &mut MapWriter, number: i32, name: &str, (x, y): (Real, Real)) -> Vec<u8> {
+    let mut data: Vec<u8> = [x, y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
+    data.extend(0i32.to_le_bytes());
+    data.extend(string("*Waypoints/Waypoint"));
+    data.extend(to.dict(&[("waypointID", Value::Int(number)), ("waypointName", Value::Text(name))]));
+    to.chunk("Object", 3, &data)
+}
+fn thing(to: &mut MapWriter, name: &str, team: &str, (x, y): (Real, Real)) -> Vec<u8> {
+    let mut data: Vec<u8> = [x, y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
+    data.extend(0i32.to_le_bytes());
+    data.extend(string(name));
+    data.extend(to.dict(&[("originalOwner", Value::Text(team))]));
+    to.chunk("Object", 3, &data)
+}
+/// A mission: Hero is the one person, Rival his enemy, Crowd nobody's. A kind of team of each of the two, a point where things can come, and a store
+pub fn mission() -> Vec<u8> {
+    let mut to = MapWriter::default();
+    let mut chunks = flat(&mut to);
+    let sides: [&[(&'static str, Value)]; 4] = [
+        &[("playerName", Value::Text(""))],
+        &[
+            ("playerName", Value::Text("Hero")),
+            ("playerFaction", Value::Text("FactionRed")),
+            ("playerIsHuman", Value::Yes),
+            ("playerEnemies", Value::Text("Rival")),
+        ],
+        &[("playerName", Value::Text("Rival")), ("playerFaction", Value::Text("FactionRed")), ("playerEnemies", Value::Text("Hero"))],
+        &[("playerName", Value::Text("Crowd")), ("playerFaction", Value::Text("FactionCivilian"))],
+    ];
+    let mut data = (sides.len() as i32).to_le_bytes().to_vec();
+    for side in sides {
+        data.extend(to.dict(side));
+        data.extend(0i32.to_le_bytes())
+    }
+    let teams = [("teamHero", "Hero"), ("teamRival", "Rival"), ("Helpers", "Hero"), ("Captives", "Rival")];
+    data.extend((teams.len() as i32).to_le_bytes());
+    for (team, owner) in teams {
+        data.extend(to.dict(&[("teamName", Value::Text(team)), ("teamOwner", Value::Text(owner)), ("teamHome", Value::Text("Gate"))]))
+    }
+    let lists = to.chunk("ScriptList", 1, &[]).repeat(4);
+    data.extend(to.chunk("PlayerScriptsList", 1, &lists));
+    chunks.extend(to.chunk("SidesList", 2, &data));
+    let objects = [waypoint(&mut to, 1, "Gate", (600.0, 600.0)), thing(&mut to, "Store", "teamCrowd", (2000.0, 2000.0))].concat();
+    chunks.extend(to.chunk("ObjectsList", 3, &objects));
+    to.file(chunks)
+}
 pub fn string(text: &str) -> Vec<u8> {
     [&(text.len() as u16).to_le_bytes()[..], text.as_bytes()].concat()
 }
@@ -141,9 +212,8 @@ pub fn mapWith(hasScripts: bool, asksForHim: bool) -> Vec<u8> {
 }
 /// The same with things that belong to nobody, and where they stand
 pub fn mapOf(hasScripts: bool, asksForHim: bool, things: &[(&str, Real, Real)]) -> Vec<u8> {
-    let (mut to, points) = (MapWriter::default(), ROW * APART / 10 + 1);
-    let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
-    let mut chunks = to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat());
+    let mut to = MapWriter::default();
+    let mut chunks = flat(&mut to);
     let sides = [("", ""), ("PlyrCivilian", "FactionCivilian"), ("SkirmishRed", "FactionRed")];
     let mut data = (sides.len() as i32).to_le_bytes().to_vec();
     for (name, faction) in sides {
@@ -170,20 +240,10 @@ pub fn mapOf(hasScripts: bool, asksForHim: bool, things: &[(&str, Real, Real)]) 
     chunks.extend(to.chunk("SidesList", 2, &data));
     let mut objects = Vec::new();
     for at in 0..ROW * ROW {
-        let (x, y) = placeOf(at);
-        let name = format!("Player_{}_Start", at + 1);
-        let mut data: Vec<u8> = [x, y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
-        data.extend(0i32.to_le_bytes());
-        data.extend(string("*Waypoints/Waypoint"));
-        data.extend(to.dict(&[("waypointID", Value::Int(at + 1)), ("waypointName", Value::Text(&name))]));
-        objects.extend(to.chunk("Object", 3, &data))
+        objects.extend(waypoint(&mut to, at + 1, &format!("Player_{}_Start", at + 1), placeOf(at)))
     }
     for (name, x, y) in things {
-        let mut data: Vec<u8> = [*x, *y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
-        data.extend(0i32.to_le_bytes());
-        data.extend(string(name));
-        data.extend(to.dict(&[("originalOwner", Value::Text("teamPlyrCivilian"))]));
-        objects.extend(to.chunk("Object", 3, &data))
+        objects.extend(thing(&mut to, name, "teamPlyrCivilian", (*x, *y)))
     }
     chunks.extend(to.chunk("ObjectsList", 3, &objects));
     to.file(chunks)

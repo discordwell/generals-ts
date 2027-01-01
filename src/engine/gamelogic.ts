@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, addEventArmy, addEventPlaces, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
+  XferCRC, XferDeepCRC, XferMode, XferType, applyChanges, giveBackRules, isNetworkGame, isOrderHarmless, addEventArmy, addEventPlaces, addPartners, placePartners, addEventScripts, beatenByEvents, hasEventArmy, PACK_ARMY, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, enforceReach, Pro, RULES_ORIGINAL, USUAL_REACH, writeProRules, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
 const fround = Math.fround
@@ -130,24 +130,31 @@ function placeNetworkBuildingsForPlayer(pSlot: GameSlot, pPlayer: Player, pTempl
   const startPos = pSlot.getStartPos()
   const waypoint = findNamedWaypoint(`Player_${startPos + 1}_Start`) // start pos waypoints are 1-based
   const rallyWaypoint = findNamedWaypoint(`Player_${startPos + 1}_Rally`)
-  if (!waypoint) return
+  if (waypoint) placeBase(waypoint.getLocation()!, rallyWaypoint?.getLocation() ?? null, pPlayer, pTemplate, true)
+}
 
-  const pos = waypoint.getLocation()!.clone()
+/** The rest of the function above: who plays a mission beside the map's own person begins at a point of ours (party.ts), and not always with a building. */
+export function placeBase(start: Coord3D, rally: Coord3D | null, pPlayer: Player, pTemplate: PlayerTemplate, hasBuilding: boolean): void {
+  const pos = start.clone()
   pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
 
   const buildingTemplateName = pTemplate.getStartingBuilding()
   if (buildingTemplateName === '') return
 
-  const conYard = placeObjectAtPosition(buildingTemplateName, pos, pPlayer)
-  if (!conYard) return
+  let radius = 40
+  if (hasBuilding) {
+    const conYard = placeObjectAtPosition(buildingTemplateName, pos, pPlayer)
+    if (!conYard) return
 
-  pPlayer.onStructureConstructionComplete(null, conYard, false)
+    pPlayer.onStructureConstructionComplete(null, conYard, false)
+    radius = conYard.getGeometryInfo().getBoundingSphereRadius()
+  }
 
-  pos.y = fround(pos.y - fround(conYard.getGeometryInfo().getBoundingSphereRadius() / 2))
+  pos.y = fround(pos.y - fround(radius / 2))
   pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
 
-  if (rallyWaypoint) {
-    pos.set(rallyWaypoint.getLocation()!)
+  if (rally) {
+    pos.set(rally)
     pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
   }
 
@@ -156,8 +163,8 @@ function placeNetworkBuildingsForPlayer(pSlot: GameSlot, pPlayer: Player, pTempl
     if (objName !== '') {
       const objPos = pos.clone()
       const options = new FindPositionOptions()
-      options.minRadius = fround(conYard.getGeometryInfo().getBoundingSphereRadius() * fround(0.7))
-      options.maxRadius = fround(conYard.getGeometryInfo().getBoundingSphereRadius() * fround(1.3))
+      options.minRadius = fround(radius * fround(0.7))
+      options.maxRadius = fround(radius * fround(1.3))
       G.ThePartitionManager!.update()
       const foundPos = G.ThePartitionManager!.findPositionAround(pos, options, objPos)
       if (foundPos) {
@@ -922,6 +929,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       }
     }
 
+    if (this.m_gameMode === GAME_SINGLE_PLAYER) addPartners(loadingSaveGame)
+
     // Always add in an observer Player
     d.clear()
     d.setAsciiString(TheKey_playerName.key(), 'ReplayObserver')
@@ -1276,6 +1285,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         this.updateLoadProgress(progressCount++)
       }
     }
+    if (this.m_gameMode === GAME_SINGLE_PLAYER && !loadingSaveGame && !this.m_onlyShows) placePartners()
     if (Large.on && game && !loadingSaveGame && !this.m_onlyShows && !G.TheGameEngine!.m_logicElsewhere) this.prepareGrounds()
 
     // update the loadscreen
@@ -1353,7 +1363,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       // relationships.  If there is no "ThePlayer", we have to assume that
       // all players on the map are the local player's enemy, except neutral
       // and civilian players.
-      const localPlayer = G.ThePlayerList!.getLocalPlayer()!
+      // Several who play together stand to the others as the one does.
+      const party = G.TheScriptEngine!.m_party?.members ?? [G.ThePlayerList!.getLocalPlayer()!]
       const placeholderThePlayer = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('ThePlayer'))
 
       if (placeholderThePlayer) {
@@ -1361,8 +1372,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         while (thePlayerEnemysMask.value) {
           // set local player enemy relationships based on "ThePlayer" enemy relationships
           const thePlayerEnemy = G.ThePlayerList!.getEachPlayerFromMask(thePlayerEnemysMask)!
-          thePlayerEnemy.setPlayerRelationship(localPlayer, Relationship.ENEMIES)
-          localPlayer.setPlayerRelationship(thePlayerEnemy, Relationship.ENEMIES)
+          for (const localPlayer of party) {
+            thePlayerEnemy.setPlayerRelationship(localPlayer, Relationship.ENEMIES)
+            localPlayer.setPlayerRelationship(thePlayerEnemy, Relationship.ENEMIES)
+          }
         }
       } else {
         // This map has no "ThePlayer" by which to model the local player's
@@ -1370,10 +1383,12 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         for (let i = 0; i < G.ThePlayerList!.getPlayerCount(); i++) {
           let rel: Relationship = Relationship.NEUTRAL
           const thatPlayer = G.ThePlayerList!.getNthPlayer(i)!
-          if (thatPlayer === localPlayer) rel = Relationship.ALLIES
+          if (party.includes(thatPlayer)) rel = Relationship.ALLIES
           else if (thatPlayer !== G.ThePlayerList!.getNeutralPlayer() && thatPlayer !== G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY('PlyrCivilian'))) rel = Relationship.ENEMIES
-          thatPlayer.setPlayerRelationship(localPlayer, rel)
-          localPlayer.setPlayerRelationship(thatPlayer, rel)
+          for (const localPlayer of party) {
+            thatPlayer.setPlayerRelationship(localPlayer, rel)
+            localPlayer.setPlayerRelationship(thatPlayer, rel)
+          }
         }
       }
     }

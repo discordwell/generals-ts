@@ -244,7 +244,9 @@ fn beginHere(rules: Rules, files: &FileSystem, mut handed: Handed, order: Order,
     let mut page = Begin::default();
     page.take(&mut &handed.scripts[..]).map_err(broken)?;
     let scripts = world.the_mut::<ScriptEngine>();
-    (scripts.m_hasPage, scripts.m_audioLengths, scripts.m_localPlayer) = (page.hasPage, page.audioLengths, page.localPlayer);
+    (scripts.m_hasPage, scripts.m_audioLengths) = (page.hasPage, page.audioLengths);
+    // Of several who play a mission together (docs/own-armies.md) the page is another one's each time, and scripts mean all.
+    scripts.m_localPlayer = scripts.m_party.first().copied().or(page.localPlayer);
     scripts.leaveToPages();
     Ok((world, rules))
 }

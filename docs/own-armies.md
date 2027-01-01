@@ -20,16 +20,18 @@ team. So each sentence of a script that means him is read for the party, by one 
 | the camera flies, the clock stands, a film, a text, a voice | for both, in the same step (docs of the crew) |
 | won, lost | both |
 
+**What the map has to gather** is so many times as much: each store holds for two what it held for one, so each can earn what the one alone could. Two robots that shared one's stores were both poor after twelve minutes, and the mission had no end.
+
 **Where the camera begins:** the map's own place, and after the opening scene each page goes to its own base.
 
 **Computers of a mission** choose whom they fight among all who are their enemies, as in a skirmish. What their scripts send by a path of the map goes where the map leads it, and that is the first one's base. So the second one's place is chosen beside that path or before it where that is possible, and not behind the first.
 
-**How hard it is:** two bases earn twice as much and the enemy does not grow. What is asked of both together (above) makes his waves come sooner. How much easier that leaves it the robots will say; the host can take the next strength.
+**How hard it is:** each has as much as the one alone, and the enemy does not grow. What is asked of both together (above) makes his waves come sooner. How much easier that leaves it the robots will say; the host can take the next strength.
 
 ## The line of ours
 
 For each mission its campaign and number, and for the second one: where (a point and a direction), and where it is not the usual, what he begins with. The usual is what his side begins a skirmish with, a command centre and somebody who builds, and the money that the first has. That is some 60 to 120 bytes for each mission
-in one file, `src/engine/ownarmies.ts`, which both engines read. Three missions need a few more: who of the first one's people is the second one's from the start.
+in one file, `src/engine/ownarmies.ts`. The engine in TypeScript reads it and tells the one in Rust. Three missions need a few more: who of the first one's people is the second one's from the start.
 
 ## All missions
 
@@ -111,3 +113,10 @@ The infantry and the demolition general are in the ladders only as players. Nobo
 - **Better with one army for both: 1,** Zero Hour's USA 3. **Not at all: 2,** the two trainings.
 
 Everything else is the one table above, which is the same for all. In this order: China 1 of Zero Hour (the simplest), USA 5 and China 2, the whole Challenge, China 3 to 5, then the eleven of the first game, then GLA 4 with its two halves. The first three missions of a campaign matter most, since everybody begins there.
+
+## In the engines
+
+`src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
+sits at this screen. The second is `player1`, as in a skirmish. Who "the local player" of a script is does not depend on the screen: it is always the first. A saved game of several has a block `CHUNK_Party`.
+
+How to give a mission its line: `src/engine/ownarmies.ts`, with the sign of its map from `signOfMap`. Then two robots play it to its end, in both engines, before people see it in the list.

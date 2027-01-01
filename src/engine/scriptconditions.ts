@@ -24,7 +24,7 @@ import {
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_REL_ENEMY, Parameter_REL_FRIEND, Parameter_REL_NEUTRAL,
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterOnMap, PartitionFilterPlayer, PartitionFilterPlayerAffiliation, PartitionFilterRejectByObjectStatus,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, ScienceType, StaticNameKey, SubsystemInterface,
-  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, isNetworkGame, toInt, PartitionFilterPolygonTrigger, RTS,
+  type SupplyWarehouseDockUpdate, THIS_PLAYER_ENEMY, THIS_TEAM, type ThingTemplate, isNetworkGame, toInt, PartitionFilterPolygonTrigger, RTS, teamsOfAll, together,
 } from './all.ts'
 
 const fround = Math.fround
@@ -264,7 +264,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     let anyChanges = false
     if (pCondition!.getCustomData() === 0) anyChanges = true
 
-    for (const it of pPlayer.getPlayerTeams()!) {
+    for (const it of teamsOfAll(pPlayer)) {
       if (anyChanges) break
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         if (anyChanges) break
@@ -284,7 +284,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     this.objectTypesFromParam(pTypeParm, types)
 
     let count = 0
-    for (const it of pPlayer.getPlayerTeams()!) {
+    for (const it of teamsOfAll(pPlayer)) {
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         for (let pObj = team.getFirstItemIn_TeamMemberList(); pObj; pObj = pObj.dlink_next_TeamMemberList()) {
           if (types.isInSet_ThingTemplate(pObj.getTemplate())) {
@@ -316,7 +316,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     let anyChanges = false
     if (pCondition!.getCustomData() === 0) anyChanges = true
 
-    for (const it of pPlayer.getPlayerTeams()!) {
+    for (const it of teamsOfAll(pPlayer)) {
       if (anyChanges) break
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         if (anyChanges) break
@@ -331,7 +331,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     }
 
     let count = 0
-    for (const it of pPlayer.getPlayerTeams()!) {
+    for (const it of teamsOfAll(pPlayer)) {
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         for (let pObj = team.getFirstItemIn_TeamMemberList(); pObj; pObj = pObj.dlink_next_TeamMemberList()) {
           if (pObj.isKindOf(kind)) {
@@ -528,7 +528,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     const pPlayer = this.playerFromParam(pPlayerParm)
     if (!pPlayer) return false
     // countMoney() is unsigned, so the C++ compares unsigned.
-    if (pPlayer.getMoney()) return compare(pCreditsParm!.getInt() >>> 0, pComparisonParm!.getInt(), pPlayer.getMoney()!.countMoney())
+    if (pPlayer.getMoney()) return compare(pCreditsParm!.getInt() >>> 0, pComparisonParm!.getInt(), Math.min(sum(together(pPlayer).map(it => it.getMoney()!.countMoney())), 0xffffffff))
     return false
   }
 
@@ -683,13 +683,13 @@ export class ScriptConditions extends ScriptConditionsInterface {
   evaluatePlayerHasNOrFewerBuildings(pBuildingCountParm: Parameter | null, pPlayerParm: Parameter | null): boolean {
     const pPlayer = this.playerFromParam(pPlayerParm)
     if (!pPlayer) return false
-    return pBuildingCountParm!.getInt() >= pPlayer.countBuildings()
+    return pBuildingCountParm!.getInt() >= sum(together(pPlayer).map(it => it.countBuildings()))
   }
 
   evaluatePlayerHasNOrFewerFactionBuildings(pBuildingCountParm: Parameter | null, pPlayerParm: Parameter | null): boolean {
     const pPlayer = this.playerFromParam(pPlayerParm)
     if (!pPlayer) return false
-    return pBuildingCountParm!.getInt() >= pPlayer.countObjects(factionBuilding, KINDOFMASK_NONE)
+    return pBuildingCountParm!.getInt() >= sum(together(pPlayer).map(it => it.countObjects(factionBuilding, KINDOFMASK_NONE)))
   }
 
   evaluatePlayerHasPower(pPlayerParm: Parameter | null): boolean {
@@ -947,8 +947,10 @@ export class ScriptConditions extends ScriptConditionsInterface {
     const numObjs = types.prepForPlayerCounting(templates, counts)
     let count = 0
     if (numObjs > 0) {
-      pPlayer.countObjectsByThingTemplate(numObjs, templates, false, counts)
-      count = sum(counts)
+      for (const each of together(pPlayer)) {
+        each.countObjectsByThingTemplate(numObjs, templates, false, counts)
+        count += sum(counts)
+      }
     }
 
     const comparison = compare(count, pComparisonParm!.getInt(), pCountParm!.getInt())
@@ -1101,7 +1103,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     let anyChanges = false
     if (pCondition!.getCustomData() === 0) anyChanges = true
 
-    for (const it of player.getPlayerTeams()!) {
+    for (const it of teamsOfAll(player)) {
       if (anyChanges) break
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         if (anyChanges) break
@@ -1115,7 +1117,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
       if (pCondition!.getCustomData() === 1) return true
     }
     let totalCost = 0
-    for (const it of player.getPlayerTeams()!) {
+    for (const it of teamsOfAll(player)) {
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         for (let pObj = team.getFirstItemIn_TeamMemberList(); pObj; pObj = pObj.dlink_next_TeamMemberList()) {
           if (!pObj.isKindOf(KINDOF_INERT) && pObj.isInside(pTrig)) {
@@ -1242,7 +1244,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     if (!player) return false
 
     let numGarrisonedBuildings = 0
-    for (const it of player.getPlayerTeams()!) {
+    for (const it of teamsOfAll(player)) {
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         for (let obj = team.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
           const cmi = obj.getContain()
@@ -1259,7 +1261,7 @@ export class ScriptConditions extends ScriptConditionsInterface {
     if (!player) return false
 
     let numCapturedUnits = 0
-    for (const it of player.getPlayerTeams()!) {
+    for (const it of teamsOfAll(player)) {
       for (let team = it!.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
         for (let obj = team.getFirstItemIn_TeamMemberList(); obj; obj = obj.dlink_next_TeamMemberList()) {
           if (obj.isCaptured()) ++numCapturedUnits

@@ -3694,7 +3694,8 @@ export class ScriptActions extends ScriptActionsInterface {
     const warehouseModule = obj.findUpdateModule(key_SupplyWarehouseDockUpdate.key()) as SupplyWarehouseDockUpdate | null
     if (warehouseModule === null) return
 
-    warehouseModule.setCashValue(cashValue)
+    // Not in the C++: of a party each can take as much as the one alone could.
+    warehouseModule.setCashValue(Math.imul(cashValue, G.TheScriptEngine!.m_party?.members.length ?? 1))
   }
   doSetCaveIndex(caveName: string, caveIndex: number): void {
     const obj = G.TheScriptEngine!.getUnitNamed(caveName)

@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: SidesList.cpp, of Player.cpp initFromDict and of Team.cpp the constructor of TeamTemplateInfo: who plays, with which scripts and kinds of teams. What the original keeps as dictionaries is
 //! read out of them once.
 
-use crate::gameinfo::GameInfo;
+use crate::gameinfo::{GameInfo, Partner};
 use enums::*;
 use formats::datachunk::{DataChunkInfo, DataChunkInput, DataChunkParser, Dict, Result};
 use ground::{ParseSidesDataChunk, TerrainLogic};
@@ -58,6 +58,10 @@ pub struct TeamsInfo {
     pub info: TeamTemplateInfo,
 }
 
+/// How the engine calls whoever plays a mission beside the map's own person, as `playerN` of a skirmish, in which the first is 0
+pub(crate) fn partnerName(i: usize) -> AsciiString {
+    AsciiString::from(&format!("player{}", i + 1)[..])
+}
 /// Dictionaries, and the numbers that names have in them
 struct Names<'a>(&'a Dict, &'a mut NameKeyGenerator);
 impl Names<'_> {
@@ -360,6 +364,9 @@ impl SidesList {
             });
             self.m_teamrec.push(TeamsInfo::default(&nameOf(i)))
         }
+        if let Some(mission) = &game.m_mission {
+            self.addPartners(&mission.m_partners, rules)
+        }
         let color = rules.TheMultiplayerSettings.m_colorList.first();
         self.m_sides.push(SidesInfo {
             playerName: "ReplayObserver".into(),
@@ -371,6 +378,42 @@ impl SidesList {
             ..Default::default()
         });
         self.m_teamrec.push(TeamsInfo::default(&"ReplayObserver".into()))
+    }
+
+    /// Who plays a mission beside the map's own person: what the map says of that one holds for him too, and the two are allies.
+    pub fn addPartners(&mut self, partners: &[Partner], rules: &Rules) {
+        let Some(first) = self.m_sides.iter().position(|side| side.multiplayerIsLocal).or_else(|| self.m_sides.iter().position(|side| side.playerIsHuman))
+        else {
+            return;
+        };
+        for (i, partner) in partners.iter().enumerate() {
+            let name = partnerName(i);
+            let side = rules.ThePlayerTemplateStore.iter().nth(partner.m_playerTemplate as usize).map(|(_, side)| side);
+            let color = rules.TheMultiplayerSettings.m_colorList.get(partner.m_color as usize);
+            let of = self.m_sides[first].clone();
+            for side in &mut self.m_sides {
+                for names in [&mut side.playerAllies, &mut side.playerEnemies] {
+                    if names.contains(&of.playerName) {
+                        names.push(name.clone())
+                    }
+                }
+            }
+            self.m_sides[first].playerAllies.push(name.clone());
+            self.m_sides.push(SidesInfo {
+                playerName: name.clone(),
+                playerDisplayName: partner.m_name.clone(),
+                playerIsHuman: true,
+                playerFaction: side.map_or(of.playerFaction, |side| rules.TheNameKeyGenerator.keyToName(side.m_nameKey).clone()),
+                playerAllies: of.playerAllies.into_iter().chain([of.playerName]).collect(),
+                playerEnemies: of.playerEnemies,
+                playerColor: color.map(MultiplayerColor::getColor),
+                playerNightColor: color.map(MultiplayerColor::getNightColor),
+                playerStartMoney: of.playerStartMoney,
+                multiplayerStartIndex: i as i32 + 1,
+                ..Default::default()
+            });
+            self.m_teamrec.push(TeamsInfo::default(&name))
+        }
     }
 
     /// Which player he is who has this name in the map

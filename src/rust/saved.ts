@@ -1,17 +1,17 @@
 // A game as the original saves it: what Rust begins with, and what it gives back when the player saves.
 
 import {
-  blocksOf, G, GameState_SnapshotBlock, isNetworkGame, ORIGINAL_PLAYERS, SaveFileType, STEPS_BLOCK_STRING, type Snapshot, SnapshotType, StoredFiles, type Xfer,
+  blocksOf, G, GameState_SnapshotBlock, isNetworkGame, ORIGINAL_PLAYERS, PARTY_BLOCK_STRING, SaveFileType, STEPS_BLOCK_STRING, type Snapshot, SnapshotType, StoredFiles, type Xfer,
   XferDisk, XferSave,
 } from '../engine/all.ts'
 import { beside } from './beside.ts'
 import { allThings, withoutLooks } from './looks.ts'
 
 /** What Rust reads of a saved game. The others are the picture and the windows. */
-export const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_ManyPlayers', 'CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_ProRules', 'CHUNK_Balance', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition', 'CHUNK_GhostObject'])
+export const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_ManyPlayers', 'CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_ProRules', 'CHUNK_Balance', PARTY_BLOCK_STRING, 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition', 'CHUNK_GhostObject'])
 
 /** Those that Rust writes anew. What campaign it is stands in CHUNK_GameLogic once more, and Rust looks whether both say the same: here the closed places of a challenge count as ready once they were loaded. */
-const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_Campaign', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Players', 'CHUNK_TeamFactory', 'CHUNK_Partition'])
+const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_Campaign', PARTY_BLOCK_STRING, 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Players', 'CHUNK_TeamFactory', 'CHUNK_Partition'])
 /** For how many players the others have room. A file that does not have it: for the original's 16. */
 const MANY_PLAYERS = 'CHUNK_ManyPlayers'
 
@@ -30,7 +30,7 @@ export function savedGame(loaded: Uint8Array | null): Uint8Array {
   return loaded ? withBlocksOf(loaded, 0, () => blocksHere(BLOCKS)) : blocksHere(BLOCKS)
 }
 /** What Rust cannot know of a game that it begins by itself, in the same form */
-export const savedRules = (): Uint8Array => blocksHere(new Set(['CHUNK_Campaign', 'CHUNK_Rules']))
+export const savedRules = (): Uint8Array => blocksHere(new Set(['CHUNK_Campaign', 'CHUNK_Rules', PARTY_BLOCK_STRING]))
 function blocksHere(names: ReadonlySet<string>): Uint8Array {
   const { files } = XferDisk, state = G.TheGameState!, blocks = state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD]!
   const file = new XferSave()

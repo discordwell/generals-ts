@@ -161,8 +161,9 @@ pub(crate) fn hasMusicTrackCompleted(w: &mut Now, _: &Condition, p: &[Parameter]
     !name.is_empty() && name == p[0].getString() && *times >= p[1].getInt()
 }
 pub(crate) fn isNamedSelected(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
-    let Some(player) = engine(w).m_localPlayer else { return false };
-    engine(w).getUnitNamed(p[0].getString()).is_some_and(|unit| InGameUI_isSelected(w, player, unit))
+    let Some(player) = ScriptEngine::getLocalPlayer(w) else { return false };
+    let Some(unit) = engine(w).getUnitNamed(p[0].getString()) else { return false };
+    crate::party::together(w, player).iter().flatten().any(|player| InGameUI_isSelected(w, w[*player].m_playerIndex, unit))
 }
 
 /// Which file of a sound is heard the page says for itself. The original draws it from the logic's random numbers when a script plays it, and so does this engine where it goes by the original's.

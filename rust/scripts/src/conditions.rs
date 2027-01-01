@@ -22,6 +22,7 @@
 
 use crate::buttons::*;
 use crate::engine::*;
+use crate::party::*;
 use crate::scripts::*;
 use bitflags::{KindOfMaskType, ObjectStatusMaskType};
 use computer::PlayerPlayerAI;
@@ -158,20 +159,29 @@ pub(crate) fn compareBy<T: PartialOrd>(a: T, comparison: i32, b: T) -> bool {
 
 // ---- What a condition remembers ----
 
+/// Where it stands in `m_custom`
+fn placeOf(w: &W, c: &Condition) -> usize {
+    c.number as usize + engine(w).m_member as usize * engine(w).m_scripts.conditions as usize
+}
 /// What it has found out last, if it has: m_customData is 1 or -1.
 fn known(w: &W, c: &Condition) -> Option<bool> {
-    match engine(w).m_custom[c.number as usize].0 {
+    match engine(w).m_custom[placeOf(w, c)].0 {
         1 => Some(true),
         -1 => Some(false),
         _ => None,
     }
 }
 fn knownSince(w: &W, c: &Condition) -> u32 {
-    engine(w).m_custom[c.number as usize].1
+    engine(w).m_custom[placeOf(w, c)].1
 }
 fn keep(w: &mut Now, c: &Condition, holds: bool, since: u32) -> bool {
-    w.the_mut::<ScriptEngine>().m_custom[c.number as usize] = (if holds { 1 } else { -1 }, since);
+    let at = placeOf(w, c);
+    w.the_mut::<ScriptEngine>().m_custom[at] = (if holds { 1 } else { -1 }, since);
     holds
+}
+fn keepUntil(w: &mut Now, c: &Condition, until: u32) {
+    let at = placeOf(w, c);
+    w.the_mut::<ScriptEngine>().m_custom[at].1 = until
 }
 /// The first game by the rules Original. Optimized asks as Zero Hour does, which has mended what follows.
 fn isFirstGame(w: &W) -> bool {
@@ -189,9 +199,19 @@ fn keepForCount(w: &mut Now, c: &Condition, holds: bool) -> bool {
     let since = engine(w).m_frameObjectCountChanged;
     keep(w, c, holds, since)
 }
-/// Has somebody of a player gone into an area or out of one since the scripts looked last?
-fn didEnterOrExit(w: &W, player: Idx<Player>) -> bool {
-    Player::teams(w, player).any(|team| w[team].m_enteredOrExited)
+/// Has somebody of these players gone into an area or out of one since the scripts looked last?
+fn didEnterOrExit(w: &W, players: &Members) -> bool {
+    players.iter().flatten().any(|player| Player::teams(w, *player).any(|team| w[team].m_enteredOrExited))
+}
+/// The player, or all with whom he plays a mission: for what counts what all have together (party.rs)
+type Members = [Option<Idx<Player>>; MOST_MEMBERS];
+fn alone(player: Idx<Player>) -> Members {
+    let mut players = [None; MOST_MEMBERS];
+    players[0] = Some(player);
+    players
+}
+fn objectsOf<'w>(w: &'w W, players: &Members) -> impl Iterator<Item = Obj> + use<'w> {
+    (*players).into_iter().flatten().flat_map(move |player| Player::objects(w, player))
 }
 
 // ---- Counters, flags, timers: ScriptEngine.cpp has these ----
@@ -220,7 +240,10 @@ pub(crate) fn evaluateAllBuildFacilitiesDestroyed(w: &mut Now, _: &Condition, p:
     playerOf(w, &p[0]).is_none_or(|player| !Player::hasAnyBuildFacility(w, player))
 }
 pub(crate) fn evaluatePlayerHasCredits(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
-    playerOf(w, &p[2]).is_some_and(|player| compare(p[0].getInt() as u32, &p[1], w[player].m_money.countMoney()))
+    playerOf(w, &p[2]).is_some_and(|player| {
+        let has = together(w, player).iter().flatten().fold(0u32, |sum, player| sum.saturating_add(w[*player].m_money.countMoney()));
+        compare(p[0].getInt() as u32, &p[1], has)
+    })
 }
 pub(crate) fn evaluatePlayerHasPower(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     playerOf(w, &p[0]).is_some_and(|player| w[player].m_energy.hasSufficientPower(w.getFrame()))
@@ -237,13 +260,16 @@ pub(crate) fn evaluatePlayerHasComparisonValueExcessPower(w: &mut Now, _: &Condi
         compare(energy.getProduction(w.getFrame()).wrapping_sub(energy.getConsumption()), &p[1], p[2].getInt())
     })
 }
+fn countTogether(w: &W, player: Idx<Player>, kinds: KindOfMaskType) -> i32 {
+    together(w, player).iter().flatten().map(|player| Player::countObjects(w, *player, kinds, KindOfMaskType::NONE)).sum()
+}
 pub(crate) fn evaluatePlayerHasNOrFewerBuildings(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let structure = KindOfMaskType::of([KindOfType::KINDOF_STRUCTURE]);
-    playerOf(w, &p[0]).is_some_and(|player| p[1].getInt() >= Player::countObjects(w, player, structure, KindOfMaskType::NONE))
+    playerOf(w, &p[0]).is_some_and(|player| p[1].getInt() >= countTogether(w, player, structure))
 }
 pub(crate) fn evaluatePlayerHasNOrFewerFactionBuildings(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let factionBuilding = KindOfMaskType::of([KindOfType::KINDOF_MP_COUNT_FOR_VICTORY, KindOfType::KINDOF_STRUCTURE]);
-    playerOf(w, &p[0]).is_some_and(|player| p[1].getInt() >= Player::countObjects(w, player, factionBuilding, KindOfMaskType::NONE))
+    playerOf(w, &p[0]).is_some_and(|player| p[1].getInt() >= countTogether(w, player, factionBuilding))
 }
 /// How many a player has of these kinds, without what is still being built
 fn countOf(w: &mut Now, player: Idx<Player>, named: &KindsNamed) -> i32 {
@@ -259,7 +285,8 @@ pub(crate) fn evaluatePlayerUnitCondition(w: &mut Now, c: &Condition, p: &[Param
     }
     let Some(player) = playerOf(w, &p[0]) else { return false };
     let templates = templatesFor(w, c, &p[3]);
-    let holds = compare(countOf(w, player, &templates), &p[1], p[2].getInt());
+    let count = together(w, player).into_iter().flatten().fold(0i32, |sum, player| sum.wrapping_add(countOf(w, player, &templates)));
+    let holds = compare(count, &p[1], p[2].getInt());
     keepForCount(w, c, holds)
 }
 pub(crate) fn evaluateBuiltByPlayer(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
@@ -289,8 +316,8 @@ pub(crate) fn evaluatePlayerLostObjectType(w: &mut Now, _: &Condition, p: &[Para
     count < before.filter(|_| isActive).unwrap_or(0)
 }
 /// Of each of them this is asked: has somebody of this player gone in or out, or has somebody come or died?
-fn inArea(w: &mut Now, c: &Condition, player: Idx<Player>, isOld: bool, count: impl FnOnce(&Now) -> bool) -> bool {
-    if let Some(holds) = known(w, c).filter(|_| !isOld && !didEnterOrExit(w, player)) {
+fn inArea(w: &mut Now, c: &Condition, players: &Members, isOld: bool, count: impl FnOnce(&Now) -> bool) -> bool {
+    if let Some(holds) = known(w, c).filter(|_| !isOld && !didEnterOrExit(w, players)) {
         return holds;
     }
     let holds = count(w);
@@ -326,15 +353,15 @@ pub(crate) fn evaluatePlayerHasUnitTypeInArea(w: &mut Now, c: &Condition, p: &[P
         return holds;
     }
     let (Some(area), Some(player)) = (areaOf(w, &p[4]), playerOf(w, &p[0])) else { return false };
-    let isOld = hasChanged(w, c);
-    inArea(w, c, player, isOld, |w| {
+    let (isOld, players) = (hasChanged(w, c), together(w, player));
+    inArea(w, c, &players, isOld, |w| {
         let types = typesNamed(w, p[3].getString());
         // dead objects will not be considered, except crates ... they are "dead" cause they have no body and health, but are a class of object we want to trigger this stuff
         let counts = |obj: &Obj| {
             let isGone = w[*obj].isEffectivelyDead() || Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT);
             (!isGone || Object::isKindOf(w, *obj, KindOfType::KINDOF_CRATE)) && Object::isInside(w, *obj, area) && isNamed(w, *obj, &types)
         };
-        compare(Player::objects(w, player).filter(counts).count() as i32, &p[1], p[2].getInt())
+        compare(objectsOf(w, &players).filter(counts).count() as i32, &p[1], p[2].getInt())
     })
 }
 /// Here the original forgets what it has found out: it counts anew each time.
@@ -345,7 +372,7 @@ pub(crate) fn evaluatePlayerHasUnitKindInArea(w: &mut Now, _: &Condition, p: &[P
         let isGone = w[*obj].isEffectivelyDead() || Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT);
         !isGone && Object::isKindOf(w, *obj, kind) && Object::isInside(w, *obj, area)
     };
-    compare(Player::objects(w, player).filter(counts).count() as i32, &p[1], p[2].getInt())
+    compare(objectsOf(w, &together(w, player)).filter(counts).count() as i32, &p[1], p[2].getInt())
 }
 pub(crate) fn evaluateSkirmishValueInArea(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
     let ofValue = |w: &Now, all: &[Obj]| compare(all.iter().map(|obj| Object::getTemplate(w, *obj).m_buildCost as i32).sum(), &p[1], p[2].getInt());
@@ -354,16 +381,17 @@ pub(crate) fn evaluateSkirmishValueInArea(w: &mut Now, c: &Condition, p: &[Param
     }
     let (Some(player), Some(area)) = (playerOf(w, &p[0]), areaOf(w, &p[3])) else { return false };
     let isOld = if isFirstGame(w) { hasJustChanged(w) } else { engine(w).m_frameObjectCountChanged != knownSince(w, c) };
-    inArea(w, c, player, isOld, |w| {
+    let players = together(w, player);
+    inArea(w, c, &players, isOld, |w| {
         let counts = |obj: &Obj| !Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT) && Object::isInside(w, *obj, area) && !w[*obj].isEffectivelyDead();
-        let cost = Player::objects(w, player).filter(counts).fold(0i32, |sum, obj| sum.wrapping_add(Object::getTemplate(w, obj).m_buildCost as i32));
+        let cost = objectsOf(w, &players).filter(counts).fold(0i32, |sum, obj| sum.wrapping_add(Object::getTemplate(w, obj).m_buildCost as i32));
         compare(cost, &p[1], p[2].getInt())
     })
 }
 pub(crate) fn evaluateSkirmishPlayerHasUnitsInArea(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
     let (Some(area), Some(player)) = (areaOf(w, &p[1]), playerOf(w, &p[0])) else { return false };
     let isOld = hasChanged(w, c);
-    inArea(w, c, player, isOld, |w| {
+    inArea(w, c, &alone(player), isOld, |w| {
         if isFirstGame(w) {
             // The first game takes whoever lies there too.
             let (middle, radius) = areaAround(w, area);
@@ -415,13 +443,13 @@ pub(crate) fn evaluateSkirmishPlayerHasComparisonGarrisoned(w: &mut Now, _: &Con
                 .m_contain
                 .is_some_and(|contain| ContainModuleInterface::isGarrisonable(w, contain) && ContainModuleInterface::getContainCount(w, contain) > 0)
         };
-        compare(Player::objects(w, player).filter(isFull).count() as i32, &p[1], p[2].getInt())
+        compare(objectsOf(w, &together(w, player)).filter(isFull).count() as i32, &p[1], p[2].getInt())
     })
 }
 pub(crate) fn evaluateSkirmishPlayerHasComparisonCapturedUnits(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     playerOf(w, &p[0]).is_some_and(|player| {
         let isCaptured = |obj: &Obj| w[*obj].m_privateStatus as i32 & Object_ObjectPrivateStatusBits::CAPTURED.0 != 0;
-        compare(Player::objects(w, player).filter(isCaptured).count() as i32, &p[1], p[2].getInt())
+        compare(objectsOf(w, &together(w, player)).filter(isCaptured).count() as i32, &p[1], p[2].getInt())
     })
 }
 /// does any unit have this special power ready to use?
@@ -432,7 +460,7 @@ pub(crate) fn evaluateSkirmishSpecialPowerIsReady(w: &mut Now, c: &Condition, p:
         return false;
     }
     let Some(power) = findSpecialPowerTemplate(w, p[1].getString()) else {
-        w.the_mut::<ScriptEngine>().m_custom[c.number as usize].1 = never;
+        keepUntil(w, c, never);
         return false;
     };
     let Some(player) = playerOf(w, &p[0]) else { return false };
@@ -448,7 +476,7 @@ pub(crate) fn evaluateSkirmishSpecialPowerIsReady(w: &mut Now, c: &Condition, p:
         }
         nextFrame = nextFrame.min(SpecialPowerModule::getReadyFrame(w, module))
     }
-    w.the_mut::<ScriptEngine>().m_custom[c.number as usize].1 = nextFrame;
+    keepUntil(w, c, nextFrame);
     false
 }
 pub(crate) fn evaluateSkirmishSupplySourceSafe(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
@@ -458,7 +486,7 @@ pub(crate) fn evaluateSkirmishSupplySourceSafe(w: &mut Now, c: &Condition, p: &[
         return holds;
     }
     let until = w.getFrame() + 2 * w.steps();
-    w.the_mut::<ScriptEngine>().m_custom[c.number as usize].1 = until;
+    keepUntil(w, c, until);
     let Some(player) = playerOf(w, &p[0]) else { return false };
     let holds = Player::isSupplySourceSafe(w, player, p[1].getInt());
     keep(w, c, holds, until)
