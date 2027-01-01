@@ -158,6 +158,13 @@ pub fn iterateObjectsInRangeOf(
             all.push((it, distSqr))
         }
     });
+    lastFirst(w, all)
+}
+/// A SimpleObjectIterator of the original puts each one before the others, so whoever was found last comes first.
+fn lastFirst(w: &W, mut all: Vec<(Obj, Real)>) -> Vec<(Obj, Real)> {
+    if w.isExact() {
+        all.reverse()
+    }
     all
 }
 /// The same with ITER_SORTED_NEAR_TO_FAR
@@ -211,6 +218,7 @@ impl Ring {
                 all.push((it, distSqr))
             }
         });
+        let mut all = lastFirst(w, all);
         all.sort_by(|a, b| a.1.total_cmp(&b.1));
         all
     }

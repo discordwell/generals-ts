@@ -90,15 +90,15 @@ fn iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: 
 }
 /// Whether `other` is one of those, for the place and the shape of `one`. The original passes 0 for the angle, as if he looked east, and its search goes by cells, of which something round that is no larger than one has only its own: so he can stand in it and is not found.
 fn doesCollide(w: &W, one: Obj, other: Obj) -> bool {
+    if w.isExact() {
+        // The original searches for all whom he touches. When that happens inside of another search, that one passes by whoever was met here: a hunter does not see who stands right beside him.
+        return iteratePotentialCollisions(w, w[one].getPosition(), &w[one].m_geometryInfo, 0.0, false).contains(&other);
+    }
     let (pos, geom, his) = (w[one].getPosition(), &w[one].m_geometryInfo, &w[other]);
     let (maxDist, dc) = (geom.m_boundingSphereRadius * SLOP, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D);
-    let isNear = || {
-        if w.isExact() {
-            return !iterateObjectsInRange(w, Around::Pos(*pos), maxDist, dc, |it| it == other).is_empty();
-        }
-        w.the::<PartitionManager>().isRegistered(other) && distance(dc, pos, None, his.getPosition(), Some(&his.m_geometryInfo)).0 < maxDist * maxDist
-    };
-    geomCollidesWithGeom(&Shape::new(pos, geom, 0.0), &Shape::of(his)) && isNear()
+    geomCollidesWithGeom(&Shape::new(pos, geom, 0.0), &Shape::of(his))
+        && w.the::<PartitionManager>().isRegistered(other)
+        && distance(dc, pos, None, his.getPosition(), Some(&his.m_geometryInfo)).0 < maxDist * maxDist
 }
 
 fn getGroundOrStructureHeight(w: &W, x: Real, y: Real) -> Real {

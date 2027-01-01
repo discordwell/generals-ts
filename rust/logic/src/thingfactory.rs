@@ -124,7 +124,12 @@ fn firstLooks(w: &W, me: Obj) -> ModelConditionFlags {
 /// Its modules that have turns, and when in a frame
 pub fn updateModules(w: &W, object: Obj) -> Vec<(Idx<BehaviorModule>, u8)> {
     let classes = w[object].m_behaviors.iter().map(|module| (*module, moduleClass(w, *module)));
-    classes.filter(|(_, class)| class.update.is_some()).map(|(module, class)| (module, class.phase.unwrap_or(world::PHASE_NORMAL))).collect()
+    // In the first game the one that lays mines around a building has no turns: it stands nowhere in the order of the others.
+    let hasTurns = |module: Idx<BehaviorModule>| !RTS::GENERALS() || module.class() != classes::GENERATE_MINEFIELD_BEHAVIOR;
+    classes
+        .filter(|(module, class)| class.update.is_some() && hasTurns(*module))
+        .map(|(module, class)| (module, class.phase.unwrap_or(world::PHASE_NORMAL)))
+        .collect()
 }
 /// Object's constructor up to its modules: they are all there, and nobody knows of it yet. A saved game goes on from here.
 pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>, m_status: ObjectStatusMaskType) -> Obj {

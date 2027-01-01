@@ -23,10 +23,10 @@
  * --upgrades OUT: the numbers of the names of all upgrades, by which the orders of a recording call them. In Rust they are others.
  * --want: a line for each frame, with the numbers of the objects that are wanted in it.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, ParticleUplinkCannonUpdate, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, ParticleUplinkCannonUpdate, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus, playGenerals } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -297,10 +297,15 @@ class Log {
 
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
 mountFolder('', nodeFolder(resolve(game)))
-mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
-setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+// A folder without the first game in it is the first game, as for the Rust engine.
+const isGenerals = !existsSync(resolve(game, 'ZH_Generals'))
+if (isGenerals) playGenerals()
+else {
+  mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
 G.TheVersion = new Version()
-G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
 if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine

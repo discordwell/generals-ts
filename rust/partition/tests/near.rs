@@ -403,3 +403,33 @@ fn something_large_is_touched_as_late_as_the_original_finds_it() {
     assert!(found[1].iter().all(|far| (138..=140).contains(far)), "{found:?}");
     assert!(found[0].iter().all(|far| *far <= 140) && found[0].iter().any(|far| *far < 130), "{found:?}")
 }
+
+/// A question that is asked while somebody searches can begin a search of its own. By the rules Original the first one then passes by whoever the second has met, a fault of the original that decides whom a hunter sees. In the fast order nobody is missed.
+#[test]
+fn a_search_inside_of_a_search_hides_whom_it_has_met() {
+    for order in [Order::Exact, FAST] {
+        let mut f = Field::new(order, 1);
+        let all = f.all.clone();
+        let (me, near) = (all[0], [all[1], all[2], all[3]]);
+        for (i, it) in all.iter().enumerate() {
+            // Only these four are here, side by side; all others are far away.
+            let x = if i < 4 { -900.0 + 4.0 * i as f32 } else { 3000.0 };
+            f.put(*it, &Coord3D { x, y: -900.0, z: 0.0 }, 0.0)
+        }
+        partition::settle(&mut f.w);
+        let found = |f: &mut Field, asksAround: bool| {
+            f.w.ask(|w| {
+                let dc = DistanceCalculationType::FROM_CENTER_2D;
+                let asks = |_: Obj| {
+                    if asksAround {
+                        iterateObjectsInRange(w, Around::Thing(me), 60.0, dc, |_| true);
+                    }
+                    true
+                };
+                iterateObjectsInRange(w, Around::Thing(me), 60.0, dc, asks).len()
+            })
+        };
+        assert_eq!(found(&mut f, false), near.len(), "{order:?}: all of them");
+        assert_eq!(found(&mut f, true), if order == Order::Exact { 1 } else { near.len() }, "{order:?}: with a search inside")
+    }
+}

@@ -309,6 +309,18 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
         });
         Some(worthOf(inside, distSqr))
     };
+    if w.isExact() {
+        // The original asks its filters while it searches, and one of them can begin a search of its own: whoever that one has met is passed by then. So they are asked inside of the search here too, and not behind it.
+        let mut all = iterateObjectsInRangeOf(w, enemies, Around::Thing(me), range, DISTANCE, allow);
+        all.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let (mut best, mut bestWorth) = (None, (0, 0));
+        for (it, distSqr) in all {
+            if let Some(worth) = worth(it, distSqr).filter(|worth| *worth > bestWorth) {
+                (best, bestWorth) = (Some(it), worth)
+            }
+        }
+        return best;
+    }
     let highest = AttackPriorityInfo_getHighest(w, info);
     getWorthiestObject(w, enemies, Around::Thing(me), range, DISTANCE, worth, |distSqr| worthOf(highest, distSqr), allow)
 }

@@ -166,14 +166,12 @@ impl PartitionManager {
         let look = Look::new(w, around, dc, of);
         let most = maxDist * maxDist;
         if self.exact {
-            // A SimpleObjectIterator puts each before the others, so whoever was found last comes first.
-            let mut found = Vec::new();
-            self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| {
+            // `each` asks the filters, and the original asks them while it searches: one of them can begin a search of its own, and whoever that one has met is passed by. Who keeps a list turns it round: `lastFirst`.
+            return self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| {
                 if belongsTo(w, it, of) {
-                    found.push((it, distSqr))
+                    each(it, distSqr)
                 }
             });
-            return found.into_iter().rev().for_each(|(it, distSqr)| each(it, distSqr));
         }
         let mut found = Few::<(Real, u32, Obj), 32>::new();
         self.look(w, &look, maxDist, |it| {
