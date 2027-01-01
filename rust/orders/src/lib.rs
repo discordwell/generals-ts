@@ -155,6 +155,9 @@ fn squadOrder(w: &mut Now, msg: &Message, player: Idx<Player>) -> bool {
     true
 }
 
+/// No order of a player's, and nobody can send it: from here on chance decides otherwise, by this number. Whoever plays many matches from one beginning gives it first, and so it stands in the recording.
+pub const NEW_CHANCE: i32 = 3100;
+
 /// What scripts wait for and only a page knows comes as an order too, with a number behind all of GameMessage::Type: src/rust/scripts.ts has the same. A name lies in the bytes of the arguments, with zeros behind it.
 fn answerOf(msg: &Message) -> Option<scripts::Answer> {
     let name = || -> text::AsciiString {
@@ -185,6 +188,9 @@ fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
 }
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
+    if msg.kind.0 == NEW_CHANCE {
+        return w.stir(msg.getArgument(0).0[0]);
+    }
     if let Some(answer) = answerOf(msg) {
         return w.now_nobody(|w| scripts::ScriptEngine::hear(w, answer));
     }

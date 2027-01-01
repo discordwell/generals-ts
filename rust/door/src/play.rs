@@ -54,11 +54,13 @@ pub fn play(words: &Words) -> std::result::Result<(), String> {
     let numbers: Vec<u32> = words.get("limit").unwrap_or("").split(',').filter_map(|number| number.parse().ok()).collect();
     let limit = |i: usize| numbers.get(i).copied().unwrap_or(0);
     let limit = Limit { minute: limit(0), burst: limit(1), delay: limit(2), group: limit(3) };
-    let (count, every, most) = (words.number("matches", 1), words.number("every", 8).max(1), words.number("minutes", 30) * 60);
+    let count = words.number("matches", 1);
     let processors = std::thread::available_parallelism().map_or(1, |count| count.get()) as u32;
     let (next, first) = (AtomicU32::new(0), words.number("seed", 1));
     let all: Mutex<Vec<std::result::Result<Took, String>>> = Mutex::new(Vec::new());
-    let one = |i: u32| -> std::result::Result<Took, String> {
+    // Each thread goes back to a beginning that it has had already, by the sides that change places: to make a world takes longer than some minutes of the game.
+    type Begun = [Option<(Match, door::Kept)>; 2];
+    let one = |i: u32, begun: &mut Begun| -> std::result::Result<Took, String> {
         let seed = first + i;
         let isTurned = i % 2 == 1;
         let mut order: Vec<usize> = (0..who.len()).collect();
@@ -67,44 +69,40 @@ pub fn play(words: &Words) -> std::result::Result<(), String> {
         }
         let names: Vec<String> = order.iter().map(|at| who[*at].clone()).collect();
         let its: Vec<&str> = order.iter().map(|at| sides[at % sides.len()]).collect();
-        let rule = Rule { settings: settings(words, &names, &its, seed), isOptimized, steps: if isOptimized { words.number("steps", 60) } else { 30 }, limit };
+        let rule = Rule { settings: settings(words, &names, &its, first), isOptimized, steps: if isOptimized { words.number("steps", 60) } else { 30 }, limit };
         let begins = clock(true);
-        let mut game = Match::begin(&files, &rule)?;
-        let begin = (clock(true) - begins).as_secs_f64();
-        let mut players: Vec<Box<dyn Player>> = names.iter().enumerate().filter_map(|(i, name)| someone(name, seed * 31 + i as u32)).collect();
-        for (player, begin) in players.iter_mut().zip(game.begins(every)) {
-            player.begin(&begin)
-        }
-        let (mut steps, mut asked, begins) = (0.0, 0.0, clock(true));
-        let outcome = loop {
-            if game.frame() % every == 0 {
-                let begins = clock(true);
-                for (seat, player) in players.iter_mut().enumerate() {
-                    game.ask(seat, &mut **player)
-                }
-                asked += (clock(true) - begins).as_secs_f64()
-            }
-            game.step();
-            if words.get("long").is_some() && game.frame() % 1800 == 0 {
-                for (player, name) in game.players().into_iter().zip(&names) {
-                    println!("seed {seed}, minute {}, {name}: {}", game.seconds() / 60, game.standing(player))
-                }
-            }
-            if let Some(outcome) = game.outcome() {
-                break outcome;
-            }
-            if game.seconds() >= most {
-                let mut worth: Vec<(i64, u8)> = game.players().into_iter().map(|player| (game.worth(player), player)).collect();
-                worth.sort_unstable();
-                let isTied = worth.len() < 2 || worth[worth.len() - 1].0 == worth[worth.len() - 2].0;
-                break Outcome {
-                    winners: if isTied { Vec::new() } else { worth.last().map(|it| it.1).into_iter().collect() },
-                    seconds: most,
-                    why: "the time is over, and his things are worth more",
-                };
+        let (game, start) = match &mut begun[isTurned as usize] {
+            Some(begun) => begun,
+            none => {
+                let mut game = Match::begin(&files, &rule)?;
+                // In the first step much is worked out that stays.
+                game.step();
+                let start = game.keep();
+                none.insert((game, start))
             }
         };
-        steps += (clock(true) - begins).as_secs_f64() - asked;
+        game.goBack(start, seed)?;
+        let begin = (clock(true) - begins).as_secs_f64();
+        let (outcome, steps, asked) = one_match(words, game, &names, seed);
+        if words.get("deep").is_some() {
+            deep(game)
+        }
+        if words.get("twice").is_some() {
+            let sum = game.sum();
+            let history = line::History::read(&game.recording()).map_err(|error| error.0.to_string())?;
+            let mut again = line::Game::begin(&page::folders(), history.began.clone(), 1)?;
+            (0..history.steps).for_each(|step| {
+                let at = history.orders.iter().find(|(at, _)| *at == step);
+                again.frame(at.map_or(&[][..], |(_, orders)| &orders[..]));
+            });
+            game.goBack(start, seed)?;
+            one_match(words, game, &names, seed);
+            println!(
+                "seed {seed}: {} when the same players play it again, {} out of its recording",
+                if game.sum() == sum { "the same" } else { "ANOTHER GAME" },
+                if again.sum() == sum { "the same" } else { "ANOTHER GAME" }
+            )
+        }
         if let Some(folder) = words.get("keep") {
             std::fs::write(format!("{folder}/match-{seed}.game"), game.recording()).map_err(|error| format!("{folder}: {error}"))?
         }
@@ -116,12 +114,13 @@ pub fn play(words: &Words) -> std::result::Result<(), String> {
     std::thread::scope(|scope| {
         for _ in 0..words.number("jobs", processors).clamp(1, count.max(1)) {
             scope.spawn(|| {
+                let mut begun: Begun = [None, None];
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     if i >= count {
                         return;
                     }
-                    let took = one(i);
+                    let took = one(i, &mut begun);
                     if let Ok(it) = &took {
                         println!(
                             "seed {}: {} after {}:{:02}, {}. {} orders, {} refused; {:.2} s to begin, {:.1} s for the game, {:.1} s for its players, state {:08x}{}",
@@ -173,6 +172,59 @@ pub fn play(words: &Words) -> std::result::Result<(), String> {
     );
     println!("Not there yet: {}", world::missing().join(", "));
     Ok(())
+}
+/// One match, by these players, until it is over: how it ends, and the seconds of the processor that the game and its players have taken
+fn one_match(words: &Words, game: &mut Match, names: &[String], seed: u32) -> (Outcome, f64, f64) {
+    let (every, most) = (words.number("every", 8).max(1), words.number("minutes", 30) * 60);
+    let mut players: Vec<Box<dyn Player>> = names.iter().enumerate().filter_map(|(i, name)| someone(name, seed * 31 + i as u32)).collect();
+    for (player, begin) in players.iter_mut().zip(game.begins(every)) {
+        player.begin(&begin)
+    }
+    if words.get("deep").is_some() {
+        game.world.watch_it(true)
+    }
+    let (mut steps, mut asked, begins) = (0.0, 0.0, clock(true));
+    let outcome = loop {
+        if game.frame() % every == 0 {
+            let begins = clock(true);
+            for (seat, player) in players.iter_mut().enumerate() {
+                game.ask(seat, &mut **player)
+            }
+            asked += (clock(true) - begins).as_secs_f64()
+        }
+        game.step();
+        if words.get("long").is_some() && game.frame() % 1800 == 0 {
+            for (player, name) in game.players().into_iter().zip(names) {
+                println!("seed {seed}, minute {}, {name}: {}", game.seconds() / 60, game.standing(player))
+            }
+        }
+        if let Some(outcome) = game.outcome() {
+            break outcome;
+        }
+        if game.seconds() >= most {
+            let mut worth: Vec<(i64, u8)> = game.players().into_iter().map(|player| (game.worth(player), player)).collect();
+            worth.sort_unstable();
+            let isTied = worth.len() < 2 || worth[worth.len() - 1].0 == worth[worth.len() - 2].0;
+            break Outcome {
+                winners: if isTied { Vec::new() } else { worth.last().map(|it| it.1).into_iter().collect() },
+                seconds: most,
+                why: "the time is over, and his things are worth more",
+            };
+        }
+    };
+    steps += (clock(true) - begins).as_secs_f64() - asked;
+    (outcome, steps, asked)
+}
+
+/// What the time of a match went for, in milliseconds for each 30th of a second
+fn deep(game: &Match) {
+    let Some(watch) = &game.world.watch else { return };
+    let per = |time: std::time::Duration| time.as_secs_f64() * 1000.0 / game.frame().max(1) as f64;
+    let mut all: Vec<(f64, String)> = watch.stages.iter().map(|it| (per(it.time), format!("stage {}", it.name))).collect();
+    all.extend(watch.turns.iter().map(|(name, it)| (per(it.all), format!("turns of {name}, {} times", it.count))));
+    all.extend(watch.sites.iter().map(|(name, it)| (per(it.all), format!("deeds of {name}, {} times", it.count))));
+    all.sort_by(|a, b| b.0.total_cmp(&a.0));
+    all.iter().take(45).for_each(|(time, name)| println!("{time:8.4} ms {name}"))
 }
 /// The most that this process has had, in megabytes, where the system says it
 fn memory() -> usize {

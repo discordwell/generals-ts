@@ -1,9 +1,10 @@
 //! What is to be seen or heard and is no thing, out of `object::Seen`: for whom it is, and what of it he may know. A rule writes it down as it happens; where the page of a single player asks whether it is his own, here it is said for whom.
 
-use crate::capture::Door;
+use crate::capture::{Door, heightOf};
 use crate::deeds::frames;
 use enums::*;
 use object::*;
+use partition::PartitionManager;
 use seen::{At, Event, For, KIND, wordsOf};
 use std::collections::{BTreeMap, BTreeSet};
 use world::{W, World};
@@ -11,7 +12,7 @@ use world::{W, World};
 /// What goes on with a thing until something ends it: its kind, and which of this kind
 type Lasts = (u8, u32);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Heard {
     /// The numbers of the names in `World::names`
     names: BTreeMap<Vec<u8>, u32>,
@@ -19,6 +20,8 @@ pub(crate) struct Heard {
     pub hidden: BTreeSet<u32>,
     /// Where those were that have gone since the last frame
     pub gone: BTreeMap<u32, At>,
+    /// What has happened since somebody looked last
+    waiting: Vec<Raw>,
     /// By the number of the thing, with the numbers of its things in the place of their rows
     lasting: BTreeMap<u32, Vec<(Lasts, Raw)>>,
 }
@@ -49,11 +52,31 @@ impl Door {
         number
     }
 
-    pub(crate) fn hear(&mut self, w: &mut World, shown: Vec<(Audience, Seen)>) {
-        self.world.events.clear();
+    /// Takes what the engine has shown since the last time. `isBetween`: nobody looks now, so who has seen it is noted with it.
+    pub(crate) fn hear(&mut self, w: &mut World, isBetween: bool) {
+        let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
+        let before = self.heard.waiting.len();
         for (audience, seen) in shown {
             self.take(w, audience, seen)
         }
+        if isBetween {
+            let mut waiting = std::mem::take(&mut self.heard.waiting);
+            for raw in &mut waiting[before..] {
+                let there = if raw.event.to == For::Thing { raw.things.first().and_then(|id| w.find::<Object>(id.0 as u32)) } else { None };
+                let (partition, cell) = (w.the::<PartitionManager>(), self.cellOf(raw.event.at));
+                raw.event.to = match (raw.event.to, there) {
+                    (For::Thing, Some(it)) if !self.heard.hidden.contains(&w.number(it)) => For::Of(partition.whoSees(w, it).0),
+                    (For::Place | For::Thing, _) => For::Of(cell.map_or(0, |cell| self.world.clear[cell as usize])),
+                    (to, _) => to,
+                }
+            }
+            self.heard.waiting = waiting
+        }
+    }
+    /// What has gathered stands in the World from now on, and what goes on with somebody.
+    pub(crate) fn tell(&mut self) {
+        let waiting = std::mem::take(&mut self.heard.waiting);
+        self.world.events = waiting.into_iter().map(|raw| self.rows(raw)).collect();
         // Who has gone has nothing that goes on.
         let mut lasting = std::mem::take(&mut self.heard.lasting);
         lasting.retain(|id, _| self.rowOfID(ObjectID(*id as i32)).is_some());
@@ -66,20 +89,21 @@ impl Door {
         }
         self.heard.lasting = lasting
     }
+    fn cellOf(&self, at: At) -> Option<u32> {
+        self.world.cellOf(at[0] as f64, at[1] as f64, self.world.cellSize())
+    }
     fn rows(&self, raw: Raw) -> Event {
         let things = raw.things.iter().map(|id| self.rowOfID(*id)).collect();
-        Event { cell: self.world.cellOf(raw.event.at[0] as f64, raw.event.at[1] as f64, self.world.cellSize()), things, ..raw.event }
+        Event { cell: self.cellOf(raw.event.at), things, ..raw.event }
     }
     /// Where somebody is, or was when he went
-    fn whereIs(&self, w: &World, id: ObjectID) -> Option<At> {
+    fn whereIs(&self, w: &mut World, id: ObjectID) -> Option<At> {
         match w.find::<Object>(id.0 as u32) {
-            Some(it) => Some(
-                self.world
-                    .things
-                    .get(self.rowOfID(id)? as usize)
-                    .map_or_else(|| [w[it].getPosition().x, w[it].getPosition().y, 0.0], |row| [row.x, row.y, row.high]),
-            ),
-            None => self.heard.gone.get(&(id.0 as u32)).copied(),
+            Some(it) => {
+                let at = *w[it].getPosition();
+                Some([at.x, at.y, heightOf(w.ask(|w| Object::getHeightAboveTerrain(w, it)), false)])
+            }
+            None => self.heard.gone.get(&(id.0 as u32)).copied().or_else(|| self.wasAt(id.0 as u32)),
         }
     }
 
@@ -361,16 +385,17 @@ impl Door {
             }
         }
     }
-    fn say(&mut self, w: &World, mut raw: Raw, name: Option<u32>, pos: Option<At>, end: Option<At>) -> Raw {
+    fn say(&mut self, w: &mut World, mut raw: Raw, name: Option<u32>, pos: Option<At>, end: Option<At>) -> Raw {
         if let Some(name) = name {
             raw.event.number = name as u16
         }
-        if let Some(at) = pos.or_else(|| self.whereIs(w, *raw.things.first()?)) {
-            raw.event.at = at
-        }
+        let at = pos.or_else(|| self.whereIs(w, *raw.things.first()?));
+        raw.event.at = at.unwrap_or_default();
         raw.event.end = end;
-        let event = self.rows(raw.clone());
-        self.world.events.push(event);
+        // Of somebody who has come and gone while nobody looked nobody knows where he was.
+        if at.is_some() || !matches!(raw.event.to, For::Place | For::Thing) {
+            self.heard.waiting.push(raw.clone())
+        }
         raw
     }
 }

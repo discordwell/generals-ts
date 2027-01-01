@@ -588,8 +588,8 @@ impl PartitionManager {
             }
         })
     }
-    /// The first line that fits counts, as docs/seen-only.md has it.
-    fn whoSees(&self, w: &World, it: Obj) -> Players {
+    /// Who sees a thing now. The first line that fits counts, as docs/seen-only.md has it.
+    pub fn whoSees(&self, w: &World, it: Obj) -> Players {
         let me = &w[it];
         // his own side, always
         let own = me.m_team.map_or(Players::NONE, |team| {

@@ -21,6 +21,8 @@
 //!         cash=10000       in the beginning
 //!         every=8          a player is asked each so many 30ths of a second
 //!         limit=90,10,6,24 so many orders a minute, so many in one go, 30ths of a second until one counts, and how large a group without a number may be
+//!         twice=yes        plays each match once more, and once out of its recording: both have to end in the same state
+//!         deep=yes         what the time went for. The watch itself costs some of it
 //!         long=yes         what each of them has after every minute
 //!         keep=FOLDER      a recording of each match: rust/x run line again FILE
 

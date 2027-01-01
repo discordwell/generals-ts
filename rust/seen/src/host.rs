@@ -54,6 +54,7 @@ const SETTLED: i32 = -2;
 /// Bits that an event takes, about
 const EVENT_BITS: f64 = 30.0;
 
+#[derive(Clone)]
 pub(crate) struct Known {
     id: u32,
     pub(crate) name: u16,
@@ -101,6 +102,7 @@ impl Known {
     }
 }
 /// An event that must not get lost, until he has it.
+#[derive(Clone)]
 pub(crate) struct Sure {
     pub(crate) heard: Heard,
     /// The numbers of its things: until it is told again one of them may have left his sight.
@@ -109,6 +111,7 @@ pub(crate) struct Sure {
     letter: i32,
 }
 /// A note as he was told it last.
+#[derive(Clone)]
 struct Kept {
     words: Option<Vec<i32>>,
     letter: i32,
@@ -124,6 +127,7 @@ impl Kept {
 /// The row has no name for him.
 const NAMELESS: u16 = u16::MAX;
 
+#[derive(Clone)]
 pub struct Viewer {
     pub player: u8,
     pub settings: Settings,

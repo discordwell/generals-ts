@@ -119,6 +119,20 @@ pub struct Ground {
 }
 pub const SQUARE: f32 = 10.0;
 impl Ground {
+    /// Good and flat ground, so far to each side: something may be built there, when nothing stands in the way.
+    pub fn isFlat(&self, x: f32, y: f32, reach: f32) -> bool {
+        let steps = ((2.0 * reach / SQUARE).ceil() as i32).max(1);
+        let (mut lowest, mut highest) = (u8::MAX, 0);
+        for (i, j) in (0..=steps).flat_map(|i| (0..=steps).map(move |j| (i, j))) {
+            let at = [x - reach + 2.0 * reach * i as f32 / steps as f32, y - reach + 2.0 * reach * j as f32 / steps as f32];
+            if !self.isOpen(at[0], at[1]) {
+                return false;
+            }
+            let height = self.height[(at[1] / SQUARE) as usize * self.wide + (at[0] / SQUARE) as usize];
+            (lowest, highest) = (lowest.min(height), highest.max(height))
+        }
+        highest - lowest <= 1
+    }
     /// Can one stand there?
     pub fn isOpen(&self, x: f32, y: f32) -> bool {
         let (x, y) = ((x / SQUARE).floor(), (y / SQUARE).floor());

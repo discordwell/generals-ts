@@ -15,6 +15,7 @@ pub const LATEST_BY: i32 = 32;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spoilt;
 
+#[derive(Clone)]
 pub struct Version<T> {
     letter: i32,
     frame: i32,
@@ -117,7 +118,7 @@ mod G {
 pub const GUESSES: usize = G::ALL;
 
 /// What one side has kept of the letters.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Memory {
     /// Of each name
     pub(crate) versions: Vec<Vec<Version<Row>>>,
@@ -130,6 +131,7 @@ pub struct Memory {
     /// Of each letter what it has said, and whether it has been confirmed by now.
     written: BTreeMap<i32, Written>,
 }
+#[derive(Clone)]
 struct Written {
     names: Vec<u16>,
     notes: Vec<Key>,

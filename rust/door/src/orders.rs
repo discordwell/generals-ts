@@ -32,7 +32,7 @@ pub struct Refused {
 }
 
 /// The orders of one player on their way
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Desk {
     pub limit: Limit,
     pub refused: Refused,

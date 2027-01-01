@@ -9,11 +9,13 @@ use object::*;
 use partition::PartitionManager;
 use seen::{M, MOST_PLAYERS, NOBODY, Thing};
 use std::collections::BTreeMap;
-use world::{W, World};
+use world::{Idx, W, World};
 
 /// The number of whoever only watches: he is on every side and sees every cell.
 pub const WATCHER: u8 = MOST_PLAYERS as u8 - 1;
 const WATCHES: u128 = 1 << WATCHER;
+/// What nobody sees is looked at each so many looks.
+const RARELY: u32 = 16;
 
 /// What a thing is as long as it is there, and where it was a moment ago
 #[derive(Clone, Default)]
@@ -28,19 +30,34 @@ pub(crate) struct Twin {
     pub row: u32,
     /// The look in which it was there last
     round: u32,
-    last: Option<Last>,
+    /// It neither goes nor thinks, so it keeps its row until its sign is another.
+    isStill: bool,
+    sign: Sign,
+    pub last: Option<Last>,
+}
+/// All that can change of a thing that stands still and that its row says
+#[derive(Clone, Default, PartialEq)]
+struct Sign {
+    bits: [u128; 3],
+    team: Option<Idx<Team>>,
+    words: [u32; 5],
+    body: [u32; 2],
+    isDead: bool,
+    isHidden: bool,
 }
 #[derive(Clone, Copy)]
-struct Last {
-    at: [f32; 3],
+pub(crate) struct Last {
+    pub at: [f32; 3],
     /// How far it went in each of the last two frames
     went: [[f32; 2]; 2],
 }
 
 /// Reads one game, from its beginning or from wherever it stands.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Door {
     pub world: seen::World,
+    /// The 30th of a second behind which the game stands. `world` is that of the last look.
+    pub now: i32,
     /// Whether somebody reads notes. Whoever asks for arrays alone does not, and they cost the most.
     pub needsNotes: bool,
     /// By the places of the engine's rows
@@ -48,6 +65,14 @@ pub struct Door {
     /// By the numbers of things: 1 + the place of its row, or 0
     places: Vec<u32>,
     round: u32,
+    /// Everybody as the engine had them in the last look, and the number of the last one
+    objects: Vec<Obj>,
+    newest: u32,
+    /// Those that stand still, and their rows with the cells that they touch: they come first in every World.
+    still: Vec<Obj>,
+    stillRows: Vec<Thing>,
+    stillCells: Vec<u32>,
+    others: Vec<Obj>,
     /// A building that is only a front, and what it pretends to be
     fronts: BTreeMap<u16, u16>,
     pub(crate) heard: Heard,
@@ -56,6 +81,8 @@ pub struct Door {
     /// Of each of them who has not seen its place since then
     unseen: Vec<u128>,
     isBegun: bool,
+    /// Whoever wants to has read this World by the time the next one begins.
+    isRead: bool,
 }
 
 /// A frame of this game in 30ths of a second
@@ -83,23 +110,35 @@ impl Door {
         door
     }
 
+    /// Behind a step for which nobody looks: what has happened is kept for the next `look`, with who has seen it. That costs next to nothing.
+    pub fn listen(&mut self, w: &mut World) {
+        self.now = frameOf(w);
+        self.sight(w.the_mut::<PartitionManager>());
+        self.hear(w, true)
+    }
+
     /// Reads the engine behind a step: for each 30th of a second for which somebody gets a letter, in order. What is heard gathers in the engine until then.
     pub fn look(&mut self, w: &mut World) {
-        let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
         let passed = (frameOf(w) - self.world.frame).max(1);
         self.world.turn();
-        self.world.frame = frameOf(w);
+        self.now = frameOf(w);
+        self.world.frame = self.now;
         self.sides(w);
         self.sight(w.the_mut::<PartitionManager>());
         w.ask(|w| self.things(w, passed));
         self.turrets(w);
-        self.hear(w, shown);
+        self.hear(w, false);
+        self.tell();
         if self.needsNotes {
             notes::read(w, self)
         }
         self.world.see();
+        self.isRead = true;
         if !self.isBegun {
             self.isBegun = true;
+            for (it, row) in self.still.iter().zip(&mut self.stillRows) {
+                row.marks = row.marks & !M::ALWAYS | self.twins[it.place()].marks & M::ALWAYS
+            }
             self.houses = self.only(|it| it.marks & M::ALWAYS != 0 && it.marks & M::BUILDING != 0);
             self.unseen = vec![u128::MAX; self.houses.things.len()]
         }
@@ -183,7 +222,9 @@ impl Door {
         world.across = world.cellsWide.max(world.cellsHigh) as f32 * cells.m_cellSize;
         world.clear.resize(partition.sight.clear.len(), 0);
         world.explored.resize(partition.sight.clear.len(), 0);
-        world.turned.clear();
+        if std::mem::take(&mut self.isRead) {
+            world.turned.clear()
+        }
         partition.sight.takeChanged(|cell, clear, explored| {
             let now = (clear.0 | WATCHES, explored.0 | WATCHES);
             if (world.clear[cell], world.explored[cell]) != now {
@@ -193,56 +234,34 @@ impl Door {
         })
     }
 
+    /// The rows of all things: first those that stand still, which keep their rows from one look to the next, and behind them all others, anew each time.
     fn things(&mut self, w: &W, passed: i32) {
         let objects = &w.the::<GameLogic>().objects;
-        let (rules, partition) = (rules(w), w.the::<PartitionManager>());
         self.heard.gone.clear();
+        // Whoever is new has a higher number than all others and is the last, so nobody has come or gone when the last one is the same and the list too.
+        let newest = objects.last().map_or(0, |it| w.number(*it));
+        if newest != self.newest || self.objects != *objects {
+            self.newest = newest;
+            self.objects.clone_from(objects);
+            self.comeAndGo(w)
+        }
         self.round += 1;
-        for it in objects {
-            if let Some(twin) = self.twins.get_mut(it.place()).filter(|twin| twin.id == w.number(*it)) {
-                twin.round = self.round
+        for row in 0..self.still.len() {
+            // What nobody sees nobody is told of, and it is looked at now and then, should it have got another owner.
+            let [first, last] = self.stillRows[row].cells;
+            let isSeen = self.stillCells[first as usize..last as usize].iter().any(|cell| self.world.clear[*cell as usize] & !WATCHES != 0);
+            if isSeen || (row as u32 + self.round) % RARELY == 0 || !self.isBegun {
+                self.lookAgain(w, row)
             }
         }
-        for twin in self.twins.iter_mut().filter(|twin| twin.id != 0 && twin.round != self.round) {
-            if let Some(last) = twin.last {
-                self.heard.gone.insert(twin.id, last.at);
-            }
-            self.places[twin.id as usize] = 0;
-            *twin = Twin::default()
-        }
-        for it in objects {
-            let (me, place, id) = (&w[*it], it.place(), w.number(*it));
-            if self.twins.len() <= place {
-                self.twins.resize(place + 1, Twin::default())
-            }
-            if self.twins[place].id != id {
-                self.twins[place] = Twin { id, round: self.round, ..self.meet(w, *it) };
-                if self.places.len() <= id as usize {
-                    self.places.resize(2 * id as usize + 1, 0)
-                }
-                self.places[id as usize] = 1 + place as u32
-            }
-            let twin = &mut self.twins[place];
-            twin.row = u32::MAX;
-            if me.isDestroyed() || rules.thing(me.m_template).m_drawModuleInfo.is_empty() {
-                continue;
-            }
-            twin.row = self.world.things.len() as u32;
-            let mut row = rowOf(w, *it, twin, passed);
-            if self.heard.hidden.contains(&id) {
-                row.marks |= M::INSIDE
-            }
-            // In the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
-            if !self.isBegun && row.marks & M::BUILDING != 0 && isOfTheMap(w, *it) {
-                row.marks |= M::ALWAYS
-            }
-            let first = self.world.cells.len() as u32;
-            partition.cellsTouched(*it, me, &mut self.world.cells);
-            row.cells = [first, self.world.cells.len() as u32];
-            self.world.things.push(row)
+        self.world.things.extend_from_slice(&self.stillRows);
+        self.world.cells.extend_from_slice(&self.stillCells);
+        let others = std::mem::take(&mut self.others);
+        for it in &others {
+            self.push(w, *it, passed)
         }
         // Whoever carries somebody may come behind him.
-        for it in objects {
+        for it in &others {
             let twin = &self.twins[it.place()];
             if twin.row != u32::MAX
                 && let Some(holder) = w[*it].m_containedBy
@@ -251,10 +270,129 @@ impl Door {
                 self.world.things[twin.row as usize].holder = (holder != u32::MAX).then_some(holder)
             }
         }
+        self.others = others
+    }
+    /// Somebody has come or gone.
+    fn comeAndGo(&mut self, w: &W) {
+        self.round += 1;
+        self.others.clear();
+        let mut new = Vec::new();
+        for it in &self.objects {
+            let (place, id) = (it.place(), w.number(*it));
+            if self.twins.len() <= place {
+                self.twins.resize(place + 1, Twin::default())
+            }
+            if self.twins[place].id == id {
+                self.twins[place].round = self.round;
+                if !self.twins[place].isStill {
+                    self.others.push(*it)
+                }
+            } else {
+                new.push(*it)
+            }
+        }
+        for place in 0..self.twins.len() {
+            let twin = &self.twins[place];
+            if twin.id == 0 || twin.round == self.round {
+                continue;
+            }
+            if let Some(last) = twin.last {
+                self.heard.gone.insert(twin.id, last.at);
+            }
+            self.places[twin.id as usize] = 0;
+            if twin.isStill {
+                // The last one takes its row.
+                let row = twin.row as usize;
+                self.still.swap_remove(row);
+                self.stillRows.swap_remove(row);
+                if let Some(moved) = self.still.get(row) {
+                    self.twins[moved.place()].row = row as u32
+                }
+            }
+            self.twins[place] = Twin::default()
+        }
+        for it in new {
+            let (place, id) = (it.place(), w.number(it));
+            self.twins[place] = Twin { id, round: self.round, ..self.meet(w, it) };
+            if self.places.len() <= id as usize {
+                self.places.resize(2 * id as usize + 1, 0)
+            }
+            self.places[id as usize] = 1 + place as u32;
+            if self.twins[place].isStill && !hasNothingToDraw(w, it) {
+                let twin = &mut self.twins[place];
+                twin.row = self.still.len() as u32;
+                self.stillRows.push(Thing { id, ..Thing::default() });
+                self.still.push(it);
+                self.lookAgain(w, self.still.len() - 1)
+            } else {
+                self.twins[place].isStill = false;
+                self.others.push(it)
+            }
+        }
+        // What the cells of those who have gone take is given back when it is as much as all others'.
+        let used: usize = self.stillRows.iter().map(|it| (it.cells[1] - it.cells[0]) as usize).sum();
+        if self.stillCells.len() > 2 * used + 1024 {
+            let old = std::mem::take(&mut self.stillCells);
+            for it in &mut self.stillRows {
+                let first = self.stillCells.len() as u32;
+                self.stillCells.extend(&old[it.cells[0] as usize..it.cells[1] as usize]);
+                it.cells = [first, self.stillCells.len() as u32]
+            }
+        }
+    }
+    /// A row behind all others, if it has something to draw
+    fn push(&mut self, w: &W, it: Obj, passed: i32) {
+        let (me, place) = (&w[it], it.place());
+        let twin = &mut self.twins[place];
+        twin.row = u32::MAX;
+        if me.isDestroyed() || hasNothingToDraw(w, it) {
+            return;
+        }
+        twin.row = self.world.things.len() as u32;
+        let row = rowOf(w, it, twin, passed);
+        let first = self.world.cells.len() as u32;
+        w.the::<PartitionManager>().cellsTouched(it, me, &mut self.world.cells);
+        let cells = [first, self.world.cells.len() as u32];
+        self.world.things.push(Thing { marks: self.marksOf(w, it, &row), cells, ..row })
+    }
+    /// Hidden by its art. And in the first frame all see the houses of the map, as in the original, which shows them beneath the fog from the start. From then on each remembers them.
+    fn marksOf(&self, w: &W, it: Obj, row: &Thing) -> u16 {
+        let isHouse = !self.isBegun && row.marks & M::BUILDING != 0 && isOfTheMap(w, it);
+        row.marks | if self.heard.hidden.contains(&row.id) { M::INSIDE } else { 0 } | if isHouse { M::ALWAYS } else { 0 }
+    }
+    /// One that stands still may have been hit, captured, entered, or have begun to burn.
+    fn lookAgain(&mut self, w: &W, row: usize) {
+        let it = self.still[row];
+        let (me, twin) = (&w[it], &mut self.twins[it.place()]);
+        let body = Object::getActiveBody(w, it).map_or([0; 2], |body| [w[body].m_currentHealth, w[body].m_maxHealth].map(f32::to_bits));
+        let inside = me.m_contain.map_or(0, |contain| ContainModuleInterface::getContainCount(w, contain));
+        let at = me.getPosition();
+        let sign = Sign {
+            bits: [me.m_status.0, me.m_modelCondition.0, me.m_disabledMask.0],
+            team: me.m_team,
+            words: [at.x, at.y, at.z, me.getOrientation(), me.m_constructionPercent].map(f32::to_bits),
+            body,
+            isDead: me.isEffectivelyDead(),
+            isHidden: self.heard.hidden.contains(&twin.id),
+        };
+        // Who sits in a house is seen by some and not by others, and that may change without it.
+        if twin.sign == sign && inside == 0 && self.stillRows[row].load >> 8 == 0 && self.isBegun {
+            return;
+        }
+        let hasMoved = twin.sign.words[..4] != sign.words[..4];
+        twin.sign = sign;
+        let new = rowOf(w, it, twin, 1);
+        let mut cells = self.stillRows[row].cells;
+        if hasMoved {
+            cells[0] = self.stillCells.len() as u32;
+            w.the::<PartitionManager>().cellsTouched(it, me, &mut self.stillCells);
+            cells[1] = self.stillCells.len() as u32
+        }
+        self.stillRows[row] = Thing { marks: self.marksOf(w, it, &new), speed: 0.0, drift: 0.0, climb: 0.0, cells, ..new }
     }
     /// Where a turret looks is its own affair in the middle of a frame, so this is read behind it.
     fn turrets(&mut self, w: &World) {
-        for it in &w.the::<GameLogic>().objects {
+        for it in &self.others {
             let twin = &self.twins[it.place()];
             if twin.row != u32::MAX
                 && let Some(turret) = w[*it].m_ai.and_then(|ai| w[ai].m_turretAI[0]).map(|turret| &w[turret])
@@ -278,6 +416,11 @@ impl Door {
             marks: fixed | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT) | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
             flies: is(KindOfType::KINDOF_PROJECTILE) || is(KindOfType::KINDOF_AIRCRAFT),
             row: u32::MAX,
+            isStill: fixed != 0
+                && w[it].m_ai.is_none()
+                && w[it].m_stealth.is_none()
+                && w[it].m_containedBy.is_none()
+                && !Object::isKindOf(w, it, KindOfType::KINDOF_BRIDGE_TOWER),
             ..Twin::default()
         }
     }
@@ -285,6 +428,11 @@ impl Door {
         self.fronts.get(&look).copied().unwrap_or(look)
     }
 
+    /// Where a thing was when somebody looked last, if it was there
+    pub(crate) fn wasAt(&self, id: u32) -> Option<[f32; 3]> {
+        let place = self.places.get(id as usize)?.checked_sub(1)?;
+        self.twins[place as usize].last.map(|last| last.at)
+    }
     /// For a test: nobody sees it, though it is there.
     pub fn isHidden(&self, id: u32) -> bool {
         self.heard.hidden.contains(&id)
@@ -294,6 +442,10 @@ impl Door {
         let place = self.places.get(usize::try_from(id.0).ok()?)?.checked_sub(1)?;
         Some(self.twins[place as usize].row).filter(|row| *row != u32::MAX)
     }
+}
+
+fn hasNothingToDraw(w: &W, it: Obj) -> bool {
+    rules(w).thing(w[it].m_template).m_drawModuleInfo.is_empty()
 }
 
 /// A front has the name on the screen of what it pretends to be, and is of the same side. All that have these two get one number for others, or the rarer one of two real ones would tell.
@@ -316,7 +468,7 @@ fn isOfTheMap(w: &W, it: Obj) -> bool {
     Object::getPlayerIndex(w, it).is_none_or(|owner| all.into_iter().all(|player| list.getRelationship(player, owner) == Relationship::NEUTRAL))
 }
 /// What stands or drives on the ground has the ground for its height, though it hops on a slope.
-fn heightOf(high: f32, flies: bool) -> f32 {
+pub(crate) fn heightOf(high: f32, flies: bool) -> f32 {
     if high.abs() < 2.0 || high < 15.0 && !flies { 0.0 } else { high }
 }
 pub(crate) fn halves(bits: u128) -> [u32; 4] {

@@ -15,6 +15,7 @@ pub enum Who {
 }
 
 /// It has everything that it needs of its own: many of them look and write at the same time, each on a thread.
+#[derive(Clone)]
 pub struct Viewer {
     pub who: Who,
     seen: seen::Viewer,
@@ -70,11 +71,11 @@ impl Viewer {
         let Who::Player(player) = self.who else { return };
         let thing = |name: i32| u16::try_from(name - 1).ok().and_then(|name| self.seen.meant(name, letter)).map_or(0, |id| id as i32);
         let message = orders::fromNames(rules, player, bytes, thing);
-        self.desk.take(door.world.frame, message)
+        self.desk.take(door.now, message)
     }
     /// Those of his orders that count in the next step
     pub fn due(&mut self, door: &Door) -> Vec<Message> {
-        self.desk.due(door.world.frame)
+        self.desk.due(door.now)
     }
     pub fn refused(&self) -> Refused {
         self.desk.refused

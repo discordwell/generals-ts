@@ -26,6 +26,15 @@ pub struct Glance {
     pub events: Vec<Heard>,
 }
 impl Glance {
+    /// What he knows of a place: 2 when it is in sight. 0 outside of the map
+    pub fn cellAt(&self, x: f32, y: f32) -> u8 {
+        let (x, y) = ((x / self.cellSize).floor(), (y / self.cellSize).floor());
+        if x < 0.0 || y < 0.0 || x >= self.cellsWide as f32 {
+            0
+        } else {
+            self.cells.get(y as usize * self.cellsWide as usize + x as usize).copied().unwrap_or(0)
+        }
+    }
     /// The row of a thing by its name
     pub fn row(&self, name: u16) -> Option<&Row> {
         self.names.binary_search(&name).ok().map(|at| &self.rows[at])

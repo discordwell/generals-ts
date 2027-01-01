@@ -33,6 +33,7 @@ pub struct Outcome {
     pub why: &'static str,
 }
 
+#[derive(Clone)]
 struct Seat {
     player: u8,
     viewer: Viewer,
@@ -44,11 +45,24 @@ pub struct Match {
     pub world: World,
     pub rules: Arc<Rules>,
     door: Door,
+    /// Somebody has looked since the last step.
+    isSeen: bool,
     seats: Vec<Seat>,
     history: History,
     given: usize,
     /// Buildings that nobody may put there
     illegal: u32,
+    /// What is given before the players' orders of the next step: `again`
+    first: Vec<Message>,
+    secret: u32,
+}
+/// A match as it stands at some moment, with all that its players know: others can go on from there, as often as somebody likes.
+#[derive(Clone)]
+pub struct Kept {
+    state: Vec<u8>,
+    door: Door,
+    seats: Vec<Seat>,
+    history: History,
 }
 
 /// An order in the form in which a recording keeps it: its kind, its player, how many arguments it has, and these with four words each.
@@ -72,6 +86,7 @@ impl Match {
         door.needsNotes = false;
         let mut matchOfIt = Match {
             door,
+            isSeen: false,
             seats: Vec::new(),
             history: History {
                 began: Start::Settings { text: rule.settings.clone(), units: 0, steps: rule.steps, isOptimized: rule.isOptimized, isAmongOthers: true },
@@ -81,6 +96,9 @@ impl Match {
             rules,
             given: 0,
             illegal: 0,
+            first: Vec::new(),
+            // Two that look the same are told apart by a lot, and the same match has the same lots.
+            secret: game.m_seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
         };
         let w = &matchOfIt.world;
         let people = w
@@ -88,15 +106,18 @@ impl Match {
             .m_players
             .iter()
             .filter(|player| w[w.the::<PlayerList>().getNthPlayer(*player)].m_playerType == enums::PlayerType::PLAYER_HUMAN);
-        // Two that look the same are told apart by a lot, and the same match has the same lots.
-        let secret = game.m_seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995;
+        let secret = matchOfIt.secret;
         matchOfIt.seats = people
             .map(|player| Seat { player, viewer: Viewer::new(Who::Player(player), secret, rule.limit), glance: Glance::default(), orders: Orders::default() })
             .collect();
-        matchOfIt.look();
+        matchOfIt.see();
         Ok(matchOfIt)
     }
-    fn look(&mut self) {
+    /// The engine is read when somebody wants to see something, and not in each step.
+    fn see(&mut self) {
+        if std::mem::replace(&mut self.isSeen, true) {
+            return;
+        }
         self.door.look(&mut self.world);
         for seat in &mut self.seats {
             seat.viewer.look(&self.door)
@@ -117,6 +138,7 @@ impl Match {
     }
     /// What he sees now, as arrays
     pub fn glance(&mut self, seat: usize) -> &Glance {
+        self.see();
         let seat = &mut self.seats[seat];
         seat.viewer.glance(&self.door, &mut seat.glance);
         &seat.glance
@@ -129,6 +151,7 @@ impl Match {
     }
     /// Somebody of this crate or from outside looks and orders.
     pub fn ask(&mut self, seat: usize, player: &mut dyn Plays) {
+        self.see();
         let at = &mut self.seats[seat];
         at.viewer.glance(&self.door, &mut at.glance);
         at.orders.clear();
@@ -141,7 +164,7 @@ impl Match {
     /// A 30th of a second passes. What all order counts in the order of their seats.
     pub fn step(&mut self) {
         let due: Vec<Message> = self.seats.iter_mut().flat_map(|seat| seat.viewer.due(&self.door)).collect();
-        let (mut due, mut given) = (due.into_iter(), Vec::new());
+        let (mut due, mut given) = (std::mem::take(&mut self.first).into_iter().chain(due), Vec::new());
         for _ in 0..self.world.steps() / 30 {
             logic::updateWith(&mut self.world, |w| {
                 for message in due.by_ref() {
@@ -160,7 +183,8 @@ impl Match {
             self.history.orders.push((self.history.steps, given))
         }
         self.history.steps += 1;
-        self.look()
+        self.isSeen = false;
+        self.door.listen(&mut self.world)
     }
     /// So many 30ths of a second have passed.
     pub fn frame(&self) -> u32 {
@@ -176,6 +200,25 @@ impl Match {
     }
     pub fn seconds(&self) -> u32 {
         self.history.steps / 30
+    }
+
+    /// All of it, to go on from here more than once
+    pub fn keep(&mut self) -> Kept {
+        self.see();
+        let mut state = Vec::new();
+        self.world.put_state(&mut state);
+        Kept { state, door: self.door.clone(), seats: self.seats.clone(), history: self.history.clone() }
+    }
+    /// It stands again as it stood then. It has to be one of this match, or of another one with the same settings. `chance`: from here on chance decides otherwise, by this number; 0 for the same again.
+    pub fn goBack(&mut self, to: &Kept, chance: u32) -> std::result::Result<(), String> {
+        self.world.take_state(&mut &to.state[..]).map_err(|error| error.0.to_string())?;
+        (self.door, self.seats, self.history) = (to.door.clone(), to.seats.clone(), to.history.clone());
+        self.first.clear();
+        (self.given, self.illegal, self.isSeen) = (0, 0, true);
+        if chance != 0 {
+            self.first.push(Message { kind: enums::GameMessage_Type(orders::NEW_CHANCE), player: 0, arguments: vec![orders::Argument([chance, 0, 0, 0])] })
+        }
+        Ok(())
     }
 
     /// None as long as it goes on. Whoever has lost all his buildings is out.

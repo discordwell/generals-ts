@@ -70,7 +70,7 @@ pub struct Thing {
     pub cells: [u32; 2],
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct World {
     /// In 30ths of a second, whatever steps the rules take. So are speeds.
     pub frame: i32,
@@ -103,7 +103,7 @@ pub struct World {
 }
 
 /// What has changed since the World before, worked out once for all players, so that each of them only looks at that. Most of what is on a map stands still, and of the rest most is out of sight for most.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Changes {
     /// Counts the Worlds from 1 on.
     pub(crate) world: u32,
@@ -123,7 +123,7 @@ pub struct Changes {
     isTurned: bool,
 }
 /// The World before
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Before {
     things: Vec<Thing>,
     cells: Vec<u32>,
@@ -168,6 +168,8 @@ pub enum For {
     One(u8),
     /// Everybody, by the rules of the game: then it goes without place and thing.
     All,
+    /// These have seen or heard it when it happened, some frames before this World was read.
+    Of(Players),
 }
 
 /// A place and how high above the ground.
@@ -371,6 +373,7 @@ impl World {
         match event.to {
             For::All => true,
             For::One(who) => who == player,
+            For::Of(who) => has(who, player),
             For::Side(who) => self.isAlly(player, who),
             For::Thing if event.things.first().is_some_and(|it| it.is_some()) => has(self.seenBy[event.things[0].unwrap_or(0) as usize], player),
             // Whoever is gone was somewhere.
@@ -388,6 +391,7 @@ impl World {
                 For::All | For::Thing => true,
                 For::Side(who) => self.isAlly(player, who),
                 For::One(who) => who == player,
+                For::Of(who) => has(who, player),
                 For::Place => false,
             }
     }

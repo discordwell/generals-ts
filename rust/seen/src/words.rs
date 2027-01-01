@@ -12,7 +12,8 @@ fn whom(to: For) -> [i32; 2] {
         For::Thing => [1, NOBODY as i32],
         For::Side(player) => [2, player as i32],
         For::One(player) => [3, player as i32],
-        For::All => [4, NOBODY as i32],
+        // Only a program that gets arrays has these, and no test in two languages.
+        For::All | For::Of(_) => [4, NOBODY as i32],
     }
 }
 fn putEvents(to: &mut Vec<i32>, all: &[Event]) {
