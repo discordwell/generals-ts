@@ -396,6 +396,61 @@ Object Canister
   Behavior = DestroyDie Tag_4
   End
 End
+Weapon Pebble
+  PrimaryDamage = 40
+  PrimaryDamageRadius = 1
+  AttackRange = 100
+  AcceptableAimDelta = 180
+  WeaponSpeed = 130
+  DelayBetweenShots = 500
+  ProjectileObject = Pebble
+  RadiusDamageAffects = ENEMIES NEUTRALS ALLIES
+  ProjectileCollidesWith = STRUCTURES
+End
+Object Pebble
+  KindOf = PROJECTILE
+  Geometry = SPHERE
+  GeometryIsSmall = Yes
+  GeometryMajorRadius = 1
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = DestroyDie Tag_2
+  End
+  Behavior = DumbProjectileBehavior Tag_3
+    DetonateCallsKill = Yes
+    FirstHeight = 10
+    SecondHeight = 10
+    FirstPercentIndent = 50%
+    SecondPercentIndent = 90%
+  End
+  Behavior = PhysicsBehavior Tag_4
+    Mass = 0.1
+  End
+End
+Object Boy
+  KindOf = INFANTRY SELECTABLE
+  VisionRange = 150
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryHeight = 13
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Pebble
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 10000
+    InitialHealth = 10000
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+End
 ";
 
 fn hit(game: &mut Field, it: Obj, m_damageType: DamageType, m_deathType: DeathType, m_amount: Real, source: Option<Obj>) {
@@ -766,4 +821,28 @@ fn a_field_clears_away_older_ones_and_not_its_twin() {
         run(&mut game, 1.5);
         assert_eq!((game.w.find::<Object>(old).is_some(), soldiers(&game).len()), (false, 2), "{way:?}")
     }
+}
+
+/// What is thrown bursts when it touches somebody, and its small blast has to reach his middle. With 60 steps it was found at his edge, and nearly all stones of a mob did nothing to soldiers.
+#[test]
+fn stones_hurt_whom_they_touch() {
+    let harm = GAMES.map(|way| {
+        let mut game = field(way, GAME);
+        let players = game.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
+        // At several distances, since it goes by where the steps of the flight fall
+        let pairs = [60.0, 63.0, 66.0, 69.0, 72.0, 75.0].map(|far| {
+            let y = 100.0 + 10.0 * (far - 60.0) * 2.0;
+            (game.put(b"Boy", 1, 100.0, y), game.put(b"Boy", 0, 100.0 + far, y))
+        });
+        run(&mut game, 0.2);
+        for (boy, other) in pairs {
+            game.w.now(boy, |w| AIGroup_groupAttackObject(w, &[boy], other, i32::MAX, CommandSourceType::CMD_FROM_PLAYER))
+        }
+        run(&mut game, 10.0);
+        pairs.map(|(_, other)| 10000.0 - health(&mut game, other)).iter().sum::<Real>()
+    });
+    // Some distances are such that it just misses, with 30 steps others than with 60.
+    assert!(harm[0] > 2000.0 && harm.iter().all(|it| *it > 0.5 * harm[0]), "{harm:?}")
 }

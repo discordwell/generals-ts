@@ -7,101 +7,105 @@ It is there to hold engines against each other: the original (the engine in Type
 
 ## What is the same
 
-Everything of both games, at every rank and with every upgrade, was played in four small games each: by the rules Original in TypeScript, which counts as right, and in Rust in three ways. Optimized is another game on purpose where it mends a fault of the original (docs/repairs.md), so its last column says more: what the finer steps change by themselves.
+Everything of both games, at every rank and with every upgrade, was played in four small games each: by the rules Original in TypeScript, which counts as right, and in Rust in three ways. Optimized is another game on purpose where it mends a fault of the original (docs/repairs.md). So the last columns say more: what the finer steps change by themselves, and what the engine changes by itself.
+
+The tables are of 1 January 2027, 15:20 UTC. By the rules Original nearly all that is left is chance: played one by one with the same random numbers (`--rust 30 --first`) the two engines say the same to the last digit, but for very few games. What is left between 60 and 30 steps is mostly one frame of 30 or less: how long something is seen, when a field of fire or poison begins. Where the engines differ by Optimized, many things come in another order within a step: a kill that brings a rank already shortens the pause after the same shot.
+
+What the tool found while the tables were made has been mended, and stands in them as it was where it came later. With 60 steps whoever attacked on his way crept to his victim, a blast threw a quarter as high, flames and poison lost 6 of 100 shots, soldiers in two vehicles did not shoot, and the stones of a mob did nothing to soldiers. With 30 steps too two fields out of one bomb cleared each other away, and a bomb that leaves gas behind was gone before it hit.
 
 <!-- judge/seconds.ts --table writes from here: Zero Hour -->
 
-**In Zero Hour 99.7 of 100 numbers are the same by the rules Original; 95.5 of 100 numbers are the same by Optimized with 30 steps; 94.9 of 100 numbers are the same by Optimized with 60 steps; 96.7 of 100 numbers are the same when 60 steps are held against 30, both by Optimized.** That is 267,998 of 268,686; 257,271 of 269,376; 255,910 of 269,482; 259,440 of 268,041. A small game in which one number differs: 395; 3,981; 5,452; 4,320.
+**In Zero Hour 99.8 of 100 numbers are the same by the rules Original; 95.4 of 100 numbers are the same by Optimized with 30 steps; 94.9 of 100 numbers are the same by Optimized with 60 steps; 96.9 of 100 numbers are the same when 60 steps are held against 30, both by Optimized; 98 of 100 numbers are the same when Optimized is held against Optimized in TypeScript, both with 30 steps.** That is 268,019 of 268,542; 257,029 of 269,291; 255,937 of 269,430; 258,930 of 267,161; 262,376 of 267,479. A small game in which one number differs: 325; 4,027; 5,422; 4,227; 2,227.
 
-| What | Numbers | by the rules Original | by Optimized with 30 steps | by Optimized with 60 steps | when 60 steps are held against 30, both by Optimized |
-|---|---:|---|---|---|---|
-| Rate of fire, first shot, flight and harm, at each rank and with each upgrade | 84,080 | 99.7 of 100 (6.20 s) | 98.2 of 100 (5.43 s) | 96.9 of 100 (5.00 s) | 97.7 of 100 (5.55 s) |
-| First shot at what is behind, beside or far away; turrets | 10,939 | 99.9 of 100 (0.13 s) | 92.2 of 100 (3.63 s) | 91.7 of 100 (3.63 s) | 95.7 of 100 (1.13 s) |
-| Harm to each kind of armour | 28,005 | 99.9 of 100 (3.22 s) | 97.6 of 100 (6.45 s) | 95.4 of 100 (6.58 s) | 96.4 of 100 (7.03 s) |
-| Each bonus of a weapon | 13,117 | 99.8 of 100 (0.95 s) | 98.5 of 100 (3.59 s) | 96.4 of 100 (3.60 s) | 96.9 of 100 (0.15 s) |
-| Who sees an enemy, and when he shoots | 2,234 | 98.3 of 100 (1.20 s) | 97.9 of 100 (1.30 s) | 97.9 of 100 (1.05 s) | 99.4 of 100 (0.73 s) |
-| What is loaded meanwhile | 1,877 | all | 99 of 100 (0.07 s) | 96.7 of 100 (1.00 s) | 97.6 of 100 (0.44 s) |
-| Until somebody is dead | 9,341 | 98.8 of 100 (2.98 s) | 97.1 of 100 (7.12 s) | 93.9 of 100 (7.10 s) | 94.9 of 100 (4.85 s) |
-| Fire, poison, sliding and disabling when the shooting is over | 1,538 | 98.8 of 100 (0.53 s) | 95 of 100 (1.55 s) | 88.7 of 100 (1.47 s) | 89.6 of 100 (0.91 s) |
-| Setting off, speed, turning, stopping | 23,932 | all | 97.1 of 100 (2.49 s) | 94.2 of 100 (2.49 s) | 96.8 of 100 (0.80 s) |
-| Driving on after shooting, packing up | 3,444 | 99.9 of 100 (0.24 s) | 89.4 of 100 (2.85 s) | 87.3 of 100 (2.73 s) | 94.2 of 100 (2.72 s) |
-| From the airfield and back, loading there | 3,162 | all | 59.9 of 100 (1.47 s) | 65.6 of 100 (1.67 s) | 96.8 of 100 (0.20 s) |
-| Units, from the click to the door | 1,324 | all | all | 97.8 of 100 (0.03 s) | 97.8 of 100 (0.03 s) |
-| Units with too little power | 72 | all | all | all | all |
-| Buildings | 528 | all | all | 89.5 of 100 (0.03 s) | 89.5 of 100 (0.03 s) |
-| Upgrades | 844 | all | all | all | all |
-| Selling | 642 | all | all | all | all |
-| Healing by itself | 7,034 | all | 99.6 of 100 (2.00 s) | 99.9 of 100 (2.00 s) | 99.9 of 100 |
-| Healing and repair by others | 3,698 | all | all | 99.9 of 100 (0.33 s) | 99.4 of 100 (0.16 s) |
-| Hiding and being seen again | 5,473 | 99.5 of 100 (2.13 s) | 98.2 of 100 (2.23 s) | 97.6 of 100 (4.05 s) | 98.5 of 100 (4.63 s) |
-| Dying, wrecks | 8,652 | 99.8 of 100 (0.57 s) | 96.4 of 100 (58.73 s) | 96.6 of 100 (58.61 s) | 97.3 of 100 (22.12 s) |
-| What special powers do | 21,799 | 99.3 of 100 (10.74 s) | 82.2 of 100 (87.08 s) | 89.4 of 100 (87.12 s) | 93.1 of 100 (18.15 s) |
-| Until a power is ready again | 593 | all | 86.5 of 100 (26.72 s) | 83.4 of 100 (17.94 s) | 93.4 of 100 (0.05 s) |
-| What a power uncovers | 880 | all | 60.9 of 100 (0.46 s) | 98.5 of 100 (0.43 s) | 63.5 of 100 (0.05 s) |
-| Orders while an ability is at work and after it | 16,195 | all | 96.2 of 100 (2.56 s) | 95.4 of 100 (2.46 s) | 98.3 of 100 (0.07 s) |
-| Thieves and saboteurs | 1,634 | 99.2 of 100 | 97.3 of 100 (1.03 s) | 98.7 of 100 (0.23 s) | 98.8 of 100 (0.78 s) |
-| Mines, traps, crates | 353 | all | 85.6 of 100 (0.79 s) | 96 of 100 (0.74 s) | 92.9 of 100 (1.91 s) |
-| Money | 204 | all | 90.5 of 100 (0.21 s) | 88.6 of 100 (0.20 s) | 98.1 of 100 (0.06 s) |
-| Ranks | 733 | 99.7 of 100 (8.58 s) | 60.1 of 100 (4.22 s) | 66.1 of 100 (7.74 s) | 96.7 of 100 (0.66 s) |
-| Attacking on the way | 4,458 | 99.6 of 100 (1.03 s) | 98.4 of 100 (2.66 s) | 96.5 of 100 (1.72 s) | 97.3 of 100 (1.13 s) |
-| Four units one after the other | 212 | all | all | all | all |
-| Going in and out, shooting from inside | 1,886 | 99.7 of 100 (2.67 s) | 98.7 of 100 (1.16 s) | 95.4 of 100 (2.25 s) | 96.3 of 100 (4.23 s) |
-| Finding who hides | 221 | 95 of 100 (0.03 s) | 96.8 of 100 (1.53 s) | 98.6 of 100 (0.43 s) | 96.3 of 100 (1.52 s) |
-| Shooting at who drives across | 889 | 99.5 of 100 (0.80 s) | 97.2 of 100 (6.53 s) | 96.1 of 100 (6.99 s) | 97.3 of 100 (6.05 s) |
-| How long fields, wrecks and crates stay | 702 | 99.7 of 100 (10.58 s) | 78.7 of 100 (10.58 s) | 99.2 of 100 (10.58 s) | 99.5 of 100 (1.96 s) |
-| Standing on mines | 79 | all | 87.3 of 100 (0.03 s) | all | all |
-| Shooting down rockets, leading them away | 2,249 | 98 of 100 (8.63 s) | 95.4 of 100 (7.63 s) | 88.5 of 100 (8.70 s) | 88.9 of 100 (8.37 s) |
-| Falling | 5,663 | all | 99.8 of 100 (0.03 s) | 99 of 100 (10.39 s) | 99 of 100 (10.39 s) |
+| What | Numbers | Original | Optimized, 30 steps | Optimized, 60 steps | 60 steps against 30 | Optimized against Optimized in TypeScript |
+|---|---:|---|---|---|---|---|
+| Rate of fire, first shot, flight and harm, at each rank and with each upgrade | 83,996 | 99.8 of 100 (5.85 s) | 98.3 of 100 (5.43 s) | 97.1 of 100 (5.00 s) | 97.9 of 100 (5.55 s) | 99.4 of 100 (6.78 s) |
+| First shot at what is behind, beside or far away; turrets | 10,940 | 99.9 of 100 (0.13 s) | 92.3 of 100 (3.63 s) | 91.9 of 100 (3.63 s) | 95.9 of 100 (1.13 s) | 99.5 of 100 (1.62 s) |
+| Harm to each kind of armour | 27,999 | 99.9 of 100 (3.14 s) | 97.8 of 100 (6.45 s) | 95.7 of 100 (6.58 s) | 96.4 of 100 (7.03 s) | 98.9 of 100 (1.91 s) |
+| Each bonus of a weapon | 13,116 | 99.9 of 100 (0.95 s) | 98.9 of 100 (3.59 s) | 96.8 of 100 (3.60 s) | 96.8 of 100 (0.15 s) | 99.3 of 100 (1.59 s) |
+| Who sees an enemy, and when he shoots | 2,234 | 98.3 of 100 (1.20 s) | 97.9 of 100 (1.30 s) | 97.9 of 100 (1.05 s) | 99.4 of 100 (0.73 s) | 99.2 of 100 (1.30 s) |
+| What is loaded meanwhile | 1,877 | all | 99 of 100 (0.07 s) | 96.9 of 100 (1.00 s) | 97.8 of 100 (0.44 s) | 99.6 of 100 (0.07 s) |
+| Until somebody is dead | 9,288 | 99.6 of 100 (4.70 s) | 98.1 of 100 (2.82 s) | 94.9 of 100 (7.10 s) | 95.1 of 100 (1.60 s) | 98.3 of 100 (12.32 s) |
+| Fire, poison, sliding and disabling when the shooting is over | 1,536 | 98.9 of 100 (0.53 s) | 95.4 of 100 (1.55 s) | 88.8 of 100 (1.47 s) | 89.4 of 100 (4.06 s) | 96.1 of 100 (1.52 s) |
+| Setting off, speed, turning, stopping | 23,932 | all | 97.1 of 100 (2.49 s) | 94.2 of 100 (2.49 s) | 96.8 of 100 (0.80 s) | 99.9 of 100 (0.07 s) |
+| Driving on after shooting, packing up | 3,444 | 99.9 of 100 (0.24 s) | 89.4 of 100 (2.85 s) | 87.5 of 100 (2.73 s) | 94.3 of 100 (2.72 s) | 94.1 of 100 (1.60 s) |
+| From the airfield and back, loading there | 3,162 | all | 60 of 100 (1.47 s) | 65.8 of 100 (1.67 s) | 96.8 of 100 (0.20 s) | all |
+| Units, from the click to the door | 1,324 | all | 98.1 of 100 (2.20 s) | 97 of 100 (2.07 s) | 97.7 of 100 (0.13 s) | 99.5 of 100 (0.13 s) |
+| Units with too little power | 72 | all | all | all | all | all |
+| Buildings | 528 | all | all | 89.5 of 100 (0.03 s) | 89.5 of 100 (0.03 s) | all |
+| Upgrades | 844 | all | all | all | all | all |
+| Selling | 642 | all | all | all | all | all |
+| Healing by itself | 7,034 | all | 99.6 of 100 (2.00 s) | 99.9 of 100 (2.00 s) | 99.9 of 100 | 99.6 of 100 (0.03 s) |
+| Healing and repair by others | 3,698 | all | all | 99.8 of 100 (0.33 s) | 99.5 of 100 (0.15 s) | all |
+| Hiding and being seen again | 5,474 | 99.4 of 100 (2.13 s) | 98.1 of 100 (2.23 s) | 97.6 of 100 (2.40 s) | 98.5 of 100 (4.63 s) | 98.2 of 100 (2.33 s) |
+| Dying, wrecks | 8,652 | 99.8 of 100 (0.57 s) | 90.5 of 100 (58.73 s) | 90.8 of 100 (58.61 s) | 97.2 of 100 (16.50 s) | 97.5 of 100 (42.47 s) |
+| What special powers do | 21,799 | 99.4 of 100 (7.92 s) | 82.5 of 100 (87.08 s) | 89.6 of 100 (87.12 s) | 93.6 of 100 (13.42 s) | 89.4 of 100 (47.12 s) |
+| Until a power is ready again | 593 | all | 86.5 of 100 (26.72 s) | 83.4 of 100 (17.94 s) | 93.4 of 100 (0.05 s) | all |
+| What a power uncovers | 880 | all | 61.1 of 100 (0.46 s) | 98.8 of 100 (0.46 s) | 63.8 of 100 (0.05 s) | 62.5 of 100 (0.48 s) |
+| Orders while an ability is at work and after it | 16,195 | all | 96.2 of 100 (2.56 s) | 95.4 of 100 (2.46 s) | 98.3 of 100 (0.07 s) | all |
+| Thieves and saboteurs | 1,634 | all | 98 of 100 (1.03 s) | 99.5 of 100 (0.23 s) | 98.8 of 100 (0.78 s) | 98.5 of 100 (1.06 s) |
+| Mines, traps, crates | 353 | all | 85.6 of 100 (0.79 s) | 96 of 100 (0.74 s) | 93.2 of 100 (1.91 s) | 83.8 of 100 (0.75 s) |
+| Money | 204 | all | 90.5 of 100 (0.21 s) | 92.4 of 100 (0.16 s) | all | 92.4 of 100 (0.16 s) |
+| Ranks | 732 | all | 60 of 100 (4.22 s) | 66.7 of 100 (4.67 s) | 96.8 of 100 (0.13 s) | 63.8 of 100 (1.32 s) |
+| Attacking on the way | 4,459 | 99.5 of 100 (1.07 s) | 98.4 of 100 (2.66 s) | 96.5 of 100 (1.72 s) | 97.3 of 100 (1.13 s) | 99.1 of 100 (1.85 s) |
+| Four units one after the other | 212 | all | all | all | all | all |
+| Going in and out, shooting from inside | 1,886 | 99.7 of 100 (2.67 s) | 98.7 of 100 (1.16 s) | 95.4 of 100 (2.25 s) | 96.3 of 100 (4.23 s) | 99.3 of 100 (0.78 s) |
+| Finding who hides | 221 | 95 of 100 (0.03 s) | 96.8 of 100 (1.53 s) | 98.6 of 100 (0.43 s) | 96.3 of 100 (1.52 s) | 96.3 of 100 (0.30 s) |
+| Shooting at who drives across | 889 | 99.5 of 100 (0.80 s) | 97.5 of 100 (6.53 s) | 96.4 of 100 (6.60 s) | 97.4 of 100 (0.17 s) | 98.7 of 100 (6.49 s) |
+| How long fields, wrecks and crates stay | 702 | all | 79 of 100 (0.07 s) | 99.5 of 100 (0.06 s) | 99.5 of 100 (1.96 s) | 78.9 of 100 (1.88 s) |
+| Standing on mines | 79 | all | 87.3 of 100 (0.03 s) | all | all | 87.3 of 100 (0.03 s) |
+| Shooting down rockets, leading them away | 2,249 | 98 of 100 (8.63 s) | 95.3 of 100 (7.63 s) | 90.7 of 100 (5.22 s) | 91.5 of 100 (8.37 s) | 92.9 of 100 (7.89 s) |
+| Falling | 5,663 | all | 99.8 of 100 (0.03 s) | 99 of 100 (10.39 s) | 99 of 100 (10.39 s) | 99.8 of 100 (0.03 s) |
 
-In brackets the time that is farthest off in each kind. With 60 steps in a second 6,927 things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.
+In brackets the time that is farthest off in each kind. With 60 steps in a second 6,617 things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.
 
 <!-- to here: Zero Hour -->
 
 <!-- judge/seconds.ts --table writes from here: Generals -->
 
-**In Generals 97.8 of 100 numbers are the same by the rules Original; 93.4 of 100 numbers are the same by Optimized with 30 steps; 94 of 100 numbers are the same by Optimized with 60 steps; 97.4 of 100 numbers are the same when 60 steps are held against 30, both by Optimized.** That is 85,111 of 87,009; 81,419 of 87,170; 82,055 of 87,212; 83,243 of 85,388. A small game in which one number differs: 408; 1,680; 1,780; 1,284.
+**In Generals 99.6 of 100 numbers are the same by the rules Original; 94.7 of 100 numbers are the same by Optimized with 30 steps; 95.6 of 100 numbers are the same by Optimized with 60 steps; 97.3 of 100 numbers are the same when 60 steps are held against 30, both by Optimized.** That is 86,335 of 86,643; 82,286 of 86,806; 83,058 of 86,852; 84,012 of 86,293. A small game in which one number differs: 85; 1,494; 1,641; 1,328.
 
 | What | Numbers | Original | Optimized, 30 steps | Optimized, 60 steps | 60 steps against 30 |
 |---|---:|---|---|---|---|
-| Rate of fire, first shot, flight and harm, at each rank and with each upgrade | 25,449 | 99.7 of 100 (1.13 s) | 96.6 of 100 (2.67 s) | 97.7 of 100 (2.71 s) | 97.9 of 100 (2.55 s) |
-| First shot at what is behind, beside or far away; turrets | 3,255 | 99.6 of 100 (4.02 s) | 97.9 of 100 (1.63 s) | 96.4 of 100 (1.57 s) | 96.6 of 100 (0.11 s) |
-| Harm to each kind of armour | 7,264 | 99.2 of 100 (0.61 s) | 94.5 of 100 (2.13 s) | 96.9 of 100 (5.11 s) | 97.7 of 100 (0.98 s) |
-| Each bonus of a weapon | 7,394 | 98.9 of 100 (1.11 s) | 98.1 of 100 (1.72 s) | 97.8 of 100 (1.65 s) | 97.9 of 100 (0.31 s) |
-| What is loaded meanwhile | 572 | 99.4 of 100 (0.53 s) | 98.2 of 100 (0.82 s) | 96.8 of 100 (0.87 s) | 98.4 of 100 (0.07 s) |
-| Until somebody is dead | 2,766 | 98.3 of 100 (0.27 s) | 93.1 of 100 (14.37 s) | 93.5 of 100 (14.38 s) | 94.5 of 100 (5.14 s) |
-| Fire, poison, sliding and disabling when the shooting is over | 747 | 99.1 of 100 (0.03 s) | 94.6 of 100 (29.97 s) | 90.1 of 100 (29.98 s) | 91.2 of 100 (0.13 s) |
+| Rate of fire, first shot, flight and harm, at each rank and with each upgrade | 25,445 | 99.9 of 100 (4.13 s) | 96.9 of 100 (2.67 s) | 98 of 100 (2.71 s) | 98.1 of 100 (2.55 s) |
+| First shot at what is behind, beside or far away; turrets | 3,254 | 99.9 of 100 (0.67 s) | 98.3 of 100 (1.63 s) | 96.7 of 100 (1.57 s) | 96.8 of 100 (0.20 s) |
+| Harm to each kind of armour | 7,264 | 99.9 of 100 (0.61 s) | 95.2 of 100 (2.13 s) | 97.2 of 100 (5.11 s) | 97.7 of 100 (0.98 s) |
+| Each bonus of a weapon | 7,394 | 99.8 of 100 (1.11 s) | 99 of 100 (1.72 s) | 98.3 of 100 (1.65 s) | 97.9 of 100 (0.31 s) |
+| What is loaded meanwhile | 572 | all | 98.6 of 100 (0.82 s) | 96.8 of 100 (0.87 s) | 98.4 of 100 (0.07 s) |
+| Until somebody is dead | 2,751 | 99.8 of 100 (2.57 s) | 94.5 of 100 (14.37 s) | 94.5 of 100 (14.38 s) | 94.7 of 100 (1.62 s) |
+| Fire, poison, sliding and disabling when the shooting is over | 747 | all | 95.4 of 100 (1.60 s) | 90.6 of 100 (1.54 s) | 91.2 of 100 (0.13 s) |
 | Setting off, speed, turning, stopping | 9,992 | 99.9 of 100 (0.14 s) | 97.1 of 100 (2.49 s) | 95.3 of 100 (2.49 s) | 97.3 of 100 (1.22 s) |
-| Driving on after shooting, packing up | 1,330 | 99.6 of 100 (0.03 s) | 74.9 of 100 (1.41 s) | 74.1 of 100 (1.38 s) | 92.1 of 100 (1.39 s) |
-| Units, from the click to the door | 303 | 99.6 of 100 (0.04 s) | all | 99.3 of 100 (0.10 s) | 99.6 of 100 |
+| Driving on after shooting, packing up | 1,330 | all | 75.2 of 100 (1.41 s) | 74.3 of 100 (1.33 s) | 92.2 of 100 (1.39 s) |
+| Units, from the click to the door | 303 | all | 97.6 of 100 (2.07 s) | 98 of 100 (2.04 s) | 99.3 of 100 |
 | Units with too little power | 18 | all | all | all | all |
-| Buildings | 128 | all | 92.9 of 100 (0.14 s) | 80.4 of 100 (0.07 s) | 89 of 100 (0.03 s) |
+| Buildings | 128 | all | 88.2 of 100 (0.14 s) | 79.6 of 100 (0.07 s) | 89 of 100 (0.03 s) |
 | Upgrades | 154 | all | all | all | all |
 | Selling | 155 | all | all | all | all |
-| Healing by itself | 4,159 | all | 99.1 of 100 (0.03 s) | 99.9 of 100 (0.10 s) | all |
-| Healing and repair by others | 2,271 | all | 98.9 of 100 (29.90 s) | 98.8 of 100 (29.91 s) | 99.6 of 100 (0.26 s) |
+| Healing by itself | 4,159 | 99.9 of 100 (0.30 s) | 99.1 of 100 (0.03 s) | 99.9 of 100 (0.10 s) | all |
+| Healing and repair by others | 2,271 | all | 99 of 100 (29.90 s) | 98.8 of 100 (29.91 s) | 99.6 of 100 (0.26 s) |
 | Hiding and being seen again | 418 | 99.7 of 100 (0.03 s) | 99.2 of 100 (0.03 s) | 97.6 of 100 (0.09 s) | 97.6 of 100 (0.09 s) |
-| Dying, wrecks | 2,810 | 99.9 of 100 (0.73 s) | 97.4 of 100 (27.50 s) | 96.9 of 100 (3.40 s) | 97.8 of 100 (1.07 s) |
-| What special powers do | 5,689 | 82.1 of 100 (12.79 s) | 68.1 of 100 (36.01 s) | 72 of 100 (34.40 s) | 93.5 of 100 (14.08 s) |
-| Until a power is ready again | 112 | 80.3 of 100 | 60.7 of 100 (26.72 s) | 50.8 of 100 (17.94 s) | 81.1 of 100 (0.05 s) |
-| What a power uncovers | 184 | 67.3 of 100 | 48.9 of 100 (0.15 s) | 66.3 of 100 (0.15 s) | 63.6 of 100 (0.05 s) |
-| Orders while an ability is at work and after it | 4,355 | 88.9 of 100 (5.27 s) | 85.2 of 100 (5.27 s) | 85.1 of 100 (5.27 s) | 98.9 of 100 (0.07 s) |
+| Dying, wrecks | 2,809 | 99.7 of 100 (0.50 s) | 89.5 of 100 (27.50 s) | 89.4 of 100 (3.40 s) | 97.9 of 100 (1.70 s) |
+| What special powers do | 5,643 | 95.7 of 100 (0.07 s) | 79.6 of 100 (36.01 s) | 86.6 of 100 (34.40 s) | 91.7 of 100 (14.08 s) |
+| Until a power is ready again | 112 | all | 80.3 of 100 (26.72 s) | 70.5 of 100 (17.94 s) | 84.8 of 100 (0.05 s) |
+| What a power uncovers | 184 | all | 65.2 of 100 (0.15 s) | 98.9 of 100 (0.17 s) | 66.3 of 100 (0.05 s) |
+| Orders while an ability is at work and after it | 4,052 | all | 95.8 of 100 (2.56 s) | 95.6 of 100 (2.23 s) | 99 of 100 (0.06 s) |
 | Thieves and saboteurs | 203 | all | 98 of 100 (0.23 s) | all | 99.5 of 100 (0.32 s) |
 | Mines, traps, crates | 122 | all | 81.3 of 100 (0.70 s) | 96.7 of 100 (0.54 s) | 96.6 of 100 (0.06 s) |
-| Who sees an enemy, and when he shoots | 599 | 98.9 of 100 (1.22 s) | 98.3 of 100 (1.31 s) | 98.6 of 100 (0.85 s) | 99.3 of 100 (0.58 s) |
-| Shooting at who drives across | 457 | 98.6 of 100 (0.53 s) | 96.9 of 100 (2.35 s) | 96.9 of 100 (2.33 s) | 96 of 100 (0.33 s) |
-| Ranks | 234 | all | 58 of 100 (5.93 s) | 65.5 of 100 (6.55 s) | 95.9 of 100 (3.75 s) |
-| Attacking on the way | 1,567 | 99 of 100 (1.20 s) | 95.8 of 100 (1.47 s) | 96.1 of 100 (1.32 s) | 97.3 of 100 (1.13 s) |
-| Money | 73 | all | 89 of 100 (0.23 s) | 89 of 100 (0.22 s) | 95.8 of 100 (0.06 s) |
-| Going in and out, shooting from inside | 382 | 99.4 of 100 (1.33 s) | 98.9 of 100 (0.72 s) | 95.8 of 100 (1.20 s) | 97.1 of 100 (0.67 s) |
+| Who sees an enemy, and when he shoots | 601 | 99 of 100 (1.22 s) | 98.3 of 100 (1.31 s) | 98.6 of 100 (0.85 s) | 99.3 of 100 (0.58 s) |
+| Shooting at who drives across | 457 | all | 96.9 of 100 (2.35 s) | 96.9 of 100 (2.33 s) | 96 of 100 (0.33 s) |
+| Ranks | 234 | 99.5 of 100 (4.65 s) | 57.6 of 100 (5.93 s) | 64.7 of 100 (5.93 s) | 95.9 of 100 (3.75 s) |
+| Attacking on the way | 1,569 | 99.2 of 100 (1.16 s) | 95.9 of 100 (1.47 s) | 96.3 of 100 (1.32 s) | 97.3 of 100 (1.13 s) |
+| Money | 73 | all | 89 of 100 (0.23 s) | 89 of 100 (0.21 s) | all |
+| Going in and out, shooting from inside | 382 | 99.7 of 100 (1.15 s) | 98.9 of 100 (0.72 s) | 95.8 of 100 (1.20 s) | 97.1 of 100 (0.67 s) |
 | From the airfield and back, loading there | 779 | all | 59.1 of 100 (1.47 s) | 64.8 of 100 (1.67 s) | 96.5 of 100 (0.20 s) |
 | Four units one after the other | 55 | all | all | all | all |
 | Shooting down rockets, leading them away | 48 | all | all | all | all |
 | Standing on mines | 60 | all | 83.3 of 100 (0.03 s) | all | all |
 | Finding who hides | 38 | 86.8 of 100 (0.03 s) | 94.7 of 100 (0.03 s) | 97.3 of 100 (0.33 s) | 97.3 of 100 (0.20 s) |
 | Falling | 2,439 | all | 99.5 of 100 (0.03 s) | 99.1 of 100 (10.39 s) | 99.1 of 100 (10.39 s) |
-| How long fields, wrecks and crates stay | 428 | 99.5 of 100 (10.58 s) | 77.8 of 100 (10.58 s) | 99.5 of 100 (10.58 s) | 99.7 of 100 (0.07 s) |
+| How long fields, wrecks and crates stay | 428 | all | 78.2 of 100 (0.07 s) | all | 99.7 of 100 (0.07 s) |
 
-In brackets the time that is farthest off in each kind. With 60 steps in a second 2,946 things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.
+In brackets the time that is farthest off in each kind. With 60 steps in a second 2,924 things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.
 
 <!-- to here: Generals -->
 

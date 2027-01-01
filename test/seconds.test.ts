@@ -18,6 +18,14 @@ test('a weapon that loads is measured over whole rounds', () => {
   assert.deepEqual(round(shots(log, 1)), { 'first shot': 0.5, 'between shots': 0.2, loading: 2.6, 'shots in 10 s': 10 })
   assert.deepEqual(round(harm(log, 2, 1)), { 'first harm after the shot': 0.25, 'harm each time': 10, 'harm in 10 s': 100 })
 })
+test('the harm of two weapons at once does not hang on how their shots fall between each other', () => {
+  const both = (late: number): Log => {
+    const shots: [time: number, weapon: string, loss: number][] = [...Array.from({ length: 150 }, (_, i): [number, string, number] => [1 + i / 10, 'Small', 1]), ...Array.from({ length: 8 }, (_, i): [number, string, number] => [1 + late + 2 * i, 'Large', 50])]
+    let health = 1e5
+    return new Log([[0, 'whole', 2, health], ...shots.sort((a, b) => a[0] - b[0]).flatMap(([time, weapon, loss]): Line[] => [[time, 'shot', 1, weapon, 0, 0, 0, 0], [time, 'health', 2, health -= loss]])], 16)
+  }
+  for (const late of [0, 0.05, 0.09]) assert.ok(Math.abs(harm(both(late), 2, 1)['harm in 10 s']![0] - 350) < 3, `${harm(both(late), 2, 1)['harm in 10 s']![0]}`)
+})
 test('one that has to get going does not load', () => {
   const times = [1, 1.4, 1.8, 2, 2.2]
   while (times.at(-1)! < 12) times.push(times.at(-1)! + 0.1)

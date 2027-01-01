@@ -62,7 +62,7 @@ function rhythm(times: readonly number[]): Rhythm {
 /** The sum over so many seconds from the first on. Each counts for the time until the next one, so it does not matter whether one more comes just before the end. Whoever has fired all that he has in a moment has no rate. */
 function over(events: readonly (readonly [time: number, amount: number])[], span: number): number {
   const until = events[0]![0] + span
-  return events.length < 2 || events.at(-1)![0] - events[0]![0] < Math.min(span, TEN / 2) - 1e-6 ? NaN : sum(events.slice(0, -1).map(([time, amount], i) => amount * Math.min(1, Math.max(0, (until - time) / (events[i + 1]![0] - time))))) * TEN / Math.min(span, events.at(-1)![0] - events[0]![0])
+  return events.length < 2 || events.at(-1)![0] - events[0]![0] < Math.min(span, TEN / 2) - 1e-6 ? NaN : sum(events.slice(0, -1).map(([time, amount], i) => (time >= until ? 0 : amount * Math.min(1, (until - time) / (events[i + 1]![0] - time))))) * TEN / Math.min(span, events.at(-1)![0] - events[0]![0])
 }
 
 /** How those of player 1 shoot, by weapons, after an order at second `order`. */
@@ -90,7 +90,8 @@ export function harm(log: Log, target: number, order: number): Values {
   const values: Values = {}, shot = log.first('shot', undefined, ([, , who]) => who !== target, order), times = log.of('shot').filter(([time, , who]) => who !== target && time >= order).map(([time]) => time)
   const hits = log.changes(target, order).filter(([, by]) => by < 0).map(([time, by]) => [time, -by] as const)
   if (hits.length === 0) return values
-  const { span } = rhythm(times.length > 1 ? times : hits.map(([time]) => time)), ten = over(hits, span)
+  // Shots of several weapons have no rounds in common, so there it is plain ten seconds.
+  const weapons = new Set(log.of('shot').filter(([time, , who]) => who !== target && time >= order).map(([, , who, weapon]) => `${who} ${weapon}`)), span = weapons.size > 1 ? TEN : rhythm(times.length > 1 ? times : hits.map(([time]) => time)).span, ten = over(hits, span)
   return only({
     'first harm after the shot': [hits[0]![0] - shot, 's'], 'harm each time': [median(hits.map(([, amount]) => amount)), 'x'], 'harm in 10 s': [ten, 'x'], ...(Number.isFinite(ten) ? {} : { 'harm in all': [sum(hits.map(([, amount]) => amount)), 'x'] as const }),
   })
