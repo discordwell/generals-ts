@@ -327,6 +327,7 @@ The logic asks models for places: windows from which one shoots, doors, docks, r
 Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes from `tools/rustfields.ts`. What is left to do by hand:
 
 - **`todo_ts!("why", r#"the text"#)`** is what it could not write. There is no such macro, so it does not compile as long as one stands there.
+- **Seconds:** `LOGICFRAMES_PER_SECOND` becomes `w.steps()`, and a constant made of it `frames(w, X)`. A number that means frames without saying so (`now + 10`) stays: `frames(w, 10)` is for you to write.
 - **Is it a turn or a deed?** What stands in `rust/` already says it, for the others `judge/deeds.ts` and what a function writes. Where it is wrong: `--deed onCollide,topple` or `--turn applyForce`.
 - **What a deed answers.** In a turn it writes `w.then(rank::.., whom, move |w| ..)`; the lines behind it that look at the victim again have to go into `w.again`. Ranks are a proposal, from the kinds in `judge/deeds.ts`.
 - **`// ALIAS`** stands where the TypeScript keeps the thing itself and Rust a copy, and something is called in between.

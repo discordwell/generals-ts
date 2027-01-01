@@ -468,6 +468,12 @@ function call(e: ts.CallExpression, want?: Kind): string {
   if (/^Math\.(min|max)$/.test(f)) { const k = kindOf(e), all = a.map(x => as(x, k)); return all.slice(1).reduce((l, r) => `${f.slice(5)}(${l}, ${r})`, all[0]!) }
   if (f === 'Math.imul') return `${ts.isNumericLiteral(plain(a[0]!)) ? `${plain(a[0]!).getText()}_i32` : wrapped(a[0]!, 'i32')}.wrapping_mul(${as(a[1]!, 'i32')})`
   if (f === 'Number.isNaN') return `${wrapped(a[0]!)}.is_nan()`
+  if (MASKS[f]) return `${MASKS[f]![0]}::of(${listed(e)})`
+  if (ts.isPropertyAccessExpression(e.expression) && /^find\w*Module$/.test(e.expression.name.text)) {
+    // Its key is the name of a class: `findUpdateModule(key_StickyBombUpdate.key())`.
+    const key = plain(a[0]!), made = ts.isCallExpression(key) && ts.isPropertyAccessExpression(key.expression) ? madeOf(key.expression.expression) : undefined, name = made && ts.isNewExpression(made) ? made.arguments?.[0] : undefined
+    if (name && ts.isStringLiteral(name)) return `Object::findModule::<${name.text}>(w, ${asIdx(e.expression.expression, expression(e.expression.expression))})`
+  }
   const d = declarationOf(e)
   const m = ts.isPropertyAccessExpression(e.expression) ? methodOf(checker.getTypeAtLocation(e.expression.expression), e.expression.name.text, a.length) : undefined
   const parameters = a.map((x, i) => {
@@ -602,6 +608,14 @@ function condition(e: ts.Expression, body: ts.Node | undefined, names: ts.Symbol
   return ts.isBinaryExpression(p) && p.operatorToken.kind === K.BarBarToken ? `(${c})` : c
 }
 const isMemory = (e: ts.Expression) => /^(F32|F64|U32)$/.test(e.getText())
+/** MAKE_KINDOF_MASK(..) is `KindOfMaskType::of([..])`. A constant of a file is the list alone, for `of` is no function for constants. */
+const MASKS: Record<string, [string, string]> = {
+  MAKE_KINDOF_MASK: ['KindOfMaskType', 'KindOfType'], MAKE_MODELCONDITION_MASK: ['ModelConditionFlags', 'ModelConditionFlagType'], MAKE_OBJECT_STATUS_MASK: ['ObjectStatusMaskType', 'ObjectStatusTypes'],
+  MAKE_DISABLED_MASK: ['DisabledMaskType', 'DisabledType'], MAKE_SPECIALPOWER_MASK: ['SpecialPowerMaskType', 'SpecialPowerType'],
+}
+const maskOf = (e: ts.Node | undefined): ts.CallExpression | undefined => e && ts.isCallExpression(e) && MASKS[e.expression.getText()] ? e : undefined
+const madeOf = (e: ts.Expression): ts.Expression | undefined => { const d = symbolOf(e)?.valueDeclaration; return d && ts.isVariableDeclaration(d) && ts.isVariableStatement(d.parent.parent) && ts.isSourceFile(d.parent.parent.parent) && d.initializer ? plain(d.initializer) : undefined }
+const listed = (e: ts.CallExpression): string => `[${e.arguments.map(x => expression(x)).join(', ')}]`
 function expression(e: ts.Expression, want?: Kind): string {
   const K = ts.SyntaxKind
   if (ts.isParenthesizedExpression(e)) return `(${expression(e.expression, want)})`
@@ -614,10 +628,27 @@ function expression(e: ts.Expression, want?: Kind): string {
   if (e.kind === K.NullKeyword) return 'None'
   if (e.kind === K.ThisKeyword) return here.self
   if (ts.isStringLiteral(e)) return JSON.stringify(e.text)
+  if (ts.isIdentifier(e) && maskOf(madeOf(e))) return `${MASKS[maskOf(madeOf(e))!.expression.getText()]![0]}::of(${e.text})`
+  if (ts.isIdentifier(e) && here.form !== 'row' && here.form !== 'plain') {
+    // A game has 30 or 60 steps a second. What a file says in frames is in steps already.
+    if (e.text === 'LOGICFRAMES_PER_SECOND') return '(w.steps() as i32)'
+    if (e.text === 'SECONDS_PER_LOGICFRAME_REAL') return '(1.0 / w.steps() as f32)'
+    if (/\bLOGICFRAMES_PER_SECOND\b/.test(madeOf(e)?.getText() ?? '') && isNumber(checker.getTypeAtLocation(e))) return `(frames(w, ${e.text}) as i32)`
+  }
+  if (ts.isArrayLiteralExpression(e)) {
+    const all = e.elements.map(x => { if (ts.isSpreadElement(x)) throw new Cannot('ArrayLiteralExpression'); return expression(x) }).join(', '), t = checker.getContextualType(e)
+    return t && checker.isTupleType(t) ? `(${all})` : `vec![${all}]`
+  }
+  if (ts.isTemplateExpression(e)) {
+    const quoted = (x: string) => JSON.stringify(x.replace(/[{}]/g, '$&$&')).slice(1, -1)
+    const isText = (x: ts.Expression) => (checker.getTypeAtLocation(x).flags & ts.TypeFlags.StringLike) !== 0
+    return `AsciiString::from(format!("${quoted(e.head.text)}${e.templateSpans.map(x => `{}${quoted(x.literal.text)}`).join('')}", ${e.templateSpans.map(x => isText(x.expression) ? `shown(&${expression(x.expression)})` : expression(x.expression)).join(', ')}).as_str())`
+  }
   if (ts.isIdentifier(e)) return references.has(symbolOf(e)!) ? `*${word(e.text)}` : e.text === 'NaN' ? 'f64::NAN' : e.text === 'Infinity' ? 'f64::INFINITY' : e.text === 'undefined' ? 'None' : hidden.has(symbolOf(e)!) ? `${e.text}_const` : optional(e) && !isNullable(checker.getTypeAtLocation(e)) && !isNumber(checker.getTypeAtLocation(e)) ? `${word(e.text)}.unwrap()` : word(e.text)
   if (ts.isPropertyAccessExpression(e)) {
     const o = plain(e.expression), name = e.name.text === 'in' ? 'in_' : word(e.name.text)
     if (/^G\.The(Writable)?GlobalData$/.test(o.getText())) return `rules(w).TheGlobalData.${name}`
+    if (/^G\.TheAI!?\.getAiData\(\)$/.test(o.getText())) return `rules(w).TheAIData.${name}`
     if (/^(UpdateSleepTime|StateReturnType)$/.test(o.getText())) return ({ STATE_CONTINUE: 'Continue', STATE_SUCCESS: 'Success', STATE_FAILURE: 'Failure' } as Record<string, string>)[name] ?? name
     const s = symbolOf(o), t = checker.getTypeAtLocation(e.expression)
     if (ts.isIdentifier(o) && s && !(s.flags & ts.SymbolFlags.Variable && !checker.getTypeAtLocation(e).isNumberLiteral()) || (ts.isIdentifier(o) && /^[A-Z]\w+$/.test(o.text) && /^[A-Z]/.test(name))) return `${o.getText()}::${name}`
@@ -677,6 +708,7 @@ function expression(e: ts.Expression, want?: Kind): string {
     }
     if (ARITH[op]) { let k = kindOf(e); if (isUnknown(k)) k = want && !isUnknown(want) ? want : 'f64'; return arithmetic(e, k) }
     if (op === K.EqualsToken) throw new Cannot('an assignment inside an expression')
+    if (op === K.QuestionQuestionToken) { const l = expression(e.left), r = plain(e.right); return r.kind === K.NullKeyword ? l : `${l}.unwrap_or(${as(r, kindOf(e.left))})` }
   }
   throw new Cannot(ts.SyntaxKind[e.kind]!)
 }
@@ -971,6 +1003,8 @@ function constant(d: ts.VariableDeclaration): void {
       done++
       return
     }
+    if (maskOf(p)) { const all = maskOf(p)!; put(`const ${name}: [${MASKS[all.expression.getText()]![1]}; ${all.arguments.length}] = ${listed(all)};`); done++; return }
+    if (ts.isNewExpression(p) && p.expression.getText() === 'StaticNameKey') { done++; return } // Whoever looks for it names the class.
     throw new Cannot('a value of the module')
   } catch (x) { if (!(x instanceof Cannot)) throw x; left++; put(`todo_ts!(${JSON.stringify(x.message)}, r#"${d.getText().slice(0, 400)}"#);`) }
 }
