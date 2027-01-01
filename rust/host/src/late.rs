@@ -107,7 +107,7 @@ struct Match {
 fn stepOf(entry: &Entry) -> u32 {
     match entry {
         Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } => *step,
-        Entry::Begin(_) | Entry::End | Entry::Seat(_) => 0,
+        Entry::Begin(_) | Entry::End | Entry::Seat(_) | Entry::Unseat(_) => 0,
     }
 }
 impl Match {

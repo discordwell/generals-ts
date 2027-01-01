@@ -411,10 +411,20 @@ export class RelayRoom {
     if (member.connection) closeWith(member.connection, 'removed')
     // His allies have done nothing wrong: what he has is led on as if he were gone for too long.
     this.game?.leave(member, this.game.whenGone)
+    this.unseat(member)
     this.remove(member)
+  }
+  /** In the match that a machine plays for this room. */
+  private unseat({ token }: Member): void {
+    const ticket = this.played?.tickets.get(token)
+    if (!ticket) return
+    this.played!.tickets.delete(token)
+    this.machines?.unseat(this.played!.name, ticket)
   }
   private remove(member: Member): void {
     this.game?.leave(member)
+    // Who has played comes back to his army. Who has watched gets another ticket then, or there would be more and more of them.
+    if (member.seat.place >= SLOTS) this.unseat(member)
     this.members = this.members.filter(other => other !== member)
     const { place } = member.seat
     if (place < SLOTS) this.slots[place] = emptySeat(place)

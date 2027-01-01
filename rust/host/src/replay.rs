@@ -46,9 +46,12 @@ impl Follower {
         match entry {
             Entry::Begin(_) | Entry::End => {}
             Entry::Seat(seat) => {
-                if self.setup.seats.iter().all(|it| it.ticket != seat.ticket) {
-                    self.setup.seats.push(seat)
+                if let Some(who) = self.setup.sit(seat) {
+                    self.stands.remove(&(who as u16));
                 }
+            }
+            Entry::Unseat(ticket) => {
+                self.setup.unseat(&ticket);
             }
             Entry::Step { step, stands, orders } => {
                 if step < self.step {

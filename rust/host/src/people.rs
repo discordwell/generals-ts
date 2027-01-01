@@ -103,7 +103,7 @@ impl Person {
             lines: BTreeMap::new(),
             turn: 0,
             goneAt: now,
-            hasLeft: false,
+            hasLeft: ticket == NOBODY,
             knockedAt: None,
             series: 0,
             again: 0,
@@ -296,11 +296,22 @@ impl People {
     /// `most`: bytes a second that are ever of use to one of them
     pub fn new(seats: &[Seat], most: f64) -> People {
         let mut people = People { most, ..Default::default() };
-        seats.iter().for_each(|it| people.sit(it));
+        seats.iter().enumerate().for_each(|(who, it)| people.sit(who, it));
         people
     }
-    pub fn sit(&mut self, seat: &Seat) {
-        self.all.push(Person::new(seat.ticket, seat.slot, self.most, Instant::now()))
+    /// At the place that Setup::placeFor says
+    pub fn sit(&mut self, who: usize, seat: &Seat) {
+        let mut person = Person::new(seat.ticket, seat.slot, self.most, Instant::now());
+        let Some(old) = self.all.get_mut(who) else { return self.all.push(person) };
+        person.series = old.series + 1; // The letters of who sat there before are none of his.
+        *old = person
+    }
+    /// He has been sent away, and his ticket is good for nothing any more.
+    pub fn unseat(&mut self, net: &Net, who: usize) {
+        let person = &mut self.all[who];
+        (person.ticket, person.hasLeft) = (NOBODY, true);
+        self.end(net, who, Closed::Over);
+        self.bundles.values_mut().filter(|it| it.who == Some(who)).for_each(|it| it.who = None)
     }
     /// What comes from a guest. `leads`: whether this program plays the match. If not he is only counted, and shall come again.
     pub fn hear(&mut self, net: &Net, event: Event, leads: bool) -> Vec<Said> {

@@ -1,7 +1,7 @@
 //! What a match is before its first frame: the line of settings as in the head of a recording, and who may come. The relay, a saved match and the second machine all have it in this one form.
 
 use crate::bytes::*;
-use crate::form::{Ticket, WATCHER};
+use crate::form::{NOBODY, Ticket, WATCHER};
 
 /// Nobody sits in more places, and nobody more watches.
 pub const MOST_SEATS: u32 = 64 + 200;
@@ -67,6 +67,29 @@ impl Setup {
         let map = blob(from, MOST_MAP)?.to_vec();
         Ok(Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats, map })
     }
+    pub fn find(&self, ticket: &Ticket) -> Option<usize> {
+        self.seats.iter().position(|it| it.ticket == *ticket && it.ticket != NOBODY)
+    }
+    /// Where somebody more sits who watches: in the place of one who did so and has been sent away, or behind all. None: he has a place already, or nobody else may watch.
+    pub fn placeFor(&self, ticket: &Ticket) -> Option<usize> {
+        let isFree = |it: &Seat| it.ticket == NOBODY && it.slot == WATCHER;
+        let more = (self.seats.len() < MOST_SEATS as usize).then_some(self.seats.len());
+        if self.find(ticket).is_some() || *ticket == NOBODY { None } else { self.seats.iter().position(isFree).or(more) }
+    }
+    pub fn sit(&mut self, seat: Seat) -> Option<usize> {
+        let who = self.placeFor(&seat.ticket)?;
+        if who < self.seats.len() {
+            self.seats[who] = seat
+        } else {
+            self.seats.push(seat)
+        }
+        Some(who)
+    }
+    pub fn unseat(&mut self, ticket: &Ticket) -> Option<usize> {
+        let who = self.find(ticket)?;
+        self.seats[who].ticket = NOBODY;
+        Some(who)
+    }
     /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out.
     pub fn openSettings(&self) -> String {
         self.settings.split_inclusive(';').map(|pair| if pair.starts_with("SD=") { "SD=0;" } else { pair }).collect()
@@ -77,6 +100,20 @@ impl Setup {
 mod tests {
     use super::*;
 
+    #[test]
+    fn whoever_is_sent_away_has_no_ticket_and_another_one_who_watches_gets_his_place() {
+        let seat = |slot, ticket| Seat { ticket: [ticket; 16], slot, name: String::new() };
+        let mut setup = Setup { seats: vec![seat(0, 1), seat(1, 2)], ..Default::default() };
+        assert_eq!([setup.sit(seat(WATCHER, 3)), setup.sit(seat(WATCHER, 3)), setup.sit(seat(WATCHER, 0))], [Some(2), None, None]);
+        assert_eq!([setup.unseat(&[3; 16]), setup.unseat(&[3; 16]), setup.unseat(&[2; 16]), setup.unseat(&NOBODY)], [Some(2), None, Some(1), None]);
+        // His army is led on, and nobody else gets it.
+        assert_eq!([setup.sit(seat(WATCHER, 4)), setup.sit(seat(WATCHER, 5))], [Some(2), Some(3)]);
+        for ticket in 6..=255 {
+            setup.sit(seat(WATCHER, ticket));
+            setup.unseat(&[ticket; 16]);
+        }
+        assert_eq!(setup.seats.len(), 5)
+    }
     #[test]
     fn it_comes_back_and_its_seed_is_told_to_nobody() {
         let seat = |slot| Seat { ticket: [slot; 16], slot, name: format!("P{slot}") };

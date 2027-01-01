@@ -17,6 +17,7 @@ pub enum Wish {
     Begin(Setup),
     Seat { of: String, ticket: Ticket, name: String },
     End { of: String },
+    Unseat { of: String, ticket: Ticket },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
@@ -25,6 +26,7 @@ impl Wish {
             0 => Wish::Begin(Setup::read(from)?),
             1 => Wish::Seat { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             2 => Wish::End { of: text(from, 40)? },
+            3 => Wish::Unseat { of: text(from, 40)?, ticket: exactly(from)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -184,6 +186,7 @@ mod tests {
         all.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(i)).as_ref(), Ok(wish)));
         assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true }.write(), line(3));
         assert_eq!(cannot("abc-2"), line(4));
-        assert_eq!(Wish::read(&line(3)), Err(Malformed))
+        assert_eq!(Wish::read(&line(5)), Ok(Wish::Unseat { of: "abc-2".into(), ticket: [7; 16] }));
+        assert_eq!(Wish::read(&line(4)), Err(Malformed))
     }
 }

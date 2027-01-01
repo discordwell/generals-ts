@@ -114,6 +114,7 @@ export class PlayingMachines implements Machines {
     return this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match)
   }
   seat(match: string, ticket: Uint8Array, name: string): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'seat', match, ticket, name }) }
+  unseat(match: string, ticket: Uint8Array): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'unseat', match, ticket }) }
   end(match: string): void {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })

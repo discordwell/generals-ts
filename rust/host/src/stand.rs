@@ -143,6 +143,23 @@ impl Beside {
         let follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
         Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0 })
     }
+    /// Who comes to watch or is sent away, before the follower hears it
+    fn seat(&mut self, net: &Net, entry: &Entry) {
+        let setup = &self.follower.setup;
+        match entry {
+            Entry::Seat(seat) => {
+                if let Some(who) = setup.placeFor(&seat.ticket) {
+                    self.people.sit(who, seat)
+                }
+            }
+            Entry::Unseat(ticket) => {
+                if let Some(who) = setup.find(ticket) {
+                    self.people.unseat(net, who)
+                }
+            }
+            _ => {}
+        }
+    }
     /// An entry of the first machine
     fn take(&mut self, bytes: &[u8], entry: Entry) -> Result<(), String> {
         let error = |error: std::io::Error| error.to_string();
@@ -250,9 +267,7 @@ impl Stand {
             let mut own = Beside::begin(self, &setup, log)?;
             let isOther = self.tries > 0 && state.is_some();
             for entry in state.into_iter().chain(if isOther && self.tries > 1 { Vec::new() } else { entries }) {
-                if let Entry::Seat(seat) = &entry {
-                    own.people.sit(seat)
-                }
+                own.seat(net, &entry);
                 let isState = matches!(entry, Entry::State { .. });
                 own.follower.take(entry)?;
                 if isState && isOther {
@@ -282,10 +297,6 @@ impl Stand {
                 heardAt = at;
                 let entry = Entry::read(&bytes).map_err(|_| "the first machine says what nobody understands")?;
                 match (entry, &mut beside) {
-                    (Entry::Seat(seat), Some(own)) => {
-                        own.people.sit(&seat);
-                        own.take(&bytes, Entry::Seat(seat))?
-                    }
                     (Entry::End, _) => {
                         println!("the match is over");
                         Log::remove(&self.save).map_err(|error| error.to_string())?;
@@ -301,6 +312,7 @@ impl Stand {
                         if let (Entry::State { step, bytes, .. }, Some(old)) = (&entry, parted.take()) {
                             sayWhatDiffers(old, *step, bytes)
                         }
+                        own.seat(net, &entry);
                         own.take(&bytes, entry)?;
                         if own.follower.hasParted {
                             // One of the two has a fault, and nobody knows which. The one that plays is right.

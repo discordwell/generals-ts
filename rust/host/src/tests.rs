@@ -186,6 +186,26 @@ fn whoever_has_the_ticket_sits_there_and_only_the_last_page_of_his() {
 
 /// server-guest has seen it: a page that stood still for six minutes took all names that there are, one for each thing that came and went meanwhile, and the match of all ended.
 #[test]
+fn whoever_is_sent_away_is_out_at_once_and_his_ticket_is_good_for_nothing() {
+    let mut table = Table::new();
+    let (mut bad, mut good) = (table.page('a', 1, 77, (0, vec![chat("hello")])), table.page('b', 0, 78, (0, vec![])));
+    table.people.unseat(&table.net, 1);
+    table.run(60);
+    assert_eq!((closed(&mut bad), closed(&mut good)), (Some(Closed::Over as u8), None));
+    bad.send(&Up { blocks: Some((1, vec![chat("still here")])), ..Default::default() }.write());
+    let mut again = table.page('c', 1, 79, (0, vec![chat("me again")]));
+    assert_eq!(closed(&mut again), Some(Closed::Ticket as u8));
+    // Nor is the one that stands for nobody.
+    let mut none = open(&table.address(), &"d".repeat(32), 0).expect("it listens");
+    none.send(&hello(NOBODY, 80, (0, vec![chat("nobody")])));
+    table.run(60);
+    assert!(closed(&mut none).is_some());
+    assert_eq!(table.said, ["1 comes", "1: hello", "0 comes"]);
+    // Another machine that begins with what stands there now keeps him out too.
+    assert!(People::new(&[Seat { ticket: NOBODY, slot: 1, name: String::new() }], 0.0).all[0].hasLeft)
+}
+
+#[test]
 fn who_says_nothing_gets_no_letters_until_he_is_heard_again() {
     let mut table = Table::new();
     let mut page = table.page('a', 1, 77, (0, vec![]));

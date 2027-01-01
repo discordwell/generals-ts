@@ -7,7 +7,7 @@ use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
-use crate::setup::{self, MOST_SEATS, Setup};
+use crate::setup::{self, Setup};
 use crate::watch::Watch;
 use door::{Door, Limit, Viewer, Who};
 use files::FileSystem;
@@ -316,23 +316,29 @@ impl Play {
             Wish::End { of } if of == self.setup.name => self.isEnded = true,
             // Who still looks at the end of this one is told that it is over, and comes to the next.
             Wish::Begin(setup) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(setup)),
-            Wish::Seat { of, ticket, name } if of == self.setup.name && self.seats.len() < MOST_SEATS as usize => {
-                self.write(&Entry::Seat(setup::Seat { ticket, slot: WATCHER, name: name.clone() }));
-                self.sit(setup::Seat { ticket, slot: WATCHER, name })
+            Wish::Seat { of, ticket, name } if of == self.setup.name => self.sit(setup::Seat { ticket, slot: WATCHER, name }),
+            Wish::Unseat { of, ticket } if of == self.setup.name => {
+                self.write(&Entry::Unseat(ticket));
+                if let Some(who) = self.setup.unseat(&ticket) {
+                    self.people.unseat(&self.net, who)
+                }
             }
             _ => {}
         }
     }
     /// Somebody more who watches. The same ticket twice is the same person.
     fn sit(&mut self, seat: setup::Seat) {
-        if self.setup.seats.iter().any(|it| it.ticket == seat.ticket) {
-            return;
-        }
-        self.people.sit(&seat);
+        self.write(&Entry::Seat(seat.clone()));
+        let Some(who) = self.setup.sit(seat) else { return };
+        self.people.sit(who, &self.setup.seats[who]);
         let isLate = self.later.is_some();
-        self.seats.push(Seat { isLate, ..Seat::new(None, self.secret) });
-        self.told.push(None);
-        self.setup.seats.push(seat)
+        let own = Seat { isLate, series: self.people.all[who].series, ..Seat::new(None, self.secret) };
+        if who < self.seats.len() {
+            (self.seats[who], self.told[who]) = (own, None)
+        } else {
+            self.seats.push(own);
+            self.told.push(None)
+        }
     }
     fn write(&mut self, entry: &Entry) {
         let bytes = entry.write();

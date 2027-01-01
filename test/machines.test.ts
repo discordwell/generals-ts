@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { Company } from '../judge/company.ts'
 import { line, Robot, runRelay, World } from '../judge/lines.ts'
 import { toBytes } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
@@ -21,7 +22,7 @@ test('the relay and a machine that plays mean the same', () => {
   }
   const lines = [
     toBytes(toMachine, { kind: 'begin', setup }), toBytes(toMachine, { kind: 'seat', match: 'abc-2', ticket: new Uint8Array(16).fill(7), name: 'Zoë' }), toBytes(toMachine, { kind: 'end', match: 'abc-2' }),
-    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }),
+    toBytes(fromMachine, { kind: 'state', match: 'abc-2', seconds: 300, here: 8, isOver: true }), toBytes(fromMachine, { kind: 'cannot', match: 'abc-2' }), toBytes(toMachine, { kind: 'unseat', match: 'abc-2', ticket: new Uint8Array(16).fill(7) }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -48,6 +49,7 @@ class Trial implements Machines {
   readonly begun: Match[] = []
   readonly seats: string[] = []
   readonly ended: string[] = []
+  readonly unseated: string[] = []
   state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false }
   areThere = true
   begin(match: Match): boolean {
@@ -55,6 +57,7 @@ class Trial implements Machines {
     return this.areThere
   }
   seat(match: string, _: Uint8Array, name: string): void { this.seats.push(`${match} ${name}`) }
+  unseat(match: string, ticket: Uint8Array): void { this.unseated.push(`${match} ${hex(ticket)}`) }
   end(match: string): void { this.ended.push(match) }
   stateOf(): ReturnType<Machines['stateOf']> { return this.state }
 }
@@ -134,4 +137,31 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   machines.state = { seconds: 0, isOver: false }
   start()
   assert.equal(hex(machines.begun[3]!.map), hex(own), 'it is here already')
+})
+
+test('whoever is sent away has no ticket for the match any more, nor has who watched and left, and one who played comes back to his army', () => {
+  const company = new Company(4), machines = company.service.relay!.machines = new Trial()
+  // The room was there before the machines.
+  for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines })
+  company.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
+  company.tell({ kind: 'set', place: GAME, name: 'map', value: 'maps\\x\\x.map' })
+  company.wait(1)
+  company.begin()
+  const [match] = machines.begun, ticketOf = (who: number): string => `${match!.name} ${hex(match!.seats[who]!.ticket)}`
+  company.tell({ kind: 'remove', id: company.room.seats[2]!.id, isForGood: false })
+  company.wait(1)
+  assert.deepEqual(machines.unseated, [ticketOf(2)])
+  // He may come once more, and watches.
+  const again = company.come({}, company.tokens[2]!)
+  assert.ok(again.client.room!.me >= SLOTS)
+  assert.notEqual(hex(again.client.played!.ticket), hex(match!.seats[2]!.ticket))
+  for (let times = 0; times < 5; ++times) {
+    company.come().client.quit()
+    company.wait(1)
+  }
+  assert.equal(machines.unseated.length, 6)
+  company.robots[3]!.client.quit()
+  company.wait(1)
+  assert.equal(hex(company.come({}, company.tokens[3]!).client.played!.ticket), hex(match!.seats[3]!.ticket))
+  assert.equal(machines.unseated.length, 6)
 })

@@ -37,6 +37,8 @@ export const toMachine = message({
   seat: { match: text(40), ticket: exactly(16), name: text(60) },
   /** The room is no more, or its host ends the match. */
   end: { match: text(40) },
+  /** Somebody has been sent away, or has left the room after he had only watched: his ticket is good for nothing any more. */
+  unseat: { match: text(40), ticket: exactly(16) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -76,6 +78,7 @@ export interface Machines {
   /** A match of this name begins. False: no machine is free. */
   begin(match: Match): boolean
   seat(match: string, ticket: Uint8Array, name: string): void
+  unseat(match: string, ticket: Uint8Array): void
   end(match: string): void
   /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
   stateOf(match: string): { seconds: number; isOver: boolean; isRefused?: boolean } | null

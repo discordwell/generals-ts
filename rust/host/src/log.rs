@@ -1,7 +1,7 @@
 //! A match as it is written down: how it began, the orders of each step, and now and then its whole state. Whoever has it can go on with the match, this program when it has ended in the middle, or another machine, which gets the same entries over a line.
 
 use crate::bytes::*;
-use crate::form::Is;
+use crate::form::{Is, Ticket};
 use crate::setup::{Seat, Setup};
 use orders::{Argument, Message};
 use std::fs::{File, OpenOptions};
@@ -44,6 +44,8 @@ pub enum Entry {
     End,
     /// Somebody more who watches
     Seat(Seat),
+    /// Somebody has been sent away.
+    Unseat(Ticket),
 }
 fn stands(from: &mut &[u8]) -> Read<Vec<Stand>> {
     let count = upTo(from, 1000)?;
@@ -99,6 +101,10 @@ impl Entry {
                 to.byte(6);
                 seat.write(to)
             }
+            Entry::Unseat(ticket) => {
+                to.byte(7);
+                to.put(ticket)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -120,6 +126,7 @@ impl Entry {
             4 => Entry::State { step: uint(from)?, stands: stands(from)?, bytes: std::mem::take(from).into() },
             5 => Entry::End,
             6 => Entry::Seat(Seat::read(from)?),
+            7 => Entry::Unseat(exactly(from)?),
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -226,7 +233,7 @@ mod tests {
     fn entries() -> Vec<Entry> {
         let stands = vec![Stand { who: 3, life: 77, heard: 5, is: Is::Computer }];
         let orders = vec![Message { kind: enums::GameMessage_Type(1068), player: 4, arguments: vec![Argument([1, 2, 3, 4]), Argument([5, 0, 0, 0])] }];
-        vec![Entry::Step { step: 7, stands, orders }, Entry::Ran(90), Entry::Sum { step: 100, sum: 1 << 60 }]
+        vec![Entry::Step { step: 7, stands, orders }, Entry::Unseat([9; 16]), Entry::Ran(90), Entry::Sum { step: 100, sum: 1 << 60 }]
     }
     #[test]
     fn a_match_that_was_cut_off_goes_on_from_what_is_whole() {
@@ -246,9 +253,9 @@ mod tests {
         std::fs::write(&path, &whole[..whole.len() - 1]).expect("there is room");
         std::fs::write(folder.join("state-60"), b"nonsense").expect("there is room");
         let (mut log, found, state) = Log::again(&folder, 0).expect("it can be read").expect("it goes on");
-        assert_eq!(found, all[..3]);
+        assert_eq!(found, all[..4]);
         assert!(matches!(state, Some(Entry::State { step: 50, .. })));
-        log.add(&entries()[2].write()).expect("there is room");
+        log.add(&entries()[3].write()).expect("there is room");
         let (mut log, found, state) = Log::again(&folder, 2).expect("it can be read").expect("it goes on");
         assert_eq!(found, all);
         assert!(matches!(state, Some(Entry::State { step: 40, .. })));

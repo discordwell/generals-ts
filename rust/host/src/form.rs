@@ -4,6 +4,8 @@ use crate::bytes::*;
 
 pub const HOSTED: u32 = 1;
 pub type Ticket = [u8; 16];
+/// The place of somebody who has been sent away has this one, and nobody comes in with it.
+pub const NOBODY: Ticket = [0; 16];
 
 const ORDER: u32 = 0x7fff;
 const CHAT: u32 = 200;

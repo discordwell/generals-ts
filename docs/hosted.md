@@ -34,6 +34,7 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
 - **The relay** keeps the room as in any game: who sits where, armies, colours, teams, map, chat. At the start it makes a ticket for everybody, 16 random bytes, and tells a machine what to play: the line of settings as in the head of a recording, and the tickets (`src/net/machines.ts`).
   A map that only the host has goes with it, as his page has packed it for the others. The machine reads the map and what it changes of the rules, and nothing else in it; when it cannot play it, it says so, and all are back in the room.
 - **The machine** lets in who has a ticket, and nobody else. It knows no account and no address, and its log has neither names nor tickets.
+- **Whoever is sent away** from the room has no ticket any more: the relay says so to the machine (`unseat`), which ends his lines at once and has a computer lead his army, and writes it down for the second machine. When he may come again he gets another ticket and watches. So does whoever has only watched and comes back to the room.
 - **The page** comes to the machine through the relay, at `/play/MATCH/...`. The relay leads the line on without looking into it. So a page needs no other address, and does not notice which of two machines answers.
 
 ## The line
