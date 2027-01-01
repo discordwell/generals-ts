@@ -384,11 +384,6 @@ impl Object {
     pub fn isInside(w: &Now, this: Obj, pTrigger: PolygonTriggerRef) -> bool {
         Self::hasArea(w, this, pTrigger, |info| info.isInside != 0)
     }
-    pub fn isSelectable(w: &W, this: Obj) -> bool {
-        let isOutOfReach = w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE) || w[this].isEffectivelyDead();
-        let isDrone = math::basetype::RTS::GENERALS() && Self::isKindOf(w, this, KindOfType::KINDOF_DRONE);
-        Self::isKindOf(w, this, KindOfType::KINDOF_ALWAYS_SELECTABLE) || w[this].m_isSelectable && !isOutOfReach && !isDrone
-    }
     /// The answer of the ground is a question to a crate above: see calls.rs.
     pub fn getHeightAboveTerrain(w: &W, this: Obj) -> Real {
         let pos = w[this].getPosition();
