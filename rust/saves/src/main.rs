@@ -2,6 +2,7 @@
 //!
 //!     saves again FILE...                  each is loaded and written again: is it the same byte for byte?
 //!     saves things                         every thing of the game is made once, and there are ten frames: does one of them stop the engine?
+//!     saves battle FILE beside=FILE [last=54000] [every=1800] [order=exact] [threads=4] [long=yes] [scripts=WORD]    computer players fight to the end, and a line for each minute says how they stand
 //!     saves frames FILE [NAME=VALUE...]    loads it and runs it on, in the original's order, as judge/port.ts --start "load FILE" does. The words are its options:
 //!         last=6030        up to this frame
 //!         dump=OUT         the judge's dump of each frame, in detail=6001-6002 with all fields
@@ -12,6 +13,8 @@
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
+
+mod battle;
 
 use files::FileSystem;
 use object::{Holes, ModuleClasses, Obj, PlayerList, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
@@ -189,6 +192,18 @@ fn main() {
     match (words.first().map(String::as_str), &words.get(1..)) {
         (Some("again"), Some(files)) => again(files),
         (Some("things"), _) => things(),
+        (Some("battle"), Some([file, words @ ..])) => {
+            let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
+            let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
+            let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
+            match load(file, word("beside"), &theRules(), order, number("threads", 1) as usize) {
+                Ok(w) => battle::battle(w, number("last", 54000), number("every", 1800), word("long").is_some(), word("scripts")),
+                Err(error) => {
+                    eprintln!("{}", error.0);
+                    std::process::exit(1)
+                }
+            }
+        }
         (Some("frames"), Some([file, words @ ..])) => {
             if let Err(error) = frames(file, words) {
                 eprintln!("{error}");
