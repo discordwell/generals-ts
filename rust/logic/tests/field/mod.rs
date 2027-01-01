@@ -46,7 +46,7 @@ impl Field {
             setPosition(&mut w.be(it), &Coord3D { x, y, z: 0.0 });
             for module in w[it].m_behaviors.clone().iter().copied() {
                 if let Some(onBuildComplete) = moduleClass(w, module).onBuildComplete {
-                    onBuildComplete(w, module)
+                    onBuildComplete(&mut w.be(it), module)
                 }
             }
             it

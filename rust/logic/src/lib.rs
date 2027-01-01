@@ -275,6 +275,7 @@ fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
 }
 /// GameLogic::processDestroyList: whoever is destroyed goes for good, and with him those inside: their turn comes in the same pass.
 fn processDestroyList(w: &mut World) {
+    w.take_gone::<Weapon>().into_iter().for_each(|weapon| w.give_back(weapon));
     let mut gone = w.take_gone::<Object>();
     if gone.is_empty() {
         return;

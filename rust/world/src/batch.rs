@@ -1,5 +1,6 @@
 //! A frame in both orders.
 
+use crate::class::Class;
 use crate::handles::Idx;
 use crate::turn::{Mode, W};
 use crate::updates::{self, PHASES, Turn, UpdateModule};
@@ -62,9 +63,12 @@ impl World {
         self.frame += 1;
         self.outside = 0
     }
-    /// Those who have gone in this frame, each once, in the order in which it happened. Their rows are still there.
-    pub fn take_gone<T>(&mut self) -> Vec<Idx<T>> {
-        std::mem::take(&mut self.gone).into_iter().filter_map(Idx::of_bits).collect()
+    /// Those of this class who have gone in this frame, each once, in the order in which it happened. Their rows are still there.
+    pub fn take_gone<T: Class>(&mut self) -> Vec<Idx<T>> {
+        let gone = std::mem::take(&mut self.gone).into_iter().filter_map(Idx::<T>::of_bits);
+        let (gone, others): (Vec<_>, Vec<_>) = gone.partition(|it| it.class() == T::NUMBER);
+        self.gone = others.into_iter().map(Idx::bits).collect();
+        gone
     }
     /// None of these modules has a turn any more; those that never had one do not matter.
     pub fn leaveModules<T>(&mut self, who: Idx<T>, modules: &[Idx<crate::BehaviorModule>]) {

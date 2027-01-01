@@ -129,8 +129,9 @@ impl Object {
         for slot in BACKWARDS {
             let (i, weaponTemplate) = (slot.0 as usize, templates[slot.0 as usize]);
             if weaponTemplate.is_none() {
+                // Who is promoted for a shot may lose the weapon that has fired it, and is asked about it until the frame is over.
                 if let Some(deleted) = w[this].m_weaponSet.m_weapons[i].take() {
-                    w.give_back(deleted)
+                    w.be(deleted).go()
                 }
                 continue;
             }

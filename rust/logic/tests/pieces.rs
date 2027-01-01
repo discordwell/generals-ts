@@ -8,6 +8,7 @@ use enums::*;
 use math::basetype::Coord3D;
 use object::*;
 use std::sync::Arc;
+use teams::*;
 use threads::Threads;
 use world::{Class, Order, Sees, World};
 
@@ -447,4 +448,26 @@ fn equal_sides_win_equally_often() {
     }
     let [a, b] = wins;
     assert!(a + b > 100 && ((a - b) as Real).abs() < 3.5 * ((a + b) as Real).sqrt(), "{wins:?}")
+}
+
+/// On a map a house may be the only one of its team. That team goes as soon as somebody is in the house, and yet the house is its player's again when he has left it.
+#[test]
+fn a_house_outlives_its_team() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let (house, garrison) = s.house();
+        let man = s.soldier(0, 5.0, 0.0);
+        let team = s.w.now_nobody(|w| {
+            let m_id = w.the::<TeamFactory>().m_uniqueTeamPrototypeID + 1;
+            TeamFactory::addPrototype(w, TeamPrototype { m_id, m_name: "alone".into(), m_owningPlayer: 2, ..Default::default() });
+            let team = TeamFactory::createTeam(w, &"alone".into()).unwrap();
+            Object_setTeam(w, house, Some(team));
+            team
+        });
+        s.w.now(man, |w| OpenContain::enter(w, garrison.up()));
+        s.w.now_nobody(PlayerList::updateTeamStates);
+        assert!(!s.w.isThere(team) && s.w.ask(|w| Object::getPlayerIndex(w, house)) == Some(0), "{order:?}");
+        s.w.now_nobody(|w| ContainModuleInterface::removeAllContained(w, garrison.up(), false));
+        assert_eq!(s.w.ask(|w| Object::getPlayerIndex(w, house)), Some(2), "{order:?}")
+    }
 }

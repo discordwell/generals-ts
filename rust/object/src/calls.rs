@@ -467,6 +467,8 @@ calls! {
     /// friend_executeAction with the script's actions
     fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
     fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
+    /// A house that somebody is in goes back to this team later: now to that one.
+    fn GarrisonContain_forgetTeam(w: &mut Now, team: Idx<Team>, instead: Option<Idx<Team>>);
     // computer players, and what they ask of others
     /// maySpawnSelfTaskAI: whether one more of his slaves may do what he likes, when so large a part of them may
     fn SpawnBehavior_maySpawnSelfTaskAI(w: &W, this: Obj, maxSelfTaskersRatio: Real) -> bool = false;

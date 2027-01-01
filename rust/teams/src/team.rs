@@ -220,6 +220,9 @@ impl Team {
             w.the_mut::<PlayerList>().m_teamRelations.iter_mut().for_each(|all| _ = all.remove(&id))
         }
         ScriptEngine_notifyOfTeamDestruction(w, this);
+        // The original keeps the pointer to the team that is gone: a house was the only one in it, and now those are in there who have captured it.
+        let instead = w[Team::getControllingPlayer(w, this)].m_defaultTeam.filter(|team| *team != this);
+        GarrisonContain_forgetTeam(w, this, instead);
         // Tell the players a team is going away.
         for player in w.the::<PlayerList>().m_players.clone() {
             AIPlayer_aiPreTeamDestroy(w, player, this);

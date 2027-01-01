@@ -247,6 +247,30 @@ Object Missile
   Behavior = DumbProjectileBehavior Tag_1
   End
 End
+Object Recruit
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  IsTrainable = Yes
+  ExperienceValue = 10 10 10 10
+  ExperienceRequired = 0 10 1000 2000
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Storm
+  End
+  WeaponSet
+    Conditions = VETERAN
+    Weapon = SECONDARY Gun
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 50
+    InitialHealth = 50
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+End
 ";
 
 fn hit(game: &mut Field, it: Obj, m_damageType: DamageType, m_deathType: DeathType, m_amount: Real, source: Option<Obj>) {
@@ -472,5 +496,22 @@ fn nobody_hears_that_he_is_hidden_again() {
         game.until(3, "he is lost", |w| !isFound(w));
         let heard: Vec<Audience> = game.w.the::<Shown>().0.iter().filter(|(_, seen)| matches!(seen, Seen::Sound { .. })).map(|(who, _)| *who).collect();
         assert_eq!(heard, [Audience::Player(1)], "{way:?}")
+    }
+}
+
+/// He shoots somebody, is promoted for it, and has other weapons then. The one that has fired is asked once more, for how far he looks around for the next one.
+#[test]
+fn a_shot_may_be_the_last_one_of_its_weapon() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (one, other) = (game.put(b"Recruit", 0, 100.0, 100.0), game.put(b"Recruit", 1, 200.0, 100.0));
+        for (i, j) in [(0, 1), (1, 0)] {
+            game.w.the_mut::<PlayerList>().setPlayerRelationship(i, j, Relationship::ENEMIES)
+        }
+        game.w.now(one, |w| AIGroup_groupAttackObject(w, &[one], other, i32::MAX, CommandSourceType::CMD_FROM_PLAYER));
+        game.until(5, "he has shot, and has the other weapon", |w| {
+            let weapons = w[one].m_weaponSet.m_weapons;
+            weapons[0].is_none() && weapons[1].is_some()
+        })
     }
 }

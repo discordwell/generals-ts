@@ -39,6 +39,12 @@ pub fn fill() {
         })
     });
     slots::Object_exitViaDoor.fill(exitViaDoor);
+    slots::GarrisonContain_forgetTeam.fill(|w, team, instead| {
+        let houses: Vec<_> = w.all::<crate::GarrisonContain>().filter(|it| w[*it].m_originalTeam == Some(team)).collect();
+        houses.into_iter().for_each(|it| w[it].m_originalTeam = instead);
+        let caves: Vec<_> = w.all::<crate::CaveContain>().filter(|it| w[*it].m_originalTeam == Some(team)).collect();
+        caves.into_iter().for_each(|it| w[it].m_originalTeam = instead)
+    });
     slots::Object_exitInAHurry.fill(|w, container, who| {
         let isFree = Object::getObjectExitInterface(w, container).is_some_and(|door| !ExitInterface::isExitBusy(w, door));
         if isFree && w[who].m_containedBy.is_some() {
