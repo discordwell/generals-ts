@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { line, type LineKind, type Machine, Robot, runRelay, World } from '../judge/lines.ts'
-import { toBytes, withLength } from '../src/net/bytes.ts'
+import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
 import { Pace } from '../src/net/pace.ts'
-import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting } from '../src/net/protocol.ts'
+import { downPacket, GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
 import { awakeClock } from '../tools/relay/awake.ts'
@@ -724,6 +724,40 @@ test('whoever leaves is out in the same frame for all, and after the last one th
   assert.equal(table.room().phase, 'room')
   table.start()
   assert.deepEqual(table.robots.map(robot => [robot.client.setup!.game, robot.client.progress.ran > 20]), [[2, true], [2, true], [2, true]])
+})
+
+test('whoever has not begun a game yet stays in the room when it is over already, also when the last of it comes behind that word', () => {
+  const table = new Table(2), { world } = table, held: (() => void)[] = []
+  let isHeld = true
+  // The word that it is over and the frames go over the line side by side. Here all frames but the head of the game come last.
+  const late = new Client({
+    connect: hears => line(world, table.relay, { roundTrip: 60, loss: 0, sockets: 3 })({ ...hears, packet(bytes, cameAt) {
+      const { frames, ...rest } = fromBytes(downPacket, bytes)
+      if (!isHeld || !frames || frames.piece.at === 0) return hears.packet(bytes, cameAt)
+      hears.packet(toBytes(downPacket, rest), cameAt)
+      held.push(() => hears.packet(toBytes(downPacket, { frames }), cameAt))
+    } }), code: table.room().code, token: world.bytes(16), name: 'late', now: () => world.now, life: 7,
+  })
+  const wait = (seconds: number): void => {
+    for (let i = 0; i < seconds * 50; ++i) {
+      table.wait(0.02)
+      late.step()
+      late.events()
+    }
+  }
+  wait(1)
+  late.tell({ kind: 'move', from: late.room!.me, to: SLOTS })
+  wait(1)
+  table.start()
+  wait(1)
+  assert.deepEqual([late.closed, late.room!.me, late.setup?.game], [null, SLOTS, 1])
+  for (const { client } of table.robots) client.leave()
+  wait(4)
+  assert.deepEqual([late.room!.phase, late.setup], ['room', null])
+  isHeld = false
+  for (const hear of held) hear()
+  wait(1)
+  assert.deepEqual([late.closed, late.setup, late.progress.closed > 0], [null, null, true])
 })
 
 test('the frame in which the states differ is told once, to all', () => {

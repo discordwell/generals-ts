@@ -316,7 +316,7 @@ class Visitor {
       this.gaveUpIn = this.match
       client.send(GIVES_UP)
     }
-    if ((this.leads && this.frame > 900 + 6 * this.number) || (this.minutes > 0 && this.frame > this.minutes * 1800) || client.room?.phase === 'room') {
+    if ((this.leads && this.frame > 900 + 6 * this.number) || (this.minutes > 0 && this.frame > this.minutes * 1800) || (this.frame > 0 && client.room?.phase === 'room')) {
       this.hasLeft = true
       if (!client.room?.main) ++this.over
       client.leave()

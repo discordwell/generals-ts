@@ -152,6 +152,8 @@ export class Client implements Line, States {
   private sum: number = 0
   /** Is in the game, and wants all of it. */
   private isIn = false
+  /** What the stream begins with, which has to be known to read the rest of it, also when nobody begins this game any more. */
+  private head: Room | null = null
   private percent: number = 0
   /** The relay has started again, and has not said yet whether what is here is right. Did it send frames before it said so? */
   private isAsking = false
@@ -753,7 +755,10 @@ export class Client implements Line, States {
       const whole = withLength(block)
       this.past.append(whole)
       this.sum = sumOn(this.sum, whole)
-      if (!this.setup) this.setup = fromBytes(roomField, block)
+      if (!this.head) {
+        this.head = fromBytes(roomField, block)
+        if (this.lastFrame === Infinity) this.setup = this.head
+      }
       else if (isAnew(block)) {
         const place = giverIn(block)
         if (place === null) this.isOn ||= this.have >= (this.knowsAt ?? Infinity)
@@ -765,7 +770,7 @@ export class Client implements Line, States {
         this.lookForOrders(entries)
         continue
       }
-      this.pack = new Pack(slotsIn(this.setup))
+      this.pack = new Pack(slotsIn(this.head))
     }
     this.past.forget(this.past.length - MOST.packet)
     this.giveAgain()
@@ -773,7 +778,7 @@ export class Client implements Line, States {
   }
   /** From its first frame on. */
   private begin(game: number): void {
-    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, hasBegun: false, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, giving: null, coming: null, owesState: null })
+    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), head: null, setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, hasBegun: false, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, giving: null, coming: null, owesState: null })
     this.frames.clear()
     this.asked.clear()
   }
