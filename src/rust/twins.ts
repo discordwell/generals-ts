@@ -97,6 +97,8 @@ export function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, te
   }
   thing.setID(id)
   logic.m_objVector.length = Math.max(first, id + 1)
+  // A saved game says it, and while one is loaded whoever is new gets numbers from there on: nobody may have one of them already. Rust may have made and lost some meanwhile of whom it never told.
+  logic.setObjectIDCounter(logic.m_objVector.length)
   beTwin(thing)
   return thing
 }

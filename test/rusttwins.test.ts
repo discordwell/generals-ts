@@ -41,6 +41,13 @@ test('a tank is made with a turret beside it, and the turret that Rust has told 
   assert.equal(logic.m_objVector.length, 13)
 })
 
+// Rust had made and lost some before him of whom it never told. The number stands in a saved game, and while that was loaded a new thing took his: the game did not load.
+test('whoever is new after him gets a number behind his, also when Rust has left some out', () => {
+  G.TheThingFactory = { newObject: () => thing(logic.allocateObjectID()) } as unknown as typeof G.TheThingFactory
+  make(logic, 40, {} as ThingTemplate, null)
+  assert.equal(logic.getObjectIDCounter(), 41)
+})
+
 // Rust says only where it stands: it was taken for one that flies, and left no track on a bridge.
 test('who drives over a bridge stands on it, and who flies over it does not', () => {
   const [tank, plane] = [thing(18), thing(19)], above = new Matrix3D(true), before = G.TheTerrainLogic

@@ -2433,6 +2433,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
         // xfer the rest of the object data
         xfer.xferSnapshot(obj)
+        // Ours: games that were saved with ?rust on 2027-01-01 may say a number for the next thing that somebody has already. Who came last stands first in the file.
+        if (obj.getID() >= this.m_nextObjID) this.m_nextObjID = obj.getID() + 1
 
         // end of block of data (not necessary in a load, but looks symettrically nice)
         xfer.endBlock()
