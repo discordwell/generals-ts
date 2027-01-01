@@ -276,6 +276,11 @@ impl StealthUpdate {
             setHiding(w, STEALTHED, true)
         } else {
             w[this].m_stealthAllowedFrame = now.wrapping_add(stealthDelay);
+            // Who has two of these goes by the last one. In the original they come in any order, and here one behind the other in each step: what the first forbids the last does not allow again.
+            if let Some(last) = w[me].m_stealth.filter(|last| !w.isExact() && *last != this.idx()) {
+                let last = w.mine(last);
+                w[last].m_stealthAllowedFrame = w[last].m_stealthAllowedFrame.max(now + 1)
+            }
             // if you are destealthing on your own free will, play sound for all to hear
             if w[me].testStatus(STEALTHED) {
                 stealthSound(w, ThingTemplateAudioType::TTAUDIO_soundStealthOn)

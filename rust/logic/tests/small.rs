@@ -684,6 +684,45 @@ fn a_radar_goes_with_its_building() {
     }
 }
 
+/// Who has two rules for hiding, one of which forbids it while he uses an ability, is seen then. In the original the two take turns at having the last word, and he is hidden for a frame now and then; in the fast order the one that
+/// allows it always had it, and he took a building without being seen.
+#[test]
+fn of_two_rules_for_hiding_the_one_that_forbids_it_counts() {
+    for way in WAYS {
+        let mut m = Maker::new();
+        let hides = |m_stealthLevel: i32| StealthUpdateModuleData {
+            m_stealthLevel: m_stealthLevel as u32,
+            m_innateStealth: true,
+            m_stealthDelay: 15,
+            ..Default::default()
+        };
+        let both = [STEALTH_NOT_WHILE_USING_ABILITY, STEALTH_NOT_WHILE_FIRING_PRIMARY].map(|level| m.module::<StealthUpdate>(hides(level)));
+        m.thing("rebel", &[KindOfType::KINDOF_INFANTRY], both.to_vec());
+        let mut g = m.begin(way);
+        let it = g.put("rebel", 1, 0.0, 0.0);
+        g.seconds(2.0);
+        let isHidden = |g: &Game| g.w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED);
+        assert!(isHidden(&g), "{way:?}");
+        g.w.now(it, |w| {
+            let me = w.me();
+            w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY, true)
+        });
+        g.seconds(0.1);
+        let steps = (0..2 * g.rate).filter(|_| {
+            logic::update(&mut g.w);
+            isHidden(&g)
+        });
+        let share = steps.count() as Real / (2 * g.rate) as Real;
+        assert!(if way.0 == FAST { share == 0.0 } else { share < 0.9 }, "{way:?}: hidden for {share} of the time");
+        g.w.now(it, |w| {
+            let me = w.me();
+            w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY, false)
+        });
+        g.seconds(1.0);
+        assert!(isHidden(&g), "{way:?}: hides again")
+    }
+}
+
 /// A station with a radar that an upgrade brings, and that gives 10 of power: how many radars and how much power its player has once it is well again, and when it is gone
 fn station(repairs: i32, harm: impl Fn(&mut Now, Obj, UpgradeTemplateRef)) -> [(i32, i32); 2] {
     let mut m = Maker::new();
