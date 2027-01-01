@@ -22,6 +22,7 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
+use math::unitrandom::mix;
 use object::*;
 
 const BODYDAMAGETYPE_COUNT: usize = BodyDamageType::BODYDAMAGETYPE_COUNT.0 as usize;
@@ -53,25 +54,48 @@ impl TransitionDamageFX {
         for i in 0..DAMAGE_MODULE_MAX_FX as usize {
             let (fx, ocl, particles) = (&d.m_fxList[state][i], &d.m_OCL[state][i], &d.m_particleSystem[state][i]);
             if fx.fx.is_some() && playsFor(w, me, d.m_damageFXTypes) {
-                let pos = getLocalEffectPos(w, me, &fx.locInfo);
+                let pos = getLocalEffectPos(w, me, &fx.locInfo, byLot);
                 let pos = inWorld(&w.be(me), &pos);
                 effectAt(&mut w.be(me), fx.fx, &pos)
             }
             if ocl.ocl.is_some() && playsFor(w, me, d.m_damageOCLTypes) {
-                let pos = getLocalEffectPos(w, me, &ocl.locInfo);
+                let pos = getLocalEffectPos(w, me, &ocl.locInfo, byLot);
                 let pos = inWorld(&w.be(me), &pos);
                 createAtPosition(w, ocl.ocl, Some(me), &pos, secondary, INVALID_ANGLE, 0);
             }
             if particles.particleSysTemplate.is_some() && playsFor(w, me, d.m_damageParticleTypes) {
                 // This may draw one of the logic's numbers. The bone position is local to the object and that's what we want for the particle system
-                let pos = getLocalEffectPos(w, me, &particles.locInfo);
+                let pos = getLocalEffectPos(w, me, &particles.locInfo, byLot);
                 seen::smoke(&mut w.be(me), particles.particleSysTemplate, &pos, seen::TRANSITION.start + i as u32)
             }
         }
     }
+    /// The smoke of whoever has been hurt. Where the files leave it to chance at which of his bones it rises, that is another one now: the state does not say which.
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |_| true,
+            |w, this: Mine<Self>| {
+                let me = w.me().idx();
+                // A house that is a ruin from the beginning of the map has never begun to smoke.
+                let hurt = Object::getActiveBody(w, me).filter(|body| w[*body].m_lastDamageTimestamp != u32::MAX).map_or(0, |body| w[body].m_curDamageState.0);
+                let d = data::<TransitionDamageFXModuleData>(w, this.idx());
+                for (i, particles) in d.m_particleSystem[hurt as usize].iter().enumerate() {
+                    if seen::isEndless(w, particles.particleSysTemplate) && playsFor(w, me, d.m_damageParticleTypes) {
+                        let pos = getLocalEffectPos(w, me, &particles.locInfo, |w, bones| mix(w.number(me) ^ i as u32) as usize % bones);
+                        seen::smoke(w, particles.particleSysTemplate, &pos, seen::TRANSITION.start + i as u32)
+                    }
+                }
+            },
+        )
+    }
 }
 
-fn getLocalEffectPos(w: &mut Now, me: Obj, locInfo: &FXLocInfo) -> Coord3D {
+/// Which of so many bones it is
+fn byLot(w: &mut W, bones: usize) -> usize {
+    w.int(0, bones as i32 - 1) as usize
+}
+fn getLocalEffectPos(w: &mut W, me: Obj, locInfo: &FXLocInfo, pick: impl FnOnce(&mut W, usize) -> usize) -> Coord3D {
     if locInfo.locType != FX_DAMAGE_LOC_TYPE_BONE {
         return locInfo.loc;
     }
@@ -84,6 +108,6 @@ fn getLocalEffectPos(w: &mut Now, me: Obj, locInfo: &FXLocInfo) -> Coord3D {
         return locInfo.loc;
     }
     // pick one of the bone positions
-    let at = bones[w.int(0, bones.len() as i32 - 1) as usize].Get_Translation();
+    let at = bones[pick(w, bones.len())].Get_Translation();
     Coord3D { x: at.X, y: at.Y, z: at.Z }
 }

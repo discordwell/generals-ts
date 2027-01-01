@@ -95,6 +95,18 @@ fn looksOf(data: &BattlePlanUpdateModuleData, plan: BattlePlanStatus) -> Option<
     })
 }
 
+impl<'a> Looks<'a> {
+    /// Which of its doors shows this state, and what is heard meanwhile
+    fn doorIn(&self, status: TransitionStatus) -> Option<(usize, &'a AsciiString)> {
+        match status {
+            S::TRANSITIONSTATUS_UNPACKING => Some((0, self.unpack)),
+            S::TRANSITIONSTATUS_ACTIVE => Some((1, self.idle.unwrap_or(self.unpack))),
+            S::TRANSITIONSTATUS_PACKING => Some((2, self.pack)),
+            _ => None,
+        }
+    }
+}
+
 impl BattlePlanUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
@@ -240,13 +252,7 @@ impl BattlePlanUpdate {
         let looks = looksOf(data, w[this].m_currentPlan);
         // Turn off old defining states and sounds
         if let Some(looks) = &looks {
-            let door = match oldStatus {
-                S::TRANSITIONSTATUS_UNPACKING => Some((0, looks.unpack)),
-                S::TRANSITIONSTATUS_ACTIVE => Some((1, looks.idle.unwrap_or(looks.unpack))),
-                S::TRANSITIONSTATUS_PACKING => Some((2, looks.pack)),
-                _ => None,
-            };
-            if let Some((door, name)) = door {
+            if let Some((door, name)) = looks.doorIn(oldStatus) {
                 condition(w, looks.doors[door], false);
                 soundLoop(w, name, false)
             }
@@ -285,6 +291,20 @@ impl BattlePlanUpdate {
             _ => {}
         }
         w[this].m_status = newStatus
+    }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |it: &Self| it.m_status != S::TRANSITIONSTATUS_IDLE,
+            |w, this| {
+                let looks = looksOf(data::<BattlePlanUpdateModuleData>(w, this.idx()), w[this].m_currentPlan);
+                // A plan without a sound of its own is quiet once it stands.
+                let isQuiet = w[this].m_status == S::TRANSITIONSTATUS_ACTIVE && looks.as_ref().is_some_and(|looks| looks.idle.is_none());
+                if let Some((_, name)) = looks.filter(|_| !isQuiet).and_then(|looks| looks.doorIn(w[this].m_status)) {
+                    soundLoop(w, name, true)
+                }
+            },
+        )
     }
     /// The building begins to unpack or to pack.
     fn hang(w: &mut W, this: This, looks: &Looks, door: usize, name: &AsciiString) {

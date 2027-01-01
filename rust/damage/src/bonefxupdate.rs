@@ -139,6 +139,23 @@ impl BoneFXUpdate {
         seen::endSmoke(&mut w, seen::BONES);
         Self::initTimes(&mut w, this)
     }
+    /// What comes once from a bone and stays. All else comes again when it is due.
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |it: &Self| it.m_active,
+            |w, this| {
+                let (d, s) = (data::<BoneFXUpdateModuleData>(w, this.idx()), w[this].m_curBodyState.0 as usize);
+                for (i, particles) in d.m_particleSystem[s].iter().enumerate() {
+                    let hasCome = particles.onlyOnce && !particles.locInfo.boneName.is_empty() && w[this].m_nextParticleSystemFrame[s][i] == NEVER;
+                    if hasCome && seen::isEndless(w, particles.particleSysTemplate) && playsFor(w, w.me().idx(), d.m_damageParticleTypes) {
+                        let pos = w[this].m_PSBonePositions[s][i];
+                        seen::smoke(w, particles.particleSysTemplate, &pos, seen::BONES.start + i as u32)
+                    }
+                }
+            },
+        )
+    }
     /// Of a building that has them
     pub fn stopAllBoneFX(w: &mut Now, me: Obj) {
         let Some(this) = Object::findModule::<Self>(w, me) else { return };

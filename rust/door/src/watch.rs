@@ -1,5 +1,6 @@
 //! Computers play, and behind the door of each somebody reads his letters. What comes is held against what the engine itself says.
 
+use crate::middle::Middle;
 use crate::{Words, begin, files};
 use door::{Door, Limit, Viewer, Who, witness};
 use object::*;
@@ -86,6 +87,10 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
     let [mut logic, mut reading, mut writing] = [0.0; 3];
     let (mut frames, mut all) = (0, 0xcbf2_9ce4_8422_2325_u64);
     let leak = words.get("leak");
+    let (each, mut middle) = (words.number("middle", 0), None);
+    if each > 0 {
+        middle = Some(Middle::new(words, settings)?)
+    }
     while door.world.frame < last {
         let frame = door.world.frame;
         for seat in &mut seats {
@@ -177,7 +182,10 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             plant(&mut door, leak)
         }
         reading += begins.elapsed().as_secs_f64();
-        frames += 1
+        frames += 1;
+        if let Some(middle) = middle.as_mut().filter(|_| frames % each == 0) {
+            middle.compare(&w, &door)?
+        }
     }
     let per = |time: f64| time * 1000.0 / frames as f64;
     println!(
@@ -210,6 +218,9 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             was.iter().filter(|it| now.contains(it)).count(),
             now.len()
         )
+    }
+    if let Some(middle) = &middle {
+        middle.say()
     }
     println!("Not there yet: {}", world::missing().join(", "));
     if let Some(file) = words.get("words") {

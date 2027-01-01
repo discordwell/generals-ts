@@ -355,6 +355,19 @@ impl SpectreGunshipUpdate {
         Self::setTravelling(w, true);
         Self::cleanUp(w, this)
     }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |_| true,
+            |w, this: Gunship| {
+                let (d, player) = (data::<SpectreGunshipUpdateModuleData>(w, this.idx()), Object::getPlayerIndex(w, w.me().idx()));
+                Self::withDecals(w, this, |area, reticle, w| {
+                    area.again(w, ATTACK_AREA, &d.m_attackAreaDecalTemplate, d.m_attackAreaRadius, player);
+                    reticle.again(w, RETICLE, &d.m_targetingReticleDecalTemplate, d.m_targetingReticleRadius, player)
+                })
+            },
+        )
+    }
     fn withDecals(w: &mut W, this: Gunship, does: impl FnOnce(&mut RadiusDecal, &mut RadiusDecal, &mut W)) {
         let (mut area, mut reticle) = (std::mem::take(&mut w[this].m_attackAreaDecal), std::mem::take(&mut w[this].m_targetingReticleDecal));
         does(&mut area, &mut reticle, w);

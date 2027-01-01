@@ -219,9 +219,10 @@ impl Door {
                 lasts = Some((who, (KIND::UPLINK, 0), false));
                 sure(event(KIND::UPLINK, status.0, &[who], &[laser.0, scorch as i32]))
             }
-            Seen::Smoke { system, who, pos: on, slot } => {
+            Seen::Smoke { system, who, pos: on, slot, isEndless } => {
                 let number = self.nameOf(&key(system));
-                lasts = Some((who, (KIND::SMOKE, slot), false));
+                // A house that exploded long ago does not do so again for whoever comes by.
+                lasts = Some((who, (KIND::SMOKE, slot), !isEndless));
                 sure(event(KIND::SMOKE, number as i32, &[who], &[slot as i32, fine(on.x), fine(on.y), fine(on.z)]))
             }
             Seen::SmokeEnds { who, slots } => {

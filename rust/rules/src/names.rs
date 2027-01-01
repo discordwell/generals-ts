@@ -1,6 +1,7 @@
 //! Templates of which only the names are here yet, so that others can refer to them. Each goes from here when its file comes.
 
 use crate::*;
+use ini::Fields;
 use xfer::{Pointed, Saved, Xfer};
 
 /// `later!(FXList FXListRef TheFXListStore findFXList parseFXList {})`: a template of which there is only the name, and what stands in the braces, its reference, its store and how it is looked up.
@@ -20,8 +21,13 @@ macro_rules! later {
         impl Overridables<$T> {
             /// Keeps the name of the block. Its lines are gone over.
             pub fn nameOf(ini: &mut INI, rules: &mut Rules) -> Result<()> {
+                let name = ini.getNextTokenOrNull();
+                Self::named(ini, rules, name);
+                Ok(())
+            }
+            fn named(ini: &INI, rules: &mut Rules, name: Option<&[u8]>) {
                 // Within another block such a word stands alone, or has a = behind it.
-                if let Some(name) = ini.getNextTokenOrNull()
+                if let Some(name) = name
                     && !ini.getLine().contains(&b'=')
                 {
                     let key = rules.TheNameKeyGenerator.nameToKey(name);
@@ -29,7 +35,6 @@ macro_rules! later {
                         rules.$store.put(key, $T { m_name: name.into(), $($more: <$Kind>::default())? }, ini.getLoadType() == INILoadType::INI_LOAD_CREATE_OVERRIDES);
                     }
                 }
-                Ok(())
             }
         }
         pub fn $parse(ini: &mut INI, rules: &mut Rules) -> Result<$R> {
@@ -42,7 +47,10 @@ later! {
         /// One hears something of it, and that carries farther than the picture.
         m_hasSound: bool
     };
-    ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager {};
+    ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager {
+        /// So many of the original's frames it brings forth something, or 0 for as long as there is what it is on
+        m_systemLifetime: u32
+    };
 }
 impl Overridables<FXList> {
     /// `Sound` alone in a line, as it stands in the block of an effect, which is gone over line by line: it belongs to the one that was begun last.
@@ -53,6 +61,27 @@ impl Overridables<FXList> {
             last.m_hasSound = true
         }
         Ok(())
+    }
+}
+impl Overridables<ParticleSystemTemplate> {
+    /// A block of ParticleSystem.ini: its name, and how long it goes on. All else of it only the picture has to know.
+    pub fn parseParticleSystemDefinition(ini: &mut INI, rules: &mut Rules) -> Result<()> {
+        let name = ini.getNextTokenOrNull();
+        Self::named(ini, rules, name);
+        // Alone it stands in the block of an effect, and has lines of its own.
+        let Some(at) = name.filter(|_| !ini.getLine().contains(&b'=')).map(|name| rules.findParticleSystemTemplate(name)).filter(|at| at.is_some()) else {
+            return Ok(());
+        };
+        ini.initFromINI(&mut Lifetime(at), rules)
+    }
+}
+struct Lifetime(ParticleSystemTemplateRef);
+impl Fields<Rules> for Lifetime {
+    fn field(&mut self, name: &str, ini: &mut INI, rules: &mut Rules) -> Result<bool> {
+        if name.eq_ignore_ascii_case("SystemLifetime") {
+            rules.TheParticleSystemManager[self.0].m_systemLifetime = INI::scanUnsignedInt(ini.getNextToken()?)?
+        }
+        Ok(true)
     }
 }
 /// Those of a map, which have no block in an INI file.

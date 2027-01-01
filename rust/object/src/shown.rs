@@ -6,7 +6,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use std::ops::Range;
-use world::One;
+use world::{Class, One, World};
 use xfer::State;
 
 /// For whom it is. The place and the thing are in the row itself.
@@ -66,8 +66,8 @@ pub enum Seen {
     Flash { who: ObjectID, by: ObjectID },
     /// A particle cannon: its PUCStatus, LaserStatus, and where its beam burns now. `scorch`: it leaves a mark there.
     Uplink { who: ObjectID, status: PUCStatus, laser: LaserStatus, at: Coord3D, scorch: bool },
-    /// A particle system by its name in the model of a thing, until it ends or the thing is gone: number `slot` of that thing, in the place of the one that had this number
-    Smoke { system: NameKeyType, who: ObjectID, pos: Coord3D, slot: u32 },
+    /// A particle system by its name in the model of a thing, until it ends or the thing is gone: number `slot` of that thing, in the place of the one that had this number. `isEndless`: it does not end by itself, so whoever comes later sees it too.
+    Smoke { system: NameKeyType, who: ObjectID, pos: Coord3D, slot: u32, isEndless: bool },
     /// Those of them with these numbers bring forth nothing more.
     SmokeEnds { who: ObjectID, slots: Range<u32> },
     /// A circle on the ground. One with the same number of the same thing goes.
@@ -134,12 +134,12 @@ impl Seen {
     pub fn about(&self) -> Option<(ObjectID, bool)> {
         match *self {
             Seen::Shot { who, .. } | Seen::Flash { who, .. } | Seen::Healed { who } => Some((who, false)),
+            Seen::Smoke { who, isEndless, .. } => Some((who, isEndless)),
             Seen::Particles { who, .. }
             | Seen::Loop { who, .. }
             | Seen::Animation { who, .. }
             | Seen::AnimationAt { who, .. }
             | Seen::Debris { who, .. }
-            | Seen::Smoke { who, .. }
             | Seen::SmokeEnds { who, .. }
             | Seen::Tint { who, .. }
             | Seen::Offset { who, .. }
@@ -265,6 +265,18 @@ pub fn show(w: &mut W, audience: Audience, seen: Seen) {
         None => {
             let me = w.me().idx();
             w.then(rank::SHOWN, me, move |w| w.the_mut::<Shown>().0.push((audience, seen)))
+        }
+    }
+}
+/// Somebody sees this game who has not seen it so far, since it came as the state of another machine. What was said once of a thing and holds until something ends it says each of its modules for which that is so once more: out of the state, in
+/// which it writes nothing, and without a random number.
+pub fn sayAgain<T: Class>(w: &mut World, holds: impl Fn(&T) -> bool, says: impl Fn(&mut W, Mine<T>)) {
+    for this in w.all::<T>().filter(|this| holds(&w[*this])).collect::<Vec<_>>() {
+        if let Some(it) = w.owner::<_, Object>(this) {
+            w.now(it, |w| {
+                let this = w.mine(this);
+                says(w, this)
+            })
         }
     }
 }

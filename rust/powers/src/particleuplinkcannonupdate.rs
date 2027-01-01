@@ -545,6 +545,9 @@ impl ParticleUplinkCannonUpdate {
         }
         w[this].m_defaultInfoCached = true
     }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(w, |it: &Self| it.m_status != S::STATUS_IDLE, |w, this| Self::showIt(w, this, false))
+    }
     /// The picture has the flares, the beams and the sounds.
     fn showIt(w: &mut W, this: This, scorch: bool) {
         let who = w.getID(w.me().idx());

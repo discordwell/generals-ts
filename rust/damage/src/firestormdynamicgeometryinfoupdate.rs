@@ -51,11 +51,7 @@ impl FirestormDynamicGeometryInfoUpdate {
         let pos = *w[me].getPosition();
         // start effects for the first time. How wide the particles rise follows from the size of the thing.
         if !w[this].m_effectsFired {
-            // On the ground, but note that we add a small amount to it to avoid particles from the system (especially flat XY particles) from popping up through the terrain
-            let z = d.m_particleOffsetZ + TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
-            for (i, system) in d.m_particleSystem.iter().enumerate() {
-                seen::smoke(w, *system, &Coord3D { x: 0.0, y: 0.0, z: z - pos.z }, i as u32)
-            }
+            Self::burns(w, d);
             // In the original nobody ever hears it: it has just been given another size, so it stands in no cell of the map until the frame is over, and who stands in none counts as out of sight.
             if w.isOptimized() {
                 effectOn(w, d.m_fxList, me.idx())
@@ -74,6 +70,18 @@ impl FirestormDynamicGeometryInfoUpdate {
             w[this].m_lastDamageFrame = now
         }
         UPDATE_SLEEP_NONE
+    }
+
+    fn burns(w: &mut W, d: &FirestormDynamicGeometryInfoUpdateModuleData) {
+        let pos = *w[w.me()].getPosition();
+        // On the ground, but note that we add a small amount to it to avoid particles from the system (especially flat XY particles) from popping up through the terrain
+        let z = d.m_particleOffsetZ + TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
+        for (i, system) in d.m_particleSystem.iter().enumerate() {
+            seen::smoke(w, *system, &Coord3D { x: 0.0, y: 0.0, z: z - pos.z }, i as u32)
+        }
+    }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(w, |it: &Self| it.m_effectsFired, |w, this| Self::burns(w, data::<FirestormDynamicGeometryInfoUpdateModuleData>(w, this.idx())))
     }
 
     fn doDamageScan(w: &mut W, d: &FirestormDynamicGeometryInfoUpdateModuleData) {

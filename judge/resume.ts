@@ -36,7 +36,13 @@ const frame = (): void => {
   ;(engine.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
 }
 const now = (): number => G.TheGameLogic!.getFrame()
-const until = (wanted: number): void => { while (now() < wanted) frame() }
+const until = (wanted: number): void => {
+  while (now() < wanted) {
+    frame()
+    // Behind it is the menu, and a file of that nobody can load.
+    if (!G.TheGameLogic!.isInGame()) throw new Error(`the battle is over before ${wanted / 30} s: take an earlier --at, a shorter --on or another --seed`)
+  }
+}
 
 interface Standing { text: Map<string, string>; still: Set<number> }
 const places = new Map<number, string>()

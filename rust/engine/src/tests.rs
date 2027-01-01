@@ -364,7 +364,7 @@ fn a_shell_far_away_is_told_of_when_it_comes_near_with_its_smoke() {
     look(&mut twins, [0.0; 2], [400.0; 2], &[]);
     let shell = f.put(b"Shell", 1, 1500.0, 1500.0);
     let (id, system) = (ObjectID(f.w.number(shell) as i32), f.w.rules::<Rules>().TheNameKeyGenerator.findKey(b"Shell").unwrap());
-    f.w.now_nobody(|w| show(w, Audience::Thing, Seen::Smoke { system, who: id, pos: Coord3D::default(), slot: 0 }));
+    f.w.now_nobody(|w| show(w, Audience::Thing, Seen::Smoke { system, who: id, pos: Coord3D::default(), slot: 0, isEndless: true }));
     assert_eq!(frame(&mut f, &mut twins), []);
     assert_eq!(twins.held(), 1);
     f.w.now_nobody(|w| setPosition(&mut w.be(shell), &Coord3D { x: 200.0, y: 200.0, z: 0.0 }));

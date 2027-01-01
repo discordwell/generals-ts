@@ -106,6 +106,16 @@ impl NeutronMissileUpdate {
         decal.createRadiusDecal(&mut w.be(me), DECAL, &d.m_deliveryDecalTemplate, &target, d.m_deliveryDecalRadius, player);
         w[this].m_deliveryDecal = decal
     }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |_| true,
+            |w, this: Mine<Self>| {
+                let (d, player) = (data::<NeutronMissileUpdateModuleData>(w, this.idx()), Object::getPlayerIndex(w, w.me().idx()));
+                w[this].m_deliveryDecal.clone().again(w, DECAL, &d.m_deliveryDecalTemplate, d.m_deliveryDecalRadius, player)
+            },
+        )
+    }
     fn clearDecal(w: &mut Now, this: Idx<Self>) {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         let mut decal = std::mem::take(&mut w[this].m_deliveryDecal);

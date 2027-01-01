@@ -56,12 +56,19 @@ impl RadiusDecal {
     /// RadiusDecalTemplate::createRadiusDecal. `place` tells the circles of one thing from each other: each has its own number there.
     pub fn createRadiusDecal(&mut self, w: &mut W, place: u8, template: &RadiusDecalTemplate, pos: &Coord3D, radius: Real, owningPlayer: Option<u8>) {
         self.clear(w, place);
-        let Some(player) = owningPlayer.filter(|_| !template.m_name.is_empty() && radius > 0.0) else { return };
-        // it is now considered nonEmpty, regardless of who sees it
-        (self.m_empty, self.m_position) = (false, *pos);
-        let who = w.getID(w.me().idx());
-        let decal = Box::new(DecalSeen { who, place, player, template: template.clone(), pos: *pos, radius });
-        show(w, Audience::Place, Seen::Decal { decal })
+        if owningPlayer.is_some() && !template.m_name.is_empty() && radius > 0.0 {
+            // it is now considered nonEmpty, regardless of who sees it
+            (self.m_empty, self.m_position) = (false, *pos);
+            self.again(w, place, template, radius, owningPlayer)
+        }
+    }
+    /// It is there: `sayAgain`. The rest of it is that with which it was made.
+    pub fn again(&self, w: &mut W, place: u8, template: &RadiusDecalTemplate, radius: Real, owningPlayer: Option<u8>) {
+        if let Some(player) = owningPlayer.filter(|_| !self.m_empty) {
+            let who = w.getID(w.me().idx());
+            let decal = Box::new(DecalSeen { who, place, player, template: template.clone(), pos: self.m_position, radius });
+            show(w, Audience::Place, Seen::Decal { decal })
+        }
     }
     pub fn setPosition(&mut self, w: &mut W, place: u8, pos: &Coord3D) {
         if !self.m_empty && self.m_position != *pos {

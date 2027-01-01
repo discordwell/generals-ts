@@ -31,9 +31,13 @@ pub const ALL: Range<u32> = 0..u32::MAX;
 /// A particle system of the files in the model of whose turn it is, until it ends or the thing is gone
 pub fn smoke(w: &mut W, system: ParticleSystemTemplateRef, pos: &Coord3D, slot: u32) {
     if system.is_some() {
-        let (system, who) = (rules(w).TheParticleSystemManager.keyOf(system), w.getID(w.me().idx()));
-        show(w, Audience::Thing, Seen::Smoke { system, who, pos: *pos, slot })
+        let who = w.getID(w.me().idx());
+        show(w, Audience::Thing, Seen::Smoke { system: rules(w).TheParticleSystemManager.keyOf(system), who, pos: *pos, slot, isEndless: isEndless(w, system) })
     }
+}
+/// Whether it smokes until something ends it. An explosion does not.
+pub fn isEndless(w: &W, system: ParticleSystemTemplateRef) -> bool {
+    system.is_some() && rules(w).TheParticleSystemManager[system].m_systemLifetime == 0
 }
 pub fn endSmoke(w: &mut W, slots: Range<u32>) {
     let who = w.getID(w.me().idx());

@@ -447,6 +447,18 @@ impl TurretAI {
         w[ai].m_isTurretEnabled[which] = enabled
     }
 
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |it: &Self| it.m_playRotSound || it.m_playPitchSound,
+            |w, _: Turret| {
+                if let Some(name) = Object::getTemplate(w, w.me().idx()).getPerUnitSound(b"TurretMoveLoop") {
+                    soundKept(w, name, true)
+                }
+            },
+        )
+    }
+
     /// Note that TurretAI isn't a behavior at all, so doesn't really "sleep"; however, it does return this information so that its AIUpdate owner can decide how long it (the AIUpdate) should sleep.
     pub fn updateTurretAI(w: &mut W, this: Turret) -> SleepTime {
         let now = w.getFrame();

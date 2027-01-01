@@ -129,6 +129,9 @@ impl PoisonedBehavior {
         seen::tint(&mut w.be(me), TintStatus::TINT_STATUS_POISONED, true);
         sleepOf(w, me, this, sleep)
     }
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(w, |it: &Self| it.m_poisonOverallStopFrame != 0, |w, _| seen::tint(w, TintStatus::TINT_STATUS_POISONED, true))
+    }
     fn stopPoisonedEffects(w: &mut W, this: Mine<Self>) {
         if w[this].m_poisonOverallStopFrame != 0 {
             seen::tint(w, TintStatus::TINT_STATUS_POISONED, false)

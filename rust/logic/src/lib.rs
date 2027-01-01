@@ -353,7 +353,20 @@ pub fn seen(w: &mut World) -> u64 {
 pub fn showAgain(w: &mut World) {
     small::SubObjectsUpgrade::showAllAgain(w);
     small::RailroadBehavior::showAllAgain(w);
-    contain::GarrisonContain::showAllAgain(w)
+    contain::GarrisonContain::showAllAgain(w);
+    damage::TransitionDamageFX::showAllAgain(w);
+    damage::BoneFXUpdate::showAllAgain(w);
+    damage::FlammableUpdate::showAllAgain(w);
+    damage::PoisonedBehavior::showAllAgain(w);
+    damage::FirestormDynamicGeometryInfoUpdate::showAllAgain(w);
+    <object::TurretAI as ai::TurretAIMembers>::showAllAgain(w);
+    air::DeliverPayloadAIUpdate::showAllAgain(w);
+    air::SpectreGunshipUpdate::showAllAgain(w);
+    weapons::MissileLauncherBuildingUpdate::showAllAgain(w);
+    weapons::NeutronMissileUpdate::showAllAgain(w);
+    powers::SpecialAbilityUpdate::showAllAgain(w);
+    powers::BattlePlanUpdate::showAllAgain(w);
+    powers::ParticleUplinkCannonUpdate::showAllAgain(w)
 }
 
 pub fn at(x: Real, y: Real, z: Real) -> Matrix3D {

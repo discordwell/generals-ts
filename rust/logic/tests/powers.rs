@@ -530,3 +530,108 @@ fn mines_of_no_size_are_laid_in_a_moment() {
         assert!(count > 0 && count <= 2000, "{count}")
     }
 }
+
+/// What goes on with somebody after all that has been said: his number, and his smoke, his color or a sound
+fn goesOn(w: &mut World) -> Vec<String> {
+    let mut all = Vec::new();
+    for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
+        let (one, isOn) = match seen {
+            Seen::Loop { name, who, isOn, .. } => (format!("{} hears {}", who.0, String::from_utf8_lossy(&name)), isOn),
+            Seen::Tint { who, tint, isOn } => (format!("{} tint {}", who.0, tint.0), isOn),
+            Seen::Smoke { system, who, pos, slot, .. } => (format!("{} smoke {slot} {} at {}", who.0, system.0, pos.z), true),
+            Seen::Uplink { who, status, .. } => {
+                all.retain(|one: &String| !one.starts_with(&format!("{} uplink", who.0)));
+                (format!("{} uplink {}", who.0, status.0), true)
+            }
+            Seen::SmokeEnds { who, slots } => {
+                all.retain(|one| !slots.clone().any(|slot| one.starts_with(&format!("{} smoke {slot} ", who.0))));
+                continue;
+            }
+            _ => continue,
+        };
+        all.retain(|it| *it != one);
+        if isOn {
+            all.push(one)
+        }
+    }
+    all.sort();
+    all
+}
+
+/// Whoever loads his page again in a room, or comes to watch in the middle of a match, gets the state of another machine: there a house that had been shot at did not smoke, a burning one was not heard, and the poisoned had their usual color.
+#[test]
+fn who_comes_in_the_middle_sees_and_hears_what_goes_on() {
+    for way in WAYS {
+        let make = || {
+            let mut m = Maker::new();
+            let system = m.rules.TheNameKeyGenerator.nameToKey(b"Smoke");
+            let particleSysTemplate = m.rules.TheParticleSystemManager.put(system, ParticleSystemTemplate::default(), false);
+            let mut smokes = TransitionDamageFXModuleData::default();
+            for state in [BodyDamageType::BODY_DAMAGED, BodyDamageType::BODY_REALLYDAMAGED] {
+                let locInfo = FXLocInfo { loc: Coord3D { z: state.0 as Real, ..Default::default() }, ..Default::default() };
+                smokes.m_particleSystem[state.0 as usize][0] = FXDamageParticleSystemInfo { particleSysTemplate, locInfo }
+            }
+            let fire =
+                FlammableUpdateModuleData { m_burningSoundName: "Fire".into(), m_aflameDuration: 9000, m_flameDamageLimitData: 20.0, ..Default::default() };
+            let (smokes, fire) = (m.module::<TransitionDamageFX>(smokes), m.module::<FlammableUpdate>(fire));
+            m.thing("house", &HOUSE, vec![smokes, fire]);
+            let poison = PoisonedBehaviorModuleData { m_poisonDamageIntervalData: 900, m_poisonDurationData: 9000, ..Default::default() };
+            let poison = m.module::<PoisonedBehavior>(poison);
+            let take = m.power("take", SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING, 300, false);
+            let mut takes = m.ability(take, SpecialAbilityUpdateModuleData { m_prepSoundLoop: "Taking".into(), ..Default::default() });
+            takes.push(poison);
+            m.thing("soldier", &SOLDIER, takes);
+            let plan = m.power("plan", SpecialPowerType::SPECIAL_CHANGE_BATTLE_PLANS, 30, false);
+            let base = SpecialPowerModuleData { m_specialPowerTemplate: plan, m_updateModuleStartsAttack: true, ..Default::default() };
+            let changes = BattlePlanUpdateModuleData {
+                m_specialPowerTemplate: plan,
+                m_searchAndDestroyPlanAnimationFrames: 30,
+                m_searchAndDestroyUnpackName: "Unpacks".into(),
+                m_searchAndDestroyIdleName: "Radar".into(),
+                ..Default::default()
+            };
+            let modules = vec![m.module::<SpecialAbility>(SpecialAbilityModuleData { base }), m.module::<BattlePlanUpdate>(changes)];
+            m.thing("center", &HOUSE, modules);
+            m.begin(way)
+        };
+        let mut there = make();
+        let houses = [0.0, 200.0, 400.0, 600.0].map(|y| there.put("house", 2, 0.0, y));
+        let center = there.put("center", 1, 300.0, 0.0);
+        let soldiers = [0.0, 200.0].map(|y| there.put("soldier", 1, -20.0, y));
+        there.seconds(11.0);
+        let mut hurt = |it: Obj, m_damageType, m_amount| {
+            let in_ = DamageInfoInput { m_damageType, m_amount, ..Default::default() };
+            there.w.now(it, |w| Object::attemptDamage(w, it, &mut DamageInfo { in_, ..Default::default() }))
+        };
+        // One damaged, one nearly done for, one that burns, and one as it was
+        hurt(houses[1], DamageType::DAMAGE_EXPLOSION, 55.0);
+        hurt(houses[2], DamageType::DAMAGE_EXPLOSION, 55.0);
+        hurt(houses[2], DamageType::DAMAGE_EXPLOSION, 40.0);
+        hurt(houses[3], DamageType::DAMAGE_FLAME, 21.0);
+        hurt(soldiers[1], DamageType::DAMAGE_POISON, 5.0);
+        there.power(center, 2, None, CommandOption::OPTION_THREE.0 as u32);
+        there.seconds(7.0);
+        there.power(soldiers[0], 1, Some(houses[0]), 0);
+        there.seconds(1.5);
+        let before = goesOn(&mut there.w);
+        let id = |it: Obj| there.w.number(it);
+        let all = [
+            format!("{} smoke 32", id(houses[1])),
+            format!("{} smoke 32", id(houses[2])),
+            format!("{} hears Fire", id(houses[3])),
+            format!("{} hears Radar", id(center)),
+            format!("{} hears Taking", id(soldiers[0])),
+            format!("{} tint", id(soldiers[1])),
+        ];
+        assert!(all.iter().all(|one| before.iter().any(|it| it.starts_with(one))) && before.len() == all.len(), "{way:?}: {before:?}, and not {all:?}");
+
+        let (mut here, mut state) = (make(), Vec::new());
+        there.w.put_state(&mut state);
+        here.w.take_state(&mut &state[..]).unwrap();
+        logic::showAgain(&mut here.w);
+        assert_eq!(goesOn(&mut here.w), before, "{way:?}");
+        there.seconds(2.0);
+        here.seconds(2.0);
+        assert_eq!(here.w.sums(), there.w.sums(), "{way:?}: and the match goes on as it does where nobody has come")
+    }
+}

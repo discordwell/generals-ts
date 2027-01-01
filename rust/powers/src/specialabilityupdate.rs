@@ -553,6 +553,10 @@ impl SpecialAbilityUpdate {
         soundLoop(w, &data.m_prepSoundLoop, true)
     }
 
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(w, |it: &Self| it.m_active && it.m_prepFrames != 0, |w, this| soundLoop(w, &Self::data(w, this).m_prepSoundLoop, true))
+    }
+
     /// The laser goes from his hand, or wherever the files say, to the middle of the target.
     fn initLaser(w: &mut W, this: This, specialObject: Obj, target: Obj) {
         let me = w.me().idx();

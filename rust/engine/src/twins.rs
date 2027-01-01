@@ -1237,7 +1237,7 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             text(to, name);
             to.push(*owner as u32)
         }
-        Seen::Smoke { system, who, pos, slot } => {
+        Seen::Smoke { system, who, pos, slot, .. } => {
             begin(to, Says::SMOKE);
             to.extend([who.0 as u32, *slot]);
             to.extend(coord(pos));

@@ -258,17 +258,15 @@ impl GarrisonContain {
             show(&mut w.be(me), Audience::Thing, Seen::Guns { who, guns })
         }
     }
-    /// To a page that comes in the middle of a game
     pub fn showAllAgain(w: &mut world::World) {
-        for this in w.all::<GarrisonContain>().filter(|this| !w[*this].m_gunsShown.is_empty()).collect::<Vec<_>>() {
-            let guns = w[this].m_gunsShown.clone();
-            if let Some(house) = w.owner::<_, Object>(this) {
-                w.now(house, |w| {
-                    let who = w.getID(house);
-                    show(w, Audience::Thing, Seen::Guns { who, guns })
-                })
-            }
-        }
+        sayAgain(
+            w,
+            |it: &Self| !it.m_gunsShown.is_empty(),
+            |w, this| {
+                let (who, guns) = (w.getID(w.me().idx()), w[this].m_gunsShown.clone());
+                show(w, Audience::Thing, Seen::Guns { who, guns })
+            },
+        )
     }
     /// When somebody has shot last from his window, for as long as the flash is to be seen there.
     fn updateEffects(w: &mut Now, this: Idx<GarrisonContain>) {

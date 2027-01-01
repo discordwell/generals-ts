@@ -565,6 +565,17 @@ impl DeliverPayloadAIUpdate {
         ..ModuleClass::of::<Self>()
     };
 
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |_| true,
+            |w, this: Plane| {
+                let (template, radius) = (w[this].m_data.m_deliveryDecalTemplate.clone(), w[this].m_data.m_deliveryDecalRadius);
+                let player = Object::getPlayerIndex(w, w.me().idx());
+                w[this].m_deliveryDecal.clone().again(w, DECAL, &template, radius, player)
+            },
+        )
+    }
     fn withDecal(w: &mut W, this: Plane, does: impl FnOnce(&mut RadiusDecal, &mut W)) {
         let mut decal = std::mem::take(&mut w[this].m_deliveryDecal);
         does(&mut decal, w);

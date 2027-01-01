@@ -98,6 +98,14 @@ impl MissileLauncherBuildingUpdate {
         }
     }
 
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |it: &Self| it.m_doorState == Door::DOOR_OPEN,
+            |w, this| soundLoop(w, &data::<MissileLauncherBuildingUpdateModuleData>(w, this.idx()).m_openIdleAudio, true),
+        )
+    }
+
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         let (d, me, now) = (data::<MissileLauncherBuildingUpdateModuleData>(w, this.idx()), w.me().idx(), w.getFrame());
         // If we are under construction, any decision we make about door status could be wrong. Our special power module is randomly going to be initialized or not (which would result in him reporting a 0 frame ready, which means we will start open).

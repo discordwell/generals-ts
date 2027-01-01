@@ -130,6 +130,15 @@ impl FlammableUpdate {
         [self.m_burnedEndFrame, self.m_damageEndFrame].into_iter().filter(|it| *it > now).fold(self.m_aflameEndFrame, u32::min) - now
     }
 
+    /// How it burns can be heard.
+    pub fn showAllAgain(w: &mut world::World) {
+        sayAgain(
+            w,
+            |it: &Self| it.m_status == FlammabilityStatusType::FS_AFLAME,
+            |w, this| soundLoop(w, &data::<FlammableUpdateModuleData>(w, this.idx()).m_burningSoundName, true),
+        )
+    }
+
     /// FireSpreadUpdate uses this too.  It is up to me to decide if I am burnable
     pub fn tryToIgnite(w: &mut Now, me: Obj, this: Idx<Self>) {
         deed!(w, FlammableUpdate.tryToIgnite, me);

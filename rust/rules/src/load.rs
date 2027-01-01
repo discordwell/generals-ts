@@ -50,7 +50,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
         b"MultiplayerSettings" => unless!(Rules::parseMultiplayerSettingsDefinition),
         b"ObjectCreationList" => unless!(ObjectCreationListStore::parseObjectCreationListDefinition),
         b"ObjectReskin" => unless!(Rules::parseObjectReskinDefinition),
-        b"ParticleSystem" => unless!(Overridables::<ParticleSystemTemplate>::nameOf),
+        b"ParticleSystem" => unless!(Overridables::<ParticleSystemTemplate>::parseParticleSystemDefinition),
         b"PlayerTemplate" => unless!(Rules::parsePlayerTemplateDefinition),
         b"Rank" => unless!(RankInfoStore::friend_parseRankDefinition),
         b"Science" => unless!(ScienceStore::friend_parseScienceDefinition),

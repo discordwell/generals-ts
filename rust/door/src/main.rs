@@ -9,6 +9,7 @@
 //!         prove=yes        each row that comes is held against what the engine itself lets this player see, and the other way round
 //!         leak=NAME        plants a fault in the door that prove=yes has to find: hidden, inside, fog, health, front, number, late
 //!         words=FILE       the worlds and the letters, for judge/seenrust.ts, from=0 on; seats=2,3 only of these players
+//!         middle=900       each so many 30ths another door is opened out of the state of the game: whether whoever comes then is told of all that goes on
 //!         again=3000       in this 30th of a second the host's machine dies, and another one goes on
 //!         maps=FOLDER      maps of one's own
 //!
@@ -38,6 +39,7 @@
 //!         fights=200 each=20 seconds=10 seed=1 long=yes
 //!         steps=60 against=10      not the small copy but macro mode, the engine with so few steps (docs/macro.md); kinds=yes: each kind by itself
 
+mod middle;
 mod plans;
 mod play;
 mod trial;

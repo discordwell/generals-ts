@@ -42,12 +42,7 @@ impl SubObjectsUpgrade {
             show(w, Audience::Thing, Seen::SubObjects { who, show: on, hide: off })
         }
     }
-    /// A page that comes in the middle of a game has the things out of the state of another machine, and has heard of none of their parts.
     pub fn showAllAgain(w: &mut world::World) {
-        for this in w.all::<SubObjectsUpgrade>().filter(|this| w[*this].m_upgradeMux.m_upgradeExecuted).collect::<Vec<_>>() {
-            if let Some(it) = w.owner::<_, Object>(this) {
-                w.now(it, |w| Self::showParts(w, this))
-            }
-        }
+        sayAgain(w, |it: &Self| it.m_upgradeMux.m_upgradeExecuted, |w, this| Self::showParts(w, this.idx()))
     }
 }
