@@ -39,6 +39,8 @@ test('only who has chosen the other engine keeps his choice, so that all others 
   assert.equal(kept.size, 0)
   assert.equal(wordForOthers(new URLSearchParams()), '')
   assert.equal(wordForOthers(new URLSearchParams(`${word}&threads=4`)), word)
+  assert.equal(wordForOthers(new URLSearchParams(`${word}&pack=some-body/wizard.wars&threads=4`)), `${word}&pack=some-body/wizard.wars`, 'and his pack')
+  assert.equal(wordForOthers(new URLSearchParams('?pack=../wizards')), '')
 })
 
 test('two builds of the engine in Rust are one engine, and the one in TypeScript is another', () => {

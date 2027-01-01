@@ -1,11 +1,14 @@
 // New things of a set: `"Wizard": { like: "Hacker", at: "Barracks", ... }`. They are made before anything else in the set is read, so that the rest of it can speak of them as of everything that the game has.
 
 import { type Change, type CommandButton, type CommandSet, type CommandSetUpgradeModuleData, G, KindOfType, SpecialPowerModuleData, type SpecialPowerTemplate, type ThingTemplate, TheWeaponSlotTypeNames } from '../engine/all.ts'
+import { isAsset } from './assets.ts'
 import { type Entry, Mistake } from './json5.ts'
 import type { Found, Names } from './names.ts'
 
 /** What only a new thing has beside the words of fields.ts */
 export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size', 'picture'] as const
+/** A file of the pack, and not somebody of the game whose picture it is */
+export const isOwnPicture = ({ name, value }: Entry): boolean => name === 'picture' && value.is === 'text' && isAsset(value.text, 'picture')
 const IN_SPELL = ['like', 'about', 'recharge'] as const
 
 /** The places of a bar where a building has its orders. The last two are for the meeting point and for selling. */
@@ -53,7 +56,7 @@ export class Births {
   }
 
   /** One for each side that has the other one */
-  make({ name, line, value }: Entry): void {
+  make({ name, value }: Entry): void {
     if (value.is !== 'group') return
     const its = new Map(value.all.map(entry => [entry.name, entry])), like = its.get('like')!
     // Some sides have two of one name, as those that come by air: the first one does.
@@ -62,17 +65,17 @@ export class Births {
     const title = its.has('name') ? textOf(its.get('name')!, 60) : name, about = its.has('about') ? textOf(its.get('about')!, 500) : ''
     const first = this.nameFor(title), nameLabel = this.words(`PACK:${first}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
     const shoots = its.get('shoots'), size = its.get('size'), picture = its.get('picture'), at = its.get('at'), spells = its.get('spells')
-    if (!at) throw new Mistake(line, `where can one build it? As at: "Barracks"`)
-    const placed = from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0)
-    if (placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
+    // Without a place nobody builds it, and only events bring it.
+    const placed = at ? from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0) : from.map(old => ({ old, bars: [] }))
+    if (at && placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
     for (const [i, { old, bars }] of placed.entries()) {
       const own = i === 0 ? first : this.nameFor(title)
       this.changes.push({ does: '+', kind: 'Object', name: own, like: old.name })
       this.line('Object', own, 'DisplayName', nameLabel)
       if (size) this.line('Object', own, 'Scale', String(this.size(size)))
       if (shoots) this.line('Object', own, 'WeaponSet', this.weaponsOf(shoots, old))
-      this.place(at, bars, old, own, nameLabel, aboutLabel)
-      if (picture) this.picture(picture, old, own)
+      if (at) this.place(at, bars, old, own, nameLabel, aboutLabel)
+      if (picture && !isOwnPicture(picture)) this.picture(picture, old, own, at !== undefined)
       if (spells) this.spells(spells, old, own)
     }
   }
@@ -86,16 +89,17 @@ export class Births {
     return all.find(it => it.side === side) ?? all[0]
   }
   /** He is seen on his button, and below when he is chosen, as somebody else of the game is. */
-  private picture(entry: Entry, old: Found, own: string): void {
+  private picture(entry: Entry, old: Found, own: string, hasButton: boolean): void {
     const other = this.otherOf(entry, old), it = other && templateOf(other.name), small = it ? it.m_pictureName || it.m_buttonImageName : ''
     if (!it || small === '') throw new Mistake(entry.line, `${other?.title ?? textOf(entry, 60)} has no picture`)
     const large = it.getSelectedPortraitImage()?.m_name ?? it.m_selectedPortraitImageName
-    this.line('CommandButton', `${own}_Build`, 'ButtonImage', small)
+    if (hasButton) this.line('CommandButton', `${own}_Build`, 'ButtonImage', small)
     this.line('Object', own, 'ButtonImage', small)
     if (large !== '') this.line('Object', own, 'SelectPortrait', large)
   }
   /** All that somebody else shoots with, as he comes out of his factory */
   private weaponsOf(entry: Entry, old: Found): string {
+    if (textOf(entry, 60).toLowerCase() === 'nothing') return 'Conditions = None'
     const other = this.otherOf(entry, old)
     const set = other && templateOf(other.name).m_weaponTemplateSets.find(set => set.hasAnyWeapons())
     if (!set) throw new Mistake(entry.line, `${other?.title ?? textOf(entry, 60)} has no weapon`)

@@ -19,7 +19,12 @@ import type { PageMap } from '../src/browser/page/pagemaps.ts'
 import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { readOwnModel } from '../src/formats/ownmodel.ts'
+import { sha256 } from '../src/formats/sha256.ts'
+import { shelve } from '../src/packs/address.ts'
+import { openPack, packFile } from '../src/packs/pack.ts'
+import { brandIn } from '../src/packs/brand.ts'
 import { shareFiles } from './host/files.ts'
+import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
 import { Rooms } from './relay/rooms.ts'
 import { ALONE, ENTRY, HAS_MACHINES } from './relay/server.ts'
@@ -28,7 +33,7 @@ import { built } from './rust/built.ts'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
 const TEXTS = ['LICENSE.md', 'NOTICES.md']
-const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm', glb: 'model/gltf-binary' }
+const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm', glb: 'model/gltf-binary', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', json: 'application/json' }
 
 /** Of this folder's own repository, not of one around it. */
 const git = (...words: string[]): string =>
@@ -119,6 +124,18 @@ export function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<s
   return files.set('models.json', Buffer.from(JSON.stringify({ models, men } satisfies PageModels)))
 }
 
+/** The examples of packs/ (docs/packs.md) as their author would put them out: ?pack=examples/wizards is the game of packs/wizards. */
+export function packFiles(folder = join(root, 'packs')): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>()
+  for (const name of existsSync(folder) ? readdirSync(folder) : []) {
+    if (!existsSync(join(folder, name, 'pack.json5'))) continue
+    const own = filesOf(join(folder, name)), { pack, mistakes } = openPack(own)
+    for (const { file, line, text } of mistakes) console.warn(`packs/${name}/${file}:${line}: ${text}`)
+    if (pack) for (const [file, bytes] of shelve({ ...pack, brand: brandIn(pack.head) }, packFile(own), sha256, null)) files.set(`pack-${name}-${file}`, bytes)
+  }
+  return files
+}
+
 /** All files in the folder and below, also those to which a link in it leads now. */
 export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).flatMap(name => {
   const stats = statSync(join(folder, name), { throwIfNoEntry: false })
@@ -127,10 +144,10 @@ export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { rec
 
 /**
  * Hands out the page on this machine alone, with rooms for games against each other. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository.
- * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one. `models` is a folder with other models than those of the repository (docs/own-models.md).
+ * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one. `models` is a folder with other models than those of the repository (docs/own-models.md), and `packs` one with other packs.
  * With `ticket` behind the # of an address, as its end, the page has the games that lie in the folder `games`, as if the player had chosen that.
  */
-export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
+export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string, packs?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
@@ -140,7 +157,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }) }
       // The map of a script in a file of its own: inside of it each worker would hold it too, 77 MB of text in the engine's alone.
       const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'linked' })
-      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models)])
+      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models), ...packFiles(packs)])
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
@@ -191,7 +208,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
   const elsewhere = published(from)
-  for (const [name, content] of [...mapFiles(), ...modelFiles(undefined, elsewhere && `${elsewhere}models/`)]) writeFileSync(join(dist, name), content)
+  for (const [name, content] of [...mapFiles(), ...modelFiles(undefined, elsewhere && `${elsewhere}models/`), ...packFiles()]) writeFileSync(join(dist, name), content)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

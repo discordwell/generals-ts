@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { pictureSize } from '../src/formats/picturesize.ts'
 import { sha256 } from '../src/formats/sha256.ts'
+import { isAddress, readShelf, SHELF, shelve } from '../src/packs/address.ts'
 import { isAsset, mayLook } from '../src/packs/assets.ts'
 import { contrast, NO_BRAND, ownName, readBrand, USUAL } from '../src/packs/brand.ts'
 import { readJson5 } from '../src/packs/json5.ts'
@@ -65,4 +66,23 @@ test('the size of a picture stands in its head', () => {
   webp.set([0xff, 1, 0, 0xff, 2, 0], 24)
   deepEqual(pictureSize(webp), { type: 'image/webp', width: 512, height: 768 })
   for (const bytes of [new Uint8Array(0), new Uint8Array(50), jpeg.subarray(0, 12), Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0), Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1"/>')]) equal(pictureSize(bytes), null)
+})
+
+const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>
+const WIZARDS = { name: 'Wizard Wars', author: 'somebody', version: '1', says: 'Gold.', for: 'Zero Hour', on: '', brand: { ...NO_BRAND, logo: 'men/logo.PNG' }, assets: new Map([['men/logo.PNG', bytesOf('a picture')]]) }
+test('what an author puts out says what it weighs and keeps the versions before it', () => {
+  const first = shelve(WIZARDS, bytesOf('one'), sha256, null), shelf = readShelf(new TextDecoder().decode(first.get(SHELF)))
+  deepEqual([...first.keys()], ['logo.png', 'wizard-wars-1.zip', SHELF])
+  deepEqual(shelf.logo, { file: 'logo.png', size: 9, sum: sha256(bytesOf('a picture')) })
+  deepEqual(shelf.versions, [{ version: '1', file: 'wizard-wars-1.zip', size: 3, sum: sha256(bytesOf('one')) }])
+  const next = readShelf(new TextDecoder().decode(shelve({ ...WIZARDS, version: '1.1' }, bytesOf('two'), sha256, shelf).get(SHELF)))
+  deepEqual(next.versions.map(({ version }) => version), ['1.1', '1'])
+  throws(() => shelve(WIZARDS, bytesOf('another one'), sha256, next), /out already/)
+})
+
+test('an address is that of a repository, and what lies there is looked at', () => {
+  for (const address of ['somebody/wizard-wars', 'a/b.c']) equal(isAddress(address), true, address)
+  for (const address of ['', 'a', 'a/b/c', '../b', 'a/..', 'a/.git', '-a/b', 'a/b?c', 'a/b#c', 'a b/c', 'https://a/b', 'a_b/c', `${'a'.repeat(40)}/b`]) equal(isAddress(address), false, address)
+  const text = new TextDecoder().decode(shelve(WIZARDS, bytesOf('one'), sha256, null).get(SHELF))
+  for (const [from, to] of [['wizard-wars-1.zip', '../x.zip'], ['wizard-wars-1.zip', 'https://x.y/z.zip'], ['logo.png', 'logo.svg'], ['"size": 3', '"size": 99999999'], ['"size": 3', '"size": -3'], ['somebody', 'Electronic Arts'], ['"versions": [', '"versions": [[], '], ['"sum": "', '"sum": "0']]) throws(() => readShelf(text.replace(from!, to!)), Error, to)
 })

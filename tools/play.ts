@@ -105,7 +105,9 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   /** A folder with models of our own instead of those of the repository. */
   models?: string
   /** A folder with a set of enlarged pictures, or its address. */
-  art?: string | undefined
+  art?: string
+  /** A folder with other packs than those of the repository: with `asked: { pack: 'examples/NAME' }` the page is the game of one of them. */
+  packs?: string | undefined
   /** Who draws, a word of the page's address: 'old' is the engine's worker, all else src/browser/page/picture.ts. */
   draw?: string | undefined
   /** The logic is the engine in Rust, on so many threads. '0': the one in TypeScript. Nothing: the usual one. */
@@ -353,8 +355,8 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''

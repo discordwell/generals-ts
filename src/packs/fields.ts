@@ -55,6 +55,7 @@ export const WEAPON: readonly Field[] = [
   field('scatter', 'How far it may miss', '', [0, 500], 'number', 'ScatterRadius'),
   field('scatterInfantry', 'How far it may miss soldiers', '', [0, 500], 'number', 'ScatterRadiusVsInfantry'),
   field('shell', 'How far its shell or missile flies in a second. 999999 and more: it hits at once', '', [10, 1e8], 'speed', 'WeaponSpeed'),
+  field('shove', 'How hard it pushes whoever it hits, and how far around', '', [0, 300], 'number', 'ShockWaveAmount', 'ShockWaveRadius'),
 ]
 export const SLOTS = ['primary', 'secondary', 'tertiary'] as const
 /** How much of a hit gets through, for each kind of damage */

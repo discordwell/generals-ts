@@ -37,8 +37,11 @@ import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
 import { offerMatch } from '../../rust/match/offer.ts'
+import { PackPage } from './brand.ts'
+import { packIn } from '../../packs/address.ts'
 import { chosenEngine, chooseEngine, type Which } from './which.ts'
-import type { Failure, NotKept, Start, Tick } from './worker.ts'
+import type { Failure, NotKept, PackSaid, Start, Tick } from './worker.ts'
+import { hearSound } from './packsound.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
@@ -56,6 +59,13 @@ const door = new Door(isAtStart, () => {
   show()
   write()
 })
+/** The game of a pack (docs/packs.md), when the address of the page names one */
+const pack = packIn(new URLSearchParams(location.search)) === '' ? null : new PackPage(packIn(new URLSearchParams(location.search)))
+const opening = pack?.open().then(() => {
+  pack.show(element('start'))
+  show()
+  write()
+})
 let said: [words: string, act: HTMLElement | ''] = ['', '']
 /** The one line of the start page. */
 const say: Say = (words, act) => {
@@ -66,7 +76,7 @@ const say: Say = (words, act) => {
 function write(): void {
   const isSilent = said[0] === '' && said[1] === ''
   if (isSilent && door.canGoBack) element('note').replaceChildren('You were in a room.', button('Go back?', goBack))
-  else element('note').replaceChildren(...(door.isShut || isSilent ? [door.line] : said))
+  else element('note').replaceChildren(...(door.isShut || isSilent ? [!door.isShut && pack?.line || door.line] : said))
 }
 function goBack(): void {
   takeLastRoom()
@@ -119,11 +129,11 @@ function show(): void {
   const all = finder.offers
   // Who opens the link of a room plays the game of that room.
   const isInvited = isGuest()
-  const offers = isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all
+  const offers = (isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all).filter(game => pack?.isFor(game) ?? true)
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals')
-  element('play').textContent = isCheck ? 'Check my computer' : isInvited ? 'Join' : 'Play Zero Hour'
-  element('first').textContent = isInvited ? 'Join' : 'Play Generals'
+  element('play').textContent = isCheck ? 'Check my computer' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
+  element('first').textContent = isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
   const isReady = offers.length > 0
   const hadFocus = element('none').contains(document.activeElement)
   element('games').hidden = element('row').hidden = !isReady
@@ -242,7 +252,22 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
   toStage(true)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
+  if (!(await getPack())) {
+    toStage(false)
+    return say(pack!.why || `${pack!.shelf?.name ?? pack!.place.address} did not come. Press the button once more.`)
+  }
   play({ isGenerals, rooms: await openRooms(fell), ...(hasEyes && 'isBlind' in window && { isCardIdle: true }) })
+}
+
+/** The pack of this page, once it is here */
+let packFile: Blob | null = null
+/** True when there is none to get, or it is here. */
+async function getPack(): Promise<boolean> {
+  await opening
+  if (!pack || packFile) return true
+  const bytes = await pack.get(words => void (element('progress').textContent = words))
+  if (bytes) packFile = new Blob([bytes])
+  return bytes !== null
 }
 
 /** When an error has ended his game in a room he goes back there by himself, but not for ever: so many times in so many minutes. */
@@ -287,7 +312,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const isPlainRoom = withMods() && codeOfLink() !== '' && ofTab.get(PLAIN_ROOM) === codeOfLink()
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...(pack && packFile && { pack: { address: pack.place.address, file: packFile } }), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -427,6 +452,11 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     else if (isNew) console.warn(words)
     missing.dataset.all = known.join(', ')
   })
+  link.on<{ id: number; sound: Uint8Array<ArrayBuffer> }>('hear', ({ id, sound }) => void hearSound(sound).then(heard => link.send('heard', { id, heard }, heard ? [heard.samples.buffer] : [])))
+  link.on<PackSaid>('pack', ({ name, why, said }) => {
+    if (why !== '') faults.show(`${name} cannot be played. ${why}`)
+    for (const { file, line, text } of said) console.warn(`${name}: ${file}, line ${line}: ${text}`)
+  })
   link.on('quit', () => end(null))
   // The room has become larger or smaller than what the engine was made for. His place there is his as long as he has his token.
   link.on<{ code: string; isForMany: boolean }>('other size', ({ code, isForMany }) => {
@@ -552,6 +582,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
 /** For tools: what they do not say is as in the original. `line` is the address of another relay than the one beside this page, and with `token` another browser is the same player. */
 const playAsTold = async ({ line, token, ...start }: Partial<Start> & { line?: string; token?: number[] }): Promise<void> => {
   const rooms = await openRooms()
+  if (!(await getPack())) throw new Error(`No pack: ${pack!.why}`)
   play({ rooms: rooms && { ...rooms, ...(line && { address: line }), ...(token && { token: Uint8Array.from(token) }) }, ...start, settings: start.settings ?? {} })
 }
 

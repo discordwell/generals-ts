@@ -1,4 +1,4 @@
-// What of a thing can be a file of a pack: its model, its pictures, what it says. The list of a game names them (the line ^ of src/engine/changes.ts), and only the client takes them, so no state of a game goes by any of this. docs/packs.md
+// What of a thing can be a file of a pack: its model, its pictures, what it says. The list of a game names them (the line ^ of src/engine/changes.ts), and only the client takes them, so no state of a game goes by any of this. docs/pack-brand.md
 
 import type { Change } from '../engine/changes.ts'
 
@@ -14,7 +14,7 @@ export const PICTURE = { side: 4096, points: 4 << 20 }
 /** Seconds of what a thing says, and of a piece of music */
 export const SECONDS = { sound: 20, music: 600 }
 
-/** The words for a thing, and for what its author writes them: `pnpm` tools make the table of docs/packs.md out of it. */
+/** The words for a thing, and what each is for: tools/packs.ts makes the table of docs/pack-brand.md out of it. */
 export const LOOKS = {
   model: { sort: 'model', says: 'What it looks like: a `.glb`' },
   picture: { sort: 'picture', says: 'On its button' },

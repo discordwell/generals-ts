@@ -4,6 +4,7 @@
 import {
   ArmorTemplate, G, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse, forgetKinds,
 } from './all.ts'
+import { PACK_ADDRESS, type PackMark } from './packmark.ts'
 
 export const KINDS = ['Object', 'Weapon', 'Armor', 'Locomotor', 'SpecialPower', 'Upgrade', 'Science', 'CommandButton', 'CommandSet'] as const
 /** What has numbers of its own, by the word with which its block begins in a file */
@@ -27,9 +28,6 @@ export type Change =
   /** What is seen or heard of it is a file of the pack (docs/packs.md). No state goes by it: it is for the client alone, `Looks`. */
   | { does: '^'; kind: Kind; name: string; what: string; file: string }
 
-/** The pack out of which a list was made. `address`: author/pack, where others can get it, or ''. `sum`: SHA-256 of its one file */
-export interface PackMark { address: string; version: string; sum: string }
-
 export interface Changes {
   name: string
   version: string
@@ -43,9 +41,6 @@ export interface Changes {
 const FORM = 'B1'
 /** What a set can have at most, also one that comes from somebody else. */
 export const MOST = { text: 0x10000, list: 0x40000, changes: 5000, name: 60 } as const
-
-/** As `?pack=` and the list say where a pack lies: that is a repository at GitHub, and its names have no other letters */
-export const PACK_ADDRESS = /^[A-Za-z\d](?:[A-Za-z\d-]{0,38})\/(?!\.)[\w.-]{1,100}$/
 
 const utf8 = new TextEncoder()
 /** Stands in the settings of a game behind its slots, so nothing of it means something there or here. */
@@ -149,8 +144,20 @@ function found<T>(it: T | null | undefined, name: string): T {
 }
 const isFree = (it: unknown, name: string): void => { if (it) throw new Error(`INI_INVALID_DATA: there is one already: ${name}`) }
 
-/** Whoever shows things takes the files of the pack from it (src/packs/looks.ts), and gives the way back. Without it, and where a file is of no use, the game's own stay. */
-export const Looks = { put: null as ((look: Extract<Change, { does: '^' }>) => (() => void) | null) | null }
+/**
+ * What the client shows and plays of a pack: src/packs/looks.ts fills it. Without it, and where a file is of no use, the game's own stay, so that everybody can play with everybody.
+ * No state of a game goes by any of this, and it makes no name key: whoever has the files counts as far as whoever has not.
+ */
+export const Looks = {
+  /** Gives the way back. */
+  put: null as ((look: Extract<Change, { does: '^' }>, pack: PackMark | null) => (() => void) | null) | null,
+  /** By the names of things: the sounds that a file of the pack takes the place of, each with the other one */
+  sounds: new Map<string, Map<string, string>>(),
+  /** What is heard when somebody of this name dies */
+  dies: new Map<string, string>(),
+}
+/** The logic names a sound of the game's, and a thing of a pack has another one. */
+export const soundOf = (name: string, thing: ThingTemplate | null | undefined): string => (Looks.sounds.size === 0 || !thing ? name : Looks.sounds.get(thing.getName())?.get(name) ?? name)
 
 const thingNamed = (name: string): ThingTemplate => found(G.TheThingFactory!.findTemplate(name, false), name).friend_getFinalOverride()
 /**
@@ -355,7 +362,7 @@ function ban({ kind, name }: Extract<Change, { does: '-' }>): void {
   Bans.on = true
 }
 
-function changeOne(change: Change): void {
+function changeOne(change: Change, pack: PackMark | null): void {
   switch (change.does) {
     case '=': return changeLine(change)
     case '+': return newLike(change)
@@ -368,7 +375,7 @@ function changeOne(change: Change): void {
       Bans.on = true
       return
     case '^': {
-      const back = Looks.put?.(change)
+      const back = Looks.put?.(change, pack)
       if (back) undo.push(back)
     }
   }
@@ -388,7 +395,7 @@ export function applyChanges(list: string): void {
   undo.push(() => G.TheGameText!.m_ownStrings.clear())
   for (const change of changes.all) {
     try {
-      changeOne(change)
+      changeOne(change, changes.pack ?? null)
     } catch (error) {
       applyChanges('')
       throw new Error(`${[change.does, ...wordsOf(change)].join(' ')}: ${(error as Error).message}`, { cause: error })

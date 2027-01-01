@@ -191,6 +191,7 @@ const SPELLS: [&str; 5] = ["OCLSpecialPower", "CashHackSpecialPower", "SpyVision
 fn isWord(kind: Kind, field: &[u8]) -> bool {
     let words: &[&str] = match kind {
         Kind::Object => &["DisplayName", "CommandSet", "WeaponSet", "Prerequisites", "ButtonImage", "SelectPortrait"],
+        Kind::Weapon => &["ProjectileObject"],
         Kind::CommandButton => &["Object", "SpecialPower", "TextLabel", "DescriptLabel", "ButtonImage"],
         Kind::CommandSet => &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"],
         Kind::SpecialPower => &["RequiredScience", "PublicTimer", "SharedSyncedTimer", "ShortcutPower"],

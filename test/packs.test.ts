@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { type Changes, MOST, PRO_SETS, readChanges, writeChanges } from '../src/engine/all.ts'
 import { distance } from '../src/packs/json5.ts'
 import { Mistake, type Node, readJson5 } from '../src/packs/json5.ts'
-import { ENDS_FILE, ends, READY_FILE, ready, written } from '../tools/packs.ts'
+import { ENDS_FILE, ends, looks, READY_FILE, ready, written } from '../tools/packs.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -75,6 +75,7 @@ test('a wrong name is known again', () => {
 
 test('docs/balance.md has the words of the code, the engine in Rust their ends, and the page the ready sets of rules/', () => {
   assert.equal(readFileSync(join(import.meta.dirname, '../docs/balance.md'), 'utf8'), written(), 'run node tools/packs.ts')
+  assert.equal(readFileSync(join(import.meta.dirname, '../docs/pack-brand.md'), 'utf8'), looks(), 'run node tools/packs.ts')
   assert.equal(readFileSync(READY_FILE, 'utf8'), ready(), 'run node tools/packs.ts')
   // rustfmt may have put a line another way.
   const words = (text: string): string => text.replace(/[\s,]+/g, '')

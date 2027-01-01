@@ -1,0 +1,74 @@
+# The look of a pack, and where it lies
+
+A [pack](packs.md) is a game of its own, under the name of whoever made it. `?pack=author/pack` behind the address of the page opens it: with its logo, its picture, its colours and its sentence. The sentence of Electronic Arts stays at the top of the page, and at the foot stands who has made the pack and on what it builds.
+
+## What it says of itself
+
+In `pack.json5`:
+
+```json5
+{
+  name: "Wizard Wars", author: "somebody", version: "1.2", for: "Zero Hour",
+  says: "Your wizards make gold. At night the dead want it back.",
+  brand: {
+    logo: "logo.png", title: "title.jpg",                            // files in assets/
+    colors: { mark: "#e8c04a", ink: "#eef0ff", back: "#14152c" },    // the button, the words, and what lies behind them
+  },
+}
+```
+
+- **The logo** is shown some 60 points high, the title picture 21 to 9, in the middle of what is there. PNG, JPEG or WebP, 1 MB each, since they come before anything else does.
+- **Colours** have to be readable: `ink` on `back` with a contrast of 4.5, as the guidelines for the web ask for it.
+- **A name of its own:** no pack goes by the name of Electronic Arts.
+
+What is wrong in a brand is left out, and the author hears of it.
+
+## What of a thing can be a file
+
+New things and those of the game alike, in `rules/`:
+
+```json5
+"Wizard": {
+  like: "Ranger", at: "Barracks", model: "wizard.glb", picture: "wizard.png",
+  sounds: { made: "ready.ogg", select: ["yes.ogg", "what.ogg"], move: "go.ogg", attack: "fire.ogg", die: "ah.ogg" },
+  primary: { throws: "fireball.glb" },
+},
+```
+
+<!-- looks -->
+
+| Word | | File |
+|---|---|---|
+| `model` | What it looks like: a `.glb` | glb, 16 MB |
+| `picture` | On its button | png, jpg, jpeg, webp, 4 MB |
+| `portrait` | Below, when it is chosen. Without one it is the picture of the button | png, jpg, jpeg, webp, 4 MB |
+| `sounds: made` | When it comes out of its factory | ogg, mp3, wav, 8 MB |
+| `sounds: select` | When it is chosen | ogg, mp3, wav, 8 MB |
+| `sounds: move` | When it is sent somewhere | ogg, mp3, wav, 8 MB |
+| `sounds: attack` | When it is sent against somebody | ogg, mp3, wav, 8 MB |
+| `sounds: die` | When it dies | ogg, mp3, wav, 8 MB |
+<!-- /looks -->
+
+`throws` stands with a weapon and says what its shell looks like, for a weapon whose shell one sees.
+
+- **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
+- **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
+- **Whatever is broken, too large or of another kind** leaves the game's own in its place, with a word to the author in the console of the browser. No state of a game goes by a picture or a sound, so somebody without them plays with everybody else.
+
+## Where it lies
+
+Its address is that of a repository at GitHub: `somebody/wizard-wars` is github.com/somebody/wizard-wars, and nobody else can put anything there. Into the root of it goes what this writes:
+
+    node tools/pack.ts put FOLDER REPOSITORY
+
+That is the one file of this version, the logo, the picture, and `versions.json`, which says of each version how large it is and its SHA-256. Versions that were there stay, so running games and recordings keep theirs, and one that is out cannot be changed any more: another one gets the next number.
+
+- The page says what a pack weighs before it comes. It comes when somebody presses Play, and has to have the size and the sum that stand there.
+- It stays in the browser, up to 512 MB of all packs together. The next time nothing comes.
+- GitHub hears neither from which page it is asked nor for whom.
+- Nothing of it is asked for over the net while one plays.
+- The link of a room has `?pack=` in it, so whoever comes by it finds the same game.
+
+The examples in `packs/` come with the page: `?pack=examples/wizards`.
+
+Try it: `node tools/packpages.ts FOLDER` goes through all of this in a browser without a window.

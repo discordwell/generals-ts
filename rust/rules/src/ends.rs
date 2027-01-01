@@ -32,6 +32,8 @@ pub(crate) const ENDS: &[(&str, &str, Form, bool, f64, f64, usize)] = &[
     ("Weapon", "ScatterRadius", Form::Number, true, 0.0, 500.0, 1),
     ("Weapon", "ScatterRadiusVsInfantry", Form::Number, true, 0.0, 500.0, 1),
     ("Weapon", "WeaponSpeed", Form::Speed, true, 10.0, 100000000.0, 1),
+    ("Weapon", "ShockWaveAmount", Form::Number, true, 0.0, 300.0, 1),
+    ("Weapon", "ShockWaveRadius", Form::Number, false, 0.0, 300.0, 1),
     ("Armor", "Armor", Form::Share, true, 0.0, 10.0, 1),
     ("Upgrade", "BuildCost", Form::Whole, true, 0.0, 50000.0, 1),
     ("Upgrade", "BuildTime", Form::Number, true, 0.1, 3600.0, 1),

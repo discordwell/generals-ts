@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: FXList.h and FXList.cpp.
 
 import {
-  AudioEventRTS, CellShroudStatus, ConvertDurationFromMsecsToFrames, Coord3D, type FieldParse, G, GameClientRandomValue, GameClientRandomValueReal, GameClientRandomVariable, INI, Matrix3D, NAMEKEY,
+  AudioEventRTS, CellShroudStatus, ConvertDurationFromMsecsToFrames, Coord3D, type FieldParse, G, GameClientRandomValue, GameClientRandomValueReal, GameClientRandomVariable, INI, Looks, Matrix3D, NAMEKEY,
   type NameKeyType, type Object, ObjectShroudStatus, PI, ParticleSystemInfo_EmissionVolumeType, REAL_TO_INT_CEIL, RGBColor, type Ref, Scorches, SubsystemInterface, TerrainScorchFXNugget_scorchTypeNames,
   Vector3, ViewShakeFXNugget_shakeTypeNames, View_CameraShakeType, gm_atan2f, gm_cosf, gm_sinf, stricmp, sum3, theTypeTable,
 } from './all.ts'
@@ -77,6 +77,7 @@ export abstract class FXNugget {
 }
 
 class SoundFXNugget extends FXNugget {
+  private static lastDead = 0
   m_soundName: string = ''
 
   override doFXPos(primary: Coord3D | null): void {
@@ -88,7 +89,11 @@ class SoundFXNugget extends FXNugget {
   }
 
   override doFXObj(primary: Object | null, secondary: Object | null = null): void {
-    const sound = new AudioEventRTS(this.m_soundName)
+    // A thing of a pack dies with a sound of its own, once, in the place of all that the game has for it.
+    const own = Looks.dies.size > 0 && primary?.isEffectivelyDead() ? Looks.dies.get(primary.getTemplate()!.getName()) : undefined
+    if (own !== undefined && SoundFXNugget.lastDead === primary!.getID()) return
+    if (own !== undefined) SoundFXNugget.lastDead = primary!.getID()
+    const sound = new AudioEventRTS(own ?? this.m_soundName)
     if (primary) {
       sound.setPlayerIndex(primary.getControllingPlayer()!.getPlayerIndex())
       sound.setPosition(primary.getPosition())

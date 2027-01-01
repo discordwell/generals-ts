@@ -5,6 +5,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { LOOKS, SORTS } from '../src/packs/assets.ts'
 import { ALSO, ARMOR, BLOCKS, BODY, type Field, POWER, RANK, SCIENCE, THING, type Unit, UPGRADE, WAY, WEAPON } from '../src/packs/fields.ts'
 
 const number = (n: number, unit: Unit): string => (unit === '%' ? `${n * 100}%` : unit === '$' ? `$${n}` : unit === 's' && n > 0 ? `${Number(n.toPrecision(2))} s` : String(n))
@@ -26,6 +27,13 @@ export function tables(): string {
 }
 const FILE = join(import.meta.dirname, '../docs/balance.md'), BETWEEN = /(<!-- fields -->\n)[^]*(<!-- \/fields -->)/
 export const written = (): string => readFileSync(FILE, 'utf8').replace(BETWEEN, (_, before: string, after: string) => `${before}\n${tables()}${after}`)
+
+/** What of a thing can be a file of its pack: docs/pack-brand.md */
+const LOOKS_FILE = join(import.meta.dirname, '../docs/pack-brand.md')
+export const looks = (): string => readFileSync(LOOKS_FILE, 'utf8').replace(/(<!-- looks -->\n)[^]*(<!-- \/looks -->)/, (_, before: string, after: string) => {
+  const rows = Object.entries(LOOKS).map(([what, { sort, says }]) => `| \`${sort === 'sound' ? `sounds: ${what}` : what}\` | ${says} | ${SORTS[sort].endings.join(', ')}, ${SORTS[sort].most >> 20} MB |`)
+  return `${before}\n${['| Word | | File |', '|---|---|---|', ...rows].join('\n')}\n${after}`
+})
 
 /** In the order in which the page offers them */
 const READY = ['usual', 'free-for-all', 'teams']
@@ -50,6 +58,7 @@ export function ends(): string {
 
 if (process.argv[1] === import.meta.filename) {
   writeFileSync(FILE, written())
+  writeFileSync(LOOKS_FILE, looks())
   writeFileSync(READY_FILE, ready())
   writeFileSync(ENDS_FILE, ends())
 }

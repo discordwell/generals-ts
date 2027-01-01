@@ -1,6 +1,6 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, noteAttack, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, SpecialPowerType, StaticNameKey,
+  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, noteAttack, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, soundOf, SpecialPowerType, StaticNameKey,
 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
 
@@ -34,7 +34,7 @@ export function hear(words: Words, isMine: boolean): void {
   // Against others he has heard it at his click already (answerPlacing).
   if (name === 'PlaceBuilding' && G.TheNetwork && G.TheGameLogic!.findObjectByID(who)?.isLocallyControlled()) return
   if (!isMine) return
-  const sound = who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos)
+  const sound = who ? AudioEventRTS.of_ObjectID(soundOf(name, G.TheGameLogic!.findObjectByID(who)?.getTemplate()), who) : AudioEventRTS.of_Coord3D(name, pos)
   if (owner !== 0) sound.setPlayerIndex(owner)
   G.TheAudio!.addAudioEvent(sound)
 }

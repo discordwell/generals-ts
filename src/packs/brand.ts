@@ -99,3 +99,14 @@ export function readColors(node: Node): Colors {
   }
   return colors
 }
+/** Of what stands in pack.json5. What is wrong in it `tell` hears, and stays as it is without a brand. */
+export function brandIn(head: readonly Entry[], tell: (mistake: Mistake) => void = () => {}): Brand {
+  const entry = head.find(({ name }) => name === 'brand')
+  try {
+    return entry ? readBrand(entry.value, tell) : NO_BRAND
+  } catch (error) {
+    if (!(error instanceof Mistake)) throw error
+    tell(error)
+    return NO_BRAND
+  }
+}

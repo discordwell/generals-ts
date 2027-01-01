@@ -44,6 +44,8 @@ import { aside } from './lineaside.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
+import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf } from './packwork.ts'
+import { wear } from '../../packs/looks.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
@@ -103,6 +105,8 @@ export interface Start {
   rooms?: Rooms | null
   /** A match that another machine plays and this page only shows: where that is, and his ticket, 32 hexadecimal digits. */
   match?: { addresses: string[]; ticket: string } | undefined
+  /** The pack of this page (docs/packs.md), and where it has come from */
+  pack?: { address: string; file: Blob } | null
   /** What the last start has read, and each of the last maps (hosted.ts). */
   before?: string[]
   mapsRead?: Record<string, Notes>
@@ -115,6 +119,9 @@ export interface NotKept {
   hasStorage: boolean
   reason: string
 }
+
+/** Of the pack of this page: why it cannot be played, or '', and what is left out of it */
+export interface PackSaid { name: string; why: string; said: { file: string; line: number; text: string }[] }
 
 /** An error that has ended the game. */
 export interface Failure {
@@ -247,6 +254,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', language ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
+  if (given.pack) {
+    here = await openHere(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address)
+    mountMaps(here.pack)
+  }
   await Promise.all([startGDI(isGenerals ? generals : zeroHour), readBefore([...zeroHour, ...generals], before)])
 
   canvas = new OffscreenCanvas(width, height)
@@ -369,6 +380,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
+  if (here) await wearPack(here)
   focus(true)
   if (trial) skirmish = trialSkirmish()
   if (skirmish || armies) {
@@ -585,6 +597,7 @@ function showRules(): void {
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
+  if (game) takePack()
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
@@ -608,6 +621,46 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
   pref.setReach(reach)
   pref.write()
 })
+// ---- the pack of this page
+
+let here: PackHere | null = null
+/** Its list, and the game or the room that has it already: whoever takes it out there again has his way. */
+let packRules = { list: '', pro: '' }
+let hasPack: unknown = null
+const listening = new Map<number, (heard: Heard | null) => void>()
+link.on<{ id: number; heard: Heard | null }>('heard', ({ id, heard }) => {
+  listening.get(id)?.(heard)
+  listening.delete(id)
+})
+let sounds = 0
+async function wearPack(now: PackHere): Promise<void> {
+  try {
+    packRules = rulesOf(now)
+    wear(await makeReady(now, packRules.list, sound => new Promise(resolve => {
+      listening.set(++sounds, resolve)
+      link.send('hear', { id: sounds, sound })
+    })))
+  } catch (error) {
+    here = null
+    link.send('pack', { name: now.pack.name, why: (error as Error).message, said: [] } satisfies PackSaid)
+    return
+  }
+  link.send('pack', { name: now.pack.name, why: '', said: now.said } satisfies PackSaid)
+}
+/** Whoever makes a game on the page of a pack plays that pack. */
+function takePack(): void {
+  const game = G.TheLAN ? G.TheLAN.AmIHost() ? G.TheLAN.m_lobby.room?.code : null : G.TheSkirmishGameInfo
+  if (!here || !game || game === hasPack) return
+  hasPack = game
+  if (G.TheLAN) {
+    if (packRules.pro !== '') G.TheLAN.RequestGameSetting('pro', packRules.pro)
+    G.TheLAN.RequestBalance(packRules.list)
+  } else {
+    if (packRules.pro !== '') G.TheSkirmishGameInfo!.setProRules(packRules.pro)
+    G.TheSkirmishGameInfo!.setBalance(packRules.list)
+  }
+}
+
 /** A balance set that somebody has written here, to be looked at or to be taken. */
 link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
   // It is looked at by doing it and taking it back, and with it would go what the game has that began while somebody was writing.

@@ -1,0 +1,131 @@
+// The pack of a game in the engine's worker: its file is opened, its rules are compiled with the numbers of the player's own copy, and of its files those that somebody has in the game are made into what the engine reads (src/packs/looks.ts).
+// A file that is broken or too large is left out with a word for the author, and everybody plays with the game's own in its place.
+
+import { type Changes, MapUtilFile, mountFolder, type PackMark, readChanges } from '../../engine/all.ts'
+import { pictureSize } from '../../formats/picturesize.ts'
+import { soundSeconds } from '../../formats/soundlength.ts'
+import { encodeWav, parseWav } from '../../formats/wav.ts'
+import { LOOKS, type Look, PICTURE, SECONDS } from '../../packs/assets.ts'
+import { type Brand, brandIn } from '../../packs/brand.ts'
+import { compile, type Compiled } from '../../packs/compile.ts'
+import type { AtHand } from '../../packs/looks.ts'
+import { openPack, type Pack, type Said, sumOf, unpackFile, whereIs } from '../../packs/pack.ts'
+
+type Bytes = Uint8Array<ArrayBuffer>
+/** What the page makes of a sound, since no worker can (main.ts): whole numbers, the channels side by side */
+export interface Heard { channels: number; rate: number; samples: Int16Array<ArrayBuffer> }
+export type Hear = (sound: Bytes) => Promise<Heard | null>
+
+export interface PackHere {
+  mark: PackMark
+  pack: Pack
+  brand: Brand
+  /** For its author: what is left out, and why */
+  said: Said[]
+}
+
+/** Before the engine is there. Throws with a word for people when it cannot be played. `address`: from where it has come, or '' */
+export async function openHere(bytes: Bytes, address: string): Promise<PackHere> {
+  const files = await unpackFile(bytes), { pack, mistakes, notes } = openPack(files)
+  const told = (all: readonly Said[]): string => all.slice(0, 3).map(({ file, line, text }) => `${file}, line ${line}: ${text}`).join('. ')
+  if (!pack) throw new Error(told(mistakes))
+  const mark: PackMark = { address, version: pack.version, sum: sumOf(files) }
+  const said = [...notes], brand = brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message }))
+  return { mark, pack, brand, said }
+}
+/** With the rules of the player's own copy. Throws like openHere. */
+export function rulesOf({ mark, pack }: PackHere): Pick<Compiled, 'list' | 'pro'> {
+  const { list, pro, mistakes } = compile(pack.set, { mark, files: new Set(pack.assets.keys()) })
+  if (mistakes.length > 0) {
+    throw new Error(mistakes.slice(0, 3).map(({ line, text }) => {
+      const at = whereIs(pack.set, line)
+      return `${at.file}, line ${at.line}: ${text}`
+    }).join('. '))
+  }
+  return { list, pro }
+}
+
+/** The files that the lines of a list name */
+const named = ({ all }: Changes, sort: string): Set<string> => new Set(all.flatMap(change => (change.does === '^' && LOOKS[change.what as Look]?.sort === sort ? [change.file] : [])))
+
+/** As much as a picture has, and no more than the card needs for a button or a portrait, or for the whole screen */
+const sizeFor = (points: number, most: number): number => Math.min(most, 2 ** Math.ceil(Math.log2(Math.max(1, points))))
+async function textureOf(bytes: Bytes, widest: number, highest: number): Promise<{ width: number; height: number; tga: Bytes }> {
+  const size = pictureSize(bytes)
+  if (!size) throw new Error('it is no PNG, JPEG or WebP')
+  const { width, height, type } = size
+  if (width === 0 || height === 0 || width > PICTURE.side || height > PICTURE.side || width * height > PICTURE.points) throw new Error(`it has ${width} by ${height} points, and ${PICTURE.side} are the most on a side, ${PICTURE.points >> 20} million in all`)
+  const picture = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none' }).catch(() => { throw new Error('it is broken') })
+  const canvas = new OffscreenCanvas(sizeFor(width, widest), sizeFor(height, highest)), pen = canvas.getContext('2d', { willReadFrequently: true })!
+  pen.imageSmoothingQuality = 'high'
+  pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  picture.close()
+  return { width, height, tga: tgaOf(canvas.width, canvas.height, pen.getImageData(0, 0, canvas.width, canvas.height).data) }
+}
+/** Blue, green, red, alpha, from below */
+export function tgaOf(width: number, height: number, points: Uint8ClampedArray | Uint8Array): Bytes {
+  const tga = new Uint8Array(18 + 4 * width * height)
+  tga.set([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, width & 255, width >> 8, height & 255, height >> 8, 32, 8])
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const from = 4 * ((height - 1 - y) * width + x), to = 18 + 4 * (y * width + x)
+    tga[to] = points[from + 2]!
+    tga[to + 1] = points[from + 1]!
+    tga[to + 2] = points[from]!
+    tga[to + 3] = points[from + 3]!
+  }
+  return tga
+}
+async function waveOf(bytes: Bytes, hear: Hear): Promise<Bytes> {
+  const seconds = soundSeconds(bytes)
+  if (!(seconds > 0)) throw new Error('it is no OGG, MP3 or WAV')
+  if (seconds > SECONDS.sound) throw new Error(`it lasts ${Math.round(seconds)} seconds, and ${SECONDS.sound} are the most`)
+  const wav = parseWav((at, count) => bytes.subarray(at, at + count), bytes.length)
+  if (wav && wav.channels <= 2 && wav.bits <= 16) return bytes
+  const heard = await hear(bytes)
+  if (!heard) throw new Error('this browser cannot play it') // Safari from before 2025 knows no OGG.
+  return encodeWav(heard.channels, heard.rate, heard.samples)
+}
+
+/** So much room may all pictures take that lie ready in memory. */
+const ROOM = 64 << 20
+
+/** Makes ready what the things of this list have of the pack. */
+export async function makeReady({ mark, pack, brand, said }: PackHere, list: string, hear: Hear): Promise<AtHand> {
+  const pictures = new Map<string, { width: number; height: number; tga: Bytes }>(), sounds = new Map<string, Bytes>(), changes = readChanges(list)!
+  let room = ROOM
+  const attempt = async (file: string, act: (bytes: Bytes) => Promise<void>): Promise<void> => {
+    try {
+      const bytes = pack.assets.get(file)
+      if (!bytes) throw new Error('it is not there')
+      await act(bytes)
+    } catch (error) {
+      said.push({ file: `assets/${file}`, line: 1, text: (error as Error).message })
+    }
+  }
+  const picture = (file: string, widest: number, highest: number): Promise<void> => attempt(file, async bytes => {
+    const made = await textureOf(bytes, widest, highest)
+    if ((room -= made.tga.length) < 0) throw new Error('all pictures together are too large')
+    pictures.set(file, made)
+  })
+  for (const file of named(changes, 'picture')) await picture(file, 512, 512)
+  if (brand.title !== '') await picture(brand.title, 2048, 1024)
+  for (const file of named(changes, 'sound')) await attempt(file, async bytes => void sounds.set(file, await waveOf(bytes, hear)))
+  return { sum: mark.sum, pictures, sounds, models: new Set([...named(changes, 'model')].filter(file => pack.assets.has(file))) }
+}
+
+/** The maps of the pack beside those that come with the page */
+export function mountMaps({ maps }: Pack): void {
+  const folders = new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/'))))
+  for (const name of folders) {
+    const all = new Map([...maps].filter(([path]) => path.startsWith(`${name}/`)).map(([path, bytes]) => [path.slice(name.length + 1), bytes]))
+    mountFolder(`Maps\\${name}`, {
+      list: () => [...all].map(([name, { length }]) => ({ name, isDirectory: false, size: length, time: 0 })),
+      read(path, offset, buffer) {
+        const part = all.get(path)!.subarray(offset, offset + buffer.length)
+        buffer.set(part)
+        return part.length
+      },
+    })
+  }
+  MapUtilFile.m_ownMaps = [...MapUtilFile.m_ownMaps.filter(name => !folders.has(name)), ...folders]
+}

@@ -3,11 +3,16 @@
  *
  *   node tools/pack.ts check FOLDER|FILE [GAME]      what is wrong with it, by file and line. With GAME, the folder of the player's own copy of Zero Hour, also what its rules and events say, and what they make different. --generals: GAME is Generals
  *   node tools/pack.ts pack FOLDER [FILE]            one file, FOLDER.zip if nobody says another name. The same folder gives the same bytes on each machine
+ *   node tools/pack.ts put FOLDER REPOSITORY         what an author puts out: the file of this version, its logo and title picture, and versions.json with what it weighs, into the folder of his repository. What goes to
+ *                                                    github.com/author/pack from there is the game ?pack=author/pack. Versions that were there stay, so running games and recordings keep theirs
  *   node tools/pack.ts unpack FILE FOLDER            the folder again, which must not be there yet
  */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
+import { sha256 } from '../src/formats/sha256.ts'
+import { readShelf, SHELF, shelve, weightOf } from '../src/packs/address.ts'
+import { brandIn } from '../src/packs/brand.ts'
 import { type Files, LARGEST, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 
 /** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
@@ -69,6 +74,15 @@ if (process.argv[1] === import.meta.filename) {
       console.log(`${file}: ${(bytes.length / 1024).toFixed(0)} KB, ${sumOf(files)}`)
     }
     end(mistakes.length === 0)
+  } else if (what === 'put' && from && to) {
+    const files = filesOf(from), { pack, mistakes } = openPack(files), said: Said[] = [...mistakes], at = join(to, SHELF)
+    const brand = pack && brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message }))
+    for (const one of said) console.error(shown(one))
+    if (pack && brand && said.length === 0) for (const [name, bytes] of shelve({ ...pack, brand }, packFile(files), sha256, existsSync(at) ? readShelf(readFileSync(at, 'utf8')) : null)) {
+      writeFileSync(join(to, name), bytes)
+      console.log(`${name}: ${weightOf(bytes.length)}`)
+    }
+    end(said.length === 0)
   } else if (what === 'unpack' && from && to) {
     if (existsSync(to)) throw new Error(`${to} is there already`)
     const files = await unpackFile(new Uint8Array(readFileSync(from))), { mistakes } = openPack(files)
@@ -82,7 +96,7 @@ if (process.argv[1] === import.meta.filename) {
     }
     end(mistakes.length === 0)
   } else {
-    console.error('usage: node tools/pack.ts check FOLDER|FILE [GAME] | pack FOLDER [FILE] | unpack FILE FOLDER')
+    console.error('usage: node tools/pack.ts check FOLDER|FILE [GAME] | pack FOLDER [FILE] | put FOLDER REPOSITORY | unpack FILE FOLDER')
     end(false)
   }
 }

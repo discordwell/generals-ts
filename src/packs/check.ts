@@ -33,7 +33,8 @@ const fits = (fields: readonly Field[] | undefined, ini: string, value: string):
 
 /** Lines of new things and their buttons, which say who somebody is and no number */
 const WORDS: Partial<Record<Kind, Record<string, RegExp>>> = {
-  Object: { DisplayName: LABEL, CommandSet: NAME, ButtonImage: NAME, SelectPortrait: NAME, WeaponSet: /^Conditions = None(,Weapon = (PRIMARY|SECONDARY|TERTIARY) [\w.\-]+)+$/, Prerequisites: /^((Object = [\w.\- ]+|Science = [\w.\-]+)(,|$))*$/ },
+  Object: { DisplayName: LABEL, CommandSet: NAME, ButtonImage: NAME, SelectPortrait: NAME, WeaponSet: /^Conditions = None(,Weapon = (PRIMARY|SECONDARY|TERTIARY) [\w.\-]+)*$/, Prerequisites: /^((Object = [\w.\- ]+|Science = [\w.\-]+)(,|$))*$/ },
+  Weapon: { ProjectileObject: NAME },
   CommandButton: { Object: NAME, SpecialPower: NAME, ButtonImage: NAME, TextLabel: LABEL, DescriptLabel: LABEL },
   CommandSet: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [String(i + 1), NAME])),
   SpecialPower: { RequiredScience: NAME, PublicTimer: /^No$/, SharedSyncedTimer: /^No$/, ShortcutPower: /^No$/ },

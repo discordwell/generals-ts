@@ -1,13 +1,17 @@
 // A balance set as somebody writes it becomes the plain list that both engines understand (src/engine/changes.ts). This happens once, before the game and outside of it, with the numbers and the words of the player's own copy. So
 // names, languages and shares are settled by then. docs/balance.md is the chapter.
 
-import { applyChanges, type Change, type Kind, MOST, readPro, RTS, withRulesOfFiles, writeChanges } from '../engine/all.ts'
-import { Births, isNew, NEW } from './births.ts'
+import { applyChanges, type Change, G, type Kind, MOST, type PackMark, readPro, RTS, withRulesOfFiles, writeChanges } from '../engine/all.ts'
+import { isAsset, isLook, type Look, LOOKS, type Sort } from './assets.ts'
+import { Births, isNew, isOwnPicture, NEW } from './births.ts'
 import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
 import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
 import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
+import { FILE_IN_SET } from './pack.ts'
 
+/** The pack in which a set stands, and its files below assets/ */
+export interface InPack { mark: PackMark; files: ReadonlySet<string> }
 /** Something that its writer should know, with the line of the file */
 export interface Word { line: number; text: string }
 export interface Compiled {
@@ -75,10 +79,15 @@ class Compiler {
   /** Of what a thing does only now: nobody has to hear that a number of it is the usual one. */
   private readonly fresh = new Set<Cell>()
   private readonly changed = new Set<Cell>()
+  private readonly pack: InPack | null
+  /** Who is seen or heard by a file of the pack, and shells that only look otherwise. */
+  private readonly looks: Change[] = []
+  private readonly shells: Change[] = []
 
   /** `before` has read a part of the set already, with fewer names. */
-  constructor(names: Names, before?: Compiler) {
+  constructor(names: Names, pack: InPack | null, before?: Compiler) {
     this.names = names
+    this.pack = pack
     this.mistakes = before?.mistakes ?? []
     this.notes = before?.notes ?? []
   }
@@ -118,10 +127,11 @@ class Compiler {
     // A new thing is called by its name, whatever it is called here.
     const isBorn = isNew({ name, line, value }), titled = value.all.find(one => one.name === 'name')?.value
     const all = this.find(line, isBorn && titled?.is === 'text' ? titled.text : name)
-    for (const one of value.all) if (!isBorn || !(NEW as readonly string[]).includes(one.name)) this.try(() => this.change(name, all, one, ''))
+    for (const one of value.all) if (!isBorn || !(NEW as readonly string[]).includes(one.name) || isOwnPicture(one)) this.try(() => this.change(name, all, one, ''))
   }
   private change(title: string, all: readonly Found[], { name, line, value }: Entry, before: string): void {
     if (before === '') {
+      if (name === 'sounds' || isLook(name)) return this.look(title, all, { name, line, value })
       // The second thing of a kind that it does has a number, as heals2.
       const isGroup = (SLOTS as readonly string[]).includes(name) || name === 'armor' || BLOCKS.some(block => block.name === name.replace(/\d+$/, ''))
       if (isGroup) {
@@ -134,6 +144,7 @@ class Compiler {
       if (name === 'needs') return this.needs(title, all, line, value)
       if (name === 'atOnce') return this.limit(all, line, value)
     }
+    if (name === 'throws') return this.throws(title, all, line, value, before)
     const path = `${before}${name.replaceAll('_', ' ')}`
     // Without a word of which weapon is meant it is all of them.
     const isMeant = (cell: Cell): boolean => cell.path === path || (before === '' && WEAPON.includes(cell.field) && cell.field.name === name) || (path === 'armor.all' && cell.path.startsWith(before))
@@ -149,6 +160,45 @@ class Compiler {
       this.put(found, cell, numbers)
     }
     if (isSame && !this.fresh.has(meant[0]![1][0]!)) this.notes.push({ line, text: `${title}: ${name} is ${meant[0]![1][0]!.now.map(n => say(n, meant[0]![1][0]!.field.unit)).join(', ')} already` })
+  }
+  /** The name of a file of the pack */
+  private file(node: Node, name: string, sort: Sort): string {
+    if (node.is !== 'text' || !isAsset(node.text, sort)) throw new Mistake(node.line, `${name} is a file in assets, as "wizard.${{ model: 'glb', picture: 'png', sound: 'ogg' }[sort]}"`)
+    if (!this.pack) throw new Mistake(node.line, `${name}: a set by itself has no files. A pack has, docs/packs.md`)
+    const { files } = this.pack, { text } = node, near = [...files].find(it => it.toLowerCase().endsWith(text.toLowerCase()) || distance(it.toLowerCase(), text.toLowerCase(), 3) < 3)
+    if (!files.has(text)) throw new Mistake(node.line, `there is no ${text} in assets${near ? `: ${near}?` : ''}`)
+    return text
+  }
+  /** `model: "wizard.glb"`, or `sounds: { select: ["yes.ogg", "what.ogg"] }` */
+  private look(title: string, all: readonly Found[], { name, line, value }: Entry): void {
+    const things = all.filter(({ kind }) => kind === 'Object')
+    if (things.length === 0) throw new Mistake(line, `${title} is nothing that one sees`)
+    const put = (what: Look, node: Node): void => {
+      const { sort } = LOOKS[what], nodes = sort === 'sound' && node.is === 'list' ? node.all : [node]
+      if (nodes.length === 0 || nodes.length > 10) throw new Mistake(node.line, `${what} is one file, or a list of 10 at most`)
+      for (const file of nodes.map(one => this.file(one, what, sort))) for (const { kind, name } of things) this.looks.push({ does: '^', kind, name, what, file })
+    }
+    if (name !== 'sounds') return put(name as Look, value)
+    if (value.is !== 'group') throw new Mistake(line, 'sounds is a { }, as { select: "yes.ogg" }')
+    for (const one of value.all) this.try(() => {
+      if (!isLook(one.name) || LOOKS[one.name].sort !== 'sound') throw new Mistake(one.line, `sounds has ${Object.entries(LOOKS).flatMap(([what, { sort }]) => (sort === 'sound' ? [what] : [])).join(', ')}, and no ${one.name}`)
+      put(one.name, one.value)
+    })
+  }
+  /** Its weapon has a shell like the old one, with another look. */
+  private throws(title: string, all: readonly Found[], line: number, value: Node, before: string): void {
+    const file = this.file(value, 'throws', 'model')
+    let isDone = false
+    for (const found of all) for (const weapon of new Set(this.cellsOf(found).filter(({ kind, path }) => kind === 'Weapon' && path.startsWith(before)).map(({ name }) => name))) {
+      const shell = G.TheWeaponStore!.findWeaponTemplate(weapon)!.m_projectileName
+      if (shell === '') continue
+      isDone = true
+      const own = `Pack.Shell${this.shells.length + 1}`
+      this.shells.push({ does: '+', kind: 'Object', name: own, like: shell })
+      this.looks.push({ does: '^', kind: 'Object', name: own, what: 'model', file })
+      this.lineOf(found, 'Weapon', weapon, 'ProjectileObject', own)
+    }
+    if (!isDone) throw new Mistake(line, `the weapon of ${title} throws nothing that one sees. With shoots: "Tank Hunter" it has one that does`)
   }
   /** What a thing has not done by itself so far it does from now on. */
   private give(found: Found, block: Block): void {
@@ -195,17 +245,17 @@ class Compiler {
     }
   }
   private put(found: Found, cell: Cell, numbers: readonly number[]): void {
-    const work = this.workOf(found)
     for (const [ini, value] of cell.lines(numbers)) {
-      if (!isShared(cell.kind)) {
-        work.lines.set(`${cell.module} ${ini}`, { does: '=', kind: cell.kind, name: cell.name, module: cell.module, field: ini, value })
-        continue
-      }
-      const key = `${cell.kind} ${cell.name}`, its = work.shared.get(key) ?? { kind: cell.kind, name: cell.name, lines: new Map<string, [string, string]>() }
-      work.shared.set(key, its)
-      // Of armor each kind of damage has a line of this name.
-      its.lines.set(cell.kind === 'Armor' ? value.split(' ')[0]! : ini, [ini, value])
+      if (isShared(cell.kind)) this.lineOf(found, cell.kind, cell.name, ini, value)
+      else this.workOf(found).lines.set(`${cell.module} ${ini}`, { does: '=', kind: cell.kind, name: cell.name, module: cell.module, field: ini, value })
     }
+  }
+  /** Of the weapon, the armor or the way to move that this thing has from now on for itself */
+  private lineOf(found: Found, kind: Kind, name: string, ini: string, value: string): void {
+    const { shared } = this.workOf(found), key = `${kind} ${name}`, its = shared.get(key) ?? { kind, name, lines: new Map<string, [string, string]>() }
+    shared.set(key, its)
+    // Of armor each kind of damage has a line of this name.
+    its.lines.set(kind === 'Armor' ? value.split(' ')[0]! : ini, [ini, value])
   }
   private needs(title: string, all: readonly Found[], line: number, value: Node): void {
     const wanted = value.is === 'list' ? value.all : [value]
@@ -243,7 +293,7 @@ class Compiler {
 
   /** The list. Whoever has the same weapon and gets the same numbers shares it again. */
   changes(): Change[] {
-    const all: Change[] = [], made = new Map<string, string>(), counts = new Map<string, number>()
+    const all: Change[] = [...this.shells], made = new Map<string, string>(), counts = new Map<string, number>()
     for (const [key, { modules, lines, shared }] of this.work) {
       const thing = key.slice(key.indexOf(' ') + 1)
       all.push(...modules, ...lines.values())
@@ -259,7 +309,7 @@ class Compiler {
         all.push({ does: '>', kind, thing, old: name, new: own })
       }
     }
-    return [...all, ...this.bans]
+    return [...all, ...this.bans, ...this.looks]
   }
 }
 
@@ -269,29 +319,31 @@ const wordIn = (node: Node, name: string): string => {
   return word.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim()
 }
 
-/** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. */
-export const compile = (text: string): Compiled => withRulesOfFiles(() => compiled(text))
-function compiled(text: string): Compiled {
+/** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. Of a pack there is always a list: everybody has to know which one it is. */
+export const compile = (text: string, pack: InPack | null = null): Compiled => withRulesOfFiles(() => compiled(text, pack))
+function compiled(text: string, pack: InPack | null): Compiled {
   const about: Record<string, string> = {}, done: Compiled = { name: '', version: '1', by: '', list: '', pro: '', mistakes: [], notes: [] }
   if (new TextEncoder().encode(text).length > MOST.text) return { ...done, mistakes: [{ line: 1, text: `a set has ${MOST.text >> 10} KB at most` }] }
-  let compiler = new Compiler(new Names())
+  let compiler = new Compiler(new Names(), pack)
   let pro = ''
   const begun: Change[] = []
   try {
     compiler.try(() => {
       const file = readJson5(text)
       if (file.is !== 'group') throw new Mistake(file.line, 'a set stands in { }')
-      const born = file.all.filter(isNew)
+      // The files of a pack stand in its set as groups under their paths (pack.ts).
+      const entries = file.all.flatMap(entry => (FILE_IN_SET.test(entry.name) && entry.value.is === 'group' ? entry.value.all : [entry]))
+      const born = entries.filter(isNew)
       if (born.length > 0) {
         const births = compiler.births()
         for (const entry of born) compiler.try(() => births.make(entry))
         if (compiler.mistakes.length === 0) {
           begun.push(...births.changes)
           applyChanges(writeChanges({ name: '', version: '', all: begun, text: '' }))
-          compiler = new Compiler(new Names(), compiler)
+          compiler = new Compiler(new Names(), pack, compiler)
         }
       }
-      for (const entry of file.all) compiler.try(() => {
+      for (const entry of entries) compiler.try(() => {
         const { name, value } = entry
         if ((ABOUT as readonly string[]).includes(name)) about[name] = wordIn(value, name)
         else if (name === 'pro') pro = compiler.pro(value)
@@ -309,7 +361,7 @@ function compiled(text: string): Compiled {
   const game = RTS.GENERALS ? 'Generals' : 'Zero Hour'
   if (about.for !== undefined && ![game, 'both'].some(it => it.toLowerCase() === about.for!.toLowerCase())) mistakes.push({ line: 1, text: `this set is for ${about.for} and not for ${game}` })
   const changes = mistakes.length === 0 ? [...begun, ...compiler.changes()] : []
-  const list = changes.length === 0 ? '' : writeChanges({ name: name || 'Own', version, all: changes, text })
+  const list = changes.length === 0 && !pack ? '' : writeChanges({ name: name || 'Own', version, all: changes, text, pack: pack?.mark ?? null })
   if (changes.length > MOST.changes || list.length > MOST.list) mistakes.push({ line: 1, text: 'it changes more than a set may' })
   mistakes.sort((a, b) => a.line - b.line)
   return { name: name || 'Own', version, by, list: mistakes.length === 0 ? list : '', pro, mistakes, notes }

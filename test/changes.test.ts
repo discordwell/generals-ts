@@ -3,15 +3,18 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, kindsOf, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
+  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, kindsOf, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, readChanges, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
   type ThingTemplate, UpgradeCenter, WeaponStore,
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
 import { differences } from '../src/packs/differences.ts'
 
-const RULES = `Weapon Gun
+const RULES = `Object Shell
+End
+Weapon Gun
  PrimaryDamage = 10
+ ProjectileObject = Shell
  DelayBetweenShots = 1000
 End
 Armor Skin
@@ -198,6 +201,39 @@ test('a new thing can have the pictures of another one', () => {
   applyChanges(list)
   const button = G.TheControlBar!.findCommandSet('Bar')!.m_command[1]!, { m_buttonImageName, m_selectedPortraitImageName } = thing('Pack_Mage')
   assert.deepEqual([button.m_buttonImageName, m_buttonImageName, m_selectedPortraitImageName], ['Small', 'Small', 'Large'])
+  applyChanges('')
+})
+
+const SUM = '0'.repeat(64)
+const inPack = (text: string, ...files: string[]): ReturnType<typeof compile> => compile(text, { mark: { address: 'some/body', version: '1', sum: SUM }, files: new Set(files) })
+test('the look and the voices of a thing are files of its pack, and its shell looks otherwise than that of the others', () => {
+  const { list, mistakes } = inPack('"Mage": { like: "Soldier", at: "Hut", model: "mage.glb", picture: "mage.png", sounds: { select: ["yes.ogg", "no.ogg"] }, primary: { throws: "ball.glb" } }\n"Soldier": { portrait: "mage.png" }', 'mage.glb', 'ball.glb', 'mage.png', 'yes.ogg', 'no.ogg')
+  assert.deepEqual(mistakes, [])
+  assert.equal(whyNot(list), null)
+  const { all, pack } = readChanges(list)!
+  assert.deepEqual(pack, { address: 'some/body', version: '1', sum: SUM })
+  assert.deepEqual(all.flatMap(change => (change.does === '^' ? [[change.name, change.what, change.file]] : [])), [['Pack_Mage', 'model', 'mage.glb'], ['Pack_Mage', 'picture', 'mage.png'], ['Pack_Mage', 'select', 'yes.ogg'], ['Pack_Mage', 'select', 'no.ogg'], ['Pack.Shell1', 'model', 'ball.glb'], ['Soldier', 'portrait', 'mage.png']])
+  applyChanges(list)
+  const shellOf = (name: string): string | undefined => thing(name).m_weaponTemplateSets[0]!.m_template[0]!.m_projectileName
+  assert.deepEqual([shellOf('Pack_Mage'), shellOf('Soldier')], ['Pack.Shell1', 'Shell'])
+  applyChanges('')
+})
+
+test('whatever a pack names is there, and is of the sort that belongs there', () => {
+  const lines = (...args: Parameters<typeof inPack>): string[] => inPack(...args).mistakes.map(({ text }) => text)
+  assert.match(lines('"Soldier": { model: "mage.glb" }', 'men/Mage.glb')[0]!, /there is no mage\.glb in assets: men\/Mage\.glb\?/)
+  assert.match(lines('"Soldier": { model: "mage.png" }', 'mage.png')[0]!, /model is a file in assets/)
+  assert.match(lines('"Soldier": { sounds: { model: "mage.glb" } }', 'mage.glb')[0]!, /sounds has made, select/)
+  assert.match(lines('"Flag": { model: "mage.glb" }', 'mage.glb')[0]!, /nothing that one sees/)
+  assert.match(compile('"Soldier": { model: "mage.glb" }').mistakes[0]!.text, /A pack has/)
+  assert.notEqual(inPack('name: "Nothing else"').list, '', 'a pack without rules says all the same which one it is')
+})
+
+test('a new thing that nobody builds needs no place, and one can be unarmed', () => {
+  const list = written('"Mage": { like: "Soldier", shoots: "nothing" }')
+  assert.equal(whyNot(list), null)
+  applyChanges(list)
+  assert.deepEqual([thing('Pack_Mage').m_weaponTemplateSets.some(set => set.hasAnyWeapons()), G.TheControlBar!.findCommandSet('Bar')!.m_command[1]], [false, null])
   applyChanges('')
 })
 

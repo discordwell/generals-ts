@@ -70,6 +70,7 @@ These tables are written from the code (`node tools/packs.ts`).
 | `scatter` | How far it may miss | 0 to 500 |
 | `scatterInfantry` | How far it may miss soldiers | 0 to 500 |
 | `shell` | How far its shell or missile flies in a second. 999999 and more: it hits at once | 10 to 100000000 |
+| `shove` | How hard it pushes whoever it hits, and how far around | 0 to 300 |
 
 **Its armor**, as `armor: { flame: "50%", "small arms": "-20%" }`: how much of a hit of this kind gets through: 100% is all of it. 0% to 1000%. `all` is every kind. The kinds are those of the files: explosion, crush, armor piercing, small arms, gattling, radiation, flame, laser, sniper, poison, healing, water, melee, toxin, and so on.
 

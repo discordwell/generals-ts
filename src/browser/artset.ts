@@ -16,8 +16,8 @@ export class LineError extends Error {
     this.rest = rest
   }
 }
-/** The net. Throws LineError. */
-export type Line = (path: string, how: { isUrgent: boolean; isNew: boolean }) => Promise<ArrayBuffer>
+/** The net. Throws LineError. `most`: so many bytes and no more, and then `onBytes` hears how many have come. */
+export type Line = (path: string, how: { isUrgent: boolean; isNew: boolean; most?: number; onBytes?: (have: number) => void }) => Promise<ArrayBuffer>
 /** What is kept on this machine. It never throws. */
 export interface Store {
   read(name: string): Promise<ArrayBuffer | null>
