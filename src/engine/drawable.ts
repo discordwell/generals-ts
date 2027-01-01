@@ -28,7 +28,7 @@ import {
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
   XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfPart,
-  isNetworkGame, type DamageType, isBlow,
+  isNetworkGame, type DamageType, isBlow, checkNumber
 } from './all.ts'
 
 const fround = Math.fround
@@ -3784,7 +3784,7 @@ export class Drawable extends Thing implements Snapshot {
     // drawable id
     const id = ref<DrawableID>(this.getID())
     xfer!.xferDrawableID(id)
-    this.setID(id.value)
+    this.setID(checkNumber(xfer!, id.value))
 
     // condition state, note that when we're loading we need to force a replace of these flags
     if (version >= 2) {

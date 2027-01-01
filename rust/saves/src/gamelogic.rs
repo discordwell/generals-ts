@@ -71,6 +71,10 @@ fn heads<'a>(bytes: &'a [u8], xfer: &mut XferLoad<'a>) -> Result<Vec<Head<'a>>> 
         id.xfer(&mut head)?;
         mtx.xfer(&mut head)?;
         team.xfer(&mut head)?;
+        // Not in the C++: a table gets a row for each number up to this one. A war with two thousand shots a second, each of them a thing, comes this far in nine hours.
+        if id > 1 << 26 {
+            return Err(Error("SC_INVALID_DATA"));
+        }
         all.push(Head { template: toc.get(&tocID).ok_or(Error("SC_INVALID_DATA"))?.clone(), block, id, team })
     }
     Ok(all)
@@ -376,4 +380,33 @@ pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
     }
     xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
     Ok(xfer.data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A table gets a row for each number up to that of a thing, so a made-up one asked for all the memory there is.
+    #[test]
+    fn a_thing_gets_only_a_number_for_which_there_is_room() {
+        let isTaken = |id: u32| {
+            let mut block = vec![ofGame(9, 7)];
+            block.extend(id.to_le_bytes());
+            // Where it is, with a version of its own, and its team
+            block.extend([0; 1 + 48 + 4]);
+            // One name with the number 1, and one thing of it
+            let mut bytes = vec![1, 1, 0, 0, 0, 1, b'A', 1, 0, 1, 0, 0, 0, 1, 0];
+            bytes.extend((block.len() as i32).to_le_bytes());
+            bytes.extend(block);
+            match heads(&bytes, &mut XferLoad::new(&bytes)) {
+                Ok(all) => all[0].id == id,
+                Err(error) => {
+                    assert_eq!(error.0, "SC_INVALID_DATA");
+                    false
+                }
+            }
+        };
+        assert!(isTaken(7) && isTaken(20_000_000));
+        assert!(!isTaken(0x7fc0_0000) && !isTaken(u32::MAX))
+    }
 }

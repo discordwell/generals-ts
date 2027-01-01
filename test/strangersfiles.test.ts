@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, Drawable, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, Object as Thing, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -500,5 +500,30 @@ test('however large a cell of the partition is to be, the heights in it are aske
     const manager = new PartitionManager()
     manager.init()
     assert.equal(manager.m_cellSize, is)
+  }
+})
+
+test('a saved game gives its things and their pictures only numbers for which there is room', () => {
+  const before = XferDisk.files
+  XferDisk.files = new KeptFiles()
+  /** The number that it gets, out of a file that ends behind it */
+  const given = (what: { prototype: { xfer(xfer: XferLoad): void } }, version: number, number: number): number | undefined => {
+    let got: number | undefined
+    const head = Buffer.alloc(5)
+    head[0] = version
+    head.writeUInt32LE(number, 1)
+    XferDisk.files.set('theirs', head)
+    const xfer = new XferLoad()
+    xfer.open('theirs')
+    assert.throws(() => what.prototype.xfer.call(Object.assign(Object.create(what.prototype) as object, { getID: () => 1, setID: (id: number) => { got = id } }), xfer))
+    return got
+  }
+  try {
+    for (const [what, version] of [[Thing, 9], [Drawable, 5]] as const) {
+      assert.equal(given(what, version, 20_000_000), 20_000_000)
+      assert.equal(given(what, version, 0x7fc00000), undefined)
+    }
+  } finally {
+    XferDisk.files = before
   }
 })

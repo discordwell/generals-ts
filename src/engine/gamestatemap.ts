@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameStateMap.cpp, GameStateMap.h.
 
-import { File_access, File_seekMode, G, GAME_SKIRMISH, SkirmishGameInfo, type Snapshot, SubsystemInterface, type Xfer, XferDisk, XferFile, XferMode, endsWithNoCase, ref, refTo, startsWithNoCase } from './all.ts'
+import { File_access, File_seekMode, G, GAME_SKIRMISH, SkirmishGameInfo, type Snapshot, SubsystemInterface, type Xfer, XferDisk, XferFile, XferMode, endsWithNoCase, ref, refTo, startsWithNoCase, checkNumber } from './all.ts'
 
 /** Embed the pristine map into the xfer stream */
 function embedPristineMap(map: string, xfer: Xfer): void {
@@ -216,7 +216,7 @@ export class GameStateMap extends SubsystemInterface implements Snapshot {
     //
     const highObjectID = ref(G.TheGameLogic!.getObjectIDCounter())
     xfer.xferObjectID(highObjectID)
-    G.TheGameLogic!.setObjectIDCounter(highObjectID.value)
+    G.TheGameLogic!.setObjectIDCounter(checkNumber(xfer, highObjectID.value))
 
     //
     // it is also equally important to xfer the drawable id counter early in the load process
@@ -227,7 +227,7 @@ export class GameStateMap extends SubsystemInterface implements Snapshot {
     //
     const highDrawableID = ref(G.TheGameClient!.getDrawableIDCounter())
     xfer.xferDrawableID(highDrawableID)
-    G.TheGameClient!.setDrawableIDCounter(highDrawableID.value)
+    G.TheGameClient!.setDrawableIDCounter(checkNumber(xfer, highDrawableID.value))
 
     // Save the Game Info so the game can be started with the correct players on load
     if (G.TheGameLogic!.getGameMode() === GAME_SKIRMISH) {

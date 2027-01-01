@@ -107,6 +107,16 @@ const SCIENCE_INVALID = -1
 /** MAX_PLAYER_COUNT of the C++ */
 export const ORIGINAL_PLAYERS = 16
 
+/**
+ * Not in the C++: a number of a thing or a picture that a saved game gives. Tables get a row for each number up to it, so a made-up one filled the memory.
+ * A war with two thousand shots a second, each of them a thing, comes this far in nine hours.
+ */
+const MOST_NUMBERS = 1 << 26
+export function checkNumber(xfer: Xfer, number: number): number {
+  if (xfer.getXferMode() === XferMode.XFER_LOAD && number > MOST_NUMBERS) throw new Error('SC_INVALID_DATA')
+  return number
+}
+
 export abstract class Xfer {
   m_options: number = XferOptions.XO_NONE
   m_xferMode: XferMode = XferMode.XFER_INVALID

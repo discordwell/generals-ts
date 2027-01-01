@@ -41,7 +41,8 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro, isLeftLying } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro, isLeftLying, checkNumber
+} from './all.ts'
 
 const fround = Math.fround
 
@@ -3230,7 +3231,7 @@ export class Object extends Thing implements Snapshot {
     // object ID
     const id = ref<ObjectID>(this.getID())
     xfer.xferObjectID(id)
-    this.setID(id.value)
+    this.setID(checkNumber(xfer, id.value))
 
     if (version >= 7) {
       const mtx = this.getTransformMatrix()!.clone()
