@@ -5,6 +5,7 @@ import { freeName, nextArea, nextWayPoint } from './deeds.ts'
 import { type Change, inOrder } from './doc.ts'
 import type { MapData, Props, Script, Sentence, Side, Spot } from './map.ts'
 import { usesOf } from './names.ts'
+import { EARLY } from '../packs/campaign.ts'
 import { enemyOf, nameOf, playerOf, setCount, withLater } from './people.ts'
 
 /** What a pattern has to know of the map and the game */
@@ -14,7 +15,7 @@ export interface Ground {
   /** A soldier whom this side can have, by his name in the game's files */
   soldierOf(side: Side): string
 }
-export type PatternName = 'ambush' | 'wave' | 'help' | 'talk' | 'task' | 'clock' | 'won' | 'reached' | 'lost'
+export type PatternName = 'ambush' | 'wave' | 'help' | 'talk' | 'task' | 'clock' | 'won' | 'reached' | 'early' | 'lost'
 export interface Pattern {
   readonly title: string
   readonly about: string
@@ -186,6 +187,15 @@ export const PATTERNS: Readonly<Record<PatternName, Pattern>> = {
       const make = new Making(ground), name = make.name('Won')
       make.areaAround(name, spot!)
       make.script(name, [comesInto(name)], [say(THEN, 'VICTORY')])
+      return make.done()
+    },
+  },
+  early: {
+    title: 'Won early: somebody gets there', about: 'The mission is won in another way, and a campaign may go on elsewhere then.', asks: [{ says: 'Click where somebody of yours has to get.' }],
+    make(ground, [spot]) {
+      const make = new Making(ground), name = make.name('Won early')
+      make.areaAround(name, spot!)
+      make.script(name, [comesInto(name)], [say(THEN, 'SET_FLAG', EARLY, 1), say(THEN, 'VICTORY')])
       return make.done()
     },
   },

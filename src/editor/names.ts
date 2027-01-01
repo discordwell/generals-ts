@@ -100,8 +100,8 @@ export function namesOf(map: MapData, named: Named, uses = usesOf(map)): string[
 }
 
 /** Gives a thing its new name, and everybody who speaks of it says the new one. */
-export function rename(map: MapData, named: Named, from: string, to: string): Change[] {
-  const kind = kindOfName(named), changes: Change[] = []
+export function rename(map: MapData, named: Named, from: string, wish: string): Change[] {
+  const kind = kindOfName(named), changes: Change[] = [], to = kind === 'side' ? wish.replaceAll(' ', '') : wish // As in newSide
   for (const list of LISTS) for (const was of inOrder<Lists[typeof list]>(map[list])) {
     // Each side has a group of its own name, in which all is that is in no other.
     const is = see(list, was, (one, name) => one === kind && name === from ? to : kind === 'side' && one === 'group' && name === `team${from}` ? `team${to}` : name)

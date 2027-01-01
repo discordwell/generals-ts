@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { sayAll, THEN } from '../src/editor/blanks.ts'
+import { type Draft, draftOfPack, type MapFolder, packOfDraft, withChange, withMission, withoutMission } from '../src/editor/campaignwork.ts'
 import { ARRIVE, carryInto } from '../src/editor/carry.ts'
 import { MapDoc } from '../src/editor/doc.ts'
 import { membersOf, newSide, setCount } from '../src/editor/people.ts'
@@ -95,4 +96,30 @@ test('what goes along stands on the next map, and its first step has the money a
   assert.deepEqual(first.then.map(one => sayAll(THEN, one)), ['Set houses to 14', 'You gets $700'])
   // A group that the next map does not know: then they are simply his.
   assert.equal(membersOf(carryInto(map, { money: 0, counters: {}, group: 'others', units: [{ kind: 'Man', name: '', health: 100, rank: 0 }] }), 'teamYou').length, 1)
+})
+
+test('a campaign of the editor becomes a pack, and that the same campaign again', () => {
+  let draft: Draft = { id: '1', name: 'Two Wolves', author: 'somebody', says: 'Two bands', version: 3, missions: [], files: { 'ines.ogg': bytes('voice'), 'unused.png': bytes('x') }, changed: 0 }
+  draft = withMission(draft, 'The Gate', 'a')
+  draft = withMission(draft, 'The Ford', 'b')
+  draft = withMission(draft, 'Winter: the end', 'a')
+  assert.deepEqual(draft.missions.map(({ won }) => won), ['mission2', 'mission3', ''])
+  draft = withChange(draft, 'mission1', { lost: 'mission3', briefing: { text: 'One\n\nTwo', picture: '', voice: 'ines.ogg' }, carries: { units: '*', money: true, counters: ['houses'] } })
+  const folder = (title: string): MapFolder => ({ title, files: name => [{ name: `${name}.map`, bytes: bytes(title) }, { name: 'map.str', bytes: bytes('texts') }] })
+  const { files, mistakes } = packOfDraft(draft, new Map([['a', folder('The Gate')], ['b', folder('Fürth & the gate?')]]))
+  assert.deepEqual(mistakes, [])
+  assert.deepEqual([...files.keys()].sort(), ['assets/ines.ogg', 'campaign.json5', 'maps/Furth the gate/Furth the gate.map', 'maps/Furth the gate/map.str', 'maps/The Gate/The Gate.map', 'maps/The Gate/map.str', 'pack.json5'])
+  const kept: string[] = [], back = draftOfPack(files, () => '1', (title, all) => { kept.push(`${title}: ${all.map(({ name }) => name).join(', ')}`); return title === 'The Gate' ? 'a' : 'b' })
+  assert.deepEqual(back.mistakes, [])
+  const { 'unused.png': _, ...used } = draft.files
+  assert.deepEqual({ ...back.draft, changed: 0 }, { ...draft, files: used })
+  assert.equal(kept.length, 2, 'a map that two missions share is there once')
+  // Whoever came to a mission that is gone comes to where it led.
+  assert.deepEqual(withoutMission(draft, 'mission2').missions.map(({ key, won, lost }) => [key, won, lost]), [['mission1', 'mission3', 'mission3'], ['mission3', '', '']])
+  assert.deepEqual(withoutMission(draft, 'mission3').missions.map(({ key, won, lost }) => [key, won, lost]), [['mission1', 'mission2', ''], ['mission2', '', '']])
+})
+
+test('what is not whole is no pack yet, and says why', () => {
+  const draft: Draft = { id: '1', name: 'Two Wolves', author: '', says: '', version: 1, missions: [], files: {}, changed: 0 }
+  assert.deepEqual(packOfDraft(draft, new Map()).mistakes.map(({ text }) => text).sort(), ['it says no author yet, as author: "somebody"', 'there is no mission in it'])
 })

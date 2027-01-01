@@ -3,10 +3,15 @@
 
 import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, type Story } from '../../engine/all.ts'
 import { type Along, type Carried, carryInto, MOST_ALONG, NOTHING } from '../../editor/carry.ts'
-import { readMap, writeMap } from '../../editor/mapfile.ts'
+import { CHANGES, makeWhole, type MapChanges, readChanges, sumOf } from '../../editor/changes.ts'
+import type { MapData } from '../../editor/map.ts'
+import { besideOf, readMap, writeMap } from '../../editor/mapfile.ts'
+import { unpacked } from '../../formats/map.ts'
+import { sha256 } from '../../formats/sha256.ts'
 import { type Campaign, EARLY, type Ending, type Mission, whereTo } from '../../packs/campaign.ts'
 import type { Link } from '../link.ts'
 import type { KeptFiles } from '../stored.ts'
+import { readMapFolder } from './mapfolder.ts'
 import type { PackHere } from './packwork.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -25,6 +30,15 @@ export interface BeginStory { key: string; difficulty: number; carried: Carried 
 
 const NAME = 'story'
 
+/** A map of the game as somebody has changed it, out of the player's own copy. Throws with a word when that has another one. */
+function ofGame(changes: MapChanges): { map: MapData; beside: { name: string; bytes: Uint8Array }[] } {
+  const { of: { map: title, sum } } = changes, found = readMapFolder(`${G.TheMapCache!.getMapDir()}\\${title}\\${title}.map`)
+  if (!found) throw new Error(`your copy of the game has no map ${title}`)
+  const { made, lacks, pieces } = makeWhole(readMap(found.bytes, found.beside), changes), isSame = sha256(unpacked(found.bytes)) === sum
+  if (!made) throw new Error(`your copy of the game has another ${title}: ${lacks} of ${pieces} pieces that were changed are not in it`)
+  if (isSame && sumOf(made) !== changes.sum) throw new Error(`the changes of ${title} are broken`)
+  return { map: made, beside: found.beside }
+}
 export class StorySeat implements Story {
   private declare readonly link: Link
   private declare readonly kept: KeptFiles
@@ -123,10 +137,14 @@ export class StorySeat implements Story {
   /** Puts the map of the mission into its folder, with what comes along. */
   private lay({ key, map }: Mission, carried: Carried): void {
     const path = this.pathOf(key), folder = path.slice(0, path.lastIndexOf('\\') + 1), files = [...this.here!.pack.maps].filter(([name]) => name.startsWith(`${map}/`)).map(([name, bytes]) => ({ name: name.slice(map.length + 1), bytes: bytes as Uint8Array }))
-    const own = files.find(({ name }) => name.toLowerCase() === `${map}.map`.toLowerCase()), beside = files.filter(file => file !== own && !/^mapcache\.ini$/i.test(file.name))
-    if (!own) throw new Error(`there is no ${map}.map in maps/${map}`)
-    const isAlone = carried.money === 0 && carried.units.length === 0 && Object.keys(carried.counters).length === 0
-    const bytes = isAlone ? own.bytes : writeMap(carryInto(readMap(own.bytes, beside), carried))
+    const own = files.find(({ name }) => name.toLowerCase() === `${map}.map`.toLowerCase()), changes = files.find(({ name }) => name === CHANGES), isAlone = carried.money === 0 && carried.units.length === 0 && Object.keys(carried.counters).length === 0
+    if (!own && !changes) throw new Error(`there is no ${map}.map in maps/${map}`)
+    let bytes = own?.bytes, beside = files.filter(file => file !== own && file !== changes && !/^mapcache\.ini$/i.test(file.name))
+    if (!bytes || !isAlone) {
+      const whole = own ? { map: readMap(own.bytes, beside), beside } : ofGame(readChanges(changes!.bytes)), made = isAlone ? whole.map : carryInto(whole.map, carried)
+      bytes = writeMap(made)
+      beside = besideOf(made, whole.beside) as typeof beside
+    }
     this.kept.bring(path, bytes as Bytes)
     for (const { name, bytes } of beside) this.kept.bring(folder + name, bytes as Bytes)
   }

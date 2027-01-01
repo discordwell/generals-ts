@@ -1,15 +1,16 @@
-// Makes a small mission with the editor, as somebody does who sees it for the first time, in a browser without a window: who is in it, an ambush, won and lost, a text of his own. Then it plays it.
+// Makes a small mission with the editor, as somebody does who sees it for the first time, in a browser without a window: who is in it, an ambush, won and lost, a text of his own. Then it plays it, and makes a campaign of it.
 //
 //   node tools/missionpages.ts FOLDER [--out .audit/mission] [--map NAME] [--rust 0]
 //
 // FOLDER holds Zero Hour and Generals. Pictures of what was seen go to --out.
 
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Editor } from '../src/browser/page/edit/edit.ts'
 import type * as EngineModule from '../src/engine/all.ts'
+import { openPack, unpackFile } from '../src/packs/pack.ts'
 import { openGame } from './play.ts'
 
 declare const editor: Editor
@@ -138,6 +139,77 @@ try {
   assert.ok(played.scripts.some(line => line.startsWith('Ambush 1')), 'the ambush went off')
   assert.ok(played.scripts.some(line => /^(Won|Lost) 1/.test(line)), 'it has an end')
   assert.equal(await page.evaluate(() => editor.doc.at), made, 'the map is as he left it')
+
+  // It becomes a campaign of two missions, with words and a picture before the first one, which goes out as one file
+  await button('Campaign').click()
+  await button('Begin a campaign').click()
+  const line = (name: string) => page.locator('.edit .saga .field', { hasText: new RegExp(`^${name}`) }).first()
+  const write = async (name: string, words: string): Promise<void> => {
+    await line(name).locator('input').fill(words)
+    await page.keyboard.press('Tab')
+  }
+  await write('Name', 'Two Wolves')
+  await button('Save as a pack').click()
+  await page.locator('.edit .saga .wrong', { hasText: 'Write your name' }).waitFor()
+  await write('By', 'somebody')
+  await page.locator('.edit .saga textarea').fill('They know that you are coming.\n\nGo on all the same.')
+  await page.keyboard.press('Tab')
+  await page.locator('.edit .saga input[accept*=png]').setInputFiles('packs/hill/assets/title.jpg')
+  await page.locator('.edit .saga img').waitFor()
+  await button('Add this map').click()
+  await page.locator('.edit .saga li button').first().click()
+  await line('Lost').locator('select').selectOption({ index: 1 })
+  await page.locator('.edit .saga .check', { hasText: 'Money' }).locator('input').check()
+  await shot('campaign')
+  const [download] = await Promise.all([page.waitForEvent('download'), button('Save as a pack').click()]), file = new Uint8Array(readFileSync(await download.path())), { pack, mistakes } = openPack(await unpackFile(file))
+  assert.deepEqual(mistakes, [])
+  const [first, second] = [...pack!.campaign!.missions.values()]
+  console.log(`${since()}: ${download.suggestedFilename()}, ${file.length >> 10} KB: ${pack!.name} by ${pack!.author}, ${pack!.campaign!.missions.size} missions`)
+  assert.deepEqual([first!.won, first!.lost, first!.briefing.text, first!.briefing.picture, first!.carries.money, second!.won], [second!.key, second!.key, 'They know that you are coming.\n\nGo on all the same.', 'title.jpg', true, ''])
+  // The map is one of the game's: nothing but what was done to it goes out.
+  const [[path, changes] = ['', new Uint8Array()], ...more] = pack!.maps
+  assert.ok(/^[^/]+\/changes\.json$/.test(path) && more.length === 0, [...pack!.maps.keys()].join())
+  console.log(`the changes of the map: ${changes.length} bytes`)
+  const [beside] = await Promise.all([page.waitForEvent('popup'), button('Play the campaign').click()])
+  await beside.locator('h1', { hasText: 'Two Wolves' }).waitFor({ timeout: 60_000 })
+  console.log(`${since()}: the page beside is that campaign`)
+  await beside.close()
+  await button('Maps').click()
+  await page.locator('.edit .open input[type=file]').setInputFiles({ name: 'two-wolves.zip', mimeType: 'application/zip', buffer: Buffer.from(file) })
+  await page.locator('.edit .saga li').nth(1).waitFor({ timeout: 60_000 })
+  assert.equal(await page.locator('.edit .saga textarea').inputValue(), first!.briefing.text)
+  await page.waitForFunction(() => document.querySelector<HTMLElement>('.edit')?.dataset.state === 'open', null, { timeout: 120_000 })
+  await shot('campaign-from-disk')
+  assert.equal(await page.evaluate(() => editor.doc.map.scripts.size), 3, 'what was done to the map of the game is done to it here')
+  console.log(`${since()}: opened again from the disk`)
+
+  // And somebody else plays it
+  const packs = join(values.out, 'packs')
+  for (const [name, content] of await unpackFile(file)) {
+    const to = join(packs, 'wolves', name)
+    mkdirSync(dirname(to), { recursive: true })
+    writeFileSync(to, content)
+  }
+  const other = await openGame(folder, { width, height, rust: values.rust, asked: { pack: 'examples/wolves' }, packs: resolve(packs), onMessage: text => console.log(`  his page: ${text}`) })
+  try {
+    const begin = other.page.locator('.campaign').getByRole('button', { name: 'Begin', exact: true })
+    await begin.click({ timeout: 120_000 })
+    await other.page.locator('.campaign p', { hasText: 'They know' }).waitFor()
+    await begin.click()
+    for (const end = performance.now() + 90_000; !await other.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isInShellGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 30);) {
+      if (performance.now() > end) throw new Error('the mission of the pack does not begin')
+      await other.page.waitForTimeout(250)
+    }
+    const there = await other.ask(() => {
+      const count: Record<string, number> = {}
+      for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) { const team = it.getTeam()?.getName() ?? ''; count[team] = (count[team] ?? 0) + 1 }
+      return { ambush: count['Ambush 1'], yours: count.teamYou }
+    })
+    assert.deepEqual(there, { ambush: 10, yours: 3 })
+    console.log(`${since()}: somebody else plays it out of his own copy of the map:`, there)
+  } finally {
+    await other.close()
+  }
 } finally {
   await shot('last').catch(() => {})
   await game.close()

@@ -19,7 +19,9 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 
 **What happens** is a tab of its own, in the original's sentences, 446 of them, whose blanks are blue: click on one, and then on the map, or choose or write what belongs there. An ambush, a wave, help, a task, a clock, won and lost are put in with one press and a click or two. Whoever gets a new name has it in every sentence at once. What a mission still lacks stands there too, such as that nothing says when it is lost, and often a button that mends it.
 
-**A map of the game stays what it is:** you edit a copy. Do not hand a changed one on, since most of it is Electronic Arts' work. How only the changes are passed on comes with the campaigns.
+**Campaign** is the third tab: missions in an order, with words, picture and voice before each, which go out as one file: [campaigns.md](campaigns.md).
+
+**A map of the game stays what it is:** you edit a copy. Do not hand on the `.map` of a changed one, since most of it is Electronic Arts' work. A campaign passes on only what you have changed.
 
 ## How it is made
 

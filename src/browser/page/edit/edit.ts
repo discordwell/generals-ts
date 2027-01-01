@@ -10,13 +10,15 @@ import { namesOf, rename, textOf } from '../../../editor/names.ts'
 import { groupOf } from '../../../editor/people.ts'
 import { type Start, startMap } from '../../../editor/start.ts'
 import { writeZip } from '../../../formats/zip.ts'
+import { unpackFile } from '../../../packs/pack.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
 import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
+import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
 import { HAPPENS } from './happens.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
-import type { Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
+import type { Beside, Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
 
 const NOBODY: Chosen = { things: [], areas: [] }
 const TITLES: Record<string, string> = { STRUCTURE: 'Buildings', INFANTRY: 'Soldiers', VEHICLE: 'Vehicles', SHRUBBERY: 'Trees and bushes', MISC_MAN_MADE: 'Made by people', MISC_NATURAL: 'Rocks and the like', DEBRIS: 'Wrecks', AUDIO: 'Sounds', TEST: 'Others', FOR_REVIEW: 'Others' }
@@ -30,7 +32,7 @@ const STROKES = [
   ['river', 'River', 'Click where it goes, and Enter ends it. 7'], ['road', 'Road', 'Click where it goes, and Enter ends it. Over water it has a bridge. 8'], ['wood', 'Wood', 'Hold the button down. 9'], ['village', 'Village', 'Click, and pull to turn it. 0'],
 ] as const
 /** Beside 'Map': whoever adds one writes it in here. */
-const PANELS: readonly PanelKind[] = [HAPPENS]
+const PANELS: readonly PanelKind[] = [HAPPENS, CAMPAIGN_TAB]
 
 export class Editor implements Desk {
   private declare readonly link: Link
@@ -45,14 +47,16 @@ export class Editor implements Desk {
   private readonly note = make('span')
   private readonly kindList = make('div', { className: 'kinds' })
   private readonly ended = new AbortController()
-  private shelf: Shelf | null = null
+  shelf: Shelf | null = null
   private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} }, grounds: [], roads: [] }
   private kindOf = new Map<string, Kind>()
   private open: MapDoc | null = null
   /** Only while a map is open */
   get doc(): MapDoc { return this.open! }
   private panel: { kind: PanelKind; now: Panel } | null = null
-  private kept: OnShelf | null = null
+  private opened: OnShelf | null = null
+  /** Only while a map is open */
+  get kept(): OnShelf { return this.opened! }
   private stop = (): void => {}
   chosen: Chosen = NOBODY
   played: Played | null = null
@@ -115,6 +119,9 @@ export class Editor implements Desk {
         for (const swatch of words.all) this.swatches.set(swatch.name, swatch)
         return this.drawSwatches()
       case 'map': {
+        const { wantsMap } = this
+        this.wantsMap = null
+        if (wantsMap) return wantsMap(words)
         const entry = this.lists.maps.find(({ path }) => path === words.path)
         return void this.begin({ id: crypto.randomUUID(), title: entry?.title ?? words.path, path: words.path, isOfGame: entry?.isOfGame ?? false, bytes: words.bytes, beside: words.beside, at: 0, changed: Date.now() }, true)
       }
@@ -164,13 +171,13 @@ export class Editor implements Desk {
       draw('')
       return make('section', {}, make('h2', { textContent: title }), all.length > 12 ? text('', () => {}, { placeholder: 'Search', oninput: event => draw((event.target as HTMLInputElement).value) }) : null, all.length > 0 ? lines : make('p', { textContent: empty }))
     }
-    const file = make('input', { type: 'file', accept: '.map', hidden: true })
+    const file = make('input', { type: 'file', accept: '.map,.zip', hidden: true })
     file.onchange = () => {
       const [one] = file.files ?? []
-      if (one) void one.arrayBuffer().then(bytes => this.begin({ id: crypto.randomUUID(), title: one.name.replace(/\.map$/i, ''), path: '', isOfGame: false, bytes: new Uint8Array(bytes), beside: [], at: 0, changed: Date.now() }, true))
+      if (one) void this.openFile(one).catch(error => this.say(`${one.name} cannot be opened: ${error instanceof Error ? error.message : error}.`, true))
     }
     const open = make('div', { className: 'open' },
-      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a .map file', () => file.click()), file),
+      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), file),
       list('Yours', mine.map(map => ({
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
@@ -181,6 +188,36 @@ export class Editor implements Desk {
       } })), 'No map was found.'))
     this.root.dataset.state = 'offer'
     this.root.replaceChildren(this.root.firstElementChild!, make('div', { className: 'top' }, make('b', { textContent: 'Maps' }), make('small'), this.open ? press('Back', () => this.arrange()) : null, this.note), open)
+  }
+
+  /** A map, a map with what lies beside it, or a whole campaign */
+  private async openFile(file: File): Promise<void> {
+    const bytes = new Uint8Array(await file.arrayBuffer()), take = (title: string, bytes: Uint8Array, beside: Beside[]): Promise<void> => this.begin({ id: crypto.randomUUID(), title, path: '', isOfGame: false, bytes, beside, at: 0, changed: Date.now() }, true)
+    if (!/\.zip$/i.test(file.name)) return take(file.name.replace(/\.map$/i, ''), bytes, [])
+    const files = await unpackFile(bytes)
+    if ([...files.keys()].some(path => /(^|\/)campaign\.json5$/i.test(path))) {
+      if (!this.shelf) throw new Error('this browser keeps nothing, as in a private window, and a campaign has several maps')
+      return this.openMap(await takeCampaign(this.shelf, bytes, folder => this.mapOfGame(folder)), CAMPAIGN_TAB)
+    }
+    const [path, map] = [...files].find(([path]) => /\.map$/i.test(path)) ?? []
+    if (!path || !map) throw new Error('there is no map in it')
+    const folder = path.slice(0, path.lastIndexOf('/') + 1), name = path.slice(folder.length)
+    return take(name.replace(/\.map$/i, ''), map, [...files].flatMap(([other, bytes]) => other !== path && other.startsWith(folder) && !other.slice(folder.length).includes('/') ? [{ name: other.slice(folder.length), bytes }] : []))
+  }
+  private wantsMap: ((map: Extract<FromStage, { is: 'map' }>) => void) | null = null
+  /** One of the game's own maps by its folder, or null */
+  private async mapOfGame(folder: string): Promise<Extract<FromStage, { is: 'map' }> | null> {
+    const entry = this.lists.maps.find(({ path, isOfGame }) => isOfGame && path.toLowerCase().endsWith(`\\${folder}\\${folder}.map`.toLowerCase()))
+    return entry ? new Promise(answer => {
+      this.wantsMap = answer
+      this.tell({ do: 'read', path: entry.path })
+    }) : null
+  }
+  async openMap(id: string, tab: PanelKind | null = this.panel?.kind ?? null): Promise<void> {
+    const map = (await this.shelf?.all())?.find(one => one.id === id)
+    if (!map) return this.say('That map is no longer in this browser.', true)
+    await this.begin(map, false)
+    if (tab) this.turnTo(tab)
   }
 
   /** A new map out of a few choices. All of it can be changed by hand afterwards. */
@@ -227,7 +264,7 @@ export class Editor implements Desk {
     const deeds = isNew ? [] : await this.shelf?.deeds(map.id).catch(() => []) ?? []
     this.stop()
     this.open = new MapDoc(data, deeds, Math.min(map.at, deeds.length))
-    this.kept = map
+    this.opened = map
     this.chosen = NOBODY
     this.played = null
     const stops = [this.doc.hear((deed, by) => {
@@ -277,12 +314,12 @@ export class Editor implements Desk {
     const play = press('Play', () => this.playOrBack(), 'F5')
     play.className = 'main'
     const tab = (name: string, kind: PanelKind | null): HTMLButtonElement => Object.assign(press(name, () => this.turnTo(kind)), { ariaPressed: String((this.panel?.kind ?? null) === kind) })
-    this.top.replaceChildren(press('Maps', () => void this.offer()), make('b', { textContent: this.kept?.title ?? '' }), make('small', { textContent: doc.at > 0 ? `${doc.at} ${doc.at === 1 ? 'change' : 'changes'}` : '' }),
+    this.top.replaceChildren(press('Maps', () => void this.offer()), make('b', { textContent: this.opened?.title ?? '' }), make('small', { textContent: doc.at > 0 ? `${doc.at} ${doc.at === 1 ? 'change' : 'changes'}` : '' }),
       ...(PANELS.length > 0 ? [tab('Map', null), ...PANELS.map(kind => tab(kind.name, kind))] : []), undo, redo, press('Save to disk', () => this.save()), press('Play from here', () => this.playOrBack(true)), play)
   }
   private save(): void {
-    const name = (this.kept?.title ?? 'map').replace(/[^\w .-]+/g, ' ').trim() || 'map'
-    const { map } = this.doc, files = [{ name: `${name}.map`, bytes: writeMap(map) }, ...besideOf(map, this.kept?.beside ?? [])]
+    const name = (this.opened?.title ?? 'map').replace(/[^\w .-]+/g, ' ').trim() || 'map'
+    const { map } = this.doc, files = [{ name: `${name}.map`, bytes: writeMap(map) }, ...besideOf(map, this.opened?.beside ?? [])]
     if (files.length === 1) return saveFile(files[0]!.name, new Blob([files[0]!.bytes as Uint8Array<ArrayBuffer>]))
     // With its texts and whatever else lies beside it, as the folder that the game looks for
     void writeZip(files.map(file => ({ name: `${name}/${file.name}`, content: file.bytes as Uint8Array<ArrayBuffer>, time: new Date() }))).then(zip => saveFile(`${name}.zip`, zip))
@@ -486,7 +523,7 @@ export class Editor implements Desk {
   }
   private ofMap(): Node[] {
     const { map } = this.doc, things = [...map.things.values()], { ground } = map, count = (all: number, one: string, more: string): string => `${all} ${all === 1 ? one : more}`
-    return [make('h2', { textContent: this.kept?.title ?? '' }), make('small', { textContent: this.kept?.isOfGame ? 'A map of the game. Yours is a copy.' : '' }),
+    return [make('h2', { textContent: this.opened?.title ?? '' }), make('small', { textContent: this.opened?.isOfGame ? 'A map of the game. Yours is a copy.' : '' }),
       ...[`${ground.width - 2 * ground.border - 1} by ${ground.height - 2 * ground.border - 1} cells`, count(things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing)).length, 'thing', 'things'), count(things.filter(isWayPoint).length, 'way point', 'way points'),
         count(map.areas.size, 'area', 'areas'), count(map.teams.size, 'group', 'groups'), count(map.scripts.size, 'script', 'scripts')].map(line => make('div', { textContent: line }))]
   }

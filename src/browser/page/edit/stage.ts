@@ -16,6 +16,7 @@ import { type Area, type Ground, isRoadEnd, isWayPoint, type MapData, type Props
 import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
 import type { KeptFiles } from '../../stored.ts'
+import { readMapFolder } from '../mapfolder.ts'
 import { Trace, traced } from '../../../editor/trace.ts'
 import { gameNames } from './gamenames.ts'
 import { Paint } from './paint.ts'
@@ -149,16 +150,8 @@ export class Stage {
   }
 
   private read(path: string): void {
-    const folder = path.slice(0, path.lastIndexOf('\\') + 1), leaf = toLower(path.slice(folder.length)), names: string[] = []
-    G.TheFileSystem!.getFileListInDirectory(folder, '*.*', names, false)
-    const bytesOf = (path: string): Uint8Array | null => G.TheFileSystem!.openFile(path, File_access.READ | File_access.BINARY)?.readEntireAndClose() ?? null
-    const bytes = bytesOf(path)
-    if (!bytes) return this.tell({ is: 'failed', why: `The map ${path} cannot be read.` })
-    const beside = names.flatMap((path): Beside[] => {
-      const name = path.slice(path.lastIndexOf('\\') + 1), content = toLower(name) === leaf ? null : bytesOf(path)
-      return content ? [{ name, bytes: content.slice() }] : []
-    })
-    this.tell({ is: 'map', path, bytes: bytes.slice(), beside })
+    const found = readMapFolder(path)
+    this.tell(found ? { is: 'map', path, ...found } : { is: 'failed', why: `The map ${path} cannot be read.` })
   }
 
   // ---- The map on the screen

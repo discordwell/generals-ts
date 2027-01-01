@@ -5,6 +5,7 @@ import { type Changes, G, GetRegistryLanguage, MapUtilFile, mountFolder, type Pa
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
+import { CHANGES } from '../../editor/changes.ts'
 import { encodeWav, isOurs, parseWav } from '../../formats/wav.ts'
 import type { OwnAddress } from '../cratemodels.ts'
 import { movements } from './pagemodels.ts'
@@ -191,6 +192,7 @@ export function mountMaps(here: PackHere | null): void {
       },
     })
     mounted.add(name)
+    if (all.has(CHANGES) && ![...all.keys()].some(file => /\.map$/i.test(file))) continue // A mission of a campaign. It is no map before the player's own copy has made it whole.
     const size = all.get([...all.keys()].find(file => file.toLowerCase() === `${name}.map`.toLowerCase()) ?? '')?.length
     if (size === undefined) leave(`there is no ${name}.map in it`)
     else if (!cache.addMap(cache.getMapDir(), path, { sizeHigh: 0, sizeLow: size, timestampHigh: 0, timestampLow: 0 }, true)) leave('this is no map that can be read')

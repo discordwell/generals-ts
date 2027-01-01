@@ -3,6 +3,7 @@
 import type { MapDoc } from '../../../editor/doc.ts'
 import type { Area, Thing } from '../../../editor/map.ts'
 import type { Played } from '../../../editor/trace.ts'
+import type { OnShelf, Shelf } from './shelf.ts'
 import type { Chosen, GameNames, Kind } from './words.ts'
 
 /** What somebody has clicked on for a panel */
@@ -24,6 +25,11 @@ export interface Desk {
   lookAt(x: number, y: number): void
   /** What happened when he tried it last, or null */
   readonly played: Played | null
+  /** This map as it lies in the browser, and the place where all his maps lie. Null: this browser keeps nothing. */
+  readonly kept: OnShelf
+  readonly shelf: Shelf | null
+  /** Another one of his in the place of this one, with the same tab */
+  openMap(id: string): Promise<void>
   /** One line below the map */
   say(words: string, isWrong?: boolean): void
 }

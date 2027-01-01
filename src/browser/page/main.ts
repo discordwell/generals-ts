@@ -54,6 +54,8 @@ import { aboutMissions, chosenEngine, chooseEngine, type Which } from './which.t
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
+import { tried } from './edit/drafts.ts'
+import { unpackFile } from '../../packs/pack.ts'
 import { StoryPage } from './storypage.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -94,6 +96,8 @@ function ownPack(): OwnPack {
     packFile = null
     showPack()
   }
+  // From the editor: what somebody tries out there
+  if (new URLSearchParams(location.search).has('try')) void tried().then(file => file && own.take(() => unpackFile(file)))
   return own
 }
 function showPack(): void {

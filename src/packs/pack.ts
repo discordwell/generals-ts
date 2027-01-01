@@ -66,7 +66,8 @@ export const CAMPAIGN = 'campaign.json5'
 export const NAMES = 'names.json5'
 export const namesFile = (names: ReadonlyMap<string, readonly string[]>): Bytes =>
   new TextEncoder().encode(`// What the names in rules and events mean, in every language of the game: tools/pack.ts has written it.\n{\n${[...names].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, all]) => `  ${JSON.stringify(name)}: ${JSON.stringify(all)},\n`).join('')}}\n`)
-const OF_MAP = /^[^/]+\/[^/]+\.(map|tga|ini|str|txt|wak)$/i, TEXT = /\.json5?$/i
+/** changes.json has what somebody has changed on a map of the game, and nothing else of it (src/editor/changes.ts). */
+const OF_MAP = /^[^/]+\/(?:[^/]+\.(map|tga|ini|str|txt|wak)|changes\.json)$/i, TEXT = /\.json5?$/i
 /** What may lie beside the folders and is for people */
 const PAPERS = /^(readme|licen[cs]e|credits|notices?|changelog)(\.(md|txt))?$/i
 /** What systems and programs leave in folders. It is no part of a pack. */
