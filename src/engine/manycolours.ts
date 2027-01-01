@@ -95,3 +95,9 @@ export function colourEach(places: readonly Point[], colours: readonly number[],
   }
   return best
 }
+
+/** An ARGB of a player, light enough to be read where the ground is dark: some of the 64 are nearly black. */
+export function onDark(color: number): number {
+  const parts = [color >> 16 & 255, color >> 8 & 255, color & 255], light = 0.299 * parts[0]! + 0.587 * parts[1]! + 0.114 * parts[2]!, part = light < 130 ? (130 - light) / (255 - light) : 0
+  return parts.reduce((sum, it) => sum << 8 | Math.round(it + (255 - it) * part), 0) | color & 0xff000000
+}

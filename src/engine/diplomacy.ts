@@ -23,6 +23,7 @@ import {
   GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage, HideQuitMenu, KeyDefType, MAX_SLOTS, NAMEKEY, NameKeyType, ROWS, type Ref, RowSlider, StaticNameKey, type WindowLayout,
   WindowMsgHandledType,
 } from './all.ts'
+import { onDark } from './manycolours.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -318,7 +319,7 @@ export function PopulateInGameDiplomacyPopup(): void {
   const TheGameText = G.TheGameText!
 
   const count = TheGameInfo.getNumPlayers(), top = staticTextStatus[0]
-  if (count > ROWS && !file.slider && top) file.slider = new RowSlider(file.theWindow!, top.winGetParent()!, top, staticTextStatus[ROWS - 1]!, ROWS, count, PopulateInGameDiplomacyPopup)
+  if (count > ROWS && !file.slider && top) file.slider = new RowSlider(file.theWindow!, top.winGetParent()!, top, staticTextStatus[ROWS - 1]!, 5, ROWS, count, PopulateInGameDiplomacyPopup)
 
   let rowNum = 0
   let passed = 0
@@ -341,7 +342,7 @@ export function PopulateInGameDiplomacyPopup(): void {
         buttonUnMute[rowNum]?.winHide(true)
       }
 
-      const playerColor = G.TheMultiplayerSettings!.getColor(slot.getApparentColor())!.getColor()
+      const color = G.TheMultiplayerSettings!.getColor(slot.getApparentColor())!.getColor(), playerColor = count > ROWS ? onDark(color) : color
       const backColor = GameMakeColor(0, 0, 0, 255)
       const aliveColor = GameMakeColor(0, 255, 0, 255)
       const deadColor = GameMakeColor(255, 0, 0, 255)
@@ -352,13 +353,13 @@ export function PopulateInGameDiplomacyPopup(): void {
       const textPlayer = staticTextPlayer[rowNum]
       if (textPlayer) {
         textPlayer.winSetEnabledTextColors(playerColor, backColor)
-        // All computers of one kind have the same name in their slot.
-        GadgetStaticTextSetText(textPlayer, count > ROWS ? player.getPlayerDisplayName() : slot.getName())
+        // Of many computers all of one kind have the same name, so there each has his number.
+        GadgetStaticTextSetText(textPlayer, count <= ROWS ? slot.getName() : slot.isAI() ? `${slotNum + 1}` : `${slotNum + 1}, ${slot.getName()}`)
       }
       const textSide = staticTextSide[rowNum]
       if (textSide) {
         textSide.winSetEnabledTextColors(playerColor, backColor)
-        GadgetStaticTextSetText(textSide, slot.getApparentPlayerTemplateDisplayName())
+        GadgetStaticTextSetText(textSide, count > ROWS ? player.getPlayerTemplate()!.getDisplayName() : slot.getApparentPlayerTemplateDisplayName())
       }
       const textTeam = staticTextTeam[rowNum]
       if (textTeam) {

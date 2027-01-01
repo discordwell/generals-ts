@@ -29,6 +29,7 @@ import {
   PlayerType, PopupReplayUpdate, RecorderModeType, type Ref, Relationship, SkirmishBattleHonors, SlotState, StaticGameLODLevel, WIN_STATUS_IMAGE, WIN_STATUS_NO_INPUT, type WindowLayout,
   WindowMsgHandledType, compareNoCase, format, playMovieAndWait, RTS, trim,
 } from './all.ts'
+import { onDark } from './manycolours.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
 
@@ -632,26 +633,30 @@ function showName(name: string, pos: number, color: number): void {
 /** Populate the various windows with the information about the game based on each player's score keeper. */
 function populatePlayerInfo(player: Player | null, pos: number): void {
   if (!player || pos < 0 || pos >= ROWS) return // the C++ lets MAX_SLOTS through, which the reference repairs
-  showPlayerInfo(player, pos)
+  showRow(rowOf(player), pos)
   populateOwnInfo(player)
 }
 
-function showPlayerInfo(player: Player, pos: number): void {
-  const color = player.getPlayerColor()
+/** What stands in the row of a player: an observer has a name and no numbers. Behind the first picture of this screen the players have nothing any more. */
+interface Row { name: string; color: number; isObserver: boolean; numbers: Record<string, number>; icon: Image | null }
+function rowOf(player: Player): Row {
   const scoreKpr = player.getScoreKeeper()
-
-  showName(file.overidePlayerDisplayName ? G.TheGameText!.fetch('GUI:Player') : player.getPlayerDisplayName(), pos, color)
-  winOf(`StaticTextObserver${pos}`)!.winHide(true)
-
-  showValue('UnitsBuilt', pos, scoreKpr.getTotalUnitsBuilt(), color)
-  showValue('UnitsLost', pos, scoreKpr.getTotalUnitsLost(), color)
-  showValue('UnitsDestroyed', pos, scoreKpr.getTotalUnitsDestroyed(), color)
-  showValue('BuildingsBuilt', pos, scoreKpr.getTotalBuildingsBuilt(), color)
-  showValue('BuildingsLost', pos, scoreKpr.getTotalBuildingsLost(), color)
-  showValue('BuildingsDestroyed', pos, scoreKpr.getTotalBuildingsDestroyed(), color)
-  showValue('Resources', pos, scoreKpr.getTotalMoneyEarned(), color)
-
-  showSide(player, pos)
+  return {
+    name: file.overidePlayerDisplayName ? G.TheGameText!.fetch('GUI:Player') : player.getPlayerDisplayName(), color: player.getPlayerColor(), isObserver: player.isPlayerObserver(), icon: player.getPlayerTemplate()?.getSideIconImage() ?? null,
+    numbers: {
+      UnitsBuilt: scoreKpr.getTotalUnitsBuilt(), UnitsLost: scoreKpr.getTotalUnitsLost(), UnitsDestroyed: scoreKpr.getTotalUnitsDestroyed(),
+      BuildingsBuilt: scoreKpr.getTotalBuildingsBuilt(), BuildingsLost: scoreKpr.getTotalBuildingsLost(), BuildingsDestroyed: scoreKpr.getTotalBuildingsDestroyed(), Resources: scoreKpr.getTotalMoneyEarned(),
+    },
+  }
+}
+function showRow({ name, color, isObserver, numbers, icon }: Row, pos: number): void {
+  showName(name, pos, isObserver ? -1 : color)
+  winOf(`StaticTextObserver${pos}`)!.winHide(!isObserver)
+  if (isObserver) hide(...values.map(value => winOf(`StaticText${value}${pos}`)))
+  else for (const value of values) showValue(value, pos, numbers[value]!, color)
+  const win = winOf(`GameWindowWinner${pos}`)!
+  win.winHide(false)
+  if (icon) win.winSetEnabledImage(0, icon)
 }
 
 /** What the player here hears of himself beside his row, and what is written down of his game: once. */
@@ -670,14 +675,6 @@ function populateOwnInfo(player: Player): void {
   }
 
   if (file.screenType === SCORESCREEN_SKIRMISH && player.isLocalPlayer()) countSkirmish(player)
-}
-
-/** The mark of the player's side. */
-function showSide(player: Player, pos: number): void {
-  const win = winOf(`GameWindowWinner${pos}`)!
-  win.winHide(false)
-  const fact = player.getPlayerTemplate()
-  if (fact !== null) win.winSetEnabledImage(0, fact.getSideIconImage())
 }
 
 /** Writes the end of this skirmish into the player's statistics. */
@@ -733,7 +730,7 @@ function grabMultiPlayerInfo(): void {
   // display the players based on Score
   const sorted = [...scores].sort(([a], [b]) => b - a)
   sorted.forEach(([, p], count) => {
-    if (p.isPlayerObserver()) setObserverWindows(p, count)
+    if (p.isPlayerObserver()) showRow(rowOf(p), count)
     else populatePlayerInfo(p, count)
   })
 }
@@ -742,15 +739,9 @@ function grabMultiPlayerInfo(): void {
 function showInRows(all: readonly Player[]): void {
   const score = new Map(all.map(player => [player, player.getScoreKeeper().calculateScore()])), players = all.toSorted((a, b) => score.get(b)! - score.get(a)!)
   const top = winOf('StaticTextResources0')!, mine = players.findIndex(player => player.isLocalPlayer())
-  const slider = (file.slider = new RowSlider(file.parent!, top.winGetParent()!, top, winOf(`StaticTextResources${ROWS - 1}`)!, ROWS, players.length, () => {
-    for (let row = 0; row < ROWS; row++) {
-      const player = players[slider.first + row]!
-      if (player.isPlayerObserver()) {
-        setObserverWindows(player, row)
-        continue
-      }
-      showPlayerInfo(player, row)
-    }
+  const rows = players.map(rowOf).map(row => ({ ...row, color: onDark(row.color) }))
+  const slider = (file.slider = new RowSlider(file.parent!, top.winGetParent()!, top, winOf(`StaticTextResources${ROWS - 1}`)!, -14, ROWS, rows.length, () => {
+    for (let pos = 0; pos < ROWS; pos++) showRow(rows[slider.first + pos]!, pos)
   }))
   // The names and numbers take no mouse, and what lies under them would not hear of the wheel.
   for (let row = 0; row < ROWS; row++) for (const name of ['Player', ...values]) winOf(`StaticText${name}${row}`)!.winClearStatus(WIN_STATUS_NO_INPUT)
@@ -825,17 +816,6 @@ function hideWindows(pos: number): void {
   for (let i = pos; i < ROWS; ++i) {
     hide(winOf(`StaticTextPlayer${i}`), winOf(`StaticTextObserver${i}`), ...values.map(name => winOf(`StaticText${name}${i}`)), winOf(`GameWindowWinner${i}`))
   }
-}
-
-/** An observer has a name and no numbers. */
-function setObserverWindows(player: Player, i: number): void {
-  if (i < 0 || i >= ROWS) return
-
-  showName(player.getPlayerDisplayName(), i, -1)
-  winOf(`StaticTextObserver${i}`)!.winHide(false)
-
-  hide(...values.map(name => winOf(`StaticText${name}${i}`)))
-  showSide(player, i)
 }
 
 /** The sums of all players of one side, against or for us. */

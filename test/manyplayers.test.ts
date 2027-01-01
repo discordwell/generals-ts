@@ -4,6 +4,7 @@ import { test } from 'node:test'
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
 const { G, GameInfoToAsciiString, MAX_PLAYER_COUNT, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
 type Xfer = import('../src/engine/all.ts').Xfer
@@ -119,4 +120,10 @@ test('behind a match of many there are the eight colours of the files again, and
     settings.dropColorsForMany()
     assert.deepEqual([settings.getNumColors(), settings.getColor(7) === own, settings.getColor(8)], [8, true, null])
   }
+})
+
+test('the name of whoever has a dark colour can be read on a dark window', () => {
+  const light = (color: number): number => 0.299 * (color >> 16 & 255) + 0.587 * (color >> 8 & 255) + 0.114 * (color & 255)
+  for (const color of MORE_COLOURS) assert.ok(light(onDark(color | 0xff000000)) > 120, color.toString(16))
+  assert.equal(onDark(0xff_ff_e0_00 | 0) >>> 0, 0xffffe000, 'and a light one stays as it is')
 })

@@ -1,9 +1,14 @@
 // Not in the C++, where eight play: a slider beside the rows of a window that has one for each player, when more play than there are rows. The mouse wheel does the same.
 
-import { G, GWS_MOUSE_TRACK, GWS_VERT_SLIDER, type GameWindow, GadgetSliderSetPosition, WIN_STATUS_ACTIVE, WIN_STATUS_ENABLED, WIN_STATUS_IMAGE, WinInstanceData, _SliderData, ref } from './all.ts'
+import {
+  G, GWS_MOUSE_TRACK, GWS_VERT_SLIDER, GameMakeColor, type GameWindow, GadgetSliderSetEnabledBorderColor, GadgetSliderSetEnabledColor, GadgetSliderSetEnabledSelectedThumbBorderColor, GadgetSliderSetEnabledSelectedThumbColor,
+  GadgetSliderSetEnabledThumbBorderColor, GadgetSliderSetEnabledThumbColor, GadgetSliderSetHiliteBorderColor, GadgetSliderSetHiliteColor, GadgetSliderSetHiliteSelectedThumbBorderColor, GadgetSliderSetHiliteSelectedThumbColor,
+  GadgetSliderSetHiliteThumbBorderColor, GadgetSliderSetHiliteThumbColor, GadgetSliderSetPosition, WIN_STATUS_ACTIVE, WIN_STATUS_ENABLED, WinInstanceData, _SliderData, ref,
+} from './all.ts'
 
 /** Of a window of 800 by 600 */
-const WIDTH = 21, GAP = 5
+const WIDTH = 21
+const CLEAR = GameMakeColor(0, 0, 0, 0), BLUE = GameMakeColor(47, 55, 168, 255), LIGHT = GameMakeColor(120, 130, 255, 255)
 
 export class RowSlider {
   /** The player in the first row */
@@ -12,8 +17,8 @@ export class RowSlider {
   private readonly slider: GameWindow
   private readonly show: () => void
 
-  /** `owner` hears of it: its callback gives GSM_SLIDER_TRACK to `track`. `top` and `bottom` are the last windows of the first and of the last row, both in `parent`. `show` writes the rows anew. */
-  constructor(owner: GameWindow, parent: GameWindow, top: GameWindow, bottom: GameWindow, rows: number, players: number, show: () => void) {
+  /** `owner` hears of it: its callback gives GSM_SLIDER_TRACK to `track`. `top` and `bottom` are the last windows of the first and of the last row, both in `parent`. `gap` lies between these and the slider. `show` writes the rows anew. */
+  constructor(owner: GameWindow, parent: GameWindow, top: GameWindow, bottom: GameWindow, gap: number, rows: number, players: number, show: () => void) {
     const [x, y, endX, endY, width, height] = [ref(0), ref(0), ref(0), ref(0), ref(0), ref(0)]
     top.winGetPosition(x, y)
     top.winGetSize(width, height)
@@ -24,8 +29,11 @@ export class RowSlider {
     this.last = data.maxVal = players - rows
     this.show = show
     this.slider = G.TheWindowManager!.gogoGadgetSlider(
-      parent, WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED | WIN_STATUS_IMAGE, Math.round(x.value + width.value + GAP * scale), y.value, Math.round(WIDTH * scale), endY.value + height.value - y.value, look, data, null, true,
+      parent, WIN_STATUS_ACTIVE | WIN_STATUS_ENABLED, Math.round(x.value + width.value + gap * scale), y.value, Math.round(WIDTH * scale), endY.value + height.value - y.value, look, data, null, true,
     )!
+    for (const set of [GadgetSliderSetEnabledColor, GadgetSliderSetHiliteColor]) set(this.slider, CLEAR)
+    for (const set of [GadgetSliderSetEnabledBorderColor, GadgetSliderSetHiliteBorderColor, GadgetSliderSetEnabledThumbColor, GadgetSliderSetHiliteThumbColor, GadgetSliderSetEnabledSelectedThumbColor, GadgetSliderSetHiliteSelectedThumbColor]) set(this.slider, BLUE)
+    for (const set of [GadgetSliderSetEnabledThumbBorderColor, GadgetSliderSetHiliteThumbBorderColor, GadgetSliderSetEnabledSelectedThumbBorderColor, GadgetSliderSetHiliteSelectedThumbBorderColor]) set(this.slider, LIGHT)
     this.slider.winSetOwner(owner)
     GadgetSliderSetPosition(this.slider, this.last)
   }
