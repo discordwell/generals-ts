@@ -398,6 +398,8 @@ export class RustLogic {
         this.loaded = file!.slice()
         this.steps = steps
         G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / steps
+        // Here the picture of the loading still stands. It takes seconds on a large map, and in the first frame it would be the game that stands.
+        if (isOurs(G.TheGameLogic!)) this.beginOrGiveUp(G.TheGameLogic!, null)
       }
       return code
     }
