@@ -45,6 +45,7 @@ pub(crate) fn wiggle(w: &Now, from: &Coord3D, limit: Real, isCoarse: bool, stops
     const CELL: Real = PATHFIND_CELL_SIZE_F;
     /// Near a base that is full it looks at hundreds of places, and each takes a while: so many pairs at a time, on all threads.
     const PAIRS: usize = 16;
+    let atOnce = if w.isExact() { 1 } else { PAIRS };
     let more = if isCoarse { CELL } else { 0.0 };
     let mut posOffset: Real = 0.0;
     while posOffset < limit {
@@ -61,7 +62,7 @@ pub(crate) fn wiggle(w: &Now, from: &Coord3D, limit: Real, isCoarse: bool, stops
                 at += CELL
             }
             let mut last = None;
-            for pairs in pairs.chunks(PAIRS) {
+            for pairs in pairs.chunks(atOnce) {
                 let good = w.ask_each(pairs.len(), |w, i| pairs[i].map(|pos| isGood(w, &pos)));
                 for ([one, other], [isOneGood, isOtherGood]) in pairs.iter().zip(good) {
                     if isOneGood {

@@ -549,3 +549,24 @@ fn a_laser_of_a_point_defense_shoots_as_often_with_60_steps() {
         assert!((99.0..=101.0).contains(&shots), "{way:?}: {shots} shots in 30 s")
     }
 }
+
+/// A search marks whom it has met, for all searches together. A computer's questions whether one may build at hundreds of places were asked on all threads at once, and so each machine of a room found another place.
+#[test]
+fn in_the_originals_order_questions_are_asked_one_after_the_other() {
+    let mut f = field((Order::Exact, 30, 4), GAME);
+    f.w.backwards = true;
+    for i in 0..60 {
+        f.put(b"Recruit", 1, 800.0 + 5.0 * i as Real, 1000.0);
+    }
+    (0..3).for_each(|_| logic::update(&mut f.w));
+    let asked = std::sync::Mutex::new(Vec::new());
+    let near = |w: &W, i: usize| {
+        asked.lock().unwrap().push(i);
+        let place = Coord3D { x: 700.0 + 5.0 * i as Real, y: 1000.0, z: 0.0 };
+        iterateObjectsInRange(w, Around::Pos(place), 100.0, DistanceCalculationType::FROM_CENTER_2D, |_| true).len()
+    };
+    let (each, all) = f.w.now_nobody(|w| ((0..100).map(|i| near(w, i)).collect::<Vec<_>>(), w.ask_each(100, near)));
+    assert_eq!(all, each);
+    assert!(each.iter().any(|count| *count > 20), "{each:?}");
+    assert!(asked.into_inner().unwrap().into_iter().eq((0..100).chain(0..100)))
+}

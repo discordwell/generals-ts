@@ -335,6 +335,10 @@ impl World {
 impl Now<'_> {
     /// Questions to the world as it is now that take long, one for each number below `count`, on all threads at once. The answers come in the order of the numbers, and are the same on any number of threads, since nobody changes anything meanwhile.
     pub fn ask_each<T: Send>(&self, count: usize, ask: impl Fn(&W, usize) -> T + Sync) -> Vec<T> {
+        // By the original's order a search leaves marks behind for the next one (partition/src/search.rs): on several threads each would pass by whom another has met.
+        if self.isExact() {
+            return (0..count).map(|i| ask(self, i)).collect();
+        }
         struct Shared(*mut World);
         // SAFETY: as long as `self` is borrowed nobody writes to the world, and those who ask have it only to look.
         unsafe impl Sync for Shared {}
