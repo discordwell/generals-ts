@@ -91,20 +91,19 @@ await part('the first start, without Node.js and without a game', async say => {
   say(await host.end(), 'Q ends it')
 })
 
-for (const place of made) {
-  await part(`the files: ${place.name}`, async say => {
+await part('the files', async say => {
+  for (const place of made) {
     install(place)
     try {
       const before = opener.count, began = Date.now(), host = new Host(folder, opener.path(), ['--port', String(PORT)])
       const address = await opener.next(before, 100)
-      const took = ((Date.now() - began) / 1000).toFixed(1)
-      say(address?.includes('#~') === true && isIn(place), `found after ${took} s${isIn(place) ? '' : `: ${foundIn() || 'nothing'}`}`)
+      say(address?.includes('#~') === true && isIn(place), `${place.name}: found after ${((Date.now() - began) / 1000).toFixed(1)} s${isIn(place) ? '' : `: ${foundIn() || 'nothing'}`}`)
       await host.end()
     } finally {
       remove(place)
     }
-  })
-}
+  }
+})
 
 // The first of the places again, for the browsers.
 install(made[0]!)
@@ -131,7 +130,9 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       const shown = await browser.until<Shown>(SHOWN, 30)
       say(shown?.play === true && shown.first, `the page of whoever hosts: ${shown ? wordsOf(shown) : 'nothing'}`)
       const able = await browser.run<Able>(ABLE)
-      say(able.card !== 'no WebGL 2', `it draws with ${able.card}`)
+      // Firefox draws by no processor on Windows, and GitHub's machines have no card.
+      const canDraw = able.card !== 'no WebGL 2'
+      say(canDraw || (kind === 'firefox' && process.platform === 'win32' ? null : false), `it draws with ${able.card}`)
       say(able.isAlone, `the page is alone in its process, as threads need it`)
       say(able.threads === 'yes', `WebAssembly with threads${able.threads === 'yes' ? '' : `: ${able.threads}`}`)
       say(null, `${able.cores} processors, memory ${able.memory ?? 'not said'}, WebGPU ${able.gpu ? 'yes' : 'no'}, remembers a folder ${able.picker ? 'yes' : 'no'}`)
@@ -173,21 +174,16 @@ await part('the link for everybody, by T', async say => {
   const found = await host.says(/Link for everybody:\s+(https:\S+)/, 120, from)
   say(found !== null, found ? 'there is a tunnel' : `no tunnel. It said: ${host.text.slice(from).slice(-400)}`)
   if (!found) return
-  // Whoever asks for a new name before the world knows it is told for minutes that it is not there. So ask somebody else first.
-  const began = Date.now(), after = (): string => `${((Date.now() - began) / 1000).toFixed(1)} s after the link`
-  const isKnown = (): Promise<boolean> => fetch(`https://cloudflare-dns.com/dns-query?type=A&name=${new URL(found[1]!).hostname}`, { headers: { accept: 'application/dns-json' } }).then(async answer => (await answer.json() as { Answer?: unknown[] }).Answer !== undefined, () => false)
-  let known = await isKnown()
-  say(known, `its name is known to the world as soon as the link is shown`)
-  while (!known && Date.now() - began < 60_000) {
-    await wait(500)
-    if (known = await isKnown()) say(null, `it is known ${after()}`)
+  const began = Date.now(), ask = (): Promise<Response | string> => fetch(found[1]!).catch(({ cause }) => String(cause?.code ?? cause))
+  let answer = await ask()
+  // Whoever asks for a new name before the world knows it is told for a minute that it is not there.
+  say(typeof answer !== 'string' && answer.ok, `whoever opens it at once gets the page${typeof answer === 'string' ? `: ${answer}` : ''}`)
+  while ((typeof answer === 'string' || !answer.ok) && Date.now() - began < 90_000) {
+    await wait(2000)
+    answer = await ask()
   }
-  let answer: Response | null = null, why = ''
-  for (let i = 0; i < 30 && !answer?.ok; i++) {
-    answer = await fetch(found[1]!).catch(({ cause }) => (why = String(cause?.code ?? cause), null))
-    if (!answer?.ok) await wait(2000)
-  }
-  say(answer?.ok === true, answer?.ok ? `the page comes through it ${after()}, ${answer.headers.get('cross-origin-embedder-policy') ? 'with' : 'WITHOUT'} the heads that threads need` : `the page does not come through it: ${answer?.status ?? why}`)
+  if (typeof answer === 'string') return say(false, `the page does not come through it: ${answer}`)
+  say(answer.ok && answer.headers.has('cross-origin-embedder-policy'), `it comes ${((Date.now() - began) / 1000).toFixed(1)} s after the link, with status ${answer.status} and ${answer.headers.has('cross-origin-embedder-policy') ? 'with' : 'WITHOUT'} the heads that threads need`)
 })
 await host.end()
 

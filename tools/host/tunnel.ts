@@ -2,6 +2,7 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { Resolver, resolve4, resolveNs } from 'node:dns/promises'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { find } from './machine.ts'
@@ -27,6 +28,8 @@ const FILES: { readonly [system: string]: { name: string; size: number; sum: str
 const file = FILES[`${process.platform} ${process.platform === 'win32' ? 'x64' : process.arch}`]
 /** Milliseconds until there is an address. */
 const PATIENCE = 40_000
+/** And from then until the world knows its name. */
+const UNKNOWN = 20_000
 
 const placeIn = (folder: string): string => join(folder, process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared')
 /** Megabytes that have to be fetched first. Null: there is no such program for this machine. */
@@ -79,6 +82,24 @@ const read = (place: string): Said | null => {
   }
 }
 
+/** Asks those who hold Cloudflare's names, since they remember nothing. Null when they do not answer, as in a network that lets nobody ask them. */
+async function isNamed(name: string): Promise<boolean | null> {
+  try {
+    const holders = new Resolver({ timeout: SECOND, tries: 1 })
+    holders.setServers((await Promise.all((await resolveNs(name.replace(/^[^.]+\./, ''))).map(server => resolve4(server)))).flat())
+    return await holders.resolve4(name).then(() => true, ({ code }: NodeJS.ErrnoException) => (code === 'ENOTFOUND' || code === 'ENODATA' ? false : null))
+  } catch {
+    return null
+  }
+}
+/**
+ * A new name is known some seconds after the tunnel stands. Whoever asks his own provider for it before that is told for a minute that it is not there, and so is everybody who asks the same one after him.
+ * So nobody gets the link before. `ask` says whether it is known, or null when nobody answers.
+ */
+export async function untilKnown(ask: () => Promise<boolean | null>, patience = UNKNOWN): Promise<void> {
+  for (const end = Date.now() + patience; Date.now() < end && !(await ask());) await new Promise(resolve => setTimeout(resolve, patience / 40))
+}
+
 /** A process of its own: it makes the tunnel and ends it. No number of a process is written down, which might be another one's by now. */
 export function guardTunnel(place: string, program: string, port: number): void {
   // The settings of somebody who has a tunnel of his own are not for this one.
@@ -88,6 +109,7 @@ export function guardTunnel(place: string, program: string, port: number): void 
   process.on('exit', () => child.kill())
   const say = (address: string, why: string): void => writeFileSync(join(place, SAID), JSON.stringify({ port, address, why } satisfies Said))
   let said = ''
+  let found: string | undefined
   let address = ''
   const end = (): void => {
     rmSync(join(place, SAID), { force: true })
@@ -99,15 +121,15 @@ export function guardTunnel(place: string, program: string, port: number): void 
     process.exit()
   }
   child.once('error', fail).once('exit', () => fail())
-  setTimeout(() => address || child.kill(), PATIENCE)
+  setTimeout(() => found || child.kill(), PATIENCE)
   child.stderr!.setEncoding('utf8').on('data', (piece: string) => {
-    if (address) return
+    if (found) return
     said += piece
-    const [found] = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(said) ?? []
-    // The name leads nowhere before the connection stands, and whoever asks too early is told so for minutes.
-    if (!found || !said.includes('Registered tunnel connection')) return
-    address = found
-    say(address, '')
+    const [link] = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(said) ?? []
+    // The name leads nowhere before the connection stands.
+    if (!link || !said.includes('Registered tunnel connection')) return
+    found = link
+    void untilKnown(() => isNamed(new URL(link).hostname)).then(() => say(address = link, ''))
   })
   // By its own clock: when the machine has slept the host's program has too.
   let touched = 0, alone = 0
@@ -159,7 +181,7 @@ export async function openTunnel(script: string, port: number, folder: string, p
   rmSync(join(place, SAID), { force: true })
   writeFileSync(join(place, HELD), '')
   spawn(process.execPath, [script, GUARD, place, program, String(port)], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-  for (const end = Date.now() + PATIENCE + 5 * SECOND; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 200))) {
+  for (const end = Date.now() + PATIENCE + UNKNOWN + 5 * SECOND; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 200))) {
     const said = read(place)
     if (said?.address) return hold(place, said.address, ended)
     if (said) throw new Error(said.why)
