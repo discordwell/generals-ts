@@ -22,8 +22,8 @@ export interface Evening {
   all: Came[]
   /** Seconds by which those who watch, or have lost, see a match later where a machine plays it. */
   late?: number
-  /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. */
-  machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
+  /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. And its clock ticks since it started: those that the computer below it gave to others, and all. */
+  machines: { name: string; guests: number[]; waits: [at: number, percent: number][]; taken?: [at: number, taken: number, all: number][] }[]
 }
 export interface Fault {
   kind: 'thrown out' | 'not back' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine'
@@ -52,6 +52,8 @@ const TEN_MINUTES = 18_000
 const RETURNS = 20
 /** A machine on which work waits for so much of the time says nothing of standstills. */
 export const OVERFULL = 40
+/** Percent: with more than this taken from a machine no figure of time holds that was measured on it. */
+export const TAKEN = 2
 
 type Of<K extends Saying['kind']> = Extract<Saying, { kind: K }>
 const of = <K extends Saying['kind']>({ sayings }: Came, kind: K): Of<K>[] => sayings.filter((saying): saying is Of<K> => saying.kind === kind)
@@ -141,6 +143,13 @@ export function loadOf({ all }: Evening, { waits }: Evening['machines'][number])
   const playing = all.flatMap(came => of(came, 'now').filter(({ place }) => place === 'match').map(({ at }) => at)), first = Math.min(...playing), last = Math.max(...playing)
   const during = waits.filter(([at]) => at >= first && at <= last).map(([, percent]) => percent)
   return { middle: Math.round(middle(during)), worst: Math.round(Math.max(0, ...during)) }
+}
+
+/** Percent of its time that the computer below it gave to others while matches were played. Null: it has not been measured. Nothing that runs on it can see that, and any figure of time is wrong by it. */
+export function takenFrom({ all }: Evening, { taken = [] }: Evening['machines'][number]): number | null {
+  const playing = all.flatMap(came => of(came, 'now').filter(({ place }) => place === 'match').map(({ at }) => at)), first = Math.min(...playing), last = Math.max(...playing)
+  const during = taken.filter(([at]) => at >= first && at <= last), from = during[0], to = during.at(-1)
+  return from && to && to[2] > from[2] ? 100 * (to[1] - from[1]) / (to[2] - from[2]) : null
 }
 
 /** When the host's computer has gone down with all that was on it (--fall), and how long it took from then until the game of each of the others, and his, ran again. Null: it has not. */

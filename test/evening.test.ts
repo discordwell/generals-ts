@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, fallOf, faultsOf, partings, PLANTS, speedOf, takeOvers, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, fallOf, faultsOf, partings, PLANTS, speedOf, takeOvers, takenFrom, textsOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -210,6 +210,11 @@ test('whoever sees a match a minute late comes to its score later than who has w
   assert.deepEqual(seen(), ['thrown out: Guest 2'])
   over(2, 100, 'lost')
   assert.deepEqual(seen(), ['waited: Guest 2'])
+})
+test('how much of its time was taken from a machine counts only while matches were played', () => {
+  const machine: Evening['machines'][number] = { name: '', guests: [0], waits: [], taken: [[-10_000, 0, 0], [0, 500, 1000], [100_000, 510, 2000], [295_000, 530, 3000], [400_000, 3000, 6000]] }
+  assert.equal(takenFrom(evening(came(0)), machine), 1.5)
+  assert.equal(takenFrom(evening(came(0)), { ...machine, taken: [] }), null)
 })
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]

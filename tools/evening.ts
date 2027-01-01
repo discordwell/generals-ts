@@ -49,7 +49,7 @@ import { readBigEntries } from '../src/formats/big.ts'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, lead, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, enginesOf, type Evening, fallOf, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
+import { type Came, enginesOf, type Evening, fallOf, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, TAKEN, takenFrom, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Deed, type Guest, guestsOf } from './evening/plan.ts'
 import { type Line, Network } from './netns.ts'
@@ -119,8 +119,8 @@ function judge(): boolean {
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
     ...speedOf(evening).map(({ match, middle, most }) => `Match ${match} went at ${middle} % of full speed in the middle, and at ${most} % or more for nine tenths of the time`),
     ...evening.machines.map(machine => {
-      const { middle, worst } = loadOf(evening, machine)
-      return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
+      const { middle, worst } = loadOf(evening, machine), taken = takenFrom(evening, machine)
+      return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}${taken === null ? '' : `. ${taken.toFixed(1)} % of its time was given to others by the computer below it${taken > TAKEN ? ': NO FIGURE OF TIME HOLDS HERE' : ''}`}`
     }), '',
     ...(fall ? [`All went down at once. Until they played again it took ${fall.back.map(({ who, seconds }) => `${who} ${seconds.toFixed(0)} s`).join(', ')}`] : []),
     ...takeOvers(evening).map(({ who, game, from, until }) => `A computer led the army of ${who} in match ${game} from frame ${from} ${until === null ? 'to the end' : `for ${((until - from) / 30).toFixed(1)} s`}`),
@@ -147,6 +147,11 @@ function below(pid: number): number[] {
 }
 /** The machine's own state: percent of the time in which some work waited for a processor. */
 const waits = (): number => Number(/some avg10=([\d.]+)/.exec(readFileSync('/proc/pressure/cpu', 'utf8'))?.[1] ?? 0)
+/** Its clock ticks since it started: those that went to other machines on the same computer, and all. */
+function ticks(): [taken: number, all: number] {
+  const each = readFileSync('/proc/stat', 'utf8').split('\n', 1)[0]!.trim().split(/\s+/).slice(1, 9).map(Number)
+  return [each[7] ?? 0, each.reduce((a, b) => a + b, 0)]
+}
 
 async function run(): Promise<void> {
   const folder = resolve(given), work = mkdtempSync(join(tmpdir(), 'evening-'))
@@ -175,7 +180,8 @@ async function run(): Promise<void> {
   const script = (name: string): string[] => [process.execPath, join(root, 'tools/evening', name)]
   const socket = values.socket ?? join(work, 'rooms'), told = join(work, 'told.json')
   const full: [at: number, percent: number][] = []
-  const watching = setInterval(() => full.push([Date.now(), waits()]), 5000), lanes: Server[] = []
+  const taken: [number, number, number][] = []
+  const watching = setInterval(() => void (full.push([Date.now(), waits()]), taken.push([Date.now(), ...ticks()])), 5000), lanes: Server[] = []
   try {
     let hostsLink = '', link = '', program: ChildProcess | null = null
     // Out of the network of the guests only a file leads.
@@ -301,7 +307,7 @@ async function run(): Promise<void> {
     }
     for (const child of children) child.stdin?.write('over\n')
     await sleep(8000)
-    writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full } satisfies Evening['machines'][number]))
+    writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full, taken } satisfies Evening['machines'][number]))
   } finally {
     for (const lane of lanes) lane.close()
     clearInterval(watching)
