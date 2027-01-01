@@ -314,3 +314,29 @@ test('a part of a state that comes once more after the page has taken it does no
   assert.deepEqual([client.closed, company.isSame()], [null, true])
   assert.ok(Math.max(...company.frames()) - Math.min(...company.frames()) < 60)
 })
+
+test('whoever is back first when the power of the relay goes in the first seconds of a game is heard before the last one is back', () => {
+  const company = new Company(4)
+  company.begin()
+  company.wait(30)
+  company.tell({ kind: 'back', game: 1, frame: company.room.back! })
+  company.wait(5)
+  const { code } = company.room
+  company.service.end(3000)
+  company.kill(1)
+  company.kill(2)
+  company.wait(0.5)
+  company.service.start()
+  company.reload(1, { code })
+  company.wait(8)
+  const first = company.robots[1]!, { closed } = company.host.progress
+  company.reload(2, { code })
+  Object.assign(company.robots[2]!['machine'], { load: 9000 })
+  for (let times = 0; times < 16; ++times) {
+    company.wait(0.5)
+    if (first.client.progress.ran > 0) first.give(Uint8Array.of(7, times))
+  }
+  assert.ok(closed > 40 && first.client.progress.ran > 0, `${closed} frames, ${company.frames()}`)
+  company.wait(20) // An invented player says it when an order of his is left out.
+  assert.ok(company.isSame() && Math.min(...company.frames()) > 300)
+})

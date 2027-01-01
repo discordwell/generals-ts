@@ -467,7 +467,7 @@ export class Robot {
       client.ran(frame, asked ? state >>> 0 : frame % 100 === 0 ? wordOf(state) : null)
     }
     const { ran, closed } = client.progress, { room, slot } = client, seat = room?.seats.find(({ place }) => place === slot)
-    if (room?.phase !== 'playing' || isHeld || client.isLost || !seat?.isHere || seat.isLetGo || seat.isOut || closed - ran >= 60) this.heardSince = now
+    if (room?.phase !== 'playing' || isHeld || client.isLost || client.closed !== null || !seat?.isHere || seat.isLetGo || seat.isOut || closed - ran >= 60) this.heardSince = now
     else if (!this.isFlooding && this.orders.length > 0 && now - Math.max(this.heardSince, this.orders[0]!.at) > UNHEARD) throw new Error(`frame ${ran}: what he has ordered does not count, ${this.orders.length} times`)
     if (isHeld) this.held += machine.picture
     if (isHeld || frames > 0 || client.time(now) < ran + 1 + BRIDGED) {

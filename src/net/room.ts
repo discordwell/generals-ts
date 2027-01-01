@@ -291,6 +291,7 @@ export class RelayRoom {
     // One whose bytes the shelf no longer has whole is found out when somebody needs it.
     own.game = new Game(setup, players, { stream, isPaused, isHalved, pending, isWhole, from, saves: new Saves(shelf, `${setup.code}-${setup.game}`, { marks, states }) })
     own.game.phase = room.phase === 'room' ? 'over' : room.phase
+    own.seeThatItRuns()
     for (const token of own.came.keys()) own.game.sits(own.began.get(token)!)
     return own
   }
@@ -444,6 +445,11 @@ export class RelayRoom {
     this.rests.set(member, { at, bytes, blocks, until: now + SURE })
     this.weighRests(now)
   }
+  /** The room is written down now and then, and its frames at once or by who has them: they know better that all had loaded. Else whoever plays already would not be heard until the last one is back. */
+  private seeThatItRuns(): void {
+    const { game } = this
+    if (game?.phase === 'loading' && game.closed > game.from) game.phase = 'playing'
+  }
   /** Each says what he has, and it is for all. So it counts as far as another player has the same, and behind that as long as there is nothing in it but his own orders. Where nobody else has come back after a while all of it counts. */
   private weighRests(now: number): void {
     const { game, rests } = this
@@ -475,6 +481,7 @@ export class RelayRoom {
       rests.delete(giver)
       const size = here.length > 0 ? sure : bytes.length
       if (size > 0) game.goOnWith(bytes.subarray(0, size))
+      this.seeThatItRuns()
       this.say(giver, game, lacking, size === bytes.length ? game.agreed(lacking) : 0)
     }
   }
