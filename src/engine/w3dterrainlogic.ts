@@ -176,6 +176,10 @@ export class W3DTerrainLogic extends TerrainLogic {
     }
   }
 
+  override getCornerHeights(x: number, y: number, width: number, height: number): Float32Array {
+    return G.TheTerrainRenderObject?.getCornerHeights(x, y, width, height) ?? super.getCornerHeights(x, y, width, height)
+  }
+
   /** Get the height considering the layer. */
   override getLayerHeight(x: number, y: number, layer: PathfindLayerEnum, normal: Coord3D | null = null, clip = true): number {
     if (!G.TheTerrainRenderObject) {

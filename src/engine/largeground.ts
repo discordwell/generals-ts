@@ -66,6 +66,9 @@ export class LargeSheet {
     const x = (index / this.height) | 0
     this.map.touch(this.firstTile + (x >> SHIFT) * this.tilesY + ((index - x * this.height) >> SHIFT))
   }
+  touchAll(): void {
+    for (let tile = 0; tile < this.tilesX * this.tilesY; tile++) this.map.touch(this.firstTile + tile)
+  }
 }
 
 export class LargeMap {
@@ -76,6 +79,8 @@ export class LargeMap {
   readonly tileSheet: LargeSheet[] = []
   cellCount = 0
   tileCount = 0
+  /** Are all cells of a tile clear, as most are? CLEAR, NOT_CLEAR or 0 as long as nobody has looked. */
+  private readonly clear: Uint8Array
   private grounds: LargeGround[] = []
   private readonly inside = new IRegion2D()
   readonly pathfinder: Pathfinder
@@ -88,6 +93,7 @@ export class LargeMap {
       const bridge = pathfinder.m_layers[layer]!
       if (!bridge.isUnused() && bridge.m_blockOfMapCells?.length) this.add(layer, bridge.m_blockOfMapCells[0]!.m_block, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
     }
+    this.clear = new Uint8Array(this.tileCount)
   }
   private add(layer: PathfindLayerEnum, cells: PathfindCellBlock, x: number, y: number, width: number, height: number): void {
     const sheet = new LargeSheet(this, layer, cells, x, y, width, height)
@@ -104,7 +110,28 @@ export class LargeMap {
     cells.m_sheet = sheet
   }
   touch(tile: number): void {
+    this.clear[tile] = 0
     for (const ground of this.grounds) ground.touch(tile)
+  }
+  /** Is there nothing but clear cells in this tile, and in those that touch it if somebody is wider than one cell? No tells nothing. */
+  isClear(tile: number, radius: number): boolean {
+    if (!this.isTileClear(tile)) return false
+    if (radius === 0) return true
+    const { firstTile, tilesX, tilesY } = this.tileSheet[tile]!
+    const x = ((tile - firstTile) / tilesY) | 0
+    const y = tile - firstTile - x * tilesY
+    for (let i = Math.max(x - 1, 0); i <= Math.min(x + 1, tilesX - 1); i++) for (let j = Math.max(y - 1, 0); j <= Math.min(y + 1, tilesY - 1); j++) if (!this.isTileClear(firstTile + i * tilesY + j)) return false
+    return true
+  }
+  private isTileClear(tile: number): boolean {
+    if (this.clear[tile]) return this.clear[tile] === CLEAR
+    const { cells: { m_type: types, m_pinched: pinched }, width, height } = this.tileSheet[tile]!
+    const fromY = this.tileY[tile]!
+    const toY = Math.min(fromY + TILE, height)
+    this.clear[tile] = NOT_CLEAR
+    for (let x = this.tileX[tile]!, toX = Math.min(x + TILE, width); x < toX; x++) for (let y = fromY, cell = x * height + y; y < toY; y++, cell++) if (types[cell] !== PathfindCell_CellType.CELL_CLEAR || pinched[cell]) return false
+    this.clear[tile] = CLEAR
+    return true
   }
   /** The same for all cells below a building. */
   touchBelow(obj: Object): void {
@@ -144,53 +171,57 @@ export class LargeMap {
   }
 }
 
-/** What a tile knows of its gates. Slot s has its 256 numbers from s << 8 on, a cell of a tile is x << 4 | y. */
+const CLEAR = 1
+const NOT_CLEAR = 2
+
+/** What a tile knows of its gates. Slot s has its 256 numbers from s << 8 on, a cell of a tile is x << 4 | y. Ways are worked out when somebody asks for them: most tiles of a large map never see anybody. */
 class TileFields {
   /** The cell of each gate */
   readonly gate: Uint8Array
-  /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
-  readonly between: Uint16Array
   /** For each gate the first one from which a way inside of the tile leads to it, perhaps itself */
   readonly part: Uint8Array
   private readonly ground: LargeGround | null
   private readonly tile: number
+  private m_between: Uint16Array | null = null
   private m_step: Uint8Array | null = null
   private m_cost: Uint16Array | null = null
-  /** `like`: the cells and the gates are the same as those of these fields. */
-  constructor(ground: LargeGround | null, tile: number, gate: Uint8Array, like: TileFields | null = null) {
+  /** The cells of the tile lie in `padded`. Without a ground all of them are open. */
+  constructor(ground: LargeGround | null, tile: number, gate: Uint8Array) {
     this.ground = ground
     this.tile = tile
     this.gate = gate
-    this.between = like?.between ?? new Uint16Array(gate.length * gate.length)
-    this.part = like?.part ?? new Uint8Array(gate.length)
-    if (like || gate.length === 0) return
-    const isKept = !ground || ground.keepsFields()
-    if (isKept) this.fill()
-    else {
+    this.part = partsOf(gate)
+  }
+  /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
+  get between(): Uint16Array {
+    if (this.m_between) return this.m_between
+    const { gate } = this
+    const between = new Uint16Array(gate.length * gate.length)
+    if (this.ground?.keepsFields() ?? true) this.fill()
+    else if (!this.m_cost) {
       if (passingCost.length < gate.length * TILE_CELLS) {
         passingStep = new Uint8Array(gate.length * TILE_CELLS)
         passingCost = new Uint16Array(gate.length * TILE_CELLS)
       }
       this.flowInto(passingStep, passingCost)
     }
-    const cost = isKept ? this.m_cost! : passingCost
-    for (let slot = 0; slot < gate.length; slot++) {
-      for (let from = 0; from < gate.length; from++) this.between[slot * gate.length + from] = cost[slot << 8 | gate[from]!]!
-      while (this.between[slot * gate.length + this.part[slot]!] === FAR) ++this.part[slot]!
-    }
+    const cost = this.m_cost ?? passingCost
+    for (let slot = 0; slot < gate.length; slot++) for (let from = 0; from < gate.length; from++) between[slot * gate.length + from] = cost[slot << 8 | gate[from]!]!
+    return this.m_between = between
   }
   /** The step that leads from a cell to the gate, HERE or NO_WAY */
   get step(): Uint8Array {
-    if (!this.m_step) this.fill()
+    this.fill()
     return this.m_step!
   }
   /** What the way from a cell to the gate costs, or FAR */
   get cost(): Uint16Array {
-    if (!this.m_cost) this.fill()
+    this.fill()
     return this.m_cost!
   }
   /** The cells of a tile are as they were when its gates were counted: when they change it gets another object. Not while a search has made cells dear (noteUnits). */
   private fill(): void {
+    if (this.m_cost) return
     this.m_step = new Uint8Array(this.gate.length * TILE_CELLS)
     this.m_cost = new Uint16Array(this.gate.length * TILE_CELLS)
     this.flowInto(this.m_step, this.m_cost)
@@ -199,17 +230,48 @@ class TileFields {
     const { gate } = this
     step.fill(NO_WAY)
     cost.fill(FAR)
-    this.ground?.pad(this.tile) // An open tile has just been looked at.
+    if (this.ground) this.ground.pad(this.tile)
+    else padded.set(openPadded)
     for (let slot = 0; slot < gate.length; slot++) flow(gate[slot]!, step, cost, slot << 8)
   }
 }
+/** Which gates of the tile in `padded` hang together. A step across needs both cells beside it open, so the straight steps alone say it. */
+function partsOf(gate: Uint8Array): Uint8Array {
+  const part = new Uint8Array(gate.length).fill(NO_WAY)
+  for (let x = 0; x < TILE; x++) {
+    let row = 0
+    for (let y = 0; y < TILE; y++) if (padded[(x + 1) * PADDED + y + 1]) row |= 1 << y
+    openRows[x] = row
+  }
+  for (let slot = 0; slot < gate.length; slot++) {
+    if (part[slot] !== NO_WAY) continue
+    reached.fill(0)
+    reached[gate[slot]! >> 4] = 1 << (gate[slot]! & 15)
+    for (let isNew = true; isNew;) {
+      isNew = false
+      // Up and down the rows in turn
+      for (let i = 0; i < 2 * TILE; i++) {
+        const x = i < TILE ? i : 2 * TILE - 1 - i
+        const open = openRows[x]!
+        let row = (reached[x]! | (x > 0 ? reached[x - 1]! : 0) | (x < TILE - 1 ? reached[x + 1]! : 0)) & open
+        for (let wider = (row | row << 1 | row >> 1) & open; wider !== row; wider = (row | row << 1 | row >> 1) & open) row = wider
+        if (row === reached[x]) continue
+        reached[x] = row
+        isNew = true
+      }
+    }
+    for (let other = slot; other < gate.length; other++) if (reached[gate[other]! >> 4]! >> (gate[other]! & 15) & 1) part[other] = slot
+  }
+  return part
+}
+/** One bit for each cell, one number for each x */
+const openRows = new Int32Array(TILE)
+const reached = new Int32Array(TILE)
 /** The fields of a tile that does not keep them */
 let passingStep = new Uint8Array(0)
 let passingCost = new Uint16Array(0)
-/** On a map with more tiles than this only those keep their steps through which somebody has gone: 6,000 bytes for each tile and each kind of mover are a gigabyte on 1,800 by 1,800 cells. */
+/** On a map with more tiles than this only those keep their steps through which somebody has gone, and not all that a search has met: 6,000 bytes for each tile and each kind of mover are a gigabyte on 1,800 by 1,800 cells. */
 const KEPT_TILES = 2500
-const NO_FIELDS = new TileFields(null, 0, new Uint8Array(0))
-let openFields: TileFields | null = null
 
 interface Link {
   tile: number
@@ -227,6 +289,8 @@ export class LargeGround {
   readonly radius: number
   /** It has to stay inside the part of the map that the player sees. */
   readonly isInside: boolean
+  /** By PathfindCell_CellType: not 0 if it can go there */
+  private readonly openTypes = new Uint8Array(256)
   /** For a crowd: the ground for one alone, of which this one is made */
   private readonly base: LargeGround | null
   private baseVersion = 0
@@ -241,11 +305,13 @@ export class LargeGround {
   /** Tiles in which cells have changed since then */
   private readonly touched: Uint8Array
   private isTouched = true
+  /** What is known of the cells of a tile: PLAIN if none is closed and none costs more, OPEN if none is closed */
+  private readonly kinds: Uint8Array
   /** Of the buildings that readTouched has met: is it one of which nothing stands yet? */
   private readonly sites = new Map<ObjectID, boolean>()
   // The gates of the border to the tile with the next x, and of the one with the next y: places along the border, and << 4 how many cells of it are the gate's
-  private readonly gatesX: number[][] = []
-  private readonly gatesY: number[][] = []
+  private readonly gatesX: (readonly number[])[] = []
+  private readonly gatesY: (readonly number[])[] = []
   private links: Link[] = []
 
   // All gates. A gate has two sides, 0 and 1: a cell each in two tiles.
@@ -268,8 +334,10 @@ export class LargeGround {
     this.isCrusher = isCrusher
     this.radius = radius
     this.isInside = isInside
+    for (let type = 0; type < this.openTypes.length; type++) this.openTypes[type] = Pathfinder.validLocomotorSurfacesForCellType(type as PathfindCell_CellType) & surfaces & ~LocomotorSurfaceType.LOCOMOTORSURFACE_AIR
     this.cells = new Uint8Array(map.cellCount)
-    this.fields = Array.from({ length: map.tileCount }, () => NO_FIELDS)
+    this.kinds = new Uint8Array(map.tileCount)
+    this.fields = new Array<TileFields>(map.tileCount).fill(NO_FIELDS)
     for (let tile = 0; tile < map.tileCount; tile++) {
       this.gatesX.push([])
       this.gatesY.push([])
@@ -334,29 +402,45 @@ export class LargeGround {
     const fromY = this.map.tileY[tile]!
     const toX = Math.min(fromX + TILE, width)
     const toY = Math.min(fromY + TILE, height)
+    if (base.isOpenAround(tile)) {
+      this.kinds[tile] = base.kinds[tile]!
+      let isNew = false
+      for (let x = fromX; x < toX; x++) {
+        for (let y = fromY, cell = firstCell + x * height + y; y < toY; y++, cell++) {
+          if (this.cells[cell] === base.cells[cell]) continue
+          this.cells[cell] = base.cells[cell]!
+          isNew = true
+        }
+      }
+      return isNew
+    }
     across.fill(NARROW)
     for (let x = fromX; x < toX; x++) readStretches(base.cells, firstCell + x * height, 1, height, fromY, (x - fromX) << SHIFT, 1)
     for (let y = fromY; y < toY; y++) readStretches(base.cells, firstCell + y, height, width, fromX, y - fromY, TILE)
     let isNew = false
+    let kind = PLAIN | OPEN
     for (let x = fromX; x < toX; x++) {
       for (let y = fromY, cell = firstCell + x * height + y; y < toY; y++, cell++) {
         const cost = base.cells[cell]!
         const wide = across[(x - fromX) << SHIFT | y - fromY]!
         const now = cost && wide < NARROW ? cost + Math.round(EXTRA_NARROW * (NARROW - wide) / (NARROW - 1)) : cost
+        kind &= now === 1 ? PLAIN | OPEN : now ? OPEN : 0
         if (this.cells[cell] === now) continue
         this.cells[cell] = now
         isNew = true
       }
     }
+    this.kinds[tile] = kind
     return isNew
   }
-  /** Does this tile cost a crowd what it costs one alone? */
-  private isAsInBase(tile: number): boolean {
-    const { width, height, firstCell } = this.map.tileSheet[tile]!
-    const fromY = this.map.tileY[tile]!
-    const toY = Math.min(fromY + TILE, height)
-    for (let x = this.map.tileX[tile]!, toX = Math.min(x + TILE, width); x < toX; x++) for (let y = fromY, cell = firstCell + x * height + y; y < toY; y++, cell++) if (this.cells[cell] !== this.base!.cells[cell]) return false
-    return true
+  /** Is no cell closed from which a row or a column of the tile could be narrow? */
+  private isOpenAround(tile: number): boolean {
+    const { firstTile, tilesX, tilesY, width, height } = this.map.tileSheet[tile]!
+    const x = ((tile - firstTile) / tilesY) | 0
+    const y = tile - firstTile - x * tilesY
+    // The last tile may have fewer cells, and behind them the map ends.
+    if (x === 0 || y === 0 || (x + 2) * TILE > width || (y + 2) * TILE > height) return false
+    return (this.kinds[tile]! & this.kinds[tile - 1]! & this.kinds[tile + 1]! & this.kinds[tile - tilesY]! & this.kinds[tile + tilesY]! & OPEN) !== 0
   }
   /** Marks a tile and those that touch it. */
   private markAround(tile: number, marks: Uint8Array): void {
@@ -397,31 +481,51 @@ export class LargeGround {
   /** Writes this.cells for a tile. Returns false if they were like that already. */
   private readCells(tile: number): boolean {
     const sheet = this.map.tileSheet[tile]!
-    const { cells, width, height } = sheet
+    const { cells: { m_type: types, m_pinched: pinched }, width, height } = sheet
+    const { radius } = this
     const fromX = this.map.tileX[tile]!
     const fromY = this.map.tileY[tile]!
     const toX = Math.min(fromX + TILE, width)
     const toY = Math.min(fromY + TILE, height)
-    const { radius } = this
-    let isNew = this.fields[tile] === NO_FIELDS
-    let isOpen = (this.surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) !== 0
-    for (let x = Math.max(fromX - radius, 0); x < Math.min(toX + radius, width) && isOpen; x++) {
-      for (let y = Math.max(fromY - radius, 0), cell = x * height + y; y < Math.min(toY + radius, height); y++, cell++) {
-        if (cells.m_type[cell] === PathfindCell_CellType.CELL_CLEAR && !cells.m_pinched[cell]) continue
-        isOpen = false
-        break
+    const isClear = (this.surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) !== 0 && this.map.isClear(tile, radius)
+    // What lies `radius` cells beside the tile counts too.
+    const size = TILE + 2 * radius
+    if (!isClear) {
+      if (beside.length < size * size) beside = new Uint8Array(size * size)
+      for (let x = Math.max(fromX - radius, 0); x < Math.min(toX + radius, width); x++) {
+        for (let y = Math.max(fromY - radius, 0), cell = x * height + y, at = (x - fromX + radius) * size + y - fromY + radius; y < Math.min(toY + radius, height); y++, cell++, at++) {
+          const type = types[cell]!
+          beside[at] = type === PathfindCell_CellType.CELL_OBSTACLE ? this.isCellOpen(sheet, cell) ? 0 : EXTRA_AT_BUILDING : this.openTypes[type] ? 0 : EXTRA_TIGHT
+        }
       }
     }
+    let isNew = this.fields[tile] === NO_FIELDS
+    let kind = PLAIN | OPEN
     for (let x = fromX; x < toX; x++) {
-      for (let y = fromY, cell = x * height + y; y < toY; y++, cell++) {
+      for (let y = fromY, cell = x * height + y, at = (x - fromX + radius) * size + radius; y < toY; y++, cell++, at++) {
         let cost = 1
-        if (!isOpen) cost = !this.isCellOpen(sheet, cell) ? 0 : cells.m_type[cell] === PathfindCell_CellType.CELL_OBSTACLE && this.isSite(cells, cell) ? SITE : 1 + this.extraOf(sheet, x, y, cell)
+        if (!isClear) {
+          const type = types[cell]!
+          if (beside[at]) cost = 0
+          else if (type === PathfindCell_CellType.CELL_OBSTACLE && this.isSite(sheet.cells, cell)) cost = SITE
+          else {
+            let extra = type === PathfindCell_CellType.CELL_CLIFF ? EXTRA_CLIFF : pinched[cell] ? EXTRA_PINCHED : 0
+            for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
+              for (let j = Math.max(y - radius, 0), by = at + (i - x) * size + j - y; j <= Math.min(y + radius, height - 1); j++, by++) {
+                if (beside[by]) extra = Math.max(extra, (radius + 1 - Math.max(Math.abs(i - x), Math.abs(j - y))) * beside[by]!)
+              }
+            }
+            cost = 1 + extra
+          }
+        }
         if (this.isInside && cost > 0 && !isInLogicalMap(this.map.pathfinder, x + sheet.x, y + sheet.y)) cost = 0
+        kind &= cost === 1 ? PLAIN | OPEN : cost ? OPEN : 0
         if (this.cells[sheet.firstCell + cell] === cost) continue
         this.cells[sheet.firstCell + cell] = cost
         isNew = true
       }
     }
+    this.kinds[tile] = kind
     return isNew
   }
   private isCellOpen({ cells }: LargeSheet, cell: number): boolean {
@@ -435,21 +539,6 @@ export class LargeGround {
     let is = this.sites.get(id)
     if (is === undefined) this.sites.set(id, is = G.TheGameLogic!.findObjectByID(id)?.getConstructionPercent() === 0)
     return is
-  }
-  private extraOf(sheet: LargeSheet, x: number, y: number, cell: number): number {
-    let extra = 0
-    if (sheet.cells.m_type[cell] === PathfindCell_CellType.CELL_CLIFF) extra = EXTRA_CLIFF
-    else if (sheet.cells.m_pinched[cell]) extra = EXTRA_PINCHED
-    const { radius } = this
-    for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, sheet.width - 1); i++) {
-      for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, sheet.height - 1); j++) {
-        const beside = i * sheet.height + j
-        if (this.isCellOpen(sheet, beside)) continue
-        const most = sheet.cells.m_type[beside] === PathfindCell_CellType.CELL_OBSTACLE ? EXTRA_AT_BUILDING : EXTRA_TIGHT
-        extra = Math.max(extra, (radius + 1 - Math.max(Math.abs(i - x), Math.abs(j - y))) * most)
-      }
-    }
-    return extra
   }
 
   /** Where the map's cells lead onto a bridge. Returns true if that has changed, and marks the tiles. */
@@ -489,19 +578,17 @@ export class LargeGround {
     if (!isSame) for (const { tile, otherTile } of [...before, ...this.links]) changed[tile] = changed[otherTile] = 1
     return !isSame
   }
-  private findGates(tile: number, other: number, isNextX: boolean): number[] {
-    const gates: number[] = []
-    const cost = (at: number): number => {
-      const cost = this.cells[this.cellOf(tile, isNextX ? 15 << 4 | at : at << 4 | 15)]!
-      const beyond = this.cells[this.cellOf(other, isNextX ? at : at << 4)]!
-      return cost && beyond ? cost + beyond : 0
-    }
+  private findGates(tile: number, other: number, isNextX: boolean): readonly number[] {
     const { width, height } = this.map.tileSheet[tile]!
     const length = Math.min(TILE, isNextX ? height - this.map.tileY[tile]! : width - this.map.tileX[tile]!)
+    if (length === TILE && this.kinds[tile]! & this.kinds[other]! & PLAIN) return OPEN_BORDER
+    const gates: number[] = []
+    const cost = borderCost
+    for (let at = 0, here = this.cellOf(tile, isNextX ? 15 << 4 : 15), there = this.cellOf(other, 0); at < length; at++, here += isNextX ? 1 : height, there += isNextX ? 1 : height) cost[at] = this.cells[here] && this.cells[there] ? this.cells[here]! + this.cells[there]! : 0
     for (let from = 0; from < length; from++) {
-      if (!cost(from)) continue
+      if (!cost[from]) continue
       let to = from
-      while (to + 1 < length && cost(to + 1)) ++to
+      while (to + 1 < length && cost[to + 1]) ++to
       const count = Math.ceil((to + 1 - from) / GATE_CELLS)
       for (let i = 0; i < count; i++) {
         // The middle of the stretch, unless a wall makes it dear
@@ -509,7 +596,7 @@ export class LargeGround {
         const last = from + (((to + 1 - from) * (i + 1) / count) | 0) - 1
         const middle = (first + last) >> 1
         let best = middle
-        for (let at = first; at <= last; at++) if (cost(at) < cost(best) || cost(at) === cost(best) && Math.abs(at - middle) < Math.abs(best - middle)) best = at
+        for (let at = first; at <= last; at++) if (cost[at]! < cost[best]! || cost[at] === cost[best] && Math.abs(at - middle) < Math.abs(best - middle)) best = at
         gates.push(last - first + 1 << 4 | best)
       }
       from = to
@@ -561,56 +648,36 @@ export class LargeGround {
     }
     this.tileFirst[tileCount] = at
   }
-  /** The cell of a gate inside of its tile */
-  private placeOf(tile: number, slot: number): number {
+  /** The cells of the gates of a tile, in the order in which countGates gives them their slots */
+  private placesOf(tile: number): Uint8Array {
     const { tilesY } = this.map.tileSheet[tile]!
-    let i = slot
-    const take = (gates: readonly number[] | undefined): number => {
-      if (!gates) return -1
-      if (i < gates.length) return gates[i]! & 15
-      i -= gates.length
-      return -1
-    }
-    let at = take(this.map.tileX[tile]! > 0 ? this.gatesX[tile - tilesY] : undefined)
-    if (at >= 0) return at
-    at = take(this.gatesX[tile])
-    if (at >= 0) return 15 << 4 | at
-    at = take(this.map.tileY[tile]! > 0 ? this.gatesY[tile - 1] : undefined)
-    if (at >= 0) return at << 4
-    at = take(this.gatesY[tile])
-    if (at >= 0) return at << 4 | 15
-    const link = this.links.filter(link => link.tile === tile || link.otherTile === tile)[i]!
-    return link.tile === tile ? link.cell : link.otherCell
+    const places = new Uint8Array(this.tileFirst[tile + 1]! - this.tileFirst[tile]!)
+    let slot = 0
+    if (this.map.tileX[tile]! > 0) for (const gate of this.gatesX[tile - tilesY]!) places[slot++] = gate & 15
+    for (const gate of this.gatesX[tile]!) places[slot++] = 15 << 4 | gate & 15
+    if (this.map.tileY[tile]! > 0) for (const gate of this.gatesY[tile - 1]!) places[slot++] = (gate & 15) << 4
+    for (const gate of this.gatesY[tile]!) places[slot++] = (gate & 15) << 4 | 15
+    if (slot < places.length) for (const link of this.links) if (link.tile === tile || link.otherTile === tile) places[slot++] = link.tile === tile ? link.cell : link.otherCell
+    return places
   }
   private makeFields(tile: number): TileFields {
-    const count = this.tileFirst[tile + 1]! - this.tileFirst[tile]!
-    const gate = new Uint8Array(count)
-    for (let slot = 0; slot < count; slot++) gate[slot] = this.placeOf(tile, slot)
+    const gate = this.placesOf(tile)
+    if (gate.length === 0) return CLOSED_FIELDS
     // Most tiles have nothing in them and nothing beside them, and are all the same.
-    const isOpen = count === 8 && OPEN_GATES.every((at, slot) => gate[slot] === at) && this.pad(tile)
-    if (isOpen && openFields) return openFields
-    const same = this.base?.fields[tile], isSame = same && this.isAsInBase(tile) && same.gate.length === count && same.gate.every((at, slot) => gate[slot] === at)
-    if (isSame && this.keepsFields()) return same
-    const fields = new TileFields(isOpen ? null : this, tile, gate, isSame ? same : null)
-    if (isOpen) openFields = fields
-    return fields
+    if (this.kinds[tile]! & PLAIN && gate.length === 8 && OPEN_GATES.every((at, slot) => gate[slot] === at)) return OPEN_FIELDS
+    this.pad(tile)
+    return new TileFields(this, tile, gate)
   }
   keepsFields(): boolean { return this.map.tileCount <= KEPT_TILES }
-  /** Puts the cells of a tile into `padded`, with a closed border around them. Returns whether all of them are open and none costs more. */
-  pad(tile: number): boolean {
+  /** Puts the cells of a tile into `padded`, with a closed border around them. */
+  pad(tile: number): void {
     const { width, height, firstCell } = this.map.tileSheet[tile]!
     const fromX = this.map.tileX[tile]!
     const fromY = this.map.tileY[tile]!
-    let isOpen = true
     padded.fill(0)
     for (let x = 0; x < TILE && fromX + x < width; x++) {
-      for (let y = 0; y < TILE && fromY + y < height; y++) {
-        const cost = this.cells[firstCell + (fromX + x) * height + fromY + y]!
-        padded[(x + 1) * PADDED + y + 1] = cost
-        if (cost !== 1) isOpen = false
-      }
+      for (let y = 0; y < TILE && fromY + y < height; y++) padded[(x + 1) * PADDED + y + 1] = this.cells[firstCell + (fromX + x) * height + fromY + y]!
     }
-    return isOpen
   }
   /** Finds out which gates hang together. */
   private connectGates(): void {
@@ -641,6 +708,13 @@ export class LargeGround {
   }
 }
 
+/** LargeGround.kinds */
+const PLAIN = 1
+const OPEN = 2
+/** For the cells of the tile that is read and those around it: 0 if one can go there, otherwise what a step right beside it costs more */
+let beside = new Uint8Array(0)
+/** For the cells along the border between two tiles: what the step onto both costs, or 0 */
+const borderCost = new Int32Array(TILE)
 /** For the cells of the tile that is read: how many cells it is open there, along x or along y, whichever is less. No more than NARROW counts. */
 const across = new Uint8Array(TILE_CELLS)
 /** Goes along a row or a column of a sheet, `first` being the number of its first cell and `count` its length, and writes the TILE cells from `from` on into `across`, which lie there from `to` on in steps of `toStep`. */
@@ -661,18 +735,25 @@ function isInLogicalMap(pathfinder: Pathfinder, x: number, y: number): boolean {
   return x >= lo.x && y >= lo.y && x <= hi.x && y <= hi.y
 }
 
-/** The gates of a tile in the open, as findGates puts them */
+/** The gates of a border in the open, as findGates puts them, and of a tile with four such borders */
+const OPEN_BORDER: readonly number[] = [8 << 4 | 3, 8 << 4 | 11]
 const OPEN_GATES = [3, 11, 15 << 4 | 3, 15 << 4 | 11, 3 << 4, 11 << 4, 3 << 4 | 15, 11 << 4 | 15]
 
 // The cells of the tile whose fields are made, with a closed border around them
 const PADDED = TILE + 2
-const padded = new Uint8Array(PADDED * PADDED)
+const openPadded = Uint8Array.from({ length: PADDED * PADDED }, (_, at) => (at >= PADDED && at < PADDED * (PADDED - 1) && at % PADDED > 0 && at % PADDED < PADDED - 1 ? 1 : 0))
+const padded = openPadded.slice()
 const paddedCost = new Uint16Array(PADDED * PADDED)
 const paddedStep = STEP_X.map((x, i) => x * PADDED + STEP_Y[i]!)
 // A queue with a list for each cost. It holds a cell again each time that a cheaper way to it is found.
 const ringFirst = new Int32Array(RING).fill(-1)
 const entryNext = new Int32Array(TILE_CELLS * 8)
 const entryCell = new Int32Array(TILE_CELLS * 8)
+
+/** Of a tile that nobody has looked at yet, of one without a gate, and of all in the open */
+const NO_FIELDS = new TileFields(null, 0, new Uint8Array(0))
+const CLOSED_FIELDS = new TileFields(null, 0, new Uint8Array(0))
+const OPEN_FIELDS = new TileFields(null, 0, Uint8Array.from(OPEN_GATES))
 
 /** The ways from all cells of the tile to one of them */
 function flow(gate: number, step: Uint8Array, cost: Uint16Array, first: number): void {

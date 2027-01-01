@@ -779,13 +779,9 @@ export class ShroudStatusStoreRestore {
 export class PartitionCell extends Snapshot {
   /** list of COIs in this cell (may be null). */
   m_firstCoiInCell: CellAndObjectIntersection | null = null
-  /** A ShroudLevel for each player: m_currentShroud and m_activeShroudLevel. */
-  m_shroudLevel: Int16Array = new Int16Array(2 * MAX_PLAYER_COUNT)
   /** lowest and highest terrain-pt in this cell: huge positive, huge negative */
   m_loTerrainZ: number = HUGE_DIST
   m_hiTerrainZ: number = -HUGE_DIST
-  m_threatValue: Uint32Array = new Uint32Array(MAX_PLAYER_COUNT)
-  m_cashValue: Uint32Array = new Uint32Array(MAX_PLAYER_COUNT)
   /** number of COIs in this cell. */
   m_coiCount: number = 0
   /** Coordinates of this cell within the Partition Mgr (NOT in world coords) */
@@ -796,18 +792,20 @@ export class PartitionCell extends Snapshot {
   declare readonly m_cellPlayers: Uint32Array
   declare readonly m_cellCounts: Uint16Array
   declare readonly m_cellShrouds: Uint8Array
+  /** What the cell of the C++ has for each player lies side by side for all cells. m_shroudLevel, a ShroudLevel for each: m_currentShroud and m_activeShroudLevel. */
+  declare readonly m_shroudLevels: Int16Array
+  declare readonly m_threatValues: Uint32Array
+  declare readonly m_cashValues: Uint32Array
 
-  constructor(index: number, cellPlayers: Uint32Array, cellCounts: Uint16Array, cellShrouds: Uint8Array) {
+  constructor(index: number, { m_cellPlayers, m_cellCounts, m_cellShrouds, m_shroudLevels, m_threatValues, m_cashValues }: PartitionManager) {
     super()
     this.m_index = index
-    this.m_cellPlayers = cellPlayers
-    this.m_cellCounts = cellCounts
-    this.m_cellShrouds = cellShrouds
-    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
-      // Default is "passive shroud".  1,0.
-      this.m_shroudLevel[2 * i] = 1
-    }
-    this.noteShrouds()
+    this.m_cellPlayers = m_cellPlayers
+    this.m_cellCounts = m_cellCounts
+    this.m_cellShrouds = m_cellShrouds
+    this.m_shroudLevels = m_shroudLevels
+    this.m_threatValues = m_threatValues
+    this.m_cashValues = m_cashValues
   }
 
   init(x: number, y: number, loZ: number, hiZ: number): void { this.m_cellX = x; this.m_cellY = y; this.m_loTerrainZ = loZ; this.m_hiTerrainZ = hiZ }
@@ -815,7 +813,7 @@ export class PartitionCell extends Snapshot {
   override destroy(): void {}
 
   override crc(xfer: Xfer): void {
-    for (let i = 0; i < 2 * MAX_PLAYER_COUNT; ++i) shroudLevelMemory[i] = this.m_shroudLevel[i]!
+    for (let i = 0, at = this.levelOf(0); i < 2 * MAX_PLAYER_COUNT; ++i, ++at) shroudLevelMemory[i] = this.m_shroudLevels[at]!
     xfer.xferUser(shroudLevelBytes, 4 * MAX_PLAYER_COUNT)
     shortMemory[0] = this.m_cellX
     xfer.xferUser(shortBytes, 2)
@@ -830,9 +828,11 @@ export class PartitionCell extends Snapshot {
     xfer.xferVersion(version, currentVersion)
 
     // xfer shroud data
-    xfer.xferUser(this.m_shroudLevel, 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_shroudLevels.subarray(this.levelOf(0), this.levelOf(MAX_PLAYER_COUNT)), 4 * MAX_PLAYER_COUNT)
     this.noteShrouds()
   }
+  /** Where the ShroudLevel of a player lies in m_shroudLevels */
+  private levelOf(playerIndex: number): number { return 2 * (this.m_index * MAX_PLAYER_COUNT + playerIndex) }
   private noteShrouds(): void { for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + i] = this.getShroudStatusForPlayer(i) }
 
   override loadPostProcess(): void {}
@@ -844,8 +844,8 @@ export class PartitionCell extends Snapshot {
   addLooker(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // The decreasing Algorithm: A 1 will go straight to -1, otherwise it just gets decremented
-    const level = this.m_shroudLevel
-    level[2 * playerIndex] = Math.min(level[2 * playerIndex]! - 1, -1)
+    const level = this.m_shroudLevels, at = this.levelOf(playerIndex)
+    level[at] = Math.min(level[at]! - 1, -1)
 
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
@@ -855,9 +855,9 @@ export class PartitionCell extends Snapshot {
   removeLooker(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // the increasing Algorithm: a -1 goes up to min(1,activeLevel), otherwise it just gets incremented
-    const level = this.m_shroudLevel
-    if (level[2 * playerIndex] === -1) level[2 * playerIndex] = Math.min(level[2 * playerIndex + 1]!, 1)
-    else level[2 * playerIndex]! += 1
+    const level = this.m_shroudLevels, at = this.levelOf(playerIndex)
+    if (level[at] === -1) level[at] = Math.min(level[at + 1]!, 1)
+    else level[at]! += 1
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
     if (oldShroud !== newShroud) this.shroudHasChanged(playerIndex, newShroud)
@@ -866,9 +866,9 @@ export class PartitionCell extends Snapshot {
   addShrouder(playerIndex: number): void {
     const oldShroud = this.getShroudStatusForPlayer(playerIndex)
     // Increasing active shroud: activeLevel gets incremented, and CS is set to 1 if at zero
-    const level = this.m_shroudLevel
-    level[2 * playerIndex + 1]! += 1
-    if (level[2 * playerIndex] === 0) level[2 * playerIndex] = 1
+    const level = this.m_shroudLevels, at = this.levelOf(playerIndex)
+    level[at + 1]! += 1
+    if (level[at] === 0) level[at] = 1
     const newShroud = this.getShroudStatusForPlayer(playerIndex)
 
     if (oldShroud !== newShroud) this.shroudHasChanged(playerIndex, newShroud)
@@ -890,40 +890,40 @@ export class PartitionCell extends Snapshot {
   removeShrouder(playerIndex: number): void {
     // Decreasing active shroud: just decrement activeLevel.  This will never result in a client change.
     // Either it was passive shroud and is now active, or it was being looked at and still is.
-    this.m_shroudLevel[2 * playerIndex + 1]! -= 1
+    this.m_shroudLevels[this.levelOf(playerIndex) + 1]! -= 1
   }
 
   getShroudStatusForPlayer(playerIndex: number): CellShroudStatus {
-    const currentShroud = this.m_shroudLevel[2 * playerIndex]
+    const currentShroud = this.m_shroudLevels[this.levelOf(playerIndex)]
     if (currentShroud === 1) return CellShroudStatus.CELLSHROUD_SHROUDED
     else if (currentShroud === 0) return CellShroudStatus.CELLSHROUD_FOGGED // ie Nobody actively looking
     else return CellShroudStatus.CELLSHROUD_CLEAR
   }
 
   getThreatValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValue[playerIndex]!
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]!
     return 0
   }
 
   addThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex]! += threatValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! += threatValue
   }
 
   removeThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValue[playerIndex]! -= threatValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! -= threatValue
   }
 
   getCashValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValue[playerIndex]!
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]!
     return 0
   }
 
   addCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex]! += cashValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! += cashValue
   }
 
   removeCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValue[playerIndex]! -= cashValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! -= cashValue
   }
 
   invalidateShroudedStatusForAllCois(playerIndex: number): void {
@@ -2270,6 +2270,10 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   m_cellCounts: Uint16Array = new Uint16Array(0)
   /** How each cell lies for each player, a CellShroudStatus for each */
   m_cellShrouds: Uint8Array = new Uint8Array(0)
+  /** What else each cell has for each player, see PartitionCell */
+  m_shroudLevels: Int16Array = new Int16Array(0)
+  m_threatValues: Uint32Array = new Uint32Array(0)
+  m_cashValues: Uint32Array = new Uint32Array(0)
   readonly m_touching: Int32Array = new Int32Array(PLAYERS)
   /** In a large battle only: the units on the ground, and what else moves in this frame and can touch them */
   m_crowd: LargeCrowd | null = null
@@ -2730,44 +2734,51 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     return -1
   }
-  calcMinRadius(cur: ICoord2D): number {
-    /*
-      ok, so if obj "A" is in cell (0,0), and obj "B"
-      is in cell (cur.x, cur.y), calc the smallest distance they could be
-      from each other, in integral multiples of cellSize. Note that
-      each object can be anywhere within a given cell (not just in the center!)
-      so even objects in the same cell can still be cellSize*1.414 apart,
-      and objects in adjacent cells can be nearly-zero distance apart!
-    */
-    const halfCell = fround(this.m_cellSize * 0.5)
-    centerPos[0]!.set_Real_Real_Real(-halfCell, -halfCell, 0)
-    centerPos[1]!.set_Real_Real_Real(halfCell, -halfCell, 0)
-    centerPos[2]!.set_Real_Real_Real(-halfCell, halfCell, 0)
-    centerPos[3]!.set_Real_Real_Real(halfCell, halfCell, 0)
-
-    const x = fround(cur.x * this.m_cellSize)
-    const y = fround(cur.y * this.m_cellSize)
-    otherPos[0]!.set_Real_Real_Real(fround(x - halfCell), fround(y - halfCell), 0)
-    otherPos[1]!.set_Real_Real_Real(fround(x + halfCell), fround(y - halfCell), 0)
-    otherPos[2]!.set_Real_Real_Real(fround(x - halfCell), fround(y + halfCell), 0)
-    otherPos[3]!.set_Real_Real_Real(fround(x + halfCell), fround(y + halfCell), 0)
-
-    let minDistSqr = 1e12 // double, not real
-    for (let i = 0; i < 4; ++i) {
-      for (let j = 0; j < 4; ++j) {
-        // double, not real
-        const dx = fround(centerPos[i]!.x - otherPos[j]!.x)
-        const dy = fround(centerPos[i]!.y - otherPos[j]!.y)
-        const curDistSqr = dx * dx + dy * dy
-        if (minDistSqr > curDistSqr) minDistSqr = curDistSqr
+  /** What calcHeights of the C++ finds for each cell: the lowest and the highest of the heights along a grid in it. */
+  private initCells(): void {
+    const { lo } = this.m_worldExtents
+    const steps = this.m_cellSize / MAP_XY_FACTOR
+    if (!Number.isInteger(steps) || lo.x % MAP_XY_FACTOR || lo.y % MAP_XY_FACTOR) {
+      const loZ = ref(0)
+      const hiZ = ref(0)
+      for (let x = 0; x < this.m_cellCountX; x++) {
+        for (let y = 0; y < this.m_cellCountY; y++) {
+          calcHeights(this.m_worldExtents, this.m_cellSize, x, y, loZ, hiZ)
+          this.getCellAt(x, y)!.init(x, y, loZ.value, hiZ.value)
+        }
+      }
+      return
+    }
+    // These are the corners of the ground. Two cells share those between them.
+    const width = this.m_cellCountX * steps + 1
+    const heights = G.TheTerrainLogic!.getCornerHeights(lo.x / MAP_XY_FACTOR, lo.y / MAP_XY_FACTOR, width, this.m_cellCountY * steps + 1)
+    for (let y = 0, i = 0; y < this.m_cellCountY; y++) {
+      for (let x = 0; x < this.m_cellCountX; x++, i++) {
+        let loZ = HUGE_DIST // huge positive
+        let hiZ = -HUGE_DIST // huge negative
+        for (let yy = 0, row = (y * width + x) * steps; yy <= steps; yy++, row += width) {
+          for (let at = row; at <= row + steps; at++) {
+            const h = heights[at]!
+            if (h < loZ) loZ = h
+            if (h > hiZ) hiZ = h
+          }
+        }
+        this.m_cells[i]!.init(x, y, loZ, hiZ)
       }
     }
-
-    // double, not real
-    const dist = WWMath.Sqrtf(fround(minDistSqr))
-    const minRadius = REAL_TO_INT_CEIL(fround(dist / this.m_cellSize))
-
-    return minRadius
+  }
+  /**
+   * Out of calcMinRadius: if obj "A" is in cell 0, and obj "B" is in cell i of a row, the square of the smallest distance along the row they could be from each other.
+   * Note that each object can be anywhere within a given cell (not just in the center!), so objects in adjacent cells can be nearly-zero distance apart!
+   */
+  private minDistancesSqr(count: number): Float64Array {
+    const halfCell = fround(this.m_cellSize * 0.5)
+    return Float64Array.from({ length: count }, (_, i) => {
+      const x = fround(i * this.m_cellSize)
+      let min = Infinity // double, not real
+      for (const center of [-halfCell, halfCell]) for (const other of [fround(x - halfCell), fround(x + halfCell)]) min = Math.min(min, fround(center - other) * fround(center - other))
+      return min
+    })
   }
   calcRadiusVec(): void {
     const cellSize = this.getCellSize()
@@ -2781,28 +2792,31 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
 
     this.m_maxGcoRadius = REAL_TO_INT_CEIL(fround(maxPossibleDist / cellSize))
 
-    const radiusVec: number[][] = Array.from({ length: this.m_maxGcoRadius + 1 }, () => [])
+    // The smallest distance that two things in two cells could be from each other, in integral multiples of cellSize. It is the same to all four sides.
+    const alongX = this.minDistancesSqr(cx), alongY = this.minDistancesSqr(cy)
+    const radii = new Int32Array(cx * cy)
+    for (let y = 0, i = 0; y < cy; y++) for (let x = 0; x < cx; x++, i++) radii[i] = REAL_TO_INT_CEIL(fround(WWMath.Sqrtf(fround(alongX[x]! + alongY[y]!)) / cellSize))
 
-    const cur = new ICoord2D()
-    for (cur.y = -cy + 1; cur.y < cy; ++cur.y) {
-      for (cur.x = -cx + 1; cur.x < cx; ++cur.x) {
-        /*
-          m_radiusVec[curRadius] contains a list of the cells (foo) that could
-          contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
-        */
-        const curRadius = this.calcMinRadius(cur)
-        if (curRadius <= this.m_maxGcoRadius) radiusVec[curRadius]!.push(cur.x, cur.y)
+    /*
+      m_radiusVec has for each radius a list of the cells (foo) that could contain objects that are <= (curRadius * cellSize) distance away from cell (0,0).
+      How many there are for each, then where the list of each begins, and then the cells, row by row.
+    */
+    const ends = this.m_radiusEnd = new Int32Array(this.m_maxGcoRadius + 1)
+    const places = new Int32Array(this.m_maxGcoRadius + 1)
+    const row = 2 * cx - 1
+    for (let y = 0, i = 0; y < cy; y++) for (let x = 0; x < cx; x++, i++) if (radii[i]! < ends.length) ends[radii[i]!]! += (x ? 2 : 1) * (y ? 2 : 1)
+    for (let radius = 1; radius < ends.length; radius++) ends[radius]! += places[radius] = ends[radius - 1]!
+    this.m_radiusVec = new Int32Array(2 * ends.at(-1)!)
+    this.m_radiusPlace = new Int32Array(row * (2 * cy - 1)).fill(0x7fffffff)
+    for (let y = -cy + 1; y < cy; y++) {
+      for (let x = -cx + 1; x < cx; x++) {
+        const radius = radii[Math.abs(y) * cx + Math.abs(x)]!
+        if (radius >= ends.length) continue
+        const place = places[radius]!++
+        this.m_radiusVec[2 * place] = x
+        this.m_radiusVec[2 * place + 1] = y
+        this.m_radiusPlace[(y + cy - 1) * row + x + cx - 1] = place
       }
-    }
-    this.m_radiusVec = Int32Array.from(radiusVec.flat())
-    this.m_radiusEnd = new Int32Array(radiusVec.length)
-    this.m_radiusPlace = new Int32Array((2 * cx - 1) * (2 * cy - 1)).fill(0x7fffffff)
-    let place = 0
-    for (let curRadius = 0; curRadius < radiusVec.length; ++curRadius) {
-      for (const last = place + radiusVec[curRadius]!.length / 2; place < last; ++place) {
-        this.m_radiusPlace[(this.m_radiusVec[2 * place + 1]! + cy - 1) * (2 * cx - 1) + this.m_radiusVec[2 * place]! + cx - 1] = place
-      }
-      this.m_radiusEnd[curRadius] = place
     }
     touchedCells = new Int32Array(cx * cy)
   }
@@ -2852,16 +2866,14 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
       const { lo, hi } = this.m_worldExtents
       this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
-      this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * MAX_PLAYER_COUNT)
-      this.m_cells = Array.from({ length: this.m_totalCellCount }, (_, i) => new PartitionCell(i, this.m_cellPlayers, this.m_cellCounts, this.m_cellShrouds))
-      const loZ = ref(0)
-      const hiZ = ref(0)
-      for (let x = 0; x < this.m_cellCountX; x++) {
-        for (let y = 0; y < this.m_cellCountY; y++) {
-          calcHeights(this.m_worldExtents, this.m_cellSize, x, y, loZ, hiZ)
-          this.getCellAt(x, y)!.init(x, y, loZ.value, hiZ.value)
-        }
-      }
+      this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * MAX_PLAYER_COUNT).fill(CellShroudStatus.CELLSHROUD_SHROUDED)
+      this.m_shroudLevels = new Int16Array(2 * this.m_cellShrouds.length)
+      for (let i = 0; i < this.m_shroudLevels.length; i += 2) this.m_shroudLevels[i] = 1 // Default is "passive shroud".  1,0.
+      this.m_threatValues = new Uint32Array(this.m_cellShrouds.length)
+      this.m_cashValues = new Uint32Array(this.m_cellShrouds.length)
+      this.m_cells = []
+      for (let i = 0; i < this.m_totalCellCount; i++) this.m_cells.push(new PartitionCell(i, this))
+      this.initCells()
 
       this.calcRadiusVec()
     } else {

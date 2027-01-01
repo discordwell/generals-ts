@@ -28,7 +28,7 @@ import {
   Pathfinder_TightenPathInitMode_CalcCoordinates, Pathfinder_TightenPathInitMode_None, PlaneClass, Point_In_Triangle_2D, PolygonTrigger, REAL_TO_INT_FLOOR, type Ref, Region2D,
   Region3D, ShroudStatusStoreRestore, Sin, Snapshot, Sqrt, SubsystemInterface, TerrainLogic_MAX_DYNAMIC_WATER, TheKey_waypointPathBiDirectional, TheKey_waypointPathLabel1,
   TheKey_waypointPathLabel2, TheKey_waypointPathLabel3, type ThingTemplate, Vector3, WATER_GRID, WaterHandle, type WaypointID, Waypoint_MAX_LINKS, type Xfer, XferMode,
-  compareNoCase, isNetworkGame, mixin, ref, refTo, sqr, sum2, toInt,
+  compareNoCase, isNetworkGame, mixin, ref, refTo, sqr, sum2, toInt, waterAtCorners,
 } from './all.ts'
 
 const fround = Math.fround
@@ -969,6 +969,9 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     return 0
   }
 
+  /** Not in the C++: getGroundHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR of the ground, at i + j * width */
+  getCornerHeights(x: number, y: number, width: number, height: number): Float32Array { return new Float32Array(width * height) }
+
   /** default get height for terrain logic */
   getLayerHeight(x: number, y: number, layer: PathfindLayerEnum, normal: Coord3D | null = null, clip = true): number {
     if (normal) normal.zero()
@@ -1450,6 +1453,20 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     if (terrainZ) terrainZ.value = terrainHeight
 
     return terrainHeight < wZ.value
+  }
+
+  /** Not in the C++: isUnderwater at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR of the ground, at i + j * width */
+  areCornersUnderwater(x: number, y: number, width: number, height: number): Uint8Array {
+    const waters = waterAtCorners(x, y, width, height, MAP_XY_FACTOR)
+    const grounds = this.getCornerHeights(x, y, width, height)
+    const isWet = new Uint8Array(width * height)
+    for (let j = 0, at = 0; j < height; j++) {
+      for (let i = 0; i < width; i++, at++) {
+        const worldX = (x + i) * MAP_XY_FACTOR, worldY = (y + j) * MAP_XY_FACTOR
+        if (G.TheTerrainVisual!.getWaterGridHeight(worldX, worldY, meshZ) ? this.isUnderwater(worldX, worldY) : grounds[at]! < waters[at]!) isWet[at] = 1
+      }
+    }
+    return isWet
   }
 
   /** Get the water table with the highest water Z value at the location */

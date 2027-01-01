@@ -11,7 +11,7 @@ const random = (below: number): number => (seed = seed * 48271 % 2147483647) % b
 /** A flat map with walls of any length, and a unit that is three cells wide */
 function walled(order: LargeOrder | null = null): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
   const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = SIZE * 10 } }
-  G.TheTerrainLogic = { ...flat, isCliffCell: () => false, isUnderwater: () => false } as unknown as typeof G.TheTerrainLogic
+  G.TheTerrainLogic = { ...flat, isCliffCell: () => false, areCornersUnderwater: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height) } as unknown as typeof G.TheTerrainLogic
   G.TheGameLogic = { getFirstObject: () => null, getFrame: () => 1 } as unknown as typeof G.TheGameLogic
   G.TheAI = { getAiData: () => ({ m_wallHeight: 0 }) } as unknown as typeof G.TheAI
   const pathfinder = new Pathfinder()

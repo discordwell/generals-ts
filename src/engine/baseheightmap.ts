@@ -31,7 +31,7 @@ import {
   ShaderClass_DepthCompareType, ShaderClass_DepthMaskType, ShaderClass_DetailAlphaFuncType, ShaderClass_DetailColorFuncType, ShaderClass_DstBlendFuncType, ShaderClass_FogFuncType,
   ShaderClass_PriGradientType, ShaderClass_SecGradientType, ShaderClass_SrcBlendFuncType, ShaderClass_TexturingType, TerrainLOD, TextureClass,
   TextureFilterClass_TEXTURE_ADDRESS_CLAMP, TriClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass, VertexMaterialClass_PresetType, W3DBibBuffer, W3DBridgeBuffer,
-  W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath, WaterRenderObjClass_getWaterHeight, WorldHeightMap, fast_float2long_round,
+  W3DPropBuffer, W3DRoadBuffer, W3DShaderManager, W3DShroud, W3DTreeBuffer, W3DWaypointBuffer, WWMath, waterAtCorners, WorldHeightMap, fast_float2long_round,
   fast_float_floor, ref, type CameraClass, type Coord3D, type D3DPOINTER, type DX8_CleanupHook, type DrawableID, type FrustumClass, type GeometryInfo, type LightClass, type Object,
   type ObjectID, type RGBColor, type RTS3DScene, type RayCollisionTestClass, type RenderInfoClass, type SceneClass, type Scorches, type Snapshot, type SphereClass, type TimeOfDay,
   type W3DSnowManager, type W3DTerrainLogic, type W3DTreeDrawModuleData, type Xfer,
@@ -687,6 +687,21 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     return G.TheTerrainVisual ? G.TheTerrainVisual.getLogicHeightMap() : this.m_map
   }
 
+  /** Not in the C++: getHeightMapHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR, at i + j * width. There it is the height of the file. */
+  getCornerHeights(x: number, y: number, width: number, height: number): Float32Array {
+    const heights = new Float32Array(width * height)
+    const logicHeightMap = this.logicHeightMap()
+    if (!logicHeightMap) return heights
+    const data = logicHeightMap.getDataPtr()!, border = logicHeightMap.getBorderSizeInline(), xExtent = logicHeightMap.getXExtent(), yExtent = logicHeightMap.getYExtent()
+    for (let j = 0, at = 0; j < height; j++) {
+      const iy = y + j + border
+      for (let i = 0, ix = x + border; i < width; i++, ix++, at++) {
+        heights[at] = (ix > xExtent - 3 || iy > yExtent - 3 || iy < 1 || ix < 1 ? this.getClipHeight(ix, iy) : data[ix + iy * xExtent]!) * MAP_HEIGHT_SCALE
+      }
+    }
+    return heights
+  }
+
   /** return the height and normal of the triangle plane containing given location within heightmap. */
   getHeightMapHeight(x: number, y: number, normal: Coord3D | null): number {
     const logicHeightMap = this.logicHeightMap()
@@ -1096,7 +1111,7 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
   }
 
   /** figure out which tiles on this map cross water plane */
-  updateShorelineTile(i: number, j: number, border: number, pMap: WorldHeightMap): void {
+  private updateShorelineTile(i: number, j: number, border: number, pMap: WorldHeightMap, waterZ0: number, waterZ1: number, waterZ2: number, waterZ3: number): void {
     // Figure out maximum depth of water before we reach the m_minWaterOpacity value.  Depths greater than this don't need
     // custom shoreline tiles because they will get their opacity from the default value stored in the frame buffer during
     // a screen clear operation.
@@ -1108,11 +1123,6 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     const Y0 = (j - border) * MAP_XY_FACTOR
     const X1 = (i - border + 1) * MAP_XY_FACTOR
     const Y1 = (j - border + 1) * MAP_XY_FACTOR
-    // This matters without a screen as well: it brings the bounds of each area of water up to date, and those are saved with the logic.
-    const waterZ0 = WaterRenderObjClass_getWaterHeight(X0, Y0)
-    const waterZ1 = WaterRenderObjClass_getWaterHeight(X1, Y0)
-    const waterZ2 = WaterRenderObjClass_getWaterHeight(X1, Y1)
-    const waterZ3 = WaterRenderObjClass_getWaterHeight(X0, Y1)
     const terrainZ0 = MAP_HEIGHT_SCALE * pMap.getHeight(i, j)
     const terrainZ1 = MAP_HEIGHT_SCALE * pMap.getHeight(i + 1, j)
     const terrainZ2 = MAP_HEIGHT_SCALE * pMap.getHeight(i + 1, j + 1)
@@ -1167,14 +1177,19 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
       if (this.m_map!.getXExtent() - 1 > this.m_map!.getYExtent() - 1) shoreLineSortInfosXMajor = true
     }
 
+    // WaterRenderObjClass::getWaterHeight at all corners. This matters without a screen as well: it brings the bounds of each area of water up to date, and those are saved with the logic.
+    const width = maxX - minX + 1
+    const water = waterAtCorners(minX - border, minY - border, width, maxY - minY + 1, MAP_XY_FACTOR)
+    const updateTile = (i: number, j: number): void => {
+      const at = (j - minY) * width + i - minX
+      const waterZ0 = water[at]!, waterZ1 = water[at + 1]!, waterZ2 = water[at + width + 1]!, waterZ3 = water[at + width]!
+      // No depth is asked where one corner has no water.
+      if (waterZ0 > INVALID_WATER_HEIGHT && waterZ1 > INVALID_WATER_HEIGHT && waterZ2 > INVALID_WATER_HEIGHT && waterZ3 > INVALID_WATER_HEIGHT) this.updateShorelineTile(i, j, border, pMap, waterZ0, waterZ1, waterZ2, waterZ3)
+    }
     if (shoreLineSortInfosXMajor) {
-      for (let i = minX; i < maxX; i++) {
-        for (let j = minY; j < maxY; j++) this.updateShorelineTile(i, j, border, pMap)
-      }
+      for (let i = minX; i < maxX; i++) for (let j = minY; j < maxY; j++) updateTile(i, j)
     } else {
-      for (let j = minY; j < maxY; j++) {
-        for (let i = minX; i < maxX; i++) this.updateShorelineTile(i, j, border, pMap)
-      }
+      for (let j = minY; j < maxY; j++) for (let i = minX; i < maxX; i++) updateTile(i, j)
     }
 
     this.recordShoreLineSortInfos()

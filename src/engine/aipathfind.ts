@@ -1224,6 +1224,18 @@ export class PathfindCellBlock {
     this.m_cells = []
     for (let i = 0; i < count; i++) this.m_cells.push(new PathfindCell(this, i))
   }
+  /** For whoever has written into m_type and m_pinched itself: what the cells would have told each time. */
+  typesChanged(): void {
+    const { m_type: types, m_impassable: impassable, m_notClear: notClear } = this
+    impassable.fill(0)
+    notClear.fill(0)
+    for (let i = 0; i < types.length; i++) {
+      if (types[i] === PathfindCell_CellType.CELL_CLEAR) continue
+      notClear[i >> 5]! |= 1 << i
+      if (IS_IMPASSABLE(types[i] as PathfindCell_CellType)) impassable[i >> 5]! |= 1 << i
+    }
+    this.m_sheet?.touchAll()
+  }
 }
 
 export class PathfindCell {
@@ -5847,44 +5859,6 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
     obj!.setLayer(layer)
   }
-  /**
-   * Classify the given map cell as WATER, CLIFF, etc.
-   * Note that this does NOT classify cells as OBSTACLES.
-   * OBSTACLE cells are classified only via objects.
-   */
-  static classifyMapCell(i: number, j: number, cell: PathfindCell): void {
-    const topLeftCorner = cellTopLeft
-    const bottomRightCorner = cellBottomRight
-
-    const hasObstacle = (cell.getType() === PathfindCell_CellType.CELL_OBSTACLE)
-
-    topLeftCorner.y = fround(j * PATHFIND_CELL_SIZE_F)
-    bottomRightCorner.y = fround(topLeftCorner.y + PATHFIND_CELL_SIZE_F)
-
-    topLeftCorner.x = fround(i * PATHFIND_CELL_SIZE_F)
-    bottomRightCorner.x = fround(topLeftCorner.x + PATHFIND_CELL_SIZE_F)
-
-    cell.setPinched(false)
-
-    let type: PathfindCell_CellType = PathfindCell_CellType.CELL_CLEAR
-    if (G.TheTerrainLogic!.isCliffCell(topLeftCorner.x, topLeftCorner.y)) {
-      type = PathfindCell_CellType.CELL_CLIFF
-    }
-
-    //
-    // If any corners are underwater, this is a water cell
-    //
-    if (G.TheTerrainLogic!.isUnderwater(topLeftCorner.x, topLeftCorner.y)) type = PathfindCell_CellType.CELL_WATER
-    if (G.TheTerrainLogic!.isUnderwater(topLeftCorner.x, bottomRightCorner.y)) type = PathfindCell_CellType.CELL_WATER
-    if (G.TheTerrainLogic!.isUnderwater(bottomRightCorner.x, bottomRightCorner.y)) type = PathfindCell_CellType.CELL_WATER
-    if (G.TheTerrainLogic!.isUnderwater(bottomRightCorner.x, topLeftCorner.y)) type = PathfindCell_CellType.CELL_WATER
-
-    if (hasObstacle) {
-      type = PathfindCell_CellType.CELL_OBSTACLE
-    }
-    cell.setType(type)
-    cell.releaseInfo()
-  }
   /** Checks to see if there is enough path width at this cell for ground movement. Returns the width available. */
   /**
    * Not in the C++: what a cell means for findGroundPath, as GROUND_..., with clearCellForDiameter in the lower bits. The search and the straightening of its path come by each cell many times, and
@@ -7700,56 +7674,34 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   /** Classify all cells in grid as obstacles, etc. */
   classifyMap(): void {
     const map = this.m_map!
-    const extent = this.m_extent
+    const { lo, hi } = this.m_extent
+    const block = map[0]?.[0]?.m_block ?? new PathfindCellBlock(0)
+    const { m_type: types, m_pinched: pinched, m_info: infos, m_obstacleID: obstacles } = block
+    const column = hi.y + 1
 
-    // for now, sample cell corners and classify cell accordingly
-    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
-      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
-        Pathfinder.classifyMapCell(i, j, map[i][j])
+    // for now, sample cell corners and classify cell accordingly. If any corners are underwater, this is a water cell.
+    const width = hi.x + 2 - lo.x
+    const isWet = G.TheTerrainLogic!.areCornersUnderwater(lo.x, lo.y, width, hi.y + 2 - lo.y)
+    for (let i = lo.x; i <= hi.x; i++) {
+      for (let j = lo.y, cell = i * column + j, at = i - lo.x; j <= hi.y; j++, cell++, at += width) {
+        let type: PathfindCell_CellType = PathfindCell_CellType.CELL_CLEAR
+        if (isWet[at] | isWet[at + 1]! | isWet[at + width]! | isWet[at + width + 1]!) type = PathfindCell_CellType.CELL_WATER
+        else if (G.TheTerrainLogic!.isCliffCell(i * PATHFIND_CELL_SIZE, j * PATHFIND_CELL_SIZE)) type = PathfindCell_CellType.CELL_CLIFF
+        pinched[cell] = 0
+        // Note that this does NOT classify cells as OBSTACLES. OBSTACLE cells are classified only via objects.
+        if (types[cell] === PathfindCell_CellType.CELL_OBSTACLE || infos[cell] || obstacles[cell] !== ObjectID.INVALID_ID) {
+          map[i][j].setType(types[cell] === PathfindCell_CellType.CELL_OBSTACLE ? PathfindCell_CellType.CELL_OBSTACLE : type)
+          map[i][j].releaseInfo()
+        } else types[cell] = type
       }
     }
     // Expand all cliff cells one step (mark pinched)
-    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
-      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
-        if (map[i][j].getType() & PathfindCell_CellType.CELL_CLIFF) {
-          for (let k = i - 1; k < i + 2; k++) {
-            if (k < extent.lo.x || k > extent.hi.x) continue
-            for (let l = j - 1; l < j + 2; l++) {
-              if (l < extent.lo.y || l > extent.hi.y) continue
-              if (map[k][l].getType() === PathfindCell_CellType.CELL_CLEAR) {
-                map[k][l].setPinched(true)
-              }
-            }
-          }
-        }
-      }
-    }
+    this.pinchBesideCliffs(block)
     // Convert pinched to cliff.
-    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
-      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
-        if (map[i][j].getPinched()) {
-          if (map[i][j].getType() === PathfindCell_CellType.CELL_CLEAR) {
-            map[i][j].setType(PathfindCell_CellType.CELL_CLIFF)
-          }
-        }
-      }
-    }
+    for (let cell = 0; cell < types.length; cell++) if (pinched[cell] && types[cell] === PathfindCell_CellType.CELL_CLEAR) types[cell] = PathfindCell_CellType.CELL_CLIFF
     // Add a border of pinched cells to cliffs.
-    for (let j = extent.lo.y; j <= extent.hi.y; j++) {
-      for (let i = extent.lo.x; i <= extent.hi.x; i++) {
-        if (map[i][j].getType() & PathfindCell_CellType.CELL_CLIFF) {
-          for (let k = i - 1; k < i + 2; k++) {
-            if (k < extent.lo.x || k > extent.hi.x) continue
-            for (let l = j - 1; l < j + 2; l++) {
-              if (l < extent.lo.y || l > extent.hi.y) continue
-              if (map[k][l].getType() === PathfindCell_CellType.CELL_CLEAR) {
-                map[k][l].setPinched(true)
-              }
-            }
-          }
-        }
-      }
-    }
+    this.pinchBesideCliffs(block)
+    block.typesChanged()
     for (let i = 0; i < PathfindLayerEnum.LAYER_LAST; i++) {
       if (!this.m_layers[i].isUnused()) {
         this.m_layers[i].classifyCells()
@@ -7758,7 +7710,19 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     if (!this.m_layers[PathfindLayerEnum.LAYER_WALL].isUnused()) {
       this.m_layers[PathfindLayerEnum.LAYER_WALL].classifyWallCells(this.m_wallPieces, this.m_numWallPieces)
     }
-    this.m_zoneManager.calculateZones(map, this.m_layers, extent)
+    this.m_zoneManager.calculateZones(map, this.m_layers, this.m_extent)
+  }
+  private pinchBesideCliffs({ m_type: types, m_pinched: pinched }: PathfindCellBlock): void {
+    const { lo, hi } = this.m_extent
+    const column = hi.y + 1
+    for (let i = lo.x; i <= hi.x; i++) {
+      for (let j = lo.y, cell = i * column + j; j <= hi.y; j++, cell++) {
+        if (!(types[cell]! & PathfindCell_CellType.CELL_CLIFF)) continue
+        for (let k = Math.max(i - 1, lo.x); k <= Math.min(i + 1, hi.x); k++) {
+          for (let l = Math.max(j - 1, lo.y); l <= Math.min(j + 1, hi.y); l++) if (types[k * column + l] === PathfindCell_CellType.CELL_CLEAR) pinched[k * column + l] = 1
+        }
+      }
+    }
   }
   /**
    * Classify the cells under the given object

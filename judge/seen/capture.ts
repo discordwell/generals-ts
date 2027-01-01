@@ -1,7 +1,7 @@
 // The World of a frame, out of the running engine: what a host would hand on. It only reads, and asks no function that remembers that it was asked (PartitionData.getShroudedStatus does).
 
 import {
-  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, WhichTurretType,
+  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, WhichTurretType,
 } from '../../src/engine/all.ts'
 import type { View } from '../../src/seen/host.ts'
 import { add, type Event, FOR, M, NOBODY, World } from '../../src/seen/world.ts'
@@ -153,10 +153,10 @@ export class Capture {
     world.turned = []
     const at = this.players.map(player => 2 * player.getPlayerIndex())
     for (let cell = 0; cell < cells.length; cell++) {
-      const levels = cells[cell]!.m_shroudLevel
+      const { m_shroudLevels: levels } = cells[cell]!, first = 2 * MAX_PLAYER_COUNT * cell
       let clear = 0, explored = 0
       for (let i = 0; i < at.length; i++) {
-        const level = levels[at[i]!]!
+        const level = levels[first + at[i]!]!
         if (level < 0) clear |= 1 << i
         if (level < 1) explored |= 1 << i
       }
