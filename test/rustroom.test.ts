@@ -20,7 +20,7 @@ test('a round that still runs when the game is over stops nobody', () => {
 test('whoever goes on from the state of another machine knows whose army stands still and who has gone', () => {
   const player = (slot: number): Player => ({ getPlayerIndex: () => slot + 2 }) as Player
   G.TheNameKeyGenerator = { nameToKey: (name: string) => Number(name.at(-1)) } as typeof G.TheNameKeyGenerator
-  G.ThePlayerList = { findPlayerWithNameKey: player, getLocalPlayer: () => player(0) } as typeof G.ThePlayerList
+  G.ThePlayerList = { findPlayerWithNameKey: player, getLocalPlayer: () => player(0), getPlayerCount: () => 0 } as typeof G.ThePlayerList
   const stop: (slot: number) => FrameEntry = slot => ({ slot, bytes: orderToBytes(new GameMessage(GameMessage_Type.MSG_DO_STOP))! })
   const frames: FrameEntry[][] = [[{ slot: 1, change: 'stands' }, { slot: 2, change: 'left' }], [stop(0), stop(1), stop(2)]]
   G.TheRecorder = {} as typeof G.TheRecorder

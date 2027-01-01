@@ -56,7 +56,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
+import { availableParallelism, loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -300,6 +300,8 @@ interface Result {
   different: string[]
   /** With the engine in Rust: who had parted from the others, and what of his state was another one. */
   partings?: { who: number; frame: number; how: string; differences: string }[]
+  /** How many programs wanted each processor of this machine, in the mean of the minutes. Above 1 all have waited for it, and a standstill says little of the game. */
+  load?: number
   /** Programs that ended by themselves, with their words. */
   ends?: string[]
   relay: { processor: number; memory: number; atRest: number }
@@ -600,7 +602,9 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       if (now - lookedAt > 500) stalls.push({ at: lookedAt, ms: now - lookedAt })
       lookedAt = now
     }, 50)
+    const loads: number[] = []
     const watch = setInterval(() => {
+      loads.push(loadavg()[0]! / availableParallelism())
       try {
         const now: Minute = { relay: relayCost(), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) }
         if (minutes.push(now) % 5 === 0) console.error(`${name}, minute ${minutes.length}: frames ${now.frames.join(' ')}; MB ${now.memory.join(' ')}; the relay ${now.relay.memory} MB, ${now.relay.processor / 1000} s`)
@@ -652,7 +656,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
     if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
-    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
+    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
     for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
@@ -817,7 +821,7 @@ function roomRow(number: string, result: Result): string {
   }
   const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'back', 'flip', 'another', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
   const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of') && !(scene.flip && text.endsWith('and then the same again'))), ...(scene.flip ? [] : partings).map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
-  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`, `${Number.isFinite(result.compared) ? result.compared : 0} compared`,
+  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`, `${Number.isFinite(result.compared) ? result.compared : 0} compared`, `load ${round(result.load ?? NaN, 1)}`,
     `ends ${players.map(({ report, isClosed }) => (report ? report.over ?? 'there' : isClosed ? 'closed' : 'NO END')).join(' ')}${changesOf(result)}`, faults.join(' | ') || 'good'].join('\t')
 }
 

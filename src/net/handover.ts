@@ -107,7 +107,10 @@ export class Handover {
   }
   private needs(member: Member, now: number): boolean {
     const { times, at } = this.helped.get(member) ?? { times: 0, at: 0 }
-    return (times < HELPS || now - at > HELPS_AGAIN) && member.connection !== null && this.game.canTake(member) && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
+    return (times < HELPS || now - at > HELPS_AGAIN) && member.connection !== null && this.game.canTake(member) && member.game === this.game && !member.hasLeft && !member.isUnheard && this.lacks(member)
+  }
+  private lacks(member: Member): boolean {
+    return member.isParted || this.framesFor(member) - member.ran > FAR
   }
   /** As long as the state is on its way to him the frames before it would only take its place on the line. But over a bad line they may be there sooner. */
   holds(member: Member, now: number): boolean {
@@ -130,7 +133,7 @@ export class Handover {
       this.asked = null
     }
     for (const state of [...this.states]) this.look(state, members, now)
-    for (const [member, { freight }] of this.flows) if (!members.includes(member) || (freight.isOver && !this.needs(member, now))) this.flows.delete(member)
+    for (const [member, { freight }] of this.flows) if (!members.includes(member) || !this.lacks(member) || (freight.isOver && !this.needs(member, now))) this.flows.delete(member) // Whoever has come back by himself would get no frames as long as it goes.
     for (const member of members) {
       const state = this.flows.has(member) || !this.needs(member, now) ? null : this.stateFor(member, now)
       if (!state) continue

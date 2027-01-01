@@ -138,6 +138,24 @@ test('two who have parted work it out again, and then the game goes on as if not
   assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0])
 })
 
+test('whoever has healed himself gets his frames again at once, though the state that he does not need any more is still on its way', () => {
+  const evening = new Evening(3, { size: 16 * MEGABYTE }), [right, , wrong] = evening.robots as [Robot, Robot, Robot]
+  wrong.partsAt = 1850 // A state is asked for behind frame 1800, and that one is there at once for whoever parts soon after.
+  while (told(evening)[2] === 0) evening.wait(0.05)
+  const frame = Number(/"frame":(\d+)/.exec(wrong.events.findLast(event => event.includes('differs'))!)![1])
+  evening.wait(0.3) // It has set out.
+  const until = wrong.client.progress.ran
+  for (let at = 0; at <= until; at++) wrong.states[at] = right.states[at]!
+  wrong.client.again([{ frame, sum: wordOf(wrong.states[frame]!) }])
+  for (let second = 0; second < 10; second++) {
+    evening.wait(1)
+    const { ran, closed } = wrong.client.progress
+    assert.ok(closed - ran < 15 && evening.robots[0]!.client.progress.closed - ran < 15, `after ${second + 1} s he is at ${ran}, and the others at ${evening.frames()}`)
+  }
+  assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0, 0])
+  assert.ok(evening.isSame())
+})
+
 test('whoever is far behind answers each time that his state was asked for', () => {
   const evening = new Evening(3), { client } = evening.robots[1]!
   evening.robots[1]!.isStopped = true
