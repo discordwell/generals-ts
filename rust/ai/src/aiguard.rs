@@ -152,7 +152,8 @@ fn setLastDamageCleared(w: &mut W, cleared: bool) {
 /// Behind each step: when it is in a state that asks for an aggressor it has just asked.
 fn forgetAggressor(w: &mut W, this: States, machine: &Machine<AIStates>) {
     let current = w[this].m_machine.m_currentState;
-    if machine.states.iter().any(|state| state.id == current && !state.conditions.is_empty()) {
+    let hasAttacker = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].getClearableLastAttacker() != ObjectID::INVALID_ID);
+    if hasAttacker && machine.states.iter().any(|state| state.id == current && !state.conditions.is_empty()) {
         setLastDamageCleared(w, true)
     }
 }

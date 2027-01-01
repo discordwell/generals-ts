@@ -156,6 +156,8 @@ fn a_guard_stays_at_his_place() {
         f.until(20 * SECOND, |f| f.away(guard, 200.0, 0.0) < 15.0);
         f.steps(10 * SECOND);
         assert!(!f.isGone(far) && f.state(guard) == AIStateType::AI_GUARD, "{order:?}");
+        // Nobody has shot at him, so there is nobody to forget: a saved game says so.
+        assert!(!f.w.now(guard, |w| w[Object::getActiveBody(w, guard).unwrap()].m_lastDamageCleared));
         // Another order ends it.
         f.order(&[guard], says(AICommandType::AICMD_IDLE));
         f.steps(2);

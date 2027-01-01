@@ -48,6 +48,11 @@ pub fn fill() {
         let center = area.getCenterPoint();
         Some((Coord3D { z: ground(w).getGroundHeight(center.x, center.y), ..center }, area.getRadius()))
     });
+    slots::TerrainLogic_getWaypoint.fill(|w, id| {
+        let all = &ground(w).m_waypoints;
+        let way = &all.0[all.getWaypointByID(id)?];
+        Some((way.m_location, way.m_links.iter().map(|link| all.0[*link as usize].m_id).collect()))
+    });
     slots::TerrainLogic_flattenTerrain.fill(|w, building| {
         let (pos, angle, geom) = shapeOf(w, building);
         w.the_mut::<TerrainLogic>().flattenTerrain(&pos, angle, &geom)

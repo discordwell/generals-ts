@@ -146,7 +146,9 @@ impl Linked<'_> {
         let mut name = at.map_or(Ok(AsciiString::default()), |at| self.names.nameOf(to, at))?;
         self.xfer.xferAsciiString(&mut name)?;
         if isLoading {
-            *at = if name.is_empty() { None } else { Some(self.names.find(to, name)?) }
+            // Object::xfer asks for the area also when it has no name, as most water has none, and gets the first of those.
+            let isNameless = name.is_empty() && !(to == Pointed::PolygonTrigger && self.names.at.0 == "TTriggerInfo" && self.names.areas.contains(&name));
+            *at = if isNameless { None } else { Some(self.names.find(to, name)?) }
         }
         Ok(())
     }

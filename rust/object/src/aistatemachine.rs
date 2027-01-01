@@ -508,11 +508,10 @@ impl AIStates {
                 self.m_guard.m_nextEnemyScanTime.xfer(xfer)
             }
             AI_GUARD_RETURN => {
+                xferVersion(xfer, 1)?;
+                // The other two do not save where they go.
                 if matches!(kind, Guard::TunnelNetwork) {
-                    xferVersion(xfer, 1)?;
                     self.xferEnter(xfer)?
-                } else {
-                    over(xfer, &mut self.m_following)?
                 }
                 self.m_guard.m_nextReturnScanTime.xfer(xfer)
             }
