@@ -375,6 +375,8 @@ function loadColumns(
   let prevColumn: TColumn = { collapsed: false, deleted: true, vtx: [], lightGradient: false, vertexIndex: new Int32Array(0), uIndex: 0 }
   let curColumn = prevColumn
   let nextColumn = prevColumn
+  /** The columns that were left out since prevColumn */
+  const leftOut: TColumn[] = []
 
   const origin = corners[bottomLeft]!
   const uVector1 = corners[bottomRight]!.minus(corners[bottomLeft]!)
@@ -428,9 +430,16 @@ function loadColumns(
             theZ = fround(theZ / fround(nextColumn.uIndex - prevColumn.uIndex))
             return theZ >= curColumn.vtx[side]!.Z && theZ < fround(curColumn.vtx[side]!.Z + MAX_ERROR)
           }
-          if (near(0) && near(1)) {
+          // A repair of ours, of the picture alone. The C++ weighs the two the wrong way round, and never looks again at columns that it has left out before. So on ground that falls gently the road went down between two far columns
+          // through the ground, and had a hole there. What the C++ keeps is kept.
+          const isAbove = ({ uIndex, vtx }: TColumn): boolean => [0, 1].every(side => {
+            const from = prevColumn.vtx[side]!.Z, part = (uIndex - prevColumn.uIndex) / (nextColumn.uIndex - prevColumn.uIndex)
+            return from + (nextColumn.vtx[side]!.Z - from) * part >= vtx[side]!.Z - FLOAT_AMOUNT / 2
+          })
+          if (near(0) && near(1) && isAbove(curColumn) && leftOut.every(isAbove)) {
             curColumn.deleted = true
-          }
+            leftOut.push(curColumn)
+          } else leftOut.length = 0
         }
       }
     }

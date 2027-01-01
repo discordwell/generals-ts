@@ -24,6 +24,17 @@ export function waterAt(map: MapData, work: GroundWork, at: Spot): number | null
   return level !== null && level > work.heightAt(at) ? level : null
 }
 
+/** Corners that are neither wet nor the bank of something wet: whoever makes ground level leaves those as they are. */
+function dry(map: MapData, work: GroundWork): (k: number) => boolean {
+  const { width, border } = work.from, all = [...map.areas.values()].filter(({ isWater, points }) => isWater && points[0]).map(({ points }) => ({ points: points.map(({ x, y }): Spot => [x, y]), level: points[0]!.z / STEP + 1 })), known = new Map<number, boolean>()
+  const isWet = (k: number): boolean => {
+    let is = known.get(k)
+    if (is === undefined) known.set(k, is = all.some(({ points, level }) => work.heights[k]! < level && isInside(points, [(k % width - border) * CELL, (Math.floor(k / width) - border) * CELL])))
+    return is
+  }
+  return k => all.length === 0 || ![k, k - 1, k + 1, k - width, k + width].some(isWet)
+}
+
 // ---- Water
 
 /** `width` is in cells. The water lies a little below the lowest ground on its way, so it never stands over its banks. */
@@ -80,12 +91,13 @@ export function road({ map, work, newId }: Stroke, line: readonly Spot[], kind: 
       heights[i] = clamp(height, deck - 3 * off, deck + 3 * off)
     })
   }
+  const may = dry(map, work)
   work.level(path, half, by => {
     let i = 1
     while (i < far.length - 1 && far[i]! < by) i++
     if (crossings.some(([from, to]) => by > far[from]! + 0.5 && by < far[to]! - 0.5)) return null
     return heights[i - 1]! + (heights[i]! - heights[i - 1]!) * clamp((by - far[i - 1]!) / (far[i]! - far[i - 1]! || 1), 0, 1)
-  })
+  }, may)
   const all: Change[] = []
   let from = 0
   for (const [low, high] of [...crossings, [path.length - 1, path.length - 1] as const]) {
@@ -154,9 +166,10 @@ export function village({ map, work, newId }: Stroke, at: Spot, angle: number, s
   const block = 22 * CELL, [columns, rows] = [size + 1, Math.max(1, size - 1)], corner = (column: number, row: number): Spot => ahead(at, angle, (column - (columns - 1) / 2) * block, (row - (rows - 1) / 2) * block)
   const all: Change[] = [], long = Math.max(columns, rows) * block / 2, level = work.heightAt(at)
   // Level where houses will stand, and soft towards the country around it. Water stays water.
-  for (let row = 0; row < rows; row++) work.level([corner(-0.3, row), corner(columns - 0.7, row)], rows > 1 ? 11 : 9, () => level)
+  const may = dry(map, work)
+  for (let row = 0; row < rows; row++) work.level([corner(-0.3, row), corner(columns - 0.7, row)], rows > 1 ? 11 : 9, () => level, may)
   const yard = country.textures.find(({ use }) => use === 'yard'), texture = yard ? work.texture(yard.name, yard.wide) : null
-  if (texture !== null) for (let row = 0; row < rows; row++) work.paint([corner(-0.2, row), corner(columns - 0.8, row)], 8, texture, 0.5)
+  if (texture !== null) for (let row = 0; row < rows; row++) work.paint([corner(-0.2, row), corner(columns - 0.8, row)], 8, texture, 0.5, may)
   const angled = FLAG.roadAngled, street = (from: Spot, to: Spot): void => {
     all.push(...pair(newId, country.street, from, to, FLAG.roadFrom | angled, FLAG.roadTo | angled))
     taken.line(from, to, 25)

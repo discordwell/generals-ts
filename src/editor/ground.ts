@@ -134,11 +134,11 @@ export class GroundWork {
     for (const [k, height] of old) this.set(k, height)
     this.note(box)
   }
-  /** As high along a line as `level` says for so many cells of it, flat up to `half` cells on both sides, and soft enough beside it that one gets up and down: three cells, and then as steep as it has to be */
-  level(line: readonly Spot[], half: number, level: (by: number) => number | null): void {
+  /** As high along a line as `level` says for so many cells of it, flat up to `half` cells on both sides, and soft enough beside it that one gets up and down: three cells, and then as steep as it has to be. Only where `may` allows it */
+  level(line: readonly Spot[], half: number, level: (by: number) => number | null, may: (k: number) => boolean = () => true): void {
     this.note(this.near(line, half + 9, (k, far, by) => {
       const at = level(by), over = Math.max(0, far - half), slack = 5 * Math.min(over, 3) + 28 * Math.max(0, over - 3)
-      if (at !== null) this.set(k, Math.min(at + slack, Math.max(at - slack, this.heights[k]!)))
+      if (at !== null && may(k)) this.set(k, Math.min(at + slack, Math.max(at - slack, this.heights[k]!)))
     }))
   }
   /** From the height at one end to that at the other: what one drives up */

@@ -243,6 +243,16 @@ test('a river lies below its banks, and a road goes over it on a bridge', () => 
   assert.deepEqual(writeMap(doc.map), before, 'all of it can be taken back')
 })
 
+test('a village beside a river leaves the river where it is', () => {
+  const doc = fresh(0.4)
+  stroke(doc, all => river(all, [[500, -200], [480, 400], [520, 800], [500, 1400]], 12))
+  const wet = (): number => { const work = new GroundWork(doc.map.ground); let sum = 0; for (let y = 5; y < 1200; y += 10) for (let x = 5; x < 1200; x += 10) if (waterAt(doc.map, work, [x, y]) !== null) sum++; return sum }
+  const before = wet()
+  stroke(doc, all => village(all, [620, 600], 0, 3, COUNTRIES.green, 'teamPlyrCivilian', new Taken(doc.map, () => 20), new Chance(3)))
+  assert.ok(before > 500)
+  assert.equal(wet(), before)
+})
+
 test('a village stands on level ground beside its streets, and a wood stands in nobody\'s way', () => {
   const doc = fresh(0.5), room = (one: Thing): number => (/Tree|Bush/.test(one.name) ? 5 : 20)
   stroke(doc, all => village(all, [600, 600], 0.4, 3, COUNTRIES.green, 'teamPlyrCivilian', new Taken(doc.map, room), new Chance(3)))
