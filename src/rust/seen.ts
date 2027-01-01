@@ -205,13 +205,13 @@ export function seeBridge(bridge: Thing): void {
   }
 }
 
-/** Of Object::attemptDamage: what it does for the eye, and the player who sits here hears that somebody else harms what is his. */
-export function seeHit(victim: Thing | null, source: Thing | null, damageType: DamageType, amount: number): void {
+/** Of Object::attemptDamage: what it does for the eye, and the player who sits here hears that something harms what is his, unless it was a shot of his own. */
+export function seeHit(victim: Thing | null, source: Thing | null, damageType: DamageType, amount: number, isOwn: boolean): void {
   const player = victim?.getControllingPlayer()
   if (!victim || !player || amount <= 0 || damageType === DamageType.DAMAGE_PENALTY || damageType === DamageType.DAMAGE_HEALING) return
   victim.getDrawable()?.noteHit(damageType, amount)
   noteAttack(player, source?.getControllingPlayer())
   // Whoever dies of it is off the radar before the original comes to this line.
   const isDead = victim.isDestroyed() || victim.getBodyModule()?.getHealth() === 0 // Who is gone at once keeps the health here that he had.
-  if (player === G.ThePlayerList!.getLocalPlayer() && source?.getControllingPlayer() !== player && victim.friend_getRadarData() !== null && !isDead) G.TheRadar!.tryUnderAttackEvent(victim)
+  if (player === G.ThePlayerList!.getLocalPlayer() && !isOwn && victim.friend_getRadarData() !== null && !isDead) G.TheRadar!.tryUnderAttackEvent(victim)
 }

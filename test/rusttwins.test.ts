@@ -151,8 +151,12 @@ test('a hit is called an attack on the radar, and the one that kills is not: a j
   G.TheRadar = { tryUnderAttackEvent: (it: Thing) => void events.push(it) } as unknown as typeof G.TheRadar
   const jet = (health: number, isGone = false): Thing => ({ isDestroyed: () => isGone, getControllingPlayer: () => me, getDrawable: () => null, friend_getRadarData: () => ({}), getBodyModule: () => ({ getHealth: () => health }) }) as unknown as Thing
   const [hurt, dead, gone] = [jet(50), jet(0), jet(200, true)]
-  for (const it of [hurt, dead, gone]) seeHit(it, null, DamageType.DAMAGE_UNRESISTABLE, 50)
+  for (const it of [hurt, dead, gone]) seeHit(it, null, DamageType.DAMAGE_UNRESISTABLE, 50, false)
   assert.deepEqual(events, [hurt])
+  // His own tank burns: that is no shot of his. One of his own shots is, and that he knows.
+  seeHit(hurt!, hurt!, DamageType.DAMAGE_FLAME, 5, false)
+  seeHit(hurt!, hurt!, DamageType.DAMAGE_EXPLOSION, 5, true)
+  assert.deepEqual(events, [hurt, hurt])
   G.TheRadar = null
   G.ThePlayerList = null
 })

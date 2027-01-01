@@ -1055,11 +1055,12 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend([who.0 as u32, weapon.index() as u32]);
             to.extend(coord(pos))
         }
-        Seen::Hit { victim, source, damageType, amount } => {
+        Seen::Hit { victim, source, damageType, amount, isOwn } => {
             begin(to, Says::HIT);
             to.extend([victim.0 as u32, source.0 as u32, damageType.0 as u32, amount.to_bits()]);
             // Whose he is: the page may not know him.
-            to.push(w.find::<Object>(source.0 as u32).and_then(|it| w[it].m_team).map_or(u32::MAX, |team| w[team].m_player as u32))
+            to.push(w.find::<Object>(source.0 as u32).and_then(|it| w[it].m_team).map_or(u32::MAX, |team| w[team].m_player as u32));
+            to.push(*isOwn as u32)
         }
         Seen::Died { who, killer, damageType, deathType } => {
             begin(to, Says::DIED);

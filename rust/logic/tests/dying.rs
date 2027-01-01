@@ -155,6 +155,24 @@ fn a_tree_falls_over_away_from_who_pushes_it_and_is_dead() {
     same(&fallen, 0.1)
 }
 
+/// A warning that his tank is hit is for a player whose tank burns or whom somebody shoots at, not for one who hits it himself. Of who burns the original says that he harms himself, and that nobody has shot.
+#[test]
+fn a_page_is_told_whether_a_hit_was_a_shot_of_his_own_player() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let tank = files.thing("tank", &[KindOfType::KINDOF_VEHICLE], 100.0, post(10.0), &[]);
+        let mut game = files.begin(way);
+        let (own, other) = (game.put(tank, 1, 0.0, 0.0, 0.0), game.put(tank, 2, 100.0, 0.0, 0.0));
+        let told = [(own, Players::NONE), (own, Players::of(1)), (other, Players::of(2))].map(|(by, m_sourcePlayerMask)| {
+            let in_ = DamageInfoInput { m_amount: 5.0, m_sourceID: ObjectID(game.w.number(by) as i32), m_sourcePlayerMask, ..Default::default() };
+            game.w.now(own, |w| Object::attemptDamage(w, own, &mut DamageInfo { in_, ..Default::default() }));
+            let last = game.w.the::<Shown>().0.iter().rev().find_map(|(_, seen)| if let Seen::Hit { isOwn, .. } = seen { Some(*isOwn) } else { None });
+            last.unwrap()
+        });
+        assert_eq!(told, [false, true, false])
+    }
+}
+
 #[test]
 fn a_building_falls_away_from_who_shot_it_and_crushes_what_is_there() {
     let fallen = WAYS.map(|way| {

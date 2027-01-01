@@ -987,9 +987,10 @@ export class RustLogic {
       }
       case HIT: {
         const victim = logic.findObjectByID(words.int), id = words.int as ObjectID, source = logic.findObjectByID(id)
-        seeHit(victim, source, words.int as DamageType, words.real)
-        const by = source?.getControllingPlayer() ?? (this.exports.play_far ? G.ThePlayerList!.getNthPlayer(words.int) : null)
-        if (victim && by) this.onHit?.(victim, id, by)
+        const type = words.int as DamageType, amount = words.real, hasMore = this.exports.play_far !== undefined
+        const by = source?.getControllingPlayer() ?? null, owner = hasMore ? G.ThePlayerList!.getNthPlayer(words.int) : by
+        seeHit(victim, source, type, amount, hasMore ? words.int !== 0 : by !== null && by === victim?.getControllingPlayer())
+        if (victim && owner) this.onHit?.(victim, id, owner)
         break
       }
       case DIED: {

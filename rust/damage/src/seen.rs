@@ -8,12 +8,9 @@ use std::ops::Range;
 
 /// He has got this much damage of this kind.
 pub fn hit(w: &mut Now, victim: Obj, damageInfo: &DamageInfo) {
-    let (id, hit) = (w.getID(victim), damageInfo.in_);
-    show(
-        &mut w.be(victim),
-        Audience::Thing,
-        Seen::Hit { victim: id, source: hit.m_sourceID, damageType: hit.m_damageType, amount: damageInfo.out.m_actualDamageDealt },
-    )
+    let (id, hit, amount) = (w.getID(victim), damageInfo.in_, damageInfo.out.m_actualDamageDealt);
+    let isOwn = Object::getPlayerIndex(w, victim).is_some_and(|player| hit.m_sourcePlayerMask.has(player));
+    show(&mut w.be(victim), Audience::Thing, Seen::Hit { victim: id, source: hit.m_sourceID, damageType: hit.m_damageType, amount, isOwn })
 }
 /// He has just died. What is left of him goes later, or at once.
 pub fn died(w: &mut Now, who: Obj, damageInfo: &DamageInfo) {

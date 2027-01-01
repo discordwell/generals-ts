@@ -29,8 +29,8 @@ pub enum Seen {
     SilentShot { who: ObjectID, weapon: WeaponTemplateRef, slot: WeaponSlotType, victim: ObjectID, pos: Coord3D },
     /// What a weapon has at the place where it bursts: its ProjectileDetonationFX.
     Burst { who: ObjectID, weapon: WeaponTemplateRef, pos: Coord3D },
-    /// `victim` has got this much damage of this kind.
-    Hit { victim: ObjectID, source: ObjectID, damageType: DamageType, amount: Real },
+    /// `victim` has got this much damage of this kind. `isOwn`: a shot of his own player's was it. Who burns is his own `source`, but nobody's shot.
+    Hit { victim: ObjectID, source: ObjectID, damageType: DamageType, amount: Real, isOwn: bool },
     /// He has just died. What is left of him goes later, or at once.
     Died { who: ObjectID, killer: ObjectID, damageType: DamageType, deathType: DeathType },
     /// An FXList by its name, on a thing or at a place
