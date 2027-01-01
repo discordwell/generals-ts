@@ -65,6 +65,7 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mousemove', 'wheel', 'contextmenu'] as const) dialog.addEventListener(kind, event => event.stopPropagation())
   let taken: Own | null = null
   dialog.addEventListener('close', () => {
+    clearTimeout(waiting)
     dialog.remove()
     done(taken)
   })

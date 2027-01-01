@@ -549,6 +549,8 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
 })
 /** A balance set that somebody has written here, to be looked at or to be taken. */
 link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
+  // It is looked at by doing it and taking it back, and with it would go what the game has that began while somebody was writing.
+  if (!rulesNow) return
   const { list, pro, name, version, mistakes, notes } = compile(text), isFine = mistakes.length === 0
   link.send('set', { mistakes, notes, isTaken, set: isFine && list !== '' ? { name, version, sign: signOf(list).slice(0, 8), what: differences(list), text } : null, pro } satisfies SetSaid)
   if (!isTaken || !isFine || !rulesNow?.isMine) return
