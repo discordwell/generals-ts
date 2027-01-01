@@ -26,7 +26,7 @@ fn ticket(slot: u8) -> Ticket {
 }
 impl Table {
     fn new() -> Table {
-        let options = Options { proxies: Vec::new(), most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER] };
+        let options = Options { proxies: Vec::new(), most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER], ofLeader: SPARE };
         let net = Net::listen("127.0.0.1:0", options).expect("a port is free");
         net.leads(true);
         let seats: Vec<Seat> = (0..3).map(|slot| Seat { ticket: ticket(slot), slot, name: String::new() }).collect();
@@ -82,18 +82,20 @@ fn closed(line: &mut Single) -> Option<u8> {
     line.take().0.iter().filter_map(|bytes| Down::read(bytes).ok()?.closed).next_back()
 }
 
+/// Whatever somebody sends over a line of his own, and what he gets
+fn ask(table: &mut Table, text: &str) -> String {
+    let mut socket = TcpStream::connect(table.net.address).expect("it listens");
+    socket.set_read_timeout(Some(Duration::from_secs(1))).expect("a real socket");
+    let _ = socket.write_all(text.as_bytes());
+    table.run(30);
+    let mut answer = Vec::new();
+    let _ = socket.read_to_end(&mut answer);
+    String::from_utf8_lossy(&answer).into_owned()
+}
+
 #[test]
 fn a_stranger_gets_nothing() {
     let mut table = Table::new();
-    let ask = |table: &mut Table, text: &str| {
-        let mut socket = TcpStream::connect(table.net.address).expect("it listens");
-        socket.set_read_timeout(Some(Duration::from_secs(1))).expect("a real socket");
-        let _ = socket.write_all(text.as_bytes());
-        table.run(30);
-        let mut answer = Vec::new();
-        let _ = socket.read_to_end(&mut answer);
-        String::from_utf8_lossy(&answer).into_owned()
-    };
     let paths = [
         "/",
         "/index.html",
@@ -146,6 +148,22 @@ fn a_stranger_gets_nothing() {
         assert_eq!(answer[end..], crate::websocket::close()[..])
     }
     assert!(table.said.is_empty() && table.wishes.is_empty())
+}
+
+/// Two machines 40 ms apart that led nothing followed each other for ever, and neither heard what the relay wanted: no match could begin.
+#[test]
+fn a_machine_that_leads_nothing_is_followed_by_nobody_and_hears_the_relay() {
+    let mut table = Table::new();
+    table.net.leads(false);
+    let asks =
+        |path: &str| format!("GET {path} HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n");
+    assert!(ask(&mut table, &asks(SPARE)).starts_with("HTTP/1.1 503 "));
+    let mut relay = TcpStream::connect(table.net.address).expect("it listens");
+    for bytes in [asks(STEER).into_bytes(), crate::websocket::masked(KEY.as_bytes(), [0; 4]), crate::websocket::masked(&[2, 1, b'x'], [0; 4])] {
+        relay.write_all(&bytes).expect("it takes it")
+    }
+    table.run(60);
+    assert_eq!(table.wishes, [Wish::End { of: "x".into() }])
 }
 
 #[test]

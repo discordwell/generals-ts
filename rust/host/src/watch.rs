@@ -45,7 +45,8 @@ pub struct Watch {
     processor: u64,
 }
 impl Watch {
-    pub fn new(steps: u32) -> Watch {
+    /// The lines are older than the match, when it is not the first one.
+    pub fn new(steps: u32, net: &Net) -> Watch {
         let now = Instant::now();
         Watch {
             steps,
@@ -55,7 +56,7 @@ impl Watch {
             now: Second::default(),
             last: Second { steps, ..Default::default() },
             seconds: Vec::new(),
-            traffic: (0, 0),
+            traffic: (net.up.load(Relaxed), net.down.load(Relaxed)),
             processor: usage().0,
         }
     }

@@ -202,7 +202,7 @@ impl Play {
         }
         let phase = if isNew { Phase::Gathering { since: now } } else { Phase::Playing };
         Play {
-            watch: Watch::new(setup.steps),
+            watch: Watch::new(setup.steps, &net),
             outAt: vec![None; game.players.len()],
             net,
             ours,

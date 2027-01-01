@@ -335,8 +335,9 @@ class Visitor {
       const { seats } = Engine.G.TheLAN!.m_lobby.room!, open = seats.findIndex(({ kind }) => kind === 'open')
       if (open >= 0) Engine.G.TheLAN!.RequestSlot(open)
     }, null))
-    if (this.isHost && this.startedFor < 0) await this.settle()
+    // Before the room has a map of its own nobody can choose another one.
     if (!news.hasMap) return
+    if (this.isHost && this.startedFor < 0) await this.settle()
     if (this.armyFor !== next) {
       this.armyFor = next
       const army = await new Robot(this.seat()).choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${news.me}`, 1 + ((number + next) % 12))
@@ -365,7 +366,7 @@ class Visitor {
     const { wanted, isOptimized, isHosted } = this.options
     const isThere = await this.ask(({ wanted, rules }) => {
       const { G } = Engine, path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === wanted.toLowerCase())
-      if (!path || !G.TheLAN!.hasSettings()) return path !== undefined
+      if (!path) return false
       G.TheLAN!.RequestMap(path)
       G.TheLAN!.RequestGameSetting('rules', rules)
       return true

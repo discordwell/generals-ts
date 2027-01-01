@@ -68,6 +68,8 @@ pub struct Options {
     /// How the paths of guests begin, and those of ours
     pub guests: &'static str,
     pub ours: &'static [&'static str],
+    /// The one of ours that only a machine that leads has an answer for
+    pub ofLeader: &'static str,
 }
 
 pub struct Net {
@@ -368,6 +370,9 @@ impl All {
             Some(answer(if isOpen { "200 OK" } else { "503 Service Unavailable" }, if isOpen { "leads" } else { "waits" }))
         } else if !isUpgrade || key.len() != 24 || !(isGuest || isOurs) {
             Some(answer("404 Not Found", ""))
+        } else if !isOpen && path == self.options.ofLeader {
+            // Two that lead nothing would else follow each other, and neither would hear what the relay wants of it.
+            Some(answer("503 Service Unavailable", "waits"))
         } else {
             let address = it.address.clone();
             let isMany = self.strangers().filter(|it| it.address == address).count() > STRANGERS_OF_ADDRESS;

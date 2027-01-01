@@ -135,7 +135,7 @@ fn made(words: &Words) -> Result<Setup, String> {
 }
 fn listen(words: &Words) -> Result<net::Net, String> {
     let proxies = words.text("proxies").unwrap_or("").split(',').filter_map(|it| it.parse().ok()).collect();
-    let options = net::Options { proxies, most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER] };
+    let options = net::Options { proxies, most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER], ofLeader: SPARE };
     let address = format!("{}:{}", words.text("at").unwrap_or("0.0.0.0"), words.number("port", 8100)?);
     net::Net::listen(&address, options).map_err(|error| format!("{address}: {error}"))
 }
