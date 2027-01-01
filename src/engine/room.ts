@@ -32,7 +32,7 @@ import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Closed, ANTI_MAPHACK, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_SAYS, THEN_WORDS, type Waiting } from '../net/protocol.ts'
+import { type Closed, ANTI_MAPHACK, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_SAYS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -95,6 +95,8 @@ const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is 
 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
 const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const
+
+const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.` } as const
 
 /** Once. */
 export function sayWhyClosed(): void {
@@ -910,7 +912,7 @@ export class LANRoom {
     if (change === 'left') {
       if (!isMine) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
     } else if (isMine && (change === 'computer' || change === 'stands' || change === 'back')) this.say(WITHOUT[change])
-    else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(`${name}: ${change === 'back' ? 'Back' : THEN_WORDS[change]}`)
+    else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(OF_OTHERS[change](name))
     if (isMine && change === 'back') G.TheAudio!.addAudioEvent(new AudioEventRTS('GUIMessageReceived'))
   }
 

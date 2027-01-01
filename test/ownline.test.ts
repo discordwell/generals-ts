@@ -65,7 +65,7 @@ test('whoever has his army led by a computer is told that it is his, and the oth
   assert.equal(room.getWithout(), 'A computer plays your army until you have caught up.')
   hear(0, 'back')
   assert.equal(room.getWithout(), '')
-  assert.deepEqual(words, ['Anna: Computer', 'A computer plays your army until you have caught up.', 'You have your army back.'])
+  assert.deepEqual(words, ['A computer plays for Anna.', 'A computer plays your army until you have caught up.', 'You have your army back.'])
 })
 
 test('whoever sees a match three minutes late is told why it has not begun yet', () => {

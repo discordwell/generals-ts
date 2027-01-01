@@ -202,8 +202,8 @@ export class GuestMatch {
     else if (event.kind === 'chat') this.hearChat(event.slot, `[${event.name}] ${event.text}`, game)
     else if (event.kind === 'held') this.say('Paused')
     else if (event.kind === 'goes on') this.say('Resumed')
-    else if (event.kind === 'gone') this.say(`${this.nameOf(event.slot)}: Reconnecting`)
-    else if (event.kind === 'back') this.say(`${this.nameOf(event.slot)}: Back`)
+    else if (event.kind === 'gone') this.say(`${this.nameOf(event.slot)} has lost the connection.`)
+    else if (event.kind === 'back') this.say(`${this.nameOf(event.slot)} is back.`)
   }
   private nameOf(slot: number): string { return this.players.find(player => player.slot === slot)?.name ?? '' }
   private say(text: string): void { G.TheInGameUI!.message('%s', text) }
