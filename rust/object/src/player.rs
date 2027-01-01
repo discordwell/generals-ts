@@ -364,8 +364,6 @@ fields! {
         m_bombardBattlePlans: i32, state;
         m_holdTheLineBattlePlans: i32, state;
         m_searchAndDestroyBattlePlans: i32, state;
-        /// What the original saves of the general, and never shows
-        m_generalName: UnicodeString, state;
         m_squads: [Squad; NUM_HOTKEY_SQUADS], state;
         m_currentSelection: Squad, state;
         /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.

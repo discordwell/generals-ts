@@ -38,7 +38,7 @@ pub use refpack::REF_encode;
 
 use archive::{Archived, archivedKey, readTable, searchStringMatches};
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use text::AsciiString;
 
 /// What lies on the player's disk, by its key: see [`pathKey`].
@@ -71,6 +71,7 @@ pub struct FileSystem {
     m_archiveFileMap: Vec<AsciiString>,
     archived: BTreeMap<AsciiString, Archived>,
     m_fileExist: Mutex<BTreeMap<AsciiString, bool>>,
+    m_language: OnceLock<AsciiString>,
 }
 
 /// A file from which one reads pieces, for as long as one likes.
@@ -251,6 +252,22 @@ impl FileSystem {
         local(filename).or_else(|| {
             let file = self.archivedFile(filename)?;
             Some(FileInfo { size: file.size as u64, ..local(&self.m_archiveFileMap[file.archive as usize]).unwrap_or_default() })
+        })
+    }
+
+    /// The language of this copy, as the folder is called in which its texts and some of its models lie: `Data\German`. The original asks the registry, and here the files say it, in the page too (src/browser/page/mods.ts):
+    /// whoever has another one beside the English has chosen that, and a mod may bring texts alone for one that is not there.
+    pub fn GetRegistryLanguage(&self) -> &[u8] {
+        self.m_language.get_or_init(|| {
+            let texts = self.getFileListInDirectory(b"Data\\", b"generals.csf", true);
+            let languages = texts.iter().map(|path| path.to_ascii_lowercase()).filter_map(|path| match path.split(|&c| c == b'\\').collect::<Vec<_>>()[..] {
+                [_, language, _] => Some(language.to_vec()),
+                _ => None,
+            });
+            let isWhole = |language: &Vec<u8>| self.doesFileExist(&[b"Data\\", &language[..], b"\\Language.ini"].concat());
+            let (whole, other): (Vec<_>, Vec<_>) = languages.partition(isWhole);
+            let of = |some: Vec<Vec<u8>>| some.iter().find(|language| *language != b"english").or(some.first()).cloned();
+            of(whole).or_else(|| of(other)).map_or(b"english"[..].into(), |language| language[..].into())
         })
     }
 

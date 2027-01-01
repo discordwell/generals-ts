@@ -84,7 +84,7 @@ pub use ini::{ConvertDurationFromMsecsToFrames, INI, INIBlockParse, INILoadType,
 pub type Real = f32;
 
 use enums::ScienceType;
-use formats::gametext::GameText;
+pub use formats::gametext::GameText;
 use ini::Parse;
 pub use text::NameKeyType;
 use text::{AsciiString, NameKeyGenerator, UnicodeString, equalNoCase, isNone};

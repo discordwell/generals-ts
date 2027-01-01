@@ -187,3 +187,21 @@ fn the_other_kinds() {
         assert_eq!(files::decompressData(file).map(|bytes| String::from_utf8(bytes).unwrap()), Some(text.clone()));
     }
 }
+
+/// Whoever has another one beside the English has chosen that, and who brings texts alone for one that is not there has not.
+#[test]
+fn the_language_is_the_folder_with_the_texts() {
+    let of = |archives: &[(&'static str, &[&str])]| {
+        let pack = |names: &[&str]| big(&names.iter().map(|name| (*name, "")).collect::<Vec<_>>());
+        let mut files = FileSystem::default();
+        files.mount(b"", Arc::new(Shelf(archives.iter().map(|(name, files)| (*name, pack(files))).collect())));
+        files.init(b"");
+        String::from_utf8(files.GetRegistryLanguage().to_vec()).unwrap()
+    };
+    let english: (&str, &[&str]) = ("EnglishZH.big", &["Data\\English\\Generals.csf", "Data\\English\\Language.ini"]);
+    assert_eq!(of(&[]), "english");
+    assert_eq!(of(&[english]), "english");
+    assert_eq!(of(&[("PortugueseZH.big", &["Data\\Brazilian\\generals.csf", "Data\\Brazilian\\Language.ini"])]), "brazilian");
+    assert_eq!(of(&[english, ("KoreanZH.big", &["Data\\Korean\\generals.csf", "Data\\Korean\\Language.ini"])]), "korean");
+    assert_eq!(of(&[english, ("!HotkeysGermanZH.big", &["Data\\German\\generals.csf"])]), "english");
+}

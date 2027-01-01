@@ -288,7 +288,8 @@ impl Model<'_> {
 }
 
 fn readModel(files: &FileSystem, file: &[u8]) -> Option<Vec<u8>> {
-    [&b"Data/English/Art/W3D/"[..], b"Art/W3D/"].iter().find_map(|folder| files.readFile(&[folder, file].concat()))
+    let own = [b"Data/", files.GetRegistryLanguage(), b"/Art/W3D/"].concat();
+    [&own[..], b"Art/W3D/"].iter().find_map(|folder| files.readFile(&[folder, file].concat()))
 }
 
 /// What the files of models have for it: all that was read stays.

@@ -490,6 +490,22 @@ fn threads_and_directions() {
     assert_eq!(first, sums(3, true))
 }
 
+/// A German and an English copy play in one room: what a text says is nowhere in the state.
+#[test]
+fn the_language_of_the_files_is_not_in_the_state() {
+    let sums = |general: &str| {
+        let mut m = Maker::new();
+        m.rules.TheGameText = rules::GameText::new(Some(format!("SCIENCE:GeneralName\n\"{general}\"\nEND\n").as_bytes()), None, None);
+        let mut g = m.begin((FAST, 60, 1));
+        for player in 1..3 {
+            let player = g.w.the::<PlayerList>().getNthPlayer(player);
+            g.w.now_nobody(|w| Player::resetRank(w, player))
+        }
+        g.w.sums()
+    };
+    assert_eq!(sums("one"), sums("eins"))
+}
+
 /// Who gets into something to do something to it, by the order of a player to enter it: a pilot brings his rank, a hijacker takes the tank of an enemy and gets out of the wreck, a terrorist makes a bomb of a car, a saboteur steals
 /// money and takes power away.
 #[test]

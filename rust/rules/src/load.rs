@@ -72,8 +72,8 @@ impl Rules {
     pub fn load(files: &Arc<FileSystem>) -> Result<Rules> {
         let mut rules = Rules { theBones: Bones::of(files), ..Rules::default() };
         let file = |name: &str| files.readFile(name.as_bytes());
-        rules.TheGameText =
-            GameText::new(file("data\\Generals.str").as_deref(), file("data\\english\\Generals.csf").as_deref(), file("data\\patch.str").as_deref());
+        let texts = files.readFile(&[b"data\\", files.GetRegistryLanguage(), b"\\Generals.csf"].concat());
+        rules.TheGameText = GameText::new(file("data\\Generals.str").as_deref(), texts.as_deref(), file("data\\patch.str").as_deref());
         for name in [
             "Default\\GameData.ini",
             "GameData.ini",

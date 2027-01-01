@@ -173,7 +173,10 @@ fn xferPlayer(w: &mut Now, this: Idx<Player>, xfer: &mut Linked) -> Done {
     }
     player.m_defaultTeam.xfer(xfer)?;
     sciences(&mut player.m_sciences, xfer)?;
-    all!(xfer &mut *player => m_rankLevel m_skillPoints m_sciencePurchasePoints m_levelUp m_levelDown m_generalName);
+    all!(xfer &mut *player => m_rankLevel m_skillPoints m_sciencePurchasePoints m_levelUp m_levelDown);
+    // The original never shows it. It is a text in the language of this player's copy, so it has no place in the state, which is the same for all in a room.
+    let mut m_generalName = rules(w).TheGameText.fetch(b"SCIENCE:GeneralName");
+    m_generalName.xfer(xfer)?;
 
     relations(w.the_mut::<PlayerList>(), owningPlayerIndex as u8, xfer)?;
     let player = &mut w[this];
