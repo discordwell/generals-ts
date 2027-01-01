@@ -4,6 +4,7 @@ import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
+import { rename } from '../../../editor/names.ts'
 import { writeZip } from '../../../formats/zip.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
@@ -371,6 +372,12 @@ export class Editor implements Desk {
       return { ...thing, props: value === null ? rest : { ...rest, [key]: value } }
     })
   }
+  /** A new name goes into every sentence that speaks of it. Who has had none is spoken of nowhere. */
+  private call(named: 'thing' | 'way point', one: Thing, old: string, name: string): void {
+    const key = named === 'thing' ? 'objectName' : 'waypointName', isOnly = [...this.doc.map.things.values()].filter(({ props }) => props[key] === old).length === 1
+    if (name === '' || old === '' || !isOnly) return this.setProp([one], key, name === '' ? null : name)
+    this.doc.do('Name', rename(this.doc.map, named, old, name))
+  }
   private drawRight(): void {
     if (this.panel) return this.panel.now.redraw()
     const { map } = this.doc, things = this.chosen.things.flatMap(id => map.things.get(id) ?? []), areas = this.chosen.areas.flatMap(id => map.areas.get(id) ?? [])
@@ -388,7 +395,7 @@ export class Editor implements Desk {
     if (isRoadEnd(one)) return this.right.replaceChildren(make('h2', { textContent: one.flags & 48 ? 'Bridge' : 'Road' }), make('small', { textContent: one.name }), act)
     const kind = this.kindOf.get(one.name)
     this.right.replaceChildren(make('h2', { textContent: kind?.title || one.name }), make('small', { textContent: kind?.title ? one.name : '' }),
-      field('Name', text(String(one.props.objectName ?? ''), name => this.setProp([one], 'objectName', name.trim() === '' ? null : freeName(thingNames(map), name.trim())))),
+      field('Name', text(String(one.props.objectName ?? ''), name => this.call('thing', one, String(one.props.objectName ?? ''), name.trim() === '' ? '' : freeName(thingNames(map), name.trim())))),
       field('Turned to', text(String(Math.round(one.angle * 180 / Math.PI)), degrees => this.setAll('Turn', [one], thing => ({ ...thing, angle: Number(degrees) * Math.PI / 180 || 0 })), { type: 'number' })),
       field('Above ground', text(String(one.z), z => this.setAll('Raise', [one], thing => ({ ...thing, z: Number(z) || 0 })), { type: 'number' })),
       ...this.ofThings([one]), act)
@@ -434,7 +441,7 @@ export class Editor implements Desk {
   private ofPoint(point: Thing): Node[] {
     const { map } = this.doc, label = (key: string): string => String(point.props[key] ?? '')
     return [make('h2', { textContent: 'Way point' }), make('small'),
-      field('Name', text(label('waypointName'), name => name.trim() !== '' && this.setProp([point], 'waypointName', freeName(placeNames(map), name.trim())))),
+      field('Name', text(label('waypointName'), name => name.trim() !== '' && this.call('way point', point, label('waypointName'), freeName(placeNames(map), name.trim())))),
       ...[1, 2, 3].map(n => field(n === 1 ? 'Name of its way' : '', text(label(`waypointPathLabel${n}`), name => this.setWay(point, `waypointPathLabel${n}`, name.trim()))))]
   }
   /** A way has its name on each of its points. */
@@ -446,7 +453,7 @@ export class Editor implements Desk {
   private ofArea(area: Area): Node[] {
     const { map } = this.doc, set = (name: string, is: Area): void => this.doc.do(name, [{ in: 'areas', was: area, is }])
     return [make('h2', { textContent: area.isWater ? 'Water' : 'Area' }), make('small', { textContent: `${area.points.length} corners` }),
-      field('Name', text(area.name, name => name.trim() !== '' && set('Name', { ...area, name: freeName(placeNames(map), name.trim()) }))),
+      field('Name', text(area.name, name => name.trim() !== '' && this.doc.do('Name', rename(map, 'area', area.name, freeName(placeNames(map), name.trim()))))),
       ...(area.isWater ? [field('Height', text(String(area.points[0]?.z ?? 0), to => set('Height of the water', { ...area, points: area.points.map(({ x, y }) => ({ x, y, z: Math.round(Number(to)) || 0 })) }), { type: 'number' }))] : [])]
   }
 

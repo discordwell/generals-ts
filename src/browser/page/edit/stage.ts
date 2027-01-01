@@ -174,7 +174,15 @@ export class Stage {
     for (const { name, bytes } of besideOf(map, beside)) this.kept.bring(folder + name, bytes as Uint8Array<ArrayBuffer>)
   }
 
+  /** The engine loads a map over several rounds, and nobody takes another one in the middle of that. Of several wishes the last one counts. */
+  private whenLoaded(act: () => void): void {
+    if (G.TheGameLogic!.isLoadingMap()) this.waits = act
+    else act()
+  }
+  private waits: (() => void) | null = null
+
   open(map: MapData, beside: Beside[], camera: Camera | null): void {
+    if (G.TheGameLogic!.isLoadingMap()) return this.whenLoaded(() => this.open(map, beside, camera))
     this.clear()
     this.isPlaying = this.isBack = false
     this.logic.use(false)
@@ -379,9 +387,11 @@ export class Stage {
   }
   /** The same map from its beginning, for what the engine only takes when it loads one */
   private openAgain(): void {
-    const again = { tool: this.tool, chosen: this.chosen }
-    this.open(this.doc!.map, this.beside, this.opens ? this.opens.camera : this.where())
-    this.again = again
+    const again = this.again ?? { tool: this.tool, chosen: this.chosen }, camera = this.opens ? this.opens.camera : this.where()
+    this.whenLoaded(() => {
+      this.open(this.doc!.map, this.beside, camera)
+      this.again = again
+    })
   }
 
   /** What the engine has only as a whole is made anew. */
@@ -734,7 +744,9 @@ export class Stage {
   // ---- The mission, and back
 
   private play(map: MapData, isFromHere: boolean): void {
-    this.camera = this.where()
+    if (G.TheGameLogic!.isLoadingMap()) return this.whenLoaded(() => this.play(map, isFromHere))
+    this.camera = this.opens ? this.opens.camera ?? this.where() : this.where()
+    this.opens = null
     this.clear()
     this.isPlaying = true
     this.wasInGame = false
@@ -756,6 +768,7 @@ export class Stage {
   private end(): void {
     if (!this.isPlaying || !this.doc) return
     const logic = G.TheGameLogic!
+    if (logic.isLoadingMap()) return this.whenLoaded(() => this.end())
     if (logic.isInGame()) logic.clearGameData(false)
     G.TheShell!.hideShell()
     this.open(this.doc.map, this.beside, this.camera)
@@ -764,6 +777,11 @@ export class Stage {
   /** Behind each round of the engine */
   passed(): void {
     if (!this.doc) return
+    if (this.waits && !G.TheGameLogic!.isLoadingMap()) {
+      const act = this.waits
+      this.waits = null
+      return act()
+    }
     if (this.opens) {
       if (G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isLoadingMap()) this.opened(this.opens)
       return

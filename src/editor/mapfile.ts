@@ -2,7 +2,6 @@
 
 import { type GameMap, type Group, Kind, type Properties, readMap as readFile, type Script as InFile, writeMap as writeFile } from '../formats/map.ts'
 import { inOrder } from './doc.ts'
-import type { Build, Folder, MapData, Props, Script, Value } from './map.ts'
 import { readTexts, writeTexts } from './texts.ts'
 import { isCliff } from '../../tools/maps/cliffs.ts'
 import type { Build, Folder, Ground, MapData, Props, Script, Value } from './map.ts'
