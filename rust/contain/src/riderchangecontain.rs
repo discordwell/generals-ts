@@ -109,7 +109,7 @@ impl RiderChangeContain {
             setCommandSetStringOverride(w, obj, &info.m_commandSet);
             // Change the locomotor.
             order(w, obj, |w, ai| {
-                AIUpdateInterface::chooseLocomotorSet(w, ai, info.m_locomotorSetType);
+                AIInterface::chooseLocomotorSet(w, ai, info.m_locomotorSetType);
             });
             if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) {
                 markAsDetected(w, obj)

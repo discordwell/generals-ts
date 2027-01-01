@@ -18,7 +18,6 @@
 
 //! Translated to Rust and changed: LocomotorSetUpgrade.cpp and LocomotorSetUpgrade.h, and AIUpdateInterface::setLocomotorUpgrade: it drives faster from now on.
 
-use ai::AIUpdateInterfaceMembers;
 use enums::LocomotorSetType;
 use fields::fields;
 use object::*;
@@ -37,7 +36,7 @@ impl LocomotorSetUpgrade {
             let Some(ai) = w[w.me()].m_ai.map(|ai| w.mine(ai)) else { return };
             w[ai].m_upgradedLocomotors = true;
             if [LocomotorSetType::LOCOMOTORSET_NORMAL, LocomotorSetType::LOCOMOTORSET_NORMAL_UPGRADED].contains(&w[ai].m_curLocomotorSet) {
-                AIUpdateInterface::chooseLocomotorSet(w, ai, LocomotorSetType::LOCOMOTORSET_NORMAL);
+                AIInterface::chooseLocomotorSet(w, ai, LocomotorSetType::LOCOMOTORSET_NORMAL);
             }
         }),
         ..ModuleClass::of::<Self>()

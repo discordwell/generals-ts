@@ -793,8 +793,7 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
             // We only want to do this if we aren't busy doing dozer things. jba. Or if the other guy is a dozer too.
             let otherIsDozer = parms.m_obj.is_some_and(|other| Object::isKindOf(w, other, KindOfType::KINDOF_DOZER));
             if RTS::GENERALS() && isFree {
-                // Without a break in the C++: it goes on as if it had to repair the other.
-                AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI);
+                // Without a break in the C++: it goes on as if it had to repair the other, and goes idle there, once.
                 return dozerDoCommand(w, this, &AICommandParms { m_cmd: AICommandType::AICMD_REPAIR, ..parms.clone() });
             }
             if !RTS::GENERALS() && (otherIsDozer || isFree) {

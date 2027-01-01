@@ -244,7 +244,7 @@ impl ParachuteContain {
         let (isOpen, hasPlace) = (w[this].m_opened, w[this].m_isLandingOverrideSet);
         let mut springs = None;
         order(w, parachute, |w, ai| {
-            AIUpdateInterface::chooseLocomotorSet(w, ai, if isOpen { LocomotorSetType::LOCOMOTORSET_NORMAL } else { LocomotorSetType::LOCOMOTORSET_FREEFALL });
+            AIInterface::chooseLocomotorSet(w, ai, if isOpen { LocomotorSetType::LOCOMOTORSET_NORMAL } else { LocomotorSetType::LOCOMOTORSET_FREEFALL });
             springs = AIUpdateInterface::getCurLocomotor(w, ai).map(|loco| {
                 let t = &rules(w).TheLocomotorStore[loco.m_template];
                 [(t.m_pitchStiffness, t.m_pitchDamping), (t.m_rollStiffness, t.m_rollDamping)]

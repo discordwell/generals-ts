@@ -25,7 +25,6 @@ use crate::buttons::*;
 use crate::conditions::*;
 use crate::engine::*;
 use crate::scripts::*;
-use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
 use computer::{AISkirmishPlayerWar, PlayerPlayerAI};
 use damage::ActiveBodyMembers;
@@ -73,7 +72,7 @@ fn orderAt(w: &mut Now, obj: Obj, pace: LocomotorSetType, parms: AICommandParms)
     if let Some(ai) = w[obj].m_ai {
         let mut him = w.be(obj);
         let ai = him.mine(ai);
-        AIUpdateInterface::chooseLocomotorSet(&mut him, ai, pace);
+        AIInterface::chooseLocomotorSet(&mut him, ai, pace);
         AIInterface::aiDoCommand(&mut him, ai, &parms)
     }
 }
