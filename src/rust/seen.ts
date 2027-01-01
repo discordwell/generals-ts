@@ -31,6 +31,8 @@ export function silence(who: number): void {
 
 export function hear(words: Words, isMine: boolean): void {
   const who = words.int, pos = words.coord(), name = words.text
+  // Against others he has heard it at his click already (answerPlacing).
+  if (name === 'PlaceBuilding' && G.TheNetwork && G.TheGameLogic!.findObjectByID(who)?.isLocallyControlled()) return
   if (isMine) G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))
 }
 

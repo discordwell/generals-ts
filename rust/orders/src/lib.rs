@@ -371,10 +371,13 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             let (what, angle) = (findByTemplateID(w, msg.getArgument(0).integer()), msg.getArgument(2).real());
             // These are not crashes, as the object may have died before this message came in
             if what.is_some() {
-                toGroup(w, &|w| match msg.kind {
-                    Type::MSG_DOZER_CONSTRUCT => BuildAssistant_buildObjectNow(w, group[0], what, &at(1), angle),
-                    // place the line of structures, the end location being present will make it happen
-                    _ => BuildAssistant_buildObjectLineNow(w, group[0], what, &at(1), &at(3), angle),
+                toGroup(w, &|w| {
+                    match msg.kind {
+                        Type::MSG_DOZER_CONSTRUCT => BuildAssistant_buildObjectNow(w, group[0], what, &at(1), angle),
+                        // place the line of structures, the end location being present will make it happen
+                        _ => BuildAssistant_buildObjectLineNow(w, group[0], what, &at(1), &at(3), angle),
+                    };
+                    sound(w, &"PlaceBuilding".as_bytes().into())
                 })
             }
         }
