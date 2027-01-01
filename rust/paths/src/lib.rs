@@ -198,11 +198,13 @@ pub fn fill() {
     Pathfinder_updatePos.fill(goals::updatePos);
     Pathfinder_removePos.fill(goals::removePos);
     Pathfinder_updateLayer.fill(goals::updateLayer);
+    Object_setLayer.fill(goals::setLayer);
     Pathfinder_moveAllies.fill(goals::moveAllies);
     Pathfinder_moveAlliesAwayFromDestination.fill(goals::moveAlliesAwayFromDestination);
 
     // ---- the map, and what stands on it
     Pathfinder_newMap.fill(newMap);
+    Pathfinder_forceMapRecalculation.fill(|w| w.with(|pf: &mut Pathfinder, w| pf.forceMapRecalculation(w)));
     Pathfinder_addObjectToPathfindMap.fill(goals::addObject);
     Pathfinder_removeObjectFromPathfindMap.fill(goals::removeObject);
     Pathfinder_removeUnitFromPathfindMap.fill(goals::removeUnit);

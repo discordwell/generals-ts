@@ -171,7 +171,17 @@ fn leave(w: &mut Now, id: ObjectID, place: Place) {
 pub fn updateLayer(w: &mut W, layer: PathfindLayerEnum) {
     let me = w.me();
     let isThere = layer == GROUND || TerrainLogic_objectInteractsWithBridgeLayer(w, me.idx(), layer, true);
-    w[me].m_layer = if isThere { layer } else { GROUND }
+    setLayer(w, if isThere { layer } else { GROUND })
+}
+/// Object::setLayer
+pub fn setLayer(w: &mut W, layer: PathfindLayerEnum) {
+    let me = w.me();
+    if layer != w[me].m_layer {
+        removePos(w);
+        w[me].m_layer = layer;
+        let pos = *w[me].getPosition();
+        updatePos(w, &pos)
+    }
 }
 /// The middle of the cells to which it goes
 pub fn goalPosition(w: &W) -> Option<Coord3D> {
@@ -257,7 +267,27 @@ pub fn newMap(w: &mut World) {
             all.iter().for_each(|obj| pf.classifyObjectFootprint(w, *obj, true));
             pf.m_isMapReady = true
         })
-    })
+    });
+    // Whoever is there already, as in a saved game or behind the page's first frame, is in his cells.
+    for it in all {
+        if w[it].m_ai.is_some() && w[it].m_containedBy.is_none() {
+            w.now(it, |w| enter(w))
+        }
+    }
+}
+/// Of AIUpdateInterface::loadPostProcess: takes the cells in which it is, and those to which it goes.
+fn enter(w: &mut W) {
+    let Some(ai) = mobileAI(w) else { return };
+    let (pos, layer) = (*w[w.me()].getPosition(), w[w.me()].m_layer);
+    let goal = std::mem::replace(&mut w[ai].m_pathfindGoalCell, NO_CELL);
+    w[ai].m_pathfindCurCell = NO_CELL;
+    if !AIUpdateInterface::isMoving(w, ai.idx()) {
+        updateGoal(w, &pos, layer)
+    } else if goal.x >= 0 && goal.y >= 0 {
+        let middle = |cell: i32| cell as Real * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F * 0.5;
+        updateGoal(w, &Coord3D { x: middle(goal.x), y: middle(goal.y), z: 0.0 }, layer)
+    }
+    updatePos(w, &pos)
 }
 
 // ---- who lets whom pass

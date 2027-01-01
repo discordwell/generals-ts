@@ -209,6 +209,8 @@ calls! {
     fn Pathfinder_updatePos(w: &mut W, pos: &Coord3D);
     /// He is on a bridge now, or no more.
     fn Pathfinder_updateLayer(w: &mut W, layer: PathfindLayerEnum);
+    /// Object::setLayer: onto a bridge or a wall, or down from it
+    fn Object_setLayer(w: &mut W, layer: PathfindLayerEnum);
     /// Object::removePos: he is in none of the cells
     fn Pathfinder_removePos(w: &mut W);
     /// To where one can land
@@ -217,6 +219,8 @@ calls! {
     fn Pathfinder_adjustTargetDestination(w: &mut W, target: Option<Obj>, targetPos: &Coord3D, weapon: Idx<Weapon>, dest: &mut Coord3D) -> bool = true;
     /// Of those who go together: along the ground, so many cells wide
     fn Pathfinder_findGroundPath(w: &W, from: &Coord3D, to: &Coord3D, pathDiameter: i32, crusher: bool) -> Option<Path> = None;
+    /// What of the map can be walked on is asked anew: water has risen or fallen.
+    fn Pathfinder_forceMapRecalculation(w: &mut Now);
     /// What one can see of whether a way leads there: buildings do not count.
     fn Pathfinder_clientSafeQuickDoesPathExistForUI(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
     /// The bridge that has to be repaired so that a way leads there

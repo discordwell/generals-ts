@@ -21,12 +21,12 @@
 use crate::*;
 use world::{Sees, World};
 
-/// Number of cells we will search pathfinding per frame.
+/// Number of cells we will search pathfinding per frame, of thirty a second.
 const PATHFIND_CELLS_PER_FRAME: u32 = 5000;
 /// WAYS in docs/fast-order.md
 const WAYS: u32 = 5;
 /// In the fast order so many search at the same time, and then it is asked whether there is time for more.
-const ROUND: usize = 16;
+const ROUND: usize = 8;
 
 /// Queues an object to do a pathfind.
 /// It will call the object's ai update.doPathfind() during processPathfindQueue().
@@ -57,7 +57,8 @@ pub fn processPathfindQueue(w: &mut World) {
             pf.m_cumulativeCellsAllocated = 0
         })
     });
-    while w.the::<Pathfinder>().m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME {
+    let most = PATHFIND_CELLS_PER_FRAME * LOGICFRAMES_PER_SECOND as u32 / w.steps();
+    while w.the::<Pathfinder>().m_cumulativeCellsAllocated < most {
         // In the original's order one after the other, and he who has his way at this moment still has his place in the queue.
         let count = if w.isExact() { 1 } else { ROUND };
         let queue = &mut w.the_mut::<Pathfinder>().m_queuedPathfindRequests;
@@ -69,7 +70,7 @@ pub fn processPathfindQueue(w: &mut World) {
         if w.isExact() {
             next.into_iter().for_each(|it| w.now(it, |w| doPathfind(w)))
         } else {
-            w.batch(WAYS, next.len(), Sees::All, |w, i| {
+            w.batch_of_long(WAYS, next.len(), Sees::All, |w, i| {
                 w.begin(next[i], classes::PATH);
                 doPathfind(w)
             })

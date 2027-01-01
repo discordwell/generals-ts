@@ -25,6 +25,8 @@ are done when the batch is over, before the next one begins.
 | 6 PLAYERS | computer players, scripts of teams | each player gives orders to his own | the world after 5 |
 | GONE, LATE HITS, TAIL | the same places | who is destroyed goes; shots that arrive in this frame; victory, the frame counts on | everything |
 
+Those who wait for a way get it eight at a time, and eight more as long as all together have looked at fewer than 5,000 cells in a thirtieth of a second: the original's number, where one after the other has his turn.
+
 WAYS and PLAYERS stand before TOUCH, as in the original. The numbers are only names: they go into the lots and the random numbers.
 
 - **Due** is a module whose next frame is not after this one when its batch begins. Afterwards its next frame is this one plus what `update` gave, 1 at least and 0x3fffffff at most. Whoever wakes a module that is awake already changes nothing, as in the original.

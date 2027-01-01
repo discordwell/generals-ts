@@ -48,7 +48,7 @@ class Words {
 }
 const out = new Words()
 // As `record` in rust/judge-paths/src/main.rs
-const MAP = 1, CELLS = 2, ZONES = 3, THING = 4, RELATIONS = 5, GONE = 6, ASK = 7, EXTENT = 8
+const MAP = 1, CELLS = 2, ZONES = 3, THING = 4, RELATIONS = 5, GONE = 6, ASK = 7, EXTENT = 8, HEIGHTS = 9
 
 // ---- what is there
 
@@ -60,6 +60,7 @@ interface Known { m_type: Uint8Array; m_flags: Uint8Array; m_pinched: Uint8Array
 let known: (Known | null)[] = []
 let map: PathfindCell[] | null = null
 let zonesChanged = true
+let ground = new Uint8Array(0)
 let extent = ''
 const things = new Map<number, string>()
 const teams: Team[] = []
@@ -69,12 +70,21 @@ function tellMap(): void {
   const { m_extent, m_layers, m_wallPieces, m_numWallPieces } = pathfinder()
   const heights = G.TheTerrainVisual!.getLogicHeightMap()!
   out.int(MAP, values.generals ? 1 : 0, m_extent.hi.x, m_extent.hi.y, heights.getXExtent(), heights.getYExtent(), heights.getBorderSize())
-  out.list(heights.getDataPtr()!.subarray(0, heights.getXExtent() * heights.getYExtent()))
+  ground = heights.getDataPtr()!.slice(0, heights.getXExtent() * heights.getYExtent())
+  out.list(ground)
   for (const layer of m_layers) out.int(layer.m_bridge ? 1 : 0, layer.m_destroyed ? 1 : 0, layer.m_layer, layer.m_xOrigin, layer.m_yOrigin, layer.m_width, layer.m_height, layer.m_startCell.x, layer.m_startCell.y, layer.m_endCell.x, layer.m_endCell.y)
   out.list(m_wallPieces.slice(0, m_numWallPieces))
   map = pathfinder().m_blockOfMapCells
   known = blocks().map(() => null)
   zonesChanged = true
+}
+/** A building makes the ground level, and a crater digs it up. */
+function tellHeights(): void {
+  const now = G.TheTerrainVisual!.getLogicHeightMap()!.getDataPtr()!
+  if (ground.every((height, i) => height === now[i])) return
+  ground = now.slice(0, ground.length)
+  out.int(HEIGHTS)
+  out.list(ground)
 }
 function tellCells(): void {
   const changed: number[] = []
@@ -153,6 +163,7 @@ function tellAll(): void {
   const { lo, hi } = pathfinder().m_logicalExtent, now = [lo.x, lo.y, hi.x, hi.y]
   if (now.join() !== extent) out.int(EXTENT, ...now)
   extent = now.join()
+  tellHeights()
   tellCells()
   if (zonesChanged) tellZones()
   tellThings()

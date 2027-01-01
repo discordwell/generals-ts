@@ -258,6 +258,12 @@ impl Pathfinder {
         self.m_zoneManager.markZonesDirty(w)
     }
 
+    /// Force pathfind map recomputation.
+    pub fn forceMapRecalculation(&mut self, w: &W) {
+        if self.m_isMapReady {
+            self.classifyMap(w)
+        }
+    }
     /// Classify all cells in grid as obstacles, etc.
     pub fn classifyMap(&mut self, w: &W) {
         let IRegion2D { lo, hi } = self.m_cells.m_extent;

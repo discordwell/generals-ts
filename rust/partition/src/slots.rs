@@ -25,7 +25,15 @@ use object::*;
 use world::W;
 
 pub fn fill() {
-    slots::Object_reactToTransformChange.fill(|w, _| moved(w));
+    slots::Object_reactToTransformChange.fill(|w, me| {
+        moved(w);
+        // Of setTriggerAreaFlagsForChangeInPosition. Neither projectiles nor inert objects, like the radar ping, etc. (jkmcd)
+        let isThing = |kind| Object::isKindOf(w, me.idx(), kind);
+        if w[me].m_ai.is_some() && !isThing(KindOfType::KINDOF_PROJECTILE) && !isThing(KindOfType::KINDOF_INERT) {
+            let pos = *w[me].getPosition();
+            Pathfinder_updatePos(w, &pos)
+        }
+    });
     slots::PartitionManager_update.fill(update);
     slots::PartitionManager_registerObject.fill(registerObject);
     slots::PartitionManager_unRegisterObject.fill(unRegisterObject);

@@ -44,8 +44,15 @@ impl World {
 
     /// `count` turns side by side, and then what they have left for others. `turn` begins with [`W::begin`].
     pub fn batch(&mut self, batch: u32, count: usize, sees: Sees, turn: impl Fn(&mut W, usize) + Sync) {
+        self.batch_of(PIECE, batch, count, sees, turn)
+    }
+    /// The same for turns that take so long that each of them is worth a thread: a search for a way.
+    pub fn batch_of_long(&mut self, batch: u32, count: usize, sees: Sees, turn: impl Fn(&mut W, usize) + Sync) {
+        self.batch_of(1, batch, count, sees, turn)
+    }
+    fn batch_of(&mut self, piece: usize, batch: u32, count: usize, sees: Sees, turn: impl Fn(&mut W, usize) + Sync) {
         assert!(!self.isExact() && batch <= BETWEEN);
-        self.pieces(count, PIECE, if sees == Sees::All { Mode::Copies } else { Mode::InPlace }, turn);
+        self.pieces(count, piece, if sees == Sees::All { Mode::Copies } else { Mode::InPlace }, turn);
         self.settle(batch)
     }
     /// A new frame begins.
