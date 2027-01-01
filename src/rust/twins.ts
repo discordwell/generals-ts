@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
@@ -22,19 +22,33 @@ const nothing = (): void => {}
 /** In which areas of the scripts a twin stands nobody asks. */
 export const beTwin = (thing: Thing): void => void (thing.setTriggerAreaFlagsForChangeInPosition = nothing)
 
-/** Its number is free at once: somebody new may have it in the same frame, and would be gone with this one at its end. */
-function remove(logic: GameLogic, thing: Thing): void {
-  logic.destroyObject(thing)
+/** Only Rust says who goes. What a twin's own modules would take with them stays: riders, slaves, a gun on a roof. */
+export function onlyByRust(logic: GameLogic, act: () => void): void {
+  logic.destroyObject = nothing
+  try {
+    act()
+  } finally {
+    Reflect.deleteProperty(logic, 'destroyObject')
+  }
+}
+/** It is still found until the end of the frame, by what is seen of its end. */
+export const destroy = (logic: GameLogic, thing: Thing): void => GameLogic.prototype.destroyObject.call(logic, thing)
+/** Its number is free at once: somebody new may have it in the same frame, and would be gone with this one at the end of it. */
+export function remove(logic: GameLogic, thing: Thing): void {
+  destroy(logic, thing)
   thing.setID(ObjectID.INVALID_ID)
 }
-function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, team: Team | null): Thing {
-  logic.setObjectIDCounter(id)
+/** What modules make of themselves beside it comes from Rust, if at all. They get numbers behind all others: Rust may have told of the real ones before. */
+export function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, team: Team | null): Thing {
+  const first = logic.m_objVector.length
+  logic.setObjectIDCounter(first)
   const thing = G.TheThingFactory!.newObject(template, team)!
-  // What modules make of themselves when something is made comes from Rust, if at all.
-  for (let extra = id + 1, last = logic.getObjectIDCounter(); extra < last; extra++) {
+  for (let extra = first + 1, last = logic.getObjectIDCounter(); extra < last; extra++) {
     const it = logic.findObjectByID(extra)
     if (it) remove(logic, it)
   }
+  thing.setID(id)
+  logic.m_objVector.length = Math.max(first, id + 1)
   beTwin(thing)
   return thing
 }

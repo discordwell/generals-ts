@@ -25,7 +25,8 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
     to.bytes(bytes)
   }
   to.list(filesOf('map.ini', 'solo.ini'), content)
-  handGround(to)
+  if (isNew) to.int(0) // It digs it again.
+  else handGround(to)
 
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
   to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
