@@ -1,5 +1,5 @@
 /**
- * What the host of a room can do with a match that a machine plays for all (docs/hosted.md): ten who play, one who comes late and one who watches, two machines, and the relay's end of them. The host asks for a pause, one gets another name, the match goes back a
+ * What the host of a room can do with a match that a machine plays for all (docs/hosted.md): ten who play, of whom one comes late, one who watches ten seconds later than they play, two machines, and the relay's end of them. The host asks for a pause, one gets another name, the match goes back a
  * minute and goes on, the host ends it, and the match that is over is played again out of what was written down. Every guest has to hear all of it, and no letter may be spoilt.
  *
  *   node judge/hostsmatch.ts <folder of Zero Hour, with Generals in ZH_Generals>
@@ -15,6 +15,8 @@ import { withOurMaps } from './ourmaps.ts'
 const given = process.argv[2]
 if (!given) throw new Error('usage: node judge/hostsmatch.ts <folder of Zero Hour>')
 const PLAYERS = 10, PORTS = [8171, 8172], NAME = 'abcd-1'
+/** Seconds by which the one who watches is behind */
+const LATE = 10
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), place = join(root, 'build/hostsmatch')
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', FAST: '1', THREADS: '3' }
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds)), children: ChildProcess[] = []
@@ -51,12 +53,14 @@ const tickets = Array.from({ length: PLAYERS + 1 }, () => new Uint8Array(randomB
 const seats = Array.from({ length: PLAYERS }, (_, slot) => ({ place: slot, kind: 'player', name: '', values: new Map() })) as unknown as Parameters<typeof settingsOf>[0]['seats']
 const values = new Map([['map', 'maps\\meridian\\meridian.map'], ['cash', '10000'], ['rules', '1']])
 const begun = machines.begin({
-  name: NAME, number: 1, settings: settingsOf({ seats, values }, 77), steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 60, host: tickets[0]!, map: new Uint8Array(0),
+  name: NAME, number: 1, settings: settingsOf({ seats, values }, 77), steps: 60, patience: 20, strength: 1, watchDelay: LATE, gathering: 60, host: tickets[0]!, map: new Uint8Array(0),
   seats: tickets.map((ticket, i) => ({ ticket, slot: slotOf(i), name: `N${i}` })),
 })
 has(begun, 'a machine begins')
 writeFileSync(file, tickets.map((ticket, i) => `ticket ${slotOf(i)} ${Buffer.from(ticket).toString('hex')}\n`).join(''))
 // The tenth player is the last of those who have a ticket in this file, and the one who watches comes by himself.
+writeFileSync(join(place, 'watcher'), `ticket 255 ${Buffer.from(tickets[PLAYERS]!).toString('hex')}\n`)
+const watcher = begin(['guests', `at=${PORTS.map(port => `127.0.0.1:${port}`).join(',')}`, `tickets=${join(place, 'watcher')}`, 'seconds=190', 'orders=0'])
 const guests = begin(['guests', `at=${PORTS.map(port => `127.0.0.1:${port}`).join(',')}`, `tickets=${file}`, `count=${PLAYERS}`, 'seconds=190', 'last=9', 'pause=25', 'orders=300'])
 const now = (): number => machines.stateOf(NAME)?.seconds ?? 0
 await until(() => now() >= 70, 120, 'second 70')
@@ -69,7 +73,7 @@ await until(() => now() >= back + 8, 20, 'and goes on')
 await sleep(1000)
 machines.over(NAME)
 await until(() => machines.stateOf(NAME)?.isOver ?? false, 5, 'the end')
-await guests.over
+await Promise.all([guests.over, watcher.over])
 const lines = guests.said().trim().split('\n')
 has(lines.length === PLAYERS, `${lines.length} guests of ${PLAYERS}`)
 for (const line of lines) {
@@ -82,7 +86,10 @@ for (const line of lines) {
   has(new RegExp(`back to (${back}|${back + 1}|${back + 2})`).test(told), `${who} has not gone back`)
   has(/saw the end/.test(line), `${who} has not seen the end`)
 }
-console.log(lines.slice(0, 2).concat(lines.at(-1)!).join('\n'))
+const late = watcher.said().trim()
+has(Number(/(\d+) letters/.exec(late)?.[1] ?? 0) > 1000 && /, 0 spoilt/.test(late), 'whoever watches later gets letters, and can read them')
+has(/saw the end/.test(late), 'whoever watches later has not seen the end')
+console.log(lines.slice(0, 2).concat(lines.at(-1)!, late).join('\n'))
 
 // What is left of it, and once more
 machines.end(NAME)
@@ -95,10 +102,10 @@ if (kept.length === 1) {
   const again = begin(['again', `log=${join(past, kept[0]!)}`, 'port=8173', 'watchers=1'])
   await until(() => /ticket 255/.test(again.said()), 60, 'the match of the past')
   writeFileSync(file, again.said())
-  const watcher = begin(['guests', 'at=127.0.0.1:8173', `tickets=${file}`, 'seconds=40', 'orders=0'])
-  await watcher.over
-  console.log(watcher.said().trim())
-  has(/as far as (3\d|4\d)/.test(watcher.said()) && /, 0 spoilt/.test(watcher.said()), 'whoever looks at it again sees it go')
+  const looks = begin(['guests', 'at=127.0.0.1:8173', `tickets=${file}`, 'seconds=40', 'orders=0'])
+  await looks.over
+  console.log(looks.said().trim())
+  has(/as far as (3\d|4\d)/.test(looks.said()) && /, 0 spoilt/.test(looks.said()), 'whoever looks at it again sees it go')
 }
 console.log(plays.map(({ said }, i) => `-- machine ${i}\n${said().trim()}`).join('\n'))
 for (const text of plays.map(({ said }) => said())) for (const line of text.split('\n')) if (/differ|panicked|cannot|is not kept/.test(line)) faults.push(line)
