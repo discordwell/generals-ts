@@ -246,6 +246,11 @@ export class Robot {
     console.log(`[${this.name} ${this.frame}] ${text}`)
   }
 
+  /** The first minutes one by one: there two engines are to be held beside each other, and what goes wrong there costs the game. */
+  private tellEarly(text: string): void {
+    if (this.frame < 6000) this.say(text)
+  }
+
   private count(what: string): void {
     this.did.set(what, (this.did.get(what) ?? 0) + 1)
   }
@@ -643,6 +648,7 @@ export class Robot {
       const after = await this.look()
       if (after.mine.filter(({ name }) => name === button.thing).length > before) {
         this.count(`build ${button.role}`)
+        this.tellEarly(`begins ${button.thing}, ${Math.round(distance(builder, site))} away, money ${pressed.money}`)
         this.lastBuilding = after.frame
         await this.cancel()
         return true
@@ -711,6 +717,7 @@ export class Robot {
     const after = (await this.look()).mine.find(({ id }) => id === maker.id)
     if (after && after.queue === 0 && before === 0 && after.isReady) this.fault('a unit is not queued', `${button.thing} at ${maker.name}`)
     this.count(`train ${button.role}`)
+    this.tellEarly(`orders ${button.thing} at ${maker.name}, money ${seen.money}`)
     return true
   }
 
@@ -954,6 +961,7 @@ export class Robot {
     await this.shot('start')
     let lastSaid = 0, lastUnit = 0, lastKept = 0
     let halfway = false, isOften = false
+    const known = new Set<number>()
     for (;;) {
       const now = await this.look()
       if (!now.isInGame || now.isShell) return { how: 'left', frame: now.frame }
@@ -962,6 +970,11 @@ export class Robot {
       if (options.rust && now.frame - lastKept > 200) {
         lastKept = now.frame
         await this.keep('running') // The page takes an engine that has stopped away, with all it knew.
+      }
+      for (const { id, name, role, isReady } of now.mine) {
+        if (!isReady || known.has(id)) continue
+        known.add(id)
+        this.tellEarly(`has ${name} (${role})`)
       }
       if (now.frame - lastSaid > 1500) {
         lastSaid = now.frame
