@@ -99,3 +99,26 @@ test('over round ground what only says how clear the water is lies a hair nearer
   assert.deepEqual([before, behind], [0, 0])
   assert.ok(shore! > 0)
 })
+
+test('what the crate copies out of a picture, for hot air, comes from the one into which it draws, also when a picture was read back before', () => {
+  const { gl } = new IdleCard(), from = new Map<number, unknown>()
+  gl.bindFramebuffer = (target, framebuffer) => {
+    if (target !== gl.DRAW_FRAMEBUFFER) from.set(gl.READ_FRAMEBUFFER, framebuffer)
+    if (target !== gl.READ_FRAMEBUFFER) from.set(gl.DRAW_FRAMEBUFFER, framebuffer)
+  }
+  const canvas = { width: 100, height: 100, getContext: () => gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  let drawn = 0
+  player.crate = { draw: () => {
+    drawn++
+    assert.ok(from.get(gl.DRAW_FRAMEBUFFER))
+    assert.equal(from.get(gl.READ_FRAMEBUFFER), from.get(gl.DRAW_FRAMEBUFFER))
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, {}) // As whoever makes the game's pictures larger, which he reads back
+  } } as unknown as CrateHere
+  const recorder = new Recorder()
+  recorder.w.set([100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8], recorder.op(OP.RESET, 6))
+  for (const stage of [Stage.SOLID, Stage.EFFECTS]) recorder.w.set([stage, 0], recorder.op(OP.WORLD, 3))
+  player.take(recorder.take({ frame: 1, at: 0, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+  player.draw(1)
+  assert.equal(drawn, 2)
+})

@@ -1145,6 +1145,8 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.stencilMask(0xff)
     gl.frontFace(gl.CW)
     for (let i = 0; i < STAGES; i++) gl.bindSampler(i, null)
+    // What it copies out of the picture, for hot air, comes from there too, and not from where somebody has read before: larger.ts reads the game's pictures back.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.frame)
     const answer = draw(this.frame!)
     gl.frontFace(gl.CCW)
     this.forgetBindings()
