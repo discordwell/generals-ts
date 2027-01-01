@@ -4,6 +4,7 @@ import { line, type LineKind, type Machine, Robot, runRelay, World } from '../ju
 import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
+import { Pace } from '../src/net/pace.ts'
 import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
@@ -950,4 +951,32 @@ test("what holds up a player's own thread is no uneven line, though what came me
     client.step()
   }
   assert.equal(client.isLost, false)
+})
+
+test('a line that is only uneven does not count as one that loses packets, so nobody gets everything thrice', () => {
+  const downOf = (jitter: number, loss = 0): number => {
+    const traffic = { up: 0, down: 0 }, kind = { jitter, loss, traffic }, table = new Table(1, kind)
+    table.robots[0]!.client.tell({ kind: 'slots', count: 12 })
+    table.wait(1)
+    for (let i = 1; i < 12; ++i) table.join(kind)
+    table.start()
+    traffic.down = 0
+    table.wait(25)
+    return traffic.down
+  }
+  const even = downOf(0), uneven = downOf(60), losing = downOf(0, 0.03)
+  assert.ok(uneven < even * 1.1, `${uneven} bytes over uneven lines, ${even} over even ones`)
+  assert.ok(losing > even * 1.5, 'over lines that lose packets what they had goes again')
+})
+
+test('behind a line that is full one packet may overtake another, and that is no loss: else everything would go again and fill it more', () => {
+  const pace = new Pace(), PERIOD = 1000 / 30
+  for (let frame = 1; frame <= 30; ++frame) assert.equal(pace.heard(frame * PERIOD + 20, frame * PERIOD + 20, frame, frame * PERIOD, 0, 100, frame), false)
+  // All wait for 300 ms now, and two come in the wrong order.
+  const at = 32 * PERIOD + 320
+  assert.equal(pace.heard(at, at, 32, 32 * PERIOD, 0, 100, 31), false)
+  assert.equal(pace.heard(at + 5, at + 5, 31, 31 * PERIOD, 0, 100, 0), false)
+  // One that comes much later than those behind it was lost.
+  assert.equal(pace.heard(at + 200, at + 200, 33, 33 * PERIOD, 0, 100, 33), false)
+  assert.equal(pace.heard(at + 290, at + 290, 30, 30 * PERIOD, 0, 100, 0), true)
 })

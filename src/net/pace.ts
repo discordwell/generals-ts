@@ -79,6 +79,8 @@ export class Pace {
   private stamp: number = 0
   /** Of the relay's clock: 1, or less when a machine is too slow. */
   speed: number = 1
+  /** The way of that packet, from the relay's clock to this one. */
+  private way: number = 0
   /** From the relay's clock to this one, over the quickest way. */
   private readonly quickest = new Least()
   private readonly late = new Seconds()
@@ -92,10 +94,12 @@ export class Pace {
   }
   /**
    * `cameAt` is the first moment at which this packet can have come: earlier than now when this machine was busy. The last frame was closed `early` milliseconds before its time. `first` is the first frame that the
-   * packet has brought, or 0 when it has brought nothing new. Says whether it came so long after a later one that it must have been lost on its way.
+   * packet has brought, or 0 when it has brought nothing new. Says whether it came so long after a later one that it must have been lost on its way: longer than that one, and not longer than the quickest ever. In front of a line that is full all
+   * wait, and who takes that for a loss has everything sent again and fills it more.
    */
   heard(now: number, cameAt: number, closed: number, stamp: number, early: number, speed: number, first: number): boolean {
-    if (closed < this.closed) return cameAt - stamp + early - this.quickest.value > LOST
+    if (closed < this.closed) return cameAt - stamp + early - this.way > LOST
+    this.way = cameAt - stamp + early
     this.quickest.add(now - stamp + early, now)
     Object.assign(this, { closed, stamp, speed: speed / 100 })
     if (first === 0) return false

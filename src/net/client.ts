@@ -56,8 +56,9 @@ const RARE_CONFIRMS = 200
 /** And as long as this machine runs all frames in time and nothing gets lost. */
 const RAREST_CONFIRMS = 500
 const FEW_BEHIND = 2
-/** Milliseconds that a packet may come behind a later one. If it does not, it has been lost and comes again. */
+/** Milliseconds that a packet may come behind a later one. If it does not, it has been lost and comes again. Over an uneven line it is as much as packets have been late there in the last minute, up to the longest. */
 const OVERTAKEN = 25
+const LONGEST_OVERTAKEN = 120
 /** For so long a packet that was lost counts: each byte goes twice then, and with so many of them three times. */
 const LOSING = 60_000
 const MANY_LOST = 30
@@ -158,6 +159,9 @@ export class Client implements Line, States {
   private losses: number[] = []
   private gapSince: number = Infinity
   private toldGapAt: number = -Infinity
+  /** So late do packets come here, and when that was seen last. */
+  private overtaken: number = OVERTAKEN
+  private wasLateAt: number = -Infinity
   private pace = new Pace()
   private readonly frames = new Map<number, readonly FrameEntry[]>()
   /** Frames that have come, and that the engine has run. */
@@ -462,13 +466,26 @@ export class Client implements Line, States {
   }
   private lookForGap(now: number): void {
     if (this.line!.repeats !== 2) return
-    if (!this.stream.hasGap && !this.down.hasGap) this.gapSince = Infinity
-    else if (this.gapSince === Infinity) this.gapSince = now
+    if (!this.stream.hasGap && !this.down.hasGap) {
+      if (this.gapSince < Infinity) this.gapCloses(now)
+      return
+    }
+    if (this.gapSince === Infinity) this.gapSince = now
+    if (now - this.wasLateAt > LOSING) this.overtaken = OVERTAKEN
     // What is missing may be here already, and this thread was too busy to hear it.
-    if (this.isBusy || now - this.gapSince < OVERTAKEN || now - this.toldGapAt < this.roundTrip + OVERTAKEN * 2) return
+    if (this.isBusy || now - this.gapSince < this.overtaken || now - this.toldGapAt < this.roundTrip + OVERTAKEN * 2) return
     this.losses.push(now)
     this.toldGapAt = now
     this.flush(now, true)
+  }
+  /** What has come before anything that was sent again could be here was late and not lost. Who counts that as a loss has everything sent thrice for nothing, and when many do so the line of the relay is full. */
+  private gapCloses(now: number): void {
+    const late = now - this.gapSince, hasAsked = this.toldGapAt >= this.gapSince
+    this.gapSince = Infinity
+    if (hasAsked ? now - this.toldGapAt >= this.roundTrip : late < OVERTAKEN / 2) return
+    if (hasAsked) this.losses.pop()
+    this.overtaken = Math.min(LONGEST_OVERTAKEN, Math.max(this.overtaken, late * 1.3))
+    this.wasLateAt = now
   }
   private flush(now: number, isMissing = false): void {
     const { line } = this
