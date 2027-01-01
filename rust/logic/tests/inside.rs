@@ -354,6 +354,24 @@ fn nobody_comes_out_of_a_tunnel_that_has_just_fallen() {
     }
 }
 
+/// Those whom a tunnel brings along come out of its door and have never sat inside: they stood at the corner of the map, and no new tunnel was defended.
+#[test]
+fn a_new_tunnel_has_its_defenders_at_its_door() {
+    let spawn = "    TimeForFullHeal = 2000\n  End\n  Behavior = SpawnBehavior ModuleTag_03\n    SpawnNumber = 2\n    SpawnReplaceDelay = 9999\n    SpawnTemplateName = Man\n    OneShot = Yes\n  End\n";
+    let things = THINGS.replace("    TimeForFullHeal = 2000\n  End\n", spawn);
+    assert_ne!(things, THINGS);
+    for game in GAMES {
+        let mut f = field(game, &things);
+        let tunnel = f.put(b"Tunnel", 1, 600.0, 600.0);
+        (0..2 * f.steps).for_each(|_| logic::update(&mut f.w));
+        let (id, men) = f.w.ask(|w| {
+            let men = allObjects(w).filter(|it| Object::getTemplate(w, *it).m_nameString[..] == *b"Man");
+            (w.getID(tunnel), men.map(|it| (w[it].m_producerID, *w[it].getPosition())).collect::<Vec<_>>())
+        });
+        assert!(men.len() == 2 && men.iter().all(|(by, at)| *by == id && (at.x - 600.0).abs() < 60.0 && (at.y - 600.0).abs() < 60.0), "{game:?}: {men:?}")
+    }
+}
+
 const BUS: &str = "
 Object Bus
   KindOf = VEHICLE TRANSPORT
