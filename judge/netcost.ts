@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Client } from '../src/net/client.ts'
-import { SLOTS } from '../src/net/protocol.ts'
+import { SLOTS, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { dice, line, Robot, runRelay, World } from './lines.ts'
 import { type Given, peopleOf } from './recordings.ts'
@@ -61,7 +61,7 @@ function costOf(players: number, people: Given[][], aMinute: number, minutes: nu
     const kind = { roundTrip: 30 + world.random() * 100, loss, jitter: 10, sockets: 3, traffic: traffic[i]! }
     robots.push(new Robot(world, new Client({ connect: line(world, relay, kind), code, token: world.bytes(16), name: `P${i}`, now: () => world.now, life: i }), {}, 0))
     world.runTo(world.now + SECOND)
-    if (i === 0) robots[0]!.client.tell({ kind: 'slots', count: SLOTS })
+    if (i === 0 && players > USUAL_SLOTS) robots[0]!.client.tell({ kind: 'slots', count: players })
   }
   for (const { client } of robots) client.ready()
   world.runTo(world.now + SECOND)

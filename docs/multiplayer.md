@@ -87,10 +87,10 @@ publish for their tests gave 73 orders a minute in the middle, the quickest 200,
 
 | Players | Orders a minute, each | Up and down for a player, KB a second | The relay up, Mbit a second | and without the player who has it at home | The relay down | From an order to its frame, ms |
 |---|---|---|---|---|---|---|
-| 2 | 197 | 1.7, 2.0 | 0.03 | 0.02 | 0.03 | 111 |
-| 8 | 201 | 1.7, 2.0 | 0.13 | 0.11 | 0.11 | 121 |
-| 16 | 200 | 1.7, 2.1 | 0.27 | 0.25 | 0.22 | 117 |
-| 32 | 199 | 1.7, 2.3 | 0.59 | 0.57 | 0.44 | 114 |
+| 2 | 197 | 2.6, 3.5 | 0.06 | 0.03 | 0.04 | 110 |
+| 8 | 201 | 2.6, 3.7 | 0.24 | 0.21 | 0.17 | 105 |
+| 16 | 200 | 1.7, 2.1 | 0.27 | 0.26 | 0.22 | 117 |
+| 32 | 199 | 1.7, 2.3 | 0.60 | 0.58 | 0.44 | 114 |
 | 64 | 199 | 1.7, 2.8 | 1.41 | 1.39 | 0.88 | 107 |
 
 <!-- judge/netcost.ts to here -->

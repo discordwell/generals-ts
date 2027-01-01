@@ -3,7 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import type { Listed } from './listing.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
-import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket } from './protocol.ts'
+import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
 import { RelayRoom, type RoomNow } from './room.ts'
 
 export const LIMITS = {
@@ -45,12 +45,13 @@ interface Kept {
   usedAt: number
 }
 
-/** Bytes a second that go to a player and back to him as confirmations, with the heads of all layers, and so many more for each who plays with him (judge/netcost.ts). The line has other work too, and some lose packets. */
-const PLAYER = 1850
+/** Bytes a second that go to a player in a small room, and to one in a larger room, with so many more for each who plays with him: with the heads of all layers, by judge/netcost.ts. The line has other work too, and some lose packets. */
+const OF_FEW = 3700
+const OF_MANY = 1850
 const EACH = 14
 const SPARE = 1.5
 /** Bits a second for rooms with so many people. One of each sits where the relay is. */
-const needOf = (rooms: readonly number[]): number => rooms.reduce((sum, people) => sum + Math.max(0, people - 1) * (PLAYER + EACH * people) * 8 * SPARE, 0)
+const needOf = (rooms: readonly number[]): number => rooms.reduce((sum, people) => sum + Math.max(0, people - 1) * (people > USUAL_SLOTS ? OF_MANY + EACH * people : OF_FEW) * 8 * SPARE, 0)
 
 /** No letters that look alike. 32 of them, so that each stands for five random bits. */
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'

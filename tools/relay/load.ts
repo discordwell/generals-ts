@@ -13,6 +13,7 @@ import { abreast } from '../../src/net/abreast.ts'
 import { Client, type Connect } from '../../src/net/client.ts'
 import { Looker } from '../../src/net/looker.ts'
 import { GAME, LISTED } from '../../src/net/protocol.ts'
+import { USUAL_SLOTS } from '../../src/net/protocol.ts'
 import { webSocket } from '../../src/net/websocket.ts'
 
 const { positionals: [page], values } = parseArgs({
@@ -105,6 +106,14 @@ async function look(lookers: number, changes: number): Promise<void> {
   console.log(`broken off: ${looks.filter(({ distance }) => distance === null).length}`)
 }
 
+/** As people give them: half of them say that nothing is chosen any more, which is always the same, then come groups, mostly the same ones again, and places. Random bytes could not be packed. */
+const groups = Array.from({ length: 200 }, () => randomBytes(10 + Math.random() * 40))
+function order(): Uint8Array {
+  const kind = Math.random()
+  if (kind < 0.5) return Uint8Array.of(214, 15, 98, 2, 2)
+  return kind < 0.75 ? groups[Math.floor(Math.random() * groups.length)]! : Buffer.concat([Uint8Array.of(216, 16, 108, 2), randomBytes(12)])
+}
+
 async function play(): Promise<Report> {
   const line = await findLine()
   const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0 }
@@ -166,8 +175,7 @@ async function play(): Promise<Report> {
       }
       if (client.progress.ran === 0 || Math.random() >= share) continue
       sent.get(client)!.push(time)
-      // A move is short, a group that is chosen has a number for each unit.
-      client.send(randomBytes(Math.random() < 0.6 ? 16 : 10 + Math.floor(Math.random() * 80)))
+      client.send(order())
     }
   }, 4)
   const until = async (what: string, is: () => boolean): Promise<void> => {
@@ -177,6 +185,8 @@ async function play(): Promise<Report> {
     await pause(number * 50)
     const host = enter('')
     await until('room', () => host.room !== null)
+    if (players > USUAL_SLOTS) host.tell({ kind: 'slots', count: players })
+    await until('slots', () => players <= USUAL_SLOTS || host.room!.seats.length >= players)
     const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
     await until('players', () => guests.every(guest => guest.room !== null))
     // Who has not heard yet that somebody else has come is ready for a room that is no more, and has to say it again.
