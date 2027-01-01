@@ -37,7 +37,7 @@ async function file(request, { pathname, search }) {
   const answer = await inTime(request)
   if (answer) return answer
   const other = await inTime(`${SECOND}${pathname}${search}`, { credentials: 'omit' })
-  if (!other) return Response.error()
+  if (!other) return fetch(request) // Both are slow, or this machine has lost its line: as without this.
   const headers = new Headers(other.headers), policy = (await kept())?.headers.get('content-security-policy')
   // It has been unpacked already. And what a worker may ask is what this page may ask.
   for (const name of ['content-encoding', 'content-length']) headers.delete(name)
