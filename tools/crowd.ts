@@ -217,7 +217,9 @@ class Visitor {
   }
   private askedAt = -Infinity
   private gaveUpIn = ''
-  private gaveUpAt: number | null = null
+  gaveUpAt: number | null = null
+  /** Of the match that a machine plays: who has an army, and whether he leads it himself. */
+  lives = new Map<number, { name: string; is: string }>()
 
   // A match that a machine plays
 
@@ -248,7 +250,10 @@ class Visitor {
     const { setup } = line
     if (setup) line.look({ x: setup.across / 2, y: setup.across / 2, across: 600, up: 400 })
     for (const news of line.takeNews()) {
-      if (news.kind === 'setup') this.player = news.players.find(({ slot }) => slot === news.me)?.index ?? 127
+      if (news.kind === 'setup') {
+        this.player = news.players.find(({ slot }) => slot === news.me)?.index ?? 127
+        this.lives = new Map(news.players.map(({ slot, name, isComputer }) => [slot, { name, is: isComputer ? 'computer' : 'here' }]))
+      } else if (news.kind === 'seat' && this.lives.has(news.slot)) this.lives.get(news.slot)!.is = news.is
       if (news.kind === 'over') return this.end(client, now)
     }
     if (line.closed) {
@@ -341,6 +346,9 @@ let told = 0
 const tell = (): void => {
   const here = all.filter(({ room }) => room !== null), ready = all.filter(({ ready }) => ready !== null), closed = all.filter(({ closed }) => closed !== null)
   say(`${here.length} of ${people} are in the room, ${here.filter(({ place }) => place !== null && place >= SLOTS).length} of them watch, ${ready.length} have been ready, ${all.filter(({ isInMatch }) => isInMatch).length} in a match, ${closed.length} sent away${closed.length > 0 ? ` (${[...new Set(closed.map(({ closed }) => closed))].join(', ')})` : ''}`)
+  // A match that does not end although all of these have given up: for whom it waits.
+  const witness = all.find(({ gaveUpAt, isInMatch }) => gaveUpAt !== null && isInMatch)
+  if (witness) say(`armies that are left: ${[...witness.lives.values()].filter(({ is }) => is !== 'out').map(({ name, is }) => `${name}${is === 'here' ? '' : ` (${is})`}`).join(', ')}`)
 }
 say(`${people} people open ${address.pathname}, which is '${isThere}'`)
 await new Promise<void>(done => {

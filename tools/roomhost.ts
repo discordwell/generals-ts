@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
+import { addressesIn, Ways } from '../src/net/either.ts'
 import { ANTI_MAPHACK, COLORS, GAME, SLOTS } from '../src/net/protocol.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
@@ -20,14 +21,15 @@ const { values, positionals: [given] } = parseArgs({ allowPositionals: true, opt
 } })
 if (!given) throw new Error('usage: node tools/roomhost.ts ADDRESS [--map Meridian] [--people 64], see the head of this file')
 const address = new URL(given), began = performance.now(), say = (text: string): void => console.log(`${((performance.now() - began) / 1000).toFixed(1).padStart(6)}  ${text}`)
-const base = /<base href="([^"]+)"/.exec(await fetch(address).then(answer => answer.text()))?.[1] ?? '/'
+/** As a page finds them: at the relay, and at the second one when there are two. */
+const lines = addressesIn(await fetch(address).then(answer => answer.text()), address.href)
 
 /** As the page reads it: beside the map lies what the game knows of it. */
 const facts = readFileSync(join(import.meta.dirname, '../maps', values.map, 'MapCache.ini'), 'utf8')
 const fact = (name: string): string => new RegExp(`^ *${name} = (\\d+)`, 'm').exec(facts)![1]!
 const starts = Number(fact('numPlayers')), name = values.map.toLowerCase()
 
-const come = (): Client => new Client({ connect: abreast(new URL('line', new URL(base, address)).href.replace(/^http/, 'ws')), code: '', token: crypto.getRandomValues(new Uint8Array(16)), name: 'Host' })
+const come = (): Client => new Client({ connect: new Ways(lines.map(line => abreast(line))).connect, code: '', token: crypto.getRandomValues(new Uint8Array(16)), name: 'Host' })
 let client = come()
 let hasRoom = false, game = 0, askedAt = -Infinity, isOn = false, over = 0, openedAt = 0, toldAt = 0, tries = 0, waitsUntil = 0
 const clock = setInterval(() => {
