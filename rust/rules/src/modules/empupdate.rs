@@ -32,7 +32,7 @@ fields! {
         /// how big I change to by the time I'm done
         m_targetScaleMin: Real = 1.0, "TargetScaleMin": INI::parseReal;
         m_targetScaleMax: Real = 1.0, "TargetScaleMax": INI::parseReal;
-        m_startColor: RGBColor, "StartColor": INI::parseRGBColor;
+        m_startColor: RGBColor = RGBColor { red: 1.0, green: 1.0, blue: 1.0 }, "StartColor": INI::parseRGBColor;
         m_endColor: RGBColor, "EndColor": INI::parseRGBColor;
         m_disableFXParticleSystem: ParticleSystemTemplateRef, "DisableFXParticleSystem": parseParticleSystemTemplate;
         m_sparksPerCubicFoot: Real = 0.001, "SparksPerCubicFoot": INI::parseReal;
