@@ -8,8 +8,26 @@ use damage::ObjectDamage;
 use enums::*;
 use field::*;
 use object::*;
+use powers::{ObjectObjectPowers, Use};
 
 const THINGS: &str = "
+SpecialPower Scan
+  ReloadTime = 1000
+  InitiateAtLocationSound = Ping
+End
+Object Station
+  KindOf = STRUCTURE IMMOBILE
+  Body = ActiveBody Tag_1
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = OCLSpecialPower Tag_2
+    SpecialPowerTemplate = Scan
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+End
 GameData
   UnitDamagedThreshold = 0.5
   UnitReallyDamagedThreshold = 0.1
@@ -143,6 +161,25 @@ fn sounds(all: &[Seen], what: &str) -> usize {
 fn hurt(f: &mut Field, who: Obj, m_amount: Real) {
     let mut blow = DamageInfo { in_: DamageInfoInput { m_damageType: DamageType::DAMAGE_UNRESISTABLE, m_amount, ..Default::default() }, ..Default::default() };
     f.w.now(who, |w| Object::attemptDamage(w, who, &mut blow))
+}
+
+/// The files say of the sound of a scan that only its own player hears it. At a place no thing says whose it is, and without an owner nobody would.
+#[test]
+fn a_power_is_heard_where_it_comes_down_and_says_whose_it_is() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let station = f.put(b"Station", 1, 900.0, 1000.0);
+        said(&mut f, 2);
+        let there = math::basetype::Coord3D { x: 400.0, y: 400.0, z: 0.0 };
+        f.w.now(station, |w| {
+            let scan = rules(w).TheSpecialPowerStore.iter().find(|(_, it)| it.m_name[..] == *b"Scan").unwrap().0;
+            Object::usePower(w, station, scan, Use::Place(there, 0.0), 0, false)
+        });
+        let all = said(&mut f, 1);
+        let pings =
+            all.iter().filter_map(|it| if let Seen::Sound { name, pos, owner, .. } = it { (name[..] == *b"Ping").then_some((pos.x, *owner)) } else { None });
+        assert_eq!(pings.collect::<Vec<_>>(), [(400.0, 1)], "{game:?}")
+    }
 }
 
 #[test]

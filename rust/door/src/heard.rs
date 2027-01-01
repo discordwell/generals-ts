@@ -123,7 +123,7 @@ impl Door {
                 (name, pos) = (Some(key(fx)), Some(at));
                 event(KIND::EFFECT, 0, &[who], &[])
             }
-            Seen::Sound { name: sound, who, pos: at } => {
+            Seen::Sound { name: sound, who, pos: at, .. } => {
                 (name, pos) = (Some(sound.to_vec()), Some(at));
                 event(KIND::SOUND, 0, &[who], &[])
             }

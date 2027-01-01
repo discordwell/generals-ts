@@ -21,7 +21,7 @@
 use crate::*;
 use bitflags::UpgradeMaskType;
 use fields::fields;
-use world::{BehaviorModule, Idx, Now, W};
+use world::{BehaviorModule, Idx, Now, W, World};
 
 fields! {
     /// UpgradeMux, which many modules have beside the class above them.
@@ -44,6 +44,8 @@ class!(UpgradeModule = classes::UPGRADE_MODULE, private, open, is BehaviorModule
 pub struct UpgradeMuxOf {
     pub mux: for<'a> fn(&'a mut Now<'_>, Idx<BehaviorModule>) -> &'a mut UpgradeMux,
     pub data: for<'a> fn(&W<'a>, Idx<BehaviorModule>) -> &'a UpgradeMuxData,
+    /// For whoever only looks, from outside: m_upgradeExecuted
+    pub isExecuted: fn(&World, Idx<BehaviorModule>) -> bool,
 }
 /// `upgradeMux: Some(upgradeMux!(AutoHealBehavior, AutoHealBehaviorModuleData))`, for a class that has the fields m_upgradeMux and m_upgradeMuxData
 #[macro_export]
@@ -52,6 +54,7 @@ macro_rules! upgradeMux {
         $crate::UpgradeMuxOf {
             mux: |w, this| &mut w[$crate::own::<$Class>(this)].m_upgradeMux,
             data: |w, this| &$crate::data::<$Data>(w, this).m_upgradeMuxData,
+            isExecuted: |w, this| w[$crate::own::<$Class>(this)].m_upgradeMux.m_upgradeExecuted,
         }
     };
 }

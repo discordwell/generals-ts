@@ -183,7 +183,7 @@ impl SpecialPowerModule {
         // play our initiate sound if we have one, and the sound at the target location if specified
         sound(&mut w.be(me), &power.m_initiateSound);
         if let Some(location) = location {
-            soundAt(&mut w.be(me), &power.m_initiateAtLocationSound, location)
+            soundOfMineAt(&mut w.be(me), &power.m_initiateAtLocationSound, location)
         }
     }
 

@@ -116,7 +116,7 @@ pub(crate) fn playSoundOfDeath(w: &mut Now, obj: Obj, deathType: DeathType) {
     };
     // Use the position. Next frame, when this unit is gone, this sound would be clipped. - jkmcd
     let (sound, pos) = (if special.is_empty() { &sounds[TTAUDIO_soundDie as usize] } else { special }, *w[obj].getPosition());
-    soundAt(&mut w.be(obj), sound, &pos)
+    soundOfMineAt(&mut w.be(obj), sound, &pos)
 }
 /// After how many steps something comes again that is due when more than `delay` is over, or as much. The original counts whole frames, and what comes again and again would come more often in steps of half a frame.
 pub(crate) fn wholeFrames(w: &W, delay: Real, isMore: bool) -> u32 {

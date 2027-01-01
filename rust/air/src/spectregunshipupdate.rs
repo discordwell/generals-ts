@@ -96,7 +96,7 @@ impl SpectreGunshipUpdate {
                 let (who, pos) = (w.getID(me), *w[me].getPosition());
                 let name = Object::getTemplate(w, me).m_audioarray[ThingTemplateAudioType::TTAUDIO_voiceAttack.0 as usize].clone();
                 if let Some(player) = Object::getPlayerIndex(w, me).filter(|_| !name.is_empty()) {
-                    show(&mut w.be(me), Audience::Player(player), Seen::Sound { name, who, pos })
+                    show(&mut w.be(me), Audience::Player(player), Seen::Sound { name, who, pos, owner: player })
                 }
             },
             ..SpecialPowerUpdateModule::SPECIAL_POWER_UPDATE

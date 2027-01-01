@@ -33,8 +33,8 @@ pub enum Seen {
     Died { who: ObjectID, killer: ObjectID, damageType: DamageType, deathType: DeathType },
     /// An FXList by its name, on a thing or at a place
     Effect { fx: NameKeyType, who: ObjectID, pos: Coord3D },
-    /// A sound by its name, from a thing or from a place
-    Sound { name: AsciiString, who: ObjectID, pos: Coord3D },
+    /// A sound by its name, from a thing or from a place. `owner`: whose it is when no thing says so, 0 for nobody. The files say of many sounds that only he hears them.
+    Sound { name: AsciiString, who: ObjectID, pos: Coord3D, owner: u8 },
     /// A line for a player by its label in the texts of the game
     Message { label: AsciiString },
     /// The voice of the headquarters, EvaMessage
@@ -226,7 +226,7 @@ pub fn sound(w: &mut W, name: &AsciiString) {
     let me = w.me().idx();
     let (who, pos) = (w.getID(me), *w[me].getPosition());
     if isSound(name) {
-        show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos })
+        show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos, owner: 0 })
     }
 }
 /// ParticleSystemManager::createAttachedParticleSystemID, on whose turn it is
@@ -245,7 +245,14 @@ pub fn unitSound(w: &mut W, name: &str) {
 }
 pub fn soundAt(w: &mut W, name: &AsciiString, pos: &Coord3D) {
     if isSound(name) {
-        show(w, Audience::Place, Seen::Sound { name: name.clone(), who: ObjectID::INVALID_ID, pos: *pos })
+        show(w, Audience::Place, Seen::Sound { name: name.clone(), who: ObjectID::INVALID_ID, pos: *pos, owner: 0 })
+    }
+}
+/// At a place, and it belongs to the player whose turn it is. The files say of many sounds that only he hears them: without an owner nobody does.
+pub fn soundOfMineAt(w: &mut W, name: &AsciiString, pos: &Coord3D) {
+    let owner = Object::getPlayerIndex(w, w.me().idx()).unwrap_or(0);
+    if isSound(name) {
+        show(w, Audience::Place, Seen::Sound { name: name.clone(), who: ObjectID::INVALID_ID, pos: *pos, owner })
     }
 }
 /// A sound that goes on with whoever's turn it is, or that ends.

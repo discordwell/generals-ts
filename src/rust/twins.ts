@@ -2,8 +2,8 @@
 
 import {
   ActiveBody, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType, type WeaponStatus,
-  type WeaponTemplate, WorkerAIUpdate,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType,
+  type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
@@ -18,7 +18,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -213,6 +213,17 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   return thing
 }
 
+/** Which of its modules have had their upgrade, the first is bit 0. Without it the button of a second drone stays lit, as if the first were not there. */
+export function noteUpgrades(thing: Pick<Thing, 'getBehaviorModules'>, bits: number): void {
+  for (const module of thing.getBehaviorModules()) {
+    const upgrade = module.getUpgrade() as UpgradeMux | null
+    if (!upgrade) continue
+    upgrade.setUpgradeExecuted((bits & 1) !== 0)
+    bits >>>= 1
+  }
+  G.TheControlBar?.markUIDirty()
+}
+
 /** Who has which place of an airfield or a carrier: without them it says that it is full, and no jet can be made there. */
 function readPlaces(words: Words, thing: Thing): void {
   const places = Array.from({ length: words.int }, () => words.int)
@@ -353,6 +364,7 @@ export function readMore(words: Words, thing: Thing): void {
     const frame = words.int >>> 0, body = thing.getBodyModule()
     if (body instanceof ActiveBody) body.m_lastHealingTimestamp = frame
   }
+  if (has & EXECUTED) noteUpgrades(thing, words.int)
 }
 
 /** What lies there or is carried: how high the pile is seen to be, what the pointer says of it, and whether it can send its truck there. */
@@ -396,11 +408,13 @@ const ACADEMY = {
     'm_builtTechStructureWithinFifteenMinutes',
   ],
 } satisfies Record<string, (keyof AcademyStats)[]>
-/** Money::deposit and withdraw: whoever sits here hears his own come and go. */
+/**
+ * Money::deposit and withdraw. The sound goes to the player whose number his money has. In a skirmish that is not his own: he has got the starting cash of the game, number and all, and so nobody ever hears it there.
+ */
 function hearMoney(player: Player, now: number): void {
   const money = player.getMoney()!, before = money.m_money
   money.m_money = now
-  if (now !== before && player.isLocalPlayer()) playMisc(now > before ? 'm_moneyDepositSound' : 'm_moneyWithdrawSound', sound => sound.setPlayerIndex(player.getPlayerIndex()))
+  if (now !== before && player.isLocalPlayer()) playMisc(now > before ? 'm_moneyDepositSound' : 'm_moneyWithdrawSound', sound => sound.setPlayerIndex(money.m_playerIndex))
 }
 /** `player` in twins.rs */
 export function readPlayer(words: Words, player: Player): void {

@@ -81,6 +81,8 @@ mod more {
     pub const SLAVER: u32 = 4;
     /// Of whoever has been healed: in which frame last
     pub const HEALED: u32 = 8;
+    /// Of what belongs to who sits at the page: which of its modules have had their upgrade, the first is bit 0. By them a button for an upgrade goes out.
+    pub const EXECUTED: u32 = 16;
 }
 
 /// What the page knows of a thing.
@@ -201,7 +203,10 @@ struct Kind {
     worker: Option<Idx<WorkerAIUpdate>>,
     spawner: Option<Idx<SpawnBehavior>>,
     isSlave: bool,
+    /// Modules that an upgrade sets off
+    upgrades: Vec<(IsExecuted, Idx<BehaviorModule>)>,
 }
+type IsExecuted = fn(&World, Idx<BehaviorModule>) -> bool;
 fn kindOf(w: &World, object: Obj) -> Kind {
     let (rules, it) = (w.rules::<Rules>(), &w[object]);
     let template = &rules.TheThingFactory[it.m_template];
@@ -233,6 +238,7 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         worker: it.m_ai.and_then(|ai| ai.down()),
         spawner: module(it),
         isSlave: false,
+        upgrades: it.m_behaviors.iter().filter_map(|module| Some((w.the::<ModuleClasses>().get(module.class()).upgradeMux?.isExecuted, *module))).collect(),
     }
 }
 /// Whether it has treads, wheels or wings, or hovers
@@ -510,6 +516,7 @@ impl Twins {
         to.push(0);
         // Whoever came last is the last, so they come by their numbers, and the page makes them in this order.
         let all = std::mem::take(&mut w.the_mut::<GameLogic>().objects);
+        let seat = self.seat;
         for object in all.iter().copied() {
             let twin = self.of(object);
             let isNew = twin.told.id != w.number(object);
@@ -522,7 +529,16 @@ impl Twins {
                 twin.kind.isSlave = w.ask(|w| Object::getSlavedUpdate(w, object).is_some())
             }
             let Twin { kind, told, .. } = twin;
-            let (deeds, powers, more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
+            let (deeds, powers, mut more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
+            if !kind.upgrades.is_empty() && w[object].m_team.is_some_and(|team| w[team].m_player == seat) {
+                let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
+                let executed = kind.upgrades.iter().take(32).enumerate().map(bit).fold(0, |all, it| all | it);
+                if more.is_empty() {
+                    more.push(0)
+                }
+                more[0] |= more::EXECUTED;
+                more.push(executed)
+            }
             let now = Told { deeds, powers, more, ..look(w, object, kind) };
             let at = to.len();
             to.extend([now.id, 0]);
@@ -560,7 +576,7 @@ impl Twins {
             put(kind.hasTurrets && (isNew || now.turrets != told.turrets), has::TURRETS, &now.turrets);
             put(now.accel != told.accel, has::ACCEL, &now.accel);
             put(now.drives != told.drives, has::DRIVES, &now.drives);
-            put(now.more != told.more, has::MORE, &now.more);
+            put(now.more != told.more, has::MORE, if now.more.is_empty() { &[0] } else { &now.more });
             put(now.boxes != told.boxes || isNew && boxes(w, kind).is_some(), has::BOXES, &[now.boxes]);
             if now.commands != told.commands {
                 mask |= has::COMMANDS;
@@ -737,11 +753,12 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend(coord(pos));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*fx))
         }
-        Seen::Sound { name, who, pos } => {
+        Seen::Sound { name, who, pos, owner } => {
             begin(to, Says::SOUND);
             to.push(who.0 as u32);
             to.extend(coord(pos));
-            text(to, name)
+            text(to, name);
+            to.push(*owner as u32)
         }
         Seen::Smoke { system, who, pos, slot } => {
             begin(to, Says::SMOKE);

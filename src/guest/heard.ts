@@ -47,6 +47,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       out.int(who)
       here()
       out.text(text)
+      if (kind === KIND.SOUND) out.int(0) // Whose it is no letter says yet.
       return true
     case KIND.SHOT:
       begins(SAY.SHOT)

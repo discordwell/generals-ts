@@ -293,7 +293,7 @@ impl StealthUpdate {
                 let name = Object::getTemplate(w, me).getAudio(ThingTemplateAudioType::TTAUDIO_soundStealthOn).clone();
                 let (who, pos) = (w.getID(me), *w[me].getPosition());
                 if !name.is_empty() {
-                    show(w, Audience::Player(player), Seen::Sound { name, who, pos })
+                    show(w, Audience::Player(player), Seen::Sound { name, who, pos, owner: player })
                 }
             }
             setHiding(w, DETECTED, isDetected);

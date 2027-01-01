@@ -30,10 +30,13 @@ export function silence(who: number): void {
 }
 
 export function hear(words: Words, isMine: boolean): void {
-  const who = words.int, pos = words.coord(), name = words.text
+  const who = words.int, pos = words.coord(), name = words.text, owner = words.int
   // Against others he has heard it at his click already (answerPlacing).
   if (name === 'PlaceBuilding' && G.TheNetwork && G.TheGameLogic!.findObjectByID(who)?.isLocallyControlled()) return
-  if (isMine) G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))
+  if (!isMine) return
+  const sound = who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos)
+  if (owner !== 0) sound.setPlayerIndex(owner)
+  G.TheAudio!.addAudioEvent(sound)
 }
 
 /** When each special power of a thing is ready again: for the buttons and the clocks of everybody. */

@@ -10,7 +10,7 @@ import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/drivi
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, readThing, readMore } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -79,6 +79,15 @@ test('whom Rust has called destroyed a frame before he has gone goes here too', 
   victim.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)
   destroy(logic, victim)
   assert.equal(logic.m_objectsToDestroy.length, before + 1)
+})
+
+test('a module that has had its upgrade in Rust has had it here, so its button goes out', () => {
+  const mux = (): { isExecuted: boolean; setUpgradeExecuted(is: boolean): void } => ({ isExecuted: false, setUpgradeExecuted(is) { this.isExecuted = is } })
+  const [first, second] = [mux(), mux()], modules = [null, first, null, second].map(upgrade => ({ getUpgrade: () => upgrade }))
+  noteUpgrades({ getBehaviorModules: () => modules } as unknown as Thing, 0b10)
+  assert.deepEqual([first.isExecuted, second.isExecuted], [false, true])
+  noteUpgrades({ getBehaviorModules: () => modules } as unknown as Thing, 0b01)
+  assert.deepEqual([first.isExecuted, second.isExecuted], [true, false])
 })
 
 test('whom two have sent away goes once', () => {
