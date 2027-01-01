@@ -2,11 +2,12 @@
 
 use crate::eyes::Eyes;
 use crate::twins::{Twins, text};
+use damage::ObjectDamage;
 use files::Disk;
 use ground::TerrainLogic;
 use line::{Game, Start};
 use logic::GameLogic;
-use object::{Player, PlayerList};
+use object::{Object, Player, PlayerList};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
@@ -192,6 +193,17 @@ impl Play {
     pub fn look(&mut self) {
         self.rows.clear();
         self.twins.look(&self.game.world, &mut self.rows)
+    }
+
+    /// For a test of a mission: this thing dies. Whether there is one.
+    pub fn kill(&mut self, id: u32) -> bool {
+        let Some(thing) = self.game.world.find::<Object>(id) else { return false };
+        self.game.world.now(thing, |w| Object::kill(w, thing));
+        true
+    }
+    /// The same: what an action of a script does, as it stands in `scripts::ScriptEngine::act`.
+    pub fn act(&mut self, words: &[u8]) -> bool {
+        self.game.world.now_nobody(|w| scripts::ScriptEngine::act(w, words)).is_ok()
     }
 
     /// For a test, in the place of the rows: the six words of the random numbers in the original's order.

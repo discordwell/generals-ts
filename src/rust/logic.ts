@@ -7,7 +7,7 @@ import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
   type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
-  stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
+  type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
@@ -25,7 +25,7 @@ import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
-import { PageOfScripts } from './scripts.ts'
+import { PageOfScripts, writeAction } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
@@ -67,6 +67,8 @@ export interface Exports {
   play_squads(): void
   play_strengths(): void
   play_spoil(number: number): number
+  play_kill?(id: number): number
+  play_act?(): number
   play_sums(): void
   play_history(): number
   play_state(): number
@@ -329,6 +331,14 @@ export class RustLogic {
   state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
   /** For a test: a bit of Rust's state is another one. What it was. */
   spoil(number: number): string { return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number))) }
+  /** For a test of a mission: this thing dies, and everybody hears of it as if somebody had shot it. */
+  kill(id: number): boolean { return this.frame !== -1 && this.exports.play_kill!(id) !== 0 }
+  /** For a test of a mission: what this action of a script does to the world, from outside. */
+  act(action: ScriptAction): boolean {
+    if (this.frame === -1) return false
+    this.put(writeAction(action))
+    return this.exports.play_act!() !== 0
+  }
   /** Goes on from the state of another machine that plays this game, as `state` gives it: maybe an hour further on. */
   goOn(state: Uint8Array<ArrayBuffer>): void { if (!this.healer.take(state)) throw new Error('This is no state of this game.') }
   private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }

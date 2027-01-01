@@ -16,9 +16,8 @@ function whoPlays(): Player {
   return (slot < 0 ? null : players.findPlayerWithNameKey(NAMEKEY(`player${slot}`))) ?? players.getLocalPlayer()!
 }
 
-/** All scripts of the game as they stand now, each side's with the names of its player: `Begin` in rust/scripts/src/engine.rs. Which script is which the engine in Rust says by its place in `allScripts`. */
-export function writeScripts(hasPage: boolean): Uint8Array {
-  const out = new Bytes()
+/** How a condition's words and an action stand there, for rust/scripts/src/scripts.rs */
+function writersTo(out: Bytes): { parameters: (it: Condition | ScriptAction) => void; action: (it: ScriptAction) => void } {
   const parameter = (it: Parameter): void => {
     out.int(it.getParameterType())
     out.int(it.getInt())
@@ -31,6 +30,19 @@ export function writeScripts(hasPage: boolean): Uint8Array {
     out.int(it.getActionType())
     parameters(it)
   }
+  return { parameters, action }
+}
+/** One action alone: `ScriptEngine::act` in rust/scripts/src/engine.rs */
+export function writeAction(it: ScriptAction): Uint8Array {
+  const out = new Bytes()
+  writersTo(out).action(it)
+  return out.done()
+}
+
+/** All scripts of the game as they stand now, each side's with the names of its player: `Begin` in rust/scripts/src/engine.rs. Which script is which the engine in Rust says by its place in `allScripts`. */
+export function writeScripts(hasPage: boolean): Uint8Array {
+  const out = new Bytes()
+  const { parameters, action } = writersTo(out)
   const actions = (first: ScriptAction | null): void => out.list(chain(first, it => it.getNext()), action)
   const script = (it: Script): void => {
     out.ascii(it.getName())

@@ -175,6 +175,17 @@ extern "C" fn play_take() -> bool {
     CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").take(&std::mem::take(room)))
 }
 
+/// For a test of a mission, between two frames: this thing dies.
+#[unsafe(no_mangle)]
+extern "C" fn play_kill(id: u32) -> bool {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().is_some_and(|play| play.kill(id)))
+}
+/// The same: what the action of a script does that is in the room.
+#[unsafe(no_mangle)]
+extern "C" fn play_act() -> bool {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().is_some_and(|play| play.act(room)))
+}
+
 // How many bytes it is, and where they are until the next one:
 
 /// For a test: some bit of the state is another one. What it was, as text

@@ -14,6 +14,7 @@ air = { path = "../air" }
 assets = { path = "../assets" }
 bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }
+damage = { path = "../damage" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }

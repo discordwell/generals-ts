@@ -633,6 +633,19 @@ impl ScriptEngine {
         }
     }
 
+    /// For a test: what an action does to the world that no script of this game has, as `ScriptAction` stands among the bytes of its scripts
+    pub fn act(w: &mut Now, mut words: &[u8]) -> xfer::Result<()> {
+        let mut action = ScriptAction::default();
+        xfer::State::take(&mut action, &mut words)?;
+        let template = actionTemplate(action.m_actionType);
+        match template.does {
+            Some(Does::Here(does) | Does::Both(does)) => does(w, &action.m_parms),
+            Some(Does::Page) => {}
+            None => notYet(template.m_internalName),
+        }
+        Ok(())
+    }
+
     /// `f` runs with what it is told of whom the scripts mean by "this", and afterwards they mean again whom they meant.
     fn called(w: &mut Now, team: Option<Idx<Team>>, f: impl FnOnce(&mut Now)) {
         let player = team.map(|team| Team::getControllingPlayer(w, team));
