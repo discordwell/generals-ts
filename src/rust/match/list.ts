@@ -79,15 +79,16 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
   const look = (number: number | null): void => link.send('match', { look: number } satisfies FromList)
   follow.addEventListener('click', () => look(null))
   addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || all.hidden) return
+    if (event.ctrlKey || event.metaKey || event.altKey || all.hidden || isTypingNow) return
     if (event.code === 'KeyF' && !follow.hidden) look(null)
     // Whoever plays has keys of his own for his buttons.
     if (event.code === 'KeyL' && isWatchingNow && !event.repeat) nextSize()
   }, { capture: true, signal })
 
-  let isWatchingNow = false
+  let isWatchingNow = false, isTypingNow = false
   const entries = new Map<number, { row: HTMLElement; cells: HTMLElement[] }>(), gone: number[] = []
-  link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, frame }) => {
+  link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, isTyping, frame }) => {
+    isTypingNow = isTyping
     if (standings.length === 0) {
       // It is over, and the next one has others.
       all.hidden = true

@@ -2,7 +2,7 @@
 
 import type { Link } from '../../browser/link.ts'
 import { startSkirmish } from '../../browser/page/skirmish.ts'
-import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, GWS_ENTRY_FIELD, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
 import { colourEach } from '../../engine/manycolours.ts'
 import type { RustLogic } from '../logic.ts'
 import type { Asked } from './asked.ts'
@@ -12,7 +12,7 @@ import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
-export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; frame: number }
+export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number }
 /** From there: the camera goes back to where most fight, or to the base of this number. */
 export interface FromList { look: number | null }
 
@@ -92,7 +92,7 @@ export class Match {
     this.tally = this.camera = this.signs = null
     this.attacks.clear()
     this.known.clear()
-    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, frame: 0 } satisfies ToList)
+    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, isTyping: false, frame: 0 } satisfies ToList)
   }
   /** Whether what runs now is a game of so many, and not the next one from the menu */
   private isOurs(): boolean {
@@ -105,6 +105,7 @@ export class Match {
   private giveBack = (): void => {}
   private hasEnded = false
   private isCovered = false
+  private isTyping = false
   /** At how many the camera had been when they were counted last: the bar and the list say at once who is in the picture. */
   private places = 0
   private signs: Signs | null = null
@@ -140,15 +141,16 @@ export class Match {
     // Who plays looks where he likes. Who is out watches the others.
     if (!this.camera && !this.tally!.me) this.watch()
     this.camera?.step()
-    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden(), places = this.camera?.places ?? 0
-    if (now - this.counted < 1000 && isCovered === this.isCovered && places === this.places) return
+    const now = performance.now(), window = DiplomacyFile.theWindow, isCovered = window !== null && !window.winIsHidden(), isTyping = ((G.TheWindowManager!.winGetFocus()?.winGetStyle() ?? 0) & GWS_ENTRY_FIELD) !== 0, places = this.camera?.places ?? 0
+    if (now - this.counted < 1000 && isCovered === this.isCovered && isTyping === this.isTyping && places === this.places) return
     this.isCovered = isCovered
+    this.isTyping = isTyping
     this.places = places
     this.counted = now
     this.tally!.count()
     this.look(now)
     this.camera?.crowd(this.tally!.stands)
-    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, frame: logic.getFrame() } satisfies ToList)
+    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, isTyping, frame: logic.getFrame() } satisfies ToList)
   }
 
   /** What the game's own bar has for whoever watches: the numbers of one player. It is the one of whom most is in the picture. */
