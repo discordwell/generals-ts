@@ -65,6 +65,7 @@ if (values.from) {
 if (values.table) {
   const [here, ...others] = values.table.split(',').map(path => (path ? readMeasured(path) : null)), [, coarse, fine] = others
   writeTable(values.to!, values.generals, [...others.map((there, i) => there && compare(here!, there, i === 2)), coarse && fine ? compare(coarse, fine, true) : null])
+  process.exit()
 }
 const [game] = positionals
 if (!game) throw new Error('usage: node judge/seconds.ts <folder of Zero Hour> --unit NAME | --to FILE, see the head of this file')

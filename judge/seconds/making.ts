@@ -1,5 +1,5 @@
 // What is made, bought and earned: units, buildings, upgrades, money.
-import { AutoDepositUpdateModuleData, GUICommandType, HackInternetAIUpdateModuleData, KindOfType as K, OCLUpdateModuleData, SupplyCenterDockUpdateModuleData, SupplyTruckAIUpdateModuleData, SupplyWarehouseDockUpdateModuleData } from '../../src/engine/all.ts'
+import { AutoDepositUpdateModuleData, G, GUICommandType, HackInternetAIUpdateModuleData, KindOfType as K, MAX_COMMANDS_PER_SET, OCLUpdateModuleData, SupplyCenterDockUpdateModuleData, SupplyTruckAIUpdateModuleData, SupplyWarehouseDockUpdateModuleData } from '../../src/engine/all.ts'
 import { type Cell, cellOf, enter, type Experiment, ORDER, standing } from './cells.ts'
 import { needs, type Offer, type Kind } from './kinds.ts'
 import { drive, fate, type Log, money, newcomers, only, ranks, type Values } from './reading.ts'
@@ -13,6 +13,11 @@ const RICH: Line = [0, 'money', 1, 1e6]
 const paid = (log: Log, order: number): Values => {
   const all = log.of('money', 1), before = all.findLast(([time]) => time < order)?.[3] as number | undefined, after = all.find(([time]) => time >= order)?.[3] as number | undefined
   return before === undefined || after === undefined ? {} : { 'costs': [before - after, 'x'] }
+}
+
+const isForSale = ({ template }: Kind): boolean => {
+  const set = G.TheControlBar!.findCommandSet(template.friend_getCommandSetString())
+  return Array.from({ length: MAX_COMMANDS_PER_SET }, (_, i) => set?.getCommandButton(i)).some(button => button?.getCommandType() === GUICommandType.GUI_COMMAND_SELL)
 }
 
 export const making: Record<string, Experiment> = {
@@ -58,8 +63,8 @@ export const making: Record<string, Experiment> = {
       read: log => only({ 'is there after': [log.first('has', undefined, ([, , , name]) => name === upgrade.getUpgradeName(), ORDER) - ORDER, 's'], ...paid(log, ORDER), ...newcomers(log, ORDER) }),
     })] : []
   })),
-  /** A building is sold. */
-  sell: kind => (isHouse(kind) && kind.makers.length > 0 ? [cellOf('sell', kind, '', {
+  /** A building is sold, if it has a button for it. */
+  sell: kind => (isHouse(kind) && kind.makers.length > 0 && isForSale(kind) ? [cellOf('sell', kind, '', {
     reach: kind.radius + 40, alone: true, end: 15, lines: at => [[0, 'money', 1, 1000], ...enter(at, kind, {}), [ORDER, 'sell', at.n(1)]], read: log => ({ ...fate(log, 1, ORDER), ...money(log, ORDER) }),
   })] : []),
   /** All that brings money: by itself, from a pile, out of the net, by air. */

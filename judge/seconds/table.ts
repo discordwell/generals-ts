@@ -62,9 +62,10 @@ export function writeTable(path: string, isGenerals: boolean, comparisons: reado
   const count = (one: Comparison): number => one.same + one.differences.length, abouts = [...new Set(others.flatMap(({ about }) => [...about.keys()]))], [first] = others
   // What counts is a whole thing, and not each of its numbers: one with a single wrong number is wrong.
   const wrongs = (one: Comparison): number => new Set(one.differences.map(({ title }) => title)).size
+  const times = (by: number): string => (by >= 2 || by <= 0.5 ? `${(by >= 2 ? by : 1 / by) >= 10 ? 'more than ten' : (by >= 2 ? by : 1 / by).toFixed(1)} times as ${by >= 2 ? 'much' : 'little'}` : `${(100 * Math.abs(by - 1)).toFixed(0)} of 100`)
   const worst = (one: Comparison, name: string): string => {
     const far = one.differences.filter(({ about, worth }) => about === name && Number.isFinite(worth)), [time] = far.filter(({ unit }) => unit === 's').sort((p, q) => Math.abs(q.there - q.here) - Math.abs(p.there - p.here)), [sum] = far.filter(({ unit, here }) => unit === 'x' && here !== 0)
-    return [time && `${Math.abs(time.there - time.here).toFixed(2)} s`, sum && `${((100 * Math.abs(sum.there - sum.here)) / Math.abs(sum.here)).toFixed(0)} of 100`].filter(Boolean).join(', ')
+    return [time && `${Math.abs(time.there - time.here).toFixed(2)} s`, sum && times(Math.abs(sum.there / sum.here))].filter(Boolean).join(', ')
   }
   const share = (one: Comparison, name: string): string => {
     const { same = 0, all = 0 } = one.about.get(name) ?? {}, far = worst(one, name)
