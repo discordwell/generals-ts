@@ -107,3 +107,21 @@ test('what the player orders while several frames are read counts in none of the
   assert.equal(logic.news(), 3)
   assert.deepEqual([recorded, waiting()], [[[6, MSG_DO_STOP]], [MSG_DO_SCATTER, MSG_CLEAR_GAME_DATA]])
 })
+
+
+test('whoever leaves a game, or loads another, hears nothing more of it', () => {
+  const game = G.TheGameLogic as unknown as { isInGame: () => boolean; m_frame: number; m_startNewGame: boolean }
+  for (const leave of [() => (game.isInGame = () => false), () => (game.m_startNewGame = true), () => (game.m_frame = 300)]) {
+    Object.assign(game, { isInGame: () => true, m_frame: 5, m_startNewGame: false })
+    let frames = 0
+    logic.onFrame = () => void frames++
+    assert.ok(logic.goes(33))
+    order(MSG_DO_STOP)
+    logic.say()
+    // What stood there is gone, and the rules are two frames farther, in which somebody was made for whom there is no player any more.
+    leave()
+    desk.ran = [0, 1]
+    assert.equal(logic.goes(33), false)
+    assert.deepEqual([frames, desk.ran, waiting(), recorded], [0, [], [], []])
+  }
+})

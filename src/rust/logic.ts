@@ -775,6 +775,14 @@ export class RustLogic {
     if (!this.isFree) return
     this.isFree = false
     this.run(() => this.exports.play_rest!())
+    // Whoever leaves a game, or loads another, clears all that stands here at once, and the rules have gone on meanwhile. Nobody wants to know of that, nor is there anybody of whom it could tell.
+    const logic = G.TheGameLogic!
+    if (this.loaded || !logic.isInGame() || logic.m_startNewGame || logic.getFrame() !== this.frame) {
+      this.run(() => { while (this.exports.play_news!()); })
+      this.said.length = 0
+      this.hasNews = false
+      return
+    }
     while (this.news() > 0);
     // For some orders no frame has come any more.
     const late = this.said.splice(0), list = G.TheCommandList!, waiting = list.takeMessages()
