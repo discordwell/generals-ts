@@ -24,7 +24,10 @@ test('a relay says it when all guests come from one address, and nobody can make
   const proxy = '127.0.0.1', house = [192, 168, 1, 2].join('.')
   assert.match(sharedBy(false, [proxy, true, example(1)]), /Start it with --proxy\.$/)
   assert.match(sharedBy(false, [proxy, true, '']), /Start it with --proxy\.$/)
-  assert.match(sharedBy(true, [proxy, true, '']), /does not say who comes/)
+  const nameless = [1, 2, 3].map(() => [proxy, true, ''] as [string, boolean, string])
+  assert.match(sharedBy(true, ...nameless), /does not say who comes/)
+  // Something on the machine that looks now and then whether the relay is there is no proxy that is silent.
+  assert.equal(sharedBy(true, [proxy, true, ''], [proxy, true, example(1)], ...nameless), '')
   assert.match(sharedBy(false, ...[1, 2, 3].map(last => [house, false, example(last)] as [string, boolean, string])), /Let the proxy run on this machine/)
   assert.equal(sharedBy(true, [proxy, true, example(1)], [proxy, true, example(2)], [proxy, true, '', true]), '')
   assert.equal(sharedBy(false, [proxy, true, '', true], [example(1), false, '']), '')
