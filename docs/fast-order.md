@@ -70,6 +70,7 @@ So:
 - **Of equals** (the same distance, the same score) the one with the lower `mix(number)` is taken.
 - **A search** finds all who are in range where they stand now: from the nearest to the farthest, and of equals the one with the lower `mix(number)` first. The closest is really the closest, where the original stops at the ring of cells in which it has found the first one. Whoever is made, or
   comes out of somebody, is found from TOUCH of that frame on, as in the original. (The small fight still goes by the original's rings of cells.)
+- **Whoever is found out while he hides** calls all who see that place. The places of all who were found out in the deeds of a batch are looked at together, when its orders have been given: whoever sees one of them from where he stands, and has nothing to do then, looks for a target with his next turn.
 - **Who touches whom** is asked in TOUCH by everybody on the move who has moved or turned, or has touched somebody a frame ago. Both hear of it, side by side with all others, each of those who touch him by their numbers, and a shot from the nearest to the farthest.
 
 - **Who sees what** is worked out at the beginning of TOUCH: whoever has come into another cell since he looked last looks around from there, and what he saw before goes on for a moment, as in the original. Whoever dies, goes, changes hands or sits down in a tunnel does so at once. Sums do not ask who came first. Then, if a page or a host wants to know, the set of players who see it is worked out for each thing.

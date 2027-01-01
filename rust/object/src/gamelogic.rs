@@ -21,7 +21,6 @@
 use crate::*;
 use enums::{BuildableStatus, KindOfType};
 use math::basetype::Coord3D;
-use math::four::F32x4;
 use std::collections::BTreeMap;
 use text::AsciiString;
 use world::{Now, W, World};
@@ -55,108 +54,16 @@ pub struct GameLogic {
     pub isInLoadGame: bool,
     /// By player, if somebody has counted it since it changed: scripts, computer players and each factory ask again and again. It can be worked out again at any time.
     pub m_counted: Vec<Option<Kinds>>,
-    m_seers: Seers,
+    /// Places where somebody has just been found out, each with the players who shall hear of it: until the orders of this batch are given (`StealthUpdate::markAsDetected`)
+    pub m_foundOut: Vec<(Players, Coord3D)>,
     /// Who is disabled in some way, perhaps with some who are no more, or are it twice. None when nobody knows
     pub m_disabled: Option<Vec<Obj>>,
-}
-/// All that think, where they are and how far they see, as it was when somebody asked for the first time in this frame: square by square of the map, side by side
-#[derive(Default)]
-struct Seers {
-    frame: Option<u32>,
-    /// Where those of each square begin, and behind the last one those who see farther than a square
-    squares: Vec<u32>,
-    /// x, y, z and how far
-    at: [Vec<Real>; 4],
-    who: Vec<Seer>,
-    /// As they were found, with their squares
-    found: Vec<(u32, [Real; 4], Seer)>,
-}
-type Seer = (Obj, u8);
-impl Seers {
-    /// Hardly anybody sees farther, so it is enough to look at a square and those around it.
-    const SQUARE: Real = 600.0;
-    /// So many squares along each side; what lies beyond belongs to the last ones.
-    const SIDE: usize = 32;
-    const FAR: usize = Self::SIDE * Self::SIDE;
-    /// Since somebody asked for the first time all may have moved, but not farther than this. Who sees it from where he is now says `sees`.
-    const MOVES: Real = 30.0;
-
-    fn square(x: Real) -> usize {
-        ((x / Self::SQUARE) as usize).min(Self::SIDE - 1)
-    }
-    fn note(&mut self, w: &W) {
-        self.found.clear();
-        self.squares.clear();
-        self.squares.resize(Self::FAR + 2, 0);
-        for it in w.the::<GameLogic>().objects.iter().copied() {
-            let row = &w[it];
-            if row.m_ai.is_none() {
-                continue;
-            }
-            let Some(player) = Object::getPlayerIndex(w, it) else { continue };
-            let (pos, far) = (row.getPosition(), row.m_visionRange + Self::MOVES);
-            let square = if far < Self::SQUARE { Self::square(pos.x) * Self::SIDE + Self::square(pos.y) } else { Self::FAR };
-            self.squares[square + 1] += 1;
-            self.found.push((square as u32, [pos.x, pos.y, pos.z, far], (it, player)))
-        }
-        for i in 1..self.squares.len() {
-            self.squares[i] += self.squares[i - 1]
-        }
-        // Three more, for the last four
-        self.at.iter_mut().for_each(|all| all.resize(self.found.len() + 3, 0.0));
-        self.who.resize(self.found.len(), (Obj::default(), 0));
-        // From the last one on, so that in the end each number is the one of the first
-        for (square, at, who) in self.found.iter().rev() {
-            let place = &mut self.squares[*square as usize + 1];
-            *place -= 1;
-            let place = *place as usize;
-            self.at.iter_mut().zip(at).for_each(|(all, it)| all[place] = *it);
-            self.who[place] = *who
-        }
-        self.squares.remove(0);
-        self.squares.push(self.found.len() as u32)
-    }
-    /// Whose circle this place lies in, and perhaps a few more
-    fn near(&self, to: &Coord3D) -> Vec<Seer> {
-        let (x, y) = (Self::square(to.x), Self::square(to.y));
-        let mut all = Vec::new();
-        for x in x.saturating_sub(1)..(x + 2).min(Self::SIDE) {
-            self.nearOf(x * Self::SIDE + y.saturating_sub(1)..x * Self::SIDE + (y + 2).min(Self::SIDE), to, &mut all)
-        }
-        self.nearOf(Self::FAR..Self::FAR + 1, to, &mut all);
-        all
-    }
-    fn nearOf(&self, squares: std::ops::Range<usize>, to: &Coord3D, all: &mut Vec<Seer>) {
-        let (first, end) = (self.squares[squares.start] as usize, self.squares[squares.end] as usize);
-        let [toX, toY, toZ] = [to.x, to.y, to.z].map(F32x4::splat);
-        for at in (first..end).step_by(4) {
-            let [x, y, z, far] = self.at.each_ref().map(|all| F32x4::from_array(all[at..][..4].try_into().unwrap_or_default()));
-            let (dx, dy, dz) = (x - toX, y - toY, z - toZ);
-            let mut near = (dx * dx + dy * dy + dz * dz).le(far * far).bits() & (0xf >> (at + 4).saturating_sub(end));
-            while near != 0 {
-                all.push(self.who[at + near.trailing_zeros() as usize]);
-                near &= near - 1
-            }
-        }
-    }
 }
 /// Does he see so far?
 pub fn sees(w: &W, it: Obj, to: &Coord3D) -> bool {
     let from = w[it].getPosition();
     let way = Coord3D { x: from.x - to.x, y: from.y - to.y, z: from.z - to.z };
     w[it].m_ai.is_some() && way.length() <= w[it].m_visionRange
-}
-/// Who of these players sees this place, also out of a house or a transport, by the numbers of their things. It is asked many times in a frame.
-pub fn whoSees(w: &mut Now, players: Players, to: &Coord3D) -> Vec<Obj> {
-    let now = w.getFrame();
-    if w.the::<GameLogic>().m_seers.frame != Some(now) {
-        let mut seers = std::mem::take(&mut w.the_mut::<GameLogic>().m_seers);
-        seers.frame = Some(now);
-        seers.note(w);
-        w.the_mut::<GameLogic>().m_seers = seers
-    }
-    let near = w.the::<GameLogic>().m_seers.near(to);
-    near.into_iter().filter(|(it, player)| players.has(*player) && w.isThere(*it) && sees(w, *it, to)).map(|it| it.0).collect()
 }
 /// How many of each kind a player has, without those that are still being built, and without what flies to hit: that comes and goes all the time, and nobody counts it.
 pub type Kinds = Vec<(ThingTemplateRef, i32)>;
@@ -185,7 +92,7 @@ impl Default for GameLogic {
             m_tunnelTrackerVector: Vec::new(),
             isInLoadGame: false,
             m_counted: Vec::new(),
-            m_seers: Seers::default(),
+            m_foundOut: Vec::new(),
             m_disabled: None,
         }
     }
@@ -210,8 +117,8 @@ impl State for GameLogic {
         self.m_tunnelTrackerVector.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        self.m_seers = Seers::default();
         self.m_disabled = None;
+        self.m_foundOut.clear();
         self.m_counted.clear();
         self.objects.take(from)?;
         self.m_isScoringEnabled.take(from)?;
@@ -228,8 +135,6 @@ impl State for GameLogic {
         self.m_tunnelTrackerVector.take(from)
     }
     fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
-        // The same number of a frame comes once more.
-        self.m_seers = Seers::default();
         self.m_scriptHulkMaxLifetimeOverride.retime(xfer::Unit::Left, to);
         self.m_frameObjectsChangedTriggerAreas.retime(xfer::Unit::At, to);
         self.m_tunnelTrackerVector.retime(xfer::Unit::Nothing, to)

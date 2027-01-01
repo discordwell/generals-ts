@@ -24,7 +24,7 @@ use bitflags::DisabledMaskType;
 use contain::{CaveContain, GarrisonContain};
 use economy::SpawnBehavior;
 use enums::*;
-use math::basetype::RTS;
+use math::basetype::{Coord3D, RTS};
 use members::members;
 use object::*;
 
@@ -334,8 +334,8 @@ impl StealthUpdate {
             let to = *w[me].getPosition();
             if !w.isExact() {
                 match w.asDeed() {
-                    Some(w) => wakeWhoSees(w, enemies, &to),
-                    None => w.then(rank::ORDER, me, move |w| wakeWhoSees(w, enemies, &to)),
+                    Some(w) => noteFoundOut(w, enemies, to),
+                    None => w.then(rank::ORDER, me, move |w| noteFoundOut(w, enemies, to)),
                 }
                 return;
             }
@@ -430,15 +430,62 @@ fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
     w[ai].getCurrentStateID() == object::INVALID_STATE_ID
         || !w[ai].hidesItsAttack() && w.owner::<_, Object>(ai).is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
 }
-/// A Stinger Site whose soldiers cannot hide asks for each of them in each step, and a mine for each who finds it: so it is noted once in a frame who can see how far.
-fn wakeWhoSees(w: &mut Now, players: Players, to: &math::basetype::Coord3D) {
-    let now = w.getFrame();
-    for it in whoSees(w, players, to) {
-        // Where many fight most are at work, and many have heard it in this frame already.
-        if let Some(ai) = w[it].m_ai
-            && !(w[ai].m_nextMoodCheckTime == now && w[ai].m_randomlyOffsetMoodCheck)
-            && AIInterface::isIdle(w, ai)
-        {
+/// A Stinger Site whose soldiers cannot hide asks for each of them in each step, and a mine for each who finds it. So they are only noted, and all who see one of them are looked for at once when the orders of this batch are given.
+fn noteFoundOut(w: &mut Now, players: Players, to: Coord3D) {
+    let all = &mut w.the_mut::<GameLogic>().m_foundOut;
+    all.push((players, to));
+    if all.len() == 1 {
+        let me = w.me().idx();
+        w.then(rank::ORDER, me, wakeWhoSees)
+    }
+}
+/// These places by the squares of the map in which they lie
+struct Places {
+    /// Where those of each square begin
+    first: Vec<u32>,
+    all: Vec<(Players, Coord3D)>,
+}
+impl Places {
+    /// Hardly anybody sees farther, so it is enough to look at his square and those around it.
+    const SQUARE: Real = 600.0;
+    /// So many squares along each side; what lies beyond belongs to the last ones.
+    const SIDE: usize = 32;
+
+    fn square(x: Real) -> usize {
+        ((x / Self::SQUARE) as usize).min(Self::SIDE - 1)
+    }
+    fn of(mut all: Vec<(Players, Coord3D)>) -> Places {
+        let squareOf = |(_, at): &(Players, Coord3D)| Self::square(at.x) * Self::SIDE + Self::square(at.y);
+        all.sort_by_key(squareOf);
+        let first = (0..=Self::SIDE * Self::SIDE).map(|square| all.partition_point(|it| squareOf(it) < square) as u32).collect();
+        Places { first, all }
+    }
+    /// All that lie so near to somebody, and a few more
+    fn near(&self, from: &Coord3D, far: Real) -> impl Iterator<Item = &(Players, Coord3D)> {
+        let (x, y) = (Self::square(from.x), Self::square(from.y));
+        let (x, y) = match far < Self::SQUARE {
+            true => (x.saturating_sub(1)..(x + 2).min(Self::SIDE), y.saturating_sub(1)..(y + 2).min(Self::SIDE)),
+            false => (0..Self::SIDE, 0..Self::SIDE),
+        };
+        x.flat_map(move |x| &self.all[self.first[x * Self::SIDE + y.start] as usize..self.first[x * Self::SIDE + y.end] as usize])
+    }
+}
+fn wakeWhoSees(w: &mut Now) {
+    /// So many of all things are asked together.
+    const PIECE: usize = 256;
+    let places = Places::of(std::mem::take(&mut w.the_mut::<GameLogic>().m_foundOut));
+    let count = w.the::<GameLogic>().objects.len();
+    let isCalled = |w: &W, it: Obj| {
+        let row = &w[it];
+        let Some((ai, player)) = row.m_ai.zip(Object::getPlayerIndex(w, it)) else { return false };
+        places.near(row.getPosition(), row.m_visionRange).any(|(players, to)| players.has(player) && sees(w, it, to)) && AIInterface::isIdle(w, ai)
+    };
+    let found = w.ask_each(count.div_ceil(PIECE), |w, piece| {
+        let objects = &w.the::<GameLogic>().objects[piece * PIECE..count.min((piece + 1) * PIECE)];
+        objects.iter().copied().filter(|it| isCalled(w, *it)).collect::<Vec<Obj>>()
+    });
+    for it in found.into_iter().flatten() {
+        if let Some(ai) = w[it].m_ai {
             let mut him = w.be(it);
             let ai = him.mine(ai);
             wakeUpAndAttemptToTarget(&mut him, ai)
