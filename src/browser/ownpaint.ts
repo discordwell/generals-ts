@@ -72,13 +72,17 @@ export class OwnGrounds {
   /** How many still have to come */
   waiting = 0
 
-  constructor(gl: WebGL2RenderingContext) { this.gl = gl }
+  /** With the card its textures are lost. To ask `isTexture` in each picture would wait for the card each time. */
+  constructor(gl: WebGL2RenderingContext) {
+    this.gl = gl
+    gl.canvas.addEventListener('webglcontextlost', () => void (this.wanted = 0))
+  }
 
   /** When a map has come, and before its ground is drawn, whose textures are bound already: only the unit UNIT is free. */
   look(drawing: Drawing): void {
     this.gl.activeTexture(this.gl.TEXTURE0 + UNIT)
     const wanted = drawing.ownGrounds()
-    if (wanted & ~this.wanted || (wanted && this.looks && !this.gl.isTexture(this.looks))) this.order(wanted)
+    if (wanted & ~this.wanted) this.order(wanted)
     const next = this.come.shift() // One for a picture, so that none is held up.
     if (next) this.put(next)
     // The ground changes once, when all of them are there.
@@ -150,13 +154,16 @@ export class OwnPuffs {
   private done = 0
   private toldTo: Drawing | null = null
 
-  constructor(gl: WebGL2RenderingContext) { this.gl = gl }
+  constructor(gl: WebGL2RenderingContext) {
+    this.gl = gl
+    gl.canvas.addEventListener('webglcontextlost', () => void (this.texture = null)) // As above
+  }
   get waiting(): number { return this.texture ? PUFFS.length * VARIANTS - this.done : 0 }
 
   /** Before effects are drawn. */
   look(drawing: Drawing): void {
     const { gl } = this
-    if (!this.texture || !gl.isTexture(this.texture)) this.order()
+    if (!this.texture) this.order()
     const look = this.puffs?.looks[this.done]
     gl.activeTexture(gl.TEXTURE0 + UNIT)
     if (look) {

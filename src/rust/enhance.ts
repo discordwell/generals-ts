@@ -3,7 +3,7 @@
 
 /** The highest step of each part that there is. */
 export const MOST = 0x324
-/** What a player gets at most with "Graphics: Upscaled". The light is out of it for now: on an M4 Max, 2880 by 1800, its first step leaves 36 pictures a second of 60 and its last 13, and nobody knows yet where the time goes. */
+/** What a player gets at most with "Graphics: Upscaled". The light is out of it until it no longer reads an unevenness out of the pictures of units, by which steel looks like hammered tin. */
 export const USUAL = 0x320
 
 /** As one writes it: 213 */
