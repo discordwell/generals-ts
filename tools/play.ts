@@ -341,10 +341,11 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
     paper.drawImage(picture, x, 0)
     return picture
   }
-  for (const number of numbers) {
-    player.enhance = number
+  // Those with the most first: where a picture takes long, what the better graphics need is given back with one that has less of it (crateplay.ts), and would not be there for those behind it.
+  for (const which of [...numbers.keys()].sort((a, b) => (numbers[b]! & 0xfff) - (numbers[a]! & 0xfff))) {
+    x = width * which
+    player.enhance = numbers[which]!
     player.draw(1)
-    x += width
   }
   OffscreenCanvas.prototype.transferToImageBitmap = own
   player.enhance = was
