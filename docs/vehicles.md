@@ -30,7 +30,8 @@ All take `paint` (a colour, or a function of the points: `army`, `coat(...)`, or
 and `fine` (more or fewer points of the picture). Edges are cut off and rounded by themselves. So are the faces that nobody sees taken away, and shade, light edges and dust laid on: `LOOK` has the numbers, `v.look['dusty'] = .5` changes one. `v.soot` says where it has burnt.
 
 `crusader_parts.py` has what was first made for the Crusader and fits others: `Tank` (a `Vehicle` whose right side leans with the hull, and whose `burns` and `holes` leave the army's colour clean), `worn` (edges rubbed pale, brown stains, bleached fields), `rivets` and `panel` (large enough to be seen from
-where one plays), `badge` and `chevron` (made up, nobody's real ones), `against` (the middle of a side of a turret, to lay something on it) and `hinged` (a plate that hangs on one corner).
+where one plays), `badge` and `chevron` (made up, nobody's real ones), `armour` (a turret's dark walls under a narrow pale edge, so that it stands off from the hull), `sides` (a block whose walls lean unlike each other, such as one that goes on upwards from
+the turret's wall), `straps`, `smashed` (what a fire leaves of a `grille`), `against` (the middle of a side of a turret, to lay something on it) and `hinged` (a plate that hangs on one corner).
 
 ## What a vehicle must have
 
@@ -43,5 +44,6 @@ where one plays), `badge` and `chevron` (made up, nobody's real ones), `against`
   `axles` says where, the front one first. Two kinds on one vehicle: `treads`, a list. Nobody writes that by hand.
 - **Where snow, dust and mud come to lie** the toolbox finds by itself: on what is flat and sees the sky, more in corners, less on edges, not on barrels and grilles. It stands in the red of the second picture (`lies: "red"` in the extras), and the drawing lays on what the map
   has. So no maker paints more than a hint of dust. In a paint function `c.lies -= mask` keeps a place bare that the rule would cover, such as an exhaust or a large pane. `--look` shows it in grey, white where it lies.
-- **A damaged form with another outline:** something bent, something that hangs, soot with a brown edge.
+- **A damaged form with another outline:** something bent, something that hangs, and two or three large fires, each with a source that one sees (`Tank.fires`: a hole, an engine). Black at the heart and down the walls, rust beside it, bare bright metal next to that. Many soft spots of one
+  size look like camouflage, and so do the brown stains of the whole one beside soot.
 - **4,000 to 7,000 triangles**, 400 KB at most. Wheels take most of them.
