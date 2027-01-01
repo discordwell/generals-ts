@@ -35,7 +35,7 @@ While you play, the settings are in the corner as long as the game's Escape menu
 
 ## Saves
 
-The browser keeps saved games, recordings, medals and options, for this page alone. A private window forgets them when it closes, and Safari after seven days on which you use it but not this page.
+The browser keeps saved games, recordings, medals and options, for this page alone. A game that you play alone is saved when its tab has been hidden for a minute, always under the same name, since browsers that are short of memory throw such tabs away. A private window forgets them when it closes, and Safari after seven days on which you use it but not this page.
 "Saves" on the start page copies them to your disk and adds them again, and maps of your own too. Maps for one player then stand under Custom Mission.
 
 ## Recordings

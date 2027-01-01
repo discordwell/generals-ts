@@ -7,6 +7,7 @@ import { saveFile } from '../desktop-page.ts'
 import type { Storage } from '../storage.ts'
 import { type About, ENDING, type FaultFile, listen, readJournal, Told } from './faultfile.ts'
 import { ofBrowser } from './kept.ts'
+import { wasPutAway } from './putaway.ts'
 import { ORIGINAL } from './settings.ts'
 import type { Start } from './worker.ts'
 
@@ -56,6 +57,7 @@ export async function offerLost({ running }: Storage, journal: FileSystemFileHan
   for (const key of ofBrowser.keys()) if (key.startsWith(LEFT)) ofBrowser.set(key, null)
   await running.removeEntry(journal.name)
   if (lost === null || isLeft) return
+  if (wasPutAway()) return say('Your browser closed the game to save memory. Load Game has it.')
   say('The last game crashed.', button(SAVE, async () => {
     saveFile(nameOf(lost, time), await lost.file('lost', time, null, null))
     say(SAVED)

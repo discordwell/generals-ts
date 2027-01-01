@@ -593,6 +593,12 @@ function lost(isLost: boolean): void {
 }
 /** The browser may never give the card back to this page. */
 link.on<string>('save now', name => void G.TheGameState!.saveGame('', name, SaveFileType.SAVE_FILE_TYPE_NORMAL))
+/** Always the same file. In a room the others play on, and the page comes back to them by itself. */
+link.on<string>('put away', name => run(() => {
+  const logic = G.TheGameLogic!
+  if (!logic.isInGame() || logic.isInShellGame() || logic.isLoadingMap() || logic.isInReplayGame() || logic.isInMultiplayerGame() || G.TheScriptEngine!.isGameEnding()) return
+  G.TheGameState!.saveGame('hidden.sav', name, SaveFileType.SAVE_FILE_TYPE_NORMAL)
+}))
 
 let isFast = false
 /** When the round began: the engine has heard the player then. */

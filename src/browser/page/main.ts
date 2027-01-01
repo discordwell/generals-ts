@@ -20,6 +20,7 @@ import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberM
 import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
+import { watchPutAway } from './putaway.ts'
 import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
@@ -345,8 +346,11 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   link.on<boolean>('card', hasCard => {
     clearTimeout(isTold)
     if (hasCard) return faults.show('')
-    // Mostly it is there again at once.
-    isTold = setTimeout(() => faults.show('The graphics card is gone.', button('Save game', () => {
+    // Mostly it is there again at once. A room takes him back behind the reload, and has no game to save.
+    isTold = setTimeout(() => faults.show('The graphics card is gone.', wasInRoom() ? button('Reload', () => {
+      ended.abort()
+      location.reload()
+    }) : button('Save game', () => {
       link.send('save now', new Date().toLocaleString())
       faults.show('Game saved. Reload the page.')
     })), 2000)
@@ -446,6 +450,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     if (document.hasFocus()) link.send('focus', true)
     if (awake && !document.hidden) stayAwake(true) // A hidden page loses it.
   }, { signal })
+  watchPutAway(() => link.send('put away', new Date().toLocaleString()), signal)
   addEventListener('beforeunload', event => event.preventDefault(), { signal }) // Or the game would be lost by a slip of the hand.
 
   canvas.width = start.width
