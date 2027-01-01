@@ -105,7 +105,7 @@ impl ActiveBody {
         w[this].m_curDamageState = state;
         if state == BodyDamageType::BODY_RUBBLE && Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
             // It is only as high as its rubble now, and the path finder has to know, as rubble pathfinds differently.
-            Object_becomeRubble(w, obj);
+            becomeRubble(w, obj);
             // here we make sure nobody collides with us, ever again... This allows projectiles shot from infantry that are inside rubble to get out of said rubble safely
             w[obj].setStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS, true)
         }

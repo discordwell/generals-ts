@@ -1,9 +1,9 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, G, type GameLogic, type ParticleSystemID, Scorches, type TintStatus, Vector3 } from '../engine/all.ts'
+import { type Coord3D, G, type GameLogic, type ParticleSystemID, PLAYERMASK_ALL, Scorches, type TintStatus, Vector3 } from '../engine/all.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const SMOKE = 30, SMOKE_ENDS = 31, SCORCH = 32, TINT = 33, OFFSET = 34
+const SMOKE = 30, SMOKE_ENDS = 31, SCORCH = 32, TINT = 33, OFFSET = 34, DESELECTED = 35
 
 /** The particle systems of each thing by its number, each by a number of its own */
 const smokes = new Map<number, Map<number, ParticleSystemID>>()
@@ -47,6 +47,10 @@ export function readDying(kind: number, words: Words, logic: GameLogic): boolean
       const draw = logic.findObjectByID(words.int)?.getDrawable(), tint = words.int as TintStatus
       if (words.int === 1) draw?.setTintStatus(tint)
       else draw?.clearTintStatus(tint)
+      return true
+    }
+    case DESELECTED: {
+      logic.deselectObject(logic.findObjectByID(words.int), PLAYERMASK_ALL, true)
       return true
     }
     case OFFSET: {

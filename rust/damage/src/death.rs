@@ -165,18 +165,11 @@ impl Object {
         Object_checkAndDetonateBoobyTrap(w, this, None); // Already dying, so no need to handle death case of explosion
         seen::died(w, this, damageInfo);
         // FIRST, call our die modules.
-        let mut isSettled = false;
         Self::eachModule(w, this, |w, module, class| {
             if let Some(onDie) = class.onDie {
-                onDie(w, module, damageInfo);
-                isSettled = true
+                onDie(w, module, damageInfo)
             }
         });
-        // A stand-in: DestroyDie, SlowDeathBehavior and the like are not there yet, and whoever has none of them that says when he goes would lie there for ever.
-        if !isSettled && rules(w).isLoaded {
-            world::notYet("ways to die");
-            TheGameLogic_destroyObject(w, this)
-        }
         // objects that were spawned from something, need to tell their spawner that they have died
         if let Some(spawner) = w.findObjectByID(w[this].m_producerID) {
             let id = w.getID(this);
@@ -193,6 +186,10 @@ impl Object {
         if let Some(team) = w[this].m_team {
             Team_notifyTeamOfObjectDeath(w, team)
         }
+        if RTS::GENERALS() {
+            playSoundOfDeath(w, this, damageInfo.in_.m_deathType)
+        }
+        tellOwner(w, this, damageInfo)
     }
 
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {

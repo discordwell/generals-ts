@@ -61,6 +61,8 @@ pub enum Seen {
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like
     Tint { who: ObjectID, tint: TintStatus, isOn: bool },
+    /// Nobody has it selected any more.
+    Deselected { who: ObjectID },
     /// So far from where it stands it is seen from now on: one that collapses
     Offset { who: ObjectID, offset: Coord3D },
     /// Something at a place that a player should look at: RadarEventType

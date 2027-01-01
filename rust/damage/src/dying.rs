@@ -79,3 +79,42 @@ pub(crate) fn weaponNamed(w: &W, name: &AsciiString) -> WeaponTemplateRef {
     let rules = rules(w);
     rules.TheNameKeyGenerator.findKey(name).map_or(WeaponTemplateRef::NONE, |key| rules.TheWeaponStore.find(key))
 }
+
+/// Of setCorrectDamageState, when a building has no health left: it is only as high as its rubble, and the path finder has to know, as rubble pathfinds differently. Who is found where does not change with that.
+pub(crate) fn becomeRubble(w: &mut Now, obj: Obj) {
+    let height = Object::getTemplate(w, obj).m_structureRubbleHeight as Real;
+    let height = if height <= 0.0 { rules(w).TheGlobalData.m_defaultStructureRubbleHeight } else { height };
+    w[obj].m_geometryInfo.setMaxHeightAbovePosition(height);
+    Pathfinder_removeObjectFromPathfindMap(w, obj);
+    Pathfinder_addObjectToPathfindMap(w, obj)
+}
+/// What his own player hears when somebody has killed him.
+pub(crate) fn tellOwner(w: &mut Now, obj: Obj, damageInfo: &DamageInfo) {
+    let is = |w: &W, kind| Object::isKindOf(w, obj, kind);
+    if damageInfo.in_.m_sourceID == w.getID(obj) {
+        return;
+    }
+    if is(w, KindOfType::KINDOF_STRUCTURE) && is(w, KindOfType::KINDOF_MP_COUNT_FOR_VICTORY) {
+        evaTo(&mut w.be(obj), obj, EvaMessage::EVA_BuldingLost)
+    } else if is(w, KindOfType::KINDOF_INFANTRY) || is(w, KindOfType::KINDOF_VEHICLE) {
+        evaTo(&mut w.be(obj), obj, EvaMessage::EVA_UnitLost);
+        // Create a fake radar event so the user can use the spacebar to quickly jump to this!
+        if let Some(player) = Object::getPlayerIndex(w, obj) {
+            let (who, pos) = (w.getID(obj), *w[obj].getPosition());
+            show(&mut w.be(obj), Audience::Player(player), Seen::Radar { event: RadarEventType::RADAR_EVENT_FAKE.0, who, pos })
+        }
+    }
+}
+/// The first game has the cries of the dying in the things themselves, and not in effects.
+pub(crate) fn playSoundOfDeath(w: &mut Now, obj: Obj, deathType: DeathType) {
+    let sounds = &Object::getTemplate(w, obj).m_audioarray;
+    // If we were killed by fire, or by poison, we should play those die sounds instead of the usual sound
+    let special = match deathType {
+        DeathType::DEATH_BURNED => &sounds[TTAUDIO_soundDieFire as usize],
+        DeathType::DEATH_POISONED | DeathType::DEATH_POISONED_BETA => &sounds[TTAUDIO_soundDieToxin as usize],
+        _ => &sounds[TTAUDIO_soundDie as usize],
+    };
+    // Use the position. Next frame, when this unit is gone, this sound would be clipped. - jkmcd
+    let (sound, pos) = (if special.is_empty() { &sounds[TTAUDIO_soundDie as usize] } else { special }, *w[obj].getPosition());
+    soundAt(&mut w.be(obj), sound, &pos)
+}

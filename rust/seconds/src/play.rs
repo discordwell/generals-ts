@@ -74,6 +74,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let cells = width as i32 / 10;
     logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::flat(cells, cells, LEVEL)));
     paths::newMap(&mut w);
+    orders::fill();
     w.put(Selections::new(3));
     // 0 is nobody, and nobody's enemy.
     let side = |i: usize| match i {

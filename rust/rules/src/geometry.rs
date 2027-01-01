@@ -125,6 +125,15 @@ impl GeometryInfo {
     pub fn getBoundingSphereRadius(&self) -> Real {
         self.m_boundingSphereRadius
     }
+    /// Of a sphere that is its radius.
+    pub fn setMaxHeightAbovePosition(&mut self, z: Real) {
+        if self.m_type == GeometryType::GEOMETRY_SPHERE {
+            self.m_majorRadius = z
+        } else {
+            self.m_height = z
+        }
+        self.calcBoundingStuff()
+    }
     /// given an object with this geom, how far above the object's canonical position does its max z extend?
     pub fn getMaxHeightAbovePosition(&self) -> Real {
         if self.m_type == GeometryType::GEOMETRY_SPHERE { self.m_majorRadius } else { self.m_height }

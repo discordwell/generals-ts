@@ -81,6 +81,14 @@ impl Selections {
         Selections(vec![Vec::new(); players])
     }
 }
+/// Puts what others call into its slots: whoever begins a world with [`Selections`] calls it once.
+pub fn fill() {
+    slots::GameLogic_deselectObject.fill(|w, object| {
+        let id = w.getID(object);
+        w.the_mut::<Selections>().0.iter_mut().for_each(|selected| selected.retain(|it| *it != id));
+        show(&mut w.be(object), Audience::All, Seen::Deselected { who: id })
+    })
+}
 
 fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
     w[object].m_team.map(|team| w[team].m_player)

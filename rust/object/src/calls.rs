@@ -49,8 +49,6 @@ calls! {
     fn Object_scoreTheKill(w: &mut Now, killer: Obj, victim: Obj);
     fn Object_onVeterancyLevelChanged(w: &mut Now, this: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel);
     // objects
-    /// Of ActiveBody::setCorrectDamageState, when a building has no health left: as high as its rubble, for the cells and the path finder too.
-    fn Object_becomeRubble(w: &mut Now, this: Obj);
     /// updateUpgradeModules, and the upgrade that a rank brings
     fn Object_giveVeterancyUpgrade(w: &mut Now, this: Obj, level: VeterancyLevel);
     /// Its driver is dead: nobody's, until somebody else gets in.

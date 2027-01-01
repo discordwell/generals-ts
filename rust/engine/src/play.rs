@@ -43,6 +43,7 @@ impl Play {
         let rules = Arc::new(rules);
         let mut w = saves::loadOn(&handed.game, rules.clone(), Order::Fast(1), handed.seed, threads, prepare)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
+        orders::fill();
         w.put(Selections::new(handed.takesPart.len()));
         let isPlaying = |(at, takesPart): (usize, &bool)| if *takesPart { Players::of(at as u8) } else { Players::NONE };
         let victory = w.the_mut::<VictoryConditions>();

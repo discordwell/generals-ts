@@ -353,6 +353,7 @@ mod kind {
     pub const SCORCH: u32 = 32;
     pub const TINT: u32 = 33;
     pub const OFFSET: u32 = 34;
+    pub const DESELECTED: u32 = 35;
     /// Done of object/src/shown.rs
     pub const DONE: u32 = 40;
     // What src/rust/small.ts shows
@@ -424,6 +425,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Tint { who, tint, isOn } => {
             begin(to, kind::TINT);
             to.extend([who.0 as u32, tint.0 as u32, *isOn as u32])
+        }
+        Seen::Deselected { who } => {
+            begin(to, kind::DESELECTED);
+            to.push(who.0 as u32)
         }
         Seen::Offset { who, offset } => {
             begin(to, kind::OFFSET);

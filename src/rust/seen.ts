@@ -111,6 +111,7 @@ export function readMore(kind: number, audience: number, player: number, words: 
       if (!isHeard(audience, player)) return true
       if (event === RadarEventType.RADAR_EVENT_INFILTRATION) G.TheRadar!.tryInfiltrationEvent(thing)
       else if (event === RadarEventType.RADAR_EVENT_BATTLE_PLAN && thing) G.TheRadar!.createPlayerEvent(thing.getControllingPlayer(), pos, event)
+      else if (event === RadarEventType.RADAR_EVENT_FAKE) G.TheRadar!.tryEvent(event, pos)
       else G.TheRadar!.createEvent(pos, event)
       return true
     }
