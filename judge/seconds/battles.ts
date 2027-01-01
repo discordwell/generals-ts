@@ -3,6 +3,7 @@
  *
  *   node judge/seconds/battles.ts <folder of Zero Hour, with Generals in ZH_Generals> --games 0-199 --to FILE [--at-once 4]     each game a line of JSON; a file that is there is gone on with
  *   node judge/seconds/battles.ts --compare FILE,FILE
+ *   node judge/seconds/battles.ts --table FILE,FILE,FILE,FILE --to docs/seconds.md       the original, Rust by the rules Original, by Optimized, and with 60 steps: each beside the one before it
  *
  * --map NAME       the folder of a map for two. On the very smallest some computers hardly build, by the original's rules too, so it is not the one that is taken without this word
  * --minutes 30     so long a battle goes at most: then whoever has destroyed more has won
@@ -14,7 +15,7 @@
  * Game n is the same pair of sides with the same seed in every engine. The sides change places from one round to the next.
  */
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs, promisify } from 'node:util'
 import { G, NAMEKEY, REPAIRS } from '../../src/engine/all.ts'
 import { start } from '../start.ts'
@@ -30,15 +31,16 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     games: { type: 'string', default: '0-77' }, to: { type: 'string' }, map: { type: 'string', default: 'tournament desert' }, minutes: { type: 'string', default: '30' }, level: { type: 'string', default: '2' }, optimized: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
-    'at-once': { type: 'string', default: '4' }, one: { type: 'string' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, compare: { type: 'string' },
+    'at-once': { type: 'string', default: '4' }, one: { type: 'string' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' },
   },
 })
 const read = (path: string): Battle[] => readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Battle)
 
 if (values.compare) {
-  // Those that both have played: then the sides are the same.
-  const [here, there] = values.compare.split(',').map(read) as [Battle[], Battle[]], inBoth = (one: Battle[], other: Battle[]): Battle[] => one.filter(({ game }) => other.some(battle => battle.game === game))
+  const [here, there] = values.compare.split(',').map(read) as [Battle[], Battle[]]
   compare(inBoth(here, there), inBoth(there, here))
+} else if (values.table) {
+  writeTable(values.to!, values.table.split(',').map(read))
 } else if (!folder) throw new Error('usage: node judge/seconds/battles.ts <folder of Zero Hour> --games 0-199 --to FILE | --compare FILE,FILE')
 else if (values.one !== undefined) {
   console.log(JSON.stringify(play(folder, Number(values.one))))
@@ -115,19 +117,44 @@ function between(a: readonly number[], b: readonly number[]): { a: number; b: nu
   const spread = (squares(a, x) + squares(b, y)) / Math.max(1, a.length + b.length - 2), error = Math.sqrt(spread * (1 / Math.max(1, a.length) + 1 / Math.max(1, b.length)))
   return { a: x, b: y, sigma: error ? (y - x) / error : x === y ? 0 : Infinity, doubt: 2 * error }
 }
-function compare(here: readonly Battle[], there: readonly Battle[]): void {
-  const sides = [...new Set(here.flatMap(({ sides }) => sides))], both = (battle: Battle): Score[] => battle.scores
-  const rows: [string, readonly number[], readonly number[]][] = [
-    ['ends within the time, of 100', here.map(({ isOver }) => 100 * Number(isOver)), there.map(({ isOver }) => 100 * Number(isOver))], ['minutes', here.map(({ seconds }) => seconds / 60), there.map(({ seconds }) => seconds / 60)],
-    ['the first one wins, of 100', here.filter(({ winner }) => winner >= 0).map(({ winner }) => 100 * Number(winner === 0)), there.filter(({ winner }) => winner >= 0).map(({ winner }) => 100 * Number(winner === 0))],
-    ...WHAT.map((what): [string, number[], number[]] => [what, here.flatMap(battle => both(battle).map(score => score[what])), there.flatMap(battle => both(battle).map(score => score[what]))]),
-    // What goes by the minute says more than what there is at the end, which goes with how long it was.
-    ...WHAT.map((what): [string, number[], number[]] => [`${what} a minute`, here.flatMap(battle => both(battle).map(score => 60 * score[what] / battle.seconds)), there.flatMap(battle => both(battle).map(score => 60 * score[what] / battle.seconds))]),
-  ]
+interface Row { name: string; /** Which side, for how often it wins */ side?: string; a: number; b: number; sigma: number; doubt: number }
+function rowsOf(here: readonly Battle[], there: readonly Battle[]): Row[] {
+  const sides = [...new Set(here.flatMap(({ sides }) => sides))], minute = (what: keyof Score) => ({ scores, seconds }: Battle): number[] => scores.map(score => 60 * score[what] / seconds)
+  const firstWins = (all: readonly Battle[]): number[] => all.filter(({ winner }) => winner >= 0).map(({ winner }) => 100 * Number(winner === 0))
   const wins = (all: readonly Battle[], side: string): number[] => all.filter(({ sides: [a, b], winner }) => a !== b && winner >= 0 && (a === side || b === side)).map(({ sides, winner }) => 100 * Number(sides[winner] === side))
-  for (const side of sides) rows.push([`${side} wins, of 100`, wins(here, side), wins(there, side)])
-  const results = rows.map(([name, a, b]) => ({ name, ...between(a, b) })), far = results.filter(({ sigma }) => Math.abs(sigma) > 3)
+  const row = (name: string, of: (all: readonly Battle[]) => number[], side?: string): Row => ({ name, ...(side ? { side } : {}), ...between(of(here), of(there)) })
+  return [
+    row('ends within the time, of 100', all => all.map(({ isOver }) => 100 * Number(isOver))), row('minutes', all => all.map(({ seconds }) => seconds / 60)), row('the first one wins, of 100', firstWins),
+    ...WHAT.map(what => row(what, all => all.flatMap(({ scores }) => scores.map(score => score[what])))),
+    // What goes by the minute says more than what there is at the end, which goes with how long it was.
+    ...WHAT.map(what => row(`${what} a minute`, all => all.flatMap(minute(what)))), ...sides.map(side => row(`${side} wins, of 100`, all => wins(all, side), side)),
+  ]
+}
+/** Those that both have played: then the sides are the same. */
+function inBoth(one: readonly Battle[], other: readonly Battle[]): Battle[] { return one.filter(({ game }) => other.some(battle => battle.game === game)) }
+
+function compare(here: readonly Battle[], there: readonly Battle[]): void {
+  const results = rowsOf(here, there), far = results.filter(({ sigma }) => Math.abs(sigma) > 3)
   console.log(`${here.length} battles here, ${there.length} there. ${far.length === 0 ? 'Nothing differs by more than chance' : `${far.length} of ${results.length} differ by more than chance`}: ${results.filter(({ sigma }) => Math.abs(sigma) > 2).length} of ${results.length} lie beyond two standard errors, where chance alone puts ${(0.046 * results.length).toFixed(1)}`)
   console.log(`${'here'.padStart(44)}${'there'.padStart(10)}${'doubt'.padStart(10)}`)
   for (const { name, a, b, sigma, doubt } of results) console.log(`${name.padEnd(34)}${a.toFixed(1).padStart(10)}${b.toFixed(1).padStart(10)}${`± ${doubt.toFixed(1)}`.padStart(10)}${Math.abs(sigma) > 3 ? '  DIFFERENT' : Math.abs(sigma) > 2 ? '  ?' : ''}`)
+}
+
+/** The table of the document, which names nobody: each list of battles beside the one before it, since one thing is changed from each to the next. */
+function writeTable(path: string, lists: readonly Battle[][]): void {
+  const COLUMNS = ['Original in TypeScript', 'Original in Rust', 'Optimized in Rust', 'the same with 60 steps'], BEGIN = '<!-- judge/seconds/battles.ts --table writes from here -->', END = '<!-- battles to here -->'
+  const SHARES = ['ends within the time, of 100', 'minutes', 'the first one wins, of 100'], SAYS = ['Of 100 battles end within 30 minutes', 'Minutes', 'Of 100 the one in the first place wins']
+  const MINUTES = WHAT.map(what => `${what} a minute`), ALSO = ['Earned a minute', 'Spent a minute', 'Units built a minute', 'Buildings built a minute', 'Units lost a minute', 'Buildings lost a minute']
+  const pairs = lists.slice(1).map((list, i) => rowsOf(inBoth(lists[i]!, list), inBoth(list, lists[i]!))), own = rowsOf(lists[0]!, lists[0]!), rowOf = (rows: readonly Row[], name: string): Row => rows.find(row => row.name === name)!
+  const show = ({ b, doubt, sigma }: Row, part: number): string => `${(b * part).toFixed(0)} ± ${(doubt * part).toFixed(0)}${Math.abs(sigma) > 3 ? ' **differs**' : ''}`
+  const lines = [
+    `| | ${COLUMNS.slice(0, lists.length).join(' | ')} |`, `|---|${lists.map(() => '---:|').join('')}`, `| Battles | ${lists.map(({ length }) => length).join(' | ')} |`,
+    ...SHARES.map((name, i) => `| ${SAYS[i]} | ${[rowOf(own, name).a.toFixed(0), ...pairs.map(rows => show(rowOf(rows, name), 1))].join(' | ')} |`),
+    // No amounts of the game: each as a share of the first column.
+    ...MINUTES.map((name, i) => `| ${ALSO[i]} | ${['100 of 100', ...pairs.map(rows => show(rowOf(rows, name), 100 / rowOf(own, name).a))].join(' | ')} |`),
+    `| The side whose share of wins changes most, in standard errors | | ${pairs.map(rows => Math.max(...rows.filter(({ side }) => side).map(({ sigma }) => Math.abs(sigma))).toFixed(1)).join(' | ')} |`,
+  ]
+  const [before, rest] = readFileSync(path, 'utf8').split(BEGIN)
+  if (rest === undefined) throw new Error(`${path} has no place for the table: ${BEGIN}`)
+  writeFileSync(path, `${before}${BEGIN}\n\n${lines.join('\n')}\n\n${END}${rest.split(END)[1]}`)
 }

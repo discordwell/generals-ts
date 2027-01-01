@@ -27,7 +27,27 @@ The same is what lies within one step of 60, or within 1 of 100 for what adds up
 
 ## Whole battles
 
-`node judge/seconds/battles.ts <folder> --games 0-233 --to FILE` lets computer players fight, each side against each, and keeps who wins, how long it takes and what is earned, built and lost. Game number n is the same pair with the same seed in every engine. `--compare FILE,FILE` says what differs by more than chance leaves open. A battle takes some ten seconds of a processor in TypeScript.
+`node judge/seconds/battles.ts <folder> --games 0-233 --to FILE` lets computer players fight, each side against each, and keeps who wins, how long it takes and what is earned, built and lost. Game number n is the same pair with the same seed in every engine. `--compare FILE,FILE` says what differs by more than chance leaves open. With `--engine "rust/x run seconds" --rate 60 --rules optimized` the engine in Rust plays them, from the settings alone. A battle takes some minutes of a processor in TypeScript and less than one in Rust.
+
+Two hard computers on a map for two, each of the twelve sides against each and against itself, up to 30 minutes. Each column stands beside the one before it, with the same battles: what lies within the doubt, two standard errors, is chance.
+
+<!-- judge/seconds/battles.ts --table writes from here -->
+
+| | Original in TypeScript | Original in Rust | Optimized in Rust | the same with 60 steps |
+|---|---:|---:|---:|---:|
+| Battles | 78 | 155 | 154 | 155 |
+| Of 100 battles end within 30 minutes | 74 | 76 ± 14 | 69 ± 10 | 74 ± 10 |
+| Minutes | 24 | 23 ± 2 | 24 ± 1 | 23 ± 1 |
+| Of 100 the one in the first place wins | 55 | 55 ± 16 | 58 ± 11 | 45 ± 11 |
+| Earned a minute | 100 of 100 | 106 ± 6 | 108 ± 4 | 108 ± 4 |
+| Spent a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 106 ± 5 |
+| Units built a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 104 ± 5 |
+| Buildings built a minute | 100 of 100 | 105 ± 6 | 102 ± 5 | 107 ± 5 |
+| Units lost a minute | 100 of 100 | 101 ± 7 | 105 ± 5 | 104 ± 6 |
+| Buildings lost a minute | 100 of 100 | 101 ± 17 | 98 ± 12 | 102 ± 12 |
+| The side whose share of wins changes most, in standard errors | | 1.5 | 1.9 | 1.9 |
+
+<!-- battles to here -->
 
 ## Scripts of maps
 
