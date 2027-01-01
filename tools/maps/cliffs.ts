@@ -14,8 +14,8 @@ export interface Cliffs {
 
 /** Steps between the corners of a cell from which on it counts as steep. */
 const STEEP = 11
-/** The numbers in the file have 16 bits. The original reads 15 of them, and draws the cells with higher ones as if they had none. */
-const MOST = 65000
+/** The numbers in the file have 16 bits. The original has room for 32,384 (NUM_CLIFF_INFO), writes behind it when there are more, and ends. So only maps that are too large for it anyway get more. */
+const MOST = 65000, MOST_OF_ORIGINAL = 32383, CELLS_OF_ORIGINAL = 1150 ** 2
 /** 32 points of the picture lie on a cell. */
 const CELL = 32 / 2048
 
@@ -61,7 +61,8 @@ export function layCliffs(heights: Uint8Array, kinds: Uint8Array, width: number,
   }
   // When there are more of them than numbers, the steepest have them.
   let least = STEEP
-  for (let sum = counts.subarray(STEEP).reduce((all, count) => all + count, 0); sum > MOST; least++) sum -= counts[least]!
+  const most = (width - 2 * border) * (height - 2 * border) > CELLS_OF_ORIGINAL ? MOST : MOST_OF_ORIGINAL
+  for (let sum = counts.subarray(STEEP).reduce((all, count) => all + count, 0); sum > most - 1; least++) sum -= counts[least]!
 
   const high = Float32Array.from(heights), soft = around(high, width, 3, false), foot = around(around(high, width, 9, true), width, 7, false)
   for (let j = 1; j < height - 2; j++) {

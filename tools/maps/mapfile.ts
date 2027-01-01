@@ -59,6 +59,39 @@ export function isCliff(heights: Uint8Array, width: number, k: number): boolean 
   return (Math.max(a, b, c, d) - Math.min(a, b, c, d)) * 0.625 > 9.8
 }
 
+/**
+ * For each cell whether it is closed: too steep, or a hollow or a top among the mountains where nobody gets on the ground. Left open, those fall into thousands of pieces, which the path finder of the original has no numbers for
+ * (it has 16,383, and room for 24,000 while it counts), and somebody could put a building there from the air that nobody gets to.
+ */
+function closedCells({ width, height, border, heights, starts }: MapFile): Uint8Array {
+  const steep = new Uint8Array(width * height), wide = new Uint8Array(width * height).fill(1), closed = new Uint8Array(width * height).fill(1)
+  const around = (k: number, reach: number, visit: (near: number) => void): void => {
+    const i = k % width, j = (k - i) / width
+    for (let y = Math.max(0, j - reach); y <= Math.min(height - 1, j + reach); y++) for (let x = Math.max(0, i - reach); x <= Math.min(width - 1, i + reach); x++) visit(y * width + x)
+  }
+  for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) {
+    const k = j * width + i
+    if (!isCliff(heights, width, k)) continue
+    steep[k] = 1
+    around(k, 1, near => { wide[near] = 0 }) // Beside a cliff the path finder closes a cell more.
+  }
+  const way: number[] = []
+  const reach = (k: number): void => {
+    if (!wide[k]) return
+    wide[k] = 0
+    way.push(k)
+  }
+  for (const { at: [x, y] } of starts) reach((Math.floor(y / 10) + border) * width + Math.floor(x / 10) + border)
+  for (let k = way.pop(); k !== undefined; k = way.pop()) {
+    around(k, 2, near => { closed[near] = steep[near]! })
+    if (k % width > 0) reach(k - 1)
+    if (k % width < width - 1) reach(k + 1)
+    if (k >= width) reach(k - width)
+    if (k < width * (height - 1)) reach(k + width)
+  }
+  return closed
+}
+
 /** FLAG_VAL of WorldHeightMap.h, behind each blend. */
 const FLAG_VAL = 0x7ada0000
 
@@ -95,8 +128,8 @@ export function writeMap(map: MapFile): Uint8Array {
   chunk('BlendTileData', 8, () => {
     const { tiles, blendOf, extraOf, blends, first, count } = layTiles(map.kinds, width, height, map.textures)
     const { cliffOf, cliffs } = layCliffs(heights, map.kinds, width, border, map.textures, k => extraOf[k] !== 0)
-    const isClosed = new Uint8Array(height * ((width + 7) >> 3))
-    for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) if (isCliff(heights, width, j * width + i)) isClosed[j * ((width + 7) >> 3) + (i >> 3)]! |= 1 << (i & 7)
+    const isClosed = new Uint8Array(height * ((width + 7) >> 3)), cells = closedCells(map)
+    for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) if (cells[j * width + i]) isClosed[j * ((width + 7) >> 3) + (i >> 3)]! |= 1 << (i & 7)
     out.writeInt(size)
     for (const numbers of [tiles, blendOf, extraOf, cliffOf]) out.writeArrayOfBytes(new Uint8Array(numbers.buffer), size * 2)
     out.writeArrayOfBytes(isClosed, isClosed.length)
