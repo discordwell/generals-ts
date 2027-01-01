@@ -167,6 +167,35 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const grown = (['engine', 'objects', 'buffers', 'page'] as const).reduce((sum, name) => sum + last[name]! - first[name]!, 0)
     check(grown < 600, `in two minutes of the game the page holds ${grown.toFixed()} MB more`)
   },
+  /** The longest steps of ten minutes, and who takes the time: the engine in Rust, or the page that reads what it says. By --only steps, since it takes that long */
+  async steps({ game, wait, check }) {
+    await game.ask(() => {
+      const logic = rust as unknown as { exports: { play_frame(): void }; UPDATE(): void }, { UPDATE } = logic, { play_frame } = logic.exports, all: { frame: number; engine: number; page: number }[] = []
+      let engine = 0
+      logic.exports = { ...logic.exports, play_frame() {
+        const began = performance.now()
+        play_frame()
+        engine += performance.now() - began
+      } }
+      logic.UPDATE = function () {
+        const began = performance.now()
+        engine = 0
+        UPDATE.call(this)
+        all.push({ frame: Engine.G.TheGameLogic!.getFrame(), engine, page: performance.now() - began - engine })
+      }
+      Object.assign(self, { allSteps: all })
+    }, null)
+    for (let minute = 1; minute <= 10; minute++) {
+      await wait(1800)
+      const { text, worst } = await game.ask(() => {
+        const all = (self as unknown as { allSteps: { frame: number; engine: number; page: number }[] }).allSteps.splice(0), middle = (list: number[]): number => list.toSorted((a, b) => a - b)[list.length >> 1] ?? 0
+        const longest = all.toSorted((a, b) => b.engine + b.page - a.engine - a.page).slice(0, 4)
+        return { worst: longest[0]!.engine + longest[0]!.page, text: `the middle one ${middle(all.map(it => it.engine)).toFixed(1)} ms in the engine and ${middle(all.map(it => it.page)).toFixed(1)} in the page; the longest: ${longest.map(it => `${it.engine.toFixed()} + ${it.page.toFixed()} at ${it.frame}`).join(', ')}` }
+      }, null)
+      console.log(`    minute ${minute}: ${text}`)
+      check(worst < 500, `no step of minute ${minute} takes half a second`)
+    }
+  },
   /** The list beside the picture (src/rust/match/list.ts) says who lives, and of the others no more. */
   async list({ game, check, shot, count }) {
     const { page } = game as unknown as { page: Page }, rows = page.locator('.armies li')

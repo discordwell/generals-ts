@@ -234,6 +234,8 @@ export function makeEyes() {
   beside(G.TheRadar!, 'createEvent', (_, type) => witness('marked', nameIn(Engine.RadarEventType, type)))
   beside(G.TheInGameUI!, 'addFloatingText', () => witness('marked', 'a number that rises'))
 
+  /** More enemies than these are not told of one by one. */
+  const MANY = 300
   const sounds: string[] = []
   const audio = G.TheAudio!
   const add = audio.addAudioEvent
@@ -282,11 +284,15 @@ export function makeEyes() {
         money: player.getMoney().countMoney(), earned: player.getScoreKeeper().getTotalMoneyEarned(), trained: player.getScoreKeeper().getTotalUnitsBuilt(), lost: player.getScoreKeeper().getTotalUnitsLost(), killed: player.getScoreKeeper().getTotalUnitsDestroyed(), power: player.getEnergy().getProduction() - player.getEnergy().getConsumption(), rank: player.getRankLevel(), sciencePoints: player.getSciencePurchasePoints(), hasRadar: isRadarOn(),
         hasIdleWorker: eyes.window('ControlBar.wnd:ButtonIdleWorker')?.isEnabled ?? false,
       })
+      const foes: GameObject[] = []
       for (let object = logic.getFirstObject(); object; object = object.getNextObject()) {
         if (object.isEffectivelyDead() || roleOf(object.getTemplate()) === 'other') continue
         if (object.getControllingPlayer() === player) seen.mine.push(thingOf(object))
-        else if (object.getTeam() && player.getRelationship(object.getTeam()) === Relationship.ENEMIES) seen.enemies.push(thingOf(object))
+        else if (object.getTeam() && player.getRelationship(object.getTeam()) === Relationship.ENEMIES) foes.push(object)
       }
+      // Of thousands nobody looks at all: the nearest to one's own base do.
+      const home = seen.mine.find(({ isBuilding }) => isBuilding) ?? seen.mine[0], far = (foe: GameObject): number => Math.hypot(foe.getPosition()!.x - home!.x, foe.getPosition()!.y - home!.y)
+      seen.enemies = (foes.length > MANY && home ? foes.map(foe => ({ foe, away: far(foe) })).sort((a, b) => a.away - b.away).slice(0, MANY).map(({ foe }) => foe) : foes).map(thingOf)
       const bar = G.TheControlBar!
       const add = (windows: readonly (Window | null)[], row: Button['row']): void => {
         for (const window of windows) {
