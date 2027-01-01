@@ -1,10 +1,15 @@
 // Our side of an evening for many (docs/evening.md): what whoever sits beside the host reads, what is mended, and that nobody is thrown out by it. Everything breaks here without a machine.
 
 import assert from 'node:assert/strict'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import type { RoomSeen } from '../src/net/room.ts'
-import { lacking } from '../tools/evening-side.ts'
+import { isInUse, lacking, play, read, wipeEach } from '../tools/evening-side.ts'
+import { leadTo } from '../tools/machine.ts'
 import { type Beat, partOf } from '../tools/side/eye.ts'
+import { isNewEnough, prepare } from '../tools/side/needs.ts'
 import { answer } from '../tools/side/page.ts'
 import { type Deed, FOUR, Watch, type Who } from '../tools/side/watch.ts'
 
@@ -140,6 +145,40 @@ test('when somebody has said how, the address of the evening is led to the secon
   // Now it answers there, and the old links are good again.
   trial.isLed = true
   assert.deepEqual(trial.run(90), { colour: 'well', text: 'All is well. 64 of 64 are here.' })
+})
+
+test('the address is led to the second relay too when only what stands before the first one is dead, but not when its people get there', () => {
+  const shut = (trial: Trial): void => {
+    const door = trial.watch.door.bind(trial.watch)
+    trial.watch.door = (who, isOpen, now) => door(who, isOpen && who !== 'relay1', now)
+  }
+  const trial = new Trial(true)
+  trial.run(10)
+  shut(trial)
+  trial.roomAt = 'relay2'
+  trial.run(50)
+  assert.deepEqual(trial.deeds, [])
+  trial.run(60)
+  assert.deepEqual(trial.deeds, [{ kind: 'lead', who: 'relay2' }])
+
+  const other = new Trial(true)
+  other.run(10)
+  shut(other)
+  other.run(200)
+  assert.deepEqual(other.deeds, [], 'only our own way there is broken')
+})
+
+test('people who come by a name need no other link when it leads to the second relay', () => {
+  const trial = new Trial(true)
+  trial.watch.name(true, trial.now)
+  trial.run(10)
+  trial.is.relay1 = 'cut'
+  trial.roomAt = 'relay2'
+  trial.watch.name(false, trial.now)
+  assert.equal(trial.run(30).button?.link, 'https://b/gocode')
+  trial.watch.name(true, trial.now)
+  const { colour, text, button } = trial.run(5)
+  assert.deepEqual([colour, text, button], ['wait', 'The first relay cannot be reached. The room is at the other one.', undefined])
 })
 
 test('where there is no second relay nobody is told that it takes over', () => {
@@ -300,6 +339,86 @@ test('before the evening everything that is missing is a sentence', () => {
     'The first relay has only 0.9 GB free on its disk. 5 are needed.', 'The first relay: Everybody comes from one address.', 'The first relay does not reach the second machine.', 'The first relay does not reach the other one.',
     'The second relay does not answer at its address: what stands before it does not lead there.', 'The second machine cannot be reached by ssh, or has no Node 24.',
   ])
+})
+
+const values: Parameters<typeof read>[1] = { pages: '', until: '', anew: false, port: '8080', 'machine-port': '8100', 'side-port': '47090', lead: '', ssh: '', name: '', environment: [], browser: '' }
+test('an evening may have no second relay and no second machine, but none of the four twice', () => {
+  const { relays, machines } = read(['r1=https://a', '-', 'm1', '-'], values)
+  assert.deepEqual([relays, machines], [[{ name: 'r1', url: 'https://a' }, null], [{ name: 'm1' }, null]])
+  assert.throws(() => read(['r1=https://a', 'r2=https://b', 'm1', 'm1'], values), /same machine/)
+})
+
+test('a machine that is no longer one of the four is wiped with them, and the next evening has other secrets', () => {
+  const first = read(['r1=https://a', 'r2=https://b', 'm1', 'm2'], values), next = read(['r1=https://a', 'r2=https://b', 'm3', 'm2'], values, first)
+  assert.deepEqual([first.former, next.former, next.pass, next.relayKey], [undefined, ['m1'], first.pass, first.relayKey])
+  const after = read(['r1=https://a', 'r2=https://b', 'm1', 'm2'], values, { ...next, isOver: true })
+  assert.deepEqual(after.former, ['m3'])
+  for (const secret of ['key', 'relayKey', 'secret', 'pass'] as const) assert.notEqual(after[secret], first[secret], secret)
+})
+
+test('one machine that is dead keeps the others from nothing when all is wiped', async () => {
+  const left = await wipeEach([['r1', async () => '', ', and the key is gone'], ['m1', async () => { throw new Error('m1: cannot be reached by ssh') }], ['m2', async () => 'the folder']])
+  assert.deepEqual(left.map(({ isClean }) => isClean), [true, false, false])
+  assert.deepEqual([left[0]!.text, left[2]!.text], ['r1: nothing is left, and the key is gone', 'm2: STILL THERE: the folder'])
+  assert.match(left[1]!.text, /^m1: NOT WIPED.*cannot be reached/)
+})
+
+test('when the machine with the two pages cannot be reached that is a sentence, and our side goes on', async () => {
+  const evening = read(['r1=https://a', 'r2=https://b', 'm1', 'm2'], { ...values, pages: 'nobody.invalid:/game' })
+  const [wrong, ...more] = await play(evening, { beats: new Map(), cannot: '' })
+  assert.match(wrong!, /^The two pages that try the evening could not begin: nobody\.invalid/)
+  assert.deepEqual(more, [])
+})
+
+test('what is put there anew throws nobody out', () => {
+  assert.deepEqual(['leads', 'waits', '', '{"rooms":1,"players":2,"watchers":0}', '{"rooms":0,"players":0}'].map(isInUse), [true, false, false, true, false])
+})
+
+test('a machine that plays finds its new other one at the new address', { skip: process.platform !== 'linux' }, async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'evening-side-')), place = join(folder, 'match-machine'), said = join(place, 'said'), { PATH } = process.env
+  mkdirSync(place)
+  // In the place of ssh: that machine is this folder.
+  writeFileSync(join(folder, 'ssh'), `#!/bin/bash\ncd '${folder}'\nHOME=$PWD exec bash -s\n`)
+  chmodSync(join(folder, 'ssh'), 0o755)
+  writeFileSync(join(place, 'tunnel.mjs'), `import { appendFileSync } from 'node:fs'\nappendFileSync('said', process.pid + ' ' + process.ppid + ' ' + process.argv.slice(2).join(' ') + '\\n')\nsetInterval(() => {}, 1000)\n`)
+  const lines = (): string[][] => existsSync(said) ? readFileSync(said, 'utf8').trim().split('\n').map(line => line.split(' ')) : []
+  const isAlive = (pid: string): boolean => {
+    try {
+      return process.kill(Number(pid), 0)
+    } catch {
+      return false
+    }
+  }
+  const comes = async (count: number): Promise<void> => { for (let i = 0; lines().length < count && i < 100; ++i) await new Promise(done => setTimeout(done, 100)) }
+  process.env.PATH = `${folder}:${PATH}`
+  try {
+    await leadTo('m2', 8100, 'https://old')
+    await comes(1)
+    await leadTo('m2', 8100, 'https://new')
+    await comes(2)
+    assert.deepEqual(lines().map(([, , ...words]) => words), [['8101', 'https://old'], ['8101', 'https://new']])
+    assert.deepEqual(lines().map(([pid]) => isAlive(pid!)), [false, true])
+  } finally {
+    process.env.PATH = PATH
+    for (const pid of lines().flatMap(([own, loop]) => [loop!, own!])) if (isAlive(pid)) process.kill(Number(pid), 'SIGKILL')
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+test('a machine on which something is missing that nobody may install there is a sentence, and an old Node is not enough', { skip: process.platform !== 'linux' }, async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'evening-side-')), { PATH } = process.env
+  // It has curl and nothing else.
+  for (const [name, at] of [['bash', '/bin/bash'], ['curl', '/bin/true']] as const) symlinkSync(at, join(folder, name))
+  writeFileSync(join(folder, 'ssh'), `#!/bin/bash\nHOME='${folder}' PATH='${folder}' exec /bin/bash -s\n`)
+  chmodSync(join(folder, 'ssh'), 0o755)
+  process.env.PATH = `${folder}:${PATH}`
+  try {
+    await assert.rejects(prepare('m1', folder), ({ message }: Error) => /^m1: .*these are missing, and cannot be installed from here:.* git/.test(message) && !/ curl/.test(message))
+  } finally {
+    process.env.PATH = PATH
+    rmSync(folder, { recursive: true, force: true })
+  }
+  assert.deepEqual(['v24.1.0', 'v25.0.0', 'v22.9.0', ''].map(isNewEnough), [true, true, false, false])
 })
 
 test('the page beside the host is there for whoever has the secret, and for nobody else', () => {

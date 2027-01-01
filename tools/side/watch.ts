@@ -243,7 +243,7 @@ export class Watch {
       else if (isDeaf && who === 'relay1' && this.tried.has('lead')) is(3, heardAt, 'The first relay is gone, and the address of the evening leads to the second one.', time => `The first relay is back after ${time}. Is the address of the evening to lead there again?`, true)
       // The guests come all the same.
       else if (isDeaf) is(1, heardAt, `We cannot see ${name.toLowerCase()}, but it answers.`, time => `We could not see ${name.toLowerCase()} for ${time}, but it answered.`, true)
-      else if (isShut && now - wellSince > SETTLED && now - shutAt > QUIET && now - this.blindAt > 2 * DEAF) is(2, shutAt, `${name} runs, but nobody gets to it: what stands before it is dead.${helped}`, time => `Nobody got to ${name.toLowerCase()} for ${time}. It is well again.`)
+      else if (isShut && now - wellSince > SETTLED && now - shutAt > QUIET && now - this.blindAt > 2 * DEAF) is(2, shutAt, `${name} runs, but nobody gets to it: what stands before it is dead.${helped}`, time => who === 'relay1' && this.tried.has('lead') ? `Nobody got to the first relay for ${time}. The address of the evening leads to the second one now.` : `Nobody got to ${name.toLowerCase()} for ${time}. It is well again.`)
       if (!beat || isDeaf) continue
       if (beat.disk.free < LITTLE_DISK) all.push({ key: `${who} disk`, isQuiet: true, now: `The disk of ${name.toLowerCase()} is almost full.`, over: time => `The disk of ${name.toLowerCase()} was almost full for ${time}.` })
       if (beat.memory.free < LITTLE_MEMORY) all.push({ key: `${who} memory`, isQuiet: true, least: 10 * SECOND, now: `${name} has hardly any memory left.`, over: time => `${name} had hardly any memory for ${time}.` })
@@ -377,7 +377,7 @@ export class Watch {
         : { colour: 'act', text: 'There is no machine for the match. The host takes the tick from Anti-maphack in the room, and everybody can play.', button: { kind: 'again', text: 'Start the machines again' } }
     }
     // When the name of the evening has been led to the second one the old links are good again.
-    if (isLost('relay1') && this.four.relay1.isShut && this.roomAt === 'relay2' && this.room && since('relay1') > 10 * SECOND) {
+    if (isLost('relay1') && !this.named?.isOurs && this.four.relay1.isShut && this.roomAt === 'relay2' && this.room && since('relay1') > 10 * SECOND) {
       return { colour: 'wait', text: `The first relay is gone, and all go on at the second one. ${this.count(now)} Whoever opens the link for the first time needs a new one.`, button: { kind: 'copy', text: 'Copy the new link', link: `${urls.relay2}/${this.room.code}` } }
     }
     if (this.troubles.has('name') && !isLost('relay1') && this.room) {
@@ -395,7 +395,9 @@ export class Watch {
   /** One thing, or nothing. Whoever asks does it before he asks again. */
   next(now: number): Deed | null {
     const { relay1, relay2 } = this.four, isSecondWell = this.has('relay2') && now - relay2.answeredAt < DEAF && !relay2.isShut
-    if (this.options.canLead && relay1.isShut && now - Math.max(relay1.shutAt, relay1.answeredAt) > GONE && isSecondWell && this.may('lead', now, CLEANS)) return { kind: 'lead', who: 'relay2' }
+    // When only what stands before it is dead it answers from within all the same. With people in its room it is our own way there that is broken.
+    const hasGuests = now - relay1.answeredAt < DEAF && this.roomAt === 'relay1' && this.here > 0
+    if (this.options.canLead && relay1.isShut && now - relay1.shutAt > GONE && !hasGuests && isSecondWell && this.may('lead', now, CLEANS)) return { kind: 'lead', who: 'relay2' }
     for (const who of this.all) {
       const { beat, heardAt, answeredAt, ranAt } = this.four[who]
       if (!beat || now - heardAt > DEAF) continue // What cannot be reached cannot be mended.

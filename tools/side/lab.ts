@@ -5,9 +5,10 @@
 //                                        ssh -R can lead its doors. Its own doors are at 127.0.0.1:47443 and 47022, and one more for each of r1, r2, m1, m2. FOLDER has Zero Hour, for the browsers
 //   node tools/side/lab.ts side WORDS    node tools/evening-side.ts WORDS on ours. `up` gets the names and addresses by itself, with --calls those that play have none, and with --named people come by a name on a
 //                                        server of its own
+//   node tools/side/lab.ts bare          behind `up`: four more, as somebody has just rented them: Debian 13 and Ubuntu 24.04 with sshd and nothing else, two for root and two for a user with sudo. `side up --bare` makes the evening on these
 //   node tools/side/lab.ts down          takes them away
 //
-// The machines have no system of their own: they see that of this one, and cannot write into it.
+// The others have no system of their own: they see that of this one, and cannot write into it.
 
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -21,6 +22,8 @@ const DOORS = [...FOUR, NEW] as const
 type Doors = (typeof DOORS)[number]
 /** The server of the name by which people come. It only leads to the first relay. */
 const BY_NAME = 'https://name.evening.test'
+/** As somebody rents them, in the place of r1, r2, m1 and m2: their system, and who signs in. */
+const BARE = { b1: ['debian:13', 'root'], b2: ['ubuntu:24.04', 'guest'], b3: ['ubuntu:24.04', 'root'], b4: ['debian:13', 'guest'] } as const
 const ALL = [...DOORS, 'name', 'pages', 'side'] as const
 export type Name = (typeof ALL)[number]
 const root = resolve(import.meta.dirname, '../..')
@@ -89,11 +92,29 @@ export function leadToNew(old: (typeof FOUR)[number]): void {
   openDoor(NEW, PORTS[old])
 }
 
+const imageOf = (system: string): string => `evening-lab:${system.replace(':', '-')}`
+/** Nothing of this machine is in them but the keys. What stands before the two relays for HTTPS has a container of its own in the same network, since it needs Node. */
+function bare(): void {
+  const keys = join(LAB, 'lab')
+  for (const system of new Set(Object.values(BARE).map(([system]) => system))) {
+    execFileSync('docker', ['build', '-q', '-t', imageOf(system), '-'], { stdio: ['pipe', 'ignore', 'inherit'], input: `FROM ${system}
+RUN apt-get update && apt-get install -y --no-install-recommends openssh-server sudo && mkdir -p /run/sshd && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash -p '*' guest && echo 'guest ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/guest
+` })
+  }
+  for (const [name, [system]] of Object.entries(BARE)) {
+    docker('run', '-d', '--init', '--name', `evening-lab-${name}`, '--hostname', name, '--network', NET, '--network-alias', `${name}.evening.test`, '--network-alias', name, '-v', `${keys}:/lab:ro`, imageOf(system), '/usr/sbin/sshd', '-D', '-e', '-o', 'HostKey=/lab/host', '-o', 'AuthorizedKeysFile=/lab/id.pub', '-o', 'StrictModes=no', '-o', 'UsePAM=no')
+    if (name === 'b1' || name === 'b2') {
+      docker('run', '-d', '--name', `evening-lab-${name}-door`, '--network', `container:evening-lab-${name}`, '-v', '/usr:/usr:ro', '-v', `${dirname(dirname(process.execPath))}:/node:ro`, '-v', `${keys}:/lab:ro`, '-v', `${root}:/repository:ro`, '-w', '/', IMAGE, '/node/bin/node', '/repository/tools/side/proxy.ts', String(PORTS.r1), '/lab/key.pem', '/lab/cert.pem')
+    }
+  }
+}
 function down(): void {
   for (const name of ALL) {
     spawnSync('docker', ['rm', '-f', box(name)], { stdio: 'ignore' })
     spawnSync('sudo', ['-n', 'umount', join(LAB, 'disks', name)], { stdio: 'ignore' })
   }
+  for (const name of Object.keys(BARE)) for (const each of [`${name}-door`, name]) spawnSync('docker', ['rm', '-f', `evening-lab-${each}`], { stdio: 'ignore' })
+  for (const [system] of Object.values(BARE)) spawnSync('docker', ['rmi', imageOf(system)], { stdio: 'ignore' })
   spawnSync('docker', ['network', 'rm', NET], { stdio: 'ignore' })
   spawnSync('docker', ['rmi', IMAGE], { stdio: 'ignore' })
   rmSync(LAB, { recursive: true, force: true })
@@ -147,26 +168,28 @@ for (const port of [443, 22]) net.createServer(from => {
 /** A certificate for the doors, and keys for ssh. */
 export function makeKeys(keys: string): void {
   mkdirSync(keys, { recursive: true })
-  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${[...DOORS, 'name'].map(name => `DNS:${name}.evening.test`).join(',')}`)
+  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${[...DOORS, 'name', ...Object.keys(BARE)].map(name => `DNS:${name}.evening.test`).join(',')}`)
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'id'))
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'host'))
   writeFileSync(join(keys, 'sshd'), ['HostKey /lab/host', 'AuthorizedKeysFile /lab/id.pub', 'StrictModes no', 'UsePAM no', 'PidFile none', 'Port 22', 'SetEnv PATH=/node/bin:/usr/local/bin:/usr/bin:/bin PLAYWRIGHT_BROWSERS_PATH=/browsers'].join('\n'))
-  writeFileSync(join(keys, 'config'), ['Host *', 'IdentityFile /lab/id', 'StrictHostKeyChecking no', 'UserKnownHostsFile /dev/null', 'LogLevel ERROR'].join('\n'))
+  writeFileSync(join(keys, 'config'), [...Object.entries(BARE).flatMap(([name, [, user]]) => [`Host ${name}`, `User ${user}`]), 'Host *', 'IdentityFile /lab/id', 'StrictHostKeyChecking no', 'UserKnownHostsFile /dev/null', 'LogLevel ERROR'].join('\n'))
 }
 
 /** With these the browsers take our certificate. */
 export const browserWords = (): string => real ? '' : `--browser=--ignore-certificate-errors-spki-list=${inside('side', 'bash', '-c', 'openssl x509 -in /lab/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')}`
 /** The words for `up` on ours. */
-function words(isCalling: boolean, isNamed: boolean): string[] {
-  return [...FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', ...isNamed ? ['--name', BY_NAME] : [], '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
+function words(isCalling: boolean, isNamed: boolean, isBare: boolean): string[] {
+  return [...isBare ? ['b1=https://b1.evening.test', 'b2=https://b2.evening.test', 'b3', 'b4'] : FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', ...isNamed ? ['--name', BY_NAME] : [], '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
 }
 /** Behind `side up`: the two that play have no address, and call the relays. */
 const CALLS = '--calls'
 /** And people come by a name whose server only leads to the first relay. */
 const NAMED = '--named'
+/** On the four that were just rented. */
+const ON_BARE = '--bare'
 /** evening-side.ts on ours. Gives how it has ended. */
 export function side(...given: string[]): number {
-  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => word !== CALLS && word !== NAMED), ...(given[0] === 'up' ? words(given.includes(CALLS), given.includes(NAMED)) : []))
+  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => ![CALLS, NAMED, ON_BARE].includes(word)), ...(given[0] === 'up' ? words(given.includes(CALLS), given.includes(NAMED), given.includes(ON_BARE)) : []))
   return spawnSync(program, rest, { stdio: 'inherit' }).status ?? 1
 }
 /** What that program writes down. */
@@ -180,6 +203,7 @@ if (process.argv[1] === import.meta.filename) {
   if (command === 'up' && rest[0] && existsSync(rest[0])) up(rest[0], rest[1]?.split(','))
   else if (command === 'keys' && rest[0]) makeKeys(resolve(rest[0]))
   else if (command === 'side') process.exitCode = side(...rest)
+  else if (command === 'bare') bare()
   else if (command === 'down') down()
-  else throw new Error('usage: node tools/side/lab.ts up FOLDER [NAMES] | keys FOLDER | side WORDS | down')
+  else throw new Error('usage: node tools/side/lab.ts up FOLDER [NAMES] | bare | keys FOLDER | side WORDS | down')
 }

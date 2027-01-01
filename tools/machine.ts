@@ -61,6 +61,11 @@ export const addressesOf = (all: readonly Playing[], port: number): string => al
 /** At which address of its own a machine finds the other one. */
 export const otherOf = (one: Playing, other: Playing, port: number): string => one.other ?? (other.url ? `127.0.0.1:${port + 1}` : `${other.name}:${port}`)
 
+const tunnelTo = (port: number, url: string): string => `cat > tunnel.sh <<'END'
+#!/bin/bash
+while :; do node tunnel.mjs ${port + 1} ${JSON.stringify(url)}; sleep 1; done
+END
+`
 /** In the shell of the machine: the programs of ours that run there, whoever has started them. The one for matches beside a large one has a folder of its own, so that nobody takes it for the first one. */
 const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}$2" ] && echo "$pid"; done; }
 all='host (keep|stand) |tunnel[.]|calls[.]|run[.]sh'
@@ -73,6 +78,7 @@ export async function put(one: Playing, other: Playing | undefined, key: string,
   const words = [`port=${port}`, ...ofCaller(relays), 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
   await on(one.name, `${end}mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
   await send(packed, one.name, PLACE)
+  await on(one.name, `missing=$(ldd ${PLACE}/host 2>&1 | grep -i 'not found\\|not a dynamic' | head -2); [ -z "$missing" ] || { echo "the program that plays does not run on this Linux, which is older than the one that built it, or has another processor: $missing" >&2; exit 1; }`)
   if (save) await send(save, one.name, `${PLACE}/save`)
   // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
   await on(one.name, `set -e
@@ -88,11 +94,7 @@ cat > calls.sh <<'END'
 #!/bin/bash
 while :; do node calls.mjs ${port} secret key ${relays.map(relay => JSON.stringify(relay)).join(' ')}; sleep 1; done
 END
-cat > tunnel.sh <<'END'
-#!/bin/bash
-while :; do node tunnel.mjs ${port + 1} ${JSON.stringify(other?.url ?? '')}; sleep 1; done
-END
-cat > run.sh <<'END'
+${tunnelTo(port, other?.url ?? '')}cat > run.sh <<'END'
 #!/bin/bash
 cd "$(dirname "$0")"
 ${environment.map(word => `export ${word}\n`).join('')}${throughTunnel ? './tunnel.sh >> log 2>&1 &\n' : ''}# What was packed lies there as loose files, as a mod would, and has none in it.
@@ -101,6 +103,15 @@ exec ./host keep ${['stand', ...words].join(' ')}
 END
 chmod 700 run.sh tunnel.sh calls.sh`)
 }
+/** The other one of this machine is at another address from now on. Whoever plays here notices nothing. */
+export const leadTo = async (name: string, port: number, url: string): Promise<void> => void await on(name, `${OURS}cd ${PLACE} || exit 1
+umask 077
+rm -f tunnel.sh # The one that runs is being read.
+${tunnelTo(port, url)}chmod 700 tunnel.sh
+kill -9 $(ours 'tunnel[.]') 2> /dev/null
+setsid nohup ./tunnel.sh >> log 2>&1 < /dev/null &
+sleep 1
+kill -0 $!`)
 /** What every place of a machine can have at most. 0: see places.sh. */
 export interface Limits { places: number; processors: number; memory: number }
 /** And where several matches are played at once, behind `put`. Says what each of them may have. */

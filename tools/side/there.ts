@@ -10,6 +10,9 @@ import { type Answer, type Asked, type Beat, type EyeOptions, MARK } from './eye
 const config = (): string[] => process.env.EVENING_SSH ? ['-F', process.env.EVENING_SSH] : []
 const QUICK = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=2', '-o', 'ServerAliveCountMax=3']
 const AGAIN = 2000
+/** In the home folder there: what needs.ts has brought. It comes before what the machine has itself. */
+export const TOOLS = 'evening-tools'
+const WAY = `export PATH="$HOME/${TOOLS}/bin:$PATH"`
 
 function ended(child: ReturnType<typeof spawn>, what: string, seconds: number): Promise<void> {
   return new Promise((done, failed) => {
@@ -32,30 +35,30 @@ export async function on(name: string, script: string, { seconds = 60, hear, sig
   child.stdout.on('data', piece => (said += String(piece)))
   if (hear) createInterface(child.stderr).on('line', hear)
   else child.stderr.on('data', piece => (faults = (faults + String(piece)).slice(-500)))
-  child.stdin.on('error', () => {}).end(script)
+  child.stdin.on('error', () => {}).end(`${WAY}\n${script}`)
   await ended(child, name, seconds).catch((error: Error) => {
     throw new Error(faults.trim() ? `${error.message}: ${faults.trim()}` : error.message)
   })
   return said.trim()
 }
 
-/** Copies what is in a folder here into one in the home folder there. Where both have zstd it takes a few seconds for what a match needs, and with gzip up to half a minute, whatever the line bears. */
+/** Copies what is in a folder here into one in the home folder there, and it belongs to whoever signs in there. Who may look into that folder stays as it is. Where both have zstd it takes a few seconds for what a match needs, and with gzip up to half a minute, whatever the line bears. */
 export async function send(folder: string, name: string, place: string, seconds = 1200): Promise<void> {
   const child = spawn('bash', ['-c', `set -o pipefail
-there() { ssh \${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$@"; }
+there() { ssh \${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes -o ConnectTimeout=10 "$@"; }
 how=-z; command -v zstd > /dev/null && there "$2" 'command -v zstd' > /dev/null && how=--zstd
-tar -C "$1" $how -c . | there "$2" "mkdir -p $3 && tar -C $3 $how -x"`, 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
+tar -C "$1" $how -c . | there "$2" "mkdir -p $3 && tar -C $3 --no-same-owner --no-overwrite-dir $how -x"`, 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
   await ended(child, `${name}: to copy everything there`, seconds)
 }
 
 /** And back: what is in that folder there, when there is one. */
 export async function bringHome(name: string, place: string, folder: string): Promise<void> {
-  const child = spawn('bash', ['-c', 'set -o pipefail; ssh ${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$1" "mkdir -p $2 && tar -C $2 -cz ." | tar -C "$3" -xz', 'bring', name, place, folder], { stdio: 'inherit' })
+  const child = spawn('bash', ['-c', 'set -o pipefail; ssh ${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes -o ConnectTimeout=10 "$1" "mkdir -p $2 && tar -C $2 -cz ." | tar -C "$3" -xz', 'bring', name, place, folder], { stdio: 'inherit' })
   await ended(child, `${name}: to fetch ${place}`, 600)
 }
 
 /** A program there, for as long as the line holds. */
-export const lineTo = (name: string, words: string): Line => spawn('ssh', [...config(), ...QUICK, name, words], { stdio: ['pipe', 'pipe', 'ignore'] })
+export const lineTo = (name: string, words: string): Line => spawn('ssh', [...config(), ...QUICK, name, `${WAY}; ${words}`], { stdio: ['pipe', 'pipe', 'ignore'] })
 
 const eye = Buffer.from(readFileSync(new URL('eye.ts', import.meta.url))).toString('base64')
 type Line = ChildProcessByStdio<Writable, Readable, null>
