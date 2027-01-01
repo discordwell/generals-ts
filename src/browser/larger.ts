@@ -126,7 +126,7 @@ const RISE = 600
 /** So many milliseconds after the original's picture was chosen the card has its room again. Whoever only compares the two goes back before. */
 export const COMPARES = 10_000
 /** Milliseconds after which the one that draws does himself what was asked of a worker beside */
-const PATIENCE = 30_000
+const PATIENCE = 4_000
 /** Steps for each level on that way */
 export const BLURS = 8
 
