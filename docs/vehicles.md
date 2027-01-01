@@ -6,7 +6,7 @@ Nothing of the game's goes into them: one looks at its model and makes one's own
     python3 tools/models/vehicles/make.py crusader OUT.glb [--damaged] [--look FOLDER] [--grey]
     node tools/models/check.ts OUT.glb FOLDER --out FOLDER2
 
-The first makes it in some ten seconds, the same bytes each time on one machine. It needs numpy, Pillow and a C compiler. `--damaged` makes the damaged form, `--look` takes four pictures, `--grey` leaves the paint away. The second holds it against the game's, and its
+The first makes it in ten to thirty seconds, the same bytes each time on one machine. It needs numpy, Pillow and a C compiler. `--damaged` makes the damaged form, `--look` takes four pictures, `--grey` leaves the paint away. The second holds it against the game's, and its
 sheet is what counts. Shape first, in grey and from where one plays; then paint.
 
 ## What a vehicle's program has

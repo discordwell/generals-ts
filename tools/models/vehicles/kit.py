@@ -235,13 +235,16 @@ class Sky:
         return np.where(all_ > 0, light / np.maximum(all_, 1e-9), 0)
 
 def drop_hidden(v, sky):
-    """Takes away the triangles that nobody can see from above: what stands in something else, and what looks down."""
-    spots = np.array([(1, 1, 1), (8, 1, 1), (1, 8, 1), (1, 1, 8), (4, 4, 1), (1, 4, 4), (4, 1, 4)]) / np.array([3, 10, 10, 10, 9, 9, 9])[:, None]
+    """Takes away the triangles of which nobody can see any spot from above: what stands in something else, and what looks down. Spots lie closer than half a unit, so a large face with something on it stays."""
     for turns in (False, True):
         items = [(sh, M) for p in v.pieces if p.turns == turns for sh in p.sheets for M in p.places]
         if not items: continue
-        at, no = (np.concatenate([np.einsum('sk,tkj->tsj', spots, q[sh.tri]).reshape(-1, 3) for sh, M in items for q in [sh.at @ M[:3, :3].T + M[:3, 3] if k else sh.normal @ M[:3, :3].T]]) for k in (1, 0))
-        seen = sky.of(at, unit(no), turns, 70, .03, .04, alone=not turns, reach=np.inf).reshape(-1, len(spots)).max(1) > 0; i = 0; kept = {}
+        T, N = (np.concatenate([q[sh.tri] for sh, M in items for q in [sh.at @ M[:3, :3].T + M[:3, 3] if k else sh.normal @ M[:3, :3].T]]) for k in (1, 0))
+        parts = np.clip(np.ceil(np.linalg.norm(T - np.roll(T, 1, 1), axis=2).max(1) / .4), 2, 60).astype(int); at, no, of = [], [], []
+        for k in np.unique(parts):
+            b = np.array([(i, j, k - i - j) for i in range(k + 1) for j in range(k + 1 - i)]) / k * .94 + .02; on = np.nonzero(parts == k)[0]
+            at.append(np.einsum('sk,tkj->tsj', b, T[on]).reshape(-1, 3)); no.append(np.einsum('sk,tkj->tsj', b, N[on]).reshape(-1, 3)); of.append(np.repeat(on, len(b)))
+        seen = np.bincount(np.concatenate(of), sky.of(np.concatenate(at), unit(np.concatenate(no)), turns, 70, .03, .04, alone=not turns, reach=np.inf) > 0, len(T)) > 0; i = 0; kept = {}
         for sh, _ in items: n = len(sh.tri); kept[sh] = kept.get(sh, False) | seen[i:i + n]; i += n
         for sh, on in kept.items(): sh.tri = sh.tri[on]
     for p in v.pieces: p.sheets = [sh for sh in p.sheets if len(sh.tri)]
