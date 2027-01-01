@@ -269,7 +269,8 @@ A checksum goes to the relay every 100 frames. When two differ, each page keeps 
 `node tools/netpages.ts <folder of the game> --table --write` lets two real pages meet in a room and play by the mouse, over lines that the kernel makes slow and lossy, and says where the time goes from the button of the mouse to the
 picture in which the unit moves. Each part in milliseconds, middle and 95 of 100, 60 pictures a second, without the cost of drawing.
 
-With `--rust 1` the Rust engine has the frames. In a room it still has 30 steps a second, and over 125 ms a click takes as long as without it.
+With the engine in Rust (`--rust 1 --rules optimized`) a click is there sooner: an order counts in the first of the two steps that a frame has, and the unit moves in the second. Over 125 ms from the click to the picture, middle and 95 of 100: 133 and 142 ms with its 60 steps a second, 186 and 219 in the same minutes
+with the engine in TypeScript, 178 and 212 in Rust by the rules Original. 126 of them are the line. The table is the engine in TypeScript.
 
 The shortest that this design allows: the way there and back; one frame of the logic, since by the original's rules a unit that gets an order in one frame begins to move in the next; half a frame in the middle until that one closes, since
 the game has 30 a second; and half a picture until the next one is drawn. That is the way there and back and 33 + 17 + 8 = 58 ms. Some 10 more are lost to the drawing and to

@@ -5,7 +5,7 @@
 //   node tools/netpages.ts --write
 //
 // FOLDER as for tools/play.ts. --lines makes the line of each player as bad as this: milliseconds there and back / packets lost of a hundred. The last one goes for the rest too. Linux alone, with sudo (tools/netns.ts).
-// --rust 1: with ?rust, on so many threads. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
+// --rust 1: with ?rust, on so many threads. --rules optimized: or original, and without it what a room has from the start. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
 // costs no time. --draw new,old,new: in which pages a worker of its own draws, and in which the engine's (?draw=old). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -27,19 +27,20 @@ type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
 /** Of the worker of each page: what `measure` keeps. */
 declare const seen: { clicks: Click[]; differs: number | null }
-declare const unit: number
+declare const unit: number, base: { x: number; y: number }
 
 /** Moments of one click, by the clock of the machine. `shown` is the first picture in which the unit has moved at all, `full` the first that shows what the logic had at `moved`. */
 interface Click { ordered: number; back: number; cushion: number; ran: number; moved: number; shown: number; full: number }
 /** What the relay says of an order. */
 interface Passed { slot: number; came: number; closed: number }
 type Way = Click & Omit<Passed, 'slot'> & { pressed: number }
-interface Result { line: string; ways: Way[]; up: number; down: number }
+/** `lost`: what has become of the clicks that are not among `ways`. */
+interface Result { line: string; ways: Way[]; lost: string; up: number; down: number }
 
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true,
   options: {
-    rust: { type: 'string' }, in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
+    rust: { type: 'string' }, rules: { type: 'string' }, in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
     lines: { type: 'string' }, net: { type: 'string', default: '0' }, table: { type: 'boolean', default: false }, only: { type: 'string', default: '25/0,25/1,125/0,125/1,230/0,230/1' }, write: { type: 'boolean', default: false }, relay: { type: 'string' }, draw: { type: 'string', default: '' },
   },
 })
@@ -163,6 +164,7 @@ function chooseUnit(): boolean {
     G.TheTerrainLogic!.getExtent(map)
     const left = (map.lo.x + map.hi.x) / 2 - x, up = (map.lo.y + map.hi.y) / 2 - y, far = 250 / Math.hypot(left, up)
     const goal = new Coord3D(x + left * far, y + up * far, 0)
+    Object.assign(self, { base: { x, y } })
     goal.z = G.TheTerrainLogic!.getGroundHeight(goal.x, goal.y)
     G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_MOVETO).appendLocationArgument(goal)
     return true
@@ -170,6 +172,11 @@ function chooseUnit(): boolean {
   return false
 }
 const lookAtUnit = (): void => Engine.G.TheTacticalView!.lookAt(Engine.G.TheGameLogic!.findObjectByID(unit)!.getPosition()!)
+/** On a busy machine the order may not even have been carried out when the unit is asked first. Beside the base the clicks would choose houses. */
+const isInPlace = (): boolean => {
+  const thing = Engine.G.TheGameLogic!.findObjectByID(unit)!, { x, y } = thing.getPosition()!
+  return !thing.getAIUpdateInterface()!.isMoving() && Math.hypot(x - base.x, y - base.y) > 100
+}
 const isStanding = (): boolean => !Engine.G.TheGameLogic!.findObjectByID(unit)?.getAIUpdateInterface()?.isMoving()
 
 const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
@@ -229,6 +236,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
     }
     await sleep(1000)
     for (const game of games) await chooseArmy(game)
+    if (values.rules) await games[0]!.ask(rules => Engine.G.TheLAN!.RequestGameSetting('rules', rules === 'optimized' ? Engine.RULES_LARGE_BATTLES : Engine.RULES_ORIGINAL), values.rules)
     await sleep(1000)
     for (const game of games.slice(1)) await pressStart(game)
     await sleep(1000)
@@ -247,7 +255,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
     await sleep(1500)
     for (const game of games) {
       if (await game.ask(isWatching)) continue
-      await until('unit in its place', () => game.ask(isStanding), 30)
+      await until('unit in its place', () => game.ask(isInPlace), 60)
       await game.ask(lookAtUnit)
     }
     await sleep(500)
@@ -273,10 +281,14 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       })
       const now = network?.traffic(i)
       const kilobytes = (of: 'up' | 'down'): number => now ? (now[of] - traffic[i]![of]) / span / 1000 : 0
-      return { line: given[i] ?? '', ways, up: kilobytes('up'), down: kilobytes('down') }
+      const none = { 'never on the line': presses.length - clicks.length, 'never back': clicks.filter(({ back }) => back === 0).length, 'never run': clicks.filter(({ back, ran }) => back > 0 && ran === 0).length, 'no unit moved': clicks.filter(({ ran, moved }) => ran > 0 && moved === 0).length, 'never in a picture': clicks.filter(({ moved, full }) => moved > 0 && full === 0).length }
+      const lost = Object.entries(none).filter(([, count]) => count > 0).map(([what, count]) => `, ${count} ${what}`).join('')
+      return { line: given[i] ?? '', ways, lost, up: kilobytes('up'), down: kilobytes('down') }
     }))
     const differs = (await Promise.all(games.map(game => game.ask(() => seen.differs)))).find(frame => frame !== null)
     if (differs !== undefined) process.exitCode = 1
+    const played = await games[0]!.ask(() => `${Engine.Pro.repairs === 0 ? 'Original' : 'Optimized'}, ${(globalThis as { rust?: { steps: number } }).rust?.steps ?? 30} steps a second`)
+    console.log(`${values.rust === undefined ? 'TypeScript' : 'Rust'}, by the rules ${played}`)
     console.log(differs === undefined ? 'The relay has compared the checksums of all every 100 frames: no difference' : `DIFFERENT from frame ${differs}`)
     if (values.shots) {
       mkdirSync(values.shots, { recursive: true })
@@ -304,7 +316,7 @@ if (folder) {
   for (const lines of games) {
     const results = await play(lines, Number(values.seconds))
     console.log(HEAD.join('\n'))
-    for (const [i, result] of results.entries()) console.log(row(`${i}: ${result.line} (${result.ways.length} clicks)`, [result]))
+    for (const [i, result] of results.entries()) console.log(row(`${i}: ${result.line} (${result.ways.length} clicks${result.lost})`, [result]))
     if (values.table) writeFileSync(join(out, `${lines[0]!.replace('/', '-')}.json`), JSON.stringify(results))
   }
 }
