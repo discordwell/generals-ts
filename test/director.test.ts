@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Director, type Place } from '../src/rust/match/director.ts'
+import { Director, type Fight, type Place, steady } from '../src/rust/match/director.ts'
 
 const HEIGHTS = { near: 260, low: 300, usual: 390, high: 450 }
 const bases: Place[] = [{ x: 2000, y: 2000 }, { x: 4000, y: 2000 }, { x: 16000, y: 16000 }]
@@ -77,4 +77,20 @@ test('it is there before a superweapon strikes, and stays until it is over', () 
   run(director, 0, 5)
   director.launch(to, 5)
   for (const at of run(director, 5, 28, () => fight(director, { x: 9000, y: 9000 }, 60)).slice(4)) assert.ok(far(at, to) < 1)
+})
+
+test('it names the three largest fights, each once, and who meets there', () => {
+  const { director } = watching(), places = [{ x: 3000, y: 3000 }, { x: 8000, y: 3000 }, { x: 3000, y: 9000 }, { x: 12000, y: 12000 }], sizes = [12, 60, 30, 20]
+  for (const [i, at] of places.entries()) for (let shot = 0; shot < sizes[i]!; shot++) director.see({ x: at.x + 20 * (shot % 12), y: at.y }, 1)
+  director.crowd(places.flatMap((at, i) => Array.from({ length: sizes[i]! }, (_, one) => ({ x: at.x + 20 * (one % 12), y: at.y, owner: 10 * i + Number(one % 3 === 0), counts: 1 }))))
+  const fights = director.fights(3)
+  assert.deepEqual(fights.map(({ between, count }) => [between, count]), [[[10, 11], 60], [[20, 21], 30], [[30, 31], 20]])
+  assert.ok(far(fights[0]!, places[1]!) < 300)
+  assert.deepEqual(director.fights(1).length, 1)
+})
+
+test('a fight keeps its row as long as it goes on, and a new one takes the row of one that is over', () => {
+  const one = (x: number, count: number): Fight => ({ x, y: 0, between: [1, 2], count }), before = [one(0, 50), one(5000, 40), one(9000, 30)]
+  assert.deepEqual(steady(before, [one(9100, 90), one(100, 20), one(20000, 10)]).map(({ x }) => x), [100, 20000, 9100])
+  assert.deepEqual(steady(before, [one(5000, 40)]).map(({ x }) => x), [5000])
 })

@@ -29,6 +29,24 @@ export interface Stand extends Place {
 }
 /** Somebody who stands there, and whose he is. A building counts less than a unit. */
 export interface Stands extends Place { owner: number; counts: number }
+/** One of the largest fights */
+export interface Fight extends Place {
+  /** The two who have the most there, by their numbers */
+  between: readonly [number, number]
+  /** How many stand there, units and buildings */
+  count: number
+}
+/** So far apart are two of them at least, and so far may one have moved since the last look. */
+const APART = 5 * SQUARE
+const isNear = (a: Place, b: Place, far: number): boolean => Math.hypot(a.x - b.x, a.y - b.y) < far
+/** Each keeps its row as long as it goes on, so that a click finds the one that it was meant for. */
+export function steady(before: readonly Fight[], now: readonly Fight[]): Fight[] {
+  const left = [...now], rows = before.map(old => {
+    const at = left.findIndex(it => isNear(it, old, APART))
+    return at < 0 ? null : left.splice(at, 1)[0]!
+  })
+  return [...rows.map(it => it ?? left.shift()), ...left].filter(it => it !== undefined)
+}
 interface Flight { from: Place; to: Place; begun: number; takes: number; rise: number }
 /** How high it stands: over a base where nobody fights, over a great fight, over a small one, and in the middle of a long flight */
 export interface Heights { near: number; low: number; usual: number; high: number }
@@ -91,18 +109,39 @@ export class Director {
       here.set(owner, (here.get(owner) ?? 0) + counts)
     }
   }
-  /** How much there is to see: where two armies meet more than where one shoots at a wall. All but the strongest one there, times the root of how many shoot. */
-  private worthOf(at: Place, shots: number): number {
+  /** Who has how much there */
+  private sidesAt(at: Place): Map<number, number> {
     const here = new Map<number, number>(), column = Math.floor(at.x / SQUARE), row = Math.floor(at.y / SQUARE)
     for (let j = row - 1; j <= row + 1; j++) {
       for (let i = column - 1; i <= column + 1; i++) for (const [owner, counts] of this.crowds.get(j * this.across + i) ?? []) here.set(owner, (here.get(owner) ?? 0) + counts)
     }
+    return here
+  }
+  /** How much there is to see: where two armies meet more than where one shoots at a wall. All but the strongest one there, times the root of how many shoot. */
+  private worthOf(at: Place, shots: number): number {
     let all = 0, most = 0
-    for (const counts of here.values()) {
+    for (const counts of this.sidesAt(at).values()) {
       all += counts
       most = Math.max(most, counts)
     }
     return (1 + all - most) * Math.sqrt(shots)
+  }
+
+  /** Where most fight now: so many places at most, the largest fight first. */
+  fights(most: number): Fight[] {
+    const all: { at: Place; worth: number }[] = [], found: Fight[] = []
+    for (const [i, much] of this.lively.entries()) {
+      if (much < 1) continue
+      const at = { x: (i % this.across + 0.5) * SQUARE, y: (Math.floor(i / this.across) + 0.5) * SQUARE }, shots = this.around(at)
+      if (shots >= QUIET) all.push({ at, worth: this.worthOf(at, shots) })
+    }
+    for (const { at } of all.sort((a, b) => b.worth - a.worth)) {
+      if (found.length === most) break
+      const sides = [...this.sidesAt(at)].sort((a, b) => b[1] - a[1]), [one, other] = sides
+      if (!one || !other || found.some(it => isNear(it, at, APART))) continue
+      found.push({ ...(this.middle(at) ?? at), between: [one[0], other[0]], count: Math.round(sides.reduce((sum, [, counts]) => sum + counts, 0)) })
+    }
+    return found
   }
 
   /** A superweapon comes down there soon: it goes there now, unless it has just been at one. */

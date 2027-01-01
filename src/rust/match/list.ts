@@ -2,6 +2,7 @@
 // brings it back.
 
 import type { Link } from '../../browser/link.ts'
+import type { Fight } from './director.ts'
 import type { Standing } from './tally.ts'
 import type { FromList, ToList } from './match.ts'
 
@@ -22,7 +23,10 @@ const STYLE = `
   .armies li span:first-of-type { text-align: left; color: #bbb; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .armies li.seen span:first-of-type { color: #fff; font-weight: 600 }
   .armies li.attacks { background: #c01020a0 }
-  .armies.small .head, .armies.small .rest, .armies.away .head, .armies.away .rows { display: none }
+  .armies .fights { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; padding: 0 .7rem .4rem; color: #aaa }
+  .armies .fights button { display: flex; align-items: center; gap: .3rem; padding: .1rem .35rem; color: #fff }
+  .armies .fights b { min-width: 1.3rem; border-radius: .15rem; text-align: center; font-weight: 700; line-height: 1rem }
+  .armies.away .fights, .armies.small .head, .armies.small .rest, .armies.away .head, .armies.away .rows { display: none }
   .armies.away { width: auto }
   .armies.away header span { display: none }
   .armies li.out { opacity: .35; filter: grayscale(1) }
@@ -35,7 +39,7 @@ const STYLE = `
 export const textOn = (colour: number): string => (0.299 * (colour >> 16) + 0.587 * (colour >> 8 & 255) + 0.114 * (colour & 255) > 140 ? '#000' : '#fff')
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, text = '', className = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { textContent: text, className })
-function badge({ number, colour }: Standing): HTMLElement {
+function badge({ number, colour }: Pick<Standing, 'number' | 'colour'>): HTMLElement {
   const it = make('b', String(number))
   it.style.background = `#${colour.toString(16).padStart(6, '0')}`
   it.style.color = textOn(colour)
@@ -58,11 +62,11 @@ export function ranks(standings: Standing[], gone: readonly number[], isWatching
 }
 
 export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal): void {
-  const style = make('style', STYLE), all = make('div', '', 'armies'), head = make('header'), title = make('strong'), time = make('span'), follow = make('button', 'Follow the fight (F)'), names = make('div', '', 'head'), rows = make('div', '', 'rows'), list = make('ul')
+  const style = make('style', STYLE), all = make('div', '', 'armies'), head = make('header'), title = make('strong'), time = make('span'), follow = make('button', 'Follow the fight (F)'), names = make('div', '', 'head'), fights = make('div', '', 'fights'), rows = make('div', '', 'rows'), list = make('ul')
   head.append(title, time, follow)
   names.append(make('span'), make('span'), make('span', 'units'), make('span', 'built'), make('span', 'beaten'))
   rows.append(list)
-  all.append(head, names, rows)
+  all.append(head, fights, names, rows)
   all.hidden = true
   stage.append(style, all)
   // The game goes on to its own numbers some seconds later, so it stays there until somebody clicks.
@@ -79,7 +83,16 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
   }
   head.title = 'Smaller, away, and back: L'
   head.addEventListener('click', ({ target }) => void (target === follow || nextSize()))
-  const look = (number: number | null): void => link.send('match', { look: number } satisfies FromList)
+  const look = (to: FromList['look']): void => link.send('match', { look: to } satisfies FromList)
+  let meant: readonly Fight[] = []
+  /** The three largest fights, each a button that stays where it is as long as its fight goes on. */
+  const spots = [0, 1, 2].map(at => {
+    const it = make('button')
+    it.title = 'Go there'
+    it.addEventListener('click', () => look(meant[at] ?? null))
+    return it
+  })
+  fights.append('Largest fights', ...spots)
   follow.addEventListener('click', () => look(null))
   addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || all.hidden || isTypingNow) return
@@ -90,7 +103,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
 
   let isWatchingNow = false, isTypingNow = false, isDecided = false
   const entries = new Map<number, { row: HTMLElement; cells: HTMLElement[] }>(), gone: number[] = []
-  link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, isTyping, frame }) => {
+  link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, isTyping, frame, fights: now }) => {
     isTypingNow = isTyping
     if (standings.length === 0) {
       // It is over, and the next one has others.
@@ -112,6 +125,15 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
       isDecided = false
     }
     follow.hidden = isFollowing || !isWatching
+    meant = now
+    fights.hidden = now.length === 0
+    for (const [at, spot] of spots.entries()) {
+      const fight = now[at]
+      spot.hidden = !fight
+      if (!fight) continue
+      const [one, other] = fight.between.map(number => badge(standings.find(it => it.number === number) ?? { number, colour: 0 }))
+      spot.replaceChildren(one!, other!, String(fight.count))
+    }
     const alive = standings.filter(it => it.isAlive)
     title.textContent = `${alive.length} of ${standings.length} left`
     const seconds = Math.floor(frame / 30)

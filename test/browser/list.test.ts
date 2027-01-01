@@ -23,7 +23,7 @@ test('who writes to the others in a match of many armies does not move the camer
     watchMatch({ send: (_, data) => void sent.push(data), on: (_, handler) => void (hear = handler as typeof hear) }, document.body, new AbortController().signal)
     const standings = [1, 2].map(number => ({ number, colour: 0, army: '', units: 1, buildings: 1, beaten: 0, isAlive: true, isSeen: false, isMine: false, isAttacking: false }))
     return [true, false].map(isTyping => {
-      hear({ standings, isWatching: true, isFollowing: false, isCovered: false, isTyping, frame: 30 })
+      hear({ standings, isWatching: true, isFollowing: false, isCovered: false, isTyping, fights: [], frame: 30 })
       const before = document.querySelector('.armies')!.className
       for (const code of ['KeyF', 'KeyL']) dispatchEvent(new KeyboardEvent('keydown', { code }))
       return [sent.splice(0).length, document.querySelector('.armies')!.className === before]

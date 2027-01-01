@@ -1,7 +1,10 @@
 // While somebody watches a match of computers the camera goes where the director (director.ts) wants to look. Whoever scrolls, turns the wheel or clicks on the radar has it until he gives it back.
 
 import { Comfort, Coord3D, G, Region3D } from '../../engine/all.ts'
-import { Director, type Place, type Stands } from './director.ts'
+import { Director, type Fight, type Place, type Stands, steady } from './director.ts'
+
+/** So many of them the list names. */
+const FIGHTS = 3
 
 const seconds = (): number => performance.now() / 1000
 
@@ -66,6 +69,9 @@ export class Camera {
   }
 
   crowd(all: Iterable<Stands>): void { this.director.crowd(all) }
+  /** The largest ones, for the list beside the picture. */
+  fights: readonly Fight[] = []
+  lookForFights(): void { this.fights = steady(this.fights, this.director.fights(FIGHTS)).slice(0, FIGHTS) }
   /** See there. */
   get places(): number { return this.director.places }
   see(at: Place, much: number): void { this.director.see(at, much) }

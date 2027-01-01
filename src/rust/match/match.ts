@@ -7,14 +7,14 @@ import { colourEach } from '../../engine/manycolours.ts'
 import type { RustLogic } from '../logic.ts'
 import type { Asked } from './asked.ts'
 import { Camera } from './camera.ts'
-import type { Place } from './director.ts'
+import type { Fight, Place } from './director.ts'
 import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
-export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number }
-/** From there: the camera goes back to where most fight, or to the base of this number. */
-export interface FromList { look: number | null }
+export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[] }
+/** From there: the camera goes back to where most fight, to the base of this number, or to this place. */
+export interface FromList { look: number | Place | null }
 
 const CASH = 10000
 /** A part of the picture's width, behind which the list does not reach */
@@ -92,7 +92,7 @@ export class Match {
     this.tally = this.camera = this.signs = null
     this.attacks.clear()
     this.known.clear()
-    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, isTyping: false, frame: 0 } satisfies ToList)
+    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, isTyping: false, frame: 0, fights: [] } satisfies ToList)
   }
   /** Whether what runs now is a game of so many, and not the next one from the menu */
   private isOurs(): boolean {
@@ -118,6 +118,11 @@ export class Match {
     this.logic = logic
     this.names = names && new Map(names)
     link.on<FromList>('match', ({ look }) => {
+      if (look !== null && typeof look === 'object') {
+        this.camera?.show(look)
+        this.counted = 0
+        return
+      }
       const member = this.tally?.members.find(it => it.number === look)
       const place = member && this.placeOf(member)
       if (place && this.camera) {
@@ -157,7 +162,8 @@ export class Match {
     this.tally!.count()
     this.look(now)
     this.camera?.crowd(this.tally!.stands)
-    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, isTyping, frame: logic.getFrame() } satisfies ToList)
+    this.camera?.lookForFights()
+    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, isTyping, frame: logic.getFrame(), fights: this.camera?.fights ?? [] } satisfies ToList)
   }
 
   /** What the game's own bar has for whoever watches: the numbers of one player. It is the one of whom most is in the picture. */
