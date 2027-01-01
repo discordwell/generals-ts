@@ -8,7 +8,7 @@
 //   --size N          so many players, with the host
 //   --minutes LIST    of each match. Then one after the other gives up, and the host is left
 //   --arrive SECONDS  until all have opened the link, but for who comes late
-//   --draw N          so many guests draw, with the processor, and the host: two pages where it is not said, for drawing takes most of a machine. The others count only what they would draw
+//   --draw N          so many guests draw, with the processor, and the host: two pages where it is not said, for drawing takes most of a machine. The others count only what they would draw.
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --browsers LIST   the guests have these, one after the other: chromium, firefox, webkit. The host has Chromium
 //   --uneven 20       each packet of a guest comes up to so many milliseconds sooner or later
@@ -16,6 +16,7 @@
 //   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
+//   --rooms relay     the rooms are on a machine of their own, by tools/relay.ts as whoever runs one starts it, and the referee plays along there. The host makes the room himself, on a map of ours or of the game, and each page works the match out
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
 //   --rooms https://A,https://B   the evening stands already, with two relays and two machines (tools/evening-side.ts): page, rooms and match are theirs, and the guests' lines lead there as they are. --reach ADDRESS:PORT,ADDRESS:PORT
 //                     where the two are, when their names lead nowhere here, and --key HASH that of a certificate of one's own, as openssl gives it (certificate() below)
@@ -86,6 +87,7 @@ const standing = values.rooms.startsWith('https://') ? values.rooms.split(',').m
 }) : []
 if (standing.length > 0 && values.browsers !== 'chromium') throw new Error('At an evening that stands the lines go on as they are, and only Chromium finds its way through them: --browsers chromium')
 const isServer = values.rooms === 'server' || standing.length > 0, crowd = Number(values.crowd)
+const isRelay = values.rooms === 'relay', isMadeByHost = isRelay || standing.length > 0
 /** The line of all who have no page, one for each of their connections as good as this. */
 const OF_THE_OTHERS: Line = { delay: 60, loss: 1 }
 const map = values.map || (Number(values.size) + crowd > 8 ? 'Meridian' : 'Twilight Flame')
@@ -97,7 +99,7 @@ const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'ta
 }), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
 const [movesWith = '', movesAt = '90'] = values.moves.split('@')
 if (movesWith !== '' && movesWith !== 'name' && movesWith !== 'own link') throw new Error("--moves 'name@90' or --moves 'own link@90'")
-const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: true, deeds: HOSTS_DEEDS }
+const HOST: Guest = { name: 'Host', about: isServer || isRelay ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer || isRelay ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: true, deeds: HOSTS_DEEDS }
 const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest).map((guest, i): Guest => i === 0 && (movesWith === 'name' || movesWith === 'own link') ? { ...guest, about: `comes from another computer with his ${movesWith}`, deeds: [{ kind: 'moves', at: Number(movesAt), seconds: 10, with: movesWith }] } : guest)]
 
 // What came of it
@@ -149,7 +151,7 @@ async function run(): Promise<void> {
   const folder = resolve(given), work = mkdtempSync(join(tmpdir(), 'evening-'))
   const isHost = part === 0
   /** Of the guests, one after the other to each machine. */
-  const mine = guests.map((_, number) => number).filter(number => (number > 0 || isServer) && number % parts === part)
+  const mine = guests.map((_, number) => number).filter(number => (number > 0 || isServer || isRelay) && number % parts === part)
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
   // At the beginning, so that an evening that is broken off can be judged as far as it has come.
@@ -182,12 +184,13 @@ async function run(): Promise<void> {
     }
     if (standing.length > 0) link = `${standing[0]!.origin}/${asked()}`
     else if (isHost) {
-      say('builds the download')
-      const { status } = spawnSync(process.execPath, ['tools/host.ts', 'into', join(work, 'download')], { cwd: root, stdio: 'inherit' })
+      if (!isRelay) say('builds the download')
+      const { status } = isRelay ? { status: 0 } : spawnSync(process.execPath, ['tools/host.ts', 'into', join(work, 'download')], { cwd: root, stdio: 'inherit' })
       if (status !== 0) throw new Error('the download cannot be built')
-      if (values.engine === 'rust' && !isServer && !readdirSync(join(work, 'download/program/page')).some(name => /^engine-.*\.wasm$/.test(name))) throw new Error('This page has no engine in Rust, since no build fits the source: it would play the one in TypeScript without a word. rust/x wasm web builds it')
+      if (values.engine === 'rust' && !isServer && !isRelay && !readdirSync(join(work, 'download/program/page')).some(name => /^engine-.*\.wasm$/.test(name))) throw new Error('This page has no engine in Rust, since no build fits the source: it would play the one in TypeScript without a word. rust/x wasm web builds it')
       const address = values.way === 'tunnel' ? `https://${NAME}` : ''
       if (isServer) ({ program, link } = await rentedMachine(work, folder, enter, address))
+      else if (isRelay) ({ program, link } = await relayAlone(folder, enter, address))
       else ({ program, hostsLink, link } = await host(work, folder, enter, address))
     }
     const key = standing.length > 0 ? values.key : values.way === 'tunnel' ? certificate(work) : '', ports = standing.map((_, i) => GUESTS_PORT + i), others = mine.flatMap((number, line) => (guests[number]!.browser === 'chromium' ? [] : [line]))
@@ -221,7 +224,7 @@ async function run(): Promise<void> {
       asked.end()
     })
 
-    const maps = isServer ? null : await mapsFor(work, folder)
+    const maps = isServer || isRelay ? null : await mapsFor(work, folder)
     /** Who comes by the router has another address here for each line, so ROUTER stands in the link. */
     const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
     /** As soon as the host has chosen the map: whoever comes into an empty room would be its host. */
@@ -236,7 +239,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
         door: line < 0 ? null : { names: standing.length > 0 ? standing.map(({ hostname }, i): [string, string] => [hostname, `${network.address(line)}:${ports[i]}`]) : [[NAME, `${network.address(line)}:${GUESTS_PORT}`]], key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
@@ -250,7 +253,7 @@ async function run(): Promise<void> {
         else if (saying.kind === 'over') say(`${guest.name}: match ${saying.game} is over at frame ${saying.frame}, ${saying.how}`)
         else if (saying.kind === 'line' && line >= 0) network.set(line, saying.is === 'cut' ? { delay: 0, loss: 100 } : guest.line)
         if (number > 0) return
-        if (saying.kind === 'room' && standing.length > 0) tell({ link: link = `${standing[0]!.origin}/${saying.code}${asked()}` })
+        if (saying.kind === 'room' && isMadeByHost) tell({ link: link = `${standing[0]?.origin ?? new URL(ownLink(0, link)).origin}/${saying.code}${asked()}` })
         if (crowd > 0 && saying.kind === 'did' && saying.what.startsWith('chooses the map')) comeAll(link)
         if (saying.kind === 'match') {
           tell({ link, match: saying.game })
@@ -272,7 +275,7 @@ async function run(): Promise<void> {
       for (const end = Date.now() + GATHER; !others.every(one => existsSync(`${told}.${one}`)); await sleep(1000)) if (Date.now() > end) throw new Error(`only these parts have come: 0, ${others.filter(one => existsSync(`${told}.${one}`)).join(', ')}`)
       if (others.length > 0) say('all machines are there')
       come(0, hostsLink || ownLink(0, link))
-      tell(standing.length > 0 ? {} : { link }) // At an evening that stands the host makes the room himself, and says its code.
+      tell(isMadeByHost ? {} : { link }) // At a relay that stands by itself the host makes the room, and says its code.
     }
     const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
     const came = Date.now()
@@ -365,6 +368,19 @@ async function rentedMachine(work: string, folder: string, enter: (who: 'relay',
   const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), `ws://127.0.0.1:${ROOMS_PORT + 100}`, key], {})
   const code = await new Promise<string>(done => createInterface(program.stdout!).once('line', done))
   return { program, link: `${address || 'http://ROUTER'}/${code}${asked()}` }
+}
+/** What whoever runs a relay has, with a proxy before it, and the referee. It builds the page itself. */
+async function relayAlone(folder: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; link: string }> {
+  const env = { ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1' }, port = ROOMS_PORT + 200
+  const built = spawnSync(join(root, 'rust/x'), ['run', 'line', 'where'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (built.status !== 0) throw new Error('rust/line cannot be built')
+  const referee = enter('relay', [built.stdout.trim().split('\n').at(-1)!, 'referee', `port=${port}`, `maps=${join(root, 'maps')}`], env)
+  const program = enter('relay', [process.execPath, join(root, 'tools/relay.ts'), String(ROOMS_PORT), '--proxy', '--no-list', `--referee=${port}`], {})
+  for (const [name, one] of [['referee', referee], ['relay', program]] as const) createInterface(one.stdout!).on('line', line => say(`[${name}] ${line}`))
+  for (const end = Date.now() + 15 * 60_000; spawnSync(ours!.words('relay')[0]!, [...ours!.words('relay').slice(1), 'curl', '-sf', '-o', '/dev/null', `http://127.0.0.1:${ROOMS_PORT}/health`]).status !== 0; await sleep(1000)) {
+    if (program.exitCode !== null || Date.now() > end) throw new Error('the relay does not stand')
+  }
+  return { program, link: `${address || 'http://ROUTER'}/${asked()}` }
 }
 /** The program of the host stands still, as with a line or a machine that hangs. */
 async function stop(program: ChildProcess): Promise<void> {

@@ -146,7 +146,8 @@ class Visitor {
     this.deeds = [...options.deeds]
   }
 
-  private get isHost(): boolean { return this.news?.isHost || this.options.number === 0 }
+  /** In a room it says who: he may have made somebody else the host. */
+  private get isHost(): boolean { return this.news?.code ? this.news.isHost : this.options.number === 0 }
 
   async open(): Promise<void> {
     const { profile, door, draws, link, browser } = this.options, viewport = { width: WIDTH, height: HEIGHT }
@@ -480,6 +481,38 @@ class Visitor {
       await robot.press('MessageBox.wnd:ButtonYes', 10)
     })
   }
+  private async press(named: string): Promise<void> {
+    await this.hands(robot => robot.openMenu())
+    const page = this.page!, words = named.split('>'), timeout = 10_000, dialog = page.locator('dialog.people')
+    let within = page.locator('body'), text = ''
+    for (const word of words) {
+      const row = within.getByRole('listitem').filter({ hasText: word })
+      if (word !== words.at(-1) && (await row.count()) > 0) {
+        within = row.first()
+        continue
+      }
+      const wanted = within.getByRole('button', { name: new RegExp(`^${word}`) }).or(within.getByRole('checkbox', { name: word, exact: true })).first()
+      text = (await wanted.textContent({ timeout })) || word
+      await wanted.click({ timeout })
+      const sure = within.getByRole('button', { name: 'Sure?' })
+      if ((await sure.count()) > 0) await sure.click({ timeout })
+      if (await dialog.isVisible()) within = dialog
+    }
+    if (await dialog.isVisible()) {
+      const picture = await this.shot()
+      await dialog.getByRole('button', { name: 'Done' }).click({ timeout })
+      // The menu stays open behind it.
+      await this.hands(robot => robot.openMenu())
+      return say({ kind: 'did', what: `presses ${named}, ${picture ?? ''}` })
+    }
+    say({ kind: 'did', what: `presses ${text}` })
+    // What one sees until the match goes on
+    for (let i = 0; i < 6; i++) {
+      await sleep(600)
+      const picture = await this.shot()
+      if (picture) say({ kind: 'did', what: `sees, ${picture}` })
+    }
+  }
   private async suffer(deed: Deed): Promise<void> {
     if (deed.kind === 'leave') {
       await this.hands(async robot => {
@@ -497,39 +530,7 @@ class Visitor {
       say({ kind: 'did', what: 'has gone for good, by the menus' })
       return this.leave()
     }
-    if (deed.kind === 'press') {
-      await this.hands(robot => robot.openMenu())
-      const page = this.page!, words = deed.words.split('>'), timeout = 10_000, dialog = page.locator('dialog.people')
-      let within = page.locator('body'), text = ''
-      for (const word of words) {
-        const row = within.getByRole('listitem').filter({ hasText: word })
-        if (word !== words.at(-1) && (await row.count()) > 0) {
-          within = row.first()
-          continue
-        }
-        const wanted = within.getByRole('button', { name: new RegExp(`^${word}`) }).or(within.getByRole('checkbox', { name: word, exact: true })).first()
-        text = (await wanted.textContent({ timeout })) || word
-        await wanted.click({ timeout })
-        const sure = within.getByRole('button', { name: 'Sure?' })
-        if ((await sure.count()) > 0) await sure.click({ timeout })
-        if (await dialog.isVisible()) within = dialog
-      }
-      if (await dialog.isVisible()) {
-        const picture = await this.shot()
-        await dialog.getByRole('button', { name: 'Done' }).click({ timeout })
-        // The menu stays open behind it.
-        await this.hands(robot => robot.openMenu())
-        return say({ kind: 'did', what: `presses ${deed.words}, ${picture ?? ''}` })
-      }
-      say({ kind: 'did', what: `presses ${text}` })
-      // What one sees until the match goes on
-      for (let i = 0; i < 6; i++) {
-        await sleep(600)
-        const picture = await this.shot()
-        if (picture) say({ kind: 'did', what: `sees, ${picture}` })
-      }
-      return
-    }
+    if (deed.kind === 'press') return this.press(deed.words).catch(error => say({ kind: 'trouble', what: `cannot press ${deed.words}: ${String(error).slice(0, 300)}` }))
     say({ kind: 'away', why: deed.kind, seconds: 'seconds' in deed ? deed.seconds : null })
     if (deed.kind === 'reload') {
       await this.letGo()

@@ -4,8 +4,9 @@
  */
 import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
+import { dealt } from '../src/net/dealt.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
-import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
+import { COLORS, GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings, Watched } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
@@ -192,9 +193,9 @@ class Measured extends Client {
 
 /** The same on all machines, and what a page makes of it (src/engine/room.ts): only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
 function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
-  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, name, values }, i, { length }) => {
-    const own = (name: string): string => values.get(name) || '-1', side = own('side'), team = own('team')
-    const [color, start] = length > USUAL_SLOTS ? [i, i] : [own('color'), own('start')] // Among many nobody chooses them: src/net/dealt.ts.
+  const seats = setup.seats.filter(({ place }) => place < SLOTS), deal = dealt(seats.length, setup.values)
+  const slots = seats.map(({ kind, name, values }, i) => {
+    const own = (name: string): string => values.get(name) || '-1', side = own('side'), { color, start, team } = deal?.(i) ?? { color: own('color'), start: own('start'), team: own('team') }
     const chosen = `${color},${side},${start},${team}`
     return kind === 'player' ? `H${/^[\w ]+$/.test(name) ? name : `P${i}`},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
   })
@@ -277,7 +278,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       line.tell({ kind: 'set', place: room.me, name: 'program', value: options.isLight ? room.seats[room.host]?.values.get('program') ?? '' : ownProgram() })
       if (isHost) {
         const count = Math.max(USUAL_SLOTS, people + computers)
-        if (count > USUAL_SLOTS) line.tell({ kind: 'slots', count })
+        if (count > USUAL_SLOTS) {
+          line.tell({ kind: 'slots', count })
+          line.tell({ kind: 'set', place: GAME, name: COLORS, value: Array.from({ length: count }, (_, place) => place).join() })
+        }
         for (let slot = people; slot < count; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         for (let slot = people; slot < people + computers; slot++) {
           line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
