@@ -3,19 +3,19 @@
 use crate::{Words, begin, orders};
 use line::History;
 use object::{DockUpdate, Object, Player, PlayerList, SupplyTruckInterface};
-use world::W;
+use world::Now;
 
 pub fn trucks(history: &History, words: &Words) -> bool {
     let mut game = begin(history, words);
     for (step, orders) in orders(history) {
         game.frame(orders);
         if step % words.number("every", 600) == 0 {
-            game.world.ask(|w| sayTrucks(w, words.get("player").map(|_| words.number("player", 0) as i32)))
+            game.world.now_nobody(|w| sayTrucks(w, words.get("player").map(|_| words.number("player", 0) as u8)))
         }
     }
     true
 }
-fn sayTrucks(w: &W, whose: Option<i32>) {
+fn sayTrucks(w: &Now, whose: Option<u8>) {
     let isHe = |it: &world::Idx<Player>| {
         let player = &w[*it];
         whose.map_or(player.m_playerType == enums::PlayerType::PLAYER_HUMAN && player.m_playerIndex > 1, |whose| player.m_playerIndex == whose)
