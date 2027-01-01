@@ -66,7 +66,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
   'c57bc868': { places: [{ at: [300, 1200], begins: Begins.WITH_NOTHING }] },
   '87900662': { places: [{ at: [400, 1050], begins: Begins.WITH_BUILDER }] },
-  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }], isPlayed: true },
+  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }] },
   '395811a3': { places: [{ at: [700, 1700] }], isPlayed: true },
   'bdb81029': { places: [{ at: [250, 400], begins: Begins.WITH_NOTHING }] },
   '7ad8224f': { places: [{ at: [667, 139], begins: Begins.WITH_NOTHING, shares: 100 }] },
