@@ -110,6 +110,7 @@ The relay hands it on to the machine that leads the match (`src/net/machines.ts`
 - **Another name for somebody**, for all others and in the score.
 - **Save the battle for another day** (`save`): the clock waits while the state is read, as when it is kept each minute, and the machine gives it to the relay in pieces of 64 KB, one with each step, so nothing else waits behind it. The relay packs it and hands it to the host as a file. To go on with it the relay gives it back in the same way before
   `begin`, with the slots of those who have not come: computers play for these from the first step on.
+  With 64 armies in the 15th minute the file has 7.6 MB and is there after half a minute, the clock goes on meanwhile, and another machine goes on with it three seconds after the word for it: `node judge/savedmatch.ts FOLDER`.
 - Whoever is the host of the room now has the pauses.
 
 `node judge/hostsmatch.ts FOLDER` does all of it with ten guests and two machines.

@@ -128,7 +128,7 @@ A long battle need not end the evening on which it began. The host presses "Save
 - **The same version of the program has to open it**, since a state is as the engine has it in memory. Another one says so. Whoever hosts at home keeps the folder that he has unpacked. A relay can hand out an older version (`node tools/relay.ts update COMMIT`).
 - **Whoever has the file could read in it what each side has**, with a program of his own. Nothing can prevent that where the file lies with somebody who plays.
 
-`node --test test/battle.test.ts` does all of it with invented engines.
+`node --test test/battle.test.ts` does all of it with invented engines, and `node tools/anotherday.ts FOLDER` with real pages on two days: each has the same money, units and buildings then, and twelve seconds after the start everybody plays, in a battle of 25 minutes as in one of two.
 
 ## What the host can do about somebody
 
