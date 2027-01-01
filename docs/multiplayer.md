@@ -415,7 +415,7 @@ It has passed when nobody is thrown out without coming back, no two games part, 
 machines against each other, and the time of each frame against the one before. Only what the plan does to somebody is his own affair. `--plant thrown`, `stop` and `bit` put a fault into the evening that it has to find.
 
 In `build/evening/NAME` lie the table, all texts that came up with who has read them, and a picture of each that matters. `--draw N` guests draw with the processor, the others only count what they would draw. Out of the guests' networks no way leads but to the rooms, so nothing of it asks anybody else's machine.
-The page differs from the one that is handed out by one word (`EYES`), by which tools see the engine. All is in real time: where work waits for a processor for much of the time the table says so, and a standstill may be the machine's.
+The page is the one that is handed out: tools see its engine since they write a word into its window before it begins (`hasEyes` in `src/browser/page/engine.ts`). All is in real time: where work waits for a processor for much of the time the table says so, and a standstill may be the machine's.
 
 ## Tried by robots
 

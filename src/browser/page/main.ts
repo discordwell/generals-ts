@@ -11,7 +11,7 @@ import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
-import { canTakeRust, engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
+import { canTakeRust, engineWorker, graphicsOf, hasEyes, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Door } from './entry.ts'
 import { Finder } from './find.ts'
@@ -41,8 +41,6 @@ import type { Failure, NotKept, Start, Tick } from './worker.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
-/** In the page with which an evening is rehearsed (tools/evening.ts) `isBlind` stands in the window of whoever draws nothing. */
-declare const EYES: boolean
 /** In index.html: ends the motion with which the logo appears. */
 declare function standLogo(): void
 
@@ -243,7 +241,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
   toStage(true)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
-  play({ isGenerals, rooms: await openRooms(fell), ...(EYES && 'isBlind' in window && { isCardIdle: true }) })
+  play({ isGenerals, rooms: await openRooms(fell), ...(hasEyes && 'isBlind' in window && { isCardIdle: true }) })
 }
 
 /** When an error has ended his game in a room he goes back there by himself, but not for ever: so many times in so many minutes. */
@@ -423,7 +421,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     known = [...names.filter(name => !known.includes(name)), ...known.filter(name => names.includes(name))] // The newest first
     const SHOWN = 5
     const words = known.length === 0 ? '' : `Not there yet: ${known.slice(0, SHOWN).join(', ')}${known.length > SHOWN ? ` and ${known.length - SHOWN} more` : ''}`
-    if (EYES) missing.textContent = words
+    if (hasEyes) missing.textContent = words
     else if (isNew) console.warn(words)
     missing.dataset.all = known.join(', ')
   })

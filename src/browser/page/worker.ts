@@ -136,23 +136,22 @@ export interface Times {
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
-/** Whether tools may look into the engine: there, and in the page with which an evening is rehearsed (tools/evening.ts). */
-declare const EYES: boolean
 /** The engine in Rust. Null when the page was built without it. */
 declare const RUST: Built | null
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-if (EYES) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
 
 /** The engine in Rust, if the page has said that it has the frames (engine.ts). */
 const asked = new URLSearchParams(self.location.search)
+const hasEyes = asked.has('eyes')
+if (hasEyes) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
 /** Without a number as many as are worth it: `threadsForMany` in logic.ts. */
 const threads = Number(asked.get('threads')) || null
 const rust = RUST && asked.has('rust') ? RustLogic.compile(RUST, threads) : null
 /** The engine in TypeScript plays in its place, and nobody has to know. Unless it was asked for in the address: then it is a fault. */
 function withoutRust(error: unknown): void {
-  if (EYES && asked.get('rust') === 'asked') throw error
+  if (hasEyes && asked.get('rust') === 'asked') throw error
   console.error('The engine in TypeScript plays, since the one in Rust cannot.', error)
 }
 
@@ -293,7 +292,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       lost(isLost)
     })
     if (DEVELOPMENT) Object.assign(self, { recorder })
-  } else if (EYES && isCardIdle) {
+  } else if (isCardIdle) {
     const card = new IdleCard()
     Object.assign(canvas, { getContext: () => card.gl })
     Object.assign(self, { card })
@@ -356,8 +355,8 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     if (logic) {
       starting.m_logicElsewhere = logic
       logic.onUnable = withoutRust
-      if (EYES) Object.assign(self, { rust: logic })
-      if (EYES || trial) measure(logic, 'UPDATE', times.logic)
+      if (hasEyes) Object.assign(self, { rust: logic })
+      if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
     }
   }
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
@@ -431,7 +430,7 @@ function openLines(rooms: Rooms): void {
       many = null
       running.m_logicElsewhere = usual
     }
-    if (EYES) Object.assign(self, { guest: own })
+    if (hasEyes) Object.assign(self, { guest: own })
   }
   LANRoomFile.endMatch = () => guest?.end()
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null

@@ -120,6 +120,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   token?: number[]
   /** What the page and the worker say. */
   onMessage?: (text: string) => void
+  /** Chromium alone: more words behind its command. */
+  browserWords?: readonly string[]
   /** When the browser has begun, and nothing of the page yet. */
   onBrowser?: () => Promise<void>
 }
@@ -351,7 +353,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -366,7 +368,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
   const launched = await { chromium, firefox, webkit }[browser].launch({ headless: !hasWindow, ...{
     // Without `channel` it is a smaller Chromium, which never asks for a card.
-    chromium: { ...(hasCard && { channel: 'chromium' }), ...(hasWindow && { ignoreDefaultArgs: NEVER_BEHIND }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
+    chromium: { ...(hasCard && { channel: 'chromium' }), ...(hasWindow && { ignoreDefaultArgs: NEVER_BEHIND }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []), ...browserWords] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
@@ -390,7 +392,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     onMessage(`graphics card: ${card}`)
   }
   const begun = page.waitForEvent('worker')
-  if (isByHand && more.isCardIdle) await page.addInitScript(() => void Object.assign(window, { isBlind: true }))
+  if (isByHand) await page.addInitScript(more.isCardIdle ? () => void Object.assign(window, { hasEyes: true, isBlind: true }) : () => void Object.assign(window, { hasEyes: true }))
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
   else {

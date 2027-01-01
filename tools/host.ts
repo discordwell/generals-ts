@@ -1,7 +1,7 @@
 // The download for whoever wants to host games: the page and the rooms in one small folder, with a start file for each system. It lies on the branch `download`, which GitHub hands out as a ZIP.
 //
 //   node tools/host.ts build      checks this commit (types, two invented players in a room of the built program), says which tests fail, and writes build/host. --unchecked: only builds
-//   node tools/host.ts eyes FOLDER   writes it into another folder, unchecked, and tools can look into the engine of its page: for tools/evening.ts
+//   node tools/host.ts into FOLDER   writes it into another folder, unchecked: for tools/evening.ts
 //   node tools/host.ts publish    puts build/host onto the branch, in place of what was there. It has to be built from a commit of main, and checked
 
 import { build } from 'esbuild'
@@ -28,12 +28,12 @@ function run(program: string, words: string[], more: { env?: NodeJS.ProcessEnv; 
 }
 const git = (...words: string[]): string => run('git', words)
 
-async function write(from: Origin, folder: string, hasEyes = false): Promise<void> {
+async function write(from: Origin, folder: string): Promise<void> {
   const { commit, source } = from
   const program = join(folder, 'program')
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(program, { recursive: true })
-  await writeDist(join(program, 'page'), true, from, hasEyes)
+  await writeDist(join(program, 'page'), true, from)
   await build({
     entryPoints: [join(root, 'tools/host/main.ts')], outfile: join(program, 'host.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true, legalComments: 'none', logLevel: 'warning',
     define: { COMMIT: JSON.stringify(commit) }, banner: { js: `// generals-ts, ${source}. GNU General Public License v3 with additional terms, without warranty: LICENSE.md` },
@@ -93,6 +93,6 @@ if (command === 'build') {
   await tryOut()
   if (isChecked) writeFileSync(CHECKED, JSON.stringify({ commit: from.commit, files } satisfies Checked))
   process.exit()
-} else if (command === 'eyes' && option) await write(origin(), resolve(option), true)
+} else if (command === 'into' && option) await write(origin(), resolve(option))
 else if (command === 'publish') publish()
-else throw new Error('usage: node tools/host.ts build [--unchecked] | eyes FOLDER | publish')
+else throw new Error('usage: node tools/host.ts build [--unchecked] | into FOLDER | publish')

@@ -7,13 +7,16 @@
  *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --original       by the original's rules
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
+ * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
+ * --browser WORDS  more words for Chromium
+ * --pulse FILE     five times a second a line with how far each page is, its newest letter and what stands at its upper edge, for tools/side/breaks.ts
  * --program FILE   the host, built before. Without it this builds it
  * --pictures       draws, and keeps a picture of each place in --out .audit/hostedroom. Without it nothing is drawn
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
@@ -27,10 +30,10 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hostedroom' },
+  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
-const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
+const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
 mkdirSync(out, { recursive: true })
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', FAST: '1' }
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
@@ -40,11 +43,11 @@ function build(): string {
   if (built.status !== 0) throw new Error('rust/host cannot be built')
   return built.stdout.trim().split('\n').at(-1)!
 }
-const program = values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
+const program = at ? '' : values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
 writeFileSync(join(out, 'key'), key)
-const host: ChildProcess = spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+const host: ChildProcess | null = at ? null : spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
 const saidByHost: string[] = []
-for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
+if (host) for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
   saidByHost.push(line)
   console.log(`[host] ${line}`)
 })
@@ -104,7 +107,7 @@ interface Served { address: string; ticket: string; kill(): void; end(): void }
 /** The page as players get it, from two relays. The second one has another origin, as in life. */
 async function serveByTwins(): Promise<Served> {
   const dist = join(out, 'page'), ports = [port + 1000, port + 1001], [first, second] = [`http://localhost:${ports[0]}`, `http://127.0.0.1:${ports[1]}`]
-  await writeDist(dist, true, undefined, true)
+  await writeDist(dist, true)
   const share = await shareFiles(findGames(filesIn(resolve(folder))), first!)
   const start = async (which: number, ...words: string[]): Promise<ChildProcess> => {
     const relay = spawn(process.execPath, [join(root, 'tools/evening/rooms.ts'), dist, String(ports[which]), join(out, `rooms-${which}-${port}`), `ws://127.0.0.1:${port}`, join(out, 'key'), ...words], { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -119,13 +122,15 @@ async function serveHere(): Promise<Served> {
   const { address, ticket, server } = await serve(0, resolve(folder))
   return { address, ticket, kill() {}, end: () => void server.close() }
 }
+/** At the address of the evening. */
+const servedThere = (): Served => ({ address: new URL('/', at).href, ticket: '', kill() {}, end() {} })
 Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
-const { address, ticket, kill, end } = values.twins ? await serveByTwins() : await serveHere()
+const { address, ticket, kill, end } = at ? servedThere() : values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
 try {
   for (const name of ['host', 'guest']) {
     const code = players[0] ? await players[0].game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) : ''
-    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, isByHand: values.twins, onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
@@ -142,6 +147,12 @@ try {
       new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
     })
     players.push(player)
+    if (values.pulse) void (async () => {
+      for (;; await sleep(200)) {
+        const [[ran, heard], edge] = await Promise.all([game.evaluate<[number, number]>('[guest?.letters?.ran ?? 0, guest?.letters?.newest ?? 0]'), game.page.evaluate(() => document.querySelector<HTMLElement>('.gone:not([hidden])')?.innerText ?? '')]).catch(() => [[0, 0], ''] as const)
+        appendFileSync(values.pulse, `${JSON.stringify({ at: Date.now(), name, ran, heard, edge })}\n`)
+      }
+    })()
   }
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
   await box.check({ timeout: 20_000 })
@@ -201,7 +212,7 @@ try {
   for (const player of players) await player.shot('stuck')
 } finally {
   await Promise.all(players.map(({ game }) => game.close().catch(() => {})))
-  host.kill()
+  host?.kill()
   end()
 }
 process.exit()

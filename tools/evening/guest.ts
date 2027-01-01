@@ -154,7 +154,7 @@ class Visitor {
       ],
     })
     await this.context.addInitScript(watchPage)
-    if (!draws) await this.context.addInitScript(() => Object.assign(window, { isBlind: true }))
+    await this.context.addInitScript(draws ? () => Object.assign(window, { hasEyes: true }) : () => Object.assign(window, { hasEyes: true, isBlind: true }))
     this.watch(this.context.pages()[0] ?? (await this.context.newPage()))
     await this.visit(link)
   }

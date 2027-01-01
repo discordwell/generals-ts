@@ -151,7 +151,7 @@ async function run(): Promise<void> {
     let hostsLink = '', link = '', program: ChildProcess | null = null
     if (isHost) {
       say('builds the download')
-      const { status } = spawnSync(process.execPath, ['tools/host.ts', 'eyes', join(work, 'download')], { cwd: root, stdio: 'inherit' })
+      const { status } = spawnSync(process.execPath, ['tools/host.ts', 'into', join(work, 'download')], { cwd: root, stdio: 'inherit' })
       if (status !== 0) throw new Error('the download cannot be built')
       if (values.engine === 'rust' && !isServer && !readdirSync(join(work, 'download/program/page')).some(name => /^engine-.*\.wasm$/.test(name))) throw new Error('This page has no engine in Rust, since no build fits the source: it would play the one in TypeScript without a word. rust/x wasm web builds it')
       const address = values.way === 'tunnel' ? `https://${NAME}` : ''

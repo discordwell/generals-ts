@@ -72,9 +72,9 @@ const NET = join(root, 'rust/enlarge/textures.net')
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
 interface Names { worker?: string; picture?: string; search?: string; line?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string }
-const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin(), hasEyes = isDevelopment): BuildOptions => ({
+const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), EYES: String(hasEyes), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 const hashOf = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()
@@ -165,14 +165,14 @@ export async function serve(port: number, games: string | null = null, maps?: st
   return { address: `${origin}/`, ticket: share?.ticket(true) ?? '', games: share?.games ?? null, server }
 }
 
-/** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. With `hasEyes` tools can look into it (tools/evening.ts). */
-export async function writeDist(dist = join(root, 'dist'), hasRelay = false, from = origin(), hasEyes = false): Promise<void> {
+/** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. */
+export async function writeDist(dist = join(root, 'dist'), hasRelay = false, from = origin()): Promise<void> {
   const rust = built('web')
   if (!rust && USUAL === 'rust') throw new Error('This page would be without the engine in Rust, and everybody would play the other one and not know it. See above how to get it.')
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
   const write = async (name: string, file: string, names: Names): Promise<string> => {
-    const { metafile } = await build({ ...settings(false, hasRelay, names, from, hasEyes), entryPoints: { [name]: file }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
+    const { metafile } = await build({ ...settings(false, hasRelay, names, from), entryPoints: { [name]: file }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
     return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
   }
   const writeProgram = (name: string, content: Uint8Array, ending = 'wasm'): string => {

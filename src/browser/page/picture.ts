@@ -18,7 +18,6 @@ export interface Canvas { port: MessagePort; width: number; height: number; isCa
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
 declare const DEVELOPMENT: boolean
-declare const EYES: boolean
 /** The crate rust/draw, or null when the page was built without it. */
 declare const CRATE: string | null
 
@@ -48,10 +47,10 @@ let tried: Chosen | null = null
 
 link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, cardName, cardTakes }) => {
   const canvas = new OffscreenCanvas(width, height)
-  const idle = EYES && isCardIdle ? new IdleCard(isCardCounted, cardName, cardTakes) : null
+  const idle = isCardIdle ? new IdleCard(isCardCounted, cardName, cardTakes) : null
   if (idle) Object.assign(canvas, { getContext: () => idle.gl })
   let count: CardCount | null = null
-  if (EYES && isCardCounted) {
+  if (isCardCounted) {
     const own = canvas.getContext.bind(canvas) as (...words: unknown[]) => WebGL2RenderingContext | null
     let made: WebGL2RenderingContext | null = null
     Object.assign(canvas, { getContext: (...words: unknown[]) => (made ??= (count = new CardCount(own(...words)!)).gl) })
