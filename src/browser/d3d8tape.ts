@@ -199,6 +199,8 @@ export interface ToEngine {
   returned: { words: ArrayBuffer; pieces: ArrayBuffer[] }
   /** The newest tape was shown for the first time, and with those before it that makes so many since the start. As long as more than WAITING have not been shown the engine draws none, and the logic goes on. */
   shown: { pictures: number; /** From one picture to the next, in the mean of the last second. */ every: number }
+  /** The crate has stopped with this error. From now on all has to be on the tape. */
+  broken: string
   /** As it lies in a surface of D3DFMT_A8R8G8B8, one row close behind the other. */
   screen: { width: number; height: number; pixels: Uint8Array<ArrayBuffer> }
   /** The card is gone, or it is back and empty. Then the engine hears D3DERR_DEVICENOTRESET, and makes its things anew. */

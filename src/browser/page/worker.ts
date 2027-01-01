@@ -9,7 +9,7 @@ import {
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
 import { installRecorder } from '../d3d8record.ts'
-import { installRows } from '../rows.ts'
+import { installRows, removeRows } from '../rows.ts'
 import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
 import { filesFolder, readBefore, readSoFar, Unreadable } from '../disk.ts'
@@ -232,6 +232,12 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
       picture.u8 = pixels
       picture.Pitch = 4 * width
       readers.shift()!(picture, width, height)
+    }))
+    way.on<ToEngine['broken']>('broken', error => run(() => {
+      console.error(`The engine draws by itself now: ${error}`)
+      removeRows()
+      recorder.cooperative = D3DERR_DEVICENOTRESET
+      card.hasCrate = false
     }))
     way.on<ToEngine['lost']>('lost', isLost => {
       recorder.cooperative = isLost ? D3DERR_DEVICELOST : D3DERR_DEVICENOTRESET

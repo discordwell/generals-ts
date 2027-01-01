@@ -70,7 +70,7 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
           yield
           for (const animation of state.m_animations) {
             const handle = animation.getAnimHandle()
-            if (handle) Crate.rows.learnAnimation(model, handle)
+            if (handle) Crate.rows?.learnAnimation(model, handle)
             yield
           }
         } else if (model) yield* readTextures(model)

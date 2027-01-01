@@ -90,7 +90,7 @@ export const Crate = {
   ground: null as GroundRows | null,
   trees: null as TreeRows | null,
   /** Whether the crate draws it in this picture. */
-  has: (robj: RenderObjClass): boolean => robj.In_Crate,
+  has: (robj: RenderObjClass): boolean => Crate.rows !== null && robj.In_Crate,
 }
 
 /** So far beside the picture somebody may stand and still throw a shadow into it, or be in it before the camera has come to where it goes. */

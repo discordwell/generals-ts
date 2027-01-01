@@ -148,9 +148,22 @@ export class Player {
   get hasPicture(): boolean { return this.now !== null }
   get tape(): Tape | null { return this.now?.tape ?? null }
 
+  /** Freed in tapes that were no pictures. */
+  private readonly owed: number[] = []
+  /** The card has lost everything, or the crate has broken: the picture on the screen stays until there is one that the engine has made behind that. */
+  isHeld = false
+  private isReset = false
+
   /** What is made and written comes at once, what is drawn when the screen wants it. */
   take(tape: Tape): void {
     const reel = new Reel(tape)
+    if (tape.time === null) {
+      // What is freed in it may still be in the picture that is shown.
+      this.look(reel)
+      this.owed.push(...reel.freed)
+      reel.freed.length = 0
+      return this.leave(reel)
+    }
     if (this.now && !this.now.isPlayed) this.play(1, true) // Nobody has seen it, but what it drew into textures stays.
     const { places } = this
     this.places = this.placesBefore
@@ -160,13 +173,9 @@ export class Player {
     this.before = this.now
     this.now = reel
     this.look(reel)
-    if (tape.time === null) {
-      this.now = this.before
-      this.before = null
-      this.leave(reel)
-      this.places.clear() // They are no picture's.
-      this.placesBefore.clear()
-    }
+    reel.freed.push(...this.owed)
+    this.owed.length = 0
+    if (this.isReset) this.isHeld = this.isReset = false
   }
   private leave(reel: Reel): void {
     for (const number of reel.freed) {
@@ -275,7 +284,7 @@ export class Player {
           break
         }
         case OP.DONE: reel.hasWorld = true; break
-        case OP.PLACE: this.places.add(w[at]!, at + 1); break
+        case OP.PLACE: if (reel.tape.time) this.places.add(w[at]!, at + 1); break
         case OP.TRANSFORM:
           if (w[at] === D3DTS_PROJECTION) projection = at + 1
           if (w[at] !== D3DTS_VIEW) break
@@ -293,6 +302,7 @@ export class Player {
     isMost()
   }
   private reset(w: Int32Array, at: number): void {
+    this.isReset = true
     const parameters = new D3DPRESENT_PARAMETERS()
     parameters.BackBufferWidth = w[at]!
     parameters.BackBufferHeight = w[at + 1]!
@@ -435,8 +445,10 @@ export class Player {
   /** Draws the newest tape, `phase` of the way from the one before. Above 1 what moves goes on beyond the newest one. The camera goes the same way, but not beyond, if it is not said where it stands. */
   draw(phase: number, camera: Float32Array | null = null): void {
     const { larger } = this
+    if (this.isHeld) return
     larger?.setStep(picturesOf(this.enhance))
     this.play(phase, false, camera)
+    if (this.isHeld) return
     this.device!.Present(null, null, null, null)
     if (larger?.hasWork) (this.device as Device).lendCard(() => larger.work())
   }

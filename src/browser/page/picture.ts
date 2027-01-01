@@ -57,6 +57,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   try {
     player = new Player({ canvas, present, lost: isLost => {
       if (isLost) graphics.lost()
+      player.isHeld = true
       engine.send('lost', isLost)
     }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, () => chosen.art))
   } catch (error) {
@@ -124,7 +125,10 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {
-    if (module) player.crate = new CratePlayer(player.d3d.gl, module)
+    if (module) player.crate = new CratePlayer(player.d3d.gl, module, error => {
+      player.isHeld = true
+      engine.send('broken', String(error instanceof Error ? error.stack : error))
+    })
   }).catch(console.warn).then(() => engine.send('card', { ...card, hasCrate: player.crate !== null }))
 })
 

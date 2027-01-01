@@ -158,3 +158,11 @@ export function installRows(tape: Recorder): void {
   Crate.trees = new CrateTrees(tape)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
 }
+
+/** The crate has broken. Behind it the engine has to make anew what it has on the card, as when that was lost: it has left out much of it. */
+export function removeRows(): void {
+  Crate.rows = Crate.ground = Crate.trees = Crate.renew = null
+  const manager = G.TheParticleSystemManager!
+  for (const system of manager.getAllParticleSystems()) system.takeBack()
+  manager.m_goneAway = []
+}
