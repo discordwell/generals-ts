@@ -4,6 +4,7 @@ use crate::class::ClassInfo;
 use crate::pools::Pool;
 use crate::updates::Updates;
 use crate::world::World;
+use bynumber::ByNumber;
 use math::unitrandom::mix;
 use std::any::Any;
 use std::sync::{Arc, Mutex};
@@ -30,6 +31,36 @@ impl State for Updates {
     }
 }
 
+/// As `xfer::Runs`: who has which number. Nearly all of them mean nobody any more, and who is there is mostly alone.
+fn put_numbers(all: &ByNumber, to: &mut Vec<u8>) {
+    all.len().put(to);
+    all.runs().into_iter().for_each(|(value, count)| (count, value).put(to))
+}
+fn take_numbers(from: &mut &[u8]) -> Result<ByNumber> {
+    let (mut all, mut length, mut first) = (ByNumber::default(), 0u32, 0u32);
+    length.take(from)?;
+    // A few bytes may say a long list, and they come from others.
+    if length > MOST_NUMBERS {
+        return Err(Error("STATE_RUN"));
+    }
+    while first < length {
+        let mut run = (0u32, 0u32);
+        run.take(from)?;
+        let (count, value) = run;
+        // No two have the same row.
+        if count == 0 || count > length - first || value != 0 && count > 1 {
+            return Err(Error("STATE_RUN"));
+        }
+        if value != 0 {
+            all.set(first, value)
+        }
+        first += count
+    }
+    all.grow(length);
+    Ok(all)
+}
+/// A war of sixty-four for some days
+const MOST_NUMBERS: u32 = 1 << 28;
 /// So many rows are written and summed in one piece of work.
 const PIECE: usize = 256;
 
@@ -41,7 +72,7 @@ impl World {
         self.random.put(to);
         self.who.put(to);
         self.numbers.put(to);
-        self.byNumber.put(to);
+        put_numbers(&self.byNumber, to);
         self.updates.put(to);
         self.gone.put(to);
         self.counted.put(to);
@@ -79,7 +110,7 @@ impl World {
         self.random.take(from)?;
         self.who.take(from)?;
         self.numbers.take(from)?;
-        self.byNumber.take(from)?;
+        self.byNumber = take_numbers(from)?;
         self.updates.take(from)?;
         self.gone.take(from)?;
         self.counted.take(from)?;

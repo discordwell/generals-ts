@@ -3,6 +3,7 @@
 use crate::deeds::{Kind, kindOf};
 use crate::heard::Heard;
 use crate::notes;
+use bynumber::ByNumber;
 use enums::*;
 use math::basetype::Coord2D;
 use object::*;
@@ -72,7 +73,7 @@ pub struct Door {
     /// By the places of the engine's rows
     pub(crate) twins: Vec<Twin>,
     /// By the numbers of things: 1 + the place of its row, or 0
-    places: Vec<u32>,
+    places: ByNumber,
     round: u32,
     /// Everybody as the engine had them in the last look, and the number of the last one
     objects: Vec<Obj>,
@@ -320,7 +321,7 @@ impl Door {
             if let Some(last) = twin.last {
                 self.heard.gone.insert(twin.id, last.at);
             }
-            self.places[twin.id as usize] = 0;
+            self.places.set(twin.id, 0);
             if twin.isStill {
                 // The last one takes its row.
                 let row = twin.row as usize;
@@ -335,10 +336,7 @@ impl Door {
         for it in new {
             let (place, id) = (it.place(), w.number(it));
             self.twins[place] = Twin { id, round: self.round, ..self.meet(w, it) };
-            if self.places.len() <= id as usize {
-                self.places.resize(2 * id as usize + 1, 0)
-            }
-            self.places[id as usize] = 1 + place as u32;
+            self.places.set(id, 1 + place as u32);
             if self.twins[place].isStill {
                 let twin = &mut self.twins[place];
                 twin.row = self.still.len() as u32;
@@ -456,7 +454,7 @@ impl Door {
     /// Whose the thing in this row is, if it is in disguise
     pub(crate) fn ownerInDisguise(&self, row: u32) -> Option<u8> {
         let it = &self.world.things[row as usize];
-        let twin = &self.twins[self.places[it.id as usize] as usize - 1];
+        let twin = &self.twins[self.places.get(it.id) as usize - 1];
         (it.seemsLook != twin.seemsLook).then_some(it.owner)
     }
     fn frontOf(&self, look: u16) -> u16 {
@@ -465,17 +463,17 @@ impl Door {
 
     /// Where a thing was when somebody looked last, if it was there
     pub(crate) fn wasAt(&self, id: u32) -> Option<[f32; 3]> {
-        let place = self.places.get(id as usize)?.checked_sub(1)?;
+        let place = self.places.get(id).checked_sub(1)?;
         self.twins[place as usize].last.map(|last| last.at)
     }
     /// For a test: nobody sees it, though it is there.
     pub fn isHidden(&self, id: u32) -> bool {
-        let place = self.places.get(id as usize).and_then(|place| place.checked_sub(1));
+        let place = self.places.get(id).checked_sub(1);
         self.heard.hidden.contains(&id) || place.is_some_and(|place| self.twins[place as usize].isBornHiding)
     }
     /// The row of a thing by its number, if it is there
     pub(crate) fn rowOfID(&self, id: ObjectID) -> Option<u32> {
-        let place = self.places.get(usize::try_from(id.0).ok()?)?.checked_sub(1)?;
+        let place = self.places.get(u32::try_from(id.0).ok()?).checked_sub(1)?;
         Some(self.twins[place as usize].row).filter(|row| *row != u32::MAX)
     }
 }

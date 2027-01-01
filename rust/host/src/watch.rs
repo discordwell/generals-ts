@@ -40,8 +40,8 @@ pub struct Watch {
     beatsBefore: u32,
     now: Second,
     last: Second,
-    /// All of them
-    pub seconds: Vec<Second>,
+    /// Those of this minute
+    seconds: Vec<Second>,
     traffic: (usize, usize),
     /// How large the last state was that was kept, and for how long the clock waited for it, in milliseconds
     state: (usize, f64),
@@ -113,8 +113,9 @@ impl Watch {
         self.last = std::mem::take(&mut self.now);
         self.seconds.push(self.last);
         self.secondAt = Instant::now();
-        if self.seconds.len().is_multiple_of(60) {
-            self.say(&self.minute())
+        if self.seconds.len() == 60 {
+            self.say(&self.minute());
+            self.seconds.clear()
         }
     }
     pub fn saved(&mut self, size: usize, began: Instant) {
@@ -122,7 +123,7 @@ impl Watch {
     }
     /// The last minute in a line
     pub fn minute(&self) -> String {
-        let last = &self.seconds[self.seconds.len().saturating_sub(60)..];
+        let last = &self.seconds[..];
         let count = last.len().max(1) as f64;
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;

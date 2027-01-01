@@ -23,8 +23,8 @@ use crate::gameinfo::{Begins, GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, 
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
-use economy::SupplyWarehouseDockUpdate;
 use damage::{ActiveBodyMembers, ExperienceTrackerMembers};
+use economy::SupplyWarehouseDockUpdate;
 use enums::*;
 use files::FileSystem;
 use ground::{MapObject, TerrainLogic};
@@ -654,7 +654,8 @@ fn fillStores(w: &mut World) {
         return;
     }
     let players = w.the::<PlayerList>().m_players.clone();
-    let stores = w.ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter_map(|obj| SupplyWarehouseDockUpdate::of(w, obj)).collect::<Vec<_>>());
+    let stores = w
+        .ask(|w| players.into_iter().flat_map(|player| Player::objects(w, player)).filter_map(|obj| SupplyWarehouseDockUpdate::of(w, obj)).collect::<Vec<_>>());
     w.now_nobody(|w| stores.into_iter().for_each(|store| w[store].m_boxesStored *= armies))
 }
 /// Where the map has no place for him: the point is ours, and what he begins with is what his side has.

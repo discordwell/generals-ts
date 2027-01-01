@@ -60,6 +60,8 @@ impl Door {
         for (audience, seen) in shown {
             self.take(w, audience, seen)
         }
+        // Whoever has gone into hiding and died there never comes out of it.
+        self.heard.hidden.retain(|id| w.find::<Object>(*id).is_some());
         if isBetween {
             let mut waiting = std::mem::take(&mut self.heard.waiting);
             for raw in &mut waiting[before..] {

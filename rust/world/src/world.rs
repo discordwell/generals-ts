@@ -6,13 +6,14 @@ use crate::handles::{CLASSES, Idx, Mine};
 use crate::pools::{Pool, Raw};
 use crate::turn::{Now, W};
 use crate::updates::{SleepTime, UpdateModule, Updates};
+use bynumber::ByNumber;
 use math::randomvalue::Seed;
 use math::unitrandom::UnitRandom;
 use std::any::{Any, TypeId};
 use std::ops::{Index, IndexMut};
 use std::sync::Arc;
 use threads::Threads;
-use xfer::{Names, Retime, Runs, State, Unit};
+use xfer::{Names, Retime, State, Unit};
 
 /// In which order those have their effect who have it in one frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -68,7 +69,7 @@ pub struct World {
     /// By place of who has turns: his number, the original's ObjectID.
     pub(crate) numbers: Vec<u32>,
     /// By number: he, as a reference, or 0. No number is given twice.
-    pub(crate) byNumber: Runs<u32>,
+    pub(crate) byNumber: ByNumber,
     /// Who goes when the frame is over.
     pub gone: Vec<u32>,
     /// For what runs alone.
@@ -103,6 +104,9 @@ unsafe impl Sync for World {}
 
 impl World {
     pub fn new(order: Order, seed: u32, rules: Arc<dyn Any + Send + Sync>, threads: Arc<Threads>) -> World {
+        let mut byNumber = ByNumber::default();
+        // INVALID_ID is nobody's.
+        byNumber.grow(1);
         World {
             table: Box::new([Raw::NONE; CLASSES]),
             pools: (0..CLASSES).map(|_| None).collect(),
@@ -116,7 +120,7 @@ impl World {
             updates: Updates::new(order == Order::Exact),
             who: 0,
             numbers: Vec::new(),
-            byNumber: Runs(vec![0]),
+            byNumber,
             gone: Vec::new(),
             out: Out::default(),
             outs: Vec::new(),
@@ -206,8 +210,8 @@ impl World {
         assert!(self.who == 0 || self.who == T::NUMBER, "only one class has turns");
         self.who = T::NUMBER;
         let who = self.add_to(row, |own| own);
-        let number = self.byNumber.len() as u32;
-        self.byNumber.push(who.bits());
+        let number = self.byNumber.len();
+        self.byNumber.set(number, who.bits());
         if self.numbers.len() <= who.place() {
             self.numbers.resize(who.place() + 1, 0)
         }
@@ -217,8 +221,7 @@ impl World {
     }
     /// The next one who comes gets this number, if it is a higher one: a saved game or a map says it.
     pub fn nextNumber(&mut self, number: u32) {
-        let count = self.byNumber.len().max(number as usize);
-        self.byNumber.resize(count, 0)
+        self.byNumber.grow(number)
     }
     pub fn give_back<T>(&mut self, at: Idx<T>) {
         if let Some(pool) = &mut self.pools[at.class() as usize] {
@@ -228,7 +231,7 @@ impl World {
     /// He is no more: his number finds nobody, and his row is as new. His other rows go one by one before him.
     pub fn end<T: Class>(&mut self, who: Idx<T>) {
         let number = std::mem::take(&mut self.numbers[who.place()]);
-        self.byNumber[number as usize] = 0;
+        self.byNumber.set(number, 0);
         self.give_back(who)
     }
     /// All rows of a class, as they lie: for what does not hang on an order.
@@ -279,7 +282,7 @@ impl World {
     }
     /// m_nextObjID
     pub fn nextObjectID(&self) -> u32 {
-        self.byNumber.len() as u32
+        self.byNumber.len()
     }
     /// The heap of the exact order as it lies, for the judge: each module and its next frame.
     pub fn heap(&self) -> impl Iterator<Item = (Idx<UpdateModule>, u32)> + '_ {
@@ -293,7 +296,7 @@ impl World {
     /// GameLogic::findObjectByID. Whoever is no more is not found.
     #[inline(always)]
     pub fn find<T: Class>(&self, number: u32) -> Option<Idx<T>> {
-        self.byNumber.get(number as usize).and_then(|&who| Idx::of_bits(who))
+        Idx::of_bits(self.byNumber.get(number))
     }
     #[inline(always)]
     pub fn number<T>(&self, who: Idx<T>) -> u32 {

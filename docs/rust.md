@@ -35,6 +35,7 @@ In Chromium a frame takes about a quarter longer than natively on the same worke
 
 ```
 math text enums bitflags ini xfer fields files formats rules     numbers, files, what the INI files say
+bynumber                                                         a table by the numbers of things, with room for who is there and not for all that have been
 world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
 players                                                          whose somebody is, money, power, sciences, upgrades, who has lost

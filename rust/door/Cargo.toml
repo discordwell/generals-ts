@@ -12,6 +12,7 @@ workspace = true
 ai = { path = "../ai" }
 air = { path = "../air" }
 bitflags = { path = "../bitflags" }
+bynumber = { path = "../bynumber" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 files = { path = "../files" }
