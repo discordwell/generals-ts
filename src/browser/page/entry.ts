@@ -2,7 +2,7 @@
 // full, and all of it over the line of whoever hosts.
 
 import type { Entry } from '../../net/room.ts'
-import { codeOfLink, hasSeat } from './room.ts'
+import { codeOfLink, forgetLastRoom, hasSeat, lastRoom } from './room.ts'
 
 /** Milliseconds from one question to the next, as long as the start page is there. Somebody may have gone, or the match is over. */
 const AGAIN = 20_000
@@ -19,6 +19,8 @@ export class Door {
   line = ''
   /** Nobody new gets in. */
   isShut = false
+  /** Without a link: there is a room that this player has not left (lastRoom). */
+  canGoBack = false
   /** The first answer has not come yet. */
   isAsking: boolean
   private readonly isWanted: () => boolean
@@ -37,14 +39,20 @@ export class Door {
     return this.isWanted() && codeOfLink() !== '' && !hasSeat()
   }
   private async ask(): Promise<void> {
-    if (!this.isStrange) return this.hear('open')
-    const code = codeOfLink()
+    const [last = ''] = this.isWanted() && codeOfLink() === '' ? (await lastRoom()).split('#') : []
+    if (!this.isStrange && last === '') return this.hear('open')
+    const code = codeOfLink() || last
     const answer = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')
     this.isAsking = false
-    if (this.isWanted()) this.hear(answer in WORDS ? answer as Entry : 'open', true)
+    if (!this.isWanted()) return
+    if (last === '') return this.hear(answer in WORDS ? answer as Entry : 'open', true)
+    if (answer === 'none') forgetLastRoom()
+    this.canGoBack = answer in WORDS && answer !== 'none'
+    this.changed()
   }
   private hear(entry: Entry, isAnswer = false): void {
     const { line } = this
+    this.canGoBack = false
     this.line = WORDS[entry]
     this.isShut = SHUT.has(entry)
     if (isAnswer || this.line !== line) this.changed()

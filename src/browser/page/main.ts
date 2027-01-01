@@ -22,7 +22,7 @@ import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchPutAway } from './putaway.ts'
-import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -64,7 +64,16 @@ const say: Say = (words, act) => {
 /** That nobody gets into the room comes before all else. */
 function write(): void {
   const isSilent = said[0] === '' && said[1] === ''
-  element('note').replaceChildren(...(door.isShut || isSilent ? [door.line] : said))
+  if (isSilent && door.canGoBack) element('note').replaceChildren('You were in a room.', button('Go back?', goBack))
+  else element('note').replaceChildren(...(door.isShut || isSilent ? [door.line] : said))
+}
+function goBack(): void {
+  takeLastRoom()
+  door.canGoBack = false
+  show()
+  write()
+  const join = element<HTMLButtonElement>(isLinkToGenerals() ? 'first' : 'play')
+  if (!join.hidden) join.click() // Else he has to choose his folder first.
 }
 
 const own = bindOwnFiles()

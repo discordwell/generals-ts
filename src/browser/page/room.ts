@@ -59,6 +59,15 @@ export function holdLink(): () => void {
 }
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 
+/** In ofBrowser: the room in which somebody was who has not left it, with #generals behind one of the first game. His tab was closed, or his computer has gone off, and with "Hide link" the address of it stands nowhere. */
+const LAST = 'last room'
+export const forgetLastRoom = (): void => ofBrowser.set(LAST, null)
+/** As if its link had been opened. */
+export function takeLastRoom(): void {
+  const [code = '', mark] = ofBrowser.get(LAST)?.split('#') ?? []
+  setLink(code, mark === undefined ? '' : `#${mark}`)
+}
+
 /** Whether this tab was in the room of the link when it was last here. */
 export const wasInRoom = (): boolean => codeOfLink() !== '' && ofTab.get('room') === codeOfLink()
 
@@ -96,6 +105,13 @@ async function tokenFor(code: string): Promise<string> {
 function speedOfPage(): number {
   const files = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(({ name, transferSize }) => name.startsWith(document.baseURI) && transferSize > 200_000)
   return Math.round(Math.max(0, ...files.map(({ transferSize, requestStart, responseEnd }) => transferSize * 8 / (responseEnd - requestStart))))
+}
+
+/** '' also when he is there in another tab. */
+export async function lastRoom(): Promise<string> {
+  const last = ofBrowser.get(LAST) ?? '', token = seats().find(([code]) => code === last.split('#')[0])?.[1]
+  const { held = [] } = isPlain ? {} : await navigator.locks.query().catch(() => ({ held: [] }))
+  return token === undefined || held.some(({ name }) => name === LOCK + token) ? '' : last
 }
 
 let token: Promise<string> | null = null
@@ -431,6 +447,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (now.code === code) return
     setLink(now.code, now.code !== '' && isGenerals ? '#generals' : '')
     ofTab.set('room', now.code)
+    ofBrowser.set(LAST, now.code === '' ? null : `${now.code}${isGenerals ? '#generals' : ''}`)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
     ofBrowser.set(SEATS, JSON.stringify([seat, ...seats().filter(([, token]) => token !== seat[1])].slice(0, KEPT)))
@@ -447,6 +464,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
       // Whoever goes back, or tries once more when the game has not even begun, needs the link.
       if (isFault && codeOfLink() !== '') return now.code !== ''
       ofTab.set('room', null)
+      forgetLastRoom()
       if (RELAY) setLink('', '')
       return false
     },
