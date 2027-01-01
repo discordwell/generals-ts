@@ -133,7 +133,8 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
   }
 
   // Whoever clicks into a fight hits what springs up in front of it. If that is a button which leaves without a question it is written down, and he stays: else the evening would end there.
-  Engine.DisconnectMenu.prototype.quitGame = () => void texts.push({ at: time(), where: 'one click', text: 'QUIT GAME, in the window for who is gone, leaves the match without a question' })
+  const { DisconnectMenu: menu } = Engine as unknown as { DisconnectMenu?: { prototype: { quitGame(): void } } }
+  if (menu) menu.prototype.quitGame = () => void texts.push({ at: time(), where: 'one click', text: 'QUIT GAME, in the window for who is gone, leaves the match without a question' })
 
   const textOf = (window: Window): string => ((window.winGetStyle() & Engine.GWS_STATIC_TEXT) !== 0 ? Engine.GadgetStaticTextGetText(window) : window.winGetText())
   const look = (): void => {
