@@ -3,20 +3,20 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, G, GameLogic, KindOfType, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, letOut, make, onlyByRust } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, letOut, make, onlyByRust, readMore } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
 function thing(id: number, onDestroy: () => void = () => {}): Thing {
   const it: Thing = Object.assign(Object.create(Thing.prototype), {
-    m_id: id, m_status: new ObjectStatusMaskType(), setStatus: (status: ObjectStatusMaskType) => { it.m_status.set_BitFlags(status) }, getBehaviorModules: () => [], m_behaviors: [], getAIUpdateInterface: () => null, onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
+    m_id: id, m_status: new ObjectStatusMaskType(), setStatus: (status: ObjectStatusMaskType) => { it.m_status.set_BitFlags(status) }, getBehaviorModules: () => [], m_behaviors: [], getAIUpdateInterface: () => null, m_transform: new Matrix3D(true), onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
   })
   logic.addObjectToLookupTable(it)
   return it
@@ -181,4 +181,27 @@ test('a building without power is dark and heard once, and bright again when the
   say(DISABLED_EMP)
   say()
   assert.deepEqual([heard, tints], [['m_buildingDisabled', 'm_buildingReenabled'], [false, true, true, true, false]])
+})
+
+test('whoever goes into a house or out of it moves nobody else who is there', () => {
+  const [first, second] = [60, 61].map((id): Thing => {
+    const it = thing(id), matrix = new Matrix3D(true)
+    matrix.Row[3] = id
+    return Object.assign(it, { getTransformMatrix: () => matrix, setTransformMatrix: (to: Matrix3D) => matrix.set(to) })
+  })
+  const both: Thing[] = [first!, second!], places = (): number[] => both.map(it => it.getTransformMatrix().Row[3]!)
+  keepPlaces(both, () => { for (const it of both) it.setTransformMatrix(new Matrix3D(true)) })
+  assert.deepEqual(places(), [60, 61])
+})
+
+test('whoever shoots with his people knows them, they know him, and a dozer says what he builds', () => {
+  const TASK = 1, SPAWNED = 2, SLAVER = 4, BUILD = DozerTask.DOZER_TASK_BUILD
+  const spawner: SpawnBehavior = Object.assign(Object.create(SpawnBehavior.prototype), { m_spawnIDs: [] }), slave = { m_slaver: 0 }
+  const dozer: DozerAIUpdate = Object.assign(Object.create(DozerAIUpdate.prototype), { m_currentTask: DozerTask.DOZER_TASK_INVALID, m_task: [0, 1, 2].map(() => ({ m_targetObjectID: 0 })) })
+  const site = Object.assign(thing(70), { getBehaviorModules: () => [spawner], getAIUpdateInterface: () => dozer })
+  const man = Object.assign(thing(71), { getBehaviorModules: () => [{ getSlavedUpdateInterface: () => slave }] })
+  readMore(new Words(Int32Array.of(TASK | SPAWNED, BUILD, 90, 2, 71, 72).buffer, 0, 6), site)
+  readMore(new Words(Int32Array.of(SLAVER, 70).buffer, 0, 2), man)
+  assert.deepEqual([spawner.m_spawnIDs, slave.m_slaver], [[71, 72], 70])
+  assert.deepEqual([dozer.getCurrentTask(), dozer.getTaskTarget(BUILD), dozer.getTaskTarget(DozerTask.DOZER_TASK_REPAIR)], [BUILD, 90, 0])
 })

@@ -160,9 +160,10 @@ export function seeBonus(thing: Thing, bonus: number): void {
     const size = 3.5 * thing.getGeometryInfo().getMajorRadius()
     if (!isInfantry) draw.setTerrainDecalSize(size, size)
     const isNational = has(WeaponBonusConditionType.WEAPONBONUSCONDITION_NATIONALISM), isFanatic = has(WeaponBonusConditionType.WEAPONBONUSCONDITION_FANATICISM)
-    if (isNational && isFanatic) draw.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE)
-    else if (isNational) draw.setTerrainDecal(RTS.GENERALS && !isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE_VEHICLE : TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE)
-    else draw.setTerrainDecal(isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE : TerrainDecalType.TERRAIN_DECAL_HORDE_VEHICLE)
+    const mark = isNational && isFanatic ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_FANATICISM_UPGRADE
+      : isNational ? (RTS.GENERALS && !isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE_VEHICLE : TerrainDecalType.TERRAIN_DECAL_HORDE_WITH_NATIONALISM_UPGRADE)
+      : isInfantry ? TerrainDecalType.TERRAIN_DECAL_HORDE : TerrainDecalType.TERRAIN_DECAL_HORDE_VEHICLE
+    if (mark !== draw.getTerrainDecalType()) draw.setTerrainDecal(mark)
   }
   if (was !== horde.m_inHorde) draw.setTerrainDecalFadeTarget(horde.m_inHorde ? 1 : 0, horde.m_inHorde ? 0.03 : -0.03)
 }

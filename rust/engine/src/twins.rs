@@ -3,7 +3,7 @@
 
 use ai::AIUpdateInterfaceMembers;
 use air::JetAIUpdate;
-use economy::{ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
+use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
     BattlePlanStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectStatusTypes,
     ProductionType, TransitionStatus,
@@ -68,6 +68,19 @@ mod has {
     pub const BOXES: u32 = 1 << 29;
     /// Of a hole: the number of the template that rises from it, and the building that does so already. By the pro rules a button goes out for it.
     pub const HOLE: u32 = 1 << 30;
+    /// What only few have: which of it in the first word, and then the words of each (`more`). Whatever else the page needs gets a bit there.
+    pub const MORE: u32 = 1 << 31;
+}
+/// Bits of the first word of MORE
+mod more {
+    /// Of a dozer: the DozerTask that it is at, and the thing for it
+    pub const TASK: u32 = 1;
+    /// Of whoever makes his people: how many he has, and their numbers
+    pub const SPAWNED: u32 = 2;
+    /// Of one of these people: whose he is
+    pub const SLAVER: u32 = 4;
+    /// Of whoever has been healed: in which frame last
+    pub const HEALED: u32 = 8;
 }
 
 /// What the page knows of a thing.
@@ -99,6 +112,7 @@ struct Told {
     accel: [u32; 3],
     drives: [u32; 3],
     boxes: u32,
+    more: Vec<u32>,
     hole: [u32; 2],
 }
 /// A thing and what it is for as long as it is there
@@ -185,6 +199,8 @@ struct Kind {
     warehouse: Option<Idx<SupplyWarehouseDockUpdate>>,
     truck: Option<Idx<SupplyTruckAIUpdate>>,
     worker: Option<Idx<WorkerAIUpdate>>,
+    spawner: Option<Idx<SpawnBehavior>>,
+    isSlave: bool,
 }
 fn kindOf(w: &World, object: Obj) -> Kind {
     let (rules, it) = (w.rules::<Rules>(), &w[object]);
@@ -215,6 +231,8 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         warehouse: module(it),
         truck: it.m_ai.and_then(|ai| w.down(ai)),
         worker: it.m_ai.and_then(|ai| ai.down()),
+        spawner: module(it),
+        isSlave: false,
     }
 }
 /// Whether it has treads, wheels or wings, or hovers
@@ -293,14 +311,40 @@ fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     });
     bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (kind.jet.is_some_and(|jet| !w[jet].m_enginesOn) as u32) << 24
 }
+fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
+    let work = if kind.isDozer { workOf(w, object) } else { None };
+    let healed = Object::getActiveBody(w, object).map(|body| w[body].m_lastHealingTimestamp).filter(|frame| *frame != u32::MAX);
+    if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() {
+        return Vec::new();
+    }
+    let mut to = vec![0];
+    if let Some(work) = work {
+        to[0] |= more::TASK;
+        to.extend([work.m_currentTask.0, work.getTaskTarget(work.m_currentTask).0].map(|it| it as u32))
+    }
+    if let Some(spawner) = kind.spawner {
+        to[0] |= more::SPAWNED;
+        to.push(w[spawner].m_spawnIDs.len() as u32);
+        to.extend(w[spawner].m_spawnIDs.iter().map(|it| it.0 as u32))
+    }
+    if kind.isSlave {
+        to[0] |= more::SLAVER;
+        to.push(SlavedUpdate_getSlaverID(w, object).0 as u32)
+    }
+    if let Some(frame) = healed {
+        to[0] |= more::HEALED;
+        to.push(frame.div_ceil(w.steps() / 30))
+    }
+    to
+}
 fn boxes(w: &World, kind: &Kind) -> Option<i32> {
     let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
     kind.warehouse.map(|it| w[it].m_boxesStored).or_else(carried)
 }
-/// The slot that is in hand, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
+/// The slot that is in hand, with its lock in the second byte, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
 fn weapons(w: &World, object: Obj) -> [u32; 16] {
     let (mut to, set) = ([0; 16], &w[object].m_weaponSet);
-    to[0] = set.m_curWeapon.0 as u32;
+    to[0] = set.m_curWeapon.0 as u32 | (set.m_curWeaponLockedStatus.0 as u32) << 8;
     for (words, weapon) in to[1..].chunks_mut(5).zip(&set.m_weapons) {
         if let Some(it) = weapon.map(|weapon| &w[weapon]) {
             let when = [it.m_whenWeCanFireAgain, it.m_whenPreAttackFinished, it.m_whenLastReloadStarted].map(|frame| frames(w, frame));
@@ -378,6 +422,7 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         }),
         drives: if kind.leans { drives(w, object) } else { [0; 3] },
         boxes: boxes(w, kind).unwrap_or(0) as u32,
+        more: Vec::new(),
         hole: kind.hole.map_or([0; 2], |hole| [w[hole].m_rebuildTemplate.index() as u32, w[hole].m_reconstructingID.0 as u32]),
     }
 }
@@ -469,12 +514,16 @@ impl Twins {
             let twin = self.of(object);
             let isNew = twin.told.id != w.number(object);
             if isNew {
-                *twin =
-                    Twin { template: w[object].m_template, kind: kindOf(w, object), told: Told { id: w.number(object), deeds: u32::MAX, ..Default::default() } }
+                *twin = Twin {
+                    template: w[object].m_template,
+                    kind: kindOf(w, object),
+                    told: Told { id: w.number(object), deeds: u32::MAX, ..Default::default() },
+                };
+                twin.kind.isSlave = w.ask(|w| Object::getSlavedUpdate(w, object).is_some())
             }
             let Twin { kind, told, .. } = twin;
-            let (deeds, powers) = w.ask(|w| (deeds(w, object, kind), powers(w, object)));
-            let now = Told { deeds, powers, ..look(w, object, kind) };
+            let (deeds, powers, more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
+            let now = Told { deeds, powers, more, ..look(w, object, kind) };
             let at = to.len();
             to.extend([now.id, 0]);
             let mut mask = 0;
@@ -511,6 +560,7 @@ impl Twins {
             put(kind.hasTurrets && (isNew || now.turrets != told.turrets), has::TURRETS, &now.turrets);
             put(now.accel != told.accel, has::ACCEL, &now.accel);
             put(now.drives != told.drives, has::DRIVES, &now.drives);
+            put(now.more != told.more, has::MORE, &now.more);
             put(now.boxes != told.boxes || isNew && boxes(w, kind).is_some(), has::BOXES, &[now.boxes]);
             if now.commands != told.commands {
                 mask |= has::COMMANDS;

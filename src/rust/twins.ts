@@ -1,8 +1,9 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player,
-  ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType, type WeaponStatus,
+  type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
@@ -15,7 +16,9 @@ import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
-  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30
+  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
+/** Of what only few have: `more` there */
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -34,6 +37,9 @@ export function beTwin(thing: Thing): void {
   thing.attemptDamage = nothing // A parachute lets go of its soldier here too, and kills him if he comes down where nobody can walk. This page's map of ways is not Rust's.
   seeWhetherItSwims(thing)
   seeBlast(thing)
+  const contain = thing.getContain()
+  // Whoever sits in it moves with it in Rust. A parachute hangs above its man by this.
+  if (contain && !(contain instanceof ParachuteContain)) contain.containReactToTransformChange = nothing
 }
 
 /** Only Rust says who goes. What a twin's own modules would take with them stays: riders, slaves, a gun on a roof. */
@@ -49,8 +55,11 @@ export function onlyByRust(logic: GameLogic, act: () => void): void {
 export function letOut(thing: Thing): void {
   const contain = thing.getContain()
   if (!contain) return
-  if (!contain.isTunnelContain() && !(contain instanceof CaveContain)) return contain.removeAllContained()
-  for (const rider of [...contain.getContainedItemsList() ?? []]) if (rider?.getContainedBy() === thing) contain.removeFromContain(rider)
+  const people = peopleIn(thing)
+  keepPlaces(people, () => {
+    if (!contain.isTunnelContain() && !(contain instanceof CaveContain)) return contain.removeAllContained()
+    for (const rider of people) if (rider.getContainedBy() === thing) contain.removeFromContain(rider)
+  })
 }
 /** It is still found until the end of the frame, by what is seen of its end. */
 export function destroy(logic: GameLogic, thing: Thing): void {
@@ -167,6 +176,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   if (mask & TURRETS) readTurrets(words, thing)
   if (mask & ACCEL) readAccel(words, thing)
   if (mask & DRIVES) readDrives(words, thing)
+  if (mask & MORE) readMore(words, thing)
   if (mask & BOXES) readBoxes(thing, words.int)
   if (mask & COMMANDS) {
     thing.m_commandSetStringOverride = words.text
@@ -247,15 +257,29 @@ export function levelGround(building: Thing): void {
   G.TheTerrainVisual!.removeTreesAndPropsForConstruction(building.getPosition(), building.getGeometryInfo(), building.getOrientation())
 }
 
+const peopleIn = (container: Thing | null): Thing[] => (container?.getContain()?.getContainedItemsList() ?? []).filter(it => it !== null)
+/** A container puts whoever comes in or goes out somewhere, and others in it too, and is heard. Where each is says Rust, and only when that is another place than before, and it says each sound. */
+export function keepPlaces(people: readonly Thing[], act: () => void): void {
+  const audio = G.TheAudio, heard = audio?.addAudioEvent, places = people.map(it => {
+    const place = new Matrix3D()
+    place.set(it.getTransformMatrix())
+    return place
+  })
+  if (audio) audio.addAudioEvent = () => 0
+  try {
+    act()
+  } finally {
+    if (audio) audio.addAudioEvent = heard!
+  }
+  for (const [at, it] of people.entries()) if (places[at]!.Row.some((number, k) => number !== it.getTransformMatrix().Row[k])) it.setTransformMatrix(places[at]!)
+}
 function putInside(rider: Thing, container: Thing | null): void {
   const before = rider.getContainedBy()
   if (before === container) return
-  // A container puts him somewhere, in and out. Where he is says Rust, and only when that is another place than before.
-  const place = new Matrix3D()
-  place.set(rider.getTransformMatrix()!)
-  before?.getContain()?.removeFromContain(rider)
-  container?.getContain()?.addToContain(rider)
-  rider.setTransformMatrix(place)
+  keepPlaces([rider, ...peopleIn(before), ...peopleIn(container)], () => {
+    before?.getContain()?.removeFromContain(rider)
+    container?.getContain()?.addToContain(rider)
+  })
 }
 
 /** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */
@@ -295,6 +319,35 @@ function noteDeeds(thing: Thing, now: number): void {
   for (let player = 0; player < G.ThePlayerList!.getPlayerCount(); player++) G.TheInGameUI!.removeIdleWorker(thing, player)
 }
 
+/**
+ * What a dozer is at, so that the pointer offers nobody else his building. The people of a stinger site or a mob: they are its weapons, and the pointer asks them. And when somebody was healed: for a while there is a sign over him.
+ */
+export function readMore(words: Words, thing: Thing): void {
+  const has = words.int
+  if (has & TASK) {
+    const task = words.int as DozerTask, target = words.int as ObjectID, ai = thing.getAIUpdateInterface()
+    if (ai instanceof DozerAIUpdate || ai instanceof WorkerAIUpdate) {
+      ai.m_currentTask = task
+      for (const [of, it] of ai.m_task.entries()) it.m_targetObjectID = of === task ? target : ObjectID.INVALID_ID
+    }
+  }
+  if (has & SPAWNED) {
+    const all = Array.from({ length: words.int }, () => words.int as ObjectID), spawner = thing.getBehaviorModules().find(module => module instanceof SpawnBehavior)
+    if (spawner) spawner.m_spawnIDs = all
+  }
+  if (has & SLAVER) {
+    const slaver = words.int as ObjectID
+    for (const module of thing.getBehaviorModules()) {
+      const slave = module.getSlavedUpdateInterface()
+      if (slave) Object.assign(slave, { m_slaver: slaver })
+    }
+  }
+  if (has & HEALED) {
+    const frame = words.int >>> 0, body = thing.getBodyModule()
+    if (body instanceof ActiveBody) body.m_lastHealingTimestamp = frame
+  }
+}
+
 /** What lies there or is carried: how high the pile is seen to be, what the pointer says of it, and whether it can send its truck there. */
 function readBoxes(thing: Thing, boxes: number): void {
   const draw = thing.getDrawable(), ai = thing.getAIUpdateInterface(), warehouse = thing.getBehaviorModules().find(module => module instanceof SupplyWarehouseDockUpdate)
@@ -310,7 +363,9 @@ function readBoxes(thing: Thing, boxes: number): void {
 /** `weapons` in twins.rs */
 function readWeapons(words: Words, thing: Thing): void {
   const set = thing.m_weaponSet
-  set.m_curWeapon = words.int as WeaponSlotType
+  const inHand = words.int
+  set.m_curWeapon = (inHand & 255) as WeaponSlotType
+  set.m_curWeaponLockedStatus = (inHand >> 8) as WeaponLockType
   for (let slot = 0; slot < 3; slot++) {
     const weapon = set.m_weapons[slot], [status, ammo, again, ready, reload] = words.ints5()
     if (!weapon) continue
@@ -349,9 +404,11 @@ export function readPlayer(words: Words, player: Player): void {
   energy.m_powerSabotagedTillFrame = words.int
   if (words.int === 0) return
   ;[player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = words.ints5()
+  const hadRadar = player.hasRadar()
   player.m_radarCount = words.int
   player.m_disableProofRadarCount = words.int
   player.m_radarDisabled = words.int !== 0
+  if (hadRadar !== player.hasRadar() && player.okToPlayRadarEdgeSound()) playMisc(hadRadar ? 'm_radarOfflineSound' : 'm_radarOnlineSound', sound => sound.setPlayerIndex(player.getPlayerIndex()))
   words.bits(player.m_upgradesCompleted)
   words.bits(player.m_upgradesInProgress)
   ;[score.m_totalMoneyEarned, score.m_totalMoneySpent, score.m_totalUnitsBuilt, score.m_totalUnitsLost, score.m_totalBuildingsBuilt] = words.ints5()
