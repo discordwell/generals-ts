@@ -164,13 +164,13 @@ impl Powder {
             return;
         }
         for number in 0..4 {
-            let (far, life) = (2.0 + 0.45 * number as f32, self.dice.between(24.0, 36.0));
+            let (far, life) = (1.1 + 0.4 * number as f32, self.dice.between(26.0, 40.0));
             self.throw(Grain {
                 place: [place[0] + way[0] * far, place[1] + way[1] * far, place[2]],
-                velocity: [way[0] * 0.05, way[1] * 0.05, 0.012],
-                size: 1.5 + 0.5 * number as f32,
-                growth: 0.07,
-                alpha: 0.8 - 0.12 * number as f32,
+                velocity: [way[0] * 0.06, way[1] * 0.06, 0.05],
+                size: 0.6 + 0.3 * number as f32,
+                growth: 0.11,
+                alpha: 0.6 - 0.08 * number as f32,
                 life,
                 drag: 0.95,
                 ..Grain::default()

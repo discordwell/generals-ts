@@ -1286,7 +1286,11 @@ OURS
   c.rgb *= cloud;
 #endif
 #if THROWN > 1
-  c.rgb *= texture(noise, thrown.zw).rgb;
+  vec3 spots = texture(noise, thrown.zw).rgb;
+#ifdef OWN
+  spots = spotsOn(spots, soil.snow);
+#endif
+  c.rgb *= spots;
 #endif
   pixel = c;
 }

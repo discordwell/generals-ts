@@ -26,7 +26,7 @@ const TRACKS: [f32; 3] = [0.3, 0.5, 1.0];
 /// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
 pub const LOW: f32 = 0.8;
 /// The dark spot at the feet of a soldier is darker where snow lies, which is brighter around him than it was: red by the most, so it becomes as blue as the other shadows there.
-pub const DEEPER: &str = "pixel.rgb = pow(pixel.rgb, vec3(1.9, 1.7, 1.35));";
+pub const DEEPER: &str = "pixel.rgb = pow(pixel.rgb, vec3(1.9, 1.58, 1.3));";
 /// Maps with less snow than this, of all cells, have no winter.
 const LEAST: f32 = 0.15;
 
@@ -434,7 +434,7 @@ void snowOf(inout Soil soil, float tone) {
 
 /// For `press`: a track is a soft shadow, a little grey, and what is blue in it comes from the side that lies away from the sun. Near by it is finer than from where one plays: there thirty tanks would else draw a net of lines, and the
 /// eye would go there and not to the tanks. A low sun does not reach the bed, and its walls stand out by as much as it makes of them.
-float loud() { return mix(min(1., 1.6 * winter[0].w), winter[0].w, smoothstep(.05, .1, length(right.xy))); }
+float loud() { return mix(min(1., 1.6 * winter[0].w), pow(winter[0].w, 1.4), smoothstep(.05, .1, length(right.xy))); }
 vec4 bedOfSnow() {
   float low = clamp(1.25 - 1.1 * sun.z, .25, 1.), much = loud();
   vec3 grey = mix(vec3(.90, .91, .935), vec3(.82, .85, .895), low), deep = mix(vec3(.84, .88, .94), vec3(.67, .76, .91), low);
@@ -471,11 +471,9 @@ vec3 lightOf(vec3 n) {
   return light / max(max(light.r, max(light.g, light.b)), 1.) / max(min(light, 1.), .01);
 }
 #endif
-/// The shadow of a cloud on it is blue too.
-vec3 cloudOn(vec3 cloud, float snow) {
-  float dark = max(dot(cloud, vec3(.3, .59, .11)), .01), soft = mix(1., dark, .85);
-  return cloud * mix(vec3(1.), soft / dark * pow(vec3(soft), vec3(.15, 0., -.28)), snow);
-}
+/// The game's pictures of clouds and of what makes a whole map uneven are pink in some places and green in others. On snow they are only light and dark, and the shadow of a cloud is blue as all others are.
+vec3 cloudOn(vec3 cloud, float snow) { return mix(cloud, pow(vec3(mix(1., dot(cloud, vec3(.3, .59, .11)), .85)), vec3(1.15, 1., .72)), snow); }
+vec3 spotsOn(vec3 spots, float snow) { return mix(spots, vec3(dot(spots, vec3(.3, .59, .11))), snow); }
 vec3 snowLit(vec3 c, vec3 lean) {
   vec3 n = normalize(up + lean);
   float turned = max(dot(n, sun.xyz), 0.) / max(dot(up, sun.xyz), .2) - 1.;
