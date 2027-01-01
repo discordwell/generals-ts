@@ -109,8 +109,8 @@ const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lo
 const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
 const CELLS = 60, UNDERWAY = 60
-/** Frames: what was told since then is news. */
-const FRESH = 90
+/** Frames: what was told since then is news. And so much later it is decided who could not be seen. */
+const FRESH = 90, LATER = 60
 /** What was wrong with whom, by the names of their kinds. */
 const whom = new Map<string, number>()
 const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
@@ -130,21 +130,24 @@ function drawsNothing(look: number): boolean {
 }
 const light = [0, 0, 0]
 let hasToldLeak = false
-const looked: { frame: number; x: number; y: number; range: number }[] = []
+const looked: { frame: number; x: number; y: number; range: number }[] = [], opened: typeof looked = []
+/** Whom nobody can see as far as is known, and who was told how: that a superweapon stands may come a moment later than what it shows. */
+const suspects: { frame: number; x: number; y: number; judge: (isByRule: boolean) => void }[] = []
 function witness(): void {
   const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
   if (Math.abs(all.frame - frame) > 12 || guest.letters!.player === WATCHER || !me.isPlayerActive()) return
   // Where somebody has looked stays open for a while after he has gone.
-  while (looked.length > 0 && looked[0]!.frame < frame - G.TheWritableGlobalData!.m_unlookPersistDuration - 30) looked.shift()
+  for (const list of [looked, opened]) while (list.length > 0 && list[0]!.frame < frame - G.TheWritableGlobalData!.m_unlookPersistDuration - 30) list.shift()
   for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
     if (it.getControllingPlayer() === me) looked.push({ frame, x: it.getPosition()!.x, y: it.getPosition()!.y, range: it.getShroudClearingRange() + it.getGeometryInfo().getBoundingCircleRadius() })
   }
   const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE, STANDS = M.BUILDING | M.SHOT
   // By the original's rules a finished superweapon shows what stands around it to everybody, unless it hides (Object::look, ShroudRevealToAllRange).
-  const open = [...all.shown.values()].flatMap(other => {
+  opened.push(...[...all.shown.values()].flatMap(other => {
     const template = guest.twins.lists?.things.get(other.row[F.LOOK]!), range = template?.getShroudRevealToAllRange() ?? 0
-    return range > 0 && other.row[F.BUILT]! > 100 && !(other.row[F.MARKS]! & M.HIDDEN) ? [{ x: at(other, 0), y: at(other, 1), range }] : []
-  })
+    return range > 0 && other.row[F.BUILT]! > 100 && !(other.row[F.MARKS]! & M.HIDDEN) ? [{ frame, x: at(other, 0), y: at(other, 1), range }] : []
+  }))
+  for (const { x, y, judge } of suspects.splice(0, suspects.findLastIndex(it => it.frame < frame - LATER) + 1)) judge(opened.some(eye => Math.hypot(eye.x - x, eye.y - y) <= eye.range + CELLS + UNDERWAY))
   const isMoving = ({ row }: Shown): boolean => row[F.OWNER] !== index && !(row[F.MARKS]! & STANDS) && row[F.LOOK]! > 0
   const others = [...shown.values()].filter(isMoving)
   // Where a satellite looks, or a strike will fall, stands a thing that has no picture: its own side alone may know of it, and a letter about it would tell what nobody can see.
@@ -157,30 +160,35 @@ function witness(): void {
     counts.others++
     const x = at(other, 0), y = at(other, 1)
     const isFar = (eye: { x: number; y: number; range: number }): boolean => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY
-    if (looked.every(isFar) && !open.every(isFar)) counts.byRule++
-    else if (looked.every(eye => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY)) {
-      counts.hidden++
+    if (looked.some(eye => !isFar(eye))) continue
+    if (opened.some(eye => !isFar(eye))) counts.byRule++
+    else {
       // Told a moment ago, and there is such a one in truth: then he is told what he must not know. Else nobody has told him that it is gone, and his picture is old.
       const age = frame - other.frame, isTrue = [...all.shown.values()].some(true_ => true_.row[F.LOOK] === other.row[F.LOOK] && true_.row[F.OWNER] === other.row[F.OWNER] && Math.hypot(at(true_, 0) - x, at(true_, 1) - y) < UNDERWAY)
-      const isLeak = age <= FRESH && isTrue
-      if (isLeak) counts.leaked++
+      const isLeak = age <= FRESH && isTrue, count = (isByRule: boolean): void => {
+        if (isByRule) return void counts.byRule++
+        counts.hidden++
+        light[cell]!++
+        if (isLeak) counts.leaked++
+        if (counts.old.length < MOST_KEPT) counts.old.push(age)
+        wrong(isLeak ? 'LEAK, told now and true' : `nobody can see, ${age > FRESH ? 'told long ago' : 'told now'}, ${isTrue ? 'is there' : 'is not there'}`, other, x, y)
+      }
+      suspects.push({ frame, x, y, judge: count })
       const cell = cells[Math.floor(y / size) * wide + Math.floor(x / size)]!
-      light[cell]!++
       if (isLeak && !hasToldLeak) {
         hasToldLeak = true
         // All that could say why: does the host light this place for him, what has he himself, how far is it, and how do the two stand to each other.
         const his = G.ThePlayerList!.getNthPlayer(other.row[F.OWNER]!)!, mine: string[] = []
         for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me) mine.push(`${it.getTemplate()!.getName()} ${Math.hypot(it.getPosition()!.x - x, it.getPosition()!.y - y).toFixed(0)} away, sees ${it.getShroudClearingRange().toFixed(0)}`)
         const around = [...all.shown.values()].filter(it => Math.hypot(at(it, 0) - x, at(it, 1) - y) < 400 && it.row[F.MARKS]! & M.BUILDING && it.row[F.OWNER] !== 1).map(it => `${guest.twins.lists?.things.get(it.row[F.LOOK]!)?.getName()} of ${it.row[F.OWNER]} built ${it.row[F.BUILT]} marks ${it.row[F.MARKS]} ${Math.hypot(at(it, 0) - x, at(it, 1) - y).toFixed(0)} away`)
-        console.log(`THE FIRST LEAK, host's frame ${frame}: ${guest.twins.lists?.things.get(other.row[F.LOOK]!)?.getName()} of ${other.row[F.OWNER]} at ${x.toFixed(0)}, ${y.toFixed(0)}; the cell is ${cell} for him (2: he looks there); I am ${index}, ${me.getSide()}, he is ${his.getSide()}, he is to me ${me.getRelationship(his.getDefaultTeam())}, I to him ${his.getRelationship(me.getDefaultTeam())} (0 enemies, 1 neutral, 2 allies)\n  MINE: ${mine.join('; ')}\n  BUILDINGS WITHIN 400: ${around.join('; ')}`)
+        console.log(`THE FIRST WHO LOOKS LIKE A LEAK (a superweapon may explain it yet), host's frame ${frame}: ${guest.twins.lists?.things.get(other.row[F.LOOK]!)?.getName()} of ${other.row[F.OWNER]} at ${x.toFixed(0)}, ${y.toFixed(0)}; the cell is ${cell} for him (2: he looks there); I am ${index}, ${me.getSide()}, he is ${his.getSide()}, he is to me ${me.getRelationship(his.getDefaultTeam())}, I to him ${his.getRelationship(me.getDefaultTeam())} (0 enemies, 1 neutral, 2 allies)\n  MINE: ${mine.join('; ')}\n  BUILDINGS WITHIN 400: ${around.join('; ')}`)
       }
-      if (counts.old.length < MOST_KEPT) counts.old.push(age)
-      wrong(isLeak ? 'LEAK, told now and true' : `nobody can see, ${age > FRESH ? 'told long ago' : 'told now'}, ${isTrue ? 'is there' : 'is not there'}`, other, x, y)
     }
   }
   for (const other of all.shown.values()) {
     const x = at(other, 0), y = at(other, 1)
-    if (!isMoving(other) || cells[Math.floor(y / size) * wide + Math.floor(x / size)] !== 2) continue
+    // Who hides, or sits in something, he is not told of: that is right.
+    if (!isMoving(other) || other.row[F.MARKS]! & (M.HIDDEN | M.INSIDE) || cells[Math.floor(y / size) * wide + Math.floor(x / size)] !== 2) continue
     counts.lit++
     if (!others.some(mine => mine.row[F.LOOK] === other.row[F.LOOK] && Math.hypot(at(mine, 0) - x, at(mine, 1) - y) < UNDERWAY)) {
       counts.unseen++
@@ -315,6 +323,7 @@ while (performance.now() < end) {
   }
   await new Promise(done => setTimeout(done, 4))
 }
+for (const { judge } of suspects) judge(false)
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
 console.log(`where he looks ${counts.near} units, ${counts.nearLost} of them nowhere near one of their kind; of who moves the letters have said something ${part(counts.ages, 0.5)} frames ago, 95 of 100 ${part(counts.ages, 0.95)}`)
 console.log(`not judged, since the one beside him has older news of that kind: ${counts.unjudged} of ${counts.twins}, where he looks ${counts.nearUnjudged} of ${counts.near}; of who moves where he looks he was told ${part(counts.nearAges, 0.5)} frames ago, 95 of 100 ${part(counts.nearAges, 0.95)}`)
