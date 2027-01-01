@@ -19,10 +19,10 @@ import { parseArgs, promisify } from 'node:util'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { G, GlobalDataFile, DozerTask, KindOfType, type Object as Thing, type Player, RandomValue, SaveCode, SaveFileType, Version, XferDisk } from '../src/engine/all.ts'
+import { G, GlobalDataFile, DozerTask, KindOfType, type Object as Thing, type Player, RandomValue, REPAIRS, SaveCode, SaveFileType, Version, XferDisk } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { listOfFile } from './balances.ts'
-import { Facts } from './battlefacts.ts'
+import { Facts, sumOfThings } from './battlefacts.ts'
 import { rulesOf } from './battles-rules.ts'
 import { WATCHER } from './recording.ts'
 import { start as begin } from './start.ts'
@@ -90,7 +90,7 @@ function play(folder: string): string[] {
     const frame = logic.getFrame(), alive = computers.filter(player => !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)), isOver = alive.length < 2
     if (facts && frame % 30 === 0) {
       facts.look(computers)
-      lines.push(`x ${frame} ${RandomValue.TheJudgeLogicDraws}`)
+      lines.push(`x ${frame} ${RandomValue.TheJudgeLogicDraws} ${sumOfThings().toString(16)}`)
     }
     if (facts && (frame % every === 0 || isOver)) lines.push(facts.say(computers))
     if (frame % every === 0 || isOver || frame >= last) for (const player of computers) lines.push(stands(player), ...values.long ? [has(player)] : [])
@@ -118,7 +118,7 @@ G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
 let maps: ReturnType<typeof rulesOf>['maps'] = []
 const loads = (): void => { maps = rulesOf(game, false).maps }
 /** Behind the slots, as in the settings of every game */
-const behind = (values.optimized ? 'R1:' : '') + (values.balance === undefined ? '' : listOfFile(values.balance))
+const behind = (values.optimized ? `R1:F${REPAIRS}:` : '') + (values.balance === undefined ? '' : listOfFile(values.balance))
 
 const startOf = (map: number, sides: string[], levels: string, seed: number): string => {
   loads()

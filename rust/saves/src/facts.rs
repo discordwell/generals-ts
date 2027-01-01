@@ -2,6 +2,7 @@
 //! the two against each other.
 
 use enums::KindOfType;
+use math::basetype::Coord3D;
 use object::*;
 use rules::Ref;
 use scripts::ScriptEngine;
@@ -29,6 +30,19 @@ where
 fn names(all: impl IntoIterator<Item = String>) -> String {
     let sorted: BTreeSet<String> = all.into_iter().collect();
     format!("[{}]", sorted.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(","))
+}
+
+/// One number for all things: who is there, where, which way he looks and how he is. It only looks, where the judge's sums ask weapons and change the game by that.
+pub fn sumOfThings(w: &mut World) -> u32 {
+    w.ask(|w| {
+        let list = w.the::<logic::GameLogic>().objects.iter().rev();
+        list.fold(0x811c_9dc5, |sum: u32, it| {
+            let (row, health) = (&w[*it], Object::getActiveBody(w, *it).map_or(0.0, |body| w[body].m_currentHealth));
+            let Coord3D { x, y, z } = *row.getPosition();
+            let words = [w.number(*it)].into_iter().chain([x, y, z, row.getOrientation(), health].map(f32::to_bits));
+            words.fold(sum, |sum, word| (sum ^ word).wrapping_mul(16777619))
+        })
+    })
 }
 
 impl Facts {

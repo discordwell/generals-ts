@@ -16,7 +16,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 } })
 const keep = positionals[0] ?? (() => { throw new Error('usage: node judge/hardtable.ts DIR') })()
 
-interface Battle { head: string; draws: Map<number, number>; minutes: Map<number, { facts: Fact[]; scripts: Scripts | null; text: string }>; frame: number; winner: Fact | null }
+interface Battle { head: string; draws: Map<number, string[]>; minutes: Map<number, { facts: Fact[]; scripts: Scripts | null; text: string }>; frame: number; winner: Fact | null }
 function read(path: string): Battle {
   const lines = readFileSync(path, 'utf8').split('\n'), minutes: Battle['minutes'] = new Map()
   const at = (frame: number): { facts: Fact[]; scripts: Scripts | null; text: string } => {
@@ -25,7 +25,7 @@ function read(path: string): Battle {
     return it
   }
   let over = { frame: 0, alive: [] as number[] }
-  const draws = new Map<number, number>()
+  const draws = new Map<number, string[]>()
   for (const line of lines) {
     if (line.startsWith('facts ')) {
       const fact = JSON.parse(line.slice(6)) as Fact, it = at(fact.frame)
@@ -35,7 +35,7 @@ function read(path: string): Battle {
       const scripts = JSON.parse(line.slice(8)) as Scripts, it = at(scripts.frame)
       it.scripts = scripts
       it.text += line
-    } else if (line.startsWith('x ')) draws.set(Number(line.split(' ')[1]), Number(line.split(' ')[2]))
+    } else if (line.startsWith('x ')) draws.set(Number(line.split(' ')[1]), line.split(' ').slice(2))
     else if (line.startsWith('over ')) over = JSON.parse(line.slice(5)) as typeof over
   }
   const last = [...minutes.values()].at(-1)
@@ -55,10 +55,10 @@ const sameUntil = (one: Battle, two: Battle): number => {
   }
   return last / 1800
 }
-/** The first second in which one of the two has drawn more random numbers */
+/** The first seconds in which somebody stands elsewhere, and in which one of the two has drawn more random numbers */
 const partsAt = (one: Battle, two: Battle): string => {
-  const at = [...one.draws].find(([frame, count]) => two.draws.get(frame) !== count)?.[0]
-  return at ? ` (random numbers part before ${at})` : ''
+  const [count, sum] = [0, 1].map(i => [...one.draws].find(([frame, words]) => two.draws.get(frame)?.[i] !== words[i])?.[0])
+  return sum || count ? ` (things part before ${sum ?? '-'}, random numbers before ${count ?? '-'})` : ''
 }
 const ends = (it: Battle): string => `${it.winner ? `${it.winner.side} (${it.winner.player})` : 'nobody'} at ${(it.frame / 1800).toFixed(1)}`
 const names = [values.one, values.two]

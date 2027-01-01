@@ -1,7 +1,7 @@
 /**
  * What each computer player has done so far, kind by kind, as a line of JSON for each minute of a battle. The engine in Rust writes the same lines (rust/saves/src/facts.rs), and judge/hardtable.ts holds the two against each other.
  */
-import { G, KindOfType, type Object as Thing, type Player, type Team, type ThingTemplate } from '../src/engine/all.ts'
+import { type ActiveBody, G, KindOfType, type Object as Thing, type Player, type Team, type ThingTemplate } from '../src/engine/all.ts'
 
 /** Of one player at one moment. All numbers by kind have the names of the game's files. */
 export interface Fact {
@@ -26,6 +26,20 @@ export interface Scripts { frame: number; flags: string[]; counters: Record<stri
 
 const sorted = (all: Iterable<[string, number]>): Record<string, number> => Object.fromEntries([...all].sort(([a], [b]) => a < b ? -1 : 1))
 const byName = (all: ReadonlyMap<ThingTemplate, number>): Record<string, number> => sorted([...all].map(([it, count]) => [it.getName(), count]))
+
+const real = new Float32Array(1), word = new Int32Array(real.buffer)
+/** One number for all things: who is there, where, which way he looks and how he is. It only looks, where the judge's sums ask weapons and change the game by that. */
+export function sumOfThings(): number {
+  let sum = 0x811c9dc5 | 0
+  const add = (n: number): void => { sum = Math.imul(sum ^ n, 16777619) }
+  const addReal = (n: number): void => { real[0] = n; add(word[0]!) }
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+    const { x, y, z } = it.getPosition()!
+    add(it.getID())
+    for (const n of [x, y, z, it.getOrientation(), (it.getBodyModule() as ActiveBody | null)?.m_currentHealth ?? 0]) addReal(n)
+  }
+  return sum >>> 0
+}
 
 export class Facts {
   readonly #firsts = new Map<Player, Map<string, number>>()

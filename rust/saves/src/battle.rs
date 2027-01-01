@@ -1,6 +1,6 @@
 //! `saves battle`: a saved game of computer players runs on to its end, and a line for each minute says how they stand.
 
-use crate::facts::Facts;
+use crate::facts::{Facts, sumOfThings};
 use economy::workOf;
 use enums::*;
 use object::*;
@@ -155,7 +155,8 @@ pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&s
             && w.frame.is_multiple_of(w.steps())
         {
             facts.look(&w, &all, now);
-            println!("x {now} {}", w.random.draws)
+            let sum = sumOfThings(&mut w);
+            println!("x {now} {} {sum:x}", w.random.draws)
         }
         if let Some(facts) = &facts
             && (isOver || w.frame.is_multiple_of(every * inFrame))

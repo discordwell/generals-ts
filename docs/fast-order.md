@@ -100,7 +100,7 @@ TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or wi
 |---|---|---|
 | A door | whoever asks first | CLAIM: whoever has waited longest, then by lot |
 | A parking place, a runway | whoever asks first. One more waits in line for a runway | CLAIM: by lot, and who is next in line stays it. Whoever rolls, takes off, lands or is loaded there, or is about to come home, does not have his turn in THINK but as a deed: he asks his airfield at each step. So do orders that may send him there or away |
-| A place at a dock | whoever asks first, with the answer at once | CLAIM: whoever has come first. He learns it in his next turn, so docking begins a frame later |
+| A place at a dock | whoever asks first, with the answer at once | CLAIM: whoever has come first. Who gets one asks for his way there in the same frame, as part of the deed; who gets none learns it in his next turn. What he does at the dock begins a frame later |
 | What a dozer adds to a building, what a factory has finished | in its turn | one deed for all of it: health, percents, and when it is done power, upgrades and score |
 | A healer for a patient, the last box of a warehouse, a goal cell, a missile that is shot down | whoever comes first | CLAIM: the nearest, then by lot. The others choose again in their second step |
 | A crate that two touch in the same frame | both get it: a known fault, repaired in Optimized | CLAIM: the one with the lower number of those who touch it, since each is asked in turn |

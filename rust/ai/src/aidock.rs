@@ -38,6 +38,8 @@ const NOT_ASKED: i32 = 0;
 const ASKED: i32 = 1;
 const YES: i32 = 2;
 const NO: i32 = 3;
+/// There is a place for him, but he cannot move.
+const CANNOT: i32 = 4;
 
 const fn drives(id: i32, onEnter: fn(&mut W, This) -> StateReturn, onExit: fn(&mut W, This, StateExitType), success: i32, failure: u32) -> State<AIStates> {
     State { id: id as u32, onEnter, update: drive, onExit, success: success as u32, failure, conditions: &[] }
@@ -164,8 +166,9 @@ fn start(w: &mut W, goal: Coord3D) -> StateReturn {
     internalMoveTo::onEnter(w, ai, &CLASS)
 }
 fn drive(w: &mut W, this: This) -> StateReturn {
-    if w[this].m_dock.m_answer != NOT_ASKED {
-        return hear(w, this);
+    let said = hear(w, this, Failure);
+    if said != Continue || w[this].m_dock.m_answer == ASKED {
+        return said;
     }
     // if we have nothing to dock with, fail
     if DOCK.getGoalObject(w, this).is_none() {
@@ -184,31 +187,31 @@ fn reserve(w: &mut W, this: This, isNext: bool) -> StateReturn {
     let states = this.idx();
     w.then(rank::CLAIM, goalObject, move |w| {
         let place = if isNext { DockInterface::advanceApproachPosition(w, dock, me, index) } else { DockInterface::reserveApproachPosition(w, dock, me) };
-        let mut w = w.be(me);
-        w[states].m_dock.m_answer = if place.is_some() { YES } else { NO };
-        if let Some((pos, index)) = place {
+        if let Some((_, index)) = place {
             w[states].m_dock.m_approachPosition = index;
-            let ai = aiOf(&w);
-            memory(&mut w, ai).m_goalPosition = pos
+            w[me].m_ai.into_iter().for_each(|ai| w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID)
         }
+        setOff(w, me, states, place.map(|(pos, _)| pos))
     });
-    hear(w, this)
+    hear(w, this, Failure)
 }
-/// What the dock has said: he drives there, or it is full
-fn hear(w: &mut W, this: This) -> StateReturn {
-    match w[this].m_dock.m_answer {
-        ASKED => Continue,
-        YES => {
-            w[this].m_dock.m_answer = NOT_ASKED;
-            let ai = aiOf(w);
-            w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID;
-            // this behavior is an extention of basic MoveTo
-            internalMoveTo::onEnter(w, ai, &CLASS)
-        }
-        _ => {
-            w[this].m_dock.m_answer = NOT_ASKED;
-            Failure
-        }
+/// The dock has answered, and if he has a place he asks for the way there at once. Were it in his next turn, who has just come out of a dock would no longer count as asking too quickly (`requestPath`), and not stand there for the second that he
+/// stands in the original: workers brought a tenth more.
+fn setOff(w: &mut Now, me: Obj, states: Idx<AIStates>, goal: Option<Coord3D>) {
+    let mut w = w.be(me);
+    let answer = goal.map_or(NO, |goal| if start(&mut w, goal) == Failure { CANNOT } else { YES });
+    w[states].m_dock.m_answer = answer
+}
+/// What the dock has said: he drives there, or there is no place for him, which is `no`.
+fn hear(w: &mut W, this: This, no: StateReturn) -> StateReturn {
+    let answer = w[this].m_dock.m_answer;
+    if answer != ASKED {
+        w[this].m_dock.m_answer = NOT_ASKED
+    }
+    match answer {
+        NO => no,
+        CANNOT => Failure,
+        _ => Continue,
     }
 }
 fn leaveQueue(w: &mut W, this: This, status: StateExitType) {
@@ -288,30 +291,18 @@ fn moveToRally(w: &mut W, this: This) -> StateReturn {
     let (me, states) = (w.me().idx(), this.idx());
     w.then(rank::CLAIM, goalObject, move |w| {
         let goal = ExitInterface::getRallyPoint(w, exit);
-        let mut w = w.be(me);
-        w[states].m_dock.m_answer = if goal.is_some() { YES } else { NO };
-        if let Some(goal) = goal {
-            let ai = aiOf(&w);
-            memory(&mut w, ai).m_goalPosition = goal
-        }
+        setOff(w, me, states, goal)
     });
-    driveToRally(w, this)
+    hear(w, this, Success)
 }
 fn driveToRally(w: &mut W, this: This) -> StateReturn {
-    let ai = aiOf(w);
-    match w[this].m_dock.m_answer {
-        ASKED => Continue,
-        YES => {
-            w[this].m_dock.m_answer = NOT_ASKED;
-            internalMoveTo::onEnter(w, ai, &CLASS)
-        }
-        // they don't have anywhere to send us right now
-        NO => {
-            w[this].m_dock.m_answer = NOT_ASKED;
-            Success
-        }
-        _ => internalMoveTo::update(w, ai, &CLASS),
+    // they don't have anywhere to send us right now
+    let said = hear(w, this, Success);
+    if said != Continue || w[this].m_dock.m_answer == ASKED {
+        return said;
     }
+    let ai = aiOf(w);
+    internalMoveTo::update(w, ai, &CLASS)
 }
 
 /// This puts a delay between callings of Action to tweak the speed of docking.

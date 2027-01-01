@@ -397,6 +397,32 @@ fn a_worker_gathers_when_he_has_come_out() {
     }
 }
 
+/// Who comes out of a dock and asks for his next way at once waits a second for it, as in the original, whenever the dock answers him: workers bring the same in both orders.
+#[test]
+fn workers_bring_as_much_in_both_orders() {
+    let brought = GAMES.map(|order| {
+        let mut s = skirmish(order);
+        let warehouse = s.put("Warehouse", 0, 0.0, -900.0);
+        let depot = s.put("Depot", 2, 0.0, -740.0);
+        let workers = [-60.0, 0.0, 60.0].map(|x| s.put("Worker", 2, x, -820.0));
+        let him = s.w.the::<PlayerList>().getNthPlayer(2);
+        let money = s.w[him].m_money.countMoney();
+        s.w.now_nobody(|w| {
+            economy::onBuildComplete(w, depot);
+            let dock = economy::SupplyWarehouseDockUpdate::of(w, warehouse).unwrap();
+            w[dock].m_boxesStored = 1000;
+            for worker in workers {
+                let truck = Object::getSupplyTruckAI(w, worker).unwrap();
+                SupplyTruckInterface::setForceWantingState(w, truck, true)
+            }
+        });
+        (0..240 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        s.w[him].m_money.countMoney() - money
+    });
+    let isLike = |it: u32| it > 0 && it.abs_diff(brought[0]) * 25 <= brought[0];
+    assert!(brought.iter().all(|it| isLike(*it)), "by the original's order, by the fast one, and with 60 steps: {brought:?}")
+}
+
 /// Who gathers and is sent to build has no supply centre any more, and nobody counts him as one of its workers: else he was called back from the middle of a building.
 #[test]
 fn a_worker_who_builds_gathers_no_more() {
@@ -601,6 +627,28 @@ fn among_many_it_grows() {
             let most = 60000 + 2000 + 1000 + 600 * s.count("Depot") as i32 + 40 * box_;
             assert!(has <= most, "{order:?}, {count}: nothing comes from nowhere: {has} of {most}")
         }
+    }
+}
+
+/// Whoever has money and no factory builds that, before he takes more land that nobody could defend. And where next to nothing is left to fetch he builds no supply centre at all.
+#[test]
+fn among_many_a_factory_comes_before_land() {
+    for (boxes, depots) in [(40, 1), (10, 0)] {
+        let mut s = among((FAST, 60), 9);
+        for x in [0.0, 1000.0, 2000.0] {
+            let warehouse = s.put("Warehouse", 0, x, -900.0);
+            s.w.now_nobody(|w| {
+                let dock = economy::SupplyWarehouseDockUpdate::of(w, warehouse).unwrap();
+                w[dock].m_boxesStored = boxes
+            })
+        }
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.w[me].m_money.m_money = 60000;
+        s.until(120 * SECOND, |s| s.count("Barracks") > 0);
+        assert_eq!(s.count("Depot"), 0, "{}", s.says());
+        (0..180 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(s.count("Depot").min(1), depots, "{boxes} boxes: {}", s.says())
     }
 }
 
