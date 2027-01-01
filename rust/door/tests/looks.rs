@@ -74,6 +74,7 @@ Object Truck
   Behavior = StealthUpdate Tag_4
     DisguisesAsTeam = Yes
     DisguiseTransitionTime = 100
+    DisguiseRevealTransitionTime = 1000
   End
   Behavior = SubObjectsUpgrade Tag_5
     TriggeredBy = Rockets
@@ -241,6 +242,17 @@ fn who_pretends_is_told_as_a_true_one() {
             let isOther = [1, 2].map(|player| told(&door, &w, other, player) != before[player as usize - 1]);
             assert_eq!(isOther, [condition == ModelConditionFlagType::MODELCONDITION_TURRET_ROTATE, true], "{order:?}")
         }
+        // Somebody finds him out. Until the picture is another one he is told as before, and then he is the truck of player 1: for the half of a second in between the engine no longer knows what he looked like.
+        w.now_nobody(|w| StealthUpdate_markAsDetected(w, truck, 90));
+        let mut told = Vec::new();
+        for _ in 0..40 {
+            logic::update(&mut w);
+            door.look(&mut w);
+            let row = door.world.things.iter().find(|row| row.id == w.number(truck)).unwrap();
+            told.push((w[w[truck].m_stealth.unwrap()].m_disguised, row.seemsOwner, row.seemsLook == row.look))
+        }
+        told.dedup();
+        assert_eq!(told, [(true, 2, false), (false, 1, true)], "{order:?}")
     }
 }
 

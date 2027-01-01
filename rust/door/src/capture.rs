@@ -34,6 +34,8 @@ pub(crate) struct Twin {
     isStill: bool,
     sign: Sign,
     pub last: Option<Last>,
+    /// As what it is disguised, and as whose. Who takes his disguise off forgets at once what it was, and is seen in it for half of that time yet.
+    pub disguise: Option<(ThingTemplateRef, i32)>,
 }
 /// All that can change of a thing that stands still and that its row says
 #[derive(Clone, Default, PartialEq)]
@@ -411,7 +413,7 @@ impl Door {
         for it in &self.others {
             let twin = &self.twins[it.place()];
             if twin.row != u32::MAX
-                && let Some(turret) = turretOf(w, *it, 0)
+                && let Some(turret) = turretOf(w, *it, twin, 0)
             {
                 let row = &mut self.world.things[twin.row as usize];
                 (row.turret, row.pitch) = turret
@@ -506,14 +508,10 @@ fn picturesOf(rules: &Rules) -> Vec<u128> {
     }
     all
 }
-/// As what it is disguised
-pub(crate) fn disguiseOf<'a>(rules: &'a Rules, stealth: Option<&StealthUpdate>) -> Option<&'a ThingTemplate> {
-    stealth.filter(|stealth| stealth.m_disguised).map(|stealth| rules.thing(stealth.m_disguiseAsTemplate))
-}
 /// Where its first or its second turret looks, and how far up. In disguise it has those of what it pretends to be, at rest.
-pub(crate) fn turretOf(w: &World, it: Obj, which: usize) -> Option<(f32, f32)> {
+pub(crate) fn turretOf(w: &World, it: Obj, twin: &Twin, which: usize) -> Option<(f32, f32)> {
     let rules = w.rules::<Rules>();
-    if let Some(template) = disguiseOf(rules, w[it].m_stealth.map(|stealth| &w[stealth])) {
+    if let Some(template) = twin.disguise.map(|(template, _)| rules.thing(template)) {
         let ai = rules.moduleDatas.get::<AIUpdateModuleData>(template.friend_getAIModuleInfo(rules)?);
         return ai.m_turretData[which].as_ref().map(|turret| (turret.m_naturalTurretAngle, turret.m_naturalTurretPitch));
     }
@@ -551,7 +549,11 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
     let owner = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
-    let disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised);
+    twin.disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised).and_then(|stealth| match stealth.m_disguiseAsTemplate {
+        template if template.is_some() => Some((template, stealth.m_disguiseAsPlayerIndex)),
+        _ => twin.disguise,
+    });
+    let disguise = twin.disguise;
     let isDead = me.isEffectivelyDead();
     let mark = |is: bool, mark: u16| if is { mark } else { 0 };
     let hides = is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !isDead && disguise.is_none();
@@ -606,7 +608,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
     let knows = if garrison.is_some() { seems | 1 << ModelConditionFlagType::MODELCONDITION_GARRISONED.0 } else { seems };
     let weapon = me.getCurrentWeapon().map_or(0, |weapon| w[weapon].m_ammoInClip & 0xff);
     let percent = if is(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) { me.m_constructionPercent as i32 } else { 101 };
-    let pretends = disguiseOf(rules(w), disguise);
+    let pretends = disguise.map(|(template, _)| rules(w).thing(template));
     let seemsLook = pretends.map_or(twin.seemsLook, |it| it.m_templateID);
     Thing {
         id: twin.id,
@@ -614,7 +616,7 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
         owner,
         look: twin.look,
         seemsLook,
-        seemsOwner: disguise.map(|it| u8::try_from(it.m_disguiseAsPlayerIndex).unwrap_or(NOBODY)).or(apparent).unwrap_or(owner),
+        seemsOwner: disguise.map(|(_, player)| u8::try_from(player).unwrap_or(NOBODY)).or(apparent).unwrap_or(owner),
         x: at.x,
         y: at.y,
         high,

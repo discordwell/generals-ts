@@ -1,6 +1,6 @@
 //! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
 
-use crate::capture::{Door, disguiseOf, halves, turretOf};
+use crate::capture::{Door, halves, turretOf};
 use crate::deeds::{boxes, deeds, frames, powers, production, weapons};
 use bitflags::ObjectStatusMaskType;
 use enums::*;
@@ -70,7 +70,7 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
         }
         let (me, marks) = (&w[*it], door.world.things[row as usize].marks);
         let about = About::Thing(row);
-        let second = turretOf(w, *it, 1);
+        let second = turretOf(w, *it, &door.twins[it.place()], 1);
         let steps = |angle: f32, steps: f32| ((angle / std::f32::consts::TAU * steps).round() as i32).rem_euclid(steps as i32);
         // That it is hidden and has been found out is in its marks.
         let seems = halves(me.m_status.0 & open).map(|word| word as i32);
@@ -93,9 +93,9 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
         if !w[player].m_isPlayableSide || marks & M::SHOT != 0 {
             continue;
         }
-        if let Some(it) = me.m_stealth.map(|stealth| &w[stealth]).filter(|it| it.m_disguised) {
-            let look = w.rules::<Rules>().thing(it.m_disguiseAsTemplate).m_templateID as i32;
-            notes.push(Note { kind: NOTE::DISGUISE, about, to: For::Side(owner), words: vec![look, it.m_disguiseAsPlayerIndex], ..Note::default() })
+        if let Some((template, whose)) = door.twins[it.place()].disguise {
+            let look = w.rules::<Rules>().thing(template).m_templateID as i32;
+            notes.push(Note { kind: NOTE::DISGUISE, about, to: For::Side(owner), words: vec![look, whose], ..Note::default() })
         }
         let mut words: Vec<i32> =
             [me.m_status.0, me.m_disabledMask.0, me.m_objectUpgradesCompleted.0].into_iter().flat_map(halves).map(|word| word as i32).collect();
@@ -132,20 +132,20 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
             }
         }
     }
-    asTrueOnes(w, door, &objects, &mut notes);
+    asTrueOnes(door, &objects, &mut notes);
     ofPlayers(w, door, &objects, &mut notes);
     door.world.notes = notes
 }
 
 /// Of each thing of his own a player is told what its buttons ask. One without that, which looks like his, would be a front. So whose it seems to be is told of it what he is told of a true one that he has, at rest. Has he none, he knows it anyway.
-fn asTrueOnes(w: &World, door: &Door, objects: &[Obj], notes: &mut Vec<Note>) {
+fn asTrueOnes(door: &Door, objects: &[Obj], notes: &mut Vec<Note>) {
     /// Where NOTE::STATE has what it is at: that its AI has nothing to do, and that it is moving
     const DEEDS: usize = 12;
     const IDLE: i32 = 1;
     const MOVING: i32 = 1 << 2;
     for it in objects {
         let row = door.twins[it.place()].row;
-        if row == u32::MAX || disguiseOf(w.rules::<Rules>(), w[*it].m_stealth.map(|stealth| &w[stealth])).is_none() {
+        if row == u32::MAX || door.twins[it.place()].disguise.is_none() {
             continue;
         }
         let me = &door.world.things[row as usize];

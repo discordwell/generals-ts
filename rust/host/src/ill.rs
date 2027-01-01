@@ -497,7 +497,14 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
         })
         .collect();
     // Somebody who sees everything reads too, and orders nothing.
-    let mut watcher = Guest { player: door::WATCHER, viewer: Viewer::new(Who::Watcher, seed, Limit::default()), page: None, last: vec![0], given: 0, hand: Hand::new(Instant::now()) };
+    let mut watcher = Guest {
+        player: door::WATCHER,
+        viewer: Viewer::new(Who::Watcher, seed, Limit::default()),
+        page: None,
+        last: vec![0],
+        given: 0,
+        hand: Hand::new(Instant::now()),
+    };
     let (mut slowest, mut times, mut unread, mut carried) = (Vec::<(f64, u32, String)>::new(), Vec::new(), 0, 0);
     let first = game.state().len();
     for step in 0..seconds * setup.steps {
