@@ -1,10 +1,13 @@
 // A way in by way of Cloudflare: its program cloudflared makes a connection outwards, and Cloudflare gives it an https address for as long as it runs. No account, and no router or firewall is in the way.
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { find } from './machine.ts'
+
+/** The first word behind the program's name when it is to guard a tunnel. */
+export const GUARD = 'guard'
 
 export interface Tunnel {
   address: string
@@ -57,41 +60,103 @@ async function fetchProgram(folder: string, say: (part: number) => void): Promis
   return place
 }
 
-/** `ended`: the tunnel has gone by itself, and its address with it. */
-export async function openTunnel(port: number, folder: string, say: (part: number) => void, ended: () => void): Promise<Tunnel> {
-  const program = existsSync(placeIn(folder)) ? placeIn(folder) : find('cloudflared') ?? await fetchProgram(folder, say)
+/** In the folder of the rooms: what the guard says of its tunnel, which it writes again every second, and a file that the host's program touches as long as it runs. Without that one the tunnel ends. */
+const SAID = 'tunnel.json'
+const HELD = 'held'
+interface Said { port: number; address: string; why: string }
+const SECOND = 1000
+/** So many seconds the tunnel stands without the host's program. When that has broken off in the middle of a game and starts again, the others come back by the same address. */
+const ALONE = 600
+/** So many seconds after its last word a guard is there no more. */
+const SILENT = 10
+
+const seconds = (path: string): number => statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
+const read = (place: string): Said | null => {
+  try {
+    return JSON.parse(readFileSync(join(place, SAID), 'utf8')) as Said
+  } catch {
+    return null // It is not there, or half written.
+  }
+}
+
+/** A process of its own: it makes the tunnel and ends it. No number of a process is written down, which might be another one's by now. */
+export function guardTunnel(place: string, program: string, port: number): void {
   // The settings of somebody who has a tunnel of his own are not for this one.
-  const settings = join(folder, 'cloudflared.yml')
+  const settings = join(place, 'cloudflared.yml')
   writeFileSync(settings, '')
-  const child: ChildProcess = spawn(program, ['tunnel', '--no-autoupdate', '--config', settings, '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+  const child = spawn(program, ['tunnel', '--no-autoupdate', '--config', settings, '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
   process.on('exit', () => child.kill())
-  return new Promise((resolve, reject) => {
-    let said = ''
-    let address = ''
-    let isClosed = false
-    const timer = setTimeout(() => child.kill(), PATIENCE)
-    child.once('error', reject)
-    child.once('exit', () => {
-      clearTimeout(timer)
-      if (isClosed) return
-      if (address) ended()
-      else reject(new Error(/^.*\bERR\b (.*)$/m.exec(said)?.[1] ?? 'cloudflared gives no address.'))
-    })
-    child.stderr!.setEncoding('utf8').on('data', (piece: string) => {
-      if (address) return
-      said += piece
-      const [found] = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(said) ?? []
-      // The name leads nowhere before the connection stands, and whoever asks too early is told so for minutes.
-      if (!found || !said.includes('Registered tunnel connection')) return
-      clearTimeout(timer)
-      address = found
-      resolve({
-        address,
-        close() {
-          isClosed = true
-          child.kill()
-        },
-      })
-    })
+  const say = (address: string, why: string): void => writeFileSync(join(place, SAID), JSON.stringify({ port, address, why } satisfies Said))
+  let said = ''
+  let address = ''
+  const end = (): void => {
+    rmSync(join(place, SAID), { force: true })
+    process.exit()
+  }
+  const fail = (error?: Error): void => {
+    if (address) return end()
+    say('', error?.message ?? /^.*\bERR\b (.*)$/m.exec(said)?.[1] ?? 'cloudflared gives no address.')
+    process.exit()
+  }
+  child.once('error', fail).once('exit', () => fail())
+  setTimeout(() => address || child.kill(), PATIENCE)
+  child.stderr!.setEncoding('utf8').on('data', (piece: string) => {
+    if (address) return
+    said += piece
+    const [found] = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(said) ?? []
+    // The name leads nowhere before the connection stands, and whoever asks too early is told so for minutes.
+    if (!found || !said.includes('Registered tunnel connection')) return
+    address = found
+    say(address, '')
   })
+  // By its own clock: when the machine has slept the host's program has too.
+  let touched = 0, alone = 0
+  setInterval(() => {
+    const now = seconds(join(place, HELD))
+    alone = now === touched ? alone + 1 : 0
+    touched = now
+    if (now === 0 || alone > ALONE) return end()
+    const when = new Date()
+    if (address) utimesSync(join(place, SAID), when, when)
+  }, SECOND)
+}
+
+function hold(place: string, address: string, ended: () => void): Tunnel {
+  const held = join(place, HELD)
+  const timer = setInterval(() => {
+    if (Date.now() - seconds(join(place, SAID)) > SILENT * SECOND) {
+      clearInterval(timer)
+      return ended()
+    }
+    writeFileSync(held, '')
+  }, SECOND)
+  return {
+    address,
+    close() {
+      clearInterval(timer)
+      rmSync(held, { force: true })
+    },
+  }
+}
+/** The one that has stood since the last time, if there is one. */
+export function takeTunnel(place: string, port: number, ended: () => void): Tunnel | null {
+  const said = read(place)
+  return said?.address && said.port === port && Date.now() - seconds(join(place, SAID)) < SILENT * SECOND ? hold(place, said.address, ended) : null
+}
+/** What is left of it has to go. */
+export const leaveTunnel = (place: string): void => rmSync(join(place, HELD), { force: true })
+
+/** `ended`: the tunnel has gone by itself, and its address with it. `script` is this program. */
+export async function openTunnel(script: string, port: number, folder: string, place: string, say: (part: number) => void, ended: () => void): Promise<Tunnel> {
+  const program = existsSync(placeIn(folder)) ? placeIn(folder) : find('cloudflared') ?? await fetchProgram(folder, say)
+  mkdirSync(place, { recursive: true })
+  rmSync(join(place, SAID), { force: true })
+  writeFileSync(join(place, HELD), '')
+  spawn(process.execPath, [script, GUARD, place, program, String(port)], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+  for (const end = Date.now() + PATIENCE + 5 * SECOND; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 200))) {
+    const said = read(place)
+    if (said?.address) return hold(place, said.address, ended)
+    if (said) throw new Error(said.why)
+  }
+  throw new Error('cloudflared does not start.')
 }

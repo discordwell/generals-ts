@@ -1,6 +1,6 @@
 // What whoever hosts sees: the link for the others, who is there, and a key for each thing that can be done.
 
-import { rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -11,7 +11,7 @@ import { copyText, openPage, ownAddresses } from './machine.ts'
 import type { Work } from './main.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
 import { type FromServer, type HostOptions, keptAt, type ToServer } from './server.ts'
-import { missing, openTunnel, type Tunnel } from './tunnel.ts'
+import { leaveTunnel, missing, openTunnel, takeTunnel, type Tunnel } from './tunnel.ts'
 
 /** Of the program, as tools/host.ts knows it. */
 declare const COMMIT: string
@@ -73,7 +73,15 @@ export async function showWindow(program: URL): Promise<void> {
   let word = ''
   let shown = ''
 
-  const placeOfFiles = (): string => join(keptAt(folder, port), 'files.json')
+  /** What the next start has to know when this one does not end by the key Q. */
+  const place = (): string => keptAt(folder, port)
+  const placeOfFiles = (): string => join(place(), 'files.json')
+  const placeOfDoor = (): string => join(place(), 'door')
+  const tunnelEnded = (): void => {
+    tunnel = null
+    tell({ kind: 'link', address: best() })
+    say('The tunnel has ended. [T] makes another one, with another link.')
+  }
   const inHouse = (): string[] => (house.length > 0 ? house : [{ address: 'localhost' }]).map(({ address }) => `http://${address}:${port}`)
   const fromAnywhere = (): string | null => tunnel?.address ?? (door ? `http://${door.address}:${door.port}` : given)
   /** The one that is good for most. */
@@ -133,12 +141,15 @@ export async function showWindow(program: URL): Promise<void> {
     if (door) {
       await door.close()
       door = null
+      rmSync(placeOfDoor(), { force: true })
       return say('')
     }
     say('Asking the router ...')
     const answer = await (asked = openDoor(port, house.map(({ address }) => address)))
     if (typeof answer === 'string') return say(`${CLOSED[answer]} [T] works without it.`)
     door = answer
+    mkdirSync(place(), { recursive: true })
+    writeFileSync(placeOfDoor(), '')
     // Many routers let nobody out and in again, so only a yes says something.
     const isOpen = await fetch(`http://${door.address}:${door.port}/`, { signal: AbortSignal.timeout(4000) }).then(({ ok }) => ok, () => false)
     say(`Port ${door.port} is open until you end this.${isOpen ? '' : ' Let somebody try it.'}`)
@@ -151,11 +162,7 @@ export async function showWindow(program: URL): Promise<void> {
     }
     say('Cloudflare ...')
     try {
-      tunnel = await openTunnel(port, folder, part => say(`Fetching cloudflared: ${Math.floor(part * 100)} %`), () => {
-        tunnel = null
-        tell({ kind: 'link', address: best() })
-        say('The tunnel has ended. [T] makes another one, with another link.')
-      })
+      tunnel = await openTunnel(fileURLToPath(program), port, folder, place(), part => say(`Fetching cloudflared: ${Math.floor(part * 100)} %`), tunnelEnded)
       say('')
     } catch (error) {
       say(error instanceof Error ? error.message : String(error))
@@ -174,16 +181,21 @@ export async function showWindow(program: URL): Promise<void> {
   async function end(code = 0, isMeant = false): Promise<void> {
     if (isEnding) return
     isEnding = true
+    /** The others find the way back when this program is there again. */
+    const goesOn = !isMeant && rooms.some(({ phase }) => phase !== 'room')
     if (isMeant) {
       const isForgotten = new Promise<void>(resolve => void (hasForgotten = resolve))
       tell({ kind: 'forget' })
       await Promise.race([isForgotten, new Promise(resolve => setTimeout(resolve, 1000))])
       rmSync(placeOfFiles(), { force: true })
     }
-    tunnel?.close()
+    if (!goesOn) {
+      tunnel?.close()
+      rmSync(placeOfDoor(), { force: true })
+    }
     // Else the port that it opens now would stay open.
     await asked
-    await door?.close()
+    if (!goesOn) await door?.close()
     process.exit(code)
   }
   async function press(key: string): Promise<void> {
@@ -228,6 +240,9 @@ export async function showWindow(program: URL): Promise<void> {
     if (message.kind === 'open') {
       port = message.port
       codes.push(...message.codes)
+      if (message.isBack) tunnel = takeTunnel(place(), port, tunnelEnded)
+      else leaveTunnel(place())
+      if (message.isBack && existsSync(placeOfDoor())) void change(toggleDoor)
       tell({ kind: 'link', address: best() })
       // The page of whoever plays here is still open, and comes back by itself.
       if (message.isBack) games = lookForGames()

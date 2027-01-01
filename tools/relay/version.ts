@@ -43,7 +43,8 @@ function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean
     const { rooms, players, watchers } = relay.counts
     return { rooms, players, watchers, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
   }
-  const standing = rooms.keepIn(new Disk(shelf))
+  // A relay that is older than this version names no folder.
+  const standing = shelf === '' || shelf.startsWith('--') ? 0 : rooms.keepIn(new Disk(shelf))
   if (standing > 0) console.log(`${sign}: ${standing} rooms stand again`)
   // It never listens itself, and only this makes it look for requests that do not end.
   server.emit('listening')

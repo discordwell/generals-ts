@@ -26,8 +26,8 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 
 Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
 
-**When the program ends without Q**, by a crash, with its window or with the machine, start it again: a running game goes on at the same frame, and the pages come back by themselves, as long as their link still leads here. By the house and by the router it does, when the port is the same (press R again when it was closed).
-A tunnel gets another address. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
+**When the program ends without Q**, by a crash, with its window or with the machine, start it again: a running game goes on at the same frame, the pages come back by themselves, and the links stay good. It needs the same port for that, and takes it. A tunnel is held by a process of its own, which waits ten minutes for the
+program and ends with Q; after a restart of the machine T makes another one, with another address. An open port in the router is asked for again. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
 
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list. With `--no-page` it opens no page, and looks for the game only when you press P.
 
