@@ -409,13 +409,6 @@ pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
     w[ai].m_canPathThroughUnits = false;
     w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID
 }
-/// Of AIDockState's destructor: whoever goes for good while he docks says goodbye too, or we will leave our spot taken forever.
-pub fn leaveDockForGood(w: &mut W, ai: Ai) {
-    let states = AIStateMachine::states(w, ai);
-    if w[ai].isInState(AIStateType::AI_DOCK) && w[states].m_hasMachine {
-        tellDock(w, states, DockInterface::cancelDock)
-    }
-}
 /// We are in the AI_DOCK state, execute the docking behavior.
 pub fn update(w: &mut W, ai: Ai) -> StateReturn {
     w[ai].m_canPathThroughUnits = true;

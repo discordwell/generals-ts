@@ -297,12 +297,6 @@ fn goForGood(w: &mut World, object: Obj) {
         })
     }
     w.now(object, |w| PartitionManager_unRegisterObject(w, object));
-    if let Some(ai) = w[object].m_ai {
-        w.now(object, |w| {
-            let ai = w.mine(ai);
-            ai::leaveDockForGood(w, ai)
-        })
-    }
     let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
     for module in modules.iter() {
         if let Some(onEnd) = w.the::<ModuleClasses>().get(module.class()).onEnd {
