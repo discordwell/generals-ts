@@ -81,6 +81,45 @@ test('whoever goes back to the original’s picture has the room of the larger o
   assert.equal(swapped.length, 1)
 })
 
+// All that had been asked for went on coming, and lay unpacked beside a game that did not show it: up to 400 MB for as long as that game went on.
+test('what is still on its way when somebody goes back to the original’s picture is let go, and asked for anew later', context => {
+  let now = 1000
+  context.mock.method(performance, 'now', () => now)
+  const { card, calls } = silentCard(), asked: number[] = [], packed: unknown[] = []
+  const larger = Larger.on(card, { send: (kind: string, { id }: { id: number }) => void (kind === 'ask' && asked.push(id)), expect() {} } as unknown as LargerWorkers, () => {})!
+  const picture = { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] }, things = [1, 2, 3].map(() => pictured(64)), skin = {} as WebGLTexture
+  const count = (what: string): number => calls.filter(([name]) => name === what).length
+  const look = (): void => {
+    for (const { texture, source } of things) larger.of(texture, source, false)
+    larger.onBound(skin)
+  }
+  for (const { texture } of things) card.live.add(texture as unknown as { forget(): void })
+  larger.addSkin(1, [pictured(64).texture, pictured(64).texture], skin, [], 2)
+  larger.setStep(1)
+  look()
+  assert.equal(asked.length, 5)
+  // One has come and waits for its turn, one is being read back from the card, one still has to be, and of the skin one of two layers is on the card.
+  larger.there({ id: asked[3]!, picture })
+  larger.work()
+  larger.missing(asked[1]!)
+  larger.work()
+  larger.there({ id: asked[0]!, picture })
+  larger.missing(asked[2]!)
+  larger.pack({}, 64, 64, [], name => packed.push(name))
+  larger.setStep(0)
+  now += 11_000
+  larger.setStep(0)
+  assert.deepEqual([larger.waiting, count('createTexture') - count('deleteTexture'), count('createBuffer') - count('deleteBuffer')], [1, 0, 0], 'only what is packed for our own models')
+  for (const id of asked.slice(0, 5)) larger.there({ id, picture })
+  const before = asked.length
+  larger.setStep(1)
+  look()
+  assert.equal(asked.length, before + 5)
+  for (const id of asked.slice(before)) larger.there({ id, picture })
+  for (let i = 0; i < 10; i++) larger.work()
+  assert.ok(things.every(({ source }) => source.larger) && larger.waiting === 1)
+})
+
 // When the room for larger pictures was full those of our own models were not packed any more, and stayed four times as large: on a weak machine soonest.
 test('the pictures of our own models are packed also when there is no room for larger ones', () => {
   const { card } = silentCard(), asked: number[] = []

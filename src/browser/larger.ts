@@ -149,11 +149,11 @@ export class Larger {
   /** The same by the checksum of the picture's file */
   private readonly reliefs = new Map<string, Uint8Array>()
   private readonly wanted = new Map<number, Wanted>()
-  private readonly toRead: Wanted[] = []
+  private toRead: Wanted[] = []
   /** Who waits for the simpler forms of a model of our own */
   private readonly forms = new Map<number, (less: Uint32Array | null) => void>()
-  private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
-  private readonly toSend: { wanted: Wanted; picture: Packed; parts: Part[]; row: number }[] = []
+  private reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
+  private toSend: { wanted: Wanted; picture: Packed; parts: Part[]; row: number }[] = []
   private readonly skins = new Map<number, Skin>()
   private readonly skinOf = new Map<WebGLTexture, Skin>()
   /** All larger ones on the card, and how many bytes each has. */
@@ -320,16 +320,29 @@ export class Larger {
   /** What is wanted once more comes out of the browser's storage. */
   private giveBack(): void {
     this.seen = 0
+    this.forgetWishes()
     for (const skin of this.skins.values()) {
-      if (!skin.larger) continue
-      this.delete(skin.larger)
+      if (skin.larger) this.delete(skin.larger)
       skin.larger = null
       skin.isAsked = false
     }
     for (const thing of this.card.live) {
       const { source } = thing as Partial<Texture>
-      if (source?.larger) this.free(source)
+      if (source) this.free(source)
     }
+  }
+  /** What is still on its way for the better graphics: nobody puts it onto the card now, so all that comes would wait here, some hundred megabytes of it. What is only packed stays wanted. */
+  private forgetWishes(): void {
+    for (const { order, square } of [...this.wanted.values()]) if (order.scale > 1 || square) this.drop(order.id, true)
+    const isWanted = ({ order }: Wanted): boolean => this.wanted.has(order.id), { gl } = this.card
+    this.toRead = this.toRead.filter(isWanted)
+    this.toSend = this.toSend.filter(({ wanted }) => isWanted(wanted))
+    this.reading = this.reading.filter(({ wanted, buffer, sync }) => {
+      if (isWanted(wanted)) return true
+      gl.deleteBuffer(buffer)
+      gl.deleteSync(sync)
+      return false
+    })
   }
 
   /** Asked before the first of all that go into one texture, never between them: with some of its pieces it would lie on the card for ever and never be shown. What is only packed takes a quarter of the room that it has, so nobody asks. */

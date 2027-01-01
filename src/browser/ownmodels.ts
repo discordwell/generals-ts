@@ -160,7 +160,7 @@ export class OwnModels {
   /** The card gets back what it holds for them. The crate has been told to show the game's own: Drawing.giveBack. */
   giveBack(): void {
     for (const picture of this.pictures(false)) this.free(picture)
-    this.away ??= 'gone'
+    if (this.away !== 'coming') this.away = 'gone'
   }
   /** True when they are there again. */
   private comeBack(drawing: Drawing, pack: Larger['pack'] | null): boolean {
@@ -170,8 +170,12 @@ export class OwnModels {
       void Promise.all([...gone].map(picture => picture.unpack())).catch(console.warn).then(() => void (this.away = 'there'))
     }
     if (this.away !== 'there') return false
+    // One at a time: all of them are some hundred megabytes, and the game would stand still for so long.
+    for (const picture of this.pictures(false)) if (picture.number > 0 && picture.bitmap) {
+      this.give(picture, drawing, pack)
+      return false
+    }
     this.away = null
-    for (const picture of new Set(this.pictures(false))) if (picture.number > 0 && picture.bitmap) this.give(picture, drawing, pack)
     drawing.ownBack()
     return true
   }
