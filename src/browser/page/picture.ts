@@ -144,6 +144,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   void Promise.resolve(crate).then(module => {
     if (module) player.crate = new CratePlayer(player.d3d.gl, module, error => {
       player.isHeld = true
+      player.larger?.dropSkins()
       engine.send('broken', String(error instanceof Error ? error.stack : error))
     })
   }).catch(console.warn).then(() => engine.send('card', { ...card, hasCrate: player.crate !== null }))

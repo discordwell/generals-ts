@@ -49,8 +49,11 @@ export class CratePlayer implements CrateHere {
     try {
       return work(this.drawing)
     } catch (error) {
-      this.isBroken = true
+      const { drawing } = this
       this.drawing = null
+      if (this.gl.isContextLost()) return null // In the middle of it, and then WebGL answers with nothing. That is no fault of the crate.
+      this.isBroken = true
+      drawing.destroy()
       this.broken(error)
       return null
     }
@@ -99,7 +102,7 @@ export class CratePlayer implements CrateHere {
         this.visible = drawing.begin(view)
       }
       if (stage === Stage.EFFECTS && picturesOf(enhance) >= 1) this.puffs.look(drawing)
-    drawing.drawPart(stage, kept)
+      drawing.drawPart(stage, kept)
     })
   }
   prepare(enhance: number): number { return this.with(drawing => drawing.prepare(enhance)) ?? 0 }

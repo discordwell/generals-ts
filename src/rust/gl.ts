@@ -122,7 +122,8 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
       const [x, y, width, height] = gl.getParameter(gl.VIEWPORT) as Int32Array, [r, g, b, a] = gl.getParameter(gl.COLOR_CLEAR_VALUE) as Float32Array
       for (const state of states) gl.disable(state)
       gl.colorMask(true, true, true, true)
-      gl.bindFramebuffer(gl.FRAMEBUFFER, (layers ??= gl.createFramebuffer()))
+      if (!layers) objects.push((layers = gl.createFramebuffer())) // It holds on to the texture that it was given last, so it has to go with the others.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layers)
       putBack = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, target)
         for (const state of states) gl.enable(state)

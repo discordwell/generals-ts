@@ -156,7 +156,7 @@ const LOOKS = 2
 export class CardTime {
   private readonly gl: WebGL2RenderingContext
   private readonly tell: (milliseconds: number) => void
-  private readonly clock: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null
+  private clock: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null
   private readonly asked: WebGLQuery[] = []
   private readonly free: WebGLQuery[] = []
   private ready = 0
@@ -164,7 +164,13 @@ export class CardTime {
   constructor(gl: WebGL2RenderingContext, tell: (milliseconds: number) => void) {
     this.gl = gl
     this.tell = tell
-    this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.clock
+    this.start()
+    gl.canvas.addEventListener('webglcontextrestored', () => this.start())
+  }
+  /** At the start, and when the card comes back after it was lost: it knows nothing any more of what it was asked before. */
+  private start(): void {
+    this.clock = this.gl.getExtension('EXT_disjoint_timer_query_webgl2') as typeof this.clock
+    this.asked.length = this.free.length = 0
   }
 
   begin(): void {

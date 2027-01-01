@@ -22,11 +22,12 @@ test('whoever drew before finds all states of the card as he left them when the 
   gl.bindFramebuffer(FRAMEBUFFER, 'a picture')
   const before = new Map(values)
 
-  const calls = glImports(gl as unknown as WebGL2RenderingContext, () => new WebAssembly.Memory({ initial: 1 }))
+  const objects: unknown[] = [null], calls = glImports(gl as unknown as WebGL2RenderingContext, () => new WebAssembly.Memory({ initial: 1 }), objects)
   calls.begin_target!()
   assert.deepEqual([values.get(BLEND), values.get(SCISSOR_TEST), values.get(COLOR_WRITEMASK), values.get(FRAMEBUFFER_BINDING)], [false, false, [true, true, true, true], 'of the crate'])
   calls.viewport!(0, 0, 32, 32)
   calls.clear_color!(1, 1, 1, 1)
   calls.end_target!()
   assert.deepEqual(values, before)
+  assert.ok(objects.includes('of the crate'), 'who ends the crate knows of what it drew into')
 })

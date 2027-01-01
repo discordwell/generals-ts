@@ -67,7 +67,9 @@ export class Graphics {
       this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.came, this.between, performance.now())
     })
   }
-  private get points(): number { return this.gl.drawingBufferWidth * this.gl.drawingBufferHeight }
+  /** Of the picture, or of the last one that there was: a card that is lost has one of none. */
+  private get points(): number { return (this.counted = this.gl.drawingBufferWidth * this.gl.drawingBufferHeight || this.counted) }
+  private counted = 0
 
   private choose({ most, isFixed, borne }: Chosen): void {
     this.steps = null
