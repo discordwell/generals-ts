@@ -72,6 +72,8 @@ So:
   comes out of somebody, is found from TOUCH of that frame on, as in the original. (The small fight still goes by the original's rings of cells.)
 - **Who touches whom** is asked in TOUCH by everybody on the move who has moved or turned, or has touched somebody a frame ago. Both hear of it, side by side with all others, each of those who touch him by their numbers, and a shot from the nearest to the farthest.
 
+- **Who sees what** is worked out at the beginning of TOUCH: whoever has come into another cell since he looked last looks around from there, and what he saw before goes on for a moment, as in the original. Whoever dies, goes, changes hands or sits down in a tunnel does so at once. Sums do not ask who came first. Then, if a page or a host wants to know, the set of players who see it is worked out for each thing.
+
 ## Random numbers and lots
 
 Each unit has numbers of its own, so nobody's change when somebody else draws more. All is of 32 bits without a sign and wraps. `rust/math/src/unitrandom.rs` and `src/engine/unitrandom.ts` are held against each other by one checksum in the tests of both.
