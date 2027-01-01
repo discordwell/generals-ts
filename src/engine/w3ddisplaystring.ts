@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DDisplayString.cpp and W3DDisplayString.h, with the reference's repairs: a text whose hot key stays the same is not built again for each picture, its hot key
 // is drawn in every picture, and a new clip region or a new shadow makes new quads.
 
-import { DisplayString, G, type GameFont, type IRegion2D, IRegion2D as Region, type Ref, Render2DSentenceClass, ref } from './all.ts'
+import { DisplayString, G, type GameFont, type IRegion2D, IRegion2D as Region, type Ref, Render2DSentenceClass, ref, sizeOfLine } from './all.ts'
 
 const hkX = ref(0)
 const hkY = ref(0)
@@ -132,7 +132,7 @@ export class W3DDisplayString extends DisplayString {
       m_textRenderer.Reset_Polys()
 
       // draw the shadow
-      m_textRenderer.Set_Location(x + xDrop, y + yDrop)
+      m_textRenderer.Set_Location(x + sizeOfLine(xDrop), y + sizeOfLine(yDrop))
       m_textRenderer.Draw_Sentence(dropColor)
 
       // draw the text

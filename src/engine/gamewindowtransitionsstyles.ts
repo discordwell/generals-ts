@@ -71,7 +71,7 @@ import {
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_2 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_2,
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_3 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_3,
   ButtonFlashTransition_BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_4 as BUTTONFLASHTRANSITION_FADE_TO_GRADE_OUT_4, ButtonFlashTransition_BUTTONFLASHTRANSITION_END as BUTTONFLASHTRANSITION_END,
-  ButtonFlashTransition_BUTTONFLASHTRANSITION_SHOW_BACKGROUND as BUTTONFLASHTRANSITION_SHOW_BACKGROUND, RTS,
+  ButtonFlashTransition_BUTTONFLASHTRANSITION_SHOW_BACKGROUND as BUTTONFLASHTRANSITION_SHOW_BACKGROUND, RTS, partWidth, partHeight, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1351,10 +1351,10 @@ export class ControlBarArrowTransition extends Transition {
     getSize(twin, screenSize)
     this.m_incrementPos.x = 0
     this.m_incrementPos.y = toInt(fround(screenPos.y * this.m_percent))
-    this.m_pos.y = (0 - this.m_arrowImage.getImageHeight() + 20) | 0
-    this.m_pos.x = (screenPos.x + toInt(screenSize.x / 2) - toInt(this.m_arrowImage.getImageWidth() / 2)) | 0
-    this.m_size.x = this.m_arrowImage.getImageWidth()
-    this.m_size.y = this.m_arrowImage.getImageHeight()
+    this.m_pos.y = (0 - partHeight(this.m_arrowImage) + sizeOfPart(20)) | 0
+    this.m_pos.x = (screenPos.x + toInt(screenSize.x / 2) - toInt(partWidth(this.m_arrowImage) / 2)) | 0
+    this.m_size.x = partWidth(this.m_arrowImage)
+    this.m_size.y = partHeight(this.m_arrowImage)
   }
 
   override update(frame: number): void {
@@ -1611,10 +1611,10 @@ export function PushButtonImageDrawThree(window: GameWindow | null, alpha: numbe
   // get image sizes for the ends
   const leftSize = new ICoord2D()
   const rightSize = new ICoord2D()
-  leftSize.x = leftImage.getImageWidth()
-  leftSize.y = leftImage.getImageHeight()
-  rightSize.x = rightImage.getImageWidth()
-  rightSize.y = rightImage.getImageHeight()
+  leftSize.x = partWidth(leftImage)
+  leftSize.y = partHeight(leftImage)
+  rightSize.x = partWidth(rightImage)
+  rightSize.y = partHeight(rightImage)
 
   // get two key points used in the end drawing
   const leftEnd = new ICoord2D()
@@ -1644,16 +1644,16 @@ export function PushButtonImageDrawThree(window: GameWindow | null, alpha: numbe
     G.TheDisplay!.drawImage(rightImage, start.x, start.y, end.x, end.y, color)
   } else {
     // how many whole repeating pieces will fit in that width
-    const pieces = toInt(centerWidth / centerImage.getImageWidth())
+    const pieces = toInt(centerWidth / partWidth(centerImage))
 
     // draw the pieces
     start.x = leftEnd.x
     start.y = (origin.y + yOffset) | 0
     end.y = (start.y + size.y + yOffset) | 0
     for (let i = 0; i < pieces; i++) {
-      end.x = (start.x + centerImage.getImageWidth()) | 0
+      end.x = (start.x + partWidth(centerImage)) | 0
       G.TheDisplay!.drawImage(centerImage, start.x, start.y, end.x, end.y, color)
-      start.x = (start.x + centerImage.getImageWidth()) | 0
+      start.x = (start.x + partWidth(centerImage)) | 0
     }
 
     // we will draw the image but clip the parts we don't want to show
@@ -1665,7 +1665,7 @@ export function PushButtonImageDrawThree(window: GameWindow | null, alpha: numbe
     centerWidth = (rightStart.x - start.x) | 0
     if (centerWidth > 0) {
       G.TheDisplay!.setClipRegion(reg)
-      end.x = (start.x + centerImage.getImageWidth()) | 0
+      end.x = (start.x + partWidth(centerImage)) | 0
       G.TheDisplay!.drawImage(centerImage, start.x, start.y, end.x, end.y, color)
       G.TheDisplay!.enableClipping(false)
     }

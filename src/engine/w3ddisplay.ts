@@ -28,12 +28,13 @@
 // Taken over from the reference: one string for the text of a film scene and not a new one for each picture, and modes of the display that are not 4:3, with films that keep their proportions there.
 
 import {
+  Comfort,
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, Crate, D3D8, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
   DynamicGameLODLevel, File_access, G, GameMakeColor, ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D,
   PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
   SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, TextureLoader, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
   W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile, WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt,
-  isNetworkGame, translate_AsciiString,
+  isNetworkGame, translate_AsciiString, sizeOfLine,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -612,7 +613,7 @@ export class W3DDisplay extends Display {
     m_2DRender.Enable_Texturing(false)
     v0.Set(startX, startY)
     v1.Set(endX, endY)
-    m_2DRender.Add_Line(v0, v1, lineWidth, lineColor)
+    m_2DRender.Add_Line(v0, v1, sizeOfLine(lineWidth), lineColor)
     m_2DRender.Render()
   }
 
@@ -623,7 +624,7 @@ export class W3DDisplay extends Display {
     m_2DRender.Enable_Texturing(false)
     v0.Set(startX, startY)
     v1.Set(endX, endY)
-    m_2DRender.Add_Line_Vector2_Vector2_float_unsignedlong_unsignedlong(v0, v1, lineWidth, lineColor1, lineColor2)
+    m_2DRender.Add_Line_Vector2_Vector2_float_unsignedlong_unsignedlong(v0, v1, sizeOfLine(lineWidth), lineColor1, lineColor2)
     m_2DRender.Render()
   }
 
@@ -637,7 +638,7 @@ export class W3DDisplay extends Display {
       const m_2DRender = this.m_2DRender!
       m_2DRender.Reset()
       m_2DRender.Enable_Texturing(false)
-      m_2DRender.Add_Outline(rect.Set(startX, startY, startX + width, startY + height), lineWidth, lineColor)
+      m_2DRender.Add_Outline(rect.Set(startX, startY, startX + width, startY + height), sizeOfLine(lineWidth), lineColor)
       // render it now!
       m_2DRender.Render()
     }
@@ -900,6 +901,9 @@ export class W3DDisplay extends Display {
     const isRotated = (image.getStatus() & ImageStatus.IMAGE_STATUS_ROTATED_90_CLOCKWISE) !== 0
     let screen = rect.Set(startX, startY, endX, endY)
     let texture = uv_rect.Set(uv.lo.x, uv.lo.y, uv.hi.x, uv.hi.y)
+    // Not in the C++: a picture that is drawn out begins in the middle of its first point and ends in the middle of its last. The card mixes what lies beside it in the file into its rim, and where pieces make a line each would have a dark edge.
+    const { x: across, y: down } = image.getTextureSize()
+    if (Comfort.m_largeText && across > 0 && down > 0 && texture.Width() < 1 && endX - startX > image.getImageWidth()) texture = uv_rect.Set(uv.lo.x + 0.5 / across, uv.lo.y + 0.5 / down, uv.hi.x - 0.5 / across, uv.hi.y - 0.5 / down)
 
     if (this.m_isClippedEnabled) {
       // need to clip this quad to clip rectangle

@@ -20,7 +20,7 @@
 
 import {
   DOUBLE_TO_INT, findDrawPositions, G, GameMakeColor, type GameWindow, getExperienceProgress, ICoord2D, type Image, IRegion2D, type MapMetaData, type Player, REAL_TO_INT, refTo, StaticNameKey,
-  SUPPLY_TECH_SIZE, TheSupplyAndTechImageLocations, W3DGameWinDefaultDraw, WIN_STATUS_IMAGE, type WinInstanceData, WWMath,
+  SUPPLY_TECH_SIZE, TheSupplyAndTechImageLocations, W3DGameWinDefaultDraw, WIN_STATUS_IMAGE, type WinInstanceData, WWMath, partWidth, partHeight, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -67,7 +67,7 @@ function drawClipped(image: Image, x0: number, y0: number, x1: number, y1: numbe
 
 /** Repeats a piece from x on: as many whole ones as fit into width, and one more that is cut off at endX. Gives what was left for that one. */
 function drawPiecesAcross(piece: Image, x: number, y: number, width: number, height: number, endX: number): number {
-  const pieceWidth = piece.getImageWidth()
+  const pieceWidth = partWidth(piece)
   const pieces = (width / pieceWidth) | 0
   for (let i = 0; i < pieces; i++) {
     drawImage(piece, x, y, x + pieceWidth, y + height)
@@ -78,7 +78,7 @@ function drawPiecesAcross(piece: Image, x: number, y: number, width: number, hei
 }
 
 function drawPiecesDown(piece: Image, x: number, y: number, width: number, height: number, endY: number): void {
-  const pieceHeight = piece.getImageHeight()
+  const pieceHeight = partHeight(piece)
   const pieces = (height / pieceHeight) | 0
   for (let i = 0; i < pieces; i++) {
     drawImage(piece, x, y, x + width, y + pieceHeight)
@@ -149,7 +149,7 @@ export function W3DPowerDraw(window: GameWindow, instData: WinInstanceData): voi
 
   const range = powerRange(consumption === 1 ? 1.5 : consumption) //Log(1) == 0, but we need to show something for 1 power used.
   if (centerWidth <= 0 && range <= 0) return
-  const sliderWidth = slider.getImageWidth()
+  const sliderWidth = partWidth(slider)
   const halfSlider = (sliderWidth / 2) | 0
   let posXstart = range >= size.x ? pos.x + size.x - sliderWidth : pos.x + range - halfSlider
   let posXend = range >= size.x ? pos.x + size.x : pos.x + range + halfSlider
@@ -157,7 +157,7 @@ export function W3DPowerDraw(window: GameWindow, instData: WinInstanceData): voi
     posXstart = pos.x
     posXend = pos.x + sliderWidth
   }
-  drawImage(slider, posXstart, pos.y + size.y - slider.getImageHeight(), posXend, pos.y + size.y)
+  drawImage(slider, posXstart, pos.y + size.y - partHeight(slider), posXend, pos.y + size.y)
 }
 
 const gridParts = [0.33, 0.66]
@@ -209,8 +209,8 @@ export function W3DCommandBarGenExpDraw(window: GameWindow, instData: WinInstanc
   const range = ((size.y * progress) / 100) | 0
 
   // get image sizes for the ends
-  const bottomHeight = beginBar.getImageHeight()
-  const topHeight = endBar.getImageHeight()
+  const bottomHeight = partHeight(beginBar)
+  const topHeight = partHeight(endBar)
 
   // get two key points used in the end drawing
   const right = pos.x + size.x
@@ -310,7 +310,8 @@ export function W3DDrawMapPreview(window: GameWindow, instData: WinInstanceData)
 
 function drawMarks(image: Image | null, places: readonly ICoord2D[], pixelX: number, pixelY: number): void {
   if (!image) return
-  for (const it of places) G.TheDisplay!.drawImage(image, pixelX + it.x, pixelY + it.y, pixelX + it.x + SUPPLY_TECH_SIZE, pixelY + it.y + SUPPLY_TECH_SIZE)
+  const size = sizeOfPart(SUPPLY_TECH_SIZE)
+  for (const it of places) G.TheDisplay!.drawImage(image, pixelX + it.x, pixelY + it.y, pixelX + it.x + size, pixelY + it.y + size)
 }
 
 const BORDER_LINE_SIZE = 5
@@ -326,13 +327,13 @@ const frameCornerLL = staticImage('FrameCornerLL')
 const frameCornerLR = staticImage('FrameCornerLR')
 
 function drawBorderPieces(image1: Image | null, image2: Image | null, at: number, length: number, across1: number, across2: number, alongY: boolean): void {
-  const display = G.TheDisplay!
+  const display = G.TheDisplay!, size = sizeOfPart(BORDER_LINE_SIZE)
   if (alongY) {
-    display.drawImage(image1, across1, at, across1 + BORDER_LINE_SIZE, at + length)
-    display.drawImage(image2, across2, at, across2 + BORDER_LINE_SIZE, at + length)
+    display.drawImage(image1, across1, at, across1 + size, at + length)
+    display.drawImage(image2, across2, at, across2 + size, at + length)
   } else {
-    display.drawImage(image1, at, across1, at + length, across1 + BORDER_LINE_SIZE)
-    display.drawImage(image2, at, across2, at + length, across2 + BORDER_LINE_SIZE)
+    display.drawImage(image1, at, across1, at + length, across1 + size)
+    display.drawImage(image2, at, across2, at + length, across2 + size)
   }
 }
 
@@ -341,29 +342,28 @@ function drawBorderPieces(image1: Image | null, image2: Image | null, at: number
  * piece we will blit one pixel over if necessary to line up the art, but we'll cover-up the overlap with the corners.
  */
 function drawBorderLines(image1: Image | null, image2: Image | null, start: number, end: number, across1: number, across2: number, alongY: boolean): void {
+  const size = sizeOfPart(BORDER_LINE_SIZE), half = sizeOfPart(HALF_LINE_SIZE)
   let at = start
-  for (; at <= end - BORDER_LINE_SIZE; at += BORDER_LINE_SIZE) drawBorderPieces(image1, image2, at, BORDER_LINE_SIZE, across1, across2, alongY)
-  if (end - at >= HALF_LINE_SIZE) {
-    drawBorderPieces(image1, image2, at, HALF_LINE_SIZE, across1, across2, alongY)
-    at += HALF_LINE_SIZE
-  }
-  if (at < end) drawBorderPieces(image1, image2, at - (HALF_LINE_SIZE - ((end - at + 1) & ~1)), HALF_LINE_SIZE, across1, across2, alongY)
+  for (; at <= end - size; at += size) drawBorderPieces(image1, image2, at, size, across1, across2, alongY)
+  for (; end - at >= half; at += half) drawBorderPieces(image1, image2, at, half, across1, across2, alongY)
+  if (at < end) drawBorderPieces(image1, image2, at - (half - ((end - at + 1) & ~1)), half, across1, across2, alongY)
 }
 
 export function drawSkinnyBorder(x: number, y: number, width: number, height: number): void {
-  const left = x - 2
-  const top = y - 2
-  const right = x + width - 5
-  const bottom = y + height - 5
-  drawBorderLines(frameTop(), frameBottom(), x + 3, right, top, bottom, false)
-  drawBorderLines(frameLeft(), frameRight(), y + 3, bottom, left, right, true)
+  const size = sizeOfPart(BORDER_LINE_SIZE), half = sizeOfPart(HALF_LINE_SIZE)
+  const left = x - half
+  const top = y - half
+  const right = x + width - size
+  const bottom = y + height - size
+  drawBorderLines(frameTop(), frameBottom(), left + size, right, top, bottom, false)
+  drawBorderLines(frameLeft(), frameRight(), top + size, bottom, left, right, true)
 
   // Draw Corners
   const display = G.TheDisplay!
-  display.drawImage(frameCornerUL(), left, top, left + BORDER_LINE_SIZE, top + BORDER_LINE_SIZE)
-  display.drawImage(frameCornerUR(), right, top, right + BORDER_LINE_SIZE, top + BORDER_LINE_SIZE)
-  display.drawImage(frameCornerLL(), left, bottom, left + BORDER_LINE_SIZE, bottom + BORDER_LINE_SIZE)
-  display.drawImage(frameCornerLR(), right, bottom, right + BORDER_LINE_SIZE, bottom + BORDER_LINE_SIZE)
+  display.drawImage(frameCornerUL(), left, top, left + size, top + size)
+  display.drawImage(frameCornerUR(), right, top, right + size, top + size)
+  display.drawImage(frameCornerLL(), left, bottom, left + size, bottom + size)
+  display.drawImage(frameCornerLR(), right, bottom, right + size, bottom + size)
 }
 
 const helpboxTop = staticImage('Helpbox-top')
@@ -380,10 +380,10 @@ export function W3DCommandBarHelpPopupDraw(window: GameWindow, instData: WinInst
   if (!endBar || !beginBar || !centerBar) return
 
   // get image sizes for the ends
-  const topHeight = endBar.getImageHeight()
+  const topHeight = partHeight(endBar)
   const right = pos.x + size.x
   const bottom = pos.y + size.y
-  const bottomEnd = bottom - beginBar.getImageHeight()
+  const bottomEnd = bottom - partHeight(beginBar)
 
   // draw the center repeating bar
   const centerHeight = bottomEnd - topHeight - pos.y

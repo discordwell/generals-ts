@@ -25,7 +25,7 @@ import {
   GadgetButtonGetMiddleHiliteSelectedImage, GadgetButtonGetRightDisabledImage, GadgetButtonGetRightDisabledSelectedImage, GadgetButtonGetRightEnabledImage,
   GadgetButtonGetRightEnabledSelectedImage, GadgetButtonGetRightHiliteImage, GadgetButtonGetRightHiliteSelectedImage, GameMakeColor, type GameWindow, INVERSE_CLOCK, IRegion2D,
   type Image, MainMenuInit, NORMAL_CLOCK, NO_CLOCK, W3DGameWinDefaultDraw, WIN_COLOR_UNDEFINED, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED,
-  WIN_STATUS_WRAP_CENTERED, type WinInstanceData, type WindowLayout, type _PushButtonData, type _TextData, format, ref,
+  WIN_STATUS_WRAP_CENTERED, type WinInstanceData, type WindowLayout, type _PushButtonData, type _TextData, format, ref, partWidth, partHeight, sizeOfPart, sizeOfLine,
 } from './all.ts'
 
 const fround = Math.fround
@@ -61,23 +61,23 @@ function advancePosition(image: Image | null, x: number, y: number, width: numbe
   if (!image) return
 
   if (file.Width === null) {
-    file.Width = width + image.getImageWidth()
+    file.Width = width + partWidth(image)
     file.m_startTime = Clock.timeGetTime()
   }
 
   const percentDone = fround(fround((Clock.timeGetTime() - file.m_startTime) | 0) / 10000)
-  const halfImage = Math.trunc(image.getImageHeight() / 2)
+  const halfImage = Math.trunc(partHeight(image) / 2)
 
   if (percentDone >= 1) {
     file.m_startTime = Clock.timeGetTime()
     file.goingForward = !file.goingForward
   } else if (file.goingForward) {
-    file.x = Math.trunc(fround(fround(percentDone * file.Width) - image.getImageWidth()))
+    file.x = Math.trunc(fround(fround(percentDone * file.Width) - partWidth(image)))
   } else {
     file.x = Math.trunc(fround(width - fround(percentDone * file.Width)))
   }
   const top = (file.goingForward ? y : y + height) - halfImage
-  G.TheDisplay!.drawImage(image, file.x, top, file.x + image.getImageWidth(), top + image.getImageHeight())
+  G.TheDisplay!.drawImage(image, file.x, top, file.x + partWidth(image), top + partHeight(image))
 }
 
 export function W3DShellMenuSchemeDraw(window: GameWindow, instData: WinInstanceData): void {
@@ -94,13 +94,13 @@ function drawFrame(window: GameWindow, verticles: readonly number[]): void {
   const horizontal = (at: number, lineWidth: number, lineColor: number): void => TheDisplay.drawLine(x, Math.trunc(at), x + width, Math.trunc(at), lineWidth, lineColor)
 
   horizontal(y, 2, color)
-  horizontal(y + 1, 2, colorDrop)
+  horizontal(y + sizeOfLine(1), 2, colorDrop)
   horizontal(y + height * 0.1, 1, color)
   horizontal(y + height * 0.12, 1, colorDrop)
   horizontal(y + height * 0.9, 1, color)
   horizontal(y + height * 0.92, 1, colorDrop)
   horizontal(y + height, 2, color)
-  horizontal(y + height + 1, 2, colorDrop)
+  horizontal(y + height + sizeOfLine(1), 2, colorDrop)
 
   for (const at of verticles) TheDisplay.drawLine(Math.trunc(x + width * at), y, Math.trunc(x + width * at), TheDisplay.getHeight(), 3, color)
 
@@ -143,9 +143,6 @@ function setTextClipRegion(text: DisplayString): void {
 }
 
 export function W3DMainMenuMapBorder(window: GameWindow, instData: WinInstanceData): void {
-  const BORDER_CORNER_SIZE = 10
-  const BORDER_LINE_SIZE = 20
-
   const TheDisplay = G.TheDisplay!
   // save original x, y
   getPlace(window)
@@ -153,31 +150,30 @@ export function W3DMainMenuMapBorder(window: GameWindow, instData: WinInstanceDa
   const originalY = posY.value
   const maxX = originalX + sizeX.value
   const maxY = originalY + sizeY.value
-  const size = 20
-  const halfSize = size / 2
+  const halfSize = sizeOfPart(10), size = 2 * halfSize
 
   // Draw Horizontal Lines
   // All border pieces are based on a 10 pixel offset from the centerline
   let image = G.TheMappedImageCollection!.findImageByName('FrameCornerHorizontal')
   if (image) {
-    const y = originalY - 10
-    const y2 = maxY - 10
-    let x2 = maxX - (10 + BORDER_LINE_SIZE)
-    let x = originalX + 10
-    for (; x <= x2; x += BORDER_LINE_SIZE) {
+    const y = originalY - halfSize
+    const y2 = maxY - halfSize
+    let x2 = maxX - (halfSize + size)
+    let x = originalX + halfSize
+    for (; x <= x2; x += size) {
       TheDisplay.drawImage(image, x, y, x + size, y + size)
       TheDisplay.drawImage(image, x, y2, x + size, y2 + size)
     }
 
-    x2 = maxX - BORDER_CORNER_SIZE
+    x2 = maxX - halfSize
 
     // x == place to draw remainder if any
-    if (x2 - x >= BORDER_LINE_SIZE / 2) {
+    if (x2 - x >= halfSize) {
       // Blit Half piece
       TheDisplay.drawImage(image, x, y, x + halfSize, y + size)
       TheDisplay.drawImage(image, x, y2, x + halfSize, y2 + size)
 
-      x += BORDER_LINE_SIZE / 2
+      x += halfSize
     }
 
     // x2 - x ... must now be less than a half piece
@@ -185,7 +181,7 @@ export function W3DMainMenuMapBorder(window: GameWindow, instData: WinInstanceDa
     // a two pixel repeat so we will blit one pixel over if necessary to line up
     // the art, but we'll cover-up the overlap with the corners
     if (x < x2) {
-      x -= BORDER_LINE_SIZE / 2 - ((x2 - x + 1) & ~1)
+      x -= halfSize - ((x2 - x + 1) & ~1)
 
       // Blit Half piece
       TheDisplay.drawImage(image, x, y, x + halfSize, y + size)
@@ -196,29 +192,29 @@ export function W3DMainMenuMapBorder(window: GameWindow, instData: WinInstanceDa
   // Draw Vertical Lines
   image = G.TheMappedImageCollection!.findImageByName('FrameCornerVertical')
   if (image) {
-    const x = originalX - 10
-    const x2 = maxX - 10
-    let y2 = maxY - (10 + BORDER_LINE_SIZE)
-    let y = originalY + 10
-    for (; y <= y2; y += BORDER_LINE_SIZE) {
+    const x = originalX - halfSize
+    const x2 = maxX - halfSize
+    let y2 = maxY - (halfSize + size)
+    let y = originalY + halfSize
+    for (; y <= y2; y += size) {
       TheDisplay.drawImage(image, x, y, x + size, y + size)
       TheDisplay.drawImage(image, x2, y, x2 + size, y + size)
     }
 
-    y2 = maxY - BORDER_CORNER_SIZE
+    y2 = maxY - halfSize
 
     // y == place to draw remainder if any
-    if (y2 - y >= BORDER_LINE_SIZE / 2) {
+    if (y2 - y >= halfSize) {
       // Blit Half piece
       TheDisplay.drawImage(image, x, y, x + size, y + halfSize)
       TheDisplay.drawImage(image, x2, y, x2 + size, y + halfSize)
 
-      y += BORDER_LINE_SIZE / 2
+      y += halfSize
     }
 
     // as above
     if (y < y2) {
-      y -= BORDER_LINE_SIZE / 2 - ((y2 - y + 1) & ~1)
+      y -= halfSize - ((y2 - y + 1) & ~1)
 
       // Blit Half piece
       TheDisplay.drawImage(image, x, y, x + size, y + halfSize)
@@ -228,10 +224,10 @@ export function W3DMainMenuMapBorder(window: GameWindow, instData: WinInstanceDa
 
   // Draw Corners
   const corner = (name: string, x: number, y: number): void => TheDisplay.drawImage(G.TheMappedImageCollection!.findImageByName(name), x, y, x + size, y + size)
-  corner('FrameCornerUL', originalX - BORDER_CORNER_SIZE, originalY - BORDER_CORNER_SIZE)
-  corner('FrameCornerUR', maxX - BORDER_CORNER_SIZE, originalY - BORDER_CORNER_SIZE)
-  corner('FrameCornerLL', originalX - BORDER_CORNER_SIZE, maxY - BORDER_CORNER_SIZE)
-  corner('FrameCornerLR', maxX - BORDER_CORNER_SIZE, maxY - BORDER_CORNER_SIZE)
+  corner('FrameCornerUL', originalX - halfSize, originalY - halfSize)
+  corner('FrameCornerUR', maxX - halfSize, originalY - halfSize)
+  corner('FrameCornerLL', originalX - halfSize, maxY - halfSize)
+  corner('FrameCornerLR', maxX - halfSize, maxY - halfSize)
 
   TheDisplay.enableClipping(false)
 }
@@ -273,9 +269,9 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
   if (leftImage === null || rightImage === null || centerImage === null) return
 
   // get two key points used in the end drawing
-  const leftEndX = originX + leftImage.getImageWidth() + xOffset
+  const leftEndX = originX + partWidth(leftImage) + xOffset
   const leftEndY = originY + height + yOffset
-  const rightStartX = originX + width - rightImage.getImageWidth() + xOffset
+  const rightStartX = originX + width - partWidth(rightImage) + xOffset
   const rightStartY = originY + yOffset
 
   // draw the center repeating bar
@@ -292,15 +288,15 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
     TheWindowManager.winDrawImage(rightImage, middle, rightStartY, originX + width, rightStartY + height)
   } else {
     // how many whole repeating pieces will fit in that width
-    const pieces = (centerWidth / centerImage.getImageWidth()) | 0 // An Int, as in the other windows: for a picture of a mod without a width 0, and not for ever.
+    const pieces = (centerWidth / partWidth(centerImage)) | 0 // An Int, as in the other windows: for a picture of a mod without a width 0, and not for ever.
 
     // draw the pieces
     let startX = leftEndX
     const startY = originY + yOffset
     const endY = startY + height + yOffset
     for (let i = 0; i < pieces; i++) {
-      TheWindowManager.winDrawImage(centerImage, startX, startY, startX + centerImage.getImageWidth(), endY)
-      startX += centerImage.getImageWidth()
+      TheWindowManager.winDrawImage(centerImage, startX, startY, startX + partWidth(centerImage), endY)
+      startX += partWidth(centerImage)
     }
 
     // we will draw the image but clip the parts we don't want to show
@@ -312,7 +308,7 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
       region.hi.x = rightStartX
       region.hi.y = 0
       TheDisplay.setClipRegion(region)
-      TheWindowManager.winDrawImage(centerImage, startX, startY, startX + centerImage.getImageWidth(), endY)
+      TheWindowManager.winDrawImage(centerImage, startX, startY, startX + partWidth(centerImage), endY)
       TheDisplay.enableClipping(false)
     }
 
@@ -320,7 +316,7 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
     TheWindowManager.winDrawImage(leftImage, originX + xOffset, originY + yOffset, leftEndX, leftEndY)
 
     // draw right end
-    TheWindowManager.winDrawImage(rightImage, rightStartX, rightStartY, rightStartX + rightImage.getImageWidth(), rightStartY + height)
+    TheWindowManager.winDrawImage(rightImage, rightStartX, rightStartY, rightStartX + partWidth(rightImage), rightStartY + height)
   }
 
   // draw the button text

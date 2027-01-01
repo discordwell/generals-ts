@@ -21,7 +21,7 @@
 import {
   G, GadgetStaticTextGetDisabledBorderColor, GadgetStaticTextGetDisabledColor, GadgetStaticTextGetDisabledImage, GadgetStaticTextGetEnabledBorderColor, GadgetStaticTextGetEnabledColor,
   GadgetStaticTextGetEnabledImage, type GameWindow, IRegion2D, type Image, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH, WIN_STATUS_ENABLED, WIN_STATUS_HOTKEY_TEXT, WIN_STATUS_WRAP_CENTERED,
-  type WinInstanceData, type _TextData, ref,
+  type WinInstanceData, type _TextData, ref, sizeOfPart,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -64,9 +64,9 @@ function drawStaticTextText(window: GameWindow, instData: WinInstanceData, textC
   clipRegion.hi.y = originY + sizeY
 
   // horizontal centering?
-  const textPosX = tData.centered ? originX + ((sizeX / 2) | 0) - ((w.value / 2) | 0) : originX + tData.leftMargin
+  const textPosX = tData.centered ? originX + ((sizeX / 2) | 0) - ((w.value / 2) | 0) : originX + sizeOfPart(tData.leftMargin)
   // vertical centering?
-  const textPosY = tData.centeredVertically ? originY + ((sizeY / 2) | 0) - ((h.value / 2) | 0) : originY + tData.topMargin
+  const textPosY = tData.centeredVertically ? originY + ((sizeY / 2) | 0) - ((h.value / 2) | 0) : originY + sizeOfPart(tData.topMargin)
 
   // draw the text
   text.setClipRegion(clipRegion)

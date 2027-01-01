@@ -27,7 +27,7 @@ import {
   ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
-  XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfPart,
+  XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfLine, sizeOfPart,
   isNetworkGame, type DamageType, isBlow, checkNumber
 } from './all.ts'
 
@@ -2533,7 +2533,7 @@ export class Drawable extends Thing implements Snapshot {
 
     const boxWidth = toInt(fround(fround(Drawable.s_emptyAmmo.getImageWidth()) * scale))
     const boxHeight = toInt(fround(fround(Drawable.s_emptyAmmo.getImageHeight()) * scale))
-    const SPACING = 1
+    const SPACING = sizeOfLine(1)
 
     const screenCenter = screen
     const pos = p
@@ -2589,7 +2589,7 @@ export class Drawable extends Thing implements Snapshot {
     const scale = partScale()
     const boxWidth = toInt(fround(fround(Drawable.s_emptyContainer!.getImageWidth()) * scale))
     const boxHeight = toInt(fround(fround(Drawable.s_emptyContainer!.getImageHeight()) * scale))
-    const SPACING = 1
+    const SPACING = sizeOfLine(1)
 
     const screenCenter = screen
     const pos = p
@@ -2644,13 +2644,13 @@ export class Drawable extends Thing implements Snapshot {
       let yPos = healthBarRegion.lo.y
 
       if (group.m_usingPixelOffsetX) {
-        xPos = (xPos + group.m_pixelOffsetX) | 0
+        xPos = (xPos + sizeOfPart(group.m_pixelOffsetX)) | 0
       } else {
         xPos = toInt(fround(fround(xPos) + fround(fround(healthBarRegion.width()) * group.m_percentOffsetX)))
       }
 
       if (group.m_usingPixelOffsetY) {
-        yPos = (yPos + group.m_pixelOffsetY) | 0
+        yPos = (yPos + sizeOfPart(group.m_pixelOffsetY)) | 0
       } else {
         yPos = toInt(fround(fround(yPos) + fround(fround(healthBarRegion.width()) * group.m_percentOffsetY)))
       }
@@ -2671,7 +2671,7 @@ export class Drawable extends Thing implements Snapshot {
       const healthBoxWidth = healthBoxWidthRef.value
 
       const scale = fround(fround(fround(1.3) / G.TheTacticalView!.getZoom()) * partScale())
-      screenCenter.x = toInt(fround(fround(screenCenter.x) + fround(fround(fround(healthBoxWidth * scale) * 0.5) + 10)))
+      screenCenter.x = toInt(fround(fround(screenCenter.x) + fround(fround(fround(healthBoxWidth * scale) * 0.5) + sizeOfPart(10))))
 
       const formationMarker = G.TheDisplayStringManager!.getFormationLetterString()
       if (formationMarker) formationMarker.draw_Int_Int_Color_Color_Int_Int(screenCenter.x, screenCenter.y, color, group.m_colorForTextDropShadow, group.m_dropShadowOffsetX, group.m_dropShadowOffsetY)
@@ -3074,12 +3074,13 @@ export class Drawable extends Thing implements Snapshot {
 
       const healthBoxHeight = fround(Math.max(3, (healthBarRegion.hi.y - healthBarRegion.lo.y) | 0))
       const healthBoxOutlineSize = 1
+      const rim = sizeOfLine(healthBoxOutlineSize)
 
       // draw the health box outline
       G.TheDisplay!.drawOpenRect(healthBarRegion.lo.x, healthBarRegion.lo.y, toInt(healthBoxWidth), toInt(healthBoxHeight), healthBoxOutlineSize, outlineColor)
 
       // draw a filled bar for the health
-      G.TheDisplay!.drawFillRect(healthBarRegion.lo.x + 1, healthBarRegion.lo.y + 1, toInt(fround(fround(healthBoxWidth - 2) * healthRatio)), toInt(fround(healthBoxHeight - 2)), color)
+      G.TheDisplay!.drawFillRect(healthBarRegion.lo.x + rim, healthBarRegion.lo.y + rim, toInt(fround(fround(healthBoxWidth - 2 * rim) * healthRatio)), toInt(fround(healthBoxHeight - 2 * rim)), color)
     }
   }
 

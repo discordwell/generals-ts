@@ -25,7 +25,7 @@ import {
   GadgetListBoxGetEnabledSelectedItemImageRight, GadgetListBoxGetEnabledSelectedItemImageSmallCenter, GadgetListBoxGetHiliteBorderColor, GadgetListBoxGetHiliteColor,
   GadgetListBoxGetHiliteImage, GadgetListBoxGetHiliteSelectedItemImageCenter, GadgetListBoxGetHiliteSelectedItemImageLeft, GadgetListBoxGetHiliteSelectedItemImageRight,
   GadgetListBoxGetHiliteSelectedItemImageSmallCenter, type GameWindow, IRegion2D, type Image, LISTBOX_IMAGE, LISTBOX_TEXT, TEXT_X_OFFSET, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH,
-  WIN_STATE_HILITED, WIN_STATUS_ENABLED, WIN_STATUS_ONE_LINE, type WinInstanceData, type _ListboxData, ref,
+  WIN_STATE_HILITED, WIN_STATUS_ENABLED, WIN_STATUS_ONE_LINE, type WinInstanceData, type _ListboxData, ref, partWidth, sizeOfPart,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -42,14 +42,14 @@ function drawHiliteBar(left: Image, right: Image, center: Image, smallCenter: Im
   const TheWindowManager = G.TheWindowManager!
 
   // the bar window size will always be at least big enough to accommodate the left and right ends
-  const barWidth = Math.max(endX - startX, left.getImageWidth() + right.getImageWidth())
+  const barWidth = Math.max(endX - startX, partWidth(left) + partWidth(right))
 
   // get two key points used in the end drawing
-  const leftEndX = startX + left.getImageWidth()
-  const rightStartX = startX + barWidth - right.getImageWidth()
+  const leftEndX = startX + partWidth(left)
+  const rightStartX = startX + barWidth - partWidth(right)
 
   // draw the center repeating bar
-  let pieceWidth = center.getImageWidth()
+  let pieceWidth = partWidth(center)
   let pieces = ((rightStartX - leftEndX) / pieceWidth) | 0
   let x = leftEndX
   for (let i = 0; i < pieces; i++) {
@@ -66,7 +66,7 @@ function drawHiliteBar(left: Image, right: Image, center: Image, smallCenter: Im
 
   // how many small repeating pieces will fit in the gap from where the center repeating bar stopped and the right image
   if (rightStartX - x) {
-    pieceWidth = smallCenter.getImageWidth()
+    pieceWidth = partWidth(smallCenter)
     pieces = (((rightStartX - x) / pieceWidth) | 0) + 1
     for (let i = 0; i < pieces; i++) {
       TheWindowManager.winDrawImage(smallCenter, x, startY, x + pieceWidth, endY)
@@ -79,7 +79,7 @@ function drawHiliteBar(left: Image, right: Image, center: Image, smallCenter: Im
   TheWindowManager.winDrawImage(left, startX, startY, leftEndX, endY)
 
   // draw right end
-  TheWindowManager.winDrawImage(right, rightStartX, startY, rightStartX + right.getImageWidth(), endY)
+  TheWindowManager.winDrawImage(right, rightStartX, startY, rightStartX + partWidth(right), endY)
 }
 
 /** Draw the text for a listbox. Both callers let it draw the bar behind a selected row with images, so the colored one of the C++ is left out. */
@@ -174,7 +174,7 @@ function drawListBoxText(window: GameWindow, instData: WinInstanceData, x: numbe
           // make sure the font of the text is the same as our windows
           if (string.getFont() !== window.winGetFont()) string.setFont(window.winGetFont())
           string.setClipRegion(columnRegion)
-          string.draw(columnX + TEXT_X_OFFSET, drawY, cell.color, dropColor)
+          string.draw(columnX + sizeOfPart(TEXT_X_OFFSET), drawY, cell.color, dropColor)
         } else if (cell.cellType === LISTBOX_IMAGE && cell.data) {
           let cellWidth = cell.width > 0 ? cell.width : columnWidth[j]!
           const cellHeight = cell.height > 0 ? cell.height : row.height

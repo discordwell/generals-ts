@@ -57,11 +57,12 @@ export function pictureWorker(isEnhanced: boolean): Worker | null {
 const BORNE = 'generals-ts graphics'
 /** Where the set of enlarged pictures lies (artset.ts), and where else when it does not answer. Whoever hands out the page writes it into its head: tools/page.ts. */
 const art = (document.querySelector<HTMLMetaElement>('meta[name=art]')?.content ?? '').split(' ').filter(address => address !== '').map(address => new URL(address, document.baseURI).href)
-/** With so many points of the screen for one of the page nobody sees the steps of an edge, and several samples for a point cost the card the most there. */
-const FINE = 1.5
+/** With so many points of the screen for one of the page, or so many from the top of the picture to its bottom, nobody sees the steps of an edge, and several samples for a point cost the card the most there. */
+const FINE = 1.5, FINE_HEIGHT = 1620
+const isFine = (): boolean => devicePixelRatio >= FINE || innerHeight * devicePixelRatio >= FINE_HEIGHT
 /** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
 export function graphicsOf({ graphics }: Settings): Chosen {
   const tried = words.get('enhance')
-  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? USUAL | (devicePixelRatio >= FINE ? WITHOUT.samples : 0) : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? USUAL | (isFine() ? WITHOUT.samples : 0) : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
 }
 export const rememberBorne = (borne: Borne): void => ofBrowser.set(BORNE, JSON.stringify(borne))

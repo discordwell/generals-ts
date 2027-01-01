@@ -23,11 +23,8 @@ import {
   BORDER_CORNER_LL, BORDER_CORNER_LR, BORDER_CORNER_UL, BORDER_CORNER_UR, BORDER_HORIZONTAL_BOTTOM, BORDER_HORIZONTAL_BOTTOM_SHORT, BORDER_HORIZONTAL_TOP, BORDER_HORIZONTAL_TOP_SHORT,
   BORDER_VERTICAL_LEFT, BORDER_VERTICAL_LEFT_SHORT, BORDER_VERTICAL_RIGHT, BORDER_VERTICAL_RIGHT_SHORT, G, GWS_CHECK_BOX, GWS_ENTRY_FIELD, GWS_HORZ_SLIDER, GWS_PROGRESS_BAR, GWS_PUSH_BUTTON,
   GWS_RADIO_BUTTON, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT, GWS_TAB_CONTROL, GWS_USER_WINDOW, GWS_VERT_SLIDER, GameWindow, type Image, WIN_COLOR_UNDEFINED, WIN_STATE_HILITED, WIN_STATUS_ENABLED,
-  WIN_STATUS_IMAGE, type WinInstanceData, type _ListboxData, ref,
+  WIN_STATUS_IMAGE, type WinInstanceData, type _ListboxData, ref, sizeOfPart,
 } from './all.ts'
-
-const BORDER_CORNER_SIZE = 15
-const BORDER_LINE_SIZE = 20
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
 
@@ -82,8 +79,8 @@ export class W3DGameWindow extends GameWindow {
           if (this.m_instData.getTextLength()) {
             w.value = 0
             G.TheWindowManager!.winGetTextSize(this.m_instData.getFont(), this.m_instData.getText(), w, null, 0)
-            width -= w.value + 6
-            x += w.value + 6
+            width -= w.value + sizeOfPart(6)
+            x += w.value + sizeOfPart(6)
           }
 
           this.blitBorderRect(x, originalY, width, this.m_size.y)
@@ -108,9 +105,10 @@ export class W3DGameWindow extends GameWindow {
             sliderAdjustment = h.value
           }
 
-          if (this.m_instData.getTextLength()) labelAdjustment = 4
+          if (this.m_instData.getTextLength()) labelAdjustment = sizeOfPart(4)
 
-          this.blitBorderRect(originalX - 3, originalY - (3 + labelAdjustment), this.m_size.x + 3 - sliderAdjustment, this.m_size.y + 6)
+          const rim = sizeOfPart(3)
+          this.blitBorderRect(originalX - rim, originalY - (rim + labelAdjustment), this.m_size.x + rim - sliderAdjustment, this.m_size.y + 2 * rim)
           found = true
           break
         }
@@ -130,45 +128,43 @@ export class W3DGameWindow extends GameWindow {
 
   /** helper function to draw borders */
   blitBorderRect(originalX: number, originalY: number, width: number, height: number): void {
-    const Offset = 15
-    const OffsetLower = 5
+    const halfSize = sizeOfPart(10), size = 2 * halfSize
+    const Offset = sizeOfPart(15), OffsetLower = size - Offset
 
     // init image loc if needed
     if (!bordersInit) initBorders()
 
     const maxX = originalX + width
     const maxY = originalY + height
-    const size = 20
-    const halfSize = 10
 
     // Draw Horizontal Lines
     // All border pieces are based on a 10 pixel offset from the centerline
     let y = originalY - Offset
     let y2 = maxY - OffsetLower
-    let x2 = maxX - (OffsetLower + BORDER_LINE_SIZE)
+    let x2 = maxX - (OffsetLower + size)
     let x = originalX + OffsetLower
 
-    for (; x <= x2; x += BORDER_LINE_SIZE) {
+    for (; x <= x2; x += size) {
       drawPiece(BORDER_HORIZONTAL_TOP, x, y, size, size)
       drawPiece(BORDER_HORIZONTAL_BOTTOM, x, y2, size, size)
     }
 
-    x2 = maxX - 5
+    x2 = maxX - OffsetLower
 
     // x == place to draw remainder if any
-    if (x2 - x >= BORDER_LINE_SIZE / 2) {
+    if (x2 - x >= halfSize) {
       // Blit Half piece
       drawPiece(BORDER_HORIZONTAL_TOP_SHORT, x, y, halfSize, size)
       drawPiece(BORDER_HORIZONTAL_BOTTOM_SHORT, x, y2, halfSize, size)
 
-      x += BORDER_LINE_SIZE / 2
+      x += halfSize
     }
 
     // x2 - x ... must now be less than a half piece
     // check for equals and if not blit an adjusted half piece border pieces have a two pixel repeat so we will blit one pixel over if necessary to line up the art, but we'll cover-up the overlap
     // with the corners
     if (x < x2) {
-      x -= BORDER_LINE_SIZE / 2 - ((x2 - x + 1) & ~1)
+      x -= halfSize - ((x2 - x + 1) & ~1)
 
       // Blit Half piece
       drawPiece(BORDER_HORIZONTAL_TOP_SHORT, x, y, halfSize, size)
@@ -179,9 +175,9 @@ export class W3DGameWindow extends GameWindow {
     // All border pieces are based on a 10 pixel offset from the centerline
     x = originalX - Offset
     x2 = maxX - OffsetLower
-    y2 = maxY - (OffsetLower + BORDER_LINE_SIZE)
+    y2 = maxY - (OffsetLower + size)
 
-    for (y = originalY + OffsetLower; y <= y2; y += BORDER_LINE_SIZE) {
+    for (y = originalY + OffsetLower; y <= y2; y += size) {
       drawPiece(BORDER_VERTICAL_LEFT, x, y, size, size)
       drawPiece(BORDER_VERTICAL_RIGHT, x2, y, size, size)
     }
@@ -189,17 +185,17 @@ export class W3DGameWindow extends GameWindow {
     y2 = maxY - OffsetLower
 
     // y == place to draw remainder if any
-    if (y2 - y >= BORDER_LINE_SIZE / 2) {
+    if (y2 - y >= halfSize) {
       // Blit Half piece
       drawPiece(BORDER_VERTICAL_LEFT_SHORT, x, y, size, halfSize)
       drawPiece(BORDER_VERTICAL_RIGHT_SHORT, x2, y, size, halfSize)
 
-      y += BORDER_LINE_SIZE / 2
+      y += halfSize
     }
 
     // the same as above for the gap that is left
     if (y < y2) {
-      y -= BORDER_LINE_SIZE / 2 - ((y2 - y + 1) & ~1)
+      y -= halfSize - ((y2 - y + 1) & ~1)
 
       // Blit Half piece
       drawPiece(BORDER_VERTICAL_LEFT_SHORT, x, y, size, halfSize)
@@ -207,10 +203,10 @@ export class W3DGameWindow extends GameWindow {
     }
 
     // Draw Corners
-    drawPiece(BORDER_CORNER_UL, originalX - BORDER_CORNER_SIZE, originalY - BORDER_CORNER_SIZE, size, size)
-    drawPiece(BORDER_CORNER_UR, maxX - 5, originalY - BORDER_CORNER_SIZE, size, size)
-    drawPiece(BORDER_CORNER_LL, originalX - BORDER_CORNER_SIZE, maxY - 5, size, size)
-    drawPiece(BORDER_CORNER_LR, maxX - 5, maxY - 5, size, size)
+    drawPiece(BORDER_CORNER_UL, originalX - Offset, originalY - Offset, size, size)
+    drawPiece(BORDER_CORNER_UR, maxX - OffsetLower, originalY - Offset, size, size)
+    drawPiece(BORDER_CORNER_LL, originalX - Offset, maxY - OffsetLower, size, size)
+    drawPiece(BORDER_CORNER_LR, maxX - OffsetLower, maxY - OffsetLower, size, size)
   }
 }
 

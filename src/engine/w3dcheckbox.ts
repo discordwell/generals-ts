@@ -25,7 +25,7 @@ import {
   GadgetCheckBoxGetEnabledColor, GadgetCheckBoxGetEnabledUncheckedBoxBorderColor, GadgetCheckBoxGetEnabledUncheckedBoxColor, GadgetCheckBoxGetEnabledUncheckedBoxImage,
   GadgetCheckBoxGetHiliteBorderColor, GadgetCheckBoxGetHiliteCheckedBoxBorderColor, GadgetCheckBoxGetHiliteCheckedBoxColor, GadgetCheckBoxGetHiliteCheckedBoxImage,
   GadgetCheckBoxGetHiliteColor, GadgetCheckBoxGetHiliteUncheckedBoxBorderColor, GadgetCheckBoxGetHiliteUncheckedBoxColor, GadgetCheckBoxGetHiliteUncheckedBoxImage, type GameWindow,
-  type Image, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED, type WinInstanceData, ref,
+  type Image, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED, type WinInstanceData, ref, sizeOfPart,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -168,8 +168,8 @@ export function W3DGadgetCheckBoxImageDraw(window: GameWindow, instData: WinInst
   // draw the box image
   if (boxImage) {
     const startX = x.value + instData.m_imageOffset.x
-    const startY = y.value + 3
-    G.TheWindowManager!.winDrawImage(boxImage, startX, startY, startX + (h.value - 6), startY + (h.value - 6))
+    const rim = sizeOfPart(3), startY = y.value + rim
+    G.TheWindowManager!.winDrawImage(boxImage, startX, startY, startX + (h.value - 2 * rim), startY + (h.value - 2 * rim))
   }
 
   // draw the text

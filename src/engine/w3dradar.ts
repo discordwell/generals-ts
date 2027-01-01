@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BodyDamageType, CellShroudStatus, ClipLine2D, Coord3D, Cos, DX8Wrapper, G, GameGetColorComponents, GameMakeColor, ICoord2D, INT_TO_REAL, IRegion2D, Image,
   ImageStatus, LOGICFRAMES_PER_SECOND, MIP_LEVELS_1, ObjectShroudStatus, ObjectStatusTypes, PI, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDBYTE, RGBColor,
   Radar, RadarEventType, RadarObject, RadarPriorityType, Radar_MAX_RADAR_EVENTS, Region2D, Relationship, Sin, type SurfaceClass, TerrainLogic, TextureClass,
-  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, shownColor, toInt, RTS,
+  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, shownColor, toInt, RTS, partWidth, partHeight,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -232,8 +232,8 @@ export class W3DRadar extends Radar {
       this.radarToPixel(ulRadar, offsetScreen, pixelX, pixelY, width, height)
 
       // shift from an upper left to a center focus for the icon
-      const iconWidth = image.getImageWidth()
-      const iconHeight = image.getImageHeight()
+      const iconWidth = partWidth(image)
+      const iconHeight = partHeight(image)
       offsetScreen.x -= ((iconWidth / 2) | 0) - 1
       offsetScreen.y -= (iconHeight / 2) | 0
 

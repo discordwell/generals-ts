@@ -21,7 +21,7 @@
 import {
   Clock, type DisplayString, type FieldParse, G, GameMakeColor, GameMessage_Type, GameWindowMessage, ICoord2D, INI, INILoadType, IRegion2D, MOUSE_EVENT_NONE, MOUSE_LOST,
   MOUSE_MOVE_ABSOLUTE, MOUSE_MOVE_RELATIVE, MOUSE_NONE, MOUSE_WHEEL_DELTA, MouseButtonState, Mouse_CursorININames, Mouse_MouseCursor, Mouse_NUM_MOUSE_EVENTS, Mouse_RedrawMode,
-  REAL_TO_INT, RGBAColorInt, type RGBColor, ScriptEngine_TFade, SubsystemInterface, compareNoCase, ref, theTypeTable, toInt,
+  REAL_TO_INT, RGBAColorInt, type RGBColor, ScriptEngine_TFade, SubsystemInterface, compareNoCase, ref, theTypeTable, toInt, sizeOfPart, sizeOfLine,
 } from './all.ts'
 
 const fround = Math.fround
@@ -390,11 +390,12 @@ export abstract class Mouse extends SubsystemInterface {
     m_tooltipDisplayString.getSize(textWidth, textHeight)
     const width = textWidth.value
     const height = textHeight.value
-    let xPos = (this.m_currMouse.pos.x + 20) | 0
+    const aside = sizeOfLine(20) // as the pointer grows
+    let xPos = (this.m_currMouse.pos.x + aside) | 0
     let yPos = this.m_currMouse.pos.y
 
     // +4 for spill
-    if (xPos + width + 4 > this.m_maxX) xPos -= 20 + width
+    if (xPos + width + 4 > this.m_maxX) xPos -= aside + width
     if (yPos + height + 4 > this.m_maxY) yPos -= height
 
     const boxWidth = this.m_tooltipAnimateBackground ? Math.min(width, this.m_highlightPos) : width
@@ -412,7 +413,7 @@ export abstract class Mouse extends SubsystemInterface {
     m_tooltipDisplayString.draw(xPos + 2, yPos + 1, colorOf(this.m_tooltipTextColor), shadow)
 
     // highlight section
-    const HIGHLIGHT_WIDTH = 15
+    const HIGHLIGHT_WIDTH = sizeOfPart(15)
     clipRegion.lo.x = xPos + 2 + this.m_highlightPos - HIGHLIGHT_WIDTH
     m_tooltipDisplayString.setClipRegion(clipRegion)
     m_tooltipDisplayString.draw(xPos + 2, yPos + 1, colorOf(this.m_tooltipColorHighlight), shadow)

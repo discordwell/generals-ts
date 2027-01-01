@@ -20,6 +20,7 @@
 // WindowStatusNames and WindowStyleNames are in enums.ts, the class WindowLayoutInfo with its constructor is in gamewindowmanager.ts.
 
 import {
+  Comfort,
   type File, File_access, G, GWS_CHECK_BOX, GWS_COMBO_BOX, GWS_ENTRY_FIELD, GWS_HORZ_SLIDER, GWS_PROGRESS_BAR, GWS_PUSH_BUTTON, GWS_RADIO_BUTTON, GWS_SCROLL_LISTBOX, GWS_STATIC_TEXT,
   GWS_TAB_CONTROL, GWS_TAB_PANE, GWS_USER_WINDOW, GWS_VERT_SLIDER, GadgetButtonSetText, GadgetCheckBoxSetText, GadgetComboBoxGetDropDownButton, GadgetComboBoxGetEditBox, GadgetComboBoxGetListBox,
   GadgetListBoxGetDownButton, GadgetListBoxGetSlider, GadgetListBoxGetUpButton, GadgetRadioSetText, GadgetStaticTextSetText, GadgetTabControlFixupSubPaneList, GadgetTextEntrySetText, type GameFont,
@@ -341,7 +342,9 @@ function parseFont(token: string, instData: WinInstanceData, buffer: string, dat
   scanInt(valueOfLabel(seps), fontBold)
 
   if (G.TheFontLibrary) {
-    const font = G.TheFontLibrary.getFont(fontName, fontSize.value, fontBold.value !== 0)
+    // Not in the C++: nearly all windows have the letters of a template, which grow with the screen. Those of the others did not.
+    const size = Comfort.m_largeText ? G.TheGlobalLanguageData!.adjustFontSize(fontSize.value) : fontSize.value
+    const font = G.TheFontLibrary.getFont(fontName, size, fontBold.value !== 0)
     if (font) instData.m_font = font
   }
 

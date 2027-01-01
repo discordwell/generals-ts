@@ -28,7 +28,7 @@ import {
   GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D, INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4,
   K_OBJECTS_VERSION_2, KindOfType, MAP_PREVIEW_DIR_PATH, MAP_XY_FACTOR, MAX_SLOTS, MapObject, ROWS, Region2D, Region3D, SkirmishBattleHonors, SlotState, TheKey_InitialCameraPosition,
   TheKey_mapName, TheKey_waypointID, AsciiStringToQuotedPrintable, compare, endsWithNoCase, format, insertFilename, ref, startsWithNoCase, toInt, toLower, translate_AsciiString,
-  RTS, UnicodeStringToQuotedPrintable,
+  RTS, UnicodeStringToQuotedPrintable, partWidth, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -569,7 +569,7 @@ export function populateMapListboxNoReset(listbox: GameWindow | null, useSystemM
     maxBrutalImage = G.TheMappedImageCollection!.findImageByName('RedYell_Star')
     battleHonors = new SkirmishBattleHonors()
 
-    w = brutalImage ? brutalImage.getImageWidth() : 10
+    w = brutalImage ? partWidth(brutalImage) : sizeOfPart(10)
     w = Math.min(GadgetListBoxGetColumnWidth(listbox, 0), w)
     h = w
   }

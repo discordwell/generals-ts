@@ -11,6 +11,7 @@ import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
 import { watchClock, watchScreen } from './clock.ts'
 import { largerPointers } from './largerpointers.ts'
+import { pointerScale } from '../pointerscale.ts'
 import { canTakeRust, engineWorker, graphicsOf, hasEyes, isBlind, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Claim } from './claim.ts'
@@ -617,7 +618,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
 
   canvas.width = start.width
   canvas.height = start.height
-  input = attachInput(link, canvas, devicePixelRatio > 1 && picturesOf(graphicsOf(settings).most) > 1 ? largerPointers(ended.signal) : null)
+  input = attachInput(link, canvas, pointerScale(element('stage').clientHeight) * devicePixelRatio > 1 && picturesOf(graphicsOf(settings).most) > 1 ? largerPointers(ended.signal) : null)
   applySettings = () => {
     full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })

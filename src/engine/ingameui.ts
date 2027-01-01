@@ -30,7 +30,7 @@ import {
   RadiusDecalTemplate, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RecorderModeType, ref, type Ref, refTo, Relationship, ResetInGameChat, RGBAColorInt, RGBColor, ScienceType, SECONDS_PER_LOGICFRAME_REAL,
   type Snapshot, type SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, type SupplyWarehouseDockUpdate, theTypeTable, type ThingTemplate, TimeOfDay,
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
-  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, ROWS, RTS, sizeOfPart,
+  WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, ROWS, RTS, partScale, sizeOfPart,
   isPowerForbidden, isNoEnemy,
   type SpecialPowerModuleInterface,
   truceLeft, Large,
@@ -3587,7 +3587,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         let height = anim.getCurrentFrameHeight()
 
         // scale the width and height given the camera zoom level
-        const zoomScale = fround(G.TheTacticalView!.getMaxZoom() / G.TheTacticalView!.getZoom())
+        const zoomScale = fround(fround(G.TheTacticalView!.getMaxZoom() / G.TheTacticalView!.getZoom()) * partScale())
         width = REAL_TO_UNSIGNEDINT(fround(fround(width) * zoomScale))
         height = REAL_TO_UNSIGNEDINT(fround(fround(height) * zoomScale))
 

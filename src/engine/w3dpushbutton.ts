@@ -28,7 +28,7 @@ import {
   GadgetButtonGetMiddleHiliteSelectedImage, GadgetButtonGetRightDisabledImage, GadgetButtonGetRightDisabledSelectedImage, GadgetButtonGetRightEnabledImage,
   GadgetButtonGetRightEnabledSelectedImage, GadgetButtonGetRightHiliteImage, GadgetButtonGetRightHiliteSelectedImage, type GameWindow, INVERSE_CLOCK, IRegion2D, type Image, NORMAL_CLOCK,
   NO_CLOCK, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ALWAYS_COLOR, WIN_STATUS_ENABLED, WIN_STATUS_FLASHING, WIN_STATUS_NOT_READY,
-  WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, WIN_STATUS_WRAP_CENTERED, type WinInstanceData, type _PushButtonData, ref,
+  WIN_STATUS_SHORTCUT_BUTTON, WIN_STATUS_USE_OVERLAY_STATES, WIN_STATUS_WRAP_CENTERED, type WinInstanceData, type _PushButtonData, ref, partWidth,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -291,9 +291,9 @@ export function W3DGadgetPushButtonImageDrawThree(window: GameWindow, instData: 
   if (leftImage === null || rightImage === null || centerImage === null) return
 
   // get two key points used in the end drawing
-  const leftEndX = originX + leftImage.getImageWidth() + xOffset
+  const leftEndX = originX + partWidth(leftImage) + xOffset
   const leftEndY = originY + sizeY + yOffset
-  const rightStartX = originX + sizeX - rightImage.getImageWidth() + xOffset
+  const rightStartX = originX + sizeX - partWidth(rightImage) + xOffset
   const rightStartY = originY + yOffset
 
   // get the width we have to draw our repeating center in
@@ -304,7 +304,7 @@ export function W3DGadgetPushButtonImageDrawThree(window: GameWindow, instData: 
     TheWindowManager.winDrawImage(rightImage, middleX, rightStartY, originX + sizeX, rightStartY + sizeY)
   } else {
     // how many whole repeating pieces will fit in that width
-    const centerImageWidth = centerImage.getImageWidth()
+    const centerImageWidth = partWidth(centerImage)
     const pieces = ((rightStartX - leftEndX) / centerImageWidth) | 0
 
     // draw the pieces
@@ -331,7 +331,7 @@ export function W3DGadgetPushButtonImageDrawThree(window: GameWindow, instData: 
     TheWindowManager.winDrawImage(leftImage, originX + xOffset, startY, leftEndX, leftEndY)
 
     // draw right end
-    TheWindowManager.winDrawImage(rightImage, rightStartX, rightStartY, rightStartX + rightImage.getImageWidth(), rightStartY + sizeY)
+    TheWindowManager.winDrawImage(rightImage, rightStartX, rightStartY, rightStartX + partWidth(rightImage), rightStartY + sizeY)
   }
 
   drawButtonContents(window, instData)

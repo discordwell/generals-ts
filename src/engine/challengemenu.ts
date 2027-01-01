@@ -24,7 +24,7 @@ import {
   AudioEventRTS, G, GAME_SINGLE_PLAYER, GadgetCheckBoxSetChecked, GadgetCheckBoxSetDisabledUncheckedBoxImage, GadgetCheckBoxSetEnabledImage, GadgetCheckBoxSetHiliteImage,
   GadgetCheckBoxSetHiliteUncheckedBoxImage, GadgetCheckBoxToggle, GadgetGameMessage, GadgetStaticTextGetText, GadgetStaticTextSetText, GameMessage_Type, GameSlot, type GameWindow,
   GameWindowMessage, InitRandom, KEY_STATE_UP, KeyDefType, LOGICFRAMES_PER_SECOND, NAMEKEY, NUM_GENERALS, NameKeyType, type Ref, SkirmishGameInfo, SlotState, WIN_STATUS_IMAGE,
-  type WindowLayout, WindowMsgHandledType, WindowVideoManager,
+  type WindowLayout, WindowMsgHandledType, WindowVideoManager, partWidth,
 } from './all.ts'
 
 const { MSG_IGNORED, MSG_HANDLED } = WindowMsgHandledType
@@ -89,7 +89,7 @@ export function setEnabledButtons(): void {
       const enabledImage = G.TheMappedImageCollection!.findImageByName(playerTemplate.getMedallionNormal())
       GadgetCheckBoxSetEnabledImage(button, enabledImage)
       // image size keeps changing, so it'll drive the window size directly
-      if (enabledImage) button.winSetSize(enabledImage.getImageWidth(), enabledImage.getImageWidth())
+      if (enabledImage) button.winSetSize(partWidth(enabledImage), partWidth(enabledImage))
 
       const selectedImage = G.TheMappedImageCollection!.findImageByName(playerTemplate.getMedallionSelected())
       GadgetCheckBoxSetHiliteUncheckedBoxImage(button, selectedImage)

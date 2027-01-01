@@ -22,7 +22,7 @@
 // Nothing of it is on until somebody switches it on: the page does (src/browser/page/settings.ts), and the comparisons with the original do not. All of it belongs to the client.
 
 import {
-  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
+  ContextParent, DiplomacyFile, G, GadgetGameMessage, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindow, HideDiplomacy, type Image, KEY_STATE_ALT, KEY_STATE_AUTOREPEAT, KEY_STATE_CONTROL, KEY_STATE_SHIFT, KeyDefType,
   LOGICFRAMES_PER_SECOND, MAP_XY_FACTOR, PI, WorldHeightMap_NORMAL_DRAW_WIDTH, Reach, gm_cos, gm_sin, gm_tan,
 } from './all.ts'
 
@@ -58,6 +58,14 @@ export function partScale(): number {
   return Comfort.m_largeText ? fround(Math.max(1, Math.min(G.TheDisplay!.getUILayoutWidth() / 800, G.TheDisplay!.getHeight() / 600))) : 1
 }
 export const sizeOfPart = (pixels: number): number => Math.round(pixels * partScale())
+/** So wide and high is a picture that the original draws with its own points: the ends of a button, the corner of a frame. A window grows with the screen, and its ends with it. */
+export const partWidth = (image: Image): number => sizeOfPart(image.getImageWidth())
+export const partHeight = (image: Image): number => sizeOfPart(image.getImageHeight())
+
+/** So many points high is the screen on which a line of one point is as the players of today know it. */
+export const USUAL_HEIGHT = 1080
+/** How wide a line is, and the shadow of a letter: on a screen of twice as many points two of them. Always whole ones, or it would be blurred. */
+export const sizeOfLine = (pixels: number): number => (Comfort.m_largeText ? pixels * Math.max(1, Math.round(G.TheDisplay!.getHeight() / USUAL_HEIGHT)) : pixels)
 
 /** How much wider the picture is than one of this shape. */
 const shapeOver = (width: number, height: number): number => Math.max(1, (G.TheDisplay!.getWidth() * height) / (G.TheDisplay!.getHeight() * width))

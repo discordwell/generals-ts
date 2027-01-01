@@ -23,7 +23,7 @@ import {
   GadgetSliderGetDisabledImageTop, GadgetSliderGetEnabledBorderColor, GadgetSliderGetEnabledColor, GadgetSliderGetEnabledImageBottom, GadgetSliderGetEnabledImageCenter,
   GadgetSliderGetEnabledImageSmallCenter, GadgetSliderGetEnabledImageTop, GadgetSliderGetHiliteBorderColor, GadgetSliderGetHiliteColor, GadgetSliderGetHiliteImageBottom,
   GadgetSliderGetHiliteImageCenter, GadgetSliderGetHiliteImageSmallCenter, GadgetSliderGetHiliteImageTop, type GameWindow, type Image, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH,
-  WIN_STATE_HILITED, WIN_STATUS_ENABLED, type WinInstanceData, ref,
+  WIN_STATE_HILITED, WIN_STATUS_ENABLED, type WinInstanceData, ref, partWidth, partHeight,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -105,10 +105,10 @@ export function W3DGadgetVerticalSliderImageDraw(window: GameWindow, instData: W
 
   // get image sizes for the ends
   const startX = originX + xOffset
-  const topEndX = startX + topImage.getImageWidth()
-  const topHeight = topImage.getImageHeight()
-  const bottomEndX = startX + bottomImage.getImageWidth()
-  const bottomHeight = bottomImage.getImageHeight()
+  const topEndX = startX + partWidth(topImage)
+  const topHeight = partHeight(topImage)
+  const bottomEndX = startX + partWidth(bottomImage)
+  const bottomHeight = partHeight(bottomImage)
 
   if (topHeight + bottomHeight >= sizeY) {
     // there is no room for the middle: each end takes half of the height
@@ -121,8 +121,8 @@ export function W3DGadgetVerticalSliderImageDraw(window: GameWindow, instData: W
     const bottomStartY = originY + sizeY - bottomHeight + yOffset
 
     // draw the center repeating bar: how many whole pieces will fit in that height
-    const centerEndX = startX + centerImage.getImageWidth()
-    let height = centerImage.getImageHeight()
+    const centerEndX = startX + partWidth(centerImage)
+    let height = partHeight(centerImage)
     let pieces = ((bottomStartY - topEndY) / height) | 0
     let startY = topEndY
     for (let i = 0; i < pieces; i++) {
@@ -131,7 +131,7 @@ export function W3DGadgetVerticalSliderImageDraw(window: GameWindow, instData: W
     }
 
     // how many small repeating pieces will fit in the gap from where the center repeating bar stopped and the bottom image, draw them and overlap underneath the bottom
-    height = smallCenterImage.getImageHeight()
+    height = partHeight(smallCenterImage)
     pieces = (((bottomStartY - startY) / height) | 0) + 1
     for (let i = 0; i < pieces; i++) {
       TheWindowManager.winDrawImage(smallCenterImage, startX, startY, centerEndX, startY + height)

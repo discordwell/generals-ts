@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: W3DDisplayStringManager.cpp and W3DDisplayStringManager.h.
 
-import { type DisplayString, DisplayStringManager, G, W3DDisplayString } from './all.ts'
+import { Comfort, type DisplayString, DisplayStringManager, G, W3DDisplayString } from './all.ts'
 
 const MAX_GROUPS = 10
 /** any string not rendered after this many frames will have its render resources freed */
@@ -31,7 +31,8 @@ export class W3DDisplayStringManager extends DisplayStringManager {
   override postProcessLoad(): void {
     // Get the font.
     const { m_fontName, m_fontSize, m_fontIsBold } = G.TheDrawGroupInfo!
-    const font = G.TheFontLibrary!.getFont(m_fontName, m_fontSize, m_fontIsBold)
+    // Not in the C++, where they have the same points on each screen.
+    const font = G.TheFontLibrary!.getFont(m_fontName, Comfort.m_largeText ? G.TheGlobalLanguageData!.adjustFontSize(m_fontSize) : m_fontSize, m_fontIsBold)
     const make = (label: string): DisplayString => {
       const string = this.newDisplayString()
       string.setFont(font)

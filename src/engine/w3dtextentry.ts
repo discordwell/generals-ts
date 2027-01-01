@@ -24,7 +24,7 @@ import {
   GadgetTextEntryGetEnabledImageCenter, GadgetTextEntryGetEnabledImageLeft, GadgetTextEntryGetEnabledImageRight, GadgetTextEntryGetEnabledImageSmallCenter,
   GadgetTextEntryGetHiliteBorderColor, GadgetTextEntryGetHiliteColor, GadgetTextEntryGetHiliteImageCenter, GadgetTextEntryGetHiliteImageLeft, GadgetTextEntryGetHiliteImageRight,
   GadgetTextEntryGetHiliteImageSmallCenter, type GameWindow, IRegion2D, type Image, WIN_COLOR_UNDEFINED, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATUS_ENABLED, WIN_STATUS_ONE_LINE,
-  type WinInstanceData, type _EntryData, ref,
+  type WinInstanceData, type _EntryData, ref, partWidth, sizeOfPart, sizeOfLine,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -95,7 +95,7 @@ function drawTextEntryText(
     text.setClipRegion(clipRegion)
     constructText.setClipRegion(clipRegion)
 
-    x += 2 // the text is drawn a little inside
+    x += sizeOfPart(2) // the text is drawn a little inside
 
     if (e.isMarked) TheWindowManager.winFillRect(MARK, WIN_DRAW_LINE_WIDTH, x - 1, y, x + Math.min(textWidth, width - 4) + 1, y + fontHeight)
     if (textWidth < width) {
@@ -116,7 +116,7 @@ function drawTextEntryText(
     text.setClipRegion(clipRegion)
     constructText.setClipRegion(clipRegion)
 
-    x += 5
+    x += sizeOfPart(5)
     text.draw(x, y, textColor, textDropColor)
     cursorPos = textWidth + x
   }
@@ -132,17 +132,17 @@ function drawTextEntryText(
   if (parent && !BitTest(parent.winGetStyle(), GWS_COMBO_BOX)) parent = null
 
   if (window === TheWindowManager.winGetFocus() || (parent && parent === TheWindowManager.winGetFocus())) {
-    if ((drawCnt >> 3) & 1) TheWindowManager.winFillRect(textColor, WIN_DRAW_LINE_WIDTH, cursorPos, originY + 3, cursorPos + 2, originY + sizeY - 3)
+    if ((drawCnt >> 3) & 1) TheWindowManager.winFillRect(textColor, WIN_DRAW_LINE_WIDTH, cursorPos, originY + sizeOfPart(3), cursorPos + sizeOfLine(2), originY + sizeY - sizeOfPart(3))
     drawCnt = (drawCnt + 1) & 0xff
   }
 
-  window.winSetCursorPosition(cursorPos + 2 - originX, 0)
+  window.winSetCursorPosition(cursorPos + sizeOfLine(2) - originX, 0)
 }
 
 /** Where the text of both functions below goes. With one line the C++ forgets where the window stands. */
 function drawTextOfEntry(window: GameWindow, instData: WinInstanceData, textColor: number, textBorder: number, compositeColor: number, compositeBorder: number, originX: number, originY: number, sizeX: number, sizeY: number): void {
   const fontHeight = G.TheWindowManager!.winFontHeight(instData.getFont())
-  const startOffset = 5
+  const startOffset = sizeOfPart(5)
   const startY = BitTest(window.winGetStatus(), WIN_STATUS_ONE_LINE) ? ((sizeY / 2) | 0) - ((fontHeight / 2) | 0) : originY + startOffset
   drawTextEntryText(window, textColor, textBorder, compositeColor, compositeBorder, originX + startOffset, startY, sizeX - 2 * startOffset, fontHeight)
 }
@@ -259,11 +259,11 @@ export function W3DGadgetTextEntryImageDraw(window: GameWindow, instData: WinIns
   // The C++ reads the images without asking whether they are there.
   if (leftImage !== null && rightImage !== null && centerImage !== null && smallCenterImage !== null) {
     // get two key points used in the end drawing
-    const leftEndX = originX + leftImage.getImageWidth() + xOffset
-    const rightStartX = originX + sizeX - rightImage.getImageWidth() + xOffset
+    const leftEndX = originX + partWidth(leftImage) + xOffset
+    const rightStartX = originX + sizeX - partWidth(rightImage) + xOffset
 
     // draw the center repeating bar
-    let pieceWidth = centerImage.getImageWidth()
+    let pieceWidth = partWidth(centerImage)
     let pieces = ((rightStartX - leftEndX) / pieceWidth) | 0
     let startX = leftEndX
     const startY = originY + yOffset
@@ -274,7 +274,7 @@ export function W3DGadgetTextEntryImageDraw(window: GameWindow, instData: WinIns
     }
 
     // how many small repeating pieces will fit in the gap from where the center repeating bar stopped and the right image, draw them and overlap underneath the right
-    pieceWidth = smallCenterImage.getImageWidth()
+    pieceWidth = partWidth(smallCenterImage)
     pieces = (((rightStartX - startX) / pieceWidth) | 0) + 1
     for (let i = 0; i < pieces; i++) {
       TheWindowManager.winDrawImage(smallCenterImage, startX, startY, startX + pieceWidth, endY)
@@ -285,7 +285,7 @@ export function W3DGadgetTextEntryImageDraw(window: GameWindow, instData: WinIns
     TheWindowManager.winDrawImage(leftImage, originX + xOffset, startY, leftEndX, endY)
 
     // draw right end
-    TheWindowManager.winDrawImage(rightImage, rightStartX, startY, rightStartX + rightImage.getImageWidth(), endY)
+    TheWindowManager.winDrawImage(rightImage, rightStartX, startY, rightStartX + partWidth(rightImage), endY)
   }
 
   // draw the text

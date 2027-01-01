@@ -26,7 +26,7 @@ import {
   GadgetProgressBarGetEnabledImageLeft, GadgetProgressBarGetEnabledImageRight, GadgetProgressBarGetHiliteBarBorderColor, GadgetProgressBarGetHiliteBarColor,
   GadgetProgressBarGetHiliteBarImageCenter, GadgetProgressBarGetHiliteBarImageRight, GadgetProgressBarGetHiliteBorderColor, GadgetProgressBarGetHiliteColor,
   GadgetProgressBarGetHiliteImageCenter, GadgetProgressBarGetHiliteImageLeft, GadgetProgressBarGetHiliteImageRight, GameMakeColor, type GameWindow, IRegion2D, type Image, WIN_COLOR_UNDEFINED,
-  WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATUS_ENABLED, type WinInstanceData, ref,
+  WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATUS_ENABLED, type WinInstanceData, ref, partWidth, sizeOfPart,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -143,12 +143,12 @@ export function W3DGadgetProgressBarImageDraw(window: GameWindow, instData: WinI
   if (backLeft === null || backRight === null || backCenter === null || barRight === null || barCenter === null) return
 
   // get two key points used in the end drawing
-  const leftEndX = originX + backLeft.getImageWidth() + xOffset
+  const leftEndX = originX + partWidth(backLeft) + xOffset
   const leftEndY = originY + sizeY + yOffset
-  const rightStartX = originX + sizeX - backRight.getImageWidth() + xOffset
+  const rightStartX = originX + sizeX - partWidth(backRight) + xOffset
 
   // draw the center repeating bar
-  const backWidth = backCenter.getImageWidth()
+  const backWidth = partWidth(backCenter)
   let pieces = ((rightStartX - leftEndX) / backWidth) | 0
   let startX = leftEndX
   let startY = originY + yOffset
@@ -173,23 +173,24 @@ export function W3DGadgetProgressBarImageDraw(window: GameWindow, instData: WinI
   TheWindowManager.winDrawImage(backLeft, originX + xOffset, startY, leftEndX, leftEndY)
 
   // draw right end
-  TheWindowManager.winDrawImage(backRight, rightStartX, startY, rightStartX + backRight.getImageWidth(), endY)
+  TheWindowManager.winDrawImage(backRight, rightStartX, startY, rightStartX + partWidth(backRight), endY)
 
   // draw the bar
-  const barWidth = barCenter.getImageWidth()
-  pieces = (((((sizeX - 20) * progress) / 100) | 0) / barWidth) | 0
-  startX = originX + 10
-  startY = originY + yOffset + 5
-  endY = startY + sizeY - 10
+  const inset = sizeOfPart(10)
+  const barWidth = partWidth(barCenter)
+  pieces = (((((sizeX - 2 * inset) * progress) / 100) | 0) / barWidth) | 0
+  startX = originX + inset
+  startY = originY + yOffset + sizeOfPart(5)
+  endY = startY + sizeY - 2 * sizeOfPart(5)
   for (let i = 0; i < pieces; i++) {
     TheWindowManager.winDrawImage(barCenter, startX, startY, startX + barWidth, endY)
     startX += barWidth
   }
 
   // and what is still empty
-  pieces = (((sizeX - 20) / barWidth) | 0) - pieces
+  pieces = (((sizeX - 2 * inset) / barWidth) | 0) - pieces
   for (let i = 0; i < pieces; i++) {
-    TheWindowManager.winDrawImage(barRight, startX, startY, startX + barRight.getImageWidth(), endY)
-    startX += barRight.getImageWidth()
+    TheWindowManager.winDrawImage(barRight, startX, startY, startX + partWidth(barRight), endY)
+    startX += partWidth(barRight)
   }
 }

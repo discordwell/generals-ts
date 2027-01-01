@@ -25,7 +25,7 @@ import {
   GadgetRadioGetHiliteBorderColor, GadgetRadioGetHiliteCheckedBoxColor, GadgetRadioGetHiliteCheckedBoxImage, GadgetRadioGetHiliteColor, GadgetRadioGetHiliteImage,
   GadgetRadioGetHiliteUncheckedBoxColor, GadgetRadioGetHiliteUncheckedBoxImage, GadgetRadioGetSelectedCheckedBoxImage, GadgetRadioGetSelectedImage,
   GadgetRadioGetSelectedUncheckedBoxImage, type GameWindow, IRegion2D, type Image, WIN_DRAW_LINE_WIDTH, WIN_STATE_HILITED, WIN_STATE_SELECTED, WIN_STATUS_ENABLED,
-  type WinInstanceData, ref,
+  type WinInstanceData, ref, partWidth,
 } from './all.ts'
 
 const BitTest = (x: number, i: number): boolean => (x & i) !== 0
@@ -175,12 +175,12 @@ export function W3DGadgetRadioButtonImageDraw(window: GameWindow, instData: WinI
   if (leftImage === null || centerImage === null || rightImage === null) return
 
   // get two key points used in the end drawing
-  const leftEndX = originX + leftImage.getImageWidth() + xOffset
+  const leftEndX = originX + partWidth(leftImage) + xOffset
   const leftEndY = originY + sizeY + yOffset
-  const rightStartX = originX + sizeX - rightImage.getImageWidth() + xOffset
+  const rightStartX = originX + sizeX - partWidth(rightImage) + xOffset
 
   // draw the center repeating bar, one piece more than fits, and clip what is too much
-  const centerImageWidth = centerImage.getImageWidth()
+  const centerImageWidth = partWidth(centerImage)
   const pieces = (((rightStartX - leftEndX) / centerImageWidth) | 0) + 1
   let startX = leftEndX
   const startY = originY + yOffset

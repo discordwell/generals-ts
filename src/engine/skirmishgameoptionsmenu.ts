@@ -32,7 +32,7 @@ import {
   PopulateColorComboBox, PopulatePlayerTemplateComboBox, PopulateStartingCashComboBox, PopulateTeamComboBox, type Ref, SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED,
   SHELL_SCRIPT_HOOK_SKIRMISH_ENTERED_FROM_GAME, SHELL_SCRIPT_HOOK_SKIRMISH_OPENED, SUPPLY_TECH_SIZE, ShowUnderlyingGUIElements, SignalUIInteraction, SkirmishBattleHonors, SkirmishGameInfo,
   SkirmishPreferences, SlotState, TechAndSupplyImages, UpdateSlotList, WIN_STATUS_IMAGE, type WinInstanceData, type WindowLayout, WindowMsgHandledType, findDrawPositions, format,
-  getMapPreviewImage, isOwnMap, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS,
+  getMapPreviewImage, isOwnMap, playerTemplateComboBoxTooltip, playerTemplateListBoxTooltip, ref, refTo, toInt, toLower, translate_AsciiString, RTS, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -169,7 +169,8 @@ export function MapSelectorTooltip(window: GameWindow, instData: WinInstanceData
 
   const pixel = new ICoord2D()
   window.winGetScreenPosition(refTo(pixel, 'x'), refTo(pixel, 'y'))
-  const isOver = (it: ICoord2D): boolean => x > pixel.x + it.x && x < pixel.x + it.x + SUPPLY_TECH_SIZE && y > pixel.y + it.y && y < pixel.y + it.y + SUPPLY_TECH_SIZE
+  const size = sizeOfPart(SUPPLY_TECH_SIZE)
+  const isOver = (it: ICoord2D): boolean => x > pixel.x + it.x && x < pixel.x + it.x + size && y > pixel.y + it.y && y < pixel.y + it.y + size
 
   // Check to see if we mouse over a tech building
   if (G.TheMappedImageCollection!.findImageByName('TecBuilding') && TheSupplyAndTechImageLocations.m_techPosList.some(isOver)) {
@@ -250,11 +251,11 @@ export function positionAdditionalImages(mmd: MapMetaData | null, mapWindow: Gam
   findDrawPositions(0, 0, winMapSize.x, winMapSize.y, mmd.m_extent, ul, lr)
 
   for (const it of mmd.m_supplyPositions) {
-    TheSupplyAndTechImageLocations.m_supplyPosList.unshift(placeOnPreview(it, mmd, ul, lr, SUPPLY_TECH_SIZE, SUPPLY_TECH_SIZE))
+    TheSupplyAndTechImageLocations.m_supplyPosList.unshift(placeOnPreview(it, mmd, ul, lr, sizeOfPart(SUPPLY_TECH_SIZE), sizeOfPart(SUPPLY_TECH_SIZE)))
   }
 
   for (const it of mmd.m_techPositions) {
-    TheSupplyAndTechImageLocations.m_techPosList.unshift(placeOnPreview(it, mmd, ul, lr, SUPPLY_TECH_SIZE, SUPPLY_TECH_SIZE))
+    TheSupplyAndTechImageLocations.m_techPosList.unshift(placeOnPreview(it, mmd, ul, lr, sizeOfPart(SUPPLY_TECH_SIZE), sizeOfPart(SUPPLY_TECH_SIZE)))
   }
 }
 

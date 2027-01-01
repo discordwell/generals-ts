@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { pointerScale } from '../src/browser/pointerscale.ts'
 import {
-  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage,
+  _ListboxData, _ListEntryRow, AnimateWindow, Clock, Comfort, Display, DisplayString, DisplayStringDummy, G, GadgetListBoxAddEntryText, GadgetListBoxSystem, GameWindow, GameWindowManagerDummy, GlobalLanguage, sizeOfLine, sizeOfPart,
   ProcessAnimateWindowSlideFromLeft, ProcessAnimateWindowSlideFromRight, type Ref,
 } from '../src/engine/all.ts'
 
@@ -24,6 +25,20 @@ test('text never grows more than the windows in which it stands', () => {
       const grown = language.adjustFontSize(points) / points
       assert.ok(grown <= height / 600 && grown <= display.getUILayoutWidth() / 800, `${points} points at ${width}x${height}`)
     }
+  }
+})
+
+test('nothing is smaller on a screen with more points than on a usual one of the same shape: letters, parts of windows, lines and the pointer', () => {
+  const language = new GlobalLanguage()
+  const sizesOn = (width: number, height: number): number[] => {
+    screen(width, height)
+    // The pointer on a screen that has one point for each of the page's.
+    return [...[8, 10, 14, 20].map(points => language.adjustFontSize(points)), ...[10, 21, 45].map(sizeOfPart), sizeOfLine(1), 32 * pointerScale(height)]
+  }
+  for (const [width, height] of [[1920, 1080], [1920, 1200], [1440, 1080], [1350, 1080], [2560, 1080], [3840, 1080]] as const) for (const times of [2, 8 / 3, 3]) {
+    const usual = sizesOn(width, height), fine = sizesOn(Math.round(width * times), Math.round(height * times))
+    // What is rounded to whole points may miss one.
+    fine.forEach((size, i) => assert.ok(size >= usual[i]! * times - 1, `${i}: ${usual[i]} at ${width}x${height}, ${size} with ${times} times as many`))
   }
 })
 

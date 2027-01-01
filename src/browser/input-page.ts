@@ -2,6 +2,7 @@
 
 import { KeyDefType } from '../engine/enums.ts'
 import type { Cursor, CursorImage } from '../formats/ani.ts'
+import { pointerScale } from './pointerscale.ts'
 import type { Link } from './link.ts'
 
 /**
@@ -103,13 +104,18 @@ class Wheel {
 
 /** One picture of a pointer. */
 interface Look {
-  /** Of the picture alone. Empty for the pointer of the system. */
-  url: string
-  /** Of the same twice as large, when it is there. */
-  larger: string
+  /** The game's own. Null for the pointer of the system. */
+  image: ImageData | null
+  /** The same with more points, when it is there. */
+  larger: ImageData | null
   hotSpotX: number
   hotSpotY: number
+  /** As it is shown now. Empty until somebody asks. */
+  url: string
 }
+
+/** A browser shows the system's pointer in place of a larger one that reaches beyond the page. */
+const ALWAYS_SHOWN = 32
 
 /** Shows the pointers of the game as those of the page. */
 class Pointer {
@@ -120,6 +126,9 @@ class Pointer {
   private readonly drawn = new Image()
   private look: Look | null = null
   private at: { x: number; y: number } | null = null
+  private isHeld = false
+  private scale = 1
+  private ratio = devicePixelRatio
 
   constructor(element: HTMLElement) {
     this.element = element
@@ -131,22 +140,43 @@ class Pointer {
   /** For screens with small points. */
   enlarge: ((image: CursorImage) => Promise<ImageData | null>) | null = null
   load(id: number, cursor: Cursor | null): void {
-    const looks = cursor?.images.map(lookOf) ?? [{ url: '', larger: '', hotSpotX: 0, hotSpotY: 0 }]
+    const looks = cursor?.images.map(lookOf) ?? [{ image: null, larger: null, hotSpotX: 0, hotSpotY: 0, url: '' }]
     if (this.enlarge) for (const [i, image] of cursor?.images.entries() ?? []) void this.enlarge(image).then(larger => {
       if (!larger) return
-      looks[i]!.larger = urlOf(larger)
+      Object.assign(looks[i]!, { larger, url: '' })
       if (this.look === looks[i]) this.lay(looks[i]!)
     })
     const steps = cursor?.steps ?? [{ image: 0, jiffies: 0 }]
     this.loaded.set(id, steps.map(({ image, jiffies }) => ({ look: looks[image]!, milliseconds: (jiffies * 1000) / 60 })))
   }
 
-  /** Where the picture of a held mouse lies, in pixels of the page. null: the mouse is not held. */
-  place(at: { x: number; y: number } | null): void {
+  /** The picture of the game is so many pixels of the page high now. */
+  fit(height: number): void {
+    const scale = pointerScale(height)
+    if (scale === this.scale && devicePixelRatio === this.ratio) return
+    this.scale = scale
+    this.ratio = devicePixelRatio
+    for (const steps of this.loaded.values()) for (const { look } of steps) look.url = ''
+    if (this.look) this.lay(this.look)
+    this.place(this.at, this.isHeld)
+  }
+
+  /** Where the mouse is, in pixels of the page. While it is held the page draws its pointer, and where a large one reaches beyond the page too. null: nobody knows. */
+  place(at: { x: number; y: number } | null, isHeld: boolean): void {
     this.at = at
-    this.drawn.hidden = at === null || this.look === null
-    if (at === null || this.look === null) return
-    this.drawn.style.transform = `translate(${Math.round(at.x) - this.look.hotSpotX}px, ${Math.round(at.y) - this.look.hotSpotY}px)`
+    this.isHeld = isHeld
+    const { look, scale } = this, isDrawn = at !== null && look !== null && (isHeld || this.isOver(look, at))
+    if (this.drawn.hidden === isDrawn) {
+      this.drawn.hidden = !isDrawn
+      if (look) this.lay(look)
+    }
+    if (isDrawn) this.drawn.style.transform = `translate(${Math.round(at.x) - Math.round(look.hotSpotX * scale)}px, ${Math.round(at.y) - Math.round(look.hotSpotY * scale)}px)`
+  }
+  private isOver({ image, hotSpotX, hotSpotY }: Look, { x, y }: { x: number; y: number }): boolean {
+    const { scale } = this
+    if (!image || Math.max(image.width, image.height) * scale <= ALWAYS_SHOWN) return false
+    const left = x - hotSpotX * scale, top = y - hotSpotY * scale
+    return left < 0 || top < 0 || left + image.width * scale > innerWidth || top + image.height * scale > innerHeight
   }
 
   show(id: number | null): void {
@@ -155,7 +185,7 @@ class Pointer {
     if (!steps) {
       this.look = null
       this.element.style.cursor = id === null ? 'none' : 'default'
-      this.place(this.at)
+      this.place(this.at, this.isHeld)
     } else this.step(steps, 0)
   }
 
@@ -163,16 +193,22 @@ class Pointer {
     const { look, milliseconds } = steps[i]!
     this.look = look
     this.lay(look)
-    this.place(this.at)
+    this.place(this.at, this.isHeld)
     if (steps.length > 1) this.timer = window.setTimeout(() => this.step(steps, (i + 1) % steps.length), milliseconds)
   }
 
-  private lay({ url, larger, hotSpotX, hotSpotY }: Look): void {
-    this.element.style.cursor = url === '' ? 'default' : `url(${url}) ${hotSpotX} ${hotSpotY}, default`
-    // A browser that does not know this keeps the line above.
-    if (larger) this.element.style.cursor = `image-set(url(${url}) 1x, url(${larger}) 2x) ${hotSpotX} ${hotSpotY}, default`
-    this.drawn.srcset = larger ? `${url} 1x, ${larger} 2x` : ''
-    this.drawn.src = url || ARROW
+  private lay(look: Look): void {
+    const { image, hotSpotX, hotSpotY } = look, { scale, ratio } = this
+    if (image && look.url === '') look.url = urlOf(image, look.larger, scale * ratio)
+    const spot = `${Math.round(hotSpotX * scale)} ${Math.round(hotSpotY * scale)}`
+    if (!this.drawn.hidden) this.element.style.cursor = 'none'
+    else {
+      this.element.style.cursor = image ? `url(${look.url}) ${spot}, default` : 'default'
+      // A browser that does not know this keeps the line above.
+      if (image && ratio !== 1) this.element.style.cursor = `image-set(url(${look.url}) ${ratio}x) ${spot}, default`
+    }
+    this.drawn.src = look.url || ARROW
+    this.drawn.style.width = `${Math.round((image?.width ?? ARROW_WIDTH) * scale)}px`
   }
 
   end(): void {
@@ -185,14 +221,23 @@ class Pointer {
 /** For a held mouse whose pointer is the system's. */
 const ARROW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="21"><path d="M1 1v16l4-4 3 7 3-1-3-7h5z" fill="#fff" stroke="#000"/></svg>')}`
 
-function lookOf({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): Look {
-  return { url: urlOf(new ImageData(new Uint8ClampedArray(rgba.buffer), width, height)), larger: '', hotSpotX, hotSpotY }
-}
-function urlOf(picture: ImageData): string {
-  const canvas = document.createElement('canvas')
-  canvas.width = picture.width
-  canvas.height = picture.height
-  canvas.getContext('2d')!.putImageData(picture, 0, 0)
+const ARROW_WIDTH = 14
+
+const lookOf = ({ width, height, hotSpotX, hotSpotY, rgba }: CursorImage): Look => ({ image: new ImageData(new Uint8ClampedArray(rgba.buffer), width, height), larger: null, hotSpotX, hotSpotY, url: '' })
+/** With `points` points of the screen for each of its own, out of the one that has enough of them. */
+function urlOf(image: ImageData, larger: ImageData | null, points: number): string {
+  const from = larger && points > 1 ? larger : image, canvas = document.createElement('canvas'), paper = canvas.getContext('2d')!
+  canvas.width = Math.round(image.width * points)
+  canvas.height = Math.round(image.height * points)
+  if (canvas.width === from.width) paper.putImageData(from, 0, 0)
+  else {
+    const own = document.createElement('canvas')
+    own.width = from.width
+    own.height = from.height
+    own.getContext('2d')!.putImageData(from, 0, 0)
+    paper.imageSmoothingQuality = 'high'
+    paper.drawImage(own, 0, 0, canvas.width, canvas.height)
+  }
   return canvas.toDataURL()
 }
 
@@ -305,13 +350,14 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
   const placeOfPicture = (): { left: number; top: number; width: number; height: number } => {
     const { left, top, width, height } = canvas.getBoundingClientRect()
     const scale = Math.min(width / canvas.width, height / canvas.height)
+    pointer.fit(canvas.height * scale)
     return { left: left + (width - canvas.width * scale) / 2, top: top + (height - canvas.height * scale) / 2, width: canvas.width * scale, height: canvas.height * scale }
   }
   const isHeld = (): boolean => document.pointerLockElement === canvas
   const moveHeld = (movementX: number, movementY: number): void => {
     const { left, top, width, height } = placeOfPicture()
     hold(x + movementX / width, y + movementY / height)
-    pointer.place({ x: left + x * width, y: top + y * height })
+    pointer.place({ x: left + x * width, y: top + y * height }, true)
   }
   const hold = (toX: number, toY: number, rim = document.hasFocus() ? 0 : RIM): void => {
     if (!Number.isFinite(toX + toY)) return // The picture cannot be seen.
@@ -331,7 +377,10 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
     look(event)
     if (isHeld()) moveHeld(event.movementX, event.movementY)
     else if (event.clientX === told.clientX && event.clientY === told.clientY) return // So browsers say that the page has changed under a mouse that rests.
-    else point(event)
+    else {
+      point(event)
+      pointer.place(event.target === canvas ? { x: event.clientX, y: event.clientY } : null, false)
+    }
     send({ kind: 'move', x, y, time: timeOf(event) })
   }
 
@@ -391,7 +440,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
   const holdChanged = (): void => {
     if (isHeld()) moveHeld(0, 0)
     else {
-      pointer.place(null)
+      pointer.place(null, false)
       if (wasHeld && isHoldWanted) escape()
     }
     wasHeld = isHeld()

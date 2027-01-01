@@ -20,7 +20,7 @@
 
 import {
   G, GadgetSliderGetDisabledImageLeft, GadgetSliderGetDisabledImageRight, GadgetSliderGetHiliteImageLeft, type GameWindow, W3DGadgetVerticalSliderDraw, WIN_STATE_HILITED, type WinInstanceData,
-  type _SliderData, ref, toInt,
+  type _SliderData, ref, toInt, sizeOfPart,
 } from './all.ts'
 
 const fround = Math.fround
@@ -57,7 +57,7 @@ export function W3DGadgetHorizontalSliderImageDraw(window: GameWindow, instData:
   let numBoxes = 0
   let numSelectedBoxes = 0
   const boxWidth = toInt(fround(fillSquare.getImageWidth() * xMulti))
-  const boxPadding = 2
+  const boxPadding = sizeOfPart(2)
   let startX = originX
   let endX = startX + boxWidth
   const selectedPercent = fround((s.position - s.minVal) / fround(s.maxVal - s.minVal))

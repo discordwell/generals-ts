@@ -21,7 +21,7 @@
 // Left out: Language9x.ini, which only Windows 95 to Me read.
 // The C++ asks for that file on every system, since the question takes a number of TheNameKeyGenerator: NameKeyGenerator::syncNameKeyID does that here.
 
-import { Comfort, type FieldParse, FontDesc, G, GetRegistryLanguage, INI, INILoadType, type Ref, SubsystemInterface, REAL_TO_INT_FLOOR, WinGdi, format, theTypeTable } from './all.ts'
+import { Comfort, type FieldParse, FontDesc, G, GetRegistryLanguage, INI, INILoadType, type Ref, SubsystemInterface, REAL_TO_INT_FLOOR, WinGdi, format, theTypeTable, USUAL_HEIGHT } from './all.ts'
 
 const fround = Math.fround
 
@@ -69,8 +69,10 @@ export class GlobalLanguage extends SubsystemInterface {
   /** Adjusts font size for resolution. jba. */
   adjustFontSize(theFontSize: number): number {
     const { m_xResolution, m_yResolution } = G.TheWritableGlobalData!
-    let adjustFactor = fround(m_xResolution / 800)
-    adjustFactor = fround(1 + fround(fround(adjustFactor - 1) * this.m_resolutionFontSizeAdjustment))
+    // Not in the C++: on a screen with more points a letter has the share of the picture that it has on a usual one of the same shape. By the width alone it would have 91 of 100 of it on one of 3840x2400.
+    const finer = Comfort.m_largeText ? Math.max(1, m_yResolution / USUAL_HEIGHT) : 1
+    let adjustFactor = fround(m_xResolution / finer / 800)
+    adjustFactor = fround(finer * fround(1 + fround(fround(adjustFactor - 1) * this.m_resolutionFontSizeAdjustment)))
     const most = Comfort.m_largeText ? fround(m_yResolution / 600) : 2
     if (adjustFactor > most) adjustFactor = most
     if (adjustFactor < 1) adjustFactor = 1
