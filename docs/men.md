@@ -34,7 +34,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
-  once, and there is one of each for the rifle and for the tube.
+  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `box`, `bare`.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 
@@ -50,7 +50,12 @@ far one round carries him, so that his feet do not slide at any speed, and `step
 | `walk`, `run` | rounds of two steps |
 | `aim`, `fire`, `burst` | `aim` is a round. The shot leaves in the first picture of the others, and they end in `aim`. `burst` is three shots, a tenth of a second between them |
 | `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
-| `hurt` | a blow that does not fell him |
-| `die_back`, `die_front`, `die_spin` | shot |
+| `hurt`, `wounded`, `limp` | a blow that does not fell him; waiting and going with a bad wound |
+| `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot, the last of them by gas; `burning` is a round of a mad run |
 | `blown_up`, `flail`, `crash` | thrown into the air, a round up there, and down again |
 | `free_fall`, `chute_opens`, `hang`, `touch_down` | with the parachute, one after the other |
+| `cheer`, `give_up` | |
+| `throw_ready`, `throw` | the arm goes back; it leaves the hand in the first pictures |
+| `plant_flag`, `raise_flag`, `lay_charge`, `stab_ready`, `stab`, `climb`, `slide_down` | with a rifle |
+| `hammer`, `sweep`, `prime` | with bare hands |
+| `open`, `hack`, `close` | with a case |

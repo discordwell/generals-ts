@@ -110,7 +110,7 @@ class Loose(Hold):
 # How he stands if nobody says otherwise
 STAND = {'root.place': (0, 0, 0), 'root.turn': (0, 0, 0), 'hips.place': (0, 0, 7.58), 'hips.turn': (0, 0, 0), 'back.turn': (0, 0, 0), 'neck.turn': (0, 0, 0), 'look.turn': (0, 0, 0), 'look.own': 1,
          'foot_l.place': (.1, .95, .9), 'foot_r.place': (-.1, -.95, .9), 'foot_l.turn': (10, 0, 0), 'foot_r.turn': (-10, 0, 0), 'foot_l.toe': 0, 'foot_r.toe': 0, 'foot_l.limp': 0, 'foot_r.limp': 0, 'knee_l.out': 0, 'knee_r.out': 0,
-         'shoulder_l': (0, 0), 'shoulder_r': (0, 0), 'elbow_l': (-.3, .5, -.8), 'elbow_r': (-.3, -.5, -.8), 'elbow_l.own': 0, 'elbow_r.own': 0, 'fist_l': .85, 'fist_r': .9, 'index_l': .8, 'index_r': .55, 'pack.turn': (0, 0, 0), 'bag.turn': (0, 0, 0), 'load.size': 1, 'other.size': 0}
+         'shoulder_l': (0, 0), 'shoulder_r': (0, 0), 'elbow_l': (-.3, .5, -.8), 'elbow_r': (-.3, -.5, -.8), 'elbow_l.own': 0, 'elbow_r.own': 0, 'fist_l': .85, 'fist_r': .9, 'index_l': .8, 'index_r': .55, 'pack.turn': (0, 0, 0), 'bag.turn': (0, 0, 0), 'weapon.size': 1, 'load.size': 1, 'other.size': 0}
 LIE = {'load': (0, 0, 0), 'muzzle': (6, 0, .5)}                     # where these lie on the weapon, in its own space; each way to carry something says it anew
 
 def foot_on_ground(k, at, yaw, roll, bank=0.):
@@ -149,7 +149,8 @@ class Move:
         return s
     def hold(s, name, first, *then):
         """What a hand or a thing holds on to: a Hold from the beginning, then (from, until, Hold) or (from, until, Hold, way round): by then it is there."""
-        s.holds[name] = (first, then); return s
+        if first is not None: s.holds[name] = (first, then)
+        return s
 
     def solve(s, rounds=5):
         K, n = SKELETON, s.n; W = {}; c = s.of; one = np.repeat(np.eye(3)[None], n, 0); deg = lambda a: turn(a[:, 0], a[:, 1], a[:, 2])

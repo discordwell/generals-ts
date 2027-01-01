@@ -21,9 +21,12 @@ def off_places(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); retur
 def off_turns(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); q = unit(y[a] + (y[b] - y[a]) * t); return np.degrees(2 * np.arccos(np.clip(np.abs((q * y[a + 1:b]).sum(1)), 0, 1)))
 
 def write(path, moves):
-    K = SKELETON; out = bytearray(); views, acc, anims = [], [], []; times = {}
+    K = SKELETON; out = bytearray(); views, acc, anims = [], [], []; times, had = {}, {}
     lay = lambda p: np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1); laid = lambda q: np.stack([q[..., 0], q[..., 2], -q[..., 1], q[..., 3]], -1)                 # glTF has Y up
-    def put(a, kind, **more): a = np.ascontiguousarray(a); d = a.tobytes(); views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(d))); out.extend(d); out.extend(bytes(-len(out) % 4)); acc.append(dict(bufferView=len(views) - 1, componentType=KINDS[a.dtype], count=len(a), type=kind, **more)); return len(acc) - 1
+    def put(a, kind, **more): 
+        a = np.ascontiguousarray(a); d = a.tobytes()
+        if (d, kind) in had: return had[d, kind]                                         # what several movements have in common is there once
+        had[d, kind] = len(acc); views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(d))); out.extend(d); out.extend(bytes(-len(out) % 4)); acc.append(dict(bufferView=len(views) - 1, componentType=KINDS[a.dtype], count=len(a), type=kind, **more)); return len(acc) - 1
     def at(k):
         k = tuple(k)
         if k not in times: t = np.array(k, '<f4') / RATE; times[k] = put(t, 'SCALAR', min=[float(t.min())], max=[float(t.max())])
@@ -38,12 +41,12 @@ def write(path, moves):
         if not hasattr(m, 'W'): m.solve()
         ch, sa = [], []
         def channel(b, path, k, y, kind, **more): sa.append(dict(input=at(k), output=put(y, kind, **more), interpolation='LINEAR')); ch.append(dict(sampler=len(sa) - 1, target=dict(node=1 + K.names.index(b), path=path)))
-        sizes = {b: m.of(b + '.size') for b in ('load', 'other')}; drawn = sizes['other'].max() > 0
+        sizes = {b: m.of(b + '.size') for b in ('weapon', 'load', 'other')}; drawn = sizes['other'].max() > 0
         for b in K.names:
             if b == 'muzzle' or b == 'other' and not drawn: continue
             p, R = m.local[b]; q = quat(R); p0, R0 = rest[b]
             if b in ('root', 'hips', 'weapon', 'load', 'other') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .008, off_places); channel(b, 'translation', k, lay(p[k]).astype('<f4'), 'VEC3')
-            if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > .2 and not (b == 'load' and 'load' not in m.holds): k = thin(q, .15, off_turns); channel(b, 'rotation', k, np.round(laid(q[k]) * 32767).astype('<i2'), 'VEC4', normalized=True)
+            if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > .2 and not (b == 'load' and 'load' not in m.holds): k = thin(q, .2 if b not in K.near else .6, off_turns); channel(b, 'rotation', k, np.round(laid(q[k]) * 32767).astype('<i2'), 'VEC4', normalized=True)
             if b in sizes and np.ptp(sizes[b]) > 0: k = sorted({0, m.n - 1} | {i for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]} | {i - 1 for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]}); channel(b, 'scale', k, np.repeat(sizes[b][k][:, None], 3, 1).astype('<f4'), 'VEC3')
         more = dict(seconds=round(m.seconds, 4), round=m.loop)
         if 'way' in m.about: more |= dict(way=m.about['way'], steps=[round(x, 3) for x in m.about['steps']])
