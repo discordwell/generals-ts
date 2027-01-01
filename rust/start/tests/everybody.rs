@@ -296,3 +296,27 @@ fn a_side_is_found_by_the_name_that_an_old_map_has_for_it() {
         assert_eq!(&rules.ThePlayerTemplateStore[side].m_side[..], b"Blue", "{name}")
     }
 }
+
+fn destroyAllOf(w: &mut World, player: world::Idx<Player>) {
+    for it in w.ask(|w| Player::objects(w, player).collect::<Vec<_>>()) {
+        w.now(it, |w| Object_kill(w, it))
+    }
+}
+/// For trials of many hours: nobody is ever beaten, and who has nothing left has a house and a dozer again a moment later.
+#[test]
+fn in_a_war_that_lasts_whoever_has_lost_everything_begins_anew() {
+    let (mut w, game) = begin(8, Order::Fast(1), 30, 1).unwrap();
+    start::keepAlive(&mut w);
+    let players: Vec<_> = playersOf(&w, &game).into_iter().map(|it| w.the::<PlayerList>().getNthPlayer(it)).collect();
+    players[1..].iter().for_each(|it| destroyAllOf(&mut w, *it));
+    (0..3).for_each(|_| logic::update(&mut w));
+    let has = |w: &mut World| players.iter().map(|player| w.ask(|w| Player::objects(w, *player).count())).collect::<Vec<_>>();
+    assert_eq!(has(&mut w), [2, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(w.the::<VictoryConditions>().m_isDefeated.isEmpty() && !w.the::<VictoryConditions>().m_singleAllianceRemaining);
+    (0..3).for_each(|_| {
+        start::keepAlive(&mut w);
+        logic::update(&mut w)
+    });
+    assert_eq!(has(&mut w), [2; 8]);
+    assert!(players[1..].iter().all(|it| w[*it].m_money.countMoney() == 20_000) && w[players[0]].m_money.countMoney() == 5000)
+}
