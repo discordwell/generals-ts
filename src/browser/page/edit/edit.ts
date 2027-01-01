@@ -6,7 +6,8 @@ import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import type { Played } from '../../../editor/trace.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
-import { rename } from '../../../editor/names.ts'
+import { namesOf, rename, textOf } from '../../../editor/names.ts'
+import { groupOf } from '../../../editor/people.ts'
 import { type Start, startMap } from '../../../editor/start.ts'
 import { writeZip } from '../../../formats/zip.ts'
 import { saveFile } from '../../desktop-page.ts'
@@ -444,6 +445,14 @@ export class Editor implements Desk {
       return { ...thing, props: value === null ? rest : { ...rest, [key]: value } }
     })
   }
+  /** A group has a name by which sentences speak of it. Whose they were, his it is. */
+  private makeGroup(things: readonly Thing[]): void {
+    const { map } = this.doc, old = groupOf(map, textOf(things[0]!.props.originalOwner)), name = freeName(new Set(namesOf(map, 'group')), 'Group 1')
+    this.doc.do('A new group', [
+      { in: 'teams', was: null, is: { id: this.doc.newId(), props: { teamName: name, teamOwner: textOf(old?.props.teamOwner), teamIsSingleton: true } } },
+      ...things.map((was): Change => ({ in: 'things', was, is: { ...was, props: { ...was.props, originalOwner: name } } })),
+    ])
+  }
   /** A new name goes into every sentence that speaks of it. Who has had none is spoken of nowhere. */
   private call(named: 'thing' | 'way point', one: Thing, old: string, name: string): void {
     const key = named === 'thing' ? 'objectName' : 'waypointName', isOnly = [...this.doc.map.things.values()].filter(({ props }) => props[key] === old).length === 1
@@ -461,7 +470,7 @@ export class Editor implements Desk {
       const [area] = areas
       if (things.length === 0 && areas.length === 1) return this.right.replaceChildren(...this.ofArea(area!), act)
       const placed = things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing))
-      return this.right.replaceChildren(make('h2', { textContent: `${things.length + areas.length} chosen` }), make('small'), ...(placed.length > 0 ? this.ofThings(placed) : []), act)
+      return this.right.replaceChildren(make('h2', { textContent: `${things.length + areas.length} chosen` }), make('small'), ...(placed.length > 0 ? this.ofThings(placed) : []), act, ...(placed.length > 0 ? [make('div', { className: 'row' }, press('Make a group of them', () => this.makeGroup(placed), 'Sentences speak of groups.'))] : []))
     }
     if (isWayPoint(one)) return this.right.replaceChildren(...this.ofPoint(one), act)
     if (isRoadEnd(one)) return this.right.replaceChildren(make('h2', { textContent: one.flags & 48 ? 'Bridge' : 'Road' }), make('small', { textContent: one.name }), act)
@@ -490,14 +499,15 @@ export class Editor implements Desk {
       line.querySelector('input')!.indeterminate = value === null
       return line
     }
-    const owner = all('originalOwner', ''), owners = this.owners()
+    const owner = all('originalOwner', ''), owners = this.owners(), { map } = this.doc, team = owner === null ? undefined : groupOf(map, owner), isOwn = team !== undefined && team !== null && owner !== `team${textOf(team.props.teamOwner)}`
     return [
       field('Whose', choice(owner !== null && owners.some(([value]) => value === owner) ? owners : [[owner ?? '', owner === null ? 'different' : owner || 'nobody'], ...owners], owner ?? '', to => this.setProp(things, 'originalOwner', to))),
+      isOwn ? field('Group', text(owner!, name => name.trim() !== '' && name.trim() !== owner && this.doc.do('Name', rename(map, 'group', owner!, freeName(new Set(namesOf(map, 'group')), name.trim()))))) : null,
       field('Health %', text(String(all('objectInitialHealth', 100) ?? ''), to => to !== '' && this.setProp(things, 'objectInitialHealth', Math.max(0, Math.round(Number(to)) || 0)), { type: 'number', min: '0' })),
       pick('Rank', 'objectVeterancy', 0, [[0, 'None'], [1, 'Veteran'], [2, 'Elite'], [3, 'Heroic']]),
       pick('Until something happens', 'objectAggressiveness', 0, [[-2, 'Sleeps'], [-1, 'Only hits back'], [0, 'As usual'], [1, 'Looks out'], [2, 'Attacks who comes near']]),
       is('Can be destroyed', 'notIndestructible', true), is('Has power', 'objectPowered', true), is('Works', 'objectEnabled', true), is('Can be sold', 'notUnsellable', true),
-    ].map(line => this.turnedRound(line, things))
+    ].flatMap(line => line ?? []).map(line => this.turnedRound(line, things))
   }
   /** Two of the original's words say what is not. Here stands what is. */
   private turnedRound(line: HTMLElement, things: readonly Thing[]): HTMLElement {

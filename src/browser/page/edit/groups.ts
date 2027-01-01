@@ -82,10 +82,11 @@ export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void):
     }
     doc.do('Who fights whom', [change(player!, nameOf(side)), change(side, nameOf(player!))])
   }
+  // A card that is drawn open says so too. Drawn anew at that it would be for ever, and nobody could write into it.
   const card = (side: Side): HTMLElement => {
     const { props } = side, set = (more: Props): void => doc.do('Change a side', [{ in: 'sides', was: side, is: { ...side, props: { ...props, ...more } } }]), isPlayer = side === player
     const how = player && listed(player.props.playerEnemies).includes(nameOf(side)) ? 'enemy' : player && listed(player.props.playerAllies).includes(nameOf(side)) ? 'friend' : 'neutral'
-    return make('details', { open: open === `side ${nameOf(side)}`, ontoggle: event => { if ((event.target as HTMLDetailsElement).open) turn(`side ${nameOf(side)}`) } }, make('summary', {}, title(side), make('small', { textContent: isPlayer ? 'you' : how })),
+    return make('details', { open: open === `side ${nameOf(side)}`, ontoggle: event => { if ((event.target as HTMLDetailsElement).open && open !== `side ${nameOf(side)}`) turn(`side ${nameOf(side)}`) } }, make('summary', {}, title(side), make('small', { textContent: isPlayer ? 'you' : how })),
       field('Name', text(title(side), to => set({ playerDisplayName: { text: to } }))),
       field('Army', choice(armies.some(([name]) => name === textOf(props.playerFaction)) ? armies : [[textOf(props.playerFaction), textOf(props.playerFaction) || 'none'], ...armies], textOf(props.playerFaction), to => set({ playerFaction: to }))),
       check('A person plays it', props.playerIsHuman === true, to => doc.do('Who plays', sides.filter(one => one === side || to && one.props.playerIsHuman === true).map((was): Change => ({ in: 'sides', was, is: { ...was, props: { ...was.props, playerIsHuman: was === side && to } } })))),
