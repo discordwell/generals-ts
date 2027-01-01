@@ -39,6 +39,7 @@
   header:not(:has(+ #area.empty)) #gives { display: none }
   #gives { margin: .9rem 0 0; text-align: center; text-wrap: balance }
   header:has(+ #area.empty) #logo { height: min(12rem, 30vh - 2.2rem) }
+  @media (max-height: 30rem) { #start { gap: .8rem; padding-block: .8rem } header:has(+ #area.empty) { gap: 1rem; margin-bottom: 1rem } }
   #area { border-radius: .6rem }
   #area.empty { display: grid; place-items: center; min-height: 11rem; outline: max(2px, .1rem) dashed var(--edge) }
   #area.over { outline: max(3px, .15rem) dashed var(--mark); outline-offset: .5rem }

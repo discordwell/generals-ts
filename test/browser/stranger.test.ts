@@ -146,8 +146,13 @@ test('each copy that is not whole, in each way in which the page can come to it'
   match(await line(sideways), /Open this link there\.\s+Send link$/)
   await sideways.locator('#note button').click()
   deepEqual(await sideways.evaluate('window.sent'), { title: NAME, url: room })
-  const { y, height } = (await sideways.locator('#note').boundingBox())!
-  equal(y + height <= sideways.viewportSize()!.height && y + height <= (await sideways.locator('#choose').boundingBox())!.y, true)
+  // The same without a room, where one line more stands above it.
+  for (const url of [room, address]) {
+    await sideways.goto(url)
+    await line(sideways)
+    const { y, height } = (await sideways.locator('#note').boundingBox())!
+    equal(y + height <= sideways.viewportSize()!.height && y + height <= (await sideways.locator('#choose').boundingBox())!.y, true)
+  }
   notDeepEqual(await scripts(played), [])
 
   // A laptop whose browser shows all at 150 %: what one has to press is in sight, on the page and in its windows.
