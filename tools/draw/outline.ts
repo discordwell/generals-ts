@@ -1,11 +1,12 @@
 // How quickly a player finds a unit and knows it, in numbers: once with the original's graphics and once with the better ones (docs/better-graphics.md). Every unit that can be built, each model once, stands on the ground of a map, seen
 // from as far as one plays, in the real game.
 //
-//   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--out .audit/outline]
+//   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--models FOLDER] [--out .audit/outline]
 //
 // With --grounds in place of --map the units stand on each of the grounds that we have drawn ourselves, one after the other, on a level map that is made for it (grounds.ts), or on those that --grounds sand,snow says, and --time day,evening,night
 // says by which light. --colours gives them the colours of all eight armies by turns, others on each ground. Behind the units stands what the ground itself is like.
 //
+// --models with an empty folder leaves our own models out, so that the same units stand on both sides.
 // --enhance 320,324 counts one behind the other, each against the original. --near: each fills its place in the picture, eight of them in one, and --all takes everything that has a model, also buildings and what stands on maps: so one sees what the better graphics made worse. --part 0/4 is the
 // first of four parts of that, --only WORD,WORD2 those whose names have one of these words in them.
 //
@@ -33,7 +34,7 @@ import { FIELDS, type Field, middleOf as middleOfField, type Time, writeGrounds 
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, art: { type: 'string' }, out: { type: 'string', default: '.audit/outline' },
+    map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, art: { type: 'string' }, models: { type: 'string' }, out: { type: 'string', default: '.audit/outline' },
     grounds: { type: 'string' }, time: { type: 'string', default: 'day' }, colours: { type: 'boolean', default: false },
     near: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, only: { type: 'string', default: '' },
   },
@@ -87,6 +88,7 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
     }
   }
   const { x, y } = here.level!
+  G.TheWritableGlobalData!.m_makeTrackMarks = false // They are turned on the spot, and no unit stands in such a ring in a game.
   const team = G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam()
   // Only inside a frame of the logic are the bones looked up that a new unit needs.
   const logic = G.TheGameLogic as unknown as { m_isInUpdate: boolean }
@@ -352,7 +354,7 @@ const places = values.map?.map(map => ({ map, maps: undefined, time: '', fields:
   return Array.from({ length: Math.ceil(fields.length / GROUNDS_A_GAME) }, (_, i) => ({ map, maps, time, fields: fields.slice(i * GROUNDS_A_GAME, (i + 1) * GROUNDS_A_GAME) }))
 })
 for (const { map, maps, time, fields } of places) {
-  const game = await openGame(folder, { width, height, ratio, draw: 'new', maps, art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
+  const game = await openGame(folder, { width, height, ratio, draw: 'new', maps, models: values.models, art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
   const [part = 0, parts = 1] = values.part.split('/').map(Number)
   try {
     await game.until(5)
