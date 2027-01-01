@@ -1,7 +1,7 @@
 // The workers of a page: the one with the engine, and the one that draws. Which engine has the frames says which.ts. As long as the one in Rust has no client of its own, it is the logic under the client of the one in TypeScript, in the same worker
 // (src/rust/logic.ts). ?rust=show is the one in Rust alone, src/rust/page.ts, which only shows models yet. All have the same letters with the page.
 
-import { enhanceFrom, USUAL } from '../../rust/enhance.ts'
+import { enhanceFrom, USUAL, WITHOUT } from '../../rust/enhance.ts'
 import { armiesIn } from '../../rust/match/asked.ts'
 import type { Borne, Chosen } from './graphics.ts'
 import { ofBrowser } from './kept.ts'
@@ -43,9 +43,11 @@ export function pictureWorker(isEnhanced: boolean): Worker | null {
 const BORNE = 'generals-ts graphics'
 /** Where the set of enlarged pictures lies (artset.ts), and where else when it does not answer. Whoever hands out the page writes it into its head: tools/page.ts. */
 const art = (document.querySelector<HTMLMetaElement>('meta[name=art]')?.content ?? '').split(' ').filter(address => address !== '').map(address => new URL(address, document.baseURI).href)
+/** With so many points of the screen for one of the page nobody sees the steps of an edge, and several samples for a point cost the card the most there. */
+const FINE = 1.5
 /** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
 export function graphicsOf({ graphics }: Settings): Chosen {
   const tried = words.get('enhance')
-  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? USUAL : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? USUAL | (devicePixelRatio >= FINE ? WITHOUT.samples : 0) : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
 }
 export const rememberBorne = (borne: Borne): void => ofBrowser.set(BORNE, JSON.stringify(borne))

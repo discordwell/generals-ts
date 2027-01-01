@@ -5,6 +5,7 @@ import type { Notes } from '../disk.ts'
 import { attachDesktop, saveFile } from '../desktop-page.ts'
 import { attachInput, type Input } from '../input-page.ts'
 import { type Link, linkTo } from '../link.ts'
+import { picturesOf } from '../larger.ts'
 import { attachMiles, channelsOfMachine } from '../miles-page.ts'
 import { CHANNELS, type Layout } from '../speakers.ts'
 import { openStorage, takeOver } from '../storage.ts'
@@ -378,7 +379,10 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   const tick = (time: number): void => {
     if (hasEnded) return
     // A window that comes to a screen with finer points keeps its size.
-    if (ratio !== devicePixelRatio) resize()
+    if (ratio !== devicePixelRatio) {
+      resize()
+      brush?.send('graphics', graphicsOf(settings))
+    }
     ratio = devicePixelRatio
     const step = stepOf(time)
     if (isAnswered) {
@@ -414,7 +418,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
 
   canvas.width = start.width
   canvas.height = start.height
-  input = attachInput(link, canvas, devicePixelRatio > 1 && graphicsOf(settings).most >> 8 > 1 ? largerPointers(ended.signal) : null)
+  input = attachInput(link, canvas, devicePixelRatio > 1 && picturesOf(graphicsOf(settings).most) > 1 ? largerPointers(ended.signal) : null)
   applySettings = () => {
     full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })

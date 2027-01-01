@@ -1,5 +1,6 @@
 // What of the better graphics each picture has, in the worker that draws: as much of what the player has chosen as the card can bear.
 
+import { WITHOUT } from '../../rust/enhance.ts'
 import { picturesOf } from '../larger.ts'
 import { CardTime, StepDown } from '../stepdown.ts'
 
@@ -73,7 +74,7 @@ export class Graphics {
     if (isFixed || this.most === 0) return
     const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
     const pictures = Math.min(picturesOf(most), picturesFor, isKnown ? picturesOf(borne.enhance) : 15)
-    this.steps = new StepDown(pictures * PICTURES | most & 0xff, isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
+    this.steps = new StepDown(pictures * PICTURES | most & (0xff | WITHOUT.samples), isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
   }
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */
