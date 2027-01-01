@@ -364,6 +364,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   await onBrowser()
   const context = await launched.newContext({ viewport: { width: width / ratio, height: height / ratio }, deviceScaleFactor: ratio })
   const page = await context.newPage()
+  if (isByHand && more.withMods) await page.addInitScript(() => localStorage.setItem('mods', 'true')) // WITH_MODS of main.ts
   page.on('console', message => onMessage(message.text()))
   page.on('pageerror', error => onMessage(String(error)))
   if (hasCard) {

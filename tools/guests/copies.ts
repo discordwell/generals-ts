@@ -70,7 +70,7 @@ async function look(page: Page, name: string, shape: Shape): Promise<Seen> {
 
 /** The last words of the robot: how the game ended, and what he would call a fault. */
 const playWhole = (name: string): Promise<string[]> => new Promise(done => {
-  const child = spawn(process.execPath, ['tools/robot.ts', place, '--by-hand', '--out', join(pictures, name.replaceAll(/[^a-z]+/gi, '-')), ...(options.rust ? ['--rust', options.rust] : []), ...more], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const child = spawn(process.execPath, ['tools/robot.ts', place, '--by-hand', ...(SHAPES[name]!.presses ? ['--mods'] : []), '--out', join(pictures, name.replaceAll(/[^a-z]+/gi, '-')), ...(options.rust ? ['--rust', options.rust] : []), ...more], { stdio: ['ignore', 'pipe', 'inherit'] })
   const lines: string[] = []
   createInterface(child.stdout).on('line', line => lines.push(line))
   child.on('close', status => done([...lines.filter(line => /^army |kinds of faults|^  \d+ times|^not there yet|Error|time is up|has ended/.test(line)).map(line => line.slice(0, 400)), `ended with ${status}`]))
