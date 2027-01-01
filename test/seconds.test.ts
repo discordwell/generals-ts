@@ -32,6 +32,13 @@ test('what goes by chance may differ by as much as so few games leave open, and 
   assert.ok(differs([1, 1.2, 0.9, 1.1], [1.6]))
   assert.ok(compare(cell(1), [{ about: 'fire', kind: 'a', how: '', values: [{}] }]).differences.length === 1, 'what does not happen at all is a difference')
 })
+test('with 60 steps an order is taken up sooner, and nothing else is', () => {
+  const cell = (what: string, time: number) => [{ about: 'fire', kind: 'a', how: '', values: [{ [what]: [time, 's'] as const }] }]
+  assert.equal(compare(cell('first shot', 0.067), cell('first shot', 0.033), true).sooner, 1)
+  assert.equal(compare(cell('first shot', 0.067), cell('first shot', 0.033)).differences.length, 1)
+  assert.equal(compare(cell('first shot', 0.033), cell('first shot', 0.067), true).differences.length, 1)
+  assert.equal(compare(cell('between shots', 0.133), cell('between shots', 0.1), true).differences.length, 1)
+})
 test('a scene says the same as text', () => {
   const scene = { name: '7', width: 2000, factions: ['One', 'Two'] as const, seed: 3, end: 12.5, lines: [[0, 'put', 101, 'Tank', 1, 10.5, 20, 0], [1, 'attack', 101, 102]] as Line[] }
   assert.deepEqual(readScenes(writeScene(scene) + writeScene({ ...scene, name: '8' })), [scene, { ...scene, name: '8' }])

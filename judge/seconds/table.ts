@@ -12,9 +12,9 @@ const ABOUT: Record<string, string> = {
 const show = ({ here, there, unit }: Difference): string => `${[here, there].map(n => (Number.isNaN(n) ? 'nothing' : `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`)).join(' here, there ')}`
 const part = (same: number, all: number): string => (all === 0 ? '-' : same === all ? 'all' : `${Math.floor((1000 * same) / all) / 10} of 100`)
 
-export function tell({ same, byChance, differences, about, missing }: Comparison, isShort = false): void {
+export function tell({ same, byChance, sooner, differences, about, missing }: Comparison, isShort = false): void {
   const all = same + differences.length, red = process.stdout.isTTY ? (text: string): string => `\x1b[31m${text}\x1b[0m` : (text: string): string => text
-  console.log(`${same} of ${all} numbers are the same (${byChance} of them differ from game to game, and agree within that)${missing.length ? `, and ${missing.length} small games are missing` : ''}`)
+  console.log(`${same} of ${all} numbers are the same (${byChance} of them differ from game to game, and agree within that${sooner ? `; ${sooner} come up to three steps of 60 sooner after an order, since it is taken up in half the time` : ''})${missing.length ? `, and ${missing.length} small games are missing` : ''}`)
   if (isShort) {
     // Each kind of number once: how often it is missing, too much or another one, and where it is worst.
     const clusters = new Map<string, { count: number; worst: Difference }>()
@@ -73,7 +73,7 @@ export function writeTable(path: string, others: readonly Comparison[]): void {
     `**${others.map((one, i) => `${one.same.toLocaleString('en')} of ${count(one).toLocaleString('en')} numbers are the same ${COLUMNS[i]}`).join('; ')}.** ${others.map((one, i) => `${wrongs(one).toLocaleString('en')} small games have a number that differs ${COLUMNS[i]}`).join('; ')}.`, '',
     `| What | Numbers | ${others.map((_, i) => `Rust, ${COLUMNS[i]}`).join(' | ')} |`, `|---|---:|${others.map(() => '---|').join('')}`,
     ...abouts.map(name => `| ${ABOUT[name] ?? name} | ${(first!.about.get(name)?.all ?? 0).toLocaleString('en')} | ${others.map(one => share(one, name)).join(' | ')} |`), '',
-    'In brackets the worst of each kind: a time, and a sum.',
+    `In brackets the worst of each kind: a time, and a sum.${others.some(({ sooner }) => sooner) ? ` With 60 steps in a second ${others.reduce((sum, { sooner }) => sum + sooner, 0).toLocaleString('en')} things come up to three steps sooner after an order, since it is taken up in half the time: they count as the same.` : ''}`,
   ]
   const text = readFileSync(path, 'utf8'), [before, rest] = text.split(BEGIN) as [string, string | undefined]
   if (rest === undefined) throw new Error(`${path} has no place for the table: ${BEGIN}`)

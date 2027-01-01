@@ -5,7 +5,7 @@
  *   node judge/seconds.ts <folder> --unit NAME --rust 30                                           the same in the engine in Rust by the rules Original, and what is different. --rust 60: by those of Optimized with 60 steps in a second, --rust 30,optimized: with 30
  *   node judge/seconds.ts <folder> [--only fire,drive] [--part 1/8] [--seeds 3,4] --to FILE        all of them, or a part, as lines of JSON
  *   node judge/seconds.ts --from FILE --unit NAME [--only fire]                                    what such a file has of a thing, at once
- *   node judge/seconds.ts --compare FILE,FILE                                                      what two engines have measured: the first is right, the worst differences first, each with its name
+ *   node judge/seconds.ts --compare FILE,FILE [--rate 60]                                          what two engines have measured: the first is right, the worst differences first, each with its name
  *   node judge/seconds.ts --table FILE,FILE,FILE,FILE --to docs/seconds.md                         the table of the document, which names nobody: the original, and Rust by the rules Original, Optimized with 30 and with 60 steps
  *
  * --generals      the first game: <folder> is that of Generals
@@ -41,7 +41,7 @@ const { values, positionals } = parseArgs({
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
-  tell(compare(readMeasured(here), readMeasured(there)), values.short)
+  tell(compare(readMeasured(here), readMeasured(there), values.rate === '60'), values.short)
   process.exit()
 }
 const isBrief = (how: string): boolean => !/, (Upgrade|scrap|veteran|elite)|^(Upgrade|veteran|elite)/.test(how)
@@ -56,7 +56,7 @@ if (values.from) {
 }
 if (values.table) {
   const [here, ...others] = values.table.split(',').map(path => (path ? readMeasured(path) : null))
-  writeTable(values.to!, others.flatMap(there => (there ? [compare(here!, there)] : [])))
+  writeTable(values.to!, others.flatMap((there, i) => (there ? [compare(here!, there, i === 2)] : [])))
   process.exit()
 }
 const [game] = positionals
@@ -152,7 +152,7 @@ if (values.rust && !values.to) {
   play(packed)
   const there = measuredNow()
   if (lacks.size) console.log(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
-  tell(compare(here, there), values.short)
+  tell(compare(here, there, values.rate === '60'), values.short)
   process.exit()
 }
 if (values.rust) {
@@ -160,8 +160,8 @@ if (values.rust) {
   Object.assign(process.env, { FAST: '1', CARGO_PROFILE_FAST_PANIC: 'unwind', CARGO_PROFILE_FAST_LTO: 'off', CARGO_PROFILE_FAST_CODEGEN_UNITS: '16' })
   engine = RUST
 }
-// This engine is asked for one after the other, a program for many at once: to begin takes it longer than a scene. What is done stands in the file.
-const atOneTime = engine ? 40 : 1
+// This engine is asked for one after the other, a program for some at once: to begin takes it longer than a scene. What is done stands in the file.
+const atOneTime = engine ? 20 : 1
 for (const scenes of Array.from({ length: Math.ceil(packed.length / atOneTime) }, (_, i) => packed.slice(i * atOneTime, (i + 1) * atOneTime))) {
   play(scenes)
   if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(measured.get(cell)!) })}\n`)).join(''))
