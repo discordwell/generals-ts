@@ -4,6 +4,7 @@ use crate::check::{self, Verdict};
 use crate::cuts;
 use crate::game::{Game, Source};
 use crate::list::{self, Row};
+use crate::soft;
 use crate::strip;
 use crate::ways::{self, Way};
 use enlarge::make::Picture;
@@ -61,8 +62,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
         grain_of_itself(source, &mut large.points, row.goes);
     }
     if row.takes_colour() {
-        // The player's colour comes or does not: there is nothing between.
-        large.points.iter_mut().for_each(|point| point[3] = if point[3] < 128 { 0 } else { 255 });
+        mark_colour(source, &mut large.points);
     }
     if row.cover != "solid" && (row.is("model.cut") || row.is("W3DTree")) {
         keep_share(source, &mut large.points);
@@ -93,17 +93,17 @@ fn four_times(source: &Picture, goes: [bool; 2], row: &Row, way: &Way, nets: &Ne
     if way.crisp > 0.0 {
         let whole = Picture { width: 4 * source.width, height: 4 * source.height, points };
         let sheet = colours_of(&whole);
-        let [fine, wide] = [plain::blur(&sheet, goes), plain::bicubic(&plain::blur(&plain::smaller(&sheet, 4), goes), 4, goes)];
+        let soft = plain::blur(&sheet, goes);
         points = whole.points;
         for (at, point) in points.iter_mut().enumerate() {
             let (x, y) = (at % (4 * source.width), at / (4 * source.width));
-            let [is, fine, wide] = [&sheet, &fine, &wide].map(|sheet| sheet.point(x, y));
-            for part in 0..3 {
-                point[part] = (is[part] + way.crisp * (is[part] - fine[part]) + way.depth * (is[part] - wide[part]) + 0.5).clamp(0.0, 255.0) as u8;
+            for ((to, is), soft) in point.iter_mut().zip(sheet.point(x, y)).zip(soft.point(x, y)) {
+                *to = (is + way.crisp * (is - soft) + 0.5).clamp(0.0, 255.0) as u8;
             }
         }
     }
-    Picture { width: 4 * source.width, height: 4 * source.height, points }
+    let large = Picture { width: 4 * source.width, height: 4 * source.height, points };
+    if let Some(most) = way.harshness { soft::soften(source, large, goes, most) } else { large }
 }
 
 fn colours_of(picture: &Picture) -> Sheet {
@@ -170,6 +170,16 @@ fn keep_share(source: &Picture, points: &mut [[u8; 4]]) {
         let is = point[3] as f32;
         point[3] = (if is < from { is * to / from } else { 255.0 - (255.0 - is) * (255.0 - to) / (255.0 - from) } + 0.5) as u8;
     }
+}
+
+/// The player's colour comes wherever the last part is not whole (W3DAssetManager), and there is nothing between: a line is drawn so that it takes as much of the picture as before.
+fn mark_colour(source: &Picture, points: &mut [[u8; 4]]) {
+    let share = source.points.iter().filter(|point| point[3] != 255).count() as f64 / source.points.len() as f64;
+    let mut covers: Vec<u8> = points.iter().map(|point| point[3]).collect();
+    covers.sort_unstable();
+    let line = covers[((share * covers.len() as f64) as usize).min(covers.len() - 1)];
+    let has_colour = |cover: u8| share > 0.0 && (cover < line || share == 1.0);
+    points.iter_mut().for_each(|point| point[3] = if has_colour(point[3]) { 0 } else { 255 });
 }
 
 /// So many points of the player's pictures are in work at once: a net needs a thousand numbers for each.
