@@ -90,7 +90,7 @@ import { describeCourse, LAPTOP_PAGE, type Look, type Weight, watchPage } from '
 import { below, megabytesOf, threadsOf } from './laptop/processes.ts'
 import { type Beat, tellClock } from './laptop/relayclock.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { LAPTOP, partOfLaptop } from './laptop/speed.ts'
+import { LAPTOP, partOfLaptop, taken, takenSince } from './laptop/speed.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { PlayingMachines } from './relay/machines.ts'
@@ -788,7 +788,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     }, 50)
     const loads: number[] = [], began = Date.now()
     /** How long each of his threads has worked by then. */
-    let worked = { at: 0, of: new Map<number, number>() }
+    let worked = { at: 0, of: new Map<number, number>(), taken: taken() }
     const weigh = laptop < 0 ? undefined : setInterval(() => {
       // A program of its own, or nobody here would hear anything meanwhile.
       spawn(process.execPath, [join(root, 'tools/laptop/speed.ts')], { stdio: ['ignore', 'pipe', 'inherit'] }).stdout.on('data', (text: Buffer) => {
@@ -797,8 +797,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         if (!pids.has(laptop)) return
         const all = below(pids.get(laptop)!), now = new Map(all.flatMap(({ id }) => [...threadsOf(id)].map(([thread, { milliseconds }]) => [thread, milliseconds] as const)))
         const spent = [...now].map(([thread, milliseconds]) => (milliseconds - (worked.of.get(thread) ?? milliseconds)) / (at - worked.at))
-        if (worked.at > 0) weights.push({ at, megabytes: all.reduce((sum, { id }) => sum + megabytesOf(id), 0), speed, may, busiest: Math.max(...spent), all: sum(spent) })
-        worked = { at, of: now }
+        if (worked.at > 0) weights.push({ at, megabytes: all.reduce((sum, { id }) => sum + megabytesOf(id), 0), speed, may, busiest: Math.max(...spent), all: sum(spent), taken: takenSince(worked.taken) })
+        worked = { at, of: now, taken: taken() }
       })
     }, 20_000)
     const watch = setInterval(() => {

@@ -22,7 +22,7 @@ import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { lookAtFight, middleOfMap, placeArmies, placeHackers } from './armies.ts'
 import { below, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { LAPTOP, partOfLaptop } from './laptop/speed.ts'
+import { LAPTOP, partOfLaptop, taken, takenSince } from './laptop/speed.ts'
 import { describeProfile, type Game, openGame } from './play.ts'
 import { fire, placeWeapons } from './superweapons.ts'
 
@@ -180,11 +180,7 @@ function worst(looks: readonly Look[]): { speed: number; from: number } {
   return least
 }
 const a = (time: number): string => time.toFixed(1)
-/** What a rented machine was kept from doing, since its owner gave the processors to somebody else meanwhile: of all its time so far, and that time. Linux. Over MOST_TAKEN percent a time says nothing about the program. */
-const taken = (): [taken: number, all: number] => {
-  const times = process.platform === 'linux' ? /^cpu +(.*)/.exec(readFileSync('/proc/stat', 'utf8'))![1]!.split(' ').map(Number) : [0, 0, 0, 1, 0, 0, 0, 0]
-  return [times[7] ?? 0, times.slice(0, 8).reduce((sum, time) => sum + time, 0)]
-}
+/** Over so many percent taken from the machine (tools/laptop/speed.ts) a time says nothing about the program. */
 const MOST_TAKEN = 2
 /** Milliseconds of the processor of each thread of the browser so far */
 const spentBy = (): Map<number, { name: string; milliseconds: number }> => new Map(below(process.pid).flatMap(({ id, kind }) => [...threadsOf(id)].map(([thread, { name, milliseconds }]) => [thread, { name: `${kind} ${name} ${thread}`, milliseconds }] as const)))
@@ -230,7 +226,7 @@ for (const name of values.only.split(',')) {
     }
     await sleep(1000 * seconds)
     const spent = [...spentBy()].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / seconds / 10 })).filter(({ part }) => part >= 1).sort((a, b) => b.part - a.part)
-    const after = taken(), lost = (after[0] - before[0]) / Math.max(1, after[1] - before[1]) * 100
+    const lost = takenSince(before)
     const looks = JSON.parse(await game.evaluate<string>('JSON.stringify(looks)')) as Look[], seen = (await game.screen()?.evaluate('seen') ?? []) as Seen[]
     const ran = JSON.parse(await game.evaluate<string>('JSON.stringify(ran)')) as [number, number][], rules = worstOf(ran), heard = worst(looks), first = looks[0]!, last = looks.at(-1)!, lasted = (last.at - first.at) / 1000, isOver = lasted < seconds - 1, isShort = lasted < seconds / 2, isNone = lost > MOST_TAKEN || isShort, mean = (last.frame - first.frame) / (last.at - first.at) / 0.0003
     const between = (from: number, to: number): string => {

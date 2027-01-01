@@ -70,7 +70,7 @@ const round = (value: number, digits = 0): string => (Number.isFinite(value) ? v
 const sum = (list: number[]): number => list.reduce((all, one) => all + one, 0)
 
 /** His browser from outside: its megabytes, how fast a processor here is beside a quiet one, which part of one each of his threads may have, and how much the busiest has had and all together. */
-export interface Weight { at: number; megabytes: number; speed: number; may: number; busiest: number; all: number }
+export interface Weight { at: number; megabytes: number; speed: number; may: number; busiest: number; all: number; /** Percent of the machine's time that somebody else had */ taken: number }
 export interface Course { beats: Beat[]; looks: Look[]; laptop: number; began: number; weights: Weight[] }
 
 /** A row for each minute of the clock on the wall. */
@@ -84,8 +84,9 @@ export function describeCourse({ beats, looks, laptop, began, weights }: Course)
       minute + 1, round(at(page.map(({ things }) => things), 0.5)), `${round(sum(clock.map(({ speed, held }) => (held ? 0 : speed))) / clock.length)}, ${round(Math.min(...clock.map(({ speed }) => speed)))}`, held.length, round(100 * clock.filter(({ isHalved }) => !isHalved).length / clock.length),
       [0.5, 0.95, 1].map(part => round(at(his, part), 1)).join(', '), [0.5, 0.95, 1].map(part => round(at(theirs, part), 1)).join(', '), `${clock.filter(({ left }) => left.includes(laptop)).length}, ${clock.filter(({ gone }) => gone.includes(laptop)).length}`, round(at(page.map(({ frames }) => frames), 0.5), 1),
       `${round(at(page.map(({ pictures }) => pictures), 0.5))}, ${round(Math.min(...page.map(({ pictures }) => pictures)))}`, [0, 1, 2].map(part => round(part === 2 ? Math.max(...page.map(({ logic }) => logic[2])) : at(page.map(({ logic }) => logic[part]!), 0.5))).join(', '), `${round(at(weight.map(({ megabytes }) => megabytes), 0.5))} + ${round(at(page.map(({ card }) => card), 0.5))}`, (['busiest', 'may', 'all', 'speed'] as const).map(what => round(at(weight.map(it => it[what]), 0.5), 2)).join(', '),
+      round(at(weight.map(({ taken }) => taken), 0.5), 1),
       `${[0, 1].map(i => round(at(page.map(({ rounds }) => rounds[i]!), 0.5), 1)).join(', ')}; ${[0, 1].map(i => round(at(page.map(({ drawn }) => drawn[i]!), 0.5), 1)).join(', ')}`, page.map(({ level }) => level).join(' '),
     ].join(' | ')
   })
-  return ['| Minute | Things on the laptop | Clock: percent of full speed, the least | Seconds it stood still | Percent of the time with 60 steps | Laptop behind, s: middle, 95 of 100, most | The others | Seconds left behind, without his army | Its frames a second | Pictures: middle, least | A frame of its logic, ms: middle, 95 of 100, most | MB and on the card | Processors: his busiest thread, as much as each may have, all of them; one here beside a quiet one | Its rounds a second, ms of one; ms of a picture, of taking a tape | What gives way |', `|${'---|'.repeat(15)}`, ...rows.map(row => `| ${row} |`)].join('\n')
+  return ['| Minute | Things on the laptop | Clock: percent of full speed, the least | Seconds it stood still | Percent of the time with 60 steps | Laptop behind, s: middle, 95 of 100, most | The others | Seconds left behind, without his army | Its frames a second | Pictures: middle, least | A frame of its logic, ms: middle, 95 of 100, most | MB and on the card | Processors: his busiest thread, as much as each may have, all of them; one here beside a quiet one | Percent of the worker that was taken from it | Its rounds a second, ms of one; ms of a picture, of taking a tape | What gives way |', `|${'---|'.repeat(16)}`, ...rows.map(row => `| ${row} |`)].join('\n')
 }
