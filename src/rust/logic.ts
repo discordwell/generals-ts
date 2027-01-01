@@ -6,17 +6,20 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, type ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
+  type Coord3D, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, type ScriptActions, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type WeaponTemplate, WWMath, XferMode,
 } from '../engine/all.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying } from './dying.ts'
 import { pageFunctions } from './functions.ts'
+import { handedOver } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
-import { BESIDE } from './beside.ts'
-import { hear, readMore, readPowers, silence } from './seen.ts'
-import { seeBonus, seeDisguise, seeSmall, seeStatus, shimmer } from './small.ts'
+import { withBlocksOf } from './saved.ts'
+import { hear, readMore, silence } from './seen.ts'
+import { seeSmall, shimmer } from './small.ts'
+import { readPlayer, readThing, seeDefeat } from './twins.ts'
+import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string }
@@ -26,12 +29,12 @@ interface Exports {
   play_begin(threads: number): void
   play_frame(): void
   play_look(): void
+  play_save(): number
+  play_saved(): number
   play_rows(): number
   play_words(): number
 }
 
-/** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, DONE = 40
 
@@ -43,93 +46,6 @@ const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
 const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
   (type >= GameMessage_Type.MSG_ADD_TEAM0 && type <= GameMessage_Type.MSG_ADD_TEAM9)
-
-/** Writes what `xfer::State` reads. */
-class Bytes {
-  private data = new Uint8Array(1 << 20)
-  private view = new DataView(this.data.buffer)
-  private at = 0
-  private room(size: number): number {
-    if (this.at + size > this.data.length) {
-      const larger = new Uint8Array((this.at + size) * 2)
-      larger.set(this.data)
-      this.data = larger
-      this.view = new DataView(larger.buffer)
-    }
-    const at = this.at
-    this.at += size
-    return at
-  }
-  int(...values: number[]): void {
-    for (const value of values) {
-      const at = this.room(4)
-      this.view.setInt32(at, value, true)
-    }
-  }
-  real(...values: number[]): void {
-    for (const value of values) {
-      const at = this.room(4)
-      this.view.setFloat32(at, value, true)
-    }
-  }
-  boolean(value: boolean): void {
-    const at = this.room(1)
-    this.view.setUint8(at, value ? 1 : 0)
-  }
-  bytes(values: Uint8Array): void {
-    const at = this.room(values.length) // It may move the data.
-    this.data.set(values, at)
-  }
-  ascii(text: string): void {
-    this.int(text.length)
-    this.bytes(Uint8Array.from(text, letter => letter.charCodeAt(0)))
-  }
-  bits(flags: BitFlags): void {
-    const words = flags.m_bits
-    for (let at = 0; at < 4; at++) this.int(words[at] ?? 0)
-  }
-  list<T>(items: readonly T[], write: (item: T) => void): void {
-    this.int(items.length)
-    items.forEach(write)
-  }
-  done(): Uint8Array { return this.data.subarray(0, this.at) }
-}
-
-/** Reads the words of twins.rs. */
-class Words {
-  private readonly ints: Int32Array
-  private readonly reals: Float32Array
-  private at = 0
-  constructor(memory: ArrayBufferLike, from: number, count: number) {
-    this.ints = new Int32Array(memory, from, count).slice()
-    this.reals = new Float32Array(this.ints.buffer)
-  }
-  get int(): number { return this.ints[this.at++]! }
-  get real(): number { return this.reals[this.at++]! }
-  ints5(): [number, number, number, number, number] { return [this.int, this.int, this.int, this.int, this.int] }
-  get isAtEnd(): boolean { return this.at >= this.ints.length }
-  get text(): string {
-    const length = this.int, bytes = new Uint8Array(this.ints.buffer, this.at * 4, length)
-    this.at += (length + 3) >> 2
-    return String.fromCharCode(...bytes)
-  }
-  coord(into = new Coord3D()): Coord3D {
-    into.x = this.real
-    into.y = this.real
-    into.z = this.real
-    return into
-  }
-  bits<T extends BitFlags>(flags: T): T {
-    flags.clear()
-    for (let at = 0; at < 128; at += 32) for (let word = this.int, bit = at; word !== 0; word >>>= 1, bit++) if (word & 1) flags.set(bit)
-    return flags
-  }
-}
-
-const matrix = new Matrix3D()
-const status = new ObjectStatusMaskType()
-const gone = new ModelConditionFlags()
-const come = new ModelConditionFlags()
 
 export class RustLogic {
   /** Begins the program, before the engine does: from then on it is called without a wait. */
@@ -213,8 +129,27 @@ export class RustLogic {
     new Uint8Array(this.program.memory.buffer).set(bytes, at)
   }
 
+  /** Of a game that is saved Rust writes what it has, and this engine the rest: the picture, the windows, the map's file. Behind a game that is loaded all is handed over anew. */
+  private hasHooks = false
+  private hook(): void {
+    this.hasHooks = true
+    const state = G.TheGameState!, { loadGame, xferSaveData } = state
+    state.loadGame = game => {
+      this.frame = -1
+      return loadGame.call(state, game)
+    }
+    state.xferSaveData = (xfer, which) => {
+      const write = (): void => xferSaveData.call(state, xfer, which)
+      if (this.frame === -1 || xfer!.getXferMode() !== XferMode.XFER_SAVE || which !== SnapshotType.SNAPSHOT_SAVELOAD) return write()
+      const size = this.exports.play_save()
+      if (size === 0) throw new Error(this.complaints.splice(0).join('\n'))
+      withBlocksOf(new Uint8Array(this.program.memory.buffer, this.exports.play_saved(), size).slice(), write)
+    }
+  }
+
   private begin(logic: GameLogic): void {
-    this.put(this.handedOver(logic))
+    if (!this.hasHooks) this.hook()
+    this.put(handedOver(logic))
     const names = this.call(() => this.exports.play_begin(this.threads))
     this.templates = Array.from({ length: names.int }, () => {
       const id = names.int, name = names.text, template = G.TheThingFactory!.findTemplate(name)
@@ -226,29 +161,6 @@ export class RustLogic {
     this.isDecided = false
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     this.tellMissing([])
-  }
-
-  /** As rust/engine/src/handed.rs reads it. */
-  private handedOver(logic: GameLogic): Uint8Array {
-    // Who goes at the end of the next frame would still be in the file.
-    logic.processDestroyList()
-    const to = new Bytes()
-    to.int(G.TheGameInfo?.getSeed() ?? 0)
-    const game = savedGame()
-    to.int(game.length)
-    to.bytes(game)
-    const map = G.TheWritableGlobalData!.m_mapName, folder = (G.TheGameState!.isInSaveDirectory(map) ? G.TheGameState!.getSaveGameInfo()!.pristineMapName : map).replace(/[\\/][^\\/]*$/, '')
-    to.list([`${folder}\\map.ini`, `${folder}\\solo.ini`].filter(name => G.TheFileSystem!.doesFileExist(name)), name => {
-      const file = G.TheFileSystem!.openFile(name)!, text = file.readEntireAndClose()
-      to.int(text.length)
-      to.bytes(text)
-    })
-    handGround(to)
-
-    const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
-    to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
-    to.int(G.TheVictoryConditions!.m_victoryConditions)
-    return to.done()
   }
 
   /** GameLogic::update, with Rust in the place of all that has turns. */
@@ -328,151 +240,9 @@ export class RustLogic {
       thing.getContain()?.removeAllContained()
       logic.destroyObject(thing)
     }
-    for (let left = words.int; left > 0; left--) this.readThing(words, logic)
-    for (let at = 0, count = words.int; at < count; at++) this.readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
+    for (let left = words.int; left > 0; left--) readThing(words, logic, this.templates)
+    for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
-  }
-
-  private readThing(words: Words, logic: GameLogic): void {
-    const id = words.int, mask = words.int
-    let thing = logic.findObjectByID(id)
-    if (mask & NEW) {
-      const template = this.templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
-      logic.setObjectIDCounter(id)
-      thing = G.TheThingFactory!.newObject(template, team)
-      thing.setProducer(logic.findObjectByID(maker))
-      // What modules make of themselves when something is made comes from Rust, if at all.
-      for (let extra = id + 1; extra < logic.getObjectIDCounter(); extra++) logic.destroyObject(logic.findObjectByID(extra))
-    }
-    if (!thing) throw new Error(`Rust knows a thing ${id} that is not here.`)
-    if (mask & INSIDE) this.putInside(thing, logic.findObjectByID(words.int))
-    if (mask & PLACE) {
-      for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
-      thing.setTransformMatrix(matrix)
-    }
-    if (mask & SPEED) {
-      const speed = words.coord()
-      thing.getPhysics()?.m_vel.set(speed)
-    }
-    const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
-    // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
-    let isOtherwise = false
-    if (mask & STATUS) {
-      const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
-      thing.setStatus(words.bits(status), false)
-      thing.setStatus(words.bits(status), true)
-      isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
-    }
-    if (mask & CONDITION) {
-      words.bits(gone)
-      words.bits(come)
-      thing.clearAndSetModelConditionFlags(gone, come)
-      isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
-    }
-    if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
-    if (mask & TEAM) thing.setTeam(teamOf(words.int, words.int))
-    if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
-    if (mask & BUILT) {
-      thing.setConstructionPercent(words.real)
-      thing.m_builderID = words.int
-    }
-    if (mask & DISABLED) {
-      words.bits(thing.m_disabledMask)
-      thing.m_isDisabled = thing.m_disabledMask.any()
-    }
-    if (mask & PRODUCTION) this.readProduction(words, thing)
-    if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
-    if (mask & IDLE) this.noteIdle(thing, words.int)
-    if (mask & POWERS) readPowers(words, thing)
-    if (mask & BONUS) {
-      seeBonus(thing, words.int >>> 0)
-      thing.m_curWeaponSetFlags.clear()
-      for (let word = words.int, bit = 0; word !== 0; word >>>= 1, bit++) if (word & 1) thing.m_curWeaponSetFlags.set(bit)
-    }
-    if (mask & DISGUISE) {
-      const as = words.int
-      seeDisguise(thing, this.templates[as] ?? null, words.int)
-    }
-    if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
-    // Behind the level, which gives a twin more health by itself.
-    const body = thing.getBodyModule()
-    if (mask & HEALTH && body instanceof ActiveBody) {
-      body.m_maxHealth = most
-      body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
-      body.m_currentHealth = health
-    }
-  }
-
-  private putInside(rider: Thing, container: Thing | null): void {
-    const before = rider.getContainedBy()
-    if (before === container) return
-    before?.getContain()?.removeFromContain(rider)
-    container?.getContain()?.addToContain(rider)
-  }
-
-  /** Whose AI has nothing to do, in Rust: a twin's own machine stands still. */
-  private readonly idle = new WeakSet<Thing>()
-  private noteIdle(thing: Thing, how: number): void {
-    const ai = thing.getAI(), isWaiting = (how & 2) !== 0
-    if (how & 1) this.idle.add(thing)
-    else this.idle.delete(thing)
-    if (ai) ai.isIdle = () => this.idle.has(thing)
-    if (!thing.isKindOf(KindOfType.KINDOF_DOZER)) return
-    if (isWaiting) G.TheInGameUI!.addIdleWorker(thing)
-    else G.TheInGameUI!.removeIdleWorker(thing, thing.getControllingPlayer()!.getPlayerIndex())
-  }
-
-  /** `player` in twins.rs */
-  private readPlayer(words: Words, player: Player): void {
-    const energy = player.getEnergy()!, score = player.getScoreKeeper()!
-    player.getMoney()!.m_money = words.int >>> 0
-    energy.m_energyProduction = words.int
-    energy.m_energyConsumption = words.int
-    energy.m_powerSabotagedTillFrame = words.int
-    if (words.int === 0) return
-    ;[player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = words.ints5()
-    player.m_radarCount = words.int
-    player.m_disableProofRadarCount = words.int
-    player.m_radarDisabled = words.int !== 0
-    words.bits(player.m_upgradesCompleted)
-    words.bits(player.m_upgradesInProgress)
-    ;[score.m_totalMoneyEarned, score.m_totalMoneySpent, score.m_totalUnitsBuilt, score.m_totalUnitsLost, score.m_totalBuildingsBuilt] = words.ints5()
-    score.m_totalBuildingsLost = words.int
-    score.m_totalTechBuildingsCaptured = words.int
-    score.m_totalFactionBuildingsCaptured = words.int
-    score.m_currentScore = words.int
-    for (let that = 0; that < G.ThePlayerList!.getPlayerCount(); that++) {
-      score.m_totalUnitsDestroyed[that] = words.int
-      score.m_totalBuildingsDestroyed[that] = words.int
-    }
-    const sciences = (): ScienceType[] => Array.from({ length: words.int }, () => G.TheNameKeyGenerator!.nameToKey(words.text) as unknown as ScienceType)
-    player.m_sciences = sciences()
-    player.m_sciencesDisabled = sciences()
-    player.m_sciencesHidden = sciences()
-    if (player.isLocalPlayer()) G.TheControlBar!.markUIDirty()
-  }
-
-  private readProduction(words: Words, thing: Thing): void {
-    const queue = thing.getProductionUpdateInterface() as ProductionUpdate
-    queue.m_productionQueue = queue.m_productionQueueTail = null
-    queue.m_productionCount = words.int
-    for (let left = queue.m_productionCount; left > 0; left--) {
-      const entry = new ProductionEntry()
-      entry.m_type = words.int as ProductionType
-      const what = words.int
-      // TODO: upgrades, as soon as Rust has them.
-      entry.m_objectOrUpgrade = entry.m_type === ProductionType.PRODUCTION_UNIT ? this.templates[what]! : null
-      entry.m_productionID = words.int as ProductionID
-      entry.m_percentComplete = words.real
-      entry.m_framesUnderConstruction = words.int
-      entry.m_productionQuantityTotal = words.int
-      entry.m_productionQuantityProduced = words.int
-      entry.m_exitDoor = words.int as ExitDoorType
-      entry.m_prev = queue.m_productionQueueTail
-      if (entry.m_prev) entry.m_prev.m_next = entry
-      else queue.m_productionQueue = entry
-      queue.m_productionQueueTail = entry
-    }
   }
 
   /** What is for one player alone is for the one who sits here, or not shown. Whether he sees the place or the thing is not asked yet. */
@@ -529,66 +299,6 @@ export class RustLogic {
         if (!isKnown) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
       }
     }
-  }
-}
-
-/** What is left here of Player::killPlayer: in Rust he dies by the conditions of victory there. */
-function seeDefeat(this: Player): void {
-  this.m_isPlayerDead = true
-  if (!this.isLocalPlayer()) return
-  this.becomingLocalPlayer(true)
-  G.TheControlBar!.setControlBarSchemeByPlayerTemplate(G.ThePlayerTemplateStore!.findPlayerTemplate(G.TheNameKeyGenerator!.nameToKey('FactionObserver')))
-}
-
-/** The twin of a team: Rust makes new ones of the kinds that the map has. */
-function teamOf(id: number, kind: number): Team | null {
-  const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)
-  if (known || !prototype) return known
-  const made = factory.createTeamOnPrototype(prototype)
-  made.setID(id)
-  return made
-}
-
-/** What the game has made of its map: how high each point is, and the bridges */
-function handGround(to: Bytes): void {
-  const map = G.TheTerrainVisual!.getLogicHeightMap()!, size = map.getXExtent() * map.getYExtent()
-  to.int(size)
-  to.bytes(map.getDataPtr()!.subarray(0, size))
-  const bridges: Bridge[] = []
-  for (let it = G.TheTerrainLogic!.getFirstBridge(); it; it = it.getNext()) bridges.push(it)
-  to.list(bridges, it => {
-    const info = it.peekBridgeInfo(), corner = ({ x, y, z }: Coord3D): void => to.real(x, y, z)
-    to.ascii(it.getBridgeTemplateName())
-    corner(info.from)
-    corner(info.to)
-    to.real(info.bridgeWidth)
-    for (const at of [info.fromLeft, info.fromRight, info.toLeft, info.toRight]) corner(at)
-    to.int(info.bridgeIndex, info.curDamageState, info.bridgeObjectID, ...info.towerObjectID)
-    to.boolean(info.damageStateChanged)
-    const { lo, hi } = it.getBounds()
-    to.real(lo.x, lo.y, hi.x, hi.y)
-    to.int(it.getLayer())
-  })
-}
-
-/** What Rust reads of a saved game. The others are the picture and the windows. */
-const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
-
-/** The game as it stands, as GameState::xferSaveData writes it into a file, but kept nowhere. */
-function savedGame(): Uint8Array {
-  const { files } = XferDisk, state = G.TheGameState!, blocks = state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD]!
-  const file = new XferSave()
-  try {
-    XferDisk.files = new StoredFiles()
-    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = [...BESIDE, ...blocks.filter(({ blockName }) => BLOCKS.has(blockName))]
-    file.open('handed over')
-    state.getSaveGameInfo().saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
-    state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD)
-    return file.m_fileFP!.data.slice(0, file.m_fileFP!.length)
-  } finally {
-    file.destroy()
-    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = blocks
-    XferDisk.files = files
   }
 }
 

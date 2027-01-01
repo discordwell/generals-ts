@@ -24,6 +24,7 @@ use math::basetype::{Coord2D, Coord3D, RTS, Region3D, sqr};
 use math::real::toInt;
 use object::*;
 use std::cmp::Ordering;
+use weapons::ObjectWeapons;
 
 pub(crate) fn isHeld(w: &W, it: Obj) -> bool {
     w[it].isDisabledByType(DisabledType::DISABLED_HELD)
@@ -409,4 +410,19 @@ pub fn groupGuardPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, guardMode: 
 }
 pub fn groupGuardObject(w: &mut Now, group: &[Obj], objToGuard: Obj, guardMode: GuardMode, cmdSource: CommandSourceType) {
     groupDo(w, group, &AICommandParms { m_obj: Some(objToGuard), m_intValue: guardMode.0, ..AICommandParms::new(AICommandType::AICMD_GUARD_OBJECT, cmdSource) })
+}
+
+// ---- their weapons
+
+/// Whether anybody could lock it.
+pub fn setWeaponLockForGroup(w: &mut Now, group: &[Obj], weaponSlot: WeaponSlotType, lockType: WeaponLockType) -> bool {
+    // All of them, and not only until one could.
+    group.iter().filter(|it| w[**it].m_weaponSet.setWeaponLock(weaponSlot, lockType)).count() > 0
+}
+/// Clear each guys weapon choice
+pub fn releaseWeaponLockForGroup(w: &mut Now, group: &[Obj], lockType: WeaponLockType) {
+    group.iter().for_each(|&it| w[it].m_weaponSet.releaseWeaponLock(lockType))
+}
+pub fn setMineClearingDetail(w: &mut Now, group: &[Obj], set: bool) {
+    group.iter().for_each(|&it| Object::setWeaponSetFlag(w, it, WeaponSetType::WEAPONSET_MINE_CLEARING_DETAIL, set))
 }

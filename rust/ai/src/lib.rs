@@ -75,5 +75,8 @@ pub fn fill() {
     slots::AIGroup_groupAttackPosition.fill(aigroup::groupAttackPosition);
     slots::AIGroup_groupAttackMoveToPosition.fill(aigroup::groupAttackMoveToPosition);
     slots::AIGroup_groupGuardPosition.fill(aigroup::groupGuardPosition);
-    slots::AIGroup_groupGuardObject.fill(aigroup::groupGuardObject)
+    slots::AIGroup_groupGuardObject.fill(aigroup::groupGuardObject);
+    slots::AIGroup_setWeaponLockForGroup.fill(aigroup::setWeaponLockForGroup);
+    slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);
+    slots::AIGroup_setMineClearingDetail.fill(aigroup::setMineClearingDetail)
 }

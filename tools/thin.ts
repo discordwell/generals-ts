@@ -174,6 +174,54 @@ const steps: Record<string, () => Promise<void>> = {
     await produce('factory', button => button.role === 'fighter')
     await shot('army')
   },
+  async save() {
+    // While somebody is on his way: after loading he goes on from there.
+    const [dozer] = await things('KINDOF_DOZER', true), all = (await things('KINDOF_SELECTABLE', true)).length
+    await selectIt(dozer!)
+    const from = (await look(dozer!))!, at = await onScreen(from.x - 150, from.y - 120)
+    await click(at.x, at.y)
+    await wait(20)
+    const frame = await game.ask(() => {
+      const { G, SaveFileType } = Engine
+      G.TheGameState!.saveGame('thin.sav', 'thin', SaveFileType.SAVE_FILE_TYPE_NORMAL)
+      return G.TheGameLogic!.getFrame()
+    })
+    const saved = (await look(dozer!))!
+    await wait(200)
+    const gone = (await look(dozer!))!
+    await game.ask(() => {
+      const { G, AvailableGameInfo } = Engine, info = new AvailableGameInfo()
+      info.filename = 'thin.sav'
+      G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory('thin.sav'), info.saveGameInfo)
+      G.TheGameState!.loadGame(info)
+    })
+    const after = await game.ask(() => Engine.G.TheGameLogic!.getFrame()), loaded = (await look(dozer!))!
+    check(after < frame + 30 && Math.hypot(loaded.x - saved.x, loaded.y - saved.y) < 40, `a saved game brings back frame ${frame} (it is ${after}), and the dozer stands where he was, ${Math.hypot(loaded.x - saved.x, loaded.y - saved.y).toFixed()} away`)
+    await wait(200)
+    const again = (await look(dozer!))!
+    check(Math.hypot(again.x - gone.x, again.y - gone.y) < 20 && (await things('KINDOF_SELECTABLE', true)).length === all, `he goes on to where he was sent: ${Math.hypot(again.x - gone.x, again.y - gone.y).toFixed()} from where he came to before`)
+  },
+  async march() {
+    // The command center of the enemy is far away: once with a click on it alone, then with the button for an attack on the way
+    const [unit] = (await things('KINDOF_CAN_ATTACK', true)).slice(-1), [building] = await things('KINDOF_STRUCTURE', false)
+    if (!unit || !building) return check(false, 'there is somebody to send, and somebody to attack')
+    for (const command of [null, 'ATTACK_MOVE']) {
+      await selectIt(unit)
+      await game.page.keyboard.press('s') // Stop
+      await wait(20)
+      const before = (await look(unit))!, foe = (await look(building))!
+      const button = (await lookAround()).buttons.find(it => it.command === command)
+      await lookAt(foe.x, foe.y)
+      await wait(4)
+      const at = (await look(building))!
+      if (button) await click(button.x, button.y)
+      await click(at.screenX, at.screenY)
+      await wait(150)
+      const after = await look(unit)
+      const gone = after ? Math.hypot(after.x - before.x, after.y - before.y) : NaN
+      check(gone > 50, `${before.name} goes for ${foe.name}, ${Math.hypot(foe.x - before.x, foe.y - before.y).toFixed()} away, by ${command ?? 'a click'}: ${gone.toFixed()} in 150 frames. ${await said()}`)
+    }
+  },
   async fight() {
     const [dozer] = await things('KINDOF_DOZER', true)
     const at = (await look(dozer!))!

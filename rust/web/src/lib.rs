@@ -79,6 +79,15 @@ extern "C" fn play_rows() -> *const u32 {
 extern "C" fn play_words() -> usize {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.rows().len()))
 }
+/// A saved game of this moment: how many bytes, and where they are until the next one.
+#[unsafe(no_mangle)]
+extern "C" fn play_save() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").save().len())
+}
+#[unsafe(no_mangle)]
+extern "C" fn play_saved() -> *const u8 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(std::ptr::null(), |play| play.saved().as_ptr()))
+}
 #[unsafe(no_mangle)]
 extern "C" fn play_end() {
     CALLED.with_borrow_mut(|called| called.play = None)

@@ -121,3 +121,14 @@ fn shootDown(threads: usize, hasTurret: bool) -> Vec<(&'static str, u64)> {
     assert!(!w.isThere(tanks[2]) && w.isThere(tanks[0]) && shots >= 2, "{hasTurret}: {shots}");
     w.sums()
 }
+
+/// The button for a weapon locks it first, and nobody attacked while nobody could lock one.
+#[test]
+fn a_weapon_is_chosen_by_its_button_and_shoots() {
+    let (mut w, tanks) = scene(1, None);
+    select(&mut w, 0, &tanks[..2]);
+    let victim = word(w.number(tanks[2]));
+    order(&mut w, 0, GameMessage_Type::MSG_DO_WEAPON_AT_OBJECT, &[word(0), victim, word(0x7fffffff)]);
+    (0..300).for_each(|_| logic::update(&mut w));
+    assert!(!w.isThere(tanks[2]))
+}

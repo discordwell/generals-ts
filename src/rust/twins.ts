@@ -1,0 +1,181 @@
+// The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
+
+import {
+  ActiveBody, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type VeterancyLevel,
+} from '../engine/all.ts'
+import { readPowers } from './seen.ts'
+import { seeBonus, seeDisguise, seeStatus } from './small.ts'
+import type { Words } from './words.ts'
+
+/** Bits of a thing's words: `has` in twins.rs. */
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22
+
+const matrix = new Matrix3D()
+const status = new ObjectStatusMaskType()
+const gone = new ModelConditionFlags()
+const come = new ModelConditionFlags()
+
+export function readThing(words: Words, logic: GameLogic, templates: readonly ThingTemplate[]): void {
+  const id = words.int, mask = words.int
+  let thing = logic.findObjectByID(id)
+  if (mask & NEW) {
+    const template = templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
+    logic.setObjectIDCounter(id)
+    thing = G.TheThingFactory!.newObject(template, team)
+    thing.setProducer(logic.findObjectByID(maker))
+    // What modules make of themselves when something is made comes from Rust, if at all.
+    for (let extra = id + 1; extra < logic.getObjectIDCounter(); extra++) logic.destroyObject(logic.findObjectByID(extra))
+  }
+  if (!thing) throw new Error(`Rust knows a thing ${id} that is not here.`)
+  if (mask & INSIDE) putInside(thing, logic.findObjectByID(words.int))
+  if (mask & PLACE) {
+    for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
+    thing.setTransformMatrix(matrix)
+  }
+  if (mask & SPEED) {
+    const speed = words.coord()
+    thing.getPhysics()?.m_vel.set(speed)
+  }
+  const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
+  // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
+  let isOtherwise = false
+  if (mask & STATUS) {
+    const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
+    thing.setStatus(words.bits(status), false)
+    thing.setStatus(words.bits(status), true)
+    isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
+  }
+  if (mask & CONDITION) {
+    words.bits(gone)
+    words.bits(come)
+    thing.clearAndSetModelConditionFlags(gone, come)
+    isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
+  }
+  if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
+  if (mask & TEAM) thing.setTeam(teamOf(words.int, words.int))
+  if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
+  if (mask & BUILT) {
+    thing.setConstructionPercent(words.real)
+    thing.m_builderID = words.int
+  }
+  if (mask & DISABLED) {
+    words.bits(thing.m_disabledMask)
+    thing.m_isDisabled = thing.m_disabledMask.any()
+  }
+  if (mask & PRODUCTION) readProduction(words, thing, templates)
+  if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
+  if (mask & IDLE) noteIdle(thing, words.int)
+  if (mask & POWERS) readPowers(words, thing)
+  if (mask & BONUS) {
+    seeBonus(thing, words.int >>> 0)
+    thing.m_curWeaponSetFlags.clear()
+    for (let word = words.int, bit = 0; word !== 0; word >>>= 1, bit++) if (word & 1) thing.m_curWeaponSetFlags.set(bit)
+  }
+  if (mask & DISGUISE) {
+    const as = words.int
+    seeDisguise(thing, templates[as] ?? null, words.int)
+  }
+  if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
+  // Behind the level, which gives a twin more health by itself.
+  const body = thing.getBodyModule()
+  if (mask & HEALTH && body instanceof ActiveBody) {
+    body.m_maxHealth = most
+    body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
+    body.m_currentHealth = health
+  }
+  if (mask & NEW && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+    // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.
+    if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) G.TheTerrainLogic!.flattenTerrain(thing)
+    G.TheAI!.pathfinder()!.addObjectToPathfindMap(thing)
+  }
+}
+
+function putInside(rider: Thing, container: Thing | null): void {
+  const before = rider.getContainedBy()
+  if (before === container) return
+  before?.getContain()?.removeFromContain(rider)
+  container?.getContain()?.addToContain(rider)
+}
+
+/** Whose AI has nothing to do, in Rust: a twin's own machine stands still. */
+const idle = new WeakSet<Thing>()
+function noteIdle(thing: Thing, how: number): void {
+  const ai = thing.getAI(), isWaiting = (how & 2) !== 0
+  if (how & 1) idle.add(thing)
+  else idle.delete(thing)
+  if (ai) ai.isIdle = () => idle.has(thing)
+  if (!thing.isKindOf(KindOfType.KINDOF_DOZER)) return
+  if (isWaiting) G.TheInGameUI!.addIdleWorker(thing)
+  else G.TheInGameUI!.removeIdleWorker(thing, thing.getControllingPlayer()!.getPlayerIndex())
+}
+
+/** `player` in twins.rs */
+export function readPlayer(words: Words, player: Player): void {
+  const energy = player.getEnergy()!, score = player.getScoreKeeper()!
+  player.getMoney()!.m_money = words.int >>> 0
+  energy.m_energyProduction = words.int
+  energy.m_energyConsumption = words.int
+  energy.m_powerSabotagedTillFrame = words.int
+  if (words.int === 0) return
+  ;[player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = words.ints5()
+  player.m_radarCount = words.int
+  player.m_disableProofRadarCount = words.int
+  player.m_radarDisabled = words.int !== 0
+  words.bits(player.m_upgradesCompleted)
+  words.bits(player.m_upgradesInProgress)
+  ;[score.m_totalMoneyEarned, score.m_totalMoneySpent, score.m_totalUnitsBuilt, score.m_totalUnitsLost, score.m_totalBuildingsBuilt] = words.ints5()
+  score.m_totalBuildingsLost = words.int
+  score.m_totalTechBuildingsCaptured = words.int
+  score.m_totalFactionBuildingsCaptured = words.int
+  score.m_currentScore = words.int
+  for (let that = 0; that < G.ThePlayerList!.getPlayerCount(); that++) {
+    score.m_totalUnitsDestroyed[that] = words.int
+    score.m_totalBuildingsDestroyed[that] = words.int
+  }
+  const sciences = (): ScienceType[] => Array.from({ length: words.int }, () => G.TheNameKeyGenerator!.nameToKey(words.text) as unknown as ScienceType)
+  player.m_sciences = sciences()
+  player.m_sciencesDisabled = sciences()
+  player.m_sciencesHidden = sciences()
+  if (player.isLocalPlayer()) G.TheControlBar!.markUIDirty()
+}
+
+function readProduction(words: Words, thing: Thing, templates: readonly ThingTemplate[]): void {
+  const queue = thing.getProductionUpdateInterface() as ProductionUpdate
+  queue.m_productionQueue = queue.m_productionQueueTail = null
+  queue.m_productionCount = words.int
+  for (let left = queue.m_productionCount; left > 0; left--) {
+    const entry = new ProductionEntry()
+    entry.m_type = words.int as ProductionType
+    const what = words.int
+    // TODO: upgrades, as soon as Rust has them.
+    entry.m_objectOrUpgrade = entry.m_type === ProductionType.PRODUCTION_UNIT ? templates[what]! : null
+    entry.m_productionID = words.int as ProductionID
+    entry.m_percentComplete = words.real
+    entry.m_framesUnderConstruction = words.int
+    entry.m_productionQuantityTotal = words.int
+    entry.m_productionQuantityProduced = words.int
+    entry.m_exitDoor = words.int as ExitDoorType
+    entry.m_prev = queue.m_productionQueueTail
+    if (entry.m_prev) entry.m_prev.m_next = entry
+    else queue.m_productionQueue = entry
+    queue.m_productionQueueTail = entry
+  }
+}
+
+/** What is left here of Player::killPlayer: in Rust he dies by the conditions of victory there. */
+export function seeDefeat(this: Player): void {
+  this.m_isPlayerDead = true
+  if (!this.isLocalPlayer()) return
+  this.becomingLocalPlayer(true)
+  G.TheControlBar!.setControlBarSchemeByPlayerTemplate(G.ThePlayerTemplateStore!.findPlayerTemplate(G.TheNameKeyGenerator!.nameToKey('FactionObserver')))
+}
+
+/** The twin of a team: Rust makes new ones of the kinds that the map has. */
+function teamOf(id: number, kind: number): Team | null {
+  const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)
+  if (known || !prototype) return known
+  const made = factory.createTeamOnPrototype(prototype)
+  made.setID(id)
+  return made
+}

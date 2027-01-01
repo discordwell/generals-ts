@@ -17,6 +17,9 @@ pub struct Play {
     twins: Twins,
     /// For the page, until the next frame
     rows: Vec<u32>,
+    rules: Arc<Rules>,
+    /// A saved game of this moment
+    saved: Vec<u8>,
 }
 
 impl Play {
@@ -37,7 +40,8 @@ impl Play {
             // The newest stands first in the list.
             handed.bridges.into_iter().rev().for_each(|bridge| ground::addBridge(w, bridge))
         };
-        let mut w = saves::loadOn(&handed.game, Arc::new(rules), Order::Fast(1), handed.seed, threads, prepare)
+        let rules = Arc::new(rules);
+        let mut w = saves::loadOn(&handed.game, rules.clone(), Order::Fast(1), handed.seed, threads, prepare)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
         w.put(Selections::new(handed.takesPart.len()));
         let isPlaying = |(at, takesPart): (usize, &bool)| if *takesPart { Players::of(at as u8) } else { Players::NONE };
@@ -46,7 +50,7 @@ impl Play {
         victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
         let mut twins = Twins::default();
         twins.begin(&w);
-        let mut play = Play { world: w, twins, rows: Vec::new() };
+        let mut play = Play { world: w, twins, rows: Vec::new(), rules, saved: Vec::new() };
         play.rows = play.twins.names(&play.world);
         play
     }
@@ -66,6 +70,10 @@ impl Play {
         self.twins.write(&mut self.world, &mut self.rows)
     }
 
+    pub fn saved(&self) -> &[u8] {
+        &self.saved
+    }
+
     /// What the page reads: see twins.rs.
     pub fn rows(&self) -> &[u32] {
         &self.rows
@@ -75,6 +83,15 @@ impl Play {
     pub fn look(&mut self) {
         self.rows.clear();
         self.twins.look(&self.world, &mut self.rows)
+    }
+
+    /// A saved game of the original's form. Nothing when it cannot be made: then the console says why, and the game goes on.
+    pub fn save(&mut self) -> &[u8] {
+        self.saved = saves::save(&mut self.world, self.rules.clone()).unwrap_or_else(|error| {
+            eprintln!("this game cannot be saved: {}", error.0);
+            Vec::new()
+        });
+        &self.saved
     }
 
     /// The whole state in one number, for whoever compares.
