@@ -1,6 +1,8 @@
-//! Whether money comes in, and if not, why: each truck of a player of a kept game, with what it carries, where it is and what it waits for.
+//! Whether money comes in and buildings grow, and if not, why: each truck of a player of a kept game, with what it carries, where it is and what it waits for, each dozer with its work, and each building that is not finished.
 
 use crate::{Words, begin, orders};
+use economy::workOf;
+use enums::{DozerTask, ObjectStatusTypes};
 use line::History;
 use object::{DockUpdate, Object, Player, PlayerList, SupplyTruckInterface};
 use world::Now;
@@ -28,6 +30,28 @@ fn sayTrucks(w: &Now, whose: Option<u8>) {
             let dock: &DockUpdate = &w[dock];
             let isInside = if dock.m_dockerInside { ", in there" } else { "" };
             println!("   dock {number} at {:.0}, {:.0}: queue {:?}, next {:?}{isInside}", at.x, at.y, dock.m_approachPositionOwners, dock.m_activeDocker)
+        }
+        if w[it].m_status.test(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+            let (name, percent, builder) = (&Object::getTemplate(w, it).m_nameString, w[it].m_constructionPercent, w[it].m_builderID);
+            println!("   site {number}, {name}, at {:.0}, {:.0}: {percent:.0} of 100, its builder is {builder:?}", at.x, at.y)
+        }
+        if let (Some(work), Some(ai)) = (workOf(w, it), w[it].m_ai) {
+            let ai = &w[ai];
+            let [build, repair, fortify] =
+                [DozerTask::DOZER_TASK_BUILD, DozerTask::DOZER_TASK_REPAIR, DozerTask::DOZER_TASK_FORTIFY].map(|task| work.getTaskTarget(task));
+            println!(
+                "   dozer {number} at {:.0}, {:.0}: builds {build:?}, repairs {repair:?}, fortifies {fortify:?}, now {:?}, state {} of its work and {} of its AI, goal {:.0}, {:.0}{}{}{}",
+                at.x,
+                at.y,
+                work.m_currentTask,
+                work.m_dozerMachine.m_currentState,
+                ai.m_stateMachine.m_currentState,
+                ai.m_stateMachine.m_goalPosition.x,
+                ai.m_stateMachine.m_goalPosition.y,
+                if ai.m_waitingForPath { ", waits for a way" } else { "" },
+                if ai.m_isBlocked { ", blocked" } else { "" },
+                if ai.m_isBlockedAndStuck { ", stuck" } else { "" }
+            )
         }
         let Some(ai) = Object::getSupplyTruckAI(w, it) else { continue };
         let (ai, boxes, isAtIt) = (&w[ai], SupplyTruckInterface::getNumberBoxes(w, ai), SupplyTruckInterface::isCurrentlyFerryingSupplies(w, ai));

@@ -882,14 +882,15 @@ export class Robot {
     const thing = [...kinds.values()].map(thing => ({ thing, tries: (this.tried.get(thing.name) ?? 0) + dice() * 2 })).toSorted((a, b) => a.tries - b.tries)[0]?.thing
     if (!thing) return false
     this.tried.set(thing.name, (this.tried.get(thing.name) ?? 0) + 1)
-    if (!(await this.select(thing, !thing.isBuilding && dice() < 0.2))) return false
+    const isDozer = thing.role === 'dozer' // A double click would call the others away from what they build.
+    if (!(await this.select(thing, !thing.isBuilding && !isDozer && dice() < 0.2))) return false
     const seen = await this.look()
     const buttons = seen.buttons.filter(({ row, isEnabled, command }) => row === 'bar' && isEnabled && !['DOZER_CONSTRUCT', 'UNIT_BUILD', 'SELL', 'EXIT_CONTAINER', 'DOZER_CONSTRUCT_CANCEL', 'SET_RALLY_POINT', ...(thing.role === 'dozer' ? ['STOP'] : []), ...(seen.money < 4000 ? ['PLAYER_UPGRADE', 'OBJECT_UPGRADE'] : [])].includes(command))
     const button = buttons.map(button => ({ button, tries: (this.tried.get(button.window + button.command + button.upgrade + button.power) ?? 0) + dice() })).toSorted((a, b) => a.tries - b.tries)[0]?.button
     if (!button) return false
     const key = button.window + button.command + button.upgrade + button.power
     this.tried.set(key, (this.tried.get(key) ?? 0) + 1)
-    return this.aim(button, seen)
+    return this.aim(button, seen, isDozer ? oneOf(seen.mine.filter(({ isBuilding }) => isBuilding)) : undefined) // And clear mines at home, not in the enemy's base.
   }
 
   private async sellAll(now: Look): Promise<void> {
