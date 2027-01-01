@@ -927,7 +927,8 @@ export class PartitionCell extends Snapshot {
     this.invalidateShroudedStatusForAllCois(playerIndex)
     this.m_cellShrouds[this.m_index * COLUMNS + columnOf(playerIndex)] = newShroud
 
-    if (playerIndex === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) {
+    // Where all share a column the picture has to go with it, or Rust says later what stands there already and nobody draws it: the masks of players 32 apart are the same, so another one may have looked first.
+    if (columnOf(playerIndex) === columnOf(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())) {
       // and if this is the local player, do the Client update.
       G.TheDisplay!.setShroudLevel(this.m_cellX, this.m_cellY, newShroud)
       G.TheRadar!.setShroudLevel(this.m_cellX, this.m_cellY, newShroud)
