@@ -9,8 +9,8 @@ set --
 took build
 timeout 2400 node tools/laptop.ts "$Z" --slow --limit 2500 --out "$out/now.json" $([ -s "$before" ] && echo "--before $before") > "$out/laptop.txt" 2>&1; code=$?
 grep -E '^(==|yes|NO |as before|WORSE)' "$out/laptop.txt" || tail -20 "$out/laptop.txt"
-# The menu is a battle of its own, whose logic is the slower engine's, and nobody plays there.
-grep '^NO ' "$out/laptop.txt" | grep -v 'menu: [0-9.]* frames' | while read -r _ what; do bad "laptop:${what%%:*}" "${what#*: }"; done
+# The menu is a battle of its own, whose logic is the slower engine's, and nobody plays there. The first seconds of a game are slower on such a machine: they are only held beside the day before.
+grep '^NO ' "$out/laptop.txt" | grep -vE '(menu|begins): [0-9.]+ frames' | while read -r _ what; do bad "laptop:${what%%:*}" "${what#*: }"; done
 grep '^WORSE ' "$out/laptop.txt" | while read -r _ what; do bad "laptop:${what%%:*}" "since the day before: ${what#*: }"; done
 [ -s "$out/now.json" ] && grep -q 'back in the menu' "$out/laptop.txt" || bad laptop:end "breaks off ($code): $(tail -3 "$out/laptop.txt")"
 [ -z "$now" ] || [ ! -s "$out/now.json" ] || cp "$out/now.json" "$now"
