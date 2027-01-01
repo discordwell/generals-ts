@@ -19,13 +19,13 @@ def check(m):
         i = int(np.argmin(row) if least else np.argmax(row)); v = float(row[i]); out[what] = (round(v, 3), round(i / RATE, 2))
         if (v < most) if least else (v > most): bad.append(f'{what}: {v:.2f}{unit_} at {i / RATE:.2f} s')
     for k in SIDES:
-        p, R = W[f'foot_{k}']; tp, tR = W[f'toes_{k}']; at = {'heel': p + mul(R, V(-.8, 0, -.9)), 'ball': tp + mul(tR, V(0, 0, -.3))}; still = m.of(f'foot_{k}.limp') < .05; air = m.about.get('air')
+        p, R = W[f'foot_{k}']; tp, tR = W[f'toes_{k}']; at = {'heel': p + mul(R, V(-.8, 0, -.9)), 'ball': tp + mul(tR, V(0, 0, -.3))}; still = m.of(f'foot_{k}.limp') < .05; air = np.full(n, bool(m.about.get('air'))) | (m.t < m.about.get('air_until', 0)); planted = m.of(f'foot_{k}.limp') < .05
         worst = np.zeros(n)
         for q in at.values():
             on = (q[:, 2] < .03) & still; go = np.r_[0, np.hypot(q[1:, 0] - q[:-1, 0] + speed / RATE, q[1:, 1] - q[:-1, 1])] * (on & np.r_[False, on[:-1]]); run = 0.
             for i in range(n): run = run + go[i] if go[i] or on[i] else 0.; worst[i] = max(worst[i], run)
-        say(f'foot {k} slides, of his height', worst / TALL, .01); say(f'foot {k} in the ground', -np.minimum(at['heel'][:, 2], at['ball'][:, 2]) * (not air), .12)
-        h, kn, an = W[f'leg_{k}'][0], W[f'shin_{k}'][0], W[f'foot_{k}'][0]; side = (kn - (h + an) / 2) * W[f'leg_{k}'][1][:, :, 0]; say(f'knee {k} bends back', -side.sum(-1), .05); say(f'leg {k} too short', m.reach[f'leg_{k}'], .1); say(f'arm {k} too short', m.reach[f'arm_{k}'], .12)
+        say(f'foot {k} slides, of his height', worst / TALL, .01); say(f'foot {k} in the ground', -np.minimum(at['heel'][:, 2], at['ball'][:, 2]) * ~air, .12)
+        h, kn, an = W[f'leg_{k}'][0], W[f'shin_{k}'][0], W[f'foot_{k}'][0]; side = (kn - (h + an) / 2) * W[f'leg_{k}'][1][:, :, 0]; say(f'knee {k} bends back', -side.sum(-1), .05); say(f'leg {k} too short', m.reach[f'leg_{k}'] * planted, .1); say(f'arm {k} too short', m.reach[f'arm_{k}'], .12)
         tw, bend, dev = m.about['_wrist'][k]; free = 1 - m.loose[f'hand_{k}']; say(f'wrist {k} twisted', np.abs(tw) * free, 110); say(f'wrist {k} bent', np.maximum(np.abs(bend), np.abs(dev)) * free, 75)
         if k == 'l' or 'hand_r' in m.holds or 'weapon' in m.holds:                       # is the hand where the thing is that it holds?
             if f'hand_{k}' in m.holds and m.holds[f'hand_{k}'][0].space == 'weapon' and not m.holds[f'hand_{k}'][1]:

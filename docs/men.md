@@ -56,13 +56,13 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
-  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `box`, `bare`.
+  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `commando`, `thrower`, `bomber`, `worker`, `burning` and `gas`.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 
 Both need Python with numpy, which Blender brings along: `blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb`.
 
-**The file** is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
+**The file**, `models/men/movements.glb`, is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
 man's own file. `load` and `other` also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
@@ -77,7 +77,8 @@ far one round carries him, so that his feet do not slide at any speed, and `step
 | `blown_up`, `flail`, `crash` | thrown into the air, a round up there, and down again |
 | `free_fall`, `chute_opens`, `hang`, `touch_down` | with the parachute, one after the other |
 | `cheer`, `give_up` | |
-| `throw_ready`, `throw` | the arm goes back; it leaves the hand in the first pictures |
-| `plant_flag`, `raise_flag`, `lay_charge`, `stab_ready`, `stab`, `climb`, `slide_down` | with a rifle |
-| `hammer`, `sweep`, `prime` | with bare hands |
-| `open`, `hack`, `close` | with a case |
+| `unpack`, `pack`, `raise_flag` | what the game calls so, whatever it is: the flag of a rifleman (`rifle`), the charge of a `commando`, the case that a hacker opens (`case`) |
+| `ready`, `strike`; `ready_b`, `strike_b` | a weapon that is no gun: the arm goes back, and it strikes in the first pictures. `b` for a second weapon. A `thrower` throws, a `bomber` lifts the trigger, a `commando` stabs |
+| `busy` | he fires, in the game's words, and it is no shot: at the keys of the `case` |
+| `climb`, `slide_down` | up a wall, down a rope |
+| `hammer`, `carry`, `hold` | a `worker`; his `aim` is to go over the ground for mines |
