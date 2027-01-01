@@ -448,6 +448,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_startNewGame: boolean = false
   /** The map of a game over a network is loaded, and the game begins when the others have it, too. */
   m_isWaitingForOthers: boolean = false
+  /** What else takes time at the start of a game over a network: the picture of the map still stands, and nobody waits for the first frame yet. */
+  onMapLoaded: (() => void) | null = null
   m_background: WindowLayout | null = null
   /** All of the objects in the world. */
   m_objList: Object | null = null
@@ -1361,8 +1363,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.updateLoadProgress(LOAD_PROGRESS_END)
 
     if (G.TheNetwork) {
-      G.TheNetwork.loadProgressComplete()
       this.m_isWaitingForOthers = true
+      this.onMapLoaded?.()
+      G.TheNetwork.loadProgressComplete()
     } else this.finishNewGame(loadingSaveGame)
   }
 

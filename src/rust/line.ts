@@ -11,7 +11,7 @@ const ENGINE = 'rust1'
 export const nameEngine = (build: string | null): void => void (PlayedBy.engine = build === null ? '' : `${ENGINE}.${build}`)
 
 /** A room and a recording say who has the frames of their game. */
-const isSaidToBeOurs = (logic: GameLogic): boolean =>
+export const isSaidToBeOurs = (logic: GameLogic): boolean =>
   !logic.isInReplayGame() && !logic.isInMultiplayerGame() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : G.TheGameInfo!).getEngine(), ENGINE)
 /** Whether the engine in Rust has the frames of this game. Not those of the map behind the menu, and not where the other one has them. */
 export const isOurs = (logic: GameLogic): boolean => logic.isInGame() && !logic.isInShellGame() && !logic.m_startNewGame && !logic.m_isWaitingForOthers && isSaidToBeOurs(logic)

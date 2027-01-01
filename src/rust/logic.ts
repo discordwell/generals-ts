@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
   TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { seeAir, throb } from './air.ts'
@@ -18,7 +18,7 @@ import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
 import { Kept } from './history.ts'
 import { helperFrom, mayShare } from './helper.ts'
-import { beginsNow, type Healer, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
+import { beginsNow, type Healer, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
@@ -296,6 +296,13 @@ export class RustLogic {
   private hasHooks = false
   private hook(): void {
     this.hasHooks = true
+    const logic = G.TheGameLogic!
+    logic.onMapLoaded = () => {
+      if (!isSaidToBeOurs(logic)) return
+      this.steps = stepsOf(logic)
+      this.prepare(logic)
+      this.preparedFor = G.TheNetwork
+    }
     // The client shows some counters of the scripts, and only Rust has them.
     const scripts = G.TheScriptEngine!, { getCounter } = scripts
     scripts.getCounter = name => {
@@ -334,7 +341,10 @@ export class RustLogic {
     this.tellMissing([])
   }
 
-  private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
+  /** The line over which a game comes that Rust has begun already. */
+  private preparedFor: Network | null = null
+  /** What takes long: rules, map and all that stands there. In a room it is done while the picture of the map still stands, and whoever says that he has loaded it has done this too. */
+  private prepare(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     this.end()
     const handed = handedOver(logic, this.steps, this.loaded, mission)
     this.kept.begins(handed)
@@ -354,6 +364,10 @@ export class RustLogic {
     this.kinds = { templates, weapons, upgrades: numbered('U').map(name => G.TheUpgradeCenter!.findUpgrade(name)), ofLost: id => templates[this.exports.play_anew(id)] ?? null }
     numbered('S')
     numbered('P')
+  }
+  private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
+    if (this.preparedFor === null || this.preparedFor !== G.TheNetwork) this.prepare(logic, mission)
+    this.preparedFor = null
     this.frame = logic.getFrame()
     seeThroughRust(true)
     leavePlayersToRust(true)

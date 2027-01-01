@@ -9,7 +9,7 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
-import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ownProgram, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { cheat } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
@@ -247,6 +247,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       isKnown = true
       if (options.isTeams && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: String(room.me % 2) })
       if (room.me < SLOTS) chooseArmy(room.me)
+      // Pages play with the engine that all in the room say that they have.
+      if (!options.isLight) line.tell({ kind: 'set', place: room.me, name: 'program', value: ownProgram() })
       if (isHost) {
         for (let slot = people; slot < USUAL_SLOTS; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         for (let slot = people; slot < people + computers; slot++) {
@@ -466,7 +468,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
           line.leave()
         }
         if (frame >= last || hasLeft) finish()
-        if (hasLeft) for (;; await breathe(10)) line.step()
+        if (hasLeft) {
+          if (options.another) line.quit() // The others play on without him, and then once more.
+          for (;; await breathe(10)) line.step()
+        }
       }
       if (network && frame > 0 && !network.isInGame()) finish(frame)
     }

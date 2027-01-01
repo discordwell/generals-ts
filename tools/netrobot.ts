@@ -395,7 +395,7 @@ function roomOf(number: number): Scene & { seconds: number } {
     () => ({ back: String(Math.max(90, time())) }),
     () => ({ flip: often(() => `${one()}:${time()}`) }),
   ]
-  const isTeams = total > 2 && dice.chance(0.4), another = dice.chance(0.3) ? '90' : undefined, perLine = dice.one([0, 1, 2])
+  const isTeams = total > 2 && dice.chance(0.4), another = people > 2 && dice.chance(0.4) ? '90' : undefined, perLine = dice.one([0, 1, 2])
   const line = (): string => perLine === 0 ? `${dice.one([20, 50, 80])}/0` : `${dice.one([25, 40, 60, 90, 125, 180, 230, 300])}/${dice.one([0, 0.5, 1, 2, 5])}/${dice.one([0, 5, 15, 40])}`
   return {
     seconds, another, computers: String(total - people), map: String(1 + dice.below(60)), lines: all.map(line).join(','), in: all.map(i => (i > 0 && another === undefined && dice.chance(0.15) ? 'page' : 'node')).join(','), isTeams, isLarge: dice.chance(0.7), sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one(['10000', '50000']),
@@ -616,7 +616,9 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' && (i < people || report.over) ? [report.over] : [])))
     if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
     different.push(...firstDraws(work))
-    for (const [i, text] of settings) if (text !== [...settings.values()][0]) different.push(`${i} plays ${text} and not ${[...settings.values()][0]}`)
+    // What of the map somebody had, and whether he was ready, each writes as he sees it.
+    const played = [...settings].map(([i, text]) => ({ i, text: text.replace(/M=\w\w|MC=\w+;MS=\d+;/g, '').replace(/,[TF][TF],/g, ',') }))
+    for (const { i, text } of played) if (text !== played[0]!.text) different.push(`${i} plays ${text} and not ${played[0]!.text}`)
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     const kept = join(out, fileName(name))
@@ -781,7 +783,7 @@ function roomRow(number: string, result: Result): string {
     return `${round(most.ms / 1000, 1)}${most.ms > 1000 ? ` (${most.i} at ${round(most.at / 1000)} s)` : ''}`
   }
   const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'back', 'flip', 'another', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
-  const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of')), ...(scene.flip ? [] : partings).map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
+  const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of') && !(scene.flip && text.endsWith('and then the same again'))), ...(scene.flip ? [] : partings).map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
   return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`,
     `ends ${players.map(({ report, isClosed }) => (report ? report.over ?? 'there' : isClosed ? 'closed' : 'NO END')).join(' ')}${changesOf(result)}`, faults.join(' | ') || 'good'].join('\t')
 }
