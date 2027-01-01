@@ -26,8 +26,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN,
-    Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
+    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
@@ -160,6 +160,8 @@ pub struct Item {
     layer: u32,
     /// `Scene::draws_twice`
     is_twice: bool,
+    /// Only this triangle of it, counted from 1, or 0 for all
+    triangle: u32,
     instance: Instance,
 }
 
@@ -168,6 +170,11 @@ pub fn cover([x, y, _, depth]: [f32; 4], radius: f32, wide: f32) -> [f32; 3] {
     let near = if depth > radius { depth } else { radius };
     [x / near, y / near, radius * wide / near]
 }
+
+/// With the original's graphics, what one sees through and is larger in the picture than this (`Item::place`), and has no more than so many triangles, has each of them in its own place among smoke and glass, as
+/// `SortingRendererClass` has it for all. Of a lamp nobody sees it, but the light of a helicopter covers half of the picture by night.
+const LARGE: f32 = 0.06;
+const TRIANGLES: u32 = 32;
 
 /// Rows and columns of a board that is laid over the picture, to find what lies over what
 const BOARD: [usize; 2] = [192, 128];
@@ -188,15 +195,15 @@ fn layers(items: &mut [Item], board: &mut Vec<(u32, u32)>) {
     board.clear();
     board.resize(BOARD[0] * BOARD[1], (0, u32::MAX));
     for item in items {
-        let rows = fields(item.place);
+        let (rows, own) = (fields(item.place), item.turn | item.triangle << 24);
         let mut layer = 0;
         for row in rows.clone() {
             for &(below, of) in &board[row] {
-                layer = layer.max(if of == item.turn || of == u32::MAX { below } else { below + 1 });
+                layer = layer.max(if of == own || of == u32::MAX { below } else { below + 1 });
             }
         }
         for row in rows {
-            board[row].fill((layer, item.turn));
+            board[row].fill((layer, own));
         }
         item.layer = layer;
     }
@@ -248,6 +255,8 @@ pub struct Scene {
     is_glaring: bool,
     /// What is drawn now belongs to somebody whom one can see through, and is drawn as if one could not.
     is_opaque: bool,
+    /// `Item::triangle` of what is drawn now
+    triangle: u32,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -350,6 +359,7 @@ impl Scene {
             is_glowing: false,
             is_glaring: false,
             is_opaque: false,
+            triangle: 0,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
@@ -1200,11 +1210,13 @@ impl Scene {
         let items = std::mem::take(&mut self.items);
         let range = items.partition_point(|item| item.run < run)..items.partition_point(|item| item.run <= run);
         let mut first = self.visible + range.start;
-        for same in items[range].chunk_by(|a, b| (a.layer, a.turn, a.level) == (b.layer, b.turn, b.level)) {
+        for same in items[range].chunk_by(|a, b| (a.layer, a.turn, a.level, a.triangle) == (b.layer, b.turn, b.level, b.triangle)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
+            self.triangle = same[0].triangle;
             self.draw_run(&mut state, &look, model, batch, same[0].level as usize, false, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
         }
+        self.triangle = 0;
         self.items = items;
     }
 
@@ -1231,6 +1243,7 @@ impl Scene {
         let [x, y, z, _] = self.sun_place();
         let (shapes, ours) = (&mut self.shapes, &self.ours);
         let step = self.enhance.shapes;
+        let is_original = self.enhance.is_original();
         let forward = view.camera[3];
         let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
             let depth = dot([forward[0], forward[1], forward[2]], [ball[0], ball[1], ball[2]]) + forward[3];
@@ -1272,7 +1285,26 @@ impl Scene {
                         );
                         let seen = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
                         let place = cover(seen, ball[3] * unit.scale, wide);
-                        self.items.push(Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, is_twice, instance });
+                        let item = Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, is_twice, triangle: 0, instance };
+                        let Batch { first, count, .. } = models[model].batches[self.turns[turn as usize].batch];
+                        if !is_original || place[2] < LARGE || count > 3 * TRIANGLES {
+                            self.items.push(item);
+                            continue;
+                        }
+                        let turn = unit.turn.map(|k| k as f32 / 32767.0);
+                        for (number, corners) in self.geometry.indices[first as usize..(first + count) as usize].chunks_exact(3).enumerate() {
+                            let seen = [0, 1, 2].map(|k| {
+                                let vertex = &self.geometry.vertices[corners[k] as usize];
+                                let bone = self.frames.bone(at, models, vertex.bone);
+                                let spot = add(bone.place, rotate(bone.turn, vertex.place)).map(|k| k * unit.scale);
+                                let spot = add([sphere[0], sphere[1], sphere[2]], rotate(turn, spot));
+                                view.camera.map(|row| dot([row[0], row[1], row[2]], spot) + row[3])
+                            });
+                            let middle: [f32; 4] = std::array::from_fn(|k| (seen[0][k] + seen[1][k] + seen[2][k]) / 3.0);
+                            let reach = seen.iter().map(|corner| (0..2).map(|k| (corner[k] - middle[k]).powi(2)).sum::<f32>().sqrt()).fold(0.0, f32::max);
+                            let depth = middle[3];
+                            self.items.push(Item { place: cover(middle, reach / wide, wide), depth, triangle: number as u32 + 1, ..item });
+                        }
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
@@ -1296,7 +1328,7 @@ impl Scene {
         let ground = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance));
         let lumps = if ground.is_some() { self.tracks.lumps(view.time) } else { Vec::new() };
         self.effects.choose(view, planes, wide, ground, &lumps, &mut self.items);
-        self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level));
+        self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level, item.triangle));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();
@@ -1411,6 +1443,7 @@ impl Scene {
         let Batch { first, count, .. } = self.models[model].batches[batch];
         let is_round = level > 0 && level < OURS;
         let (first, count) = match level {
+            0 if self.triangle > 0 => (first + 3 * (self.triangle - 1), 3),
             0 => (first, count),
             OURS.. if is_hung => self.ours.hung(model, batch),
             OURS.. => self.ours.kept(model, batch),
@@ -1636,6 +1669,10 @@ mod tests {
         let mut items = [item([10.0, 0.0, 0.0, 40.0], 1), item([3.0, 0.5, 0.0, -1.0], 2)];
         layers(&mut items, &mut Vec::new());
         assert_eq!(items.map(|item| item.layer), [0, 1]);
+        // Two triangles of one thing that lie over each other are drawn one after the other.
+        let mut items = [1, 2, 2].map(|triangle| Item { place: [0.0, 0.0, 0.5], turn: 7, triangle, ..Item::default() });
+        layers(&mut items, &mut Vec::new());
+        assert_eq!(items.map(|item| item.layer), [0, 1, 1]);
     }
 
     #[test]

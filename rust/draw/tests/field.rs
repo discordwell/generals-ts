@@ -205,6 +205,25 @@ fn glass_of_who_hides_is_drawn_twice_beside_a_building() {
     assert_eq!([instances(0, HIDES), instances(0x200, HIDES)], [once + 1, once]);
 }
 
+/// A light that covers much of the picture lies among the smoke triangle by triangle with the original's graphics, and a small lamp never does.
+#[test]
+fn a_large_light_is_sorted_by_its_triangles() {
+    let mut scene = Scene::new();
+    let mut lamp = parts(&tank([1, 1, 2], true)).unwrap();
+    lamp.meshes[1].flags |= draw::model::SORT;
+    scene.add_model(&lamp);
+    let (units, controls) = units(1, 1, 0.0);
+    scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
+    let mut draws = |enhance: u32, size: f32| {
+        scene.enhance = Enhance::of(enhance, 1.0);
+        gl::counts();
+        scene.draw(&view(size, 1.0));
+        gl::counts().draws
+    };
+    let whole = draws(0, 4000.0);
+    assert_eq!([draws(0, 20.0), draws(0x200, 20.0)], [whole + 3, whole]);
+}
+
 #[test]
 fn what_is_broken_is_refused() {
     let mut scene = Scene::new();
