@@ -189,18 +189,23 @@ fn who_is_told_to_stop_hides_and_does_not_go_on_shooting() {
     }
 }
 
+/// How far and how long who guards pursues somebody. Its End is left to whoever says more.
+const GUARDS: &str = "
+AIData
+  GuardChaseUnitsDuration = 10000
+  GuardInnerModifierAI = 1
+  GuardOuterModifierAI = 1
+  GuardInnerModifierHuman = 1
+  GuardOuterModifierHuman = 1
+";
+
 /// Who strikes back for a friend looks out for others on his way: the original does not count him as attacking.
 #[test]
 fn who_strikes_back_does_not_count_as_attacking() {
     for (game, command, counts) in
         GAMES.into_iter().flat_map(|game| [(game, AICommandType::AICMD_GUARD_RETALIATE, false), (game, AICommandType::AICMD_ATTACK_OBJECT, true)])
     {
-        let mut f = field(
-            game,
-            &format!(
-                "{THINGS}\nAIData\n  GuardChaseUnitsDuration = 10000\n  GuardInnerModifierAI = 1\n  GuardOuterModifierAI = 1\n  GuardInnerModifierHuman = 1\n  GuardOuterModifierHuman = 1\nEnd\n"
-            ),
-        );
+        let mut f = field(game, &format!("{THINGS}{GUARDS}End\n"));
         f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
         let man = f.put(b"Man", 1, 600.0, 600.0);
         let target = f.put(b"Target", 2, 700.0, 600.0);
@@ -215,6 +220,35 @@ fn who_strikes_back_does_not_count_as_attacking() {
         f.until(5, "he shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 5000.0);
         let says = f.w.now(man, |w| AIUpdateInterface::isAttacking(w, w.mine(w[man].m_ai.unwrap())));
         assert_eq!(says, counts, "{game:?} {}", command.0)
+    }
+}
+
+/// A gun that has to be unfolded strikes back at who has hit it, and goes home folded up when that one is gone. There it took itself for a guard, and unfolded once more.
+#[test]
+fn a_gun_that_has_struck_back_stays_folded() {
+    let man = &THINGS[THINGS.find("Object Man").unwrap()..THINGS.find("Object Rebel").unwrap()];
+    let gun = man
+        .replace("Object Man", "Object BigGun")
+        .replace("= AIUpdateInterface", "= DeployStyleAIUpdate")
+        .replace("ModuleTag_03\n", "ModuleTag_03\n    UnpackTime = 1000\n    PackTime = 1000\n");
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{gun}{GUARDS}  GuardEnemyScanRate = 500\n  GuardEnemyReturnScanRate = 1000\nEnd\n"));
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (gun, target) = (f.put(b"BigGun", 1, 600.0, 600.0), f.put(b"Target", 2, 700.0, 600.0));
+        logic::update(&mut f.w);
+        let back = AICommandParms::new(AICommandType::AICMD_GUARD_RETALIATE, CommandSourceType::CMD_FROM_AI);
+        let m_pos = Coord3D { x: 560.0, ..*f.w[gun].getPosition() };
+        let order = AICommandParms { m_obj: Some(target), m_pos, m_intValue: NO_MAX_SHOTS_LIMIT, ..back };
+        f.w.now(gun, |w| {
+            let ai = w.mine(w[gun].m_ai.unwrap());
+            AIInterface::aiDoCommand(w, ai, &order)
+        });
+        f.until(5, "it shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 5000.0);
+        f.w.now(target, |w| TheGameLogic_destroyObject(w, target));
+        f.until(15, "it is idle", |w| w[w[gun].m_ai.unwrap()].isInState(AIStateType::AI_IDLE));
+        let isUnfolded = [ModelConditionFlagType::MODELCONDITION_UNPACKING, ModelConditionFlagType::MODELCONDITION_DEPLOYED]
+            .map(|seen| f.w[gun].m_modelCondition.test(seen));
+        assert_eq!(isUnfolded, [false; 2], "{game:?}")
     }
 }
 
