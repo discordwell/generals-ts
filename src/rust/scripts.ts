@@ -97,13 +97,15 @@ export class PageOfScripts {
 
   /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script, and whom it means by <This Team>, <This Object> and <This Player>. */
   do(number: number, isFalse: boolean, place: number, callingTeam: number, conditionTeam: number, object: number, player: number): void {
+    const script = (this.all ??= allScripts())[number], action = script && chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]
+    // The page of a guest has none of a computer's scripts (src/guest), and a computer may take somebody's place at any time. What nobody here knows nobody here shows, and the match goes on.
+    if (!action) return
     const scripts = G.TheScriptEngine!, team = (id: number) => (id === 0 ? null : G.TheTeamFactory!.findTeamByID(id))
     scripts.m_callingTeam = team(callingTeam)
     scripts.m_conditionTeam = team(conditionTeam)
     scripts.m_callingObject = G.TheGameLogic!.findObjectByID(object as ObjectID)
     scripts.m_currentPlayer = player < 0 ? null : G.ThePlayerList!.getNthPlayer(player)
-    const script = (this.all ??= allScripts())[number]!
-    const action = chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]!, next = action.getNext()
+    const next = action.getNext()
     action.setNextAction(null)
     scripts.executeActions(action)
     action.setNextAction(next)
