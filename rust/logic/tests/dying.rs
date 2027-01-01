@@ -351,6 +351,26 @@ fn a_pilot_is_left_alone_for_a_while() {
     }
 }
 
+/// A blast throws whoever is in the air: where he comes down he lives, but not outside of the map.
+#[test]
+fn who_is_thrown_off_the_map_dies() {
+    for way in WAYS {
+        let mut files = Files::new();
+        let physics = files.data::<PhysicsBehavior>(PhysicsBehaviorModuleData { m_mass: 1.0, m_minFallSpeedForDamage: 1000.0, ..Default::default() });
+        let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[physics]);
+        let mut game = files.begin(way);
+        let all = [-4000.0, 4990.0].map(|x| game.put(soldier, 0, x, 0.0, 30.0));
+        for it in all {
+            let m_shockWaveVector = Coord3D { x: 1.0, y: 0.0, z: 0.0 };
+            let in_ = DamageInfoInput { m_shockWaveVector, m_shockWaveAmount: 12.0, m_shockWaveRadius: 100.0, m_shockWaveTaperOff: 1.0, ..Default::default() };
+            game.w.now(it, |w| Object::attemptDamage(w, it, &mut DamageInfo { in_, ..Default::default() }))
+        }
+        game.wait(16.0);
+        assert!(game.w[all[0]].getPosition().x > -3000.0, "{way:?}: he has flown");
+        assert_eq!(all.map(|it| isDead(&game.w, it)), [false, true], "{way:?}")
+    }
+}
+
 #[test]
 fn a_nuclear_missile_goes_off_in_rings() {
     for way in WAYS {

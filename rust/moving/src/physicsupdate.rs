@@ -236,9 +236,16 @@ impl PhysicsBehavior {
         if !w[this].getFlag(Flag::IS_STUNNED) {
             return;
         }
-        // If a stunned object is upside down when it hits the ground, kill it
         let me = w.me().idx();
-        if w[me].getTransformMatrix().Get_Z_Vector().Z < 0.0 {
+        let pos = *w[me].getPosition();
+        // Of cliffs and water only those die that have an AI, and none of its locomotors for them.
+        let cannot = |surface: LocomotorSurfaceType| w[me].m_ai.is_some_and(|ai| AIUpdateInterface::getValidSurfaces(w, ai) & surface.0 as u32 == 0);
+        let isUpsideDown = w[me].getTransformMatrix().Get_Z_Vector().Z < 0.0;
+        if isUpsideDown
+            || w[me].isOffMap()
+            || TerrainLogic_isCliffCell(w, pos.x, pos.y) && cannot(LocomotorSurfaceType::LOCOMOTORSURFACE_CLIFF)
+            || TerrainLogic_isUnderwater(w, pos.x, pos.y).is_some() && cannot(LocomotorSurfaceType::LOCOMOTORSURFACE_WATER)
+        {
             w.then(rank::DAMAGE, me, move |w| Object_kill(w, me))
         }
     }

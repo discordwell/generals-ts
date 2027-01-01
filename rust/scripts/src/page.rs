@@ -168,14 +168,23 @@ pub(crate) fn soundPlayFromNamed(w: &mut Now, p: &[Parameter]) {
     }
 }
 
+/// Who sits at the screen, and whether he only watches
+fn local(w: &W) -> Option<(u8, bool)> {
+    let player = engine(w).m_localPlayer?;
+    Some((player, w[w.the::<PlayerList>().getNthPlayer(player)].m_observer))
+}
 fn isLocal(w: &W, is: impl Fn(&W, u8) -> bool) -> bool {
-    engine(w).m_localPlayer.is_some_and(|player| !w[w.the::<PlayerList>().getNthPlayer(player)].m_observer && is(w, player))
+    local(w).is_some_and(|(player, isWatching)| !isWatching && is(w, player))
 }
 pub(crate) fn isLocalAlliedVictory(w: &mut Now, _: &Condition, _: &[Parameter]) -> bool {
     isLocal(w, VictoryConditions::hasAchievedVictory)
 }
 pub(crate) fn isLocalAlliedDefeat(w: &mut Now, _: &Condition, _: &[Parameter]) -> bool {
-    isLocal(w, VictoryConditions::hasBeenDefeated)
+    // For whoever watches, the battle is over as soon as one side is left.
+    match local(w) {
+        Some((_, true)) => w.the::<VictoryConditions>().m_singleAllianceRemaining,
+        _ => isLocal(w, VictoryConditions::hasBeenDefeated),
+    }
 }
 pub(crate) fn isLocalDefeat(w: &mut Now, _: &Condition, _: &[Parameter]) -> bool {
     isLocal(w, |w, player| VictoryConditions::hasSinglePlayerBeenDefeated(w, player) && !VictoryConditions::hasBeenDefeated(w, player))

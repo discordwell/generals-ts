@@ -4,6 +4,7 @@ use enums::*;
 use ground::{PolygonTrigger, TerrainLogic};
 use math::basetype::{Coord3D, ICoord2D};
 use object::*;
+use players::VictoryConditions;
 use scripts::*;
 use std::sync::Arc;
 use threads::Threads;
@@ -193,6 +194,23 @@ fn what_a_page_counts_for_its_player_sleeps_in_a_room() {
         let engine = w.the::<ScriptEngine>();
         assert_eq!([b"his", b"all"].map(|name| engine.getCounter(name).map(|it| it.value)), [None, Some(1)], "{order:?}");
         assert!(!flag(&w, "asked"), "{order:?}")
+    }
+}
+
+/// Whoever only watches has not lost, and yet the battle is over for him when one side is left: its scripts ask for a defeat.
+#[test]
+fn a_battle_ends_for_whoever_watches_it() {
+    for (order, steps) in GAMES {
+        let lost = vec![condition(Condition_ConditionType::MULTIPLAYER_ALLIED_DEFEAT, vec![])];
+        let mut w = with(order, steps, vec![Script { m_isOneShot: false, ..script("over", lost, vec![setFlag("over")]) }], vec![]);
+        let watcher = w.the::<PlayerList>().getNthPlayer(1);
+        w[watcher].m_observer = true;
+        w.the_mut::<ScriptEngine>().m_localPlayer = Some(1);
+        logic::update(&mut w);
+        assert!(!flag(&w, "over"), "{order:?}");
+        w.the_mut::<VictoryConditions>().m_singleAllianceRemaining = true;
+        logic::update(&mut w);
+        assert!(flag(&w, "over"), "{order:?}")
     }
 }
 

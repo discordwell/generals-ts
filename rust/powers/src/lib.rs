@@ -111,9 +111,9 @@ pub fn fill() {
     slots::Object_setVisionSpied.fill(setVisionSpied);
     slots::ActionManager_canHijackVehicle.fill(ActionManager::canHijackVehicle);
     slots::ActionManager_canDoSpecialPower.fill(|w, object, power, target, loc, source, options| match (target, loc) {
-        (Some(target), _) => ActionManager::canDoSpecialPowerAtObject(w, object, target, source, power, options, true),
-        (None, Some(loc)) => ActionManager::canDoSpecialPowerAtLocation(w, object, loc, source, power, None, options, true),
-        (None, None) => ActionManager::canDoSpecialPower(w, object, power, source, options, true),
+        (Some(target), _) => ActionManager::canDoSpecialPowerAtObject(w, object, target, source, power, options, false),
+        (None, Some(loc)) => ActionManager::canDoSpecialPowerAtLocation(w, object, loc, source, power, None, options, false),
+        (None, None) => ActionManager::canDoSpecialPower(w, object, power, source, options, false),
     });
     slots::AIGroup_groupDoSpecialPower.fill(|w, group, power, options| groupDoSpecialPower(w, group, power, Use::Here, None, options));
     slots::AIGroup_groupDoSpecialPowerAtLocation

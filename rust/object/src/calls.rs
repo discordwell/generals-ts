@@ -560,7 +560,7 @@ calls! {
     fn Object_doSpecialPowerAtObject(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, target: Obj, commandOptions: u32, forced: bool);
     fn Object_doSpecialPowerAtLocation(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, loc: &Coord3D, angle: Real, commandOptions: u32, forced: bool);
     fn Object_doSpecialPowerUsingWaypoints(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, way: WaypointID, commandOptions: u32, forced: bool);
-    /// ActionManager::canDoSpecialPower, AtObject, AtLocation: by the place alone when there is no target
+    /// ActionManager::canDoSpecialPower, AtObject, AtLocation: by the place alone when there is no target. Whether it has loaded is not asked, as scripts do not.
     fn ActionManager_canDoSpecialPower(w: &W, object: Obj, power: SpecialPowerTemplateRef, target: Option<Obj>, loc: Option<&Coord3D>, source: CommandSourceType, commandOptions: u32) -> bool = false;
     fn ScriptEngine_notifyOfTriggeredSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
     fn ScriptEngine_notifyOfCompletedSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);

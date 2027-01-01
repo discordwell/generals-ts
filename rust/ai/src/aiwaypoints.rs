@@ -154,8 +154,6 @@ pub(crate) mod followWaypoints {
     }
     pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
         internalMoveTo::onExit(w, ai, status, &MOVE);
-        // The other states, which share this memory here, have no layer.
-        memory(w, ai).m_goalLayer = PathfindLayerEnum::LAYER_INVALID;
         // turn off precision-z-pos when we exit, just in case.
         AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| {
             loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, false);
