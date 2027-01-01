@@ -888,6 +888,12 @@ export class Drawable extends Thing implements Snapshot {
     return true
   }
 
+  /**
+   * It is not drawn, since it stands beside the picture (w3dview.ts), and raises no dust until it is drawn again: nobody sees it, and only so many puffs fly at a time.
+   * In the original it is drawn there too, which puts an end to the dust of whoever stands still.
+   */
+  calm(): void { for (const dm of this.getDrawModules()) dm.calm() }
+
   /** this method must ONLY be called from the client, NEVER From the logic, not even indirectly. */
   clientOnly_getFirstRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean {
     const dm = this.getDrawModules()[0]

@@ -58,6 +58,8 @@ export abstract class DrawModule extends DrawableModule {
   /** doDrawModule puts it there in any case. */
   placesAtDraw(): boolean { return false }
   leaveTracks(): void {}
+  /** Drawable.calm. Not in the C++. */
+  calm(): void {}
   getObjectDrawInterface(): ObjectDrawInterface | null { return null }
   getDebrisDrawInterface(): DebrisDrawInterface | null { return null }
   getTracerDrawInterface(): TracerDrawInterface | null { return null }

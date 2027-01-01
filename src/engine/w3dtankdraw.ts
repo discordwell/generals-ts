@@ -190,12 +190,18 @@ export class W3DTankDraw extends W3DModelDraw {
   startMoveDebris(): void {
     if (this.getDrawable()!.isDrawableEffectivelyHidden()) return
     for (const id of this.m_treadDebrisIDs) G.TheParticleSystemManager!.findParticleSystem(id)?.start()
+    this.m_throwsDebris = true
   }
 
   /** stop creating debris from the tank treads */
   stopMoveDebris(): void {
     for (const id of this.m_treadDebrisIDs) G.TheParticleSystemManager!.findParticleSystem(id)?.stop()
+    this.m_throwsDebris = false
   }
+
+  /** Not in the C++: how the two before have left it */
+  private m_throwsDebris = false
+  override calm(): void { if (this.m_throwsDebris) this.stopMoveDebris() }
 
   override setHidden(h: boolean): void {
     super.setHidden(h)

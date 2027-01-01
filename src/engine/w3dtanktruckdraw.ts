@@ -179,6 +179,11 @@ export class W3DTankTruckDraw extends W3DModelDraw {
     enableTruckEffects(this.m_truckEffectIDs, enable)
     this.m_areEmittersOn = this.getDrawable()!.isDrawableEffectivelyHidden() ? null : enable
   }
+  override calm(): void {
+    if (this.m_areEmittersOn === false) return
+    enableTruckEffects(this.m_truckEffectIDs, false)
+    this.m_areEmittersOn = false
+  }
 
   updateBones(): void {
     const data = this.getW3DTankTruckDrawModuleData()

@@ -25,7 +25,7 @@
 import { Clock } from './clock.ts'
 import {
   BESIDE, KindOfType, Outside, D3D8, CameraClass, CameraClass_ProjectionResType, CameraShakerSystem, CastResultStruct, COLL_TYPE_ALL, Comfort, Coord2D, Coord3D, Crate, CustomScenePassModes, DEG_TO_RADF, DX8Wrapper, type Drawable,
-  type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
+  type DrawableInfo, FilterModes, FilterTypes, G, GameClientRandomValueReal, ICoord2D, type IRegion2D, LineSegClass, MAP_XY_FACTOR, Matrix3D, type Object as GameObject, ObjectID, ObjectShroudStatus, PATHFIND_CELL_SIZE_F,
   PI, ParabolicEase, type PickType, PixelScreenToW3DLogicalScreen, REAL_TO_INT_FLOOR, RayCollisionTestClass, type Ref, Region2D, Region3D, RenderInfoClass, SceneClass_ExtraPassPolyRenderType, ScreenBWFilter,
   ScreenCrossFadeFilter, ScreenMotionBlurFilter, SubsystemInterface, TheDX8MeshRenderer, Vector2, Vector3, View, View_CameraLockType, View_CameraShakeType, View_WorldToScreenReturn, W3DDisplay, W3DModelDraw,
   W3DLogicalScreenToPixelScreen, W3DShaderManager, WIN_STATUS_SEE_THRU, WW3D, WWMATH_PI, WWMath, type Waypoint, getPickTypesForContext, gm_cos, gm_sin, gm_tan, mixin, ref, sqr, toInt, RTS,
