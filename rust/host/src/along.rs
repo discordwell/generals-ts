@@ -2,6 +2,7 @@
 //! the clock, and its words have been those of the players, the relay closes the last frame of theirs, and from there on it leads (`Stand::begin`). Nobody waits for it before that. src/net/goesover.ts is the other end.
 
 use crate::game::Game;
+use crate::ownmap::OwnMap;
 use crate::setup::Setup;
 use files::{Disk, FileSystem};
 use std::sync::Arc;
@@ -69,17 +70,17 @@ const AT_ONCE: u32 = 60;
 
 impl Along {
     /// `state`: as a page has given it, or nothing, and then it plays the match from its first frame.
-    pub fn begin(of: String, Files { folders, system, threads }: Files, settings: String, state: Vec<u8>) -> Along {
+    pub fn begin(of: String, Files { folders, system, threads }: Files, settings: String, map: Vec<u8>, state: Vec<u8>) -> Along {
         let (to, told) = channel();
         let (says, own) = channel();
         let count = threads.count();
-        let setup = Setup { settings: settings.clone(), steps: if settings.contains(":R1:") { 60 } else { 30 }, ..Default::default() };
+        let setup = Setup { settings: settings.clone(), steps: if settings.contains(":R1:") { 60 } else { 30 }, map: map.clone(), ..Default::default() };
         let prepared = std::thread::spawn(move || Game::begin(&system, &setup, threads));
         std::thread::Builder::new()
             .name("along".into())
             .spawn(move || {
                 // Whoever has let go of it wants nothing any more, and who has not hears by the end of the line that it cannot be.
-                if let Err(error) = run(&folders, count, settings, &state, &told, &says) {
+                if let Err(error) = run(&folders, count, settings, &map, &state, &told, &says) {
                     println!("cannot play along: {error}")
                 }
             })
@@ -121,8 +122,19 @@ impl Along {
     }
 }
 
-fn run(folders: &[Arc<dyn Disk>; 2], threads: usize, settings: String, state: &[u8], told: &Receiver<Told>, says: &Sender<Says>) -> Result<(), String> {
-    let mut along = line::Along::begin(folders, settings, threads)?;
+fn run(
+    folders: &[Arc<dyn Disk>; 2],
+    threads: usize,
+    settings: String,
+    map: &[u8],
+    state: &[u8],
+    told: &Receiver<Told>,
+    says: &Sender<Says>,
+) -> Result<(), String> {
+    let [first, second] = folders.clone();
+    let first =
+        if map.is_empty() { first } else { OwnMap::unpack(map).and_then(|map| map.beside(first, &settings)).ok_or("the map that came with it is damaged")? };
+    let mut along = line::Along::begin(&[first, second], settings, threads)?;
     if !state.is_empty() {
         along.take(state)?
     }

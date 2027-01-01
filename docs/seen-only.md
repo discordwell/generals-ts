@@ -201,7 +201,7 @@ From a click to the first picture in which the unit moves it takes what it takes
 
 ## Who hosts, and what the room says
 
-The room has a choice **Anti-maphack: on / off**. The host makes it, everybody sees it before he joins and in the list of rooms, and it is off as long as it is young. It goes with both rules, and whoever joins only draws, on whatever engine. Under it stands one line. Its name and the two lines are settled word for word (2026-12-31):
+**With more than eight players there is nothing to choose** any more as soon as `ONE_RUNS` is on: one machine has the match, and the room says whose ([hosted.md](hosted.md#which-rooms-have-it)). Among two to eight the room has a choice **Anti-maphack: on / off**. The host makes it, everybody sees it before he joins and in the list of rooms, and it is off as long as it is young. It goes with both rules, and whoever joins only draws, on whatever engine. Under it stands one line. Its name and the two lines are settled word for word (2026-12-31):
 
 | Host | Line |
 |---|---|

@@ -36,9 +36,9 @@ export class GoesOver {
   private agreedTo = 0
 
   /** Null: there is no machine for it. */
-  static begin(game: Game, machines: Machines, match: string, purpose: Purpose, settings: string, slots: number, now: number): GoesOver | null {
+  static begin(game: Game, machines: Machines, match: string, purpose: Purpose, settings: string, map: Uint8Array, slots: number, now: number): GoesOver | null {
     const state = game.saves.states.findLast(({ frame }) => !game.spoilt.has(frame) && game.wereTogether(frame, WHOLE)), bytes = state ? game.saves.read(state) : null
-    if (!machines.along(match, purpose, settings, bytes)) return null
+    if (!machines.along(match, purpose, settings, map, bytes)) return null
     // Behind its place in the stream comes first the frame whose end it is.
     return state && bytes ? new GoesOver(game, machines, match, new Reader(slots, state.at), state.frame - 1, 1, now) : new GoesOver(game, machines, match, new Reader(slots), 0, 0, now)
   }

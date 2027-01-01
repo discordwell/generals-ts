@@ -134,6 +134,8 @@ export function speedOf({ all, matches }: Evening): { match: number; middle: num
   }).filter(({ middle }) => Number.isFinite(middle))
 }
 
+/** How the word of enginesOf ends for a match that one machine plays, from its beginning or from some moment on (src/net/goesover.ts) */
+const SERVED = 'server'
 /** What had the frames of each match, as the games said it themselves. */
 export function enginesOf({ all }: Evening): { match: number; engine: string }[] {
   const played = new Map<number, Set<string>>()
@@ -211,7 +213,7 @@ export function faultsOf(evening: Evening): Fault[] {
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
     // Whoever has lost looks on until the end, so all leave a match at the same frame. Where a machine plays for all each page counts frames of its own, and none while it was away: there the clock says it.
     for (const { game, frame, at, how } of of(came, 'over')) {
-      if (enginesOf(evening).some(({ match, engine }) => match === game && engine === 'server')) {
+      if (enginesOf(evening).some(({ match, engine }) => match === game && engine.endsWith(SERVED))) {
         const overs = all.flatMap(other => of(other, 'over')).filter(over => over.game === game), won = overs.filter(over => over.how === 'won').map(over => over.at)
         // Who has won is the first at the score then, and the others come there together.
         const isLate = late > 0 && won.length > 0
@@ -252,7 +254,7 @@ export function faultsOf(evening: Evening): Fault[] {
     const waits = waitsAt(evening, from, from + ms)
     faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}${waits > OVERFULL ? `. WORK WAITED ${waits} % OF THAT TIME ON THE MACHINE: this may be its fault and not the game's` : ''}` })
   }
-  for (const { match, engine } of enginesOf(evening)) if (evening.engine && engine !== evening.engine) faults.push({ kind: 'other engine', who: 'all', what: `match ${match} was played by ${engine}, and ${evening.engine} was asked for` })
+  for (const { match, engine } of enginesOf(evening)) if (evening.engine && engine !== evening.engine && engine !== `${evening.engine} and ${SERVED}`) faults.push({ kind: 'other engine', who: 'all', what: `match ${match} was played by ${engine}, and ${evening.engine} was asked for` })
   for (const { guest: { name } } of all.filter(came => of(came, 'did').some(({ what }) => what.startsWith('has to press')))) faults.push({ kind: 'waited', who: name, what: 'pressed PLAY GAME, and nothing came of it until he pressed once more' })
   const taken = takeOvers(evening)
   for (const { who, game, from } of taken) if (from < FIRST) faults.push({ kind: 'taken over', who, what: `loses his army to a computer at frame ${from} of match ${game}, before he has played for ten seconds` })
@@ -305,4 +307,5 @@ export const PLANTS = {
   thrown: (evening: Evening): boolean => faultsOf(evening).some(({ kind }) => kind === 'thrown out'),
   stop: (evening: Evening): boolean => faultsOf(evening).some(({ kind, who, what }) => kind === 'standstill' && /player|,/.test(who) && !/gone|behind/.test(what)),
   bit: (evening: Evening): boolean => partings(evening).length > 0,
+  over: (evening: Evening): boolean => evening.all.every(came => new Set(of(came, 'match').filter(({ game }) => game === 1).map(({ engine }) => engine)).size === 2),
 }

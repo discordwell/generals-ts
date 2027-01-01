@@ -1,14 +1,17 @@
 // Pages that work a match out for their room (src/host/machine.ts), as the relay sees them. For a room such a page is a machine like any other: machines.ts says to it what to play and hears how it stands. What differs is that the page calls, that the lines of the guests end
 // here and go on over its own, and that it may be gone at any moment: a player closes his tab. So the relay keeps what the page writes down of the match, without reading it, and when the page is gone another one of the room goes on from there.
+// What the program beside the relay writes down lies on the disk too: played.ts.
 
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
+import { join } from 'node:path'
 import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
 import { type Free, fromMachine, toMachine } from '../../src/net/machines.ts'
 import { BROUGHT, type FromPage, fromPage, LANES, LARGE_PIECE, MOST_KEPT, MOST_SAID, PAGE_HOST, SAVED, type ToPage, toPage } from '../../src/net/pagehost.ts'
 import type { Hears, Way } from './called.ts'
 import { PageDoor, stamped } from './pagedoor.ts'
+import { type Kept, Played, playedIn } from './played.ts'
 import { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds: so long a line that has broken off may take to come back, so long a page may say nothing, until another one goes on with the match, and between two looks. */
@@ -36,8 +39,6 @@ const LONGEST_REST = { leads: 5000, follows: 60_000 } as const
 /** So many states as the page that plays keeps itself */
 const MOST_STATES = 8
 export const MOST_OF_PAGE = MOST_SAID + 1000
-
-interface Kept { isPacked: boolean; pieces: Uint8Array[]; size: number }
 
 /** One page that can play. */
 class Page {
@@ -103,6 +104,8 @@ export class PageMatch implements Way {
   private opening: Uint8Array[] = []
   private missed: Uint8Array[] = []
   private readonly files = new Map<string, Kept>()
+  /** The same on the disk, while the program beside the relay plays it. */
+  private lies: Played | null = null
   /** Who cannot or will not play this match, and what speaks against the others: each fault of their programs, and that they are too slow. */
   private readonly out = new Set<Page>()
   private readonly against = new Map<string, number>()
@@ -158,6 +161,7 @@ export class PageMatch implements Way {
     this.page = this.second = null
     this.guests.close()
     this.files.clear()
+    this.lies?.clear()
     this.pages.forget(this)
     this.onClosed()
   }
@@ -208,6 +212,13 @@ export class PageMatch implements Way {
     this.second = null
     this.word = ''
     this.beganAt = this.pages.now()
+    if (!this.pages.isOwn(page.token)) {
+      this.lies?.clear()
+      this.lies = null
+    } else if (!this.lies) {
+      this.lies = this.pages.placeFor(this.name)
+      this.lies?.begin(this.map, this.files)
+    }
     if (second) page.say({ kind: 'leads' })
     else {
       this.begin(page, false)
@@ -245,6 +256,13 @@ export class PageMatch implements Way {
     page.mayBring()
     this.beganAt = this.pages.now()
     page.say({ kind: 'again' })
+  }
+  /** The relay has begun anew, and with it the program that had the match. So much lies there of it. */
+  standsAgain(lies: Played, { map, files }: NonNullable<ReturnType<Played['read']>>): void {
+    this.name = lies.match
+    this.map = map
+    this.lies = lies
+    for (const [name, file] of files) this.files.set(name, file)
   }
   /** Its lines are whole again, and everything begins anew with them. */
   mends(page: Page): void {
@@ -343,23 +361,31 @@ export class PageMatch implements Way {
     if (does !== 'all' && !FILE.test(name)) return
     const file = this.files.get(name)
     // From now on there is more than that.
-    this.files.delete(BROUGHT)
-    if (does === 'all') this.files.clear()
-    else if (does === 'remove') this.files.delete(name)
-    else if (does === 'add' && file && !file.isPacked) {
+    if (this.files.delete(BROUGHT)) this.lies?.remove(BROUGHT)
+    if (does === 'all') {
+      for (const name of this.files.keys()) this.lies?.remove(name)
+      this.files.clear()
+    } else if (does === 'remove') {
+      this.files.delete(name)
+      this.lies?.remove(name)
+    } else if (does === 'add' && file && !file.isPacked) {
       if (name === 'match') this.second?.say({ kind: 'entries', bytes })
       file.pieces.push(bytes)
       file.size += bytes.length
+      this.lies?.add(name, bytes)
       if (file.pieces.length > 1000) file.pieces = [joined(file.pieces)]
     } else if (does === 'cut' && file) {
       const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true)
       file.pieces = [joined(file.pieces).slice(0, size)]
       file.size = Math.min(file.size, size)
+      this.lies?.cut(name, file.size)
     } else if (does === 'write' || does === 'add') {
       // Whoever plays along has missed something.
       if (name === 'match' && does === 'write' && this.second) this.losesSecond('the match is told anew')
-      this.files.set(name, { isPacked: false, pieces: [bytes], size: bytes.length })
-      for (const old of this.states.slice(MOST_STATES)) this.files.delete(old)
+      const all = { isPacked: false, pieces: [bytes], size: bytes.length }
+      this.files.set(name, all)
+      this.lies?.put(name, all)
+      this.leaves(MOST_STATES)
     }
     if (this.size > MOST_OF_MATCH) this.close()
   }
@@ -382,8 +408,17 @@ export class PageMatch implements Way {
       this.isSaved = false
       return
     }
-    this.files.set(name, { isPacked: true, pieces: coming.pieces, size })
-    for (const old of this.states.slice(STATES)) this.files.delete(old)
+    const all = { isPacked: true, pieces: coming.pieces, size }
+    this.files.set(name, all)
+    this.lies?.put(name, all)
+    this.leaves(STATES)
+  }
+  /** So many of the states, the newest. */
+  private leaves(count: number): void {
+    for (const old of this.states.slice(count)) {
+      this.files.delete(old)
+      this.lies?.remove(old)
+    }
   }
 }
 
@@ -443,6 +478,18 @@ export class Pages {
   /** The program beside the relay before any page: nobody closes it by mistake, and it has no line that could be bad. */
   worthOf(page: Page, host: string): number { return this.isOwn(page.token) ? 5e7 : page.worth(host) }
   forget(match: PageMatch): void { this.matches.delete(match) }
+  /** Where the matches lie that the program beside the relay plays. '': nowhere, and they end with it. */
+  private folder = ''
+  placeFor(match: string): Played | null { return this.folder === '' ? null : new Played(join(this.folder, match)) }
+  /** At the start, when the rooms stand again and before anybody comes: whose match lies here goes on with it. */
+  keepIn(folder: string): void {
+    this.folder = folder
+    for (const lies of playedIn(folder)) {
+      const kept = this.rooms.wordOf(lies.match) ? lies.read() : null
+      if (kept && this.finds) this.finds(lies.match).standsAgain(lies, kept)
+      else lies.clear()
+    }
+  }
   close(): void {
     clearInterval(this.clock)
     for (const match of [...this.matches]) match.close()

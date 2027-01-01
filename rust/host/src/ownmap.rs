@@ -1,6 +1,7 @@
 //! A map of the host's own: its folder as a ZIP archive, as his page packs it for the others (src/browser/page/ownmap.ts). It comes from a stranger, so nothing in it is believed, and the rules read no more of it than the map and what it changes of them.
 
 use files::{Disk, DiskEntry, inflateRaw};
+use std::sync::Arc;
 
 /// Bytes of it, unpacked
 const LARGEST: usize = 64 << 20;
@@ -57,6 +58,28 @@ impl OwnMap {
         let name = map.get(2..)?.rsplit(['/', '\\']).find(|word| !word.is_empty())?;
         (!name.starts_with('.')).then(|| format!("Maps\\{name}"))
     }
+    /// The player's folder with this map among his own, for whoever reads a whole folder
+    pub fn beside(self, folder: Arc<dyn Disk>, settings: &str) -> Option<Arc<dyn Disk>> {
+        let name = OwnMap::folder(settings)?.strip_prefix("Maps\\")?.to_string();
+        Some(files::withMaps(folder, Arc::new(Alone { name, map: self })))
+    }
+}
+/// A folder of maps in which this one alone lies
+struct Alone {
+    name: String,
+    map: OwnMap,
+}
+impl Disk for Alone {
+    fn list(&self, path: &str) -> Vec<DiskEntry> {
+        match path {
+            "" => vec![DiskEntry { name: self.name.clone(), isDirectory: true, size: 0, time: 0.0 }],
+            _ if path == self.name => self.map.list(""),
+            _ => Vec::new(),
+        }
+    }
+    fn read(&self, path: &str, offset: u64, buffer: &mut [u8]) -> usize {
+        path.strip_prefix(&self.name).and_then(|rest| rest.strip_prefix('/')).map_or(0, |file| self.map.read(file, offset, buffer))
+    }
 }
 impl Disk for OwnMap {
     fn list(&self, path: &str) -> Vec<DiskEntry> {
@@ -89,6 +112,19 @@ mod tests {
         assert_eq!((map.read("X.map", 295, &mut piece), &piece), (5, b"mmmmm\0\0\0"));
         assert_eq!(OwnMap::folder("US=1;M=07userdata/Maps/X;SD=1;").as_deref(), Some("Maps\\X"));
         assert_eq!(OwnMap::folder("US=1;M=07maps/..;SD=1;"), None)
+    }
+    #[test]
+    fn it_lies_among_the_maps_of_the_player() {
+        let own: Arc<dyn Disk> = Arc::new(OwnMap(vec![("game.dat".into(), vec![1])]));
+        let all = OwnMap::unpack(&packed()).and_then(|map| map.beside(own, "US=1;M=07userdata/Maps/X;SD=1;")).expect("a folder");
+        let names = |path: &str| all.list(path).into_iter().map(|it| it.name).collect::<Vec<_>>();
+        assert_eq!(
+            (names(""), names("Maps"), names("Maps/X")),
+            (vec!["game.dat".into(), "Maps".into()], vec!["X".into()], vec!["X.map".into(), "map.ini".into(), "solo.ini".into()])
+        );
+        let mut piece = [0; 2];
+        assert_eq!((all.read("Maps/X/X.map", 298, &mut piece), piece), (2, *b"mm"));
+        assert_eq!((all.read("game.dat", 0, &mut piece), all.read("Maps/XX.map", 0, &mut piece)), (1, 0))
     }
     #[test]
     fn nothing_of_a_damaged_one_is_believed() {

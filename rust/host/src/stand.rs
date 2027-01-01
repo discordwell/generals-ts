@@ -438,12 +438,13 @@ impl Stand {
         while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match ours.hear(net, event) {
                 Heard::Wish(Wish::Begin(next)) => return Some(next),
-                Heard::Wish(Wish::Along { of, settings, state }) => {
+                Heard::Wish(Wish::Along { of, settings, map, state }) => {
                     println!("plays match {of} along, {} KB of it were there", state.len() >> 10);
                     *along = Some(Along::begin(
                         of,
                         Files { folders: self.folders.clone(), system: self.files.clone(), threads: self.threads.clone() },
                         settings,
+                        map,
                         state,
                     ))
                 }

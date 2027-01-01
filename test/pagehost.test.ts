@@ -1,11 +1,15 @@
 // The relay's end of pages that work a match out for their room (tools/relay/pages.ts): who plays, what the next one gets, and where a guest's words go. The program itself is played by judge/pagehost.ts.
 
 import assert from 'node:assert/strict'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { fromBytes, toBytes } from '../src/net/bytes.ts'
+import { fromBytes, joined, toBytes } from '../src/net/bytes.ts'
 import { fromMachine, toMachine } from '../src/net/machines.ts'
 import { type FromPage, PIECE } from '../src/net/pagehost.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
+import type { Pages } from '../tools/relay/pages.ts'
 import { bytes, FakePage, hexOf, later, pagesOf, ROOM, room, setupOf, text, token } from './fakepages.ts'
 
 test('the wanted page plays, and nobody else before the relay has said what', () => {
@@ -252,12 +256,48 @@ test('a relay that has begun anew lets the page go on that has had the match, an
   assert.equal(machines.stateOf('room-3')?.seconds, 70)
   machines.close()
 })
+test('a match that the program beside the relay plays goes on when both have ended and begun anew, and lies nowhere once it is over', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'played-'))
+  const relay = (own: number, match = 'room-3'): { pages: Pages; machines: PlayingMachines } => {
+    const pages = pagesOf({ wordOf: name => (name === match ? token(42) : null), own: hexOf(own) }), machines = new PlayingMachines('', '')
+    machines.letPagesPlay(pages)
+    pages.keepIn(folder)
+    return { pages, machines }
+  }
+  const first = relay(1), before = new FakePage(first.pages, 1)
+  first.machines.begin(setupOf('room-3'), ROOM)
+  before.say({ kind: 'disk', does: 'write', name: 'match', bytes: bytes('the beginning, ') })
+  before.add('half a')
+  before.say({ kind: 'disk', does: 'cut', name: 'match', bytes: new Uint8Array(Uint32Array.of(15).buffer) })
+  before.add('two frames')
+  for (const step of [60, 120, 180]) before.keep(`state-${step}`, 70_000)
+  // Both end here without a word, and the next ones begin with what lies there.
+  const next = relay(2), again = new FakePage(next.pages, 2)
+  later(next.pages, 100, again)
+  const heard = again.take(), files = heard.flatMap(what => (what.kind === 'file' ? [what] : []))
+  assert.equal(heard.find(what => what.kind === 'begins')?.match, 'room-3')
+  assert.equal(text(joined(files.filter(({ name }) => name === 'match').map(({ bytes }) => bytes))), 'the beginning, two frames')
+  assert.deepEqual([...new Set(files.map(({ name }) => name))].sort(), ['match', 'state-120', 'state-180'])
+  assert.ok(!heard.some(({ kind }) => kind === 'said'), 'it is not begun a second time')
+  // When it is over nothing stays, nor when its room is gone.
+  next.machines.over('room-3')
+  next.machines.close()
+  assert.deepEqual(readdirSync(folder), [])
+  const third = relay(3)
+  new FakePage(third.pages, 3)
+  third.machines.begin(setupOf('room-3'), ROOM)
+  assert.deepEqual(readdirSync(folder), ['room-3'])
+  relay(4, 'another-1')
+  assert.deepEqual(readdirSync(folder), [])
+  rmSync(folder, { recursive: true })
+  for (const { pages } of [first, third]) pages.close()
+})
 test('a match that goes over to one machine while it runs is played along by a page, and led from there on', () => {
   const pages = pagesOf(), machines = new PlayingMachines('', '')
   machines.letPagesPlay(pages)
   const own = new FakePage(pages, 1), other = new FakePage(pages, 2), settings = setupOf('').settings
   const said = (page: FakePage): string => page.take().map(what => (what.kind === 'said' ? fromBytes(toMachine, what.bytes).kind : what.kind)).join(' ')
-  assert.equal(machines.along('room-4', ROOM, settings, new Uint8Array(9)), true)
+  assert.equal(machines.along('room-4', ROOM, settings, new Uint8Array(0), new Uint8Array(9)), true)
   assert.equal(said(own), 'begins starts saved along')
   assert.ok(machines.cameOf('room-4'), 'its program may take a while')
   machines.frames('room-4', bytes('frames'))
@@ -273,7 +313,7 @@ test('a match that goes over to one machine while it runs is played along by a p
 
   // As long as the pages of the room work it out themselves nobody has to take it over.
   const third = new FakePage(pages, 3)
-  assert.equal(machines.along('room-5', ROOM, settings, null), true)
+  assert.equal(machines.along('room-5', ROOM, settings, new Uint8Array(0), null), true)
   third.goes()
   later(pages, 1000, other)
   assert.equal(machines.cameOf('room-5'), null)

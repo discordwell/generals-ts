@@ -99,9 +99,11 @@ What heals once may not heal for ever: a computer whose memory turns bits does i
 
 On the computer of a player it goes on only with somebody who was not out of step himself. Where two differ and nobody can know who is right that is the host. What somebody says who only watches moves nothing.
 
-It stays as it was by the rules Original, where somebody who is gone loses (Tournament), with a mod or a map of the host's own, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.
+It stays as it was by the rules Original, where somebody who is gone loses (Tournament), with a mod or a map of a pack, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.
 
-`node tools/hostedroom.ts FOLDER --over` does it with two real pages, and says for how long each had nothing new to show.
+A map of the host's own goes to the relay as soon as it is chosen, so that the machine can have it.
+
+`node tools/hostedroom.ts FOLDER --over` does it with two real pages, and says for how long each had nothing new to show. `ONE_RUNS=1 node tools/evening.ts FOLDER --plant over --engine rust` does it in a whole evening, with the page or the download of a player as the machine. In one such evening of four, each over a line of his own, the pictures stood still for 0.7 s with no way to the relay, 1.2 s with 50 ms there and back, 2.7 s with 150 and 2 of 100 packets lost, and 3.1 s with 300.
 
 ## Going back
 

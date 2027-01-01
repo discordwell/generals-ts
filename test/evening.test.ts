@@ -173,6 +173,16 @@ test('an evening that was not played by the engine that was asked for has not pa
   for (const one of all) for (const saying of one.sayings) if (saying.kind === 'match' && saying.game === 1) saying.engine = 'rust'
   assert.deepEqual(faultsOf({ ...evening(...all), engine: 'rust' }).map(({ what }) => what), ['match 2 was played by ts, and rust was asked for'])
 })
+test('a match that one machine has from some moment on is no fault, and the plant for it is found when all are there', () => {
+  const all = [came(0), came(1), came(2)], goes = (one: Came): void => {
+    one.sayings.push({ at: 60_000, kind: 'match', game: 1, place: one.number, engine: 'server' })
+    one.sayings.sort((a, b) => a.at - b.at)
+  }
+  for (const one of all.slice(1)) goes(one)
+  assert.equal(PLANTS.over(evening(...all)), false)
+  goes(all[0]!)
+  assert.deepEqual([PLANTS.over(evening(...all)), faultsOf({ ...evening(...all), engine: 'ts' })], [true, []])
+})
 test('how fast a match went is told from its clock', () => {
   const all = [came(0), came(1)]
   for (const one of all) {

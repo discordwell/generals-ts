@@ -160,10 +160,10 @@ class Machine {
     this.coming = null
     gzip(Buffer.concat(coming.pieces), { level: 5 }, (error, bytes) => { if (!error) this.saved = { match, seconds, bytes } })
   }
-  along(match: string, settings: string, state: Uint8Array | null): void {
+  along(match: string, settings: string, map: Uint8Array, state: Uint8Array | null): void {
     this.came = { match, frame: 0, words: [] }
     for (let at = 0; state && at < state.length; at += PIECE) this.tell({ kind: 'saved', match, at, bytes: state.subarray(at, at + PIECE) })
-    this.tell({ kind: 'along', match, settings })
+    this.tell({ kind: 'along', match, settings, map })
   }
   /** What a machine has given of a match goes there before it begins. */
   begin(setup: Match, { bytes, absent }: { bytes: Uint8Array; absent: number[] }): void {
@@ -362,9 +362,9 @@ export class PlayingMachines implements Machines, Streams {
     for (const [name, { machines }] of [...this.own]) if (codeOf(name) === codeOf(match) && (machines[0]!.way as PageMatch).isDone) machines[0]!.way.close()
     return this.pages && this.pages.freeFor(codeOf(match)) !== null ? this.ownOf(match, this.pages) : undefined
   }
-  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean {
+  along(match: string, purpose: Purpose, settings: string, map: Uint8Array, state: Uint8Array | null): boolean {
     const machine = this.pairFor(purpose)?.machines.find(({ state }) => state), page = machine ? undefined : this.ownFor(match)?.machines[0]
-    ;(machine ?? page)?.along(match, settings, state)
+    ;(machine ?? page)?.along(match, settings, map, state)
     // Its program begins only now, and says nothing until then.
     page?.begins('')
     return (machine ?? page) !== undefined

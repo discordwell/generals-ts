@@ -45,8 +45,8 @@ export interface GuestOptions extends Guest {
   people: [first: number, later: number]
   /** In the room of each match, and when nobody comes any more the host starts all the same. */
   patience: number
-  /** One bit of his state becomes another one, so many seconds after the start. */
-  flips: number | null
+  /** One bit of his state becomes another one, so many seconds after the start, and again. */
+  flips: number[]
   /** He is thrown out so many seconds after the start, and does not come back: a fault that has to be found. */
   thrown: number | null
 }
@@ -125,6 +125,8 @@ class Visitor {
   private enteredAt = 0
   /** Of the matches by their number in the room: the first is 1. */
   private match = 0
+  /** Who has the frames of it */
+  private engine: Engines | null = null
   private matchesOver = 0
   private ended = ''
   private lastFrame = 0
@@ -346,6 +348,12 @@ class Visitor {
       if (this.moved) say({ kind: 'did', what: `is in the match again after ${((Date.now() - this.moved.at) / 1000).toFixed(0)} s, with his ${this.moved.with}, place ${me}` })
       this.moved = null
       say({ kind: 'match', game, place: me, engine: news.engine })
+      this.engine = news.engine
+    } else if (place === 'match' && game > 0 && news.engine !== this.engine && news.engine === 'server') {
+      // It has gone over to one machine while it ran: src/net/goesover.ts.
+      this.engine = news.engine
+      say({ kind: 'match', game, place: me, engine: news.engine })
+      say({ kind: 'did', what: `shows from now on what one machine says of match ${game}` })
     }
     if (place === 'match') {
       this.lastFrame = news.frame
@@ -448,15 +456,16 @@ class Visitor {
       const at = this.deeds.findIndex(({ at }) => second >= at)
       // Whoever still catches up is not struck by the next thing at once.
       if (at >= 0 && closed - frame < 30) return this.suffer(this.deeds.splice(at, 1)[0]!)
-      if (flips !== null && second >= flips) {
-        this.options.flips = null
-        await this.ask(() => {
+      if (flips.length > 0 && second >= flips[0]!) {
+        const seed = [7, 3][flips.length % 2]
+        flips.shift()
+        await this.ask(seed => {
           const { rust } = self as unknown as { rust?: { spoil(seed: number): string } }
-          if (rust && Engine.G.TheGameEngine!.m_logicElsewhere) return void rust.spoil(7)
+          if (rust && Engine.G.TheGameEngine!.m_logicElsewhere) return void rust.spoil(seed)
           const money = Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney()
           if (money.countMoney() % 2 === 0) money.deposit(1, false)
           else money.withdraw(1, false)
-        }, null)
+        }, seed!)
         return say({ kind: 'did', what: 'planted: one bit of his game is another one than the others have' })
       }
       if (thrown !== null && second >= thrown) {

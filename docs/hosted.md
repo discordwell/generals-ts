@@ -228,7 +228,9 @@ What a match costs that way, in the sixth minute of a war of hard computers on M
 | 8 people, 8 hard computers | full speed, 60 steps | 307, 176; 129 ms | 870 MB | 0.5 Mbit/s, 1.0 at most |
 | 4 people, 60 hard computers | **94 % with 30 steps, 73 % in the worst second** | 590, 406; 243 ms | 1,210 MB | 1 Mbit/s, 1.2 at most |
 
-So a home computer like that one, with the host's own page on it too, has room for sixteen armies, and not for sixty-four that all think. What lies between was not measured, and neither was a computer that people have at home.
+So such a computer carries sixteen armies that think, and not sixty-four. No page was open on it: what the host's own page takes comes on top. What lies between sixteen and sixty-four was not measured, and neither was a computer that people have at home.
+
+What it writes down of its match lies beside the rooms of the download, in `program/rooms/PORT/played` (`tools/relay/played.ts`): it ends with the relay, in the same process, and no page of a player has the match. When both begin anew it goes on from there. Killed in the second minute of a match of twelve and started three seconds later, all twelve were in it again 17 seconds after the last letter, and played it to its end (one trial, without browsers).
 
 It is not there when the download has not found Zero Hour by itself, so that the host has to choose its folder on the page. Then his page plays the match.
 

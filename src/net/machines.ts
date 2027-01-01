@@ -67,8 +67,8 @@ export const toMachine = message({
   saved: { match: text(40), at: uint, bytes: blob(PIECE) },
   /** For ten seconds from now on it says each second of the match as rust/warmap writes it, for the window of a stream. `wantsGround`: with the ground before it. */
   stream: { match: text(40), wantsGround: flag },
-  /** The pages of a room work this match out, and the machine shall play it along (goesover.ts): from the state of one of them, which has come as `saved` before, or from its first frame. */
-  along: { match: text(40), settings: text(MOST_SETTINGS) },
+  /** The pages of a room work this match out, and the machine shall play it along (goesover.ts): from the state of one of them, which has come as `saved` before, or from its first frame. `map`: as in the match that begins. */
+  along: { match: text(40), settings: text(MOST_SETTINGS), map: blob(MOST.file) },
   /** What is in the next frames: of each the length of its entries, four bytes, and these (entries.ts). */
   frames: { match: text(40), bytes: blob(MOST_FRAMES) },
   /** It leads the match from behind the last of them. */
@@ -143,7 +143,7 @@ export interface Machines {
   /** A match of this name begins. False: no machine is free. `saved`: it goes on with what a machine has given of it, and the people of these slots have not come. */
   begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean
   /** It plays a match along that the pages of its room work out, to lead it soon. `state`: as a page has given it, or null from the first frame on. False: no machine is free. */
-  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean
+  along(match: string, purpose: Purpose, settings: string, map: Uint8Array, state: Uint8Array | null): boolean
   frames(match: string, bytes: Uint8Array): void
   /** What it has come to since the last call. Null: it cannot play it along, or is gone. */
   cameOf(match: string): { frame: number; words: readonly { frame: number; sum: number }[] } | null

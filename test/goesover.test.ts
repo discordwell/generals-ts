@@ -15,7 +15,7 @@ class Machine implements Machines {
   /** What it has come to, and behind which frame. Null: it plays nothing along. */
   state: number | null = null
   frame = 0
-  from: { settings: string; state: Uint8Array | null } | null = null
+  from: { settings: string; map: Uint8Array; state: Uint8Array | null } | null = null
   whose = ''
   words: { frame: number; sum: number }[] = []
   /** It does not get on. */
@@ -33,8 +33,8 @@ class Machine implements Machines {
   sizeOf(): number { return 0 }
   readonly canPlayBeside = false
   freeFor(): ReturnType<Machines['freeFor']> { return this.state === null && this.led.length === 0 ? this.free : null }
-  along(match: string, _: unknown, settings: string, state: Uint8Array | null): boolean {
-    Object.assign(this, { whose: match, from: { settings, state }, since: state ? this.keptAt() : 0, state: state ? numberIn(state) : 0, frame: 0, words: [] })
+  along(match: string, _: unknown, settings: string, map: Uint8Array, state: Uint8Array | null): boolean {
+    Object.assign(this, { whose: match, from: { settings, map, state }, since: state ? this.keptAt() : 0, state: state ? numberIn(state) : 0, frame: 0, words: [] })
     return true
   }
   frames(match: string, bytes: Uint8Array): void {
@@ -85,11 +85,12 @@ class Machine implements Machines {
   save(): void {}
 }
 
-function evening(people: number, { oneRuns = true, size = 1 << 16, watch = null as number | null } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
+function evening(people: number, { oneRuns = true, size = 1 << 16, watch = null, values = {}, file }: { oneRuns?: boolean; size?: number; watch?: number | null; values?: Record<string, string>; file?: Uint8Array } = {}): { company: Company; machine: Machine; part(who: number): void; runs(): string | undefined } {
   const company = new Company(people, { size, ...(watch !== null && { watch }) }), [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
   const machine = new Machine(() => room!['game']!.saves.states.at(-1)!.frame)
   Object.assign(room!, { machines: machine, oneRuns })
-  company.tell({ kind: 'set', place: GAME, name: 'rules', value: '1' })
+  for (const [name, value] of Object.entries({ rules: '1', ...values })) company.tell({ kind: 'set', place: GAME, name, value })
+  if (file) company.host.offer(values.mapCRC!, file)
   company.wait(1)
   company.begin(5)
   const part = (who: number): void => {
@@ -156,6 +157,17 @@ test('without a state it plays the match from its first frame', () => {
   part(2)
   part(2)
   assert.deepEqual([machine.from?.state, machine.led.length], [null, 1])
+})
+
+test('a map of the host goes to the machine with the match, and without it the match stays with the pages', () => {
+  for (const hasCome of [true, false]) {
+    const { company, machine, part } = evening(3, { values: { mapCRC: '7 7 7', map: 'userdata/maps/mine/mine.map' }, file: hasCome ? Uint8Array.of(5, 6, 7) : undefined })
+    company.wait(70)
+    part(1)
+    part(1)
+    assert.deepEqual(machine.from?.map, hasCome ? Uint8Array.of(5, 6, 7) : undefined)
+    assert.deepEqual(machine.led.map(({ match }) => match.map), hasCome ? [Uint8Array.of(5, 6, 7)] : [])
+  }
 })
 
 test('a machine that is slow, or comes to something else than the players, never leads, and all go on', () => {

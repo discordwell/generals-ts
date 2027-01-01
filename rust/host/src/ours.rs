@@ -5,7 +5,7 @@ use crate::bytes::*;
 use crate::form::Ticket;
 use crate::log::Past;
 use crate::net::{Event, Link, Net, Number};
-use crate::setup::{MOST_TEXT, Setup};
+use crate::setup::{MOST_MAP, MOST_TEXT, Setup};
 use crate::{SPARE, STEER};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -98,6 +98,8 @@ pub enum Wish {
     Along {
         of: String,
         settings: String,
+        /// As in `Setup`
+        map: Vec<u8>,
         state: Vec<u8>,
     },
     /// What the room has in its next frames: along.rs
@@ -137,7 +139,7 @@ impl Wish {
             10 => Wish::Save { of: text(from, 40)? },
             11 => Wish::Saved { of: text(from, 40)?, at: uint(from)? as usize, bytes: blob(from, PIECE as u32)?.to_vec() },
             12 => Wish::Stream { of: text(from, 40)?, wantsGround: upTo(from, 1)? == 1 },
-            13 => Wish::Along { of: text(from, 40)?, settings: text(from, MOST_TEXT)?, state: Vec::new() },
+            13 => Wish::Along { of: text(from, 40)?, settings: text(from, MOST_TEXT)?, map: blob(from, MOST_MAP)?.to_vec(), state: Vec::new() },
             14 => Wish::Frames { of: text(from, 40)?, bytes: blob(from, MOST_FRAMES)?.to_vec() },
             15 => Wish::Leads(Setup::read(from)?),
             16 => Wish::Order { of: text(from, 40)?, slot: upTo(from, 63)? as u8, bytes: blob(from, MOST_FRAMES)?.to_vec() },
@@ -379,9 +381,9 @@ impl Ours {
                         let (of, saved) = std::mem::take(&mut self.saved);
                         Heard::Wish(Wish::Begin(Next { saved: if of == next.setup.name { saved } else { Vec::new() }, ..next }))
                     }
-                    Ok(Wish::Along { of, settings, .. }) => {
+                    Ok(Wish::Along { of, settings, map, .. }) => {
                         let (whose, state) = std::mem::take(&mut self.saved);
-                        Heard::Wish(Wish::Along { state: if whose == of { state } else { Vec::new() }, of, settings })
+                        Heard::Wish(Wish::Along { state: if whose == of { state } else { Vec::new() }, of, settings, map })
                     }
                     Ok(wish) => {
                         self.asked = Some(link);
@@ -536,7 +538,7 @@ mod tests {
         assert_eq!(ground("abc-2", &[1, 2, 3]), line(17));
         assert_eq!(second("abc-2", &[(7, "Zoë".into())], &[4, 5]), line(18));
         let along = [
-            Wish::Along { of: of(), settings: "S=HP1:;".into(), state: Vec::new() },
+            Wish::Along { of: of(), settings: "S=HP1:;".into(), map: vec![80, 75], state: Vec::new() },
             Wish::Frames { of: of(), bytes: vec![2, 0, 0, 0, 1, 4] },
             Wish::Leads(setup),
             Wish::Order { of: of(), slot: 3, bytes: vec![9] },

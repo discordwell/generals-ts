@@ -129,10 +129,12 @@ export class Rooms {
     const entry = relay.entryOf(code)
     return `${entry !== 'none' && this.isOwner(request) ? 'open' : entry} ${relay.slotsOf(code)} ${relay.missingFor(code, token)}`.trim()
   }
-  /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. */
-  keepIn(disk: Disk): number {
+  /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. `played`: the folder for the matches that the program beside this relay plays. */
+  keepIn(disk: Disk, played = ''): number {
     this.relay.shelf = disk
-    return disk.bringBack(this.relay, this.now())
+    const count = disk.bringBack(this.relay, this.now())
+    if (played !== '') this.pagesThatPlay?.keepIn(played)
+    return count
   }
   /** The same for one of two relays that stand by for each other: twin.ts. `address` is that of the other one, and `key` the one that both have. Who comes before that one has answered has to wait. */
   async keepBoth(disk: Disk, address: string, key: string): Promise<number> {

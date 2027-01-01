@@ -1321,9 +1321,16 @@ export class RelayRoom {
     const [, sum, size] = /^([\da-f]{16}) (\d{1,8})\b/.exec(this.values.get('pack') ?? '') ?? []
     return sum === undefined || Number(size) > MOST.file ? '' : `pack ${sum}`
   }
-  /** That with a map of the host's own or of his pack, when a machine plays the matches of this room: it has only those of the game and ours. Its checksum is the name. */
+  /** That with a map of the host's own or of his pack, when a machine plays the matches of this room or may have to go on with one: it has only those of the game and ours. Its checksum is the name. */
   private nameOfMap(): string {
-    return this.values.get(ANTI_MAPHACK) === '1' && (isOwnMap(this.values.get('map') ?? '') || this.values.get('mapOf') === 'pack') ? this.values.get('mapCRC') ?? '' : ''
+    const { values } = this, isOfPack = values.get('mapOf') === 'pack', isOwn = isOwnMap(values.get('map') ?? '')
+    const isWanted = values.get(ANTI_MAPHACK) === '1' ? isOwn || isOfPack : isOwn && !isOfPack && this.oneRuns && this.machines !== null
+    return isWanted ? values.get('mapCRC') ?? '' : ''
+  }
+  /** That map, when all of it is here. Null: it needs none, or has not come. */
+  private get map(): File | null {
+    const file = this.files.get(this.nameOfMap())
+    return file && file.have === file.size ? file : null
   }
   /** What the machine that plays the next match has to have of the host and has not yet */
   private get lacking(): string[] {
@@ -1650,11 +1657,12 @@ export class RelayRoom {
   goOver(): boolean {
     const { game, machines, values, wentOverAt, purpose } = this
     if (this.over || wentOverAt !== null) return true
-    if (!this.oneRuns || !machines || this.played || game?.phase !== 'playing' || !game.hasStates || values.get('rules') !== '1' || values.get(OTHER_GAME) || isOwnMap(values.get('map') ?? '') || values.get('mapOf') === 'pack') return false
+    if (!this.oneRuns || !machines || this.played || game?.phase !== 'playing' || !game.hasStates || values.get('rules') !== '1' || values.get(OTHER_GAME) || values.get('mapOf') === 'pack') return false
+    if (this.nameOfMap() !== '' && !this.map) return false
     const free = game.whenGone === 'lost' || game.whenGone === 'allies' || this.next < this.triesAgainAt ? null : this.free
     if (free === null) return false
     this.overOn = free
-    this.over = GoesOver.begin(game, machines, this.nameOfMatch, purpose, this.settingsNow, slotsIn(this.setupNow), this.next)
+    this.over = GoesOver.begin(game, machines, this.nameOfMatch, purpose, this.settingsNow, joined(this.map?.pieces ?? []), slotsIn(this.setupNow), this.next)
     return this.over !== null
   }
   private get nameOfMatch(): string { return `${this.code}-${this.games}` }
@@ -1673,7 +1681,7 @@ export class RelayRoom {
       this.triesAgainAt = now + GOES_OVER.again
       return
     }
-    const members = this.members.filter(member => this.sees(member)), name = this.nameOfMatch, tickets = new Map(members.map(({ token }) => [token, this.random(16)])), match = this.matchOf(name, this.games, this.settingsNow, members, tickets, null)
+    const members = this.members.filter(member => this.sees(member)), name = this.nameOfMatch, tickets = new Map(members.map(({ token }) => [token, this.random(16)])), match = this.matchOf(name, this.games, this.settingsNow, members, tickets, this.map)
     game!.finish(now)
     over!.finish()
     machines!.leads(match)
@@ -1704,7 +1712,7 @@ export class RelayRoom {
     const { slots, values, machines } = this, members = this.members.filter(member => this.sees(member))
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
     const settings = settingsOf({ seats: slots, values }, this.seed, this.textOfSet())
-    const match = this.matchOf(name, game, settings, members, tickets, saved ? null : this.files.get(this.nameOfMap()) ?? null)
+    const match = this.matchOf(name, game, settings, members, tickets, saved ? null : this.map)
     const hasBegun = this.free !== null && machines!.begin(match, this.purpose, saved)
     if (!hasBegun && this.mainCode !== '') {
       // It has gone meanwhile: then each of them works it out.

@@ -1,5 +1,6 @@
 // The page and the rooms, in a thread of their own: whoever marks a text in a window of Windows halts the thread that writes there, and no game may stand still for that.
 
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
 import type { AddressInfo } from 'node:net'
@@ -53,6 +54,8 @@ const COMES_BACK = 8000
 
 /** Where running games are kept. A link has the port in it, so they can only go on at the same one. */
 export const keptAt = (folder: string, port: number): string => join(folder, 'rooms', String(port))
+/** And the matches that the program itself plays for all: plays.ts. */
+const playedAt = (folder: string, port: number): string => join(keptAt(folder, port), 'played')
 
 /** What the thread of the window says to this one when it begins. */
 export interface HostOptions {
@@ -105,6 +108,7 @@ export function serve(folder: string, { port: wanted, hasList, word, own }: Host
     else if (message.kind === 'files') page.beside = message.address
     else if (message.kind === 'forget') {
       disk?.clear()
+      rmSync(playedAt(folder, port), { recursive: true, force: true })
       say({ kind: 'forgotten' })
     } else say({ kind: 'stands', code: relay.stand() })
   })
@@ -119,7 +123,7 @@ export function serve(folder: string, { port: wanted, hasList, word, own }: Host
   server.on('listening', () => {
     const { port } = server.address() as AddressInfo
     disk = new Disk(keptAt(folder, port))
-    const isBack = rooms.keepIn(disk) > 0
+    const isBack = rooms.keepIn(disk, playedAt(folder, port)) > 0
     const { codes } = relay
     say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack, mayPlay: relay.oneRuns })
     if (isBack) setTimeout(() => relay.isOwnerHere || say({ kind: 'alone' }), COMES_BACK)
