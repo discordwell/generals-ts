@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import type { Client } from '../src/net/client.ts'
+import type { Machines } from '../src/net/machines.ts'
 import { FIXED, GAME, LISTED, SLOTS, type UpLetter, upLetter, upPacket } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
@@ -429,16 +430,34 @@ function anyLetter(random: () => number): UpLetter {
   }
 }
 
+/** And what stands beside the letters in a packet: how far he is, and parts of a state that nobody may have asked for. */
+function anyPacket(random: () => number, frames: number): Uint8Array {
+  const number = (most: number): number => Math.floor(random() * (most + 1)), near = (): number => Math.max(0, frames + number(40) - 20), is = (): boolean => random() < 0.3
+  const game = 1 + number(2), bytes = new Uint8Array(number(30)), word = number(0xFFFFFFFF)
+  return toBytes(upPacket, {
+    ...(is() && { ping: { id: number(9), delay: word } }), ...(is() && { confirmed: number(3000) }), ...(is() && { frames: { game, took: number(2), confirmed: number(3000), ran: near(), behind: number(60) } }),
+    ...(is() && { loses: { more: number(2), isMissing: is() } }), ...(is() && { state: { game, frame: near(), size: [0, 30, 20_000, 32 << 20][number(3)]!, at: number(40), stamp: word, bytes } }), ...(is() && { hasState: { game, frame: near(), has: number(20_000), stamp: word, held: number(100) } }),
+  })
+}
+
 test('no letter that anybody can write ends a room by a fault of the relay, not even when all of them write, the host too', t => {
   const faults = t.mock.method(console, 'error', () => {})
   let games = 0
   const kinds = new Set<string>()
-  for (let seed = 1; seed <= 15; ++seed) {
+  const first = Number(process.env.SEED ?? 1), last = first + Number(process.env.SEEDS ?? 15)
+  for (let seed = first; seed < last; ++seed) {
     const company = new Company(4, { size: seed % 2 * 20_000 }, seed), relay = company.service.relay!, { random } = company.world
-    if (seed % 3 === 0) relay.machines = null
+    // Where a machine plays the match of some rooms it may say anything too.
+    const machines: Machines = {
+      areThere: true, begin: () => random() < 0.9, stateOf: () => (random() < 0.3 ? null : { seconds: 100, isOver: random() < 0.02, back: random() < 0.5 ? 60 : 0, isRefused: random() < 0.02 }),
+      seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {},
+    }
+    for (const robot of company.robots) robot.ordersInMinute = 0 // They count their orders, and here each of them has changed his page.
+    if (seed % 3 === 0) for (const { room } of relay['rooms'].values()) Object.assign(room, { machines })
     company.begin(3)
     for (let round = 0; round < 60; ++round) {
       for (const robot of company.robots) {
+        if (random() < 0.3 && !robot.client.closed && robot.client.room) robot.client['line']?.send(anyPacket(random, robot.client.progress.closed))
         const count = Math.floor(random() * 6)
         for (let i = 0; i < count && !robot.client.closed; ++i) {
           const letter = anyLetter(random)
@@ -459,4 +478,30 @@ test('no letter that anybody can write ends a room by a fault of the relay, not 
     assert.deepEqual(faults.mock.calls.map(({ arguments: [what] }) => String((what as Error).stack ?? what).split('\n').slice(0, 4).join(' ')), [], `seed ${seed}`)
   }
   assert.ok(games > 20 && kinds.size >= 30, `${games} games, ${kinds.size} kinds of letters`)
+})
+
+test('a room in which the relay meets a fault of its own goes on from what is kept of it, unless it meets it again', t => {
+  const faults = t.mock.method(console, 'error', () => {})
+  const company = new Company(3, { size: 20_000 }), relay = company.service.relay!
+  const breakAt = (times: number): void => {
+    for (const { room } of relay['rooms'].values()) {
+      const step = room.step.bind(room)
+      room.step = now => {
+        if (--times === 0) throw new TypeError('a fault of ours')
+        step(now)
+      }
+    }
+  }
+  company.begin()
+  company.wait(20)
+  const { code, game } = company.room, before = company.frames()[0]!
+  breakAt(3)
+  company.wait(10)
+  assert.equal(faults.mock.callCount(), 1)
+  assert.deepEqual([company.room.code, company.room.game, company.room.phase, company.room.host], [code, game, 'playing', 0])
+  assert.ok(company.isSame() && company.frames().every(ran => ran > before + 100), `${before}, ${company.frames()}`)
+  breakAt(3)
+  company.wait(10)
+  assert.deepEqual(company.robots.map(({ client }) => client.closed), ['no room', 'no room', 'no room'])
+  assert.deepEqual([relay['rooms'].size, [...company.service.files.keys()]], [0, []])
 })

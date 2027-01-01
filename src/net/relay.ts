@@ -56,7 +56,11 @@ interface Kept {
   maker: string
   madeAt: number
   usedAt: number
+  /** When it had to stand again after a fault of this program. */
+  mendedAt: number
 }
+/** In so many milliseconds that helps once. What comes again so soon is in what was kept too. */
+const MENDED = 60_000
 
 /** Bytes a second that go to a player in a small room, and to one in a larger room, with so many more for each who plays with him: with the heads of all layers, by judge/netcost.ts. The line has other work too, and some lose packets. */
 const OF_FEW = 3700
@@ -112,7 +116,7 @@ export class Relay {
       const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, referees: this.referees })
       if (kept.isStanding) this.standing.set(code, room.games)
       for (const code of room.before) this.before.set(code, room)
-      this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now })
+      this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now, mendedAt: -Infinity })
       return size
     } catch (error) {
       if (!(error instanceof Malformed)) throw error
@@ -290,7 +294,7 @@ export class Relay {
   }
   private add(code: string, address: string, maker: string, now: number): Kept {
     const games = this.standing.get(code)
-    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees }), address, maker, madeAt: now, usedAt: now }
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees }), address, maker, madeAt: now, usedAt: now, mendedAt: -Infinity }
     this.rooms.set(code, kept)
     return kept
   }
@@ -304,7 +308,7 @@ export class Relay {
       } catch (error) {
         // A fault in one room must not end the games of the others.
         console.error(error)
-        this.end(kept)
+        if (!this.mend(kept, now)) this.end(kept)
       }
       next = Math.min(next, kept.room.wakes)
     }
@@ -338,6 +342,28 @@ export class Relay {
   endLargest(): void {
     const { largest } = this
     if (largest) this.end(largest.kept)
+  }
+  /** Every frame that anybody has is on the shelf, so the room goes on from there as after a crash, and its pages come back by themselves. False: it has to end. */
+  private mend(kept: Kept, now: number): boolean {
+    const { room, address, maker, madeAt, mendedAt } = kept, { code } = room
+    const bytes = now - mendedAt > MENDED ? this.shelf?.read(code) : null
+    if (!bytes) return false
+    this.rooms.delete(code)
+    try {
+      const size = this.again(bytes, now)
+      if (size === null) return false
+      if (size < bytes.length) this.shelf!.begin(code, bytes.slice(0, size))
+    } catch (error) {
+      console.error(error)
+      return false
+    }
+    Object.assign(this.rooms.get(code)!, { address, maker, madeAt, mendedAt: now })
+    room.leave()
+    for (const { connection } of room.members) {
+      connection?.close()
+      if (connection) this.peers.delete(connection)
+    }
+    return true
   }
   private end({ room }: Kept, isGivenAway = false): void {
     this.rooms.delete(room.code)

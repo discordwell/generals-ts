@@ -1067,6 +1067,10 @@ export class RelayRoom {
       played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [],
     }
   }
+  /** Another one stands in its place, and has what is on the shelf. */
+  leave(): void {
+    this.judged?.referee?.end('over')
+  }
   /** The room is no more, here or at all. */
   forget(isGivenAway = false): void {
     if (this.kept) this.shelf!.remove(this.kept.name)

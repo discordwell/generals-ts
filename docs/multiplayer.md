@@ -61,6 +61,7 @@ written down before anybody gets it, which costs 6 microseconds, so no player ev
 - **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like (none ends with a zero): else the relay would have to read each game from its first frame.
 - **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). The relay takes it only when all of it is frames, but cannot know whether they are right. So it does that only after such a cut: when the machine has not been started again since the last frame was written, nothing is missing, and whoever says so has made it up. Whoever has something else than the others have gone on with gets the game from its beginning.
 - **Who comes back has a minute for it,** however short the others wait else: it was nobody's fault, and who has to open his page again needs some forty seconds for that and the map.
+- **A fault of the relay itself** in one room is like a crash for that room alone: it stands again from its file at once, and ends only when it meets the fault again within a minute. Other rooms do not notice.
 - **When the disk is full** the game goes on, and its file is given up until there is room again.
 
 `node judge/net.ts --random 1000 --crashes` lets the relay end at any moment of short games, also with files that have lost their end.
