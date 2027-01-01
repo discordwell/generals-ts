@@ -1237,7 +1237,7 @@ export class Robot {
     const start = await this.look()
     const home = start.mine.find(({ role }) => role === 'center')!
     this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + 200, y: home.y - 150 })
-    const units = async (): Promise<Thing[]> => (await this.look()).mine.filter(({ role, isInside }) => role === 'fighter' && !isInside)
+    const units = async (): Promise<Thing[]> => (await this.look()).mine.filter(({ role, isInside, isSelectable }) => role === 'fighter' && !isInside && isSelectable) // Who sits in a Stinger Site is nobody's to choose.
     const selected = async (): Promise<Thing[]> => (await this.look()).mine.filter(({ isSelected }) => isSelected)
     const pixel = (of: { x: number; y: number; z: number }): Promise<ReturnType<Eyes['project']>> => this.ask(({ x, y, z }) => eyes.project(x, y, z + 5), of)
     const buttonOf = async (command: string): Promise<Button | undefined> => (await this.look()).buttons.find(button => button.row === 'bar' && button.command === command && button.isEnabled)
@@ -1277,6 +1277,7 @@ export class Robot {
         const at = await pixel(unit)
         if (at.isInside && at.isFree && at.y < FLOOR - 20 && unit.isSelectable && unit.isIdle) inPicture.push({ ...at, id: unit.id, name: unit.name })
       }
+      if (inPicture.length === 0) return
       const xs = inPicture.map(({ x }) => x), ys = inPicture.map(({ y }) => y)
       await this.pull(Math.max(2, Math.min(...xs) - 25), Math.max(2, Math.min(...ys) - 25), Math.min(width - 3, Math.max(...xs) + 25), Math.min(FLOOR - 12, Math.max(...ys) + 25))
       const now = await selected()

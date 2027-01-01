@@ -562,10 +562,12 @@ export function makeEyes() {
       const begun = rounds
       const end = performance.now() + milliseconds
       let holds = false
-      isEnough = () => (holds ||= until?.() ?? false) || (rounds >= begun + pictures && performance.now() >= end)
+      const isOver = (): boolean => (holds ||= until?.() ?? false) || (rounds >= begun + pictures && performance.now() >= end)
+      isEnough = isOver
       Engine.WinMainFile.IsIconic = false
-      while (!isEnough()) await new Promise(resolve => setTimeout(resolve, 1))
-      isEnough = null
+      // Two can wait at a time: a key is still held while something else is looked for.
+      while (!isOver()) await new Promise(resolve => setTimeout(resolve, 1))
+      if (isEnough === isOver) isEnough = null
       Engine.WinMainFile.IsIconic = isHeld
       if (!until && milliseconds === 0) {
         waited.asked += pictures
