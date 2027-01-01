@@ -19,8 +19,8 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 
 | Key | |
 |---|---|
-| T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
-| R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. The port closes at the end, also when the window is closed in the middle of a game. After a crash it closes within an hour or as soon as the program starts again; in routers that open ports only for ever it is that start which closes it. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
+| T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router, and nothing in the link says who or where you are |
+| R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. That is the address of your line: whoever sees the link, as in a film of your screen, can aim at it. So take T when you stream. The port closes at the end, also when the window is closed in the middle of a game. After a crash it closes within an hour or as soon as the program starts again; in routers that open ports only for ever it is that start which closes it. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
 | C | copies the link that is good for most |
 | H | hides the links in this window, for whoever films his screen, or shows them again |
 | P | opens the page without a room, to play alone |

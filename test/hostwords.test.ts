@@ -31,5 +31,8 @@ test('each key of the window stands in docs/hosting.md, and the way in that asks
   const keys = [...new Set([...lines.matchAll(/\[([A-Z])\]/g)].map(([, key]) => key))], rows = [...text('../docs/hosting.md').matchAll(/^\| ([A-Z]) \|/gm)].map(([, key]) => key)
   assert.ok(keys.length > 5)
   assert.deepEqual(rows.toSorted(), keys.toSorted())
+  // On film the one link gives away where somebody lives, and the other does not.
+  assert.match(lines, /\[R\].*the link shows your address/)
+  assert.match(lines, /\[T\].*does not show your address/)
   assert.deepEqual(rows.slice(0, 2), keys.filter(key => key === 'T' || key === 'R'))
 })
