@@ -5,7 +5,9 @@
 //   --generals        Generals, the first game
 //   --armies 1,2,3    one game after the other, each with an entry of the list of armies in the skirmish menu; 0 is chance
 //   --aim win         win, lose: sells everything and attacks with what is left, or wait: looks at what the enemy does to him
-//   --map 5,9         entries of the list of maps, one for each game, --cash N entry of the list of starting cash, --foe N entry of the list of opponents
+//   --map 5,9         entries of the list of maps, or how they begin, one for each game, --cash N entry of the list of starting cash
+//   --foe 3,4         entries of the list of opponents, one for each game: 2 easy, 3 medium, 4 hard, --rivals 5,0 their armies, as in --armies
+//   --names           says the lists of maps, armies and opponents with their numbers, and ends
 //   --foes 3          so many computers, on the first map with room for them. On a map of --map no more than it has places
 //   --large           by the rules for large battles
 //   --seed 1          of the robot's own choices
@@ -24,12 +26,15 @@
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
 //   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
+//   --settings best   the settings of a player who has changed none. Without it all is as in the original
+//   --enhance 324     what of the better graphics is on, whatever the card can bear (src/rust/enhance.ts)
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { BEST } from '../src/browser/page/settings.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
 import { openGame, type Game } from './play.ts'
 
@@ -39,9 +44,9 @@ declare const rust: import('../src/rust/logic.ts').RustLogic
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
+    armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
-    draw: { type: 'string' }, rust: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
+    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (!folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
@@ -62,6 +67,11 @@ function dice(): number {
   let t = Math.imul(state ^ (state >>> 15), 1 | state)
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+/** One for each game: after the last one the first comes again. */
+const ofGame = (list: string, game: number, otherwise: number): number => {
+  const all = list.split(',')
+  return list === '' ? otherwise : Number(all[game % all.length])
 }
 const oneOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(dice() * list.length)]
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -240,14 +250,53 @@ class Robot {
     }
   }
 
-  /** From the main menu to the first frame of a skirmish. */
-  async begin(army: number, map = options.map === '' ? -1 : Number(options.map.split(',')[0])): Promise<void> {
+  /** From the main menu to the first frame of a skirmish. `game` counts them: what is chosen comes from the lists of the options. */
+  async begin(army: number, game = 0): Promise<void> {
     this.name = `army ${army}`
     this.rallied.clear()
     this.begun.clear()
     this.refused.clear()
     this.tried.clear()
     this.lastAttack = this.lastBuilding = this.saving = 0
+    await this.openSkirmish()
+    const chosen: string[] = []
+    const wanted = options.map.split(',')[game % options.map.split(',').length]!
+    let foes = Number(options.foes), map = wanted === '' ? -1 : Number(wanted)
+    const level = ofGame(options.foe, game, -1), rival = ofGame(options.rivals, game, 0)
+    if (wanted !== '' || foes > 1) {
+      await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
+      const plain = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+      if (Number.isNaN(map)) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => plain(text).startsWith(plain(wanted)))
+      if (map < 0) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => text.includes(`(${foes + 1})`))
+      const name = await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false)
+      chosen.push(name)
+      foes = Math.min(foes, Number(/\((\d+)\)/.exec(name)?.[1] ?? 8) - 1) // The game does not begin with more players than the map has places.
+      await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
+    }
+    chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
+    for (let i = 1; i <= foes; i++) {
+      if (level >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, level >= 0 ? level : 2))
+      if (rival > 0) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate${i}`, rival))
+    }
+    if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
+    await this.game.page.getByLabel('Rules', { exact: true }).selectOption(options.large ? 'Optimized' : 'Original')
+    if (options.large) chosen.push('large battles')
+    this.say(`chosen: ${chosen.join(', ')}`)
+    await this.shot('menu')
+    await this.press('SkirmishGameOptionsMenu.wnd:ButtonStart')
+    await this.untilPlaying()
+  }
+
+  /** The lists of the menu of a skirmish, each entry with its number. */
+  async names(): Promise<void> {
+    await this.openSkirmish()
+    await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
+    for (const name of ['SkirmishMapSelectMenu.wnd:ListboxMap', 'SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', 'SkirmishGameOptionsMenu.wnd:ComboBoxPlayer1']) {
+      console.log(`${name}: ${(await this.ask(name => eyes.rows(name), name)).map(({ text }, i) => `${i} ${text}`).join(', ')}`)
+    }
+  }
+
+  private async openSkirmish(): Promise<void> {
     if (!(await this.ask(() => eyes.window('SkirmishGameOptionsMenu.wnd:ButtonStart'), null))) {
       // The main menu waits for a move of the mouse.
       for (let tries = 0; tries < 40 && !(await this.ask(() => eyes.window('MainMenu.wnd:ButtonSinglePlayer'), null)); tries++) {
@@ -257,25 +306,6 @@ class Robot {
       await this.press('MainMenu.wnd:ButtonSinglePlayer', 40)
       await this.press('MainMenu.wnd:ButtonSkirmish', 60)
     }
-    const chosen: string[] = []
-    let foes = Number(options.foes)
-    if (map >= 0 || foes > 1) {
-      await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
-      if (map < 0) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => text.includes(`(${foes + 1})`))
-      const name = await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false)
-      chosen.push(name)
-      foes = Math.min(foes, Number(/\((\d+)\)/.exec(name)?.[1] ?? 8) - 1) // The game does not begin with more players than the map has places.
-      await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
-    }
-    chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
-    for (let i = 1; i <= foes; i++) if (Number(options.foe) >= 0 || i > 1) chosen.push(await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, Number(options.foe) >= 0 ? Number(options.foe) : 2))
-    if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
-    await game.page.getByLabel('Rules', { exact: true }).selectOption(options.large ? 'Optimized' : 'Original')
-    if (options.large) chosen.push('large battles')
-    this.say(`chosen: ${chosen.join(', ')}`)
-    await this.shot('menu')
-    await this.press('SkirmishGameOptionsMenu.wnd:ButtonStart')
-    await this.untilPlaying()
   }
 
   private async untilPlaying(from = 5, isRecording = false): Promise<void> {
@@ -1423,7 +1453,7 @@ mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
   ...(options.generals && { isGenerals: true }),
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust,
+  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
@@ -1442,12 +1472,12 @@ try {
   await game.page.mouse.move(width / 2, height / 2)
   await robot.skipFilms()
   const results: string[] = []
-  if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
+  if (options.names) await robot.names()
+  else if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
   else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
   else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
-    const maps = options.map.split(',')
-    await robot.begin(army, options.map === '' ? -1 : Number(maps[i % maps.length]))
+    await robot.begin(army, i)
     const { how, frame } = await robot.play()
     await robot.keep(how)
     await robot.leave(how)
