@@ -1712,9 +1712,9 @@ fn nearest(w: &W, pos: Coord3D, like: Obj, is: impl Fn(Obj) -> bool) -> Option<O
     getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, may).map(|(obj, _)| obj)
 }
 fn nearestOfType(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: PolygonTriggerRef) -> Option<Obj> {
-    let types = typesNamed(w, types);
+    let types = templatesNamed(w, types);
     let ground = w.the::<TerrainLogic>();
-    nearest(w, pos, like, |it| isNamed(w, it, &types) && ground.pointInTrigger(area, w[it].getPosition()))
+    nearest(w, pos, like, |it| isOneOf(w, it, &types) && ground.pointInTrigger(area, w[it].getPosition()))
 }
 /// Whom they go to, or None for nowhere. Where there is none of a whole list of types the original sends them all the same, to nobody: they walk to 0, 0, the corner of the map. Repair 5: they stay, and do what the script says next. The
 /// first game has no lists.
@@ -1843,8 +1843,8 @@ pub(crate) fn doTeamUseCommandButtonOnNearestBuildingClass(w: &mut Now, p: &[Par
     useOnNearest(w, p, false, |w, it| Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) && Object::isKindOf(w, it, KindOfType(p[2].getInt())))
 }
 pub(crate) fn doTeamUseCommandButtonOnNearestObjectType(w: &mut Now, p: &[Parameter]) {
-    let types = typesNamed(w, p[2].getString());
-    useOnNearest(w, p, true, |w, it| isNamed(w, it, &types))
+    let types = templatesNamed(w, p[2].getString());
+    useOnNearest(w, p, true, |w, it| isOneOf(w, it, &types))
 }
 /// The dearest enemy within this distance
 pub(crate) fn doSkirmishCommandButtonOnMostValuable(w: &mut Now, p: &[Parameter]) {

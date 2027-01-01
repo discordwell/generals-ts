@@ -75,9 +75,13 @@ pub(crate) fn findTemplate(w: &W, name: &[u8]) -> Option<ThingTemplateRef> {
     let rules = rules(w);
     Some(rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name)?)).filter(|it| it.is_some())
 }
-/// prepForPlayerCounting: those of them that there are
+/// Those of them that there are
+pub(crate) fn templatesNamed(w: &W, name: &AsciiString) -> Vec<ThingTemplateRef> {
+    typesNamed(w, name).iter().filter_map(|name| findTemplate(w, name)).collect()
+}
+/// prepForPlayerCounting
 fn templatesOf(w: &W, p: &Parameter) -> Vec<ThingTemplateRef> {
-    typesNamed(w, p.getString()).iter().filter_map(|name| findTemplate(w, name)).collect()
+    templatesNamed(w, p.getString())
 }
 /// The kinds of things that one parameter of a condition names
 #[derive(Debug)]
@@ -114,6 +118,11 @@ fn templatesFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<KindsNamed> {
 pub(crate) fn members<'w>(w: &'w W, team: Idx<Team>) -> impl Iterator<Item = Obj> + 'w {
     Team::members(w, team)
 }
+/// PartitionFilterThing: one of them, or what counts as the same, such as a general's own one in another skin
+pub(crate) fn isOneOf(w: &W, obj: Obj, types: &[ThingTemplateRef]) -> bool {
+    types.iter().any(|it| rules(w).isEquivalentTo(*it, w[obj].m_template))
+}
+/// Its name alone counts.
 pub(crate) fn isNamed(w: &W, obj: Obj, types: &[AsciiString]) -> bool {
     let name = templateName(w, obj);
     types.iter().any(|it| it == name)

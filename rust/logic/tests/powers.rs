@@ -396,7 +396,7 @@ fn a_bought_power_is_ready() {
     }
 }
 
-/// A script gives him the order of a button, and does not ask whether the power has loaded: in the original too.
+/// A script gives him the order of a button against some kind of thing, and does not ask whether the power has loaded: in the original too. Another skin of that kind counts as it.
 #[test]
 fn a_script_does_not_wait_for_a_power() {
     use Parameter_ParameterType as P;
@@ -407,6 +407,9 @@ fn a_script_does_not_wait_for_a_power() {
         let stops = m.ability(power, SpecialAbilityUpdateModuleData { m_effectDuration: 300, ..Default::default() });
         m.thing("soldier", &SOLDIER, stops);
         m.thing("house", &HOUSE, vec![]);
+        m.thing("cottage", &HOUSE, vec![]);
+        let [house, cottage] = [&b"house"[..], b"cottage"].map(|name| m.rules.TheThingFactory.find(m.rules.TheNameKeyGenerator.findKey(name).unwrap()));
+        m.rules.TheThingFactory[cottage].m_reskinnedFrom = house;
         let m_options = CommandOption::NEED_TARGET_ENEMY_OBJECT.0 as u32 | CommandOption::NEED_TARGET_NEUTRAL_OBJECT.0 as u32;
         let button = CommandButton { m_command: GUICommandType::GUI_COMMAND_SPECIAL_POWER, m_specialPower: power, m_options, ..Default::default() };
         m.rules.TheControlBar.m_commandButtons.put(m.rules.TheNameKeyGenerator.nameToKey(b"Stop"), button, false);
@@ -414,7 +417,7 @@ fn a_script_does_not_wait_for_a_power() {
         g.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
         let player = g.w.the::<PlayerList>().getNthPlayer(1);
         g.w[player].m_defaultTeam = Some(g.w.now_nobody(|w| players::addTeam(w, None, "his".into(), 1)));
-        let (house, soldier) = (g.put("house", 2, 0.0, 0.0), g.put("soldier", 1, -60.0, 0.0));
+        let (house, soldier) = (g.put("cottage", 2, 0.0, 0.0), g.put("soldier", 1, -60.0, 0.0));
         let words = [(P::TEAM, "his".into()), (P::COMMANDBUTTON_ALL_ABILITIES, "Stop".into()), (P::OBJECT_TYPE, "house".into())];
         let m_parms = words.into_iter().map(|(kind, word)| Parameter { m_string: word, ..Parameter::new(kind, 0) }).collect();
         let order = ScriptAction { m_actionType: ScriptAction_ScriptActionType::TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_OBJECTTYPE, m_parms };

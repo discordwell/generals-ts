@@ -275,7 +275,12 @@ impl SpectreGunshipUpdate {
                 && Object_getShroudedStatus(w, it, player) == ObjectShroudStatus::OBJECTSHROUD_CLEAR
                 && isFair(it)
         };
-        PartitionManager_closest(w, Around::Pos(*pos), radius, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, of, &mut allow).map(|(it, _)| it)
+        let (around, dc) = (Around::Pos(*pos), DistanceCalculationType::FROM_BOUNDINGSPHERE_2D);
+        if w.isExact() {
+            // Whoever covers the place is at 0 from it. Of several the original, which sorts them, takes the one that was found last.
+            return iterateObjectsNearToFar(w, around, radius, dc, allow).first().map(|(it, _)| *it);
+        }
+        PartitionManager_closest(w, around, radius, dc, of, &mut allow).map(|(it, _)| it)
     }
     fn aim(w: &mut W, this: Gunship, gattling: Option<Obj>) {
         let (d, me) = (Self::data(w, this), w.me().idx());
