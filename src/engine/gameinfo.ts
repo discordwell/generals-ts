@@ -700,8 +700,11 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   optionsString += slotListID
   optionsString += '='
   // Not in the C++, which has eight: of those behind them only as many as are not closed. So a game of eight is the same on a page that has room for more.
+  // In a room for more than eight two may play with colors that no game of eight has: then there is a ninth slot, closed or not, by which both engines know that.
+  const hasMoreColors = Array.from({ length: ROWS }, (_, i) => game.getConstSlot(i)).some(slot => slot?.isOccupied() && slot.getColor() >= ROWS)
+  const least = Math.min(MAX_SLOTS, hasMoreColors ? ROWS + 1 : ROWS)
   let count = MAX_SLOTS
-  while (count > ROWS && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
+  while (count > least && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
   for (let i = 0; i < count; ++i) {
     const slot = game.getConstSlot(i)
 

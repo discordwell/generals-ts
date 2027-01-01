@@ -21,12 +21,18 @@ const STYLE = `
   .many ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 1em; min-height: 0; margin: 0; padding: 0; list-style: none; line-height: 1 }
   .many li { display: grid; grid-template-columns: 2.1em minmax(0, 1.1fr) minmax(0, 1fr) 1.3em; align-items: center; gap: .5em; min-height: 0; padding: 0 .3em 0 0; border: 0; border-bottom: 1px solid #fff1; overflow: hidden }
   .many b { align-self: center; padding: .12em 0; border-radius: .15em; text-align: center; font-variant-numeric: tabular-nums }
+  .many .teams li { grid-template-columns: 2.1em 1em minmax(0, 1.1fr) minmax(0, 1fr) 1.3em }
+  .many .teams li :is(select, button) { grid-column: 3 / 5 }
+  .many .team { color: #e2a63b; font-weight: 700; text-align: center }
   .many li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25 }
   .many .name { font-weight: 600 }
   .many .army { color: #b9b5a8 }
   .many .mark { color: #7fd06a; font-weight: 700 }
   .many li.waits .name { color: #c9c4b4; font-weight: 400 }
   .many li.gone { opacity: .5 }
+  .many li.called { background: #c9503a }
+  .many li.called > span:is(.name, .army) { color: #fff }
+  .many .state button.says { padding: 0; border: 0; background: none; text-decoration: underline; text-decoration-color: #87847a; text-underline-offset: .2em }
   .many li.mine { outline: 1px solid var(--mark); outline-offset: -1px; background: #e2a63b30 }
   .many li:is(.open, .closed, .computer) :is(.name, .army) { color: #87847a; font-weight: 400 }
   .many li select, .many li button { grid-column: 2 / 4; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: #87847a; line-height: 1.25; text-align: left }
@@ -35,6 +41,9 @@ const STYLE = `
 
 /** So many can be chosen, by the host. */
 export const COUNTS = [USUAL_SLOTS, 12, 16, 24, 32, 48, SLOTS] as const
+/** What there is to choose, and how a team is called */
+const TEAMS = [0, 2, 4, 8, 16] as const
+const LETTERS = 'ABCDEFGHIJKLMNOP'
 const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']] as const
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
@@ -51,6 +60,7 @@ const write = (element: HTMLElement, text: string): void => void (element.textCo
 class Line {
   readonly element = make('li')
   private readonly number = make('b')
+  private readonly team = make('span', 'team')
   private readonly name = make('span', 'name')
   private readonly army = make('span', 'army')
   private readonly mark = make('span', 'mark')
@@ -65,13 +75,16 @@ class Line {
     this.select = choice(`Seat ${place + 1}`, [['open', 'Open'], ['closed', 'Closed'], ...LEVELS.map(([level, text]) => [level, `Computer, ${text}`] as const)])
     this.select.addEventListener('change', () => send({ kind: 'slot', place, becomes: this.select.value as 'open' }))
     this.sit = button('Open', () => send({ kind: 'sit', place }))
-    this.element.append(this.number, this.name, this.army, this.select, this.sit, this.mark)
+    this.element.append(this.number, this.team, this.name, this.army, this.select, this.sit, this.mark)
   }
-  show({ kind, name, color, army, level, isReady, isHost, isHere, place }: Row, { me, isHost: amHost, isOpen }: Seats, armies: ReadonlyMap<number, string>): void {
+  show({ kind, name, color, army, level, team, isReady, isHost, isHere, place }: Row, { me, isHost: amHost, isOpen, teams }: Seats, armies: ReadonlyMap<number, string>): void {
     const isPerson = kind === 'player', isChosen = !isPerson && amHost && isOpen
     this.element.className = [kind, isPerson && !(isReady || isHost) && 'waits', isPerson && !isHere && 'gone', place === me && 'mine'].filter(Boolean).join(' ')
     this.number.style.background = color === null || kind === 'open' || kind === 'closed' ? '#2a2922' : `#${color.toString(16).padStart(6, '0')}`
     this.number.style.color = color === null || kind === 'open' || kind === 'closed' ? '#87847a' : textOn(color)
+    this.team.hidden = teams === 0
+    write(this.team, team < 0 ? '' : LETTERS[team] ?? '')
+    this.team.title = team < 0 ? '' : `Team ${LETTERS[team]}`
     this.select.hidden = !isChosen
     this.select.value = kind === 'computer' ? level : kind
     this.sit.hidden = kind !== 'open' || amHost || !isOpen
@@ -79,6 +92,7 @@ class Line {
     write(this.name, isPerson ? name : kind === 'computer' ? 'Computer' : kind === 'open' ? 'Open' : 'Closed')
     write(this.army, isPerson ? armies.get(army) ?? '' : kind === 'computer' ? LEVELS.find(([it]) => it === level)?.[1] ?? '' : '')
     this.name.title = isPerson ? name : ''
+    this.army.title = this.army.textContent ?? ''
     write(this.mark, isPerson && (isReady || isHost) ? '✓' : '')
     this.mark.title = isHost ? 'Host' : isReady ? 'Ready' : ''
   }
@@ -109,12 +123,22 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   })
   mine.append(own, name, army, watch)
   // For all
-  const state = make('div', 'state'), says = make('span'), without = button('Start without them', () => send({ kind: 'start without' }))
-  state.append(says, without)
+  const state = make('div', 'state'), says = make('span'), missing = button('', () => {
+    isCalling = !isCalling
+    show()
+    canvas.focus()
+  }), without = button('Start without them', () => send({ kind: 'start without' }))
+  missing.className = 'says'
+  missing.title = 'Mark them in the list'
+  state.append(says, missing, without)
+  /** Those for whom the host waits stand out in the list, so that he can read them out. */
+  let isCalling = false
   // For the host
   const host = make('div', 'host'), count = choice('Players', COUNTS.map(it => [String(it), String(it)] as const)), map = button('', () => send({ kind: 'map' }))
+  const teams = choice('Teams', TEAMS.map(it => [String(it), it === 0 ? 'None' : String(it)] as const))
   count.addEventListener('change', () => send({ kind: 'count', count: Number(count.value) }))
-  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
+  teams.addEventListener('change', () => send({ kind: 'teams', teams: Number(teams.value) }))
+  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
   header.append(mine, state, host)
   all.append(header, list)
   all.hidden = true
@@ -156,12 +180,20 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
 
     const people = rows.filter(({ kind }) => kind === 'player'), waits = waitedFor(seats)
     const here = `${people.length} of ${rows.length}${watching.length > 0 ? `, ${watching.length} watching` : ''}`
-    write(says, `${here}. ${!isOpen ? 'They are playing.' : waits.length === 0 ? (people.length > 1 ? 'All are ready.' : '') : `Waiting for ${waits.length}: ${some(waits.map(({ name }) => name))}`}`)
-    says.title = [waits.length > 0 && `Waiting for ${waits.map(({ name }) => name).join(', ')}`, watching.length > 0 && `Watching: ${watching.join(', ')}`].filter(Boolean).join('\n')
+    const isWaiting = isOpen && waits.length > 0
+    write(says, `${here}. ${!isOpen ? 'They are playing.' : waits.length === 0 && people.length > 1 ? 'All are ready.' : ''}`)
+    says.title = watching.length > 0 ? `Watching: ${watching.join(', ')}` : ''
+    write(missing, `Waiting for ${waits.length}: ${some(waits.map(({ name }) => name))}`)
+    missing.hidden = !isWaiting
+    isCalling &&= isWaiting
+    for (const [i, row] of rows.entries()) lines[i]!.element.classList.toggle('called', isCalling && waits.includes(row))
     without.hidden = !isHost || !isOpen || waits.length === 0
     host.hidden = !isHost || !isOpen
     if (![...count.options].some(({ value }) => value === String(rows.length))) count.add(new Option(String(rows.length), String(rows.length)))
     count.value = String(rows.length)
+    teams.value = String(seats.teams)
+    for (const option of teams.options) option.hidden = option.disabled = Number(option.value) * 2 > rows.length
+    list.className = seats.teams > 0 ? 'teams' : ''
     write(map, seats.map)
     map.title = `Select map. This one has room for ${starts}.`
   }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { columnsFor, some, waitedFor } from '../src/browser/page/manywords.ts'
+import { G, NameKeyGenerator, teamsOfMap } from '../src/engine/all.ts'
 import { dealt } from '../src/net/dealt.ts'
 import { settingsOf } from '../src/net/machines.ts'
 import { COLORS, GAME, SLOTS, TEAMS, WATCHING } from '../src/net/protocol.ts'
@@ -132,4 +134,21 @@ test('the list says for whom the host waits, in few words, and takes as many col
   assert.equal(columnsFor(12, 1600, 400).columns, 2)
   assert.equal(columnsFor(64, 1650, 380).columns, 4)
   assert.ok(columnsFor(64, 1650, 380).size > 14)
+})
+
+test('who belongs together is said by the map: those who stand beside each other, and on a map that says nothing it goes by the numbers', () => {
+  const path = new URL('../maps/Cinder Lake/', import.meta.url), name = readdirSync(path).find(name => name.endsWith('.map'))!, bytes = new Uint8Array(readFileSync(new URL(name, path)))
+  const starts = new Map([['cinder', 16], ['bare', 12]])
+  Object.assign(G, {
+    TheNameKeyGenerator: new NameKeyGenerator(),
+    TheMapCache: { findMap: (map: string) => ({ m_numStarts: starts.get(map) }) },
+    TheFileSystem: { openFile: (map: string) => (map === 'cinder' ? { size: () => bytes.length, readEntireAndClose: () => bytes, close() {} } : null) },
+  })
+  for (const teams of [2, 4, 8]) {
+    const of = teamsOfMap('cinder', teams)
+    assert.equal(of.length, 16)
+    for (let team = 0; team < teams; team++) assert.equal(of.filter(it => it === team).length, 16 / teams)
+  }
+  assert.notDeepEqual(teamsOfMap('cinder', 2), Array.from({ length: 16 }, (_, i) => Math.floor(i / 8)))
+  assert.deepEqual(teamsOfMap('bare', 4), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3])
 })

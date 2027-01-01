@@ -111,6 +111,19 @@ test('a page that has room for sixty-four says a game of two as every other page
   }
 })
 
+test('two who play in a room for more than eight have its colors, and the engine is told that there are more than those of the files', () => {
+  Object.assign(G, {
+    TheGameState: { realMapPathToPortableMapPath: (path: string) => path }, TheMultiplayerSettings: { getNumColors: () => 64 }, ThePlayerTemplateStore: { getPlayerTemplateCount: () => 12 },
+    TheWritableGlobalData: { m_defaultStartingCash: new Money() }, TheMapCache: { getMapExtension: () => 'map', findMap: () => null },
+  })
+  const game = new SkirmishGameInfo(), slots = (): number => GameInfoToAsciiString(game).split('S=').at(-1)!.split(':').filter(slot => /^[HCOX]/.test(slot)).length
+  for (let i = 0; i < 2; i++) game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+  game.getSlot(0)!.setColor(7)
+  assert.equal(slots(), 8)
+  game.getSlot(0)!.setColor(11)
+  assert.equal(slots(), 9)
+})
+
 test('behind a match of many there are the eight colours of the files again, and no others', () => {
   const settings = new MultiplayerSettings()
   for (let i = 0; i < 8; i++) settings.newMultiplayerColorDefinition(`${i}`)

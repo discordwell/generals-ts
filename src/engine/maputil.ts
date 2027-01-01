@@ -22,7 +22,7 @@
 // passed over, and a missing MapCache.ini is no error. The rest of ParseSizeOnly behind its return, and with it m_data, is left out.
 
 import {
-  CRC, CachedFileInputStream, type ChunkInputStream, Coord3D, type DataChunkInfo, DataChunkInput, Dict, Dict_DataType, FileInfo, File_access, File_seekMode, G,
+  CRC, CachedFileInputStream, NAMEKEY, type ChunkInputStream, Coord3D, type DataChunkInfo, DataChunkInput, Dict, Dict_DataType, FileInfo, File_access, File_seekMode, G,
   GadgetListBoxAddEntryImage_GameWindow_Image_Int_Int_Int_Int_Bool_Color, GadgetListBoxAddEntryText, GadgetListBoxGetBottomVisibleEntry, GadgetListBoxGetColumnWidth,
   GadgetListBoxGetNumColumns, GadgetListBoxGetTopVisibleEntry, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected_GameWindow_Int_Int,
   GadgetListBoxSetTopVisibleEntry, GameMakeColor, type GameWindow, ICoord2D, INI, INILoadType, Image, ImageStatus, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4,
@@ -242,6 +242,28 @@ function loadMap(filename: string): boolean {
   MapUtilFile.m_mapDY = (MapUtilFile.m_height - 2 * MapUtilFile.m_borderSize) | 0
 
   return true
+}
+
+/**
+ * Not in the C++: for each start of a map the team to which it belongs when so many play against each other, from 0 on: those who stand beside each other. Our own maps say it among their own values, as teams4 = '1 2, 3 4, 5 6, 7 8'
+ * (docs/maps.md). On others it goes by the numbers.
+ */
+export function teamsOfMap(map: string, teams: number): number[] {
+  const starts = G.TheMapCache!.findMap(map)?.m_numStarts ?? 0, before = MapUtilFile.worldDict, stream = new CachedFileInputStream()
+  let sides: string[] = []
+  try {
+    if (stream.open(map)) {
+      const file = new DataChunkInput(stream)
+      file.registerParser('WorldInfo', '', ParseWorldDictDataChunk)
+      file.parse({ stream, size: stream.m_size, hasHeightMapData: false } satisfies MapLoadStreamInfo)
+      sides = MapUtilFile.worldDict.getAsciiString(NAMEKEY(`teams${teams}`), ref(false)).split(',')
+    }
+  } catch (error) {
+    console.warn(`${map} says nothing of its teams:`, error)
+  }
+  MapUtilFile.worldDict = before
+  const of = new Map(sides.flatMap((side, team) => side.trim().split(' ').map(number => [Number(number) - 1, team] as const)))
+  return Array.from({ length: starts }, (_, i) => (sides.length === teams ? of.get(i) : undefined) ?? Math.floor(i * teams / starts))
 }
 
 function resetMap(): void {

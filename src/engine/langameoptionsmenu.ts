@@ -90,6 +90,8 @@ export const LANGameOptionsMenuFile = {
   myName: '',
   /** The rows of this menu are hidden, since the page has a longer list. */
   isForMany: false,
+  /** So many points lower than usual the chat begins. */
+  lowered: 0,
   /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
   isAI: new Array<boolean>(ROWS).fill(false),
 }
@@ -328,12 +330,15 @@ export function lanUpdateSlotList(): void {
 
 /** What lies where the page has its list in a room for more than eight (src/browser/page/manyroom.ts). */
 const ROWS_OF_EIGHT = ['StaticTextTitle', 'StaticTextPlayers', 'StaticTextColor', 'StaticTextFaction', 'StaticTextTeam', 'StaticTextMapPreview', 'MapWindow', 'TextEntryMapDisplay', 'ButtonSelectMap']
-/** Shows or hides them, and says where they are: from the upper left corner to the lower right one, in points of the picture. Null: the menu is not there, or something lies over it. */
-export function roomForMany(isMany: boolean): { left: number; top: number; right: number; bottom: number } | null {
+/** With more rows than this the list needs height more than the chat does. */
+const TALL = 40
+/** Shows or hides them, and says where they are: from the upper left corner to the lower right one, in points of the picture. `rows`: so many has the page's list, or none. Null: the menu is not there, or something lies over it. */
+export function roomForMany(rows: number): { left: number; top: number; right: number; bottom: number } | null {
+  const isMany = rows > 0
   const parent = file.parentLanGameOptions
   if (!parent || file.mapSelectLayout) return null
-  const rows = [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept].flat()
-  const all = [...ROWS_OF_EIGHT.map(name => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(`LanGameOptionsMenu.wnd:${name}`))), ...rows].filter(window => window !== null)
+  const ofEach = [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept].flat()
+  const all = [...ROWS_OF_EIGHT.map(name => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(`LanGameOptionsMenu.wnd:${name}`))), ...ofEach].filter(window => window !== null)
   // Whoever comes back from the choice of a map shows them again, and so does a menu that fades in.
   if (isMany) for (const window of all) if (!window.winIsHidden()) window.winHide(true)
   if (!isMany && file.isForMany) {
@@ -347,7 +352,32 @@ export function roomForMany(isMany: boolean): { left: number; top: number; right
     window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
     Object.assign(box, { left: Math.min(box.left, corner.x), top: Math.min(box.top, corner.y), right: Math.max(box.right, corner.x + size.x), bottom: Math.max(box.bottom, corner.y + size.y) })
   }
+  if (isMany && rows > TALL !== file.lowered > 0) lowerChat(parent, box.bottom, rows > TALL)
+  box.bottom += file.lowered
   return G.TheShell!.top()?.m_update === LanGameOptionsMenuUpdate && !file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished() ? box : null
+}
+/** The chat gives half of its height to the list, and what lies between them goes down with it. Or it takes it back. */
+function lowerChat(parent: GameWindow, below: number, isLower: boolean): void {
+  const chat = file.listboxChatWindowLanGame!, corner = new ICoord2D(), size = new ICoord2D(), place = new ICoord2D()
+  chat.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
+  chat.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
+  const by = isLower ? Math.floor(size.y / 2) : -file.lowered, end = corner.y
+  const lower = (window: GameWindow): void => {
+    window.winGetPosition(refTo(place, 'x'), refTo(place, 'y'))
+    window.winSetPosition(place.x, place.y + by)
+  }
+  const lowerIn = (window: GameWindow): void => {
+    for (let child = window.winGetChild(); child; child = child.winGetNext()) {
+      child.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
+      if (child === chat) continue
+      if (corner.y >= below && corner.y < end) lower(child)
+      else if (corner.y < below) lowerIn(child)
+    }
+  }
+  lowerIn(parent)
+  lower(chat)
+  chat.winSetSize(size.x, size.y - by)
+  file.lowered += by
 }
 /** As if the button for it had been pressed. */
 export function chooseMapForMany(): void {
@@ -508,6 +538,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
   file.s_isIniting = true
   file.s_startsWithMap = ''
   file.isForMany = false
+  file.lowered = 0
   file.LANbuttonPushed = false
   file.LANisShuttingDown = false
 

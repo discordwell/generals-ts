@@ -25,7 +25,7 @@ import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
   ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
-  ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
+  ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
 import { dealt } from '../net/dealt.ts'
@@ -33,7 +33,7 @@ import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, type Room, SLOTS, slotsIn, type Seat, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import { type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, type Room, SLOTS, slotsIn, type Seat, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
@@ -659,9 +659,17 @@ export class LANRoom {
     // reset the start positions. Each player does it for himself.
     for (const { place, kind, values } of this.m_room!.seats) if (kind === 'computer' && values.get('start')) this.RequestSole(place, 'start', -1)
     const count = RTS.GENERALS ? ROWS : Math.min(md.m_numStarts, most), slots = slotsIn(this.m_room!)
+    if (this.teams() > 0) this.RequestTeams(count > ROWS ? this.teams() : 0, map)
     if (Math.max(count, ROWS) !== slots) this.m_lobby.tell({ kind: 'slots', count: Math.max(count, USUAL_SLOTS) })
     if (count <= ROWS) return this.adjustSlotsForMap(md)
     for (const { place, kind } of this.m_room!.seats) if (kind === 'closed') this.m_lobby.tell({ kind: 'slot', slot: place, becomes: 'open' })
+  }
+
+  /** How many teams there are in a room for many. 0: everybody plays for himself. */
+  teams(): number { return new Set((this.m_room!.values.get(TEAMS) || '').split(',').filter(team => team !== '')).size }
+  /** Nobody chooses one: it goes by the place, so that those who belong together stand together. Whoever wants to be with somebody sits down near him. */
+  RequestTeams(teams: number, map = this.m_currentGame.getMap()): void {
+    this.m_lobby.tell({ kind: 'set', place: GAME, name: TEAMS, value: teams > 1 ? teamsOfMap(map, teams).join() : '' })
   }
 
   /** What the host's page says in a room for many: only Optimized has room for them, and which color each place of the map has, neighbours as unlike as can be. */

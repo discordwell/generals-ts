@@ -34,6 +34,8 @@ export interface Seats {
   /** The name of the map, and how many it has room for */
   map: string
   starts: number
+  /** How many, or 0 */
+  teams: number
   /** Whoever has never chosen a name is asked for it. */
   asksName: boolean
 }
@@ -50,7 +52,7 @@ export type Wish =
   /** To an open slot, or null: to those who watch */
   | { kind: 'sit'; place: number | null }
   | { kind: 'count'; count: number } | { kind: 'map' } | { kind: 'fill'; level: Level | null } | { kind: 'slot'; place: number; becomes: 'open' | 'closed' | Level }
-  | { kind: 'start without' }
+  | { kind: 'teams'; teams: number } | { kind: 'start without' }
 
 /** As the game's own list of them has them, one of each side. */
 function armies(): Armies {
@@ -79,8 +81,8 @@ export class ManySeats {
   /** In each round */
   tell(): void {
     const lan = G.TheLAN, isMany = MAX_SLOTS > ROWS && (lan?.isMany() ?? false)
-    this.place(lan && MAX_SLOTS > ROWS ? roomForMany(isMany) : null, isMany)
     const room = isMany ? lan!.getRoom() : null
+    this.place(lan && MAX_SLOTS > ROWS ? roomForMany(room ? slotsIn(room) : 0) : null, isMany)
     if (room === this.room) return
     this.room = room
     if (room && !this.hasArmies) this.link.send('many armies', armies())
@@ -103,7 +105,7 @@ export class ManySeats {
     const asksName = !this.hasAsked && new LANPreferences().get('UserName') === undefined
     this.hasAsked = true
     return {
-      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
+      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
       rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, values }) => {
         const { color, team } = deal!(place)
         return {
@@ -124,6 +126,7 @@ export class ManySeats {
       case 'map': return chooseMapForMany()
       case 'fill': return wish.level ? lan.RequestFill('computer', wish.level) : lan.RequestFill('open')
       case 'slot': return this.change(room, wish.place, wish.becomes)
+      case 'teams': return lan.RequestTeams(wish.teams)
       case 'start without': return StartPressed(true)
     }
   }
