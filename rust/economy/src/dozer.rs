@@ -269,7 +269,7 @@ pub const fn primaryStates<T: Dozer>() -> [State<T>; 4] {
                 Continue
             },
             update: idle,
-            onExit: |w, this, _| w[this].work_mut().m_dozerMachine.m_idle.m_isMarkedAsIdle = false,
+            onExit: |w, this, _| markAsIdle(w, this, false),
             conditions: Of::<T>::IDLE,
             ..State::waits(dozerPrimary::IDLE, INVALID_STATE_ID, INVALID_STATE_ID)
         },
@@ -307,13 +307,24 @@ fn showWork(w: &mut W, set: bool) {
     w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_ACTIVELY_CONSTRUCTING, set)
 }
 
+/// For the button that finds an idle worker: he waits, and for which player
+fn markAsIdle<T: Dozer>(w: &mut W, this: Mine<T>, isIdle: bool) {
+    let player = Object::getPlayerIndex(w, w.me().idx()).map_or(0, |player| player as i32);
+    let idle = &mut w[this].work_mut().m_dozerMachine.m_idle;
+    if idle.m_isMarkedAsIdle != isIdle {
+        (idle.m_isMarkedAsIdle, idle.m_idlePlayerNumber) = (isIdle, if isIdle { player } else { -1 });
+        if isIdle {
+            clearMinesPerhaps(w, true)
+        }
+    }
+}
+
 /// DozerPrimaryIdleState::update
 fn idle<T: Dozer>(w: &mut W, this: Mine<T>) -> StateReturn {
     let (now, me, ai) = (w.getFrame(), w.me(), this.idx().up());
     let isIdle = AIInterface::isIdle(w, ai);
-    // For the button that finds an idle worker
     let isDead = w[me].isEffectivelyDead();
-    w[this].work_mut().m_dozerMachine.m_idle.m_isMarkedAsIdle = isIdle && !isDead;
+    markAsIdle(w, this, isIdle && !isDead);
     // if our actual real AI state machine is not idle we're doing something so let's reset our idle too long timestamp
     if !isIdle {
         w[this].work_mut().m_dozerMachine.m_idle.m_idleTooLongTimestamp = now

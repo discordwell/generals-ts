@@ -10,7 +10,7 @@ use std::fmt::Write;
 use std::sync::{Arc, Mutex, MutexGuard};
 use text::shown;
 use thing::ObjectMembers;
-use world::{Done, World};
+use world::{Done, Idx, UpdateModule, World};
 use xfer::{Result, XferJudge};
 
 /// The names of an object's pieces and their bytes, as hexadecimal digits
@@ -55,6 +55,7 @@ pub fn wantedOf(text: &str) -> BTreeMap<u32, Vec<u32>> {
 
 fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<XferJudge> {
     let mut judge = XferJudge::new(detail);
+    judge.leavesOut = true;
     w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut judge, names }))?;
     Ok(judge)
 }
@@ -85,7 +86,9 @@ fn look(w: &mut World, log: &mut Log, author: &str) {
             continue;
         }
         if before.len() != now.len() && !before.is_empty() {
-            let _ = writeln!(log.text, "w {id} {author}|{} pieces, now {}||", before.len(), now.len());
+            let _ = write!(log.text, "w {id} {author}|:{}", before.len());
+            before.iter().chain(&now).for_each(|(name, bytes)| _ = write!(log.text, "|{name}|{bytes}"));
+            log.text.push('\n')
         } else if !before.is_empty() {
             let _ = write!(log.text, "w {id} {author}");
             for ((name, now), (_, before)) in now.iter().zip(&*before).filter(|(now, before)| now.1 != before.1) {
@@ -98,7 +101,7 @@ fn look(w: &mut World, log: &mut Log, author: &str) {
 }
 fn drawn(w: &mut World, log: &mut Log) {
     for line in w.drawn.as_mut().map(std::mem::take).unwrap_or_default() {
-        let _ = writeln!(log.text, "d {line}");
+        let _ = writeln!(log.text, "{line}");
     }
 }
 fn done(w: &mut World, what: Done) {
@@ -106,9 +109,8 @@ fn done(w: &mut World, what: Done) {
     drawn(w, &mut log);
     match what {
         Done::Turn(module, sleep) => {
-            let owner = w.owner::<_, Object>(module).map_or(0, |owner| w.number(owner));
-            let author = format!("{}#{owner}", w.the::<ModuleClasses>().get(module.class()).class.name);
-            let _ = writeln!(log.text, "t {author} {}", sleep.clamp(1, 0x3fffffff));
+            let author = authorOf(w, module);
+            let _ = writeln!(log.text, "t {author} {}", sleep.min(0x3fffffff));
             look(w, &mut log, &author)
         }
         Done::Part(name) => {
@@ -124,7 +126,12 @@ pub fn listen(w: &mut World, rules: &Arc<Rules>, wanted: &BTreeMap<u32, Vec<u32>
     w.drawn = Some(Vec::new());
     *log() = Log { rules: Some(rules.clone()), ..Default::default() };
     watch(w, w.frame, wanted);
-    stand(w, rules)
+    let heap: Vec<String> = w.heap().map(|(module, frame)| format!("h {} {frame}", authorOf(w, module))).collect();
+    format!("{}{}\n", stand(w, rules), heap.join("\n"))
+}
+fn authorOf(w: &World, module: Idx<UpdateModule>) -> String {
+    let owner = w.owner::<_, Object>(module).map_or(0, |owner| w.number(owner));
+    format!("{}#{owner}", w.the::<ModuleClasses>().get(module.class()).class.name)
 }
 fn watch(w: &mut World, frame: u32, wanted: &BTreeMap<u32, Vec<u32>>) {
     let mut log = log();

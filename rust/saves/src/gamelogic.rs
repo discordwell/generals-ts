@@ -83,6 +83,7 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
     frame.xfer(&mut xfer)?;
     let heads = heads(bytes, &mut xfer)?;
     w.frame = frame;
+    w.the_mut::<GameLogic>().isInLoadGame = true;
 
     // Without the block of our own that says which teams there are they are nobody's, each with its number.
     for id in heads.iter().map(|head| head.team) {
@@ -102,7 +103,16 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
             return Err(Error("a template that the rules do not have"));
         }
         w.nextNumber(head.id);
-        let object = w.now(Obj::default(), |w| logic::construct(w, template, None, Default::default()));
+        let object = w.now(Obj::default(), |w| {
+            let object = logic::construct(w, template, None, Default::default());
+            // What its modules learn when they are made and no file has: whose missile it is, which upgrade a tower waits for.
+            for module in w[object].m_behaviors.clone().iter() {
+                if let Some(onObjectCreated) = moduleClass(w, *module).onObjectCreated {
+                    onObjectCreated(&mut w.be(object), *module)
+                }
+            }
+            object
+        });
         names.addObject(object, ObjectID(head.id as i32));
         objects.push(object)
     }
@@ -118,6 +128,11 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
         w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names })).map_err(|error| whose(w, object, error))?;
         if from.position() != head.block.len() {
             return Err(whose(w, object, Error("not all of it was read")));
+        }
+        // An area without a name, such as water, is an area too: here the original looks for it by no name. Elsewhere no name is no area.
+        if let (Some(more), Some(area)) = (w[object].m_more, names.areas.iter().position(|name| name.is_empty())) {
+            let nameless = w[more].m_triggerInfo.iter_mut().filter(|info| info.isInside != 0 || info.exited != 0);
+            nameless.filter(|info| info.pTrigger.is_none()).for_each(|info| info.pTrigger = PolygonTriggerRef::new(area))
         }
     }
     // in the order of the original's list
@@ -147,6 +162,12 @@ pub(crate) fn loadPostProcess(w: &mut World) {
             if !w[*object].testStatus(ObjectStatusTypes::OBJECT_STATUS_MASKED) {
                 PartitionManager_registerObject(w, *object)
             }
+        }
+        // The original has put each before the one that it has read before him, so its list goes the other way from now on, and the heap is made by it.
+        if w.isExact() {
+            w.the_mut::<GameLogic>().objects.reverse();
+            let turns: Vec<_> = list.iter().rev().flat_map(|object| logic::updateModules(w, *object)).collect();
+            w.restoreTurns(&turns)
         }
     });
 }
@@ -304,7 +325,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     names.attackInfos = crate::scriptengine::attackInfos(w);
     names
 }
-/// The objects as the original has them in its list: who came last is the first.
+/// The objects as the original has them in its list: who came last is the first, and behind them those who were loaded.
 pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, mut areas: Vec<u8>) -> Result<Vec<u8>> {
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     let mut xfer = XferSave::default();

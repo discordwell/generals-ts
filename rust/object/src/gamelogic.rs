@@ -47,6 +47,8 @@ pub struct GameLogic {
     pub m_frameObjectsChangedTriggerAreas: u32,
     /// TheCaveSystem: caves with the same number are one.
     pub m_tunnelTrackerVector: Vec<TunnelTracker>,
+    /// TheGameState->isInLoadGame()
+    pub isInLoadGame: bool,
 }
 impl Default for GameLogic {
     fn default() -> Self {
@@ -64,6 +66,7 @@ impl Default for GameLogic {
             m_showDynamicLOD: true,
             m_frameObjectsChangedTriggerAreas: 0,
             m_tunnelTrackerVector: Vec::new(),
+            isInLoadGame: false,
         }
     }
 }

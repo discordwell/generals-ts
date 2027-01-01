@@ -186,6 +186,7 @@ impl Object {
             match weapon {
                 Some(weapon) if hasWeaponInSlot => Snapshot::xfer(&mut w[weapon], xfer)?,
                 // A fault of the original: a dozer begins with what clears mines, and has it still after loading when he was at work and had put it away.
+                Some(_) if w.isExact() => {}
                 Some(weapon) => {
                     w[this].m_weaponSet.m_weapons[slot] = None;
                     w.give_back(weapon)

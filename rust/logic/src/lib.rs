@@ -156,15 +156,12 @@ fn destroyObject(w: &mut Now, object: Obj) {
 /// What GameLogic::update does around the `update` of a module.
 fn turn(w: &mut W, module: Mine<UpdateModule>) -> SleepTime {
     let class = moduleClass(w, module.idx().up());
-    if !w.the::<Holes>().hasTurn(module.idx().class()) {
-        return UPDATE_SLEEP_NONE;
-    }
     let disabled = w[w.me()].m_disabledMask;
     match class.update {
         Some(update) if !disabled.any() || class.disabledTypesToProcess.is_some_and(|types| disabled.testForAny(types(w, module.idx().up()))) => {
-            update(w, module)
+            if w.the::<Holes>().hasTurn(module.idx().class()) { update(w, module) } else { UPDATE_SLEEP_NONE }
         }
-        Some(_) => UPDATE_SLEEP_NONE, // default, if it is disabled.
+        Some(_) => 0, // default, if it is disabled: the next frame, as for 1, and the judge sees that there was no turn.
         None => UPDATE_SLEEP_FOREVER,
     }
 }

@@ -148,6 +148,7 @@ impl<T: world::Class> Machine<T> {
         if std::mem::replace(&mut machine.m_defaultStateInited, true) {
             return Failure;
         }
+        machine.m_defaultStateID = self.states[0].id;
         self.internalSetState(w, this, self.states[0].id, 0)
     }
 

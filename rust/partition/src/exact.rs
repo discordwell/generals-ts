@@ -311,7 +311,10 @@ pub fn update(w: &mut World, mut hear: impl FnMut(&mut Now, Obj, &crate::Contact
         if !isSolid(w, obj) || !isSolid(w, other) {
             continue;
         }
-        w.now(obj, |w| hear(w, other, &contact));
+        w.now(obj, |w| {
+            w.note(|w| format!("c {} {}", w.number(obj), w.number(other)));
+            hear(w, other, &contact)
+        });
         // Before checking the "other" case, make sure that the previous collision didn't absorb him.
         if !w[obj].isDestroyed() && !w[other].isDestroyed() {
             w.now(other, |w| hear(w, obj, &contact.flipped()))

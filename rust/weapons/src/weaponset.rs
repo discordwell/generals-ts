@@ -263,6 +263,12 @@ impl Object {
                 }
                 continue;
             };
+            // The original asks each weapon here how much is left in it, for its picture, and a weapon that is asked and has loaded notes that it has.
+            let status = w[weapon].statusAt(now);
+            if status != w[weapon].m_status && status != WeaponStatus::PRE_ATTACK {
+                let weapon = w.mine(weapon);
+                w[weapon].m_status = status
+            }
             let conditionToSet = if i as i32 != w[me].m_weaponSet.m_curWeapon.0 {
                 // if this isn't the current weapon, then we never set ANYTHING for it.
                 WeaponSetConditionType::WSF_NONE

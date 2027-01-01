@@ -80,7 +80,7 @@ pub struct World {
     pub backwards: bool,
     /// For the judge, and only in the exact order.
     pub done: Option<fn(&mut World, Done)>,
-    /// For the judge too: each random number of the exact order since he has looked last, its bounds, and who has drawn it.
+    /// For the judge too: each random number of the exact order since he has looked last, its bounds, and who has drawn it; and what else `W::note` has been told.
     pub drawn: Option<Vec<String>>,
     /// For whoever measures: `watch.rs`
     pub watch: Option<Box<crate::watch::Watch>>,
@@ -243,6 +243,11 @@ impl World {
     /// m_nextObjID
     pub fn nextObjectID(&self) -> u32 {
         self.byNumber.len() as u32
+    }
+    /// The heap of the exact order as it lies, for the judge: each module and its next frame.
+    pub fn heap(&self) -> impl Iterator<Item = (Idx<UpdateModule>, u32)> + '_ {
+        let heap = &self.updates.heap;
+        heap.heap.iter().zip(&heap.priorities).filter_map(|(number, priority)| Some((Idx::of_bits(heap.modules[*number as usize])?, priority >> 2)))
     }
     /// How many modules wait for their turn in the heap: the exact order's.
     pub fn waiting(&self) -> Option<usize> {

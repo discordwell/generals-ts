@@ -2,6 +2,8 @@
  * The whole engine in Rust against the one in TypeScript, in the original's order: where do they part first, in which field of whom, and whose turn wrote it?
  *
  *   node judge/rustjudge.ts <folder of Zero Hour, with Generals in ZH_Generals> <what>... [--span 60] [--jobs 3] [--kinds 15] [--keep DIR] [--json OUT] [--cuts DIR]
+ *        [--turns ..] [--parts ..] [--holes ..]   leave the same parts of both engines out: judge/holes.ts
+ *        [--look 146@402,146@403]   also says all that happens to the thing 146 in the frames that end as 402 and 403, in both
  *
  * <what> is a saved game, or a game that is cut at some frames: `recording`, `battle:12`, a number of judge/battles.ts, `skirmish:SETTINGS` or `mission:CAMPAIGN MISSION LEVEL` as judge/start.ts has them, each with its frames
  * if not the usual ones are wanted: `battle:12@300,3000,9000`. The engine in TypeScript makes the cuts once and keeps them in ~/.cache/judge-cuts.
@@ -18,10 +20,12 @@ import { parseArgs, promisify } from 'node:util'
 const run = promisify(execFile)
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   span: { type: 'string', default: '60' }, jobs: { type: 'string', default: '3' }, kinds: { type: 'string', default: '15' }, cuts: { type: 'string', default: join(homedir(), '.cache/judge-cuts') }, keep: { type: 'string' }, json: { type: 'string' },
+  turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, look: { type: 'string', default: '' },
 } })
 const [game, ...whats] = positionals
 if (!game || !whats.length) throw new Error('usage: node judge/rustjudge.ts <folder of Zero Hour> <file.sav | recording | battle:12@300,3000>...')
 const root = resolve(import.meta.dirname, '..'), span = Number(values.span)
+const isWhole = values.turns === 'all' && values.parts === 'all' && !values.holes
 const env = { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(resolve(game, 'ZH_Generals')) ? resolve(game, 'ZH_Generals') : '' }
 
 // ---- the cuts
@@ -53,19 +57,20 @@ async function cutsOf(what: string): Promise<Cut[]> {
 // ---- what the two have written
 
 interface Thing { template: string; sum: string }
-interface Frame { number: number; events: string[]; draws: string; things: Map<string, Thing>; blocks: Map<string, string>; changes: string[]; fields: Map<string, string[]> }
+interface Frame { number: number; events: string[]; draws: string; things: Map<string, Thing>; blocks: Map<string, string>; changes: string[]; fields: Map<string, string[]>; heap: string[] }
 function read(path: string): Map<number, Frame> {
   const frames = new Map<number, Frame>()
-  let frame: Frame = { number: 0, events: [], draws: '', things: new Map(), blocks: new Map(), changes: [], fields: new Map() }
+  let frame: Frame = { number: 0, events: [], draws: '', things: new Map(), blocks: new Map(), changes: [], fields: new Map(), heap: [] }
   const fresh = frame
   for (const line of readFileSync(path, 'latin1').split('\n')) {
     const words = line.split(' ')
     switch (words[0]) {
       case 'frame': frame = { ...fresh, number: Number(words[1]), events: [], things: new Map(), blocks: new Map(), changes: [], fields: new Map() }; break
-      case 't': case 'd': case 'p': if (words[1] !== 'orders') frame.events.push(line); break
+      case 't': case 'd': case 'c': case 'p': if (words[1] !== 'orders') frame.events.push(line); break
       case 'w': frame.changes.push(line.slice(2)); break
       case 'end': frames.set(frame.number = Number(words[1]), frame); frame.draws = words.slice(3).join(' '); break
       case 'o': frame.things.set(words[1]!, { template: words[2]!, sum: words[3]! }); break
+      case 'h': frame.heap.push(line.slice(2)); break
       case 'b': frame.blocks.set(words[1]!, words[2]!); break
       case 'f': frame.fields.set(words[1]!, line.slice(words[1]!.length + 3).split('|')); break
     }
@@ -116,6 +121,37 @@ function valueOf(piece: Piece | undefined): string {
 
 // ---- what is wrong
 
+const looks = values.look.split(',').filter(Boolean).map(text => text.split('@')).map(([id, frame]) => [id!, Number(frame)] as const)
+const told: string[] = []
+/** The fields of a line `w`, each with what it was and what it is */
+function* changedIn(rest: string[]): Generator<[string, string | null, string | null]> {
+  const pairs = (from: string[], size: number): string[][] => Array.from({ length: from.length / size }, (_, i) => from.slice(i * size, i * size + size))
+  if (!rest[0]!.startsWith(':')) return yield* pairs(rest, 3) as [string, string, string][]
+  // Somewhere in between some have come or gone: the longest row of names that both have.
+  const count = Number(rest[0]!.slice(1)), all = pairs(rest.slice(1), 2) as [string, string][], a = all.slice(0, count), b = all.slice(count)
+  const long = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) long[i]![j] = a[i]![0] === b[j]![0] ? long[i + 1]![j + 1]! + 1 : Math.max(long[i + 1]![j]!, long[i]![j + 1]!)
+  let i = 0, j = 0
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i]![0] === b[j]![0]) {
+      if (a[i]![1] !== b[j]![1]) yield [a[i]![0], a[i]![1], b[j]![1]]
+      i++
+      j++
+    } else if (j >= b.length || i < a.length && long[i + 1]![j]! >= long[i]![j + 1]!) yield [a[i]![0], a[i++]![1], null]
+    else yield [b[j]![0], null, b[j++]![1]]
+  }
+}
+/** All that happened to an object in a frame, a line for each turn in which something did */
+function changesOf(frame: Frame | undefined, id: string): string {
+  const lines = (frame?.changes ?? []).filter(line => line.startsWith(`${id} `)).map(line => {
+    const [author, ...rest] = line.slice(id.length + 1).split('|')
+    const text = (bytes: string): string => valueOf({ name: '', bytes, at: 0 })
+    const fields = [...changedIn(rest)].map(([name, before, now]) => `${fieldOf(name).replace(/ \(.*/, '')} ${before === null ? 'comes' : text(before)} -> ${now === null ? 'goes' : text(now)}`)
+    return `    ${author}: ${fields.join('; ')}`
+  })
+  return lines.join('\n') || '    nothing'
+}
+
 interface Fault { kind: string; cut: string; offset: number; example: string; template: string }
 const faults: Fault[] = []
 interface Way { cut: string; frames: number; loaded: string; same: number; first: string; missing: string[] }
@@ -124,7 +160,7 @@ const classOf = (author: string | undefined): string => (author ?? 'nobody').rep
 
 /** Who has written this piece last, among the changes of an object in this frame */
 function authorOf(changes: string[], id: string, name: string): string | undefined {
-  return changes.findLast(line => line.startsWith(`${id} `) && (line.includes(`|${name}|`) || line.includes(' pieces, now ')))?.slice(id.length + 1).split('|', 1)[0]
+  return changes.findLast(line => line.startsWith(`${id} `) && [...changedIn(line.split('|').slice(1))].some(([field]) => field === name))?.slice(id.length + 1).split('|', 1)[0]
 }
 /** Turns and random numbers that only one of the two has had, and those who sleep for another time */
 function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
@@ -136,8 +172,12 @@ function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
     else if (b.get(who) !== sleep) put(`SLEEP of ${classOf(who)}`, `${who} at ${one.number}: ${sleep} | ${b.get(who)}`)
   }
   for (const who of b.keys()) if (!a.has(who)) put(`TURN only in Rust: ${classOf(who)}`, `${who} at ${one.number}`)
+  const touches = (frame: Frame): Set<string> => new Set(frame.events.filter(line => line.startsWith('c ')).map(line => line.split(' ').slice(1).map(Number).sort((a, b) => a - b).join(' ')))
+  const [these, those] = [touches(one), touches(two)], kindOf = (pair: string): string => pair.split(' ').map(id => one.things.get(id)?.template ?? two.things.get(id)?.template ?? 'somebody who has gone').join(' and ')
+  for (const pair of these) if (!those.has(pair)) put('CONTACT only in TypeScript', `${pair} at ${one.number}: ${kindOf(pair)}`)
+  for (const pair of those) if (!these.has(pair)) put('CONTACT only in Rust', `${pair} at ${one.number}: ${kindOf(pair)}`)
   // In whose turn a number was drawn says the next line that is none.
-  const numbers = (frame: Frame): string[] => frame.events.flatMap((line, i) => line.startsWith('d ') ? [`${line} in ${frame.events.slice(i).find(other => !other.startsWith('d '))?.split(' ')[1]}`] : [])
+  const numbers = (frame: Frame): string[] => frame.events.flatMap((line, i) => line.startsWith('d ') ? [`${line} in ${frame.events.slice(i).find(other => !/^[dc] /.test(other))?.split(' ')[1]}`] : [])
   const [x, y] = [numbers(one), numbers(two)]
   const at = Array.from({ length: Math.max(x.length, y.length) }, (_, i) => i).find(i => x[i]?.split(' ', 5).join() !== y[i]?.split(' ', 5).join())
   if (at === undefined) return
@@ -153,8 +193,8 @@ async function judge(cut: Cut, program: string): Promise<void> {
   const frameAt = Number.isNaN(cut.frame) ? frameOf(start) : cut.frame
   const last = frameAt + span
   const theirs = (log: string, want: string[]): Promise<unknown> =>
-    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...want], { maxBuffer: 1 << 28 })
-  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, ...want], { env, maxBuffer: 1 << 28 })).stdout
+    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
+  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...want], { env, maxBuffer: 1 << 28 })).stdout
   try {
     await theirs('ts.log', [])
     let missing: string[] = []
@@ -172,6 +212,11 @@ async function judge(cut: Cut, program: string): Promise<void> {
       const offset = number - frameAt
       const wrong = [...one.things].filter(([id, it]) => two.things.get(id)?.sum !== it.sum).map(([id]) => id)
       const extra = [...two.things.keys()].filter(id => !one.things.has(id))
+      const at = one.heap.findIndex((line, i) => line !== two.heap[i])
+      if (at >= 0) {
+        const here = new Set(one.heap), there = new Set(two.heap), only = [one.heap.filter(line => !there.has(line)), two.heap.filter(line => !here.has(line))]
+        faults.push({ kind: 'HEAP another one when loaded', cut: cut.name, offset, template: '', example: `place ${at} of ${one.heap.length} | ${two.heap.length}: ${one.heap[at]} | ${two.heap[at]}. Only in TypeScript: ${only[0]!.slice(0, 12).join(', ')} (${only[0]!.length}). Only in Rust: ${only[1]!.slice(0, 12).join(', ')} (${only[1]!.length})` })
+      }
       if (offset === 0) loaded = `${one.things.size - wrong.length} of ${one.things.size}`
       else eventsOf(cut.name, offset, one, two)
       for (const id of extra) if (!known.has(id)) { known.add(id); faults.push({ kind: 'THING only in Rust', cut: cut.name, offset, example: `${id} ${two.things.get(id)!.template} at ${number}`, template: two.things.get(id)!.template }) }
@@ -189,11 +234,13 @@ async function judge(cut: Cut, program: string): Promise<void> {
       if (isSame && !first) same = offset
       else if (!isSame && offset > 0) first ||= `${wrong.length + extra.length} things at ${number}`
     }
+    for (const [id, frame] of looks) if (a.has(frame)) wanted.set(frame, [...new Set([...wanted.get(frame) ?? [], id])])
     ways.push({ cut: cut.name, frames: span, loaded, same, first: broken || first, missing })
     if (wanted.size) {
       writeFileSync(path('want'), [...wanted].map(([frame, ids]) => `${frame || frameAt} ${ids.join(' ')}`).join('\n'))
       await Promise.all([theirs('ts-2.log', ['--want', path('want')]), ours('rust-2.log', [`want=${path('want')}`]).catch(() => '')])
       const x = read(path('ts-2.log')), y = read(path('rust-2.log'))
+      for (const [id, frame] of looks) if (x.has(frame)) told.push(`\n${cut.name}, ${id} in the frame that ends as ${frame}\n  TypeScript\n${changesOf(x.get(frame), id)}\n  Rust\n${changesOf(y.get(frame), id)}`)
       for (const [number, ids] of wanted) for (const id of ids) {
         const one = x.get(number), two = y.get(number), template = a.get(number)!.things.get(id)!.template, offset = number - frameAt
         const found = one && two && firstOf(pieces(one.fields.get(id)), pieces(two.fields.get(id)))
@@ -223,6 +270,7 @@ await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
 
 ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))
 for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames${way.first ? `; then ${way.first}` : ''}`)
+for (const text of told) console.log(text)
 const missing = [...new Set(ways.flatMap(way => way.missing))].sort()
 if (missing.length) console.log(`\nNot there yet: ${missing.join(', ')}`)
 // A module that has no turn yet is known: what its turn would have written need not be told.

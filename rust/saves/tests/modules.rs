@@ -89,11 +89,11 @@ fn a_unit_has_the_turrets_that_its_data_name() {
     }
 }
 
-/// A dozer begins with what clears mines, and has none while he is at work.
+/// A dozer begins with what clears mines, and has none while he is at work. By the original's rules he keeps it: a fault of its loading.
 #[test]
 fn a_weapon_that_the_file_does_not_have_is_gone() {
     let module = findModuleTemplate(b"ActiveBody", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
-    let (mut w, object, rules) = with(module, "", Order::Exact);
+    let (mut w, object, rules) = with(module, "", Order::Fast(1));
     let bytes = saved(&mut w, object, &rules);
     let gun = rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(b"Gun").unwrap());
     w.now(object, |w| {

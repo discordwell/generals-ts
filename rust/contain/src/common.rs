@@ -36,6 +36,10 @@ pub fn load(w: &mut Now, this: Idx<OpenContain>, name: &AsciiString, count: i32)
 }
 /// The same for a list of things
 pub fn loadAll(w: &mut Now, this: Idx<OpenContain>, templates: impl Iterator<Item = ThingTemplateRef>, team: Option<Idx<Team>>) {
+    // Of a saved game all come out of the file. The original makes new ones beside them.
+    if w.the::<GameLogic>().isInLoadGame {
+        return;
+    }
     w[this].m_loadSoundsEnabled = false;
     for template in templates {
         let payload = TheThingFactory_newObject(w, template, team);

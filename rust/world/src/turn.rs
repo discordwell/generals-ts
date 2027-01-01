@@ -190,6 +190,14 @@ impl<'a> W<'a> {
         self.drawn(before, |who| format!("f32 {:08x} {:08x} {:08x} {who}", realBits(lo), realBits(hi), realBits(number)));
         number
     }
+    /// For the judge: a line of what happens beside random numbers.
+    #[inline]
+    pub fn note(&mut self, text: impl FnOnce(&W) -> String) {
+        if self.isExact() && self.world().drawn.is_some() {
+            let text = text(self);
+            self.world_mut().drawn.as_mut().into_iter().for_each(|drawn| drawn.push(text.clone()))
+        }
+    }
     /// For the judge: a number has been drawn, unless there was none to draw.
     #[inline]
     #[track_caller]
@@ -198,7 +206,7 @@ impl<'a> W<'a> {
         if let Some(drawn) = &mut world.drawn
             && world.random.draws != before
         {
-            drawn.push(text(std::panic::Location::caller()))
+            drawn.push(format!("d {}", text(std::panic::Location::caller())))
         }
     }
 

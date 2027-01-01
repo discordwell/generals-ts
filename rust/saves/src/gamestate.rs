@@ -182,7 +182,12 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     if let Some(block) = w.the::<Kept>().game.block(PARTITION).map(<[u8]>::to_vec) {
         partition::xferPartition(&mut w, &mut XferLoad::new(&block))?
     }
-    logic::settle(&mut w);
+    if w.isExact() {
+        // evil... must ensure this is updated prior to the script engine running the first time.
+        object::PartitionManager_update(&mut w)
+    } else {
+        logic::settle(&mut w)
+    }
     ground::settleBridges(&mut w);
     Ok(w)
 }
@@ -211,6 +216,7 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
         partition::xferPartition(&mut w, &mut XferLoad::new(block))?
     }
     logic::settle(&mut w);
+    w.the_mut::<object::GameLogic>().isInLoadGame = false;
     if let Some(rules) = game.block(PRO_RULES) {
         enforceProRules(&mut w, proRulesOf(rules, &names.rules)?)
     }

@@ -40,7 +40,7 @@ impl OCLUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         update: Some(|w, this| Self::update(w, this.cast())),
         // While it is disabled its time is put off.
-        disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
+        disabledTypesToProcess: Some(|_, _| if math::basetype::RTS::GENERALS() { DisabledMaskType::NONE } else { DisabledMaskType::ALL }),
         ..ModuleClass::of::<Self>()
     };
 

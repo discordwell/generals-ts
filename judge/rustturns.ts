@@ -6,31 +6,34 @@
  *
  * The lines of a frame:
  *   frame 6001 DRAWS SEED...         it begins; its number is the one that it has when it is over, as in the judge's dump
- *   t Class#ID SLEEP                 somebody has had his turn
+ *   t Class#ID SLEEP                 somebody has had his turn. 0: he would have, if he were not disabled
  *   p paths                          a part of the frame is over (judge/holes.ts has their names)
  *   d i32 LO HI VALUE PLACE          a random number
- *   w ID AUTHOR|FIELD|OLD|NEW|...    an object that is wanted in this frame has changed, and in whose turn
+ *   c ID OTHER                       two have touched each other
+ *   w ID AUTHOR|FIELD|OLD|NEW|...    an object that is wanted in this frame has changed, and in whose turn. When it has another number of fields now: AUTHOR|:COUNT|FIELD|OLD|... for so many, and then |FIELD|NEW|...
  *   end 6001 DRAWS SEED
  *   o ID TEMPLATE SUM, b BLOCK SUM   how all stands then
  *   f ID FIELD|VALUE|...             one that is wanted, field by field
+ *   h Class#ID FRAME                 when a game has been loaded: who waits for his turn, as the heap lies
+ * --turns, --parts and --holes leave parts of the engine out: judge/holes.ts.
+ * --stack 8 says of each random number who has called whom.
  * --want: a line for each frame, with the numbers of the objects that are wanted in it.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, type GameLogic, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, RandomValue, setStringInRegistry, type SleepyUpdate, Version } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GlobalDataFile, HeadlessGameEngine, mountFolder, Object as Thing, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version } from '../src/engine/all.ts'
+import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
-import { PARTS } from './holes.ts'
+import { makeHoles, PARTS } from './holes.ts'
 import { savedGame } from './saved.ts'
 import { giveOrders, start as begin } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   start: { type: 'string' }, last: { type: 'string' }, log: { type: 'string' }, beside: { type: 'string' }, want: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, orders: { type: 'string' },
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' },
 } })
-// It comes with the crate that reads the teams.
-const beside = '../src/rust/beside.ts'
-const { BESIDE, written } = await import(beside).catch(() => ({ BESIDE: [], written: () => new Uint8Array() })) as { BESIDE: [], written: (all: []) => Uint8Array }
 const game = positionals[0]
 if (!game || !values.start) throw new Error('usage: node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT')
 const last = Number(values.last ?? Infinity)
@@ -39,6 +42,31 @@ const bits = (n: number): string => {
   const view = new DataView(new ArrayBuffer(4))
   view.setFloat32(0, n)
   return view.getUint32(0).toString(16).padStart(8, '0')
+}
+
+/** Leaves out what no rule asks, as XferJudge in rust/xfer does: how a hidden unit glimmers, and where somebody went the last time that he was in this state. */
+function leaveOut(): void {
+  const moving = AIInternalMoveToState.prototype, hiding = StealthUpdate.prototype, xferMoving = moving.xfer, xferHiding = hiding.xfer, nowhere = new Coord3D()
+  moving.xfer = function (xfer) {
+    const { m_pathGoalPosition, m_pathTimestamp, m_blockedRepathTimestamp } = this
+    if (xfer instanceof XferJudge) Object.assign(this, { m_blockedRepathTimestamp: 0 }, this.m_waitingForPath ? { m_pathGoalPosition: nowhere, m_pathTimestamp: 0 } : {})
+    xferMoving.call(this, xfer)
+    if (xfer instanceof XferJudge) Object.assign(this, { m_pathGoalPosition, m_pathTimestamp, m_blockedRepathTimestamp })
+  }
+  hiding.xfer = function (xfer) {
+    const { m_pulsePhase } = this
+    if (xfer instanceof XferJudge) this.m_pulsePhase = 0
+    xferHiding.call(this, xfer)
+    if (xfer instanceof XferJudge) this.m_pulsePhase = m_pulsePhase
+  }
+}
+
+/** Who draws a number, and with --stack also those who have called him */
+function caller(): string {
+  if (!values.stack) return where()
+  Error.stackTraceLimit = 30
+  const lines = new Error().stack!.split('\n').flatMap(line => /at (\S+) .*\/(\w+\.ts:\d+)/.exec(line)?.slice(1).join('@') ?? [])
+  return lines.filter(line => !/rustturns|randomvalue/.test(line)).slice(0, Number(values.stack)).join('<')
 }
 
 /** All bytes of an object as the judge's dump has them, and the pieces in which they came; with their names when somebody asks. */
@@ -57,11 +85,15 @@ class Pieces extends XferJudge {
     return { names: xfer.names ?? [], pieces: xfer.pieces }
   }
 }
+const authorOf = (u: SleepyUpdate): string => `${u.m_module.constructor.name}#${u.m_object?.getID()}`
+
 class Log {
   private text: string[] = []
   private readonly out: (text: string) => void
   private readonly want = new Map<number, number[]>()
   private watched = new Map<number, string[]>()
+  private readonly watchedNames = new Map<number, string[]>()
+  private first: Thing | null = null
   private next: SleepyUpdate | null = null
   private isInTurns = false
   private readonly logic: GameLogic
@@ -73,14 +105,24 @@ class Log {
     }
     const logic = this.logic = G.TheGameLogic!
     RandomValue.TheJudgeDrawLog = (kind, lo, hi, value) => {
-      if (kind === 'i32') this.write(`d i32 ${lo} ${hi} ${value} ${where()}`)
-      else if (kind === 'f32') this.write(`d f32 ${bits(lo)} ${bits(hi)} ${bits(value)} ${where()}`)
+      if (kind === 'i32') this.write(`d i32 ${lo} ${hi} ${value} ${caller()}`)
+      else if (kind === 'f32') this.write(`d f32 ${bits(lo)} ${bits(hi)} ${bits(value)} ${caller()}`)
+    }
+    const log = this, { onCollide } = Thing.prototype
+    Thing.prototype.onCollide = function (other, loc, normal) {
+      // Both hear of it, and the first is the one who was asked.
+      if (other && log.first !== other) log.write(`c ${this.getID()} ${other.getID()}`)
+      log.first = log.first === other ? null : this
+      onCollide.call(this, other, loc, normal)
     }
     // GameLogic::update puts the one whose turn is over back into the heap by these two, in this order.
     type Inner = { setNextCallFrame(u: SleepyUpdate, frame: number): void; rebalanceSleepyUpdate(place: number): void }
     const inner = logic as unknown as Inner
     const { setNextCallFrame, rebalanceSleepyUpdate } = inner
     let sleep = 0
+    // 0 is the turn of somebody who is disabled: it waits for the next frame.
+    let current: SleepyUpdate | null = null, hasRun = false
+    Object.defineProperty(logic, 'm_curUpdateModule', { get: () => current, set(u: SleepyUpdate | null) { if ((current = u)) hasRun = true } })
     inner.setNextCallFrame = (u, frame) => {
       this.next = u
       sleep = frame - logic.getFrame()
@@ -89,13 +131,13 @@ class Log {
     inner.rebalanceSleepyUpdate = place => {
       rebalanceSleepyUpdate.call(logic, place)
       if (place !== 0 || !this.isInTurns || logic.m_curUpdateModule) return
-      const author = `${this.next!.m_module.constructor.name}#${this.next!.m_object?.getID()}`
-      this.write(`t ${author} ${Math.min(sleep, 0x3fffffff)}`)
+      const author = authorOf(this.next!)
+      this.write(`t ${author} ${hasRun ? Math.min(sleep, 0x3fffffff) : 0}`)
+      hasRun = false
       this.look(author)
     }
     for (const [name, [{ prototype }, method]] of Object.entries(PARTS)) {
       const methods = prototype as Record<string, (...args: unknown[]) => unknown>, old = methods[method]!
-      const log = this
       methods[method] = function (...args) {
         if (name === 'paths') log.isInTurns = false
         const result = old.apply(this, args)
@@ -121,15 +163,23 @@ class Log {
       const { pieces } = Pieces.of(it, false)
       if (pieces.length === before.length && pieces.every((piece, i) => piece === before[i])) continue
       const { names } = Pieces.of(it, true)
-      const changes = pieces.length === before.length ? names.flatMap((name, i) => pieces[i] === before[i] ? [] : [name, before[i]!, pieces[i]!]) : [`${before.length} pieces, now ${pieces.length}`, '', '']
-      if (before.length) this.write(`w ${id} ${author}|${changes.join('|')}`)
+      const old = this.watchedNames.get(id) ?? []
+      const all = (names: string[], pieces: string[]): string => names.map((name, i) => `${name}|${pieces[i]}`).join('|')
+      const changes = pieces.length === before.length ? names.flatMap((name, i) => pieces[i] === before[i] ? [] : [name, before[i]!, pieces[i]!]).join('|') : `:${before.length}|${all(old, before)}|${all(names, pieces)}`
+      if (before.length) this.write(`w ${id} ${author}|${changes}`)
       this.watched.set(id, pieces)
+      this.watchedNames.set(id, names)
     }
   }
   /** A saved game begins with the state in which it was loaded. */
   loaded(): void {
     this.watch(this.logic.getFrame())
     this.end()
+    const { m_sleepyHeap, m_sleepyUpdates, m_sleepyCount } = this.logic as unknown as { m_sleepyHeap: Int32Array; m_sleepyUpdates: (SleepyUpdate | null)[]; m_sleepyCount: number }
+    for (const number of m_sleepyHeap.subarray(0, m_sleepyCount)) {
+      const u = m_sleepyUpdates[number]!
+      this.write(`h ${authorOf(u)} ${u.friend_getNextCallFrame()}`)
+    }
   }
   private watch(frame: number): void {
     this.watched = new Map((this.want.get(frame) ?? []).map(id => [id, []]))
@@ -172,6 +222,8 @@ if (values.orders) giveOrders(values.orders)
 if (values.beside) writeFileSync(values.beside, written(BESIDE))
 
 const isLoaded = values.start.startsWith('load '), isReplay = values.start.startsWith('replay ')
+if (values.turns || values.parts || values.holes) makeHoles(values, () => true)
+leaveOut()
 const log = values.log ? new Log(values.log, values.want) : null
 if (isLoaded) log?.loaded()
 const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number))

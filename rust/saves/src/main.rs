@@ -11,7 +11,7 @@
 //!         trace=OUT        what scripts were asked and have done in each frame, for judge/rustscripts.ts
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
-//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
+//!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 use files::FileSystem;
 use object::{Holes, ModuleClasses, Obj, PlayerList, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
@@ -44,7 +44,8 @@ fn again(files: &[String]) {
     let mut good = 0;
     for file in files {
         let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
-        for order in [Order::Exact, Order::Fast(1)] {
+        // In the exact order a dozer keeps what the original leaves him when it loads, and the file does not have that.
+        for order in [Order::Fast(1)] {
             match saves::read(&bytes, rules.clone(), order, 0, Arc::new(Threads::new(1)), |_| {}).and_then(|mut w| saves::save(&mut w, rules.clone())) {
                 Err(error) => println!("{file} {order:?}: {}", error.0),
                 Ok(again) if again == bytes => good += 1,
@@ -58,7 +59,7 @@ fn again(files: &[String]) {
             }
         }
     }
-    println!("{good} of {} the same", 2 * files.len())
+    println!("{good} of {} the same", files.len())
 }
 
 fn things() {
@@ -127,6 +128,8 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     let read = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string).map_err(|error| error.to_string());
     let rules = theRules();
     let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
+    let holes = Holes::new(w.the::<ModuleClasses>(), word("turns").unwrap_or("all"), word("parts").unwrap_or("all"), word("holes").unwrap_or(""))?;
+    w.put(holes);
     let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
     let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);
     let mut out = std::fs::File::create(word("log").ok_or("log= is missing")?).map_err(|error| error.to_string())?;

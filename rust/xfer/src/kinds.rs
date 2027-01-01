@@ -251,11 +251,30 @@ pub struct XferJudge {
     pub sum: u32,
     pub detail: Option<String>,
     place: (&'static str, &'static str),
+    /// How many pieces this field has had: some are written by hand and say no name.
+    pieces: u32,
+    /// Leaves out what no rule asks, as judge/rustturns.ts does.
+    pub leavesOut: bool,
+    isWaitingForPath: bool,
 }
 impl XferJudge {
     pub const BASIS: u32 = 2166136261;
     pub fn new(detail: bool) -> Self {
-        XferJudge { sum: Self::BASIS, detail: detail.then(String::new), place: ("", "") }
+        XferJudge { sum: Self::BASIS, detail: detail.then(String::new), place: ("", ""), pieces: 0, leavesOut: false, isWaitingForPath: false }
+    }
+}
+impl XferJudge {
+    /// How a hidden unit glimmers: that is drawn by chance of the picture's own. And where somebody went the last time that he was in this state: as soon as he has his way it is where he goes now.
+    fn asksNobody(&mut self, data: &[u8]) -> bool {
+        match self.place {
+            ("StealthUpdate", "m_pulsePhase") | ("AIInternalMoveToState", "m_blockedRepathTimestamp") => true,
+            ("AIInternalMoveToState", "m_pathGoalPosition" | "m_pathTimestamp") => self.isWaitingForPath,
+            ("AIInternalMoveToState", "m_waitingForPath") => {
+                self.isWaitingForPath = data != [0];
+                false
+            }
+            _ => false,
+        }
     }
 }
 impl Xfer for XferJudge {
@@ -263,12 +282,19 @@ impl Xfer for XferJudge {
         XferMode::XFER_SAVE
     }
     fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
+        let nothing = vec![0; data.len()];
+        let data: &[u8] = if self.leavesOut && self.pieces == 0 && self.asksNobody(data) { &nothing } else { data };
         self.sum = data.iter().fold(self.sum, |sum, &b| (sum ^ b as u32).wrapping_mul(16777619));
         if let Some(text) = &mut self.detail {
-            let _ = write!(text, ". {}.{} raw ", self.place.0, self.place.1);
+            let _ = write!(text, ". {}.{}", self.place.0, self.place.1);
+            if self.pieces > 0 {
+                let _ = write!(text, "+{}", self.pieces);
+            }
+            text.push_str(" raw ");
             data.iter().for_each(|b| _ = write!(text, "{b:02x}"));
             text.push('\n');
         }
+        self.pieces += 1;
         Ok(())
     }
     /// The owner of the objects gives each its own line, and calls their `xfer` itself.
@@ -288,7 +314,7 @@ impl Xfer for XferJudge {
         raw(mtx, self)
     }
     fn at(&mut self, class: &'static str, field: &'static str) {
-        self.place = (class, field)
+        (self.place, self.pieces) = ((class, field), 0)
     }
 }
 
