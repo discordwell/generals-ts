@@ -10,6 +10,10 @@
 //!
 //! Whose shot throws him a step back has `brace` beside `fire`: he stands braced (`brace`) until the next shot hits him there (`fire_on`), and steps forward again (`recover`) when none has come for a while.
 //!
+//! Whose `fire` is a round does not shoot but spray (the American who cleans poison away, 25 shots a second): the shots that follow each other find him in it and do not begin it anew, and it ends when no more come. While he goes and sprays he has `walk_fire`. No blow breaks it off.
+//!
+//! Who is shot at what he has set up before him (a hacker at the keys) and has `die_at_work` falls over it.
+//!
 //! Who is hit and does not fall flinches now and then, where he stands: `hurt` while he waits, `hurt_aim` while he aims, `hurt_brace` while he stands braced. It is for the eye alone: no shot waits for it, and nothing that he does with his hands is broken off.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
@@ -121,6 +125,8 @@ pub struct Playing {
 const RUNS: [f32; 2] = [15.5, 13.5];
 /// So many seconds after a shot he still aims, whatever his state says: between two shots some weapons have none that tells of a fight.
 const AIMS_ON: f32 = 2.2;
+/// Who sprays goes on with it for so many seconds after a shot: longer than the pause between two of them.
+const SPRAYS_ON: f32 = 0.3;
 /// So long after his last shot he stands braced: more than the second that lies between two shots of who has `brace`.
 const BRACES_ON: f32 = 1.3;
 /// So many seconds of `recover` his foot is still behind him.
@@ -129,6 +135,8 @@ const STILL_BACK: f32 = 0.24;
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// How he dies when he is shot, and the same for who carries his weapon low just then
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
+/// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
+const AT_WORK: &str = "die_at_work";
 /// The endings that one way to fall may have beside its first
 const ENDINGS: [&str; 3] = ["", "_2", "_3"];
 /// So many seconds behind his shot the next rocket of who has `brace` comes out of the tube into the mouth of his launcher.
@@ -209,7 +217,7 @@ impl Playing {
         }
 
         // What hangs on his speed and on the last shot can change without his state.
-        let can_change = matches!(self.goal, "run" | "walk" | "limp" | "stand" | "wounded" | "aim");
+        let can_change = matches!(self.goal, "run" | "walk" | "walk_fire" | "limp" | "stand" | "wounded" | "aim");
         let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
         if goal != self.goal {
@@ -229,7 +237,13 @@ impl Playing {
                 _ if !is_back => "fire",
                 _ => self.further_shot(all),
             };
-            self.start(name, all);
+            if name != self.name || !self.sprays(all) {
+                self.start(name, all);
+            }
+        } else if self.sprays(all) {
+            if self.since_shot > SPRAYS_ON {
+                self.start("aim", all);
+            }
         } else if self.is_thrown_back() && self.since_shot > BRACES_ON && self.name != "hurt_brace" {
             self.start("recover", all);
         } else if rounds > 0 && self.is_thrown_back() {
@@ -283,7 +297,8 @@ impl Playing {
                 _ if is(PARACHUTING) => "hang",
                 _ if is(FREEFALL) => "free_fall",
                 "crash" => "crash",
-                begun if DEATHS.iter().flatten().any(|&death| death == begun) => begun,
+                begun if begun == AT_WORK || DEATHS.iter().flatten().any(|&death| death == begun) => begun,
+                _ if has(AT_WORK).is_some() && self.is_at_work(all) => AT_WORK,
                 _ => {
                     let chosen = if is(SPLATTED) { 1 } else { (doing.number.wrapping_mul(0x9e37_79b9) >> 16) as usize % 3 };
                     let [death, low] = DEATHS[chosen];
@@ -319,6 +334,9 @@ impl Playing {
             return name;
         }
         if goes {
+            if self.since_shot < SPRAYS_ON && has("walk_fire").is_some() {
+                return "walk_fire";
+            }
             if is(CARRYING) && has("carry").is_some() {
                 return "carry";
             }
@@ -360,7 +378,7 @@ impl Playing {
         let is_shot = self.name == "fire" || FURTHER.contains(&self.name);
         let is_over = self.now.second > SHOT_IS_OVER * all.of(self.now.movement).seconds && !self.has_empty_launcher(all);
         let name = match self.name {
-            _ if self.over < 1.0 => return None,
+            _ if self.over < 1.0 || self.sprays(all) => return None,
             "stand" | "wounded" => "hurt",
             "aim" => "hurt_aim",
             "brace" => "hurt_brace",
@@ -381,12 +399,28 @@ impl Playing {
         self.braces && (matches!(self.name, "fire" | "brace" | "hurt_brace") || FURTHER.contains(&self.name))
     }
 
+    /// He is in the middle of a shot that has no end: his `fire` is a round.
+    fn sprays(&self, all: &impl Repertoire) -> bool {
+        self.name == "fire" && all.of(self.now.movement).is_round
+    }
+
     /// One of those that he has, and never the same one twice running: then a row of shots is no loop.
     fn further_shot(&mut self, all: &impl Repertoire) -> &'static str {
         let others = FURTHER.map(|name| (name != self.name && all.find(name).is_some()).then_some(name));
         let count = others.iter().flatten().count();
         let chosen = (self.random() * count as f32) as usize;
         others.into_iter().flatten().nth(chosen).unwrap_or(FURTHER[0])
+    }
+
+    /// What he works at lies open before him: in the last quarter of `unpack`, as long as he is at the keys, and in the first quarter of `pack`.
+    fn is_at_work(&self, all: &impl Repertoire) -> bool {
+        let seconds = all.of(self.now.movement).seconds;
+        match self.name {
+            "busy" => true,
+            "unpack" => self.now.second > 0.72 * seconds,
+            "pack" => self.now.second < 0.28 * seconds,
+            _ => false,
+        }
     }
 
     /// Where he has his weapon now. None: somewhere else, in his hands, on the ground or in the air.
@@ -466,11 +500,15 @@ impl Playing {
             None if is_round => self.random() * seconds,
             None => 0.0,
         };
+        let sprays = self.sprays(all);
         let is_still = self.is_thrown_back() || self.braces && self.name == "aim" && self.over >= 1.0;
         self.over = 0.0;
         self.over_pace = 0.0;
         self.passes = 1.0
             / match (self.name, name) {
+                // What he sprays with is long, and points far to the side just then.
+                ("fire", "aim") if sprays => 0.45,
+                ("walk_fire", _) | (_, "walk_fire") => 0.3,
                 // It begins where he stands, and its largest step is the first: nothing may soften that.
                 (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3") if is_still => 0.03,
                 (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
@@ -676,6 +714,36 @@ mod tests {
     }
 
     #[test]
+    fn who_is_shot_at_the_keys_falls_over_them() {
+        const AT_THE_KEYS: Man = Man(&[
+            ("stand", 5.6, true, 0.0),
+            ("unpack", 4.0, false, 0.0),
+            ("busy", 4.8, true, 0.0),
+            ("pack", 4.0, false, 0.0),
+            ("die_back", 4.2, false, 0.0),
+            ("die_front", 4.3, false, 0.0),
+            ("die_spin", 4.0, false, 0.0),
+            ("die_at_work", 3.4, false, 0.0),
+        ]);
+        for number in 0..40 {
+            for (states, seconds, is_open) in
+                [(0, 1.0, false), (UNPACKING, 1.0, false), (UNPACKING, 3.5, true), (FIRING, 1.0, true), (PACKING, 0.5, true), (PACKING, 3.0, false)]
+            {
+                let doing = Doing { states, number, ..Doing::default() };
+                let mut playing = Playing::begin(&doing, &AT_THE_KEYS);
+                for _ in 0..(seconds / STEP) as u32 {
+                    playing.go_on(&doing, &AT_THE_KEYS, STEP);
+                }
+                let before = playing.name;
+                for _ in 0..30 {
+                    playing.go_on(&Doing { states: DYING, ..doing }, &AT_THE_KEYS, STEP);
+                    assert!(playing.name.starts_with("die_") && (playing.name == AT_WORK) == is_open, "{before} for {seconds} s, then {}", playing.name);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn who_dies_while_he_carries_it_low_does_not_lift_it_first() {
         for number in 0..40 {
             let run = Doing { states: MOVING, speed: 20.0, number, ..Doing::default() };
@@ -817,6 +885,75 @@ mod tests {
             was = playing.over;
         }
         assert_eq!((playing.over, playing.over_pace), (1.0, 0.0));
+    }
+
+    /// Who sprays: his `fire` is a round.
+    const SPRAYER: Man = Man(&[
+        ("stand", 5.0, true, 0.0),
+        ("run", 0.7333, true, 16.0),
+        ("walk", 1.1, true, 11.5),
+        ("aim", 4.0, true, 0.0),
+        ("fire", 4.4, true, 0.0),
+        ("walk_fire", 4.4, true, 54.0),
+        ("hurt_aim", 0.3333, false, 0.0),
+    ]);
+
+    /// A shot in every second frame for so many frames, and what he did last
+    fn spray(playing: &mut Playing, doing: &mut Doing, frames: u32) {
+        for frame in 0..frames {
+            doing.shots = doing.shots.wrapping_add((frame % 2 == 0) as u8);
+            doing.states = doing.states & !(FIRING | ATTACKING) | if frame % 2 == 0 { FIRING } else { 0 };
+            playing.go_on(doing, &SPRAYER, STEP);
+        }
+    }
+
+    #[test]
+    fn who_sprays_goes_on_from_shot_to_shot_and_ends_when_no_more_come() {
+        let mut doing = Doing { number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SPRAYER);
+        spray(&mut playing, &mut doing, 60);
+        assert_eq!(playing.name, "fire");
+        assert!((1.8..2.1).contains(&playing.now.second), "no shot begins it anew: {}", playing.now.second);
+        spray(&mut playing, &mut doing, 90);
+        assert_eq!(playing.name, "fire");
+        assert!(playing.now.second < 0.8, "and it is a round: {}", playing.now.second);
+        doing.states = 0;
+        let mut names = vec![playing.name];
+        for _ in 0..90 {
+            playing.go_on(&doing, &SPRAYER, STEP);
+            if *names.last().unwrap() != playing.name {
+                names.push(playing.name);
+            }
+        }
+        assert_eq!(names, ["fire", "aim", "stand"]);
+    }
+
+    #[test]
+    fn no_blow_breaks_off_what_he_sprays() {
+        for number in 0..40 {
+            let mut doing = Doing { number, ..Doing::default() };
+            let mut playing = Playing::begin(&doing, &SPRAYER);
+            for _ in 0..12 {
+                spray(&mut playing, &mut doing, 20);
+                assert_eq!(playing.name, "fire");
+                doing.hit += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn who_sprays_while_he_goes_does_both() {
+        let mut doing = Doing { states: MOVING, speed: 20.0, number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SPRAYER);
+        assert_eq!(playing.name, "run");
+        spray(&mut playing, &mut doing, 30);
+        assert_eq!(playing.name, "walk_fire");
+        assert!((playing.now.pace * 54.0 / 4.4 - 20.0).abs() < 0.01, "his feet do not slide: {}", playing.now.pace);
+        doing.states = MOVING;
+        for _ in 0..15 {
+            playing.go_on(&doing, &SPRAYER, STEP);
+        }
+        assert_eq!(playing.name, "run");
     }
 
     #[test]
