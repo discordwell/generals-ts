@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, LocomotorSetType, LocomotorStore, ModuleFactory, NameKeyGenerator, type Player, ScienceStore, SpecialPowerStore, ThingFactory,
+  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
   type ThingTemplate, UpgradeCenter, WeaponStore,
 } from '../src/engine/all.ts'
 
@@ -100,4 +100,16 @@ test('a list that cannot be leaves nothing behind', () => {
     assert.throws(() => applyChanges(`B1*a*1|=*Object*Soldier**BuildCost*700|+*Object*Mage*Soldier|${last}`), new RegExp('INI|Unknown|none'), last)
     assert.deepEqual([look('Soldier'), counts()], [AS_MADE, before], last)
   }
+})
+
+test('the settings of a recording are read as a whole, also when a set stands in them, and what else it says as far as the original reads it', () => {
+  const text = `US=1;S=X:X:B1*long*1${'|-*Object*Hut'.repeat(1000)}:;`, bytes = new TextEncoder().encode(`${text}\0${'a'.repeat(3000)}\0`)
+  let at = 0
+  const file = quiet({ read: (buffer: Uint8Array, size: number) => {
+    buffer.set(bytes.subarray(at, at + size))
+    at += size
+    return size
+  } })
+  const recorder: RecorderClass = Object.assign(Object.create(RecorderClass.prototype), { m_file: file })
+  assert.deepEqual([recorder.readAsciiString(MOST.list + 1024), recorder.readAsciiString().length], [text, 1023])
 })

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, MOST, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -552,7 +552,7 @@ export class RecorderClass extends SubsystemInterface {
     header.iniCRC = readUnsignedInt(file)
 
     // Read in the GameInfo
-    header.gameOptions = this.readAsciiString()
+    header.gameOptions = this.readAsciiString(MOST.list + 1024)
     this.m_gameInfo.reset()
     this.m_gameInfo.enterGame()
     if (!ParseAsciiStringToGameInfo(this.m_gameInfo, header.gameOptions)) {
@@ -689,14 +689,15 @@ export class RecorderClass extends SubsystemInterface {
   }
 
   /** Read an ascii string from the current file position. The string is assumed to be 0-terminated, and is cut off at 1023 characters. */
-  readAsciiString(): string {
+  /** `most` is the original's, and its settings are never so long. Ours are when a balance set stands in them. */
+  readAsciiString(most = 1024): string {
     let str = ''
-    for (let index = 0; index <= 1024; ++index) {
+    for (let index = 0; index <= most; ++index) {
       const c = readByte(this.m_file!)
       if (c === 0) break
       str += String.fromCharCode(c)
     }
-    return str.slice(0, 1023)
+    return str.slice(0, most - 1)
   }
 
   /**

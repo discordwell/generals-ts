@@ -159,8 +159,12 @@ async function skirmish(): Promise<void> {
     check(lines.length > 0, `beside the menu stands "${title}" with ${lines.length} lines`)
     await shot(game, 'skirmish-chosen')
     await outAndIn(game, [game])
-    await press(game, 'SkirmishGameOptionsMenu.wnd:ButtonStart')
+    // His text is there again, and a game begins with it at once.
+    await game.page.locator('.beside .more').click()
+    await until('his text', async () => await game.page.locator('.write textarea').inputValue() === text)
+    await game.page.locator('.write button', { hasText: 'Test' }).click()
     await until('game', () => isPlaying(game), 240)
+    check(true, 'the button behind it has the text again, and "Test" begins a game with it')
     check((await wizards(game)).known > 0, 'the game knows the wizards')
     await trainWizards([game])
     await shot(game, 'skirmish-wizards')

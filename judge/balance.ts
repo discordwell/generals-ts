@@ -67,8 +67,8 @@ if (values.chance) {
   process.exit(failed === 0 ? 0 : 1)
 }
 const set = compile(readFileSync(file!, 'utf8'))
-for (const { line, text } of set.mistakes) console.log(`${file}:${line}: ${text}`)
-for (const { line, text } of set.notes) console.log(`${file}:${line}: note: ${text}`)
+for (const { line, text } of set.mistakes) console.error(`${file}:${line}: ${text}`)
+for (const { line, text } of set.notes) console.error(`${file}:${line}: note: ${text}`)
 if (set.mistakes.length > 0) process.exit(1)
 const refused = set.list === '' ? null : whyNot(set.list)
 if (refused !== null) throw new Error(`nobody else would take it: ${refused}`)
