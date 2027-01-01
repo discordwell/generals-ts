@@ -2,7 +2,7 @@
 // the score, and play another one in the same room without loading anew. Meanwhile one is gone, one loads the page again, one closes his computer, one lets it sleep: tools/evening/plan.ts. Everything that they saw is compared and judged
 // (tools/evening/judge.ts), and all texts that came up are kept with a picture.
 //
-//   node tools/evening.ts FOLDER [--size 8] [--minutes 6,3] [--arrive 60] [--draw 3] [--map "Ring of Rivers"] [--way tunnel] [--plant bit] [--name try]
+//   node tools/evening.ts FOLDER [--size 8] [--minutes 6,3] [--arrive 60] [--draw 3] [--way tunnel] [--plant bit] [--name try]
 //
 // FOLDER holds Zero Hour and Generals. Linux alone, with sudo (tools/netns.ts): every guest has a network of his own, out of which no way leads but to the rooms here, so nothing is asked of anybody else's machine.
 //   --size N          so many players, with the host
@@ -11,7 +11,7 @@
 //   --draw N          so many guests draw, with the processor, and the host. The others count only what they would draw
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --slower N        the guest with the slow computer is so many times as slow, in place of twice
-//   --map NAME        the host's map. He gives it a name of his own, so it goes from him to all others
+//   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
 //   --original        by the original's rules
@@ -26,13 +26,14 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { readBigEntries } from '../src/formats/big.ts'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
@@ -45,7 +46,7 @@ import { withOurMaps } from '../judge/ourmaps.ts'
 const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
-    size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
+    size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
     trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
@@ -69,6 +70,7 @@ const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const isServer = values.rooms === 'server'
+const map = values.map || (Number(values.size) > 8 ? 'Meridian' : 'Twilight Flame')
 const HOSTS_DEEDS: Deed[] = [...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
   const [words = '', at = '60'] = pressed.split('@')
   return { kind: 'press', words, at: Number(at) }
@@ -181,7 +183,7 @@ async function run(): Promise<void> {
       asked.end()
     })
 
-    const maps = isServer ? null : await mapsFor(work)
+    const maps = isServer ? null : await mapsFor(work, folder)
     /** Who comes by the router has another address here for each line, so ROUTER stands in the link. */
     const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
     const isThere = new Set<number>()
@@ -190,7 +192,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? values.map : MAP, isHosted: isServer, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
         door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
@@ -317,10 +319,26 @@ function certificate(work: string): string {
   sign(`openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 3 -subj /CN=${NAME} -addext subjectAltName=DNS:${NAME}`)
   return sign('openssl x509 -in cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')
 }
+/** What lies in the folder of the map: in this repository, or in the player's own archives. Of these it is only here as long as the evening lasts. */
+function filesOfMap(folder: string): { name: string; content: Uint8Array<ArrayBuffer> }[] {
+  const ours = join(root, 'maps', map)
+  if (existsSync(ours)) return readdirSync(ours).map(name => ({ name, content: new Uint8Array(readFileSync(join(ours, name))) }))
+  const inMap = `maps\\${map.toLowerCase()}\\`
+  return readdirSync(folder).filter(name => /\.big$/i.test(name)).flatMap(archive => {
+    const file = openSync(join(folder, archive), 'r')
+    const read = (offset: number, length: number): Uint8Array<ArrayBuffer> => {
+      const bytes = new Uint8Array(length)
+      return bytes.slice(0, readSync(file, bytes, 0, length, offset))
+    }
+    const found = (readBigEntries(read) ?? []).filter(({ name }) => name.toLowerCase().startsWith(inMap)).map(({ name, offset, size }) => ({ name: name.slice(inMap.length), content: read(offset, size) }))
+    closeSync(file)
+    return found
+  })
+}
 /** The host's map under a name that no game has, and an older copy of it: whoever has that one has another map. */
-async function mapsFor(work: string): Promise<{ now: string; old: string }> {
-  const from = join(root, 'maps', values.map), time = new Date()
-  const files = readdirSync(from).filter(name => name !== 'MapCache.ini').map(name => ({ name: `Maps/${MAP}/${name.replace(values.map, MAP)}`, content: new Uint8Array(readFileSync(join(from, name))), time }))
+async function mapsFor(work: string, folder: string): Promise<{ now: string; old: string }> {
+  const time = new Date(), files = filesOfMap(folder).filter(({ name }) => /\.(map|tga|str)$|^(map|solo)\.ini$/i.test(name)).map(({ name, content }) => ({ name: `Maps/${MAP}/${name.toLowerCase().replace(map.toLowerCase(), MAP)}`, content, time }))
+  if (files.length === 0) throw new Error(`there is no map ${map}`)
   const write = async (name: string, all: typeof files): Promise<string> => {
     const folder = join(work, name)
     mkdirSync(folder)
