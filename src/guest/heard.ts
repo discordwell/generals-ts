@@ -290,6 +290,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       out.real((more[1] ?? 0) / 1024)
       return true
     case KIND.GUNS: {
+      if (!his) return false
       const count = Math.floor(more.length / GUN)
       begins(SAY.GUNS)
       out.int(who)
@@ -299,7 +300,7 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
         out.int(gun[0])
         out.int(gun[1])
         out.real(gun[2] / 1024)
-        out.place(his!.x + gun[3] / 64, his!.y + gun[4] / 64, his!.z + gun[5] / 64)
+        out.place(his.x + gun[3] / 64, his.y + gun[4] / 64, his.z + gun[5] / 64)
       }
       return true
     }

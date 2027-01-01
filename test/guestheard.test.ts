@@ -40,4 +40,6 @@ test('the guns at the windows of a house stand where the letter says, and go whe
   show([5, 1, 0, 0, 0, 64])
   assert.deepEqual(gone, [guns[0]])
   assert.ok(guns[1]!.fires)
+  // Of a house that nobody has told him of the host says nobody.
+  assert.equal(sayHeard({ kind: KIND.GUNS, number: 0, things: [-1], x: 0, y: 0, high: 0, end: null, more: [1, 0, 0, 0, 0, 0], serial: 0 } as never, new Out(), { ...scene, placeOf: () => null }), false)
 })

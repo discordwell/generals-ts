@@ -330,7 +330,14 @@ export class LetterTwins {
         continue
       }
       const at = out.length, size = out.later()
-      if (sayHeard(event, out, scene)) {
+      let isSaid = false
+      try {
+        isSaid = sayHeard(event, out, scene)
+      } catch (error) {
+        // One thing that is not seen or heard is better than a match that ends here.
+        console.error(`What a letter tells of kind ${event.kind} cannot be shown: ${String(error)}`)
+      }
+      if (isSaid) {
         size(out.length - at - 1)
         count++
       } else out.length = at
