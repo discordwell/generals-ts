@@ -198,8 +198,10 @@ export class Second implements Beside {
   private line: WebSocketLine | null = null
   private heardAt: number
   private people = new Map<string, People>()
-  /** By all codes that they have or had, as they were when somebody asked. */
-  private rooms: { at: number; all: Map<string, Aside> } = { at: -Infinity, all: new Map() }
+  /** Rooms as they were when somebody knocked for them. */
+  private readonly rooms = new Map<string, { at: number; room: Aside }>()
+  /** All of them, by all codes that they have or had, since the first one is silent. */
+  private all: Map<string, Aside> | null = null
   private readonly knocks = new Map<string, number>()
 
   constructor(disk: Disk, aside: Disk, relay: Relay, key: string, now: () => number) {
@@ -239,6 +241,7 @@ export class Second implements Beside {
   private hear(what: ToSecond): void {
     const { aside } = this
     const now = this.heardAt = this.now()
+    this.all = null
     if (what.kind === 'here') {
       this.people = new Map(what.rooms.map(({ code, people }) => {
         const before = this.people.get(code)
@@ -255,16 +258,21 @@ export class Second implements Beside {
   }
 
   readonly isSure = true
-  knows(code: string): boolean { return this.hasLost(this.read().get(code)) }
-  private read(): Map<string, Aside> {
-    const now = this.now()
-    if (now - this.rooms.at >= READS) {
-      this.rooms = { at: now, all: new Map(this.aside.rooms().flatMap(({ code, before, members }) => {
-        const room = { code, tokens: new Set(members.map(({ token }) => token)), members: members.filter(({ hasLeft }) => !hasLeft).length }
-        return [code, ...before].map((code): [string, Aside] => [code, room])
-      })) }
-    }
-    return this.rooms.all
+  knows(code: string): boolean { return this.hasLost(this.roomOf(code)) }
+  private roomOf(code: string): Aside | undefined {
+    const now = this.now(), last = this.rooms.get(code)
+    if (now - this.heardAt >= LATE) return (this.all ??= this.read(() => true)).get(code)
+    if (last && now - last.at < READS) return last.room
+    const room = this.aside.names().includes(code) ? this.read(name => name === code).get(code) : undefined
+    if (room) this.rooms.set(code, { at: now, room })
+    else this.rooms.delete(code)
+    return room
+  }
+  private read(isWanted: (code: string) => boolean): Map<string, Aside> {
+    return new Map(this.aside.rooms(isWanted).flatMap(({ code, before, members }) => {
+      const room = { code, tokens: new Set(members.map(({ token }) => token)), members: members.filter(({ hasLeft }) => !hasLeft).length }
+      return [code, ...before].map((code): [string, Aside] => [code, room])
+    }))
   }
   /** The first one is silent, or says that at least half of those who were in this room are gone. */
   private hasLost(room: Aside | undefined): boolean {
@@ -273,8 +281,8 @@ export class Second implements Beside {
     return this.now() - this.heardAt >= LATE || (people !== undefined && people.now * 2 <= people.were)
   }
   ask(code: string, token: string): 'here' | 'wait' | 'elsewhere' | 'none' {
-    const now = this.now(), silence = now - this.heardAt, room = this.read().get(code)
-    if (!room) return this.aside.names().includes(code) ? 'elsewhere' : 'none' // It may be newer than what was read.
+    const now = this.now(), silence = now - this.heardAt, room = this.roomOf(code)
+    if (!room) return 'none'
     if (room.tokens.has(token)) this.knocks.set(token, now)
     if (!this.hasLost(room)) return 'elsewhere'
     const count = [...this.knocks].filter(([token, at]) => now - at < KNOCKS && room.tokens.has(token)).length
@@ -287,7 +295,8 @@ export class Second implements Beside {
   private takeOver(code: string | null): void {
     this.disk.take(this.aside, name => code === null || codeOf(name) === code)
     const count = this.disk.bringBack(this.relay, this.now(), { isWhole: false })
-    this.rooms = { at: -Infinity, all: new Map() }
+    this.rooms.clear()
+    this.all = null
     this.knocks.clear()
     console.log(`The first relay is silent, or has lost its people. ${count} of its rooms go on here.`)
     this.answer()

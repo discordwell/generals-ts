@@ -43,8 +43,8 @@ export class Disk implements Shelf {
   /** Of all rooms and states that lie here. */
   names(): string[] { return namesIn(this.folder).flatMap(name => (NAME.exec(name) ?? STATE.exec(name))?.[1] ?? []) }
   /** What is known of the rooms that lie here. */
-  rooms(): { code: string; before: readonly string[]; members: KeptRoom['members'] }[] {
-    return this.names().filter(name => !name.includes('-')).flatMap(code => {
+  rooms(isWanted: (code: string) => boolean): { code: string; before: readonly string[]; members: KeptRoom['members'] }[] {
+    return this.names().filter(name => !name.includes('-') && isWanted(name)).flatMap(code => {
       const kept = fromEntries(this.read(code) ?? new Uint8Array(0))?.kept
       return kept ? [{ code, before: kept.before, members: kept.members }] : []
     })

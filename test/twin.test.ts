@@ -214,7 +214,7 @@ test('the second relay waits until more than half of those who were there knock,
   let now = 0
   const twin = new Second(new Disk(other), aside, relay, KEY, () => now)
   relay.shelf = new Disk(other)
-  const [one, two] = aside.rooms()[0]!.members.map(({ token }) => token) as [string, string]
+  const [one, two] = aside.rooms(() => true)[0]!.members.map(({ token }) => token) as [string, string]
   assert.equal(twin.ask(code, one), 'elsewhere')
   now = 5000
   assert.deepEqual([twin.knows(code), twin.knows('gonothing')], [true, false])
