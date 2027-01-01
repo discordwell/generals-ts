@@ -40,7 +40,6 @@ later! {
     FXList FXListRef findFXList parseFXList TheFXListStore;
     ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager;
     DamageFX DamageFXRef findDamageFX parseDamageFX TheDamageFXStore;
-    CommandButton CommandButtonRef findCommandButton parseCommandButton TheCommandButtons;
 }
 /// Those of a map, which have no block in an INI file.
 #[derive(Clone, Default, Debug)]

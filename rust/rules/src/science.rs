@@ -47,6 +47,10 @@ impl ScienceStore {
         at.is_some().then(|| &self[self.getFinalOverride(at)])
     }
 
+    pub fn getSciencePurchaseCost(&self, st: ScienceType) -> i32 {
+        self.findScienceInfo(st).map_or(0, |si| si.m_sciencePurchasePointCost)
+    }
+
     fn rootsOf(&self, science: &ScienceInfo, roots: &mut Vec<ScienceType>) {
         if science.m_prereqSciences.is_empty() {
             // we're a root. add ourselves.

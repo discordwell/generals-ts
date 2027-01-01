@@ -27,7 +27,7 @@ pub fn rules(files: &FileSystem) {
     }
     show(&rules, "after all maps ");
 
-    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData GenericObjectCreationNugget };
+    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData PlayerTemplate CrateTemplate RankInfo CommandButton CommandSet };
     for (class, tokens) in tables {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
     }
@@ -60,8 +60,8 @@ fn line(rules: &Rules, kind: &str, name: &str, it: &(impl Debug + ?Sized)) {
     let mut text = format!("{it:?}");
     let of = |key| rules.TheNameKeyGenerator.keyToName(key).clone();
     macro_rules! stores {
-        ($($Class:ident $store:ident)*) => { [
-            $((concat!(stringify!($Class), "#"), &(|at| of(rules.$store.keyOf(Ref::new(at)))) as &dyn Fn(usize) -> text::AsciiString),)*
+        ($($Class:ident $store:ident$(.$list:ident)?)*) => { [
+            $((concat!(stringify!($Class), "#"), &(|at| of(rules.$store$(.$list)?.keyOf(Ref::new(at)))) as &dyn Fn(usize) -> text::AsciiString),)*
             ("NameKeyType(", &|key| of(NameKeyType(key as i32))),
             ("ScienceType(", &|key| of(NameKeyType(key as i32))),
         ] };
@@ -69,6 +69,7 @@ fn line(rules: &Rules, kind: &str, name: &str, it: &(impl Debug + ?Sized)) {
     for (what, name) in stores! {
         WeaponTemplate TheWeaponStore ThingTemplate TheThingFactory ArmorTemplate TheArmorStore LocomotorTemplate TheLocomotorStore SpecialPowerTemplate TheSpecialPowerStore UpgradeTemplate TheUpgradeCenter
         FXList TheFXListStore ParticleSystemTemplate TheParticleSystemManager ObjectCreationList TheObjectCreationListStore DamageFX TheDamageFXStore
+        CommandButton TheControlBar.m_commandButtons
     } {
         let mut parts = text.split(what);
         let mut whole = parts.next().unwrap().to_string();
@@ -92,10 +93,25 @@ fn line(rules: &Rules, kind: &str, name: &str, it: &(impl Debug + ?Sized)) {
 /// The last override of each template, by its name, with `before` in front of that.
 fn show(rules: &Rules, before: &str) {
     line(rules, "GlobalData", &format!("{before}all"), &rules.TheGlobalData);
+    // The original's list of sides turns around with each map: nobody asks in which order they stand.
     let mut ai = rules.TheAIData.clone();
-    ai.m_sideInfo.sort_by(|a, b| a.m_side.cmp(&b.m_side));
-    ai.m_sideBuildLists.sort_by(|a, b| a.m_side.cmp(&b.m_side));
+    ai.m_sideInfo.sort_by(|a, b| a.m_side.as_bytes().cmp(b.m_side.as_bytes()));
+    ai.m_sideBuildLists.sort_by(|a, b| a.m_side.as_bytes().cmp(b.m_side.as_bytes()));
     line(rules, "TAiData", &format!("{before}all"), &ai);
+    line(rules, "MultiplayerSettings", &format!("{before}all"), &rules.TheMultiplayerSettings);
+    (1..=rules.TheRankInfoStore.getRankLevelCount())
+        .filter_map(|level| Some((level, rules.TheRankInfoStore.getRankInfo(level)?)))
+        .for_each(|(level, it)| line(rules, "RankInfo", &format!("{before}{level}"), it));
+    fn all<T: Debug>(rules: &Rules, kind: &str, before: &str, store: &Overridables<T>) {
+        for (at, it) in store.iter().filter(|(at, _)| store.getFinalOverride(*at) == *at) {
+            line(rules, kind, &format!("{before}{}", rules.TheNameKeyGenerator.keyToName(store.keyOf(at))), it)
+        }
+    }
+    all(rules, "ObjectCreationList", before, &rules.TheObjectCreationListStore);
+    all(rules, "PlayerTemplate", before, &rules.ThePlayerTemplateStore);
+    all(rules, "CrateTemplate", before, &rules.TheCrateSystem);
+    all(rules, "CommandButton", before, &rules.TheControlBar.m_commandButtons);
+    all(rules, "CommandSet", before, &rules.TheControlBar.m_commandSets);
     let names = &rules.TheNameKeyGenerator;
     let keys = (1..).map(NameKeyType).take_while(|&key| !names.keyToName(key).is_empty());
     for key in keys {
@@ -116,10 +132,6 @@ fn show(rules: &Rules, before: &str) {
         let power = rules.TheSpecialPowerStore.find(key);
         if power.is_some() {
             line(rules, "SpecialPowerTemplate", &name, rules.specialPower(power));
-        }
-        let ocl = rules.TheObjectCreationListStore.find(key);
-        if ocl.is_some() {
-            line(rules, "ObjectCreationList", &name, &rules.TheObjectCreationListStore[ocl]);
         }
         if armor.is_some() {
             line(rules, "ArmorTemplate", &name, &rules.TheArmorStore[armor]);

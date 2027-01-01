@@ -21,10 +21,7 @@ fn theRules() -> Arc<Rules> {
         files.mount(path, disk)
     }
     files.init(first);
-    let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
-    // AIData.ini says so, and nobody reads it yet.
-    rules.m_enableRepulsors = true;
-    Arc::new(rules)
+    Arc::new(Rules::load(&files).unwrap_or_else(|error| panic!("{error}")))
 }
 fn load(file: &str, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
     let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));

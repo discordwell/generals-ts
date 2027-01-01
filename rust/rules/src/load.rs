@@ -35,15 +35,20 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
     Some(match token {
         b"AIData" => unless!(TAiData::parseAiDataDefinition),
         b"Armor" => unless!(ArmorStore::parseArmorDefinition),
-        b"CommandButton" => unless!(Overridables::<CommandButton>::nameOf),
+        b"CommandButton" => unless!(Rules::parseCommandButtonDefinition),
+        b"CommandSet" => unless!(Rules::parseCommandSetDefinition),
+        b"CrateData" => unless!(Rules::parseCrateTemplateDefinition),
         b"DamageFX" => unless!(Overridables::<DamageFX>::nameOf),
         b"FXList" => unless!(Overridables::<FXList>::nameOf),
         b"GameData" => unless!(Rules::parseGameDataDefinition),
         b"Locomotor" => unless!(LocomotorStore::parseLocomotorTemplateDefinition),
         b"Object" => unless!(Rules::parseObjectDefinition),
+        b"MultiplayerSettings" => unless!(Rules::parseMultiplayerSettingsDefinition),
         b"ObjectCreationList" => unless!(ObjectCreationListStore::parseObjectCreationListDefinition),
         b"ObjectReskin" => unless!(Rules::parseObjectReskinDefinition),
         b"ParticleSystem" => unless!(Overridables::<ParticleSystemTemplate>::nameOf),
+        b"PlayerTemplate" => unless!(Rules::parsePlayerTemplateDefinition),
+        b"Rank" => unless!(RankInfoStore::friend_parseRankDefinition),
         b"Science" => unless!(ScienceStore::friend_parseScienceDefinition),
         b"SpecialPower" => unless!(Rules::parseSpecialPowerDefinition),
         b"Upgrade" => unless!(Rules::parseUpgradeDefinition),
@@ -70,6 +75,11 @@ impl Rules {
             "GameData.ini",
             "Default\\Science.ini",
             "Science.ini",
+            "Default\\Multiplayer.ini",
+            "Multiplayer.ini",
+            "Rank.ini",
+            "Default\\PlayerTemplate.ini",
+            "PlayerTemplate.ini",
             "ParticleSystem.ini",
             "Default\\FXList.ini",
             "FXList.ini",
@@ -94,16 +104,23 @@ impl Rules {
         }
         rules.initUpgradeCenter();
         // The crates that lie around are objects too.
-        for name in ["Default\\Upgrade.ini", "Upgrade.ini", "Default\\Crate.ini", "Crate.ini"] {
-            rules.loadFile(files, format!("Data\\INI\\{name}").as_bytes(), FILES)?
-        }
-        for name in ["Default\\AIData.ini", "AIData.ini"] {
+        for name in [
+            "Default\\Upgrade.ini",
+            "Upgrade.ini",
+            "Default\\CommandButton.ini",
+            "CommandButton.ini",
+            "CommandSet.ini",
+            "Default\\AIData.ini",
+            "AIData.ini",
+            "Default\\Crate.ini",
+            "Crate.ini",
+        ] {
             rules.loadFile(files, format!("Data\\INI\\{name}").as_bytes(), FILES)?
         }
         // postProcessLoadAll
         rules.resolveAllNames();
-        ObjectCreationListStore::postProcessLoad(&mut rules);
         WeaponStore::postProcessLoad(&mut rules);
+        ObjectCreationListStore::postProcessLoad(&mut rules);
         rules.isLoaded = true;
         Ok(rules)
     }
@@ -119,7 +136,11 @@ impl Rules {
         self.TheSpecialPowerStore.reset();
         self.TheLocomotorStore.reset();
         self.TheScienceStore.reset();
-        self.resetGlobalData();
-        self.resetAIData()
+        self.TheRankInfoStore.reset();
+        self.TheCrateSystem.reset();
+        self.TheControlBar.m_commandButtons.reset();
+        self.TheControlBar.m_commandSets.reset();
+        self.resetAIData();
+        self.resetGlobalData()
     }
 }

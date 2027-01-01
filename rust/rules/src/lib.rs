@@ -24,14 +24,20 @@ mod aidata;
 mod armor;
 mod armorset;
 pub mod classes;
+mod controlbar;
+mod cratesystem;
 mod geometry;
 mod globaldata;
+mod handicap;
 mod load;
 mod locomotor;
 mod modules;
+mod multiplayersettings;
 mod names;
 mod objectcreationlist;
+mod playertemplate;
 mod productionprerequisite;
+mod rankinfo;
 mod science;
 mod specialpower;
 mod store;
@@ -42,14 +48,20 @@ mod weaponset;
 pub use aidata::*;
 pub use armor::*;
 pub use armorset::*;
+pub use controlbar::*;
+pub use cratesystem::*;
 pub use geometry::*;
 pub use globaldata::*;
+pub use handicap::*;
 pub use load::theTypeTable;
 pub use locomotor::*;
 pub use modules::*;
+pub use multiplayersettings::*;
 pub use names::*;
 pub use objectcreationlist::*;
+pub use playertemplate::*;
 pub use productionprerequisite::*;
+pub use rankinfo::*;
 pub use science::*;
 pub use specialpower::*;
 pub use store::*;
@@ -77,8 +89,6 @@ pub struct Rules {
     pub TheGlobalData: GlobalData,
     /// While a map has changed them
     pub m_globalDataOfTheFiles: Option<Box<GlobalData>>,
-    /// AIData's: whether civilians run from who scares them
-    pub m_enableRepulsors: bool,
     pub TheScienceStore: ScienceStore,
     pub TheArmorStore: ArmorStore,
     pub TheLocomotorStore: LocomotorStore,
@@ -86,18 +96,23 @@ pub struct Rules {
     pub TheSpecialPowerStore: SpecialPowerStore,
     pub m_nextSpecialPowerID: u32,
     pub TheUpgradeCenter: UpgradeCenter,
+    pub TheObjectCreationListStore: ObjectCreationListStore,
+    pub ThePlayerTemplateStore: PlayerTemplateStore,
+    pub TheRankInfoStore: RankInfoStore,
+    pub TheCrateSystem: CrateSystem,
+    pub TheControlBar: ControlBar,
+    pub TheMultiplayerSettings: MultiplayerSettings,
+    /// TheAI->getAiData()
+    pub TheAIData: TAiData,
+    /// While a map has changed them
+    pub m_aiDataOfTheFiles: Option<Box<TAiData>>,
     pub TheThingFactory: ThingFactory,
     pub m_nextTemplateID: u16,
-    /// TheAI's
-    pub TheAIData: TAiData,
-    pub m_aiDataOfTheFiles: Option<Box<TAiData>>,
     pub moduleDatas: ModuleDatas,
-    pub TheObjectCreationListStore: ObjectCreationListStore,
     // These have only their names yet.
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,
     pub TheDamageFXStore: Overridables<DamageFX>,
-    pub TheCommandButtons: Overridables<CommandButton>,
 }
 
 // The parse functions of INI.cpp that look something up.

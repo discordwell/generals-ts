@@ -77,7 +77,7 @@ impl Names {
             Pointed::LocomotorTemplate => rules.TheLocomotorStore[Ref::new(i)].m_name.clone(),
             Pointed::UpgradeTemplate => rules.TheUpgradeCenter[Ref::new(i)].m_name.clone(),
             Pointed::ParticleSystemTemplate => rules.TheParticleSystemManager[Ref::new(i)].m_name.clone(),
-            Pointed::CommandButton => rules.TheCommandButtons[Ref::new(i)].m_name.clone(),
+            Pointed::CommandButton => rules.TheControlBar.m_commandButtons[Ref::new(i)].m_name.clone(),
             _ => return Err(Error("XFER_POINTER")),
         })
     }
@@ -92,7 +92,7 @@ impl Names {
             Pointed::LocomotorTemplate => at(&self.rules.TheLocomotorStore, key),
             Pointed::UpgradeTemplate => at(&self.rules.TheUpgradeCenter, key),
             Pointed::ParticleSystemTemplate => at(&self.rules.TheParticleSystemManager, key),
-            Pointed::CommandButton => at(&self.rules.TheCommandButtons, key),
+            Pointed::CommandButton => at(&self.rules.TheControlBar.m_commandButtons, key),
             _ => {
                 let known = self.unknown.0.iter().position(|it| *it == name);
                 let place = known.unwrap_or_else(|| {

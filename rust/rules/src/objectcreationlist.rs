@@ -32,8 +32,8 @@ pub enum ObjectCreationNugget {
     ApplyRandomForce(ApplyRandomForceNugget),
     FireWeapon(FireWeaponNugget),
     Attack(AttackNugget),
-    /// Aircraft that bring something: with the piece that has them
-    DeliverPayload,
+    /// Aircraft that bring something
+    DeliverPayload(Box<DeliverPayloadNugget>),
 }
 
 /// All that a list makes. It returns the first object that is created.
@@ -58,9 +58,38 @@ fields! {
     pub struct AttackNugget {
         m_numberOfShots: i32 = 1, "NumberOfShots": INI::parseInt;
         m_weaponSlot: WeaponSlotType = WeaponSlotType::PRIMARY_WEAPON, "WeaponSlot": INI::parseIndexList(TheWeaponSlotTypeNames);
+        m_deliveryDecalTemplate: RadiusDecalTemplate, "DeliveryDecal": parseRadiusDecalTemplate;
         m_deliveryDecalRadius: Real, "DeliveryDecalRadius": INI::parseReal;
-        "DeliveryDecal": |ini: &mut INI, _: &mut AttackNugget, rules: &mut Rules| ini.initFromINI(&mut Passed, rules);
     }
+}
+#[derive(Clone, Default, Debug)]
+pub struct Payload {
+    pub m_payloadName: AsciiString,
+    pub m_payloadCount: i32,
+}
+fields! {
+    in Rules;
+    #[derive(Clone)]
+    pub struct DeliverPayloadNugget {
+        // Specific data needed to create the transport(s), internal payload, and initial physics.
+        m_transportName: AsciiString, "Transport": INI::parseAsciiString;
+        m_putInContainerName: AsciiString, "PutInContainer": INI::parseAsciiString;
+        m_payload: Vec<Payload>, "Payload": parsePayload;
+        m_formationSpacing: Real = 25.0, "FormationSpacing": INI::parseReal;
+        m_convergenceFactor: Real, "WeaponConvergenceFactor": INI::parseReal;
+        m_errorRadius: Real, "WeaponErrorRadius": INI::parseReal;
+        m_delayDeliveryFramesMax: u32, "DelayDeliveryMax": INI::parseDurationUnsignedInt;
+        m_formationSize: u32 = 1, "FormationSize": INI::parseUnsignedInt;
+        m_startAtPreferredHeight: bool = true, "StartAtPreferredHeight": INI::parseBool;
+        m_startAtMaxSpeed: bool, "StartAtMaxSpeed": INI::parseBool;
+        /// AI specific data passed over to DeliverPayloadAIUpdate::deliver()
+        m_data: DeliverPayloadData, fields;
+    }
+}
+fn parsePayload(ini: &mut INI, all: &mut Vec<Payload>) -> Result<()> {
+    let (m_payloadName, m_payloadCount) = nameAndCount(ini)?;
+    all.push(Payload { m_payloadName, m_payloadCount });
+    Ok(())
 }
 fields! {
     in Rules;
@@ -153,17 +182,6 @@ fn parseDebrisObjectNames(ini: &mut INI, names: &mut Vec<AsciiString>) -> Result
     Ok(())
 }
 
-/// A block that is only gone over
-struct Passed;
-impl Fields<Rules> for Passed {
-    fn field(&mut self, name: &str, ini: &mut INI, rules: &mut Rules) -> Result<bool> {
-        if text::equalNoCase(name.as_bytes(), b"DeliveryDecal") {
-            ini.initFromINI(&mut Passed, rules)?
-        }
-        Ok(true)
-    }
-}
-
 impl Fields<Rules> for ObjectCreationList {
     fn field(&mut self, name: &str, ini: &mut INI, rules: &mut Rules) -> Result<bool> {
         fn read<T: Fields<Rules>>(mut it: T, ini: &mut INI, rules: &mut Rules) -> Result<T> {
@@ -178,10 +196,7 @@ impl Fields<Rules> for ObjectCreationList {
             "ApplyRandomForce" => ObjectCreationNugget::ApplyRandomForce(read(Default::default(), ini, rules)?),
             "FireWeapon" => ObjectCreationNugget::FireWeapon(read(Default::default(), ini, rules)?),
             "Attack" => ObjectCreationNugget::Attack(read(Default::default(), ini, rules)?),
-            "DeliverPayload" => {
-                read(Passed, ini, rules)?;
-                ObjectCreationNugget::DeliverPayload
-            }
+            "DeliverPayload" => ObjectCreationNugget::DeliverPayload(Box::new(read(Default::default(), ini, rules)?)),
             _ => return Ok(false),
         });
         Ok(true)

@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import {
-  AudioEventRTS, type BitFlags, Coord3D, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
+  type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -60,21 +60,23 @@ function putAll(before: string): void {
   for (let it = G.TheUpgradeCenter!.firstUpgradeTemplate(); it; it = it.friend_getNext()) put('UpgradeTemplate', before + it.m_name, copy(it))
   for (const it of G.TheSpecialPowerStore!.m_specialPowerTemplates) put('SpecialPowerTemplate', before + it.m_name, copy(last(it)))
   for (const [key, it] of G.TheObjectCreationListStore!.m_ocls) put('ObjectCreationList', before + KEYNAME(key), { m_name: KEYNAME(key), m_nuggets: [...it.m_nuggets] })
-  put('TAiData', `${before}all`, aiData())
+  for (const it of G.ThePlayerTemplateStore!.m_playerTemplates) put('PlayerTemplate', before + it.getName(), { ...copy(it), m_money: it.m_money.countMoney() })
+  for (const it of G.TheCrateSystem!.m_crateTemplateVector) put('CrateTemplate', before + it!.m_name, copy(last(it!)))
+  G.TheRankInfoStore!.m_rankInfos.forEach((it, i) => put('RankInfo', `${before}${i + 1}`, copy(last(it!))))
+  for (let it = G.TheControlBar!.m_commandButtons; it; it = it.m_next) put('CommandButton', before + it.m_name, copy(last(it)))
+  for (let it = G.TheControlBar!.m_commandSets; it; it = it.m_next) put('CommandSet', before + it.m_name, copy(last(it)))
+  put('MultiplayerSettings', `${before}all`, copy(G.TheMultiplayerSettings!))
+  put('TAiData', `${before}all`, { ...copy(G.TheAI!.getAiData()!), m_sideInfo: listed(G.TheAI!.getAiData()!.m_sideInfo).sort(bySide).map(skills), m_sideBuildLists: listed(G.TheAI!.getAiData()!.m_sideBuildLists).sort(bySide).map(it => ({ ...it, m_buildList: listed(it.m_buildList) })) })
   put('GlobalData', `${before}all`, { ...copy(G.TheWritableGlobalData!), m_defaultStartingCash: G.TheWritableGlobalData!.m_defaultStartingCash.countMoney() })
 }
-/** The lists of the sides as lists, and of what may not be in them all that is */
-function aiData(): Template {
-  const list = <T extends object>(first: T | null, next: keyof T): T[] => (first ? [first, ...list(first[next] as T | null, next)] : [])
-  const data = G.TheAI!.getAiData()!
-  // Whoever stands first is found first. Each side is there once.
-  const bySide = <T extends { m_side: string }>(all: T[]): T[] => all.sort((a, b) => (a.m_side < b.m_side ? -1 : 1))
-  return {
-    ...data,
-    m_sideInfo: bySide(list(data.m_sideInfo, 'm_next')).map(it => ({ ...it, m_skillSets: [it.m_skillSet1, it.m_skillSet2, it.m_skillSet3, it.m_skillSet4, it.m_skillSet5].map(set => ({ m_skills: set.m_skills.slice(0, set.m_numSkills) })) })),
-    m_sideBuildLists: bySide(list(data.m_sideBuildLists, 'm_next')).map(it => ({ m_side: it.m_side, m_buildList: list(it.m_buildList, 'm_nextBuildList') })),
-  }
+/** What hangs together by m_next or m_nextBuildList */
+function listed<T extends { m_next?: T | null; m_nextBuildList?: T | null }>(first: T | null): T[] {
+  const all: T[] = []
+  for (let it: T | null | undefined = first; it; it = it.m_next ?? it.m_nextBuildList) all.push(it)
+  return all
 }
+const bySide = (a: { m_side: string }, b: { m_side: string }): number => (a.m_side < b.m_side ? -1 : 1)
+const skills = (it: AISideInfo): object => ({ ...it, m_skillSets: [it.m_skillSet1, it.m_skillSet2, it.m_skillSet3, it.m_skillSet4, it.m_skillSet5].map(set => ({ m_skills: set.m_skills.slice(0, set.m_numSkills) })) })
 /** Things and the data of their modules, of a map only those that it has changed. */
 function putThings(before: string): void {
   for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
@@ -103,8 +105,8 @@ for (const map of maps) {
 putAll('after all maps ')
 /** Whatever stands under a key in its store and does not know its name */
 const names = new Map<unknown, string>([G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap].flatMap(all => [...(all as Map<NameKeyType, unknown>)].map(([key, it]) => [it, KEYNAME(key)] as const)))
-/** What only one of the two engines has: numbers of its own, and names that this one forgets when it has the picture. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_selectedPortraitImageName', 'm_buttonImageName', 'm_templates', 'm_containerTemplate', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_projectileTmpl'])
+/** What only one of the two engines has: numbers of its own, names that this one forgets when it has the picture, and things that it looks up later. */
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
 
 // ---- what the Rust engine has, as its Debug writes it
 
@@ -230,6 +232,8 @@ tables.PhysicsBehaviorModuleData = p.getNthFieldParse(p.getCount() - 1)!
 /** The name of a field says little where a function reads into the whole. */
 const byToken: Record<string, readonly FieldParse[]> = {
   ThingTemplate: ThingTemplate.s_objectFieldParseTable as readonly FieldParse[], UpgradeTemplate: UpgradeTemplate.m_upgradeFieldParseTable as readonly FieldParse[], SpecialPowerTemplate: SpecialPowerTemplate.getFieldParse() as readonly FieldParse[],
+  PlayerTemplate: PlayerTemplate.getFieldParse() as readonly FieldParse[], CrateTemplate: CrateTemplate.TheCrateTemplateFieldParseTable as readonly FieldParse[],
+  CommandButton: G.TheControlBar!.m_commandButtons!.getFieldParse() as readonly FieldParse[], CommandSet: G.TheControlBar!.m_commandSets!.friend_getFieldParse() as readonly FieldParse[],
 }
 for (const [name, table] of Object.entries(byToken)) {
   const theirs = new Set(lines.filter(([kind, of]) => kind === 'table' && of === name).map(([, , row]) => row.split(' ')[0]))

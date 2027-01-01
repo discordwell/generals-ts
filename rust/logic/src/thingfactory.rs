@@ -112,7 +112,7 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, m_team: Option<Idx<Tea
         w[more].m_subdualDamageHelper = Some(addHelper(w, me, classes::SUBDUAL_DAMAGE_HELPER))
     }
     // if we can ever be a temporary-repulsor, make a repulsor helper. (srj)
-    if rules(w).m_enableRepulsors && template.m_kindof.test(KindOfType::KINDOF_CAN_BE_REPULSED) {
+    if rules(w).TheAIData.m_enableRepulsors && template.m_kindof.test(KindOfType::KINDOF_CAN_BE_REPULSED) {
         w[more].m_repulsorHelper = Some(addHelper(w, me, classes::OBJECT_REPULSOR_HELPER))
     }
     // shrubbery cannot defect. no, really.
