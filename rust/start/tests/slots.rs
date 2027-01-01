@@ -35,6 +35,14 @@ fn a_line_says_who_plays() {
     assert!(game.m_isLargeBattle && game.m_proRules == *"instant,truce5" && game.m_repairs == 1);
 }
 #[test]
+fn a_computer_waits_for_the_place_of_whoever_can_go() {
+    let canBeLeft = |slots: &str, m_isPlayedElsewhere: bool| GameInfo { m_isPlayedElsewhere, ..game(slots).unwrap() }.canBeLeft();
+    let (one, two) = ("HAda,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1:X:X:X:X:X:X", "HAda,0,0,TT,-1,-1,-1,-1,1:HBen,0,0,TT,-1,-1,-1,-1,1:X:X:X:X:X:X");
+    assert_eq!([canBeLeft(one, false), canBeLeft(two, false)], [false, true]);
+    assert!(canBeLeft(one, true), "the match is on another machine, and goes on there when his line has broken");
+    assert!(!canBeLeft("CE,-1,-1,-1,-1:CM,-1,-1,-1,-1:X:X:X:X:X:X", true))
+}
+#[test]
 fn a_line_with_a_mistake_is_none() {
     for bad in ["X:X:X", "HAda,a0b0c0d,8088,TT,3,1,3,0,1:X:X:X:X:X:X:X", "CE,0,5,0,-1:X:X:X:X:X:X:X", "CE,0,0,8,-1:X:X:X:X:X:X:X", "Q:X:X:X:X:X:X:X"] {
         assert!(game(bad).is_none(), "{bad}")

@@ -309,6 +309,22 @@ fn a_computer_takes_somebodys_place_and_gives_it_back_and_takes_it_again() {
     }
 }
 
+/// A game with one person only has no scripts for a computer in his place, and it ended when he was back.
+#[test]
+fn a_computer_without_scripts_gives_the_place_back_too() {
+    for (order, steps) in GAMES {
+        let mut w = with(order, steps, vec![], vec![]);
+        let him = him(&w);
+        w.now_nobody(|w| w[him].m_playerType = PlayerType::PLAYER_HUMAN);
+        w.now(him, |w| takeOver(w, him, 1));
+        run(&mut w, 16);
+        assert!(w[him].m_playerType == PlayerType::PLAYER_COMPUTER);
+        w.now(him, |w| handBack(w, him));
+        run(&mut w, 1);
+        assert!(w[him].m_playerType == PlayerType::PLAYER_HUMAN && w[him].m_ai.is_none())
+    }
+}
+
 /// What two machines of a room have otherwise
 fn differences(here: &World, there: &World) -> String {
     let mut state = Vec::new();

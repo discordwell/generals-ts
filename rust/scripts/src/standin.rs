@@ -58,7 +58,7 @@ impl ScriptEngine {
             (self.m_isActive[at], self.m_frameToEvaluateAt[at], self.m_conditionTeamName[at]) = (false, 0, AsciiString::new());
             all.scripts[at].m_condition.iter().flatten().for_each(|it| self.m_custom[it.number as usize] = (0, 0))
         }
-        let groups = all.standIns[player].iter().flat_map(|list| list.groups.clone());
+        let groups = all.standIns.get(player).and_then(Option::as_ref).into_iter().flat_map(|list| list.groups.clone());
         groups.for_each(|group| self.m_isGroupActive[group as usize] = false)
     }
 }

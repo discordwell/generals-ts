@@ -112,9 +112,7 @@ pub fn startNewGame(
         w.the_mut::<ScriptEngine>().m_gameDifficulty = GameDifficulty(mission.m_difficulty);
         w.the_mut::<GameLogic>().m_rankPointsToAddAtGameStart = mission.m_rankPoints
     }
-    // Where there are several people one of them can go, and a computer takes his place.
-    let canGo = mission.is_none() && game.m_slot.iter().filter(|slot| slot.isHuman()).count() > 1;
-    let standIns = if canGo { standInsOf(&sides, &rules) } else { Vec::new() };
+    let standIns = if game.canBeLeft() { standInsOf(&sides, &rules) } else { Vec::new() };
     newPlayers(&mut w, &mut sides, game, &rules, proRules.get(ProRule::startingMoney) as u32 * 1000);
     newTeams(&mut w, &sides);
     // if there are no other teams (happens for debugging) don't end the game immediately

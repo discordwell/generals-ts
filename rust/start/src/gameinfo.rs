@@ -114,6 +114,8 @@ pub struct GameInfo {
     pub m_mission: Option<Mission>,
     /// The random numbers of the logic go on from here, and do not begin with `m_seed`.
     pub m_randomWords: Option<[u32; 6]>,
+    /// It goes on without him also when only one person plays: another machine than his has it.
+    pub m_isPlayedElsewhere: bool,
 }
 
 fields! {
@@ -211,6 +213,11 @@ impl GameInfo {
         }
         // Nobody here knows what comes after the newest ones.
         (0..=REPAIRS).contains(&self.m_repairs).then_some(())
+    }
+    /// Whether somebody can go, and a computer takes his place. On his own machine nobody can who plays alone.
+    pub fn canBeLeft(&self) -> bool {
+        let people = self.m_slot.iter().filter(|slot| slot.isHuman()).count();
+        self.m_mission.is_none() && people > if self.m_isPlayedElsewhere { 0 } else { 1 }
     }
     /// For a game by the rules Optimized: those that its settings name, and without a word the newest
     pub fn repairs(&self) -> i32 {
