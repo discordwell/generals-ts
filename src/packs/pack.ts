@@ -113,7 +113,10 @@ const whole = (node: Node, least: number, most: number, what: string): number =>
 const yes = (node: Node, what: string): boolean => (node.is === 'yes' ? node.yes : wrong(node, `${what} is true or false`))
 const GAMES = ['Zero Hour', 'Generals', 'both']
 const WORDS: Record<string, Reader> = {
-  name: (node, pack) => void (pack.name = shortText(node, 60, 'name')),
+  name: (node, pack) => {
+    pack.name = shortText(node, 60, 'name')
+    if (isLikeTheirs(pack.name)) wrong(node, 'no pack goes by the name of Electronic Arts')
+  },
   author: (node, pack) => {
     pack.author = shortText(node, 60, 'author')
     if (isLikeTheirs(pack.author)) wrong(node, 'nobody can be the author by the name of Electronic Arts')

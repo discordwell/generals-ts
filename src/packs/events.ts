@@ -207,7 +207,7 @@ class Compiler {
     const waiting = this.teams.flatMap(({ waiting }): Line[] => (waiting === null ? [] : [{ does: 'if', words: ['COUNTER', waiting.replace('<me>', '<player>'), String(AT_MOST), '0'] }]))
     const army = this.army ?? { name: 'Nobody', color: '5f7f6f' }
     return [
-      ...events.map(({ name }): Line => ({ does: 'event', words: [name.slice(0, 60)] })), { does: 'army', words: [army.name, army.color] }, ...(this.beaten === '' ? [] : [{ does: 'beaten', words: [this.beaten] } as const]),
+      ...events.map(({ name }): Line => ({ does: 'event', words: [tidy(name).slice(0, 60).trim() || 'Event'] })), { does: 'army', words: [army.name, army.color] }, ...(this.beaten === '' ? [] : [{ does: 'beaten', words: [this.beaten] } as const]),
       ...this.texts, ...this.ground.values(), ...teams, ...[...this.first, ...this.scripts].flatMap(line => (line.words[0] === WAITING ? waiting : [line])),
     ]
   }

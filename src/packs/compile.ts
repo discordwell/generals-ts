@@ -353,7 +353,7 @@ class Compiler {
 const wordIn = (node: Node, name: string): string => {
   const word = node.is === 'text' ? node.text : node.is === 'number' ? String(node.number) : null
   if (word === null || word.length > (name === 'about' ? 500 : MOST.name)) throw new Mistake(node.line, `${name} is a short text`)
-  if (name === 'by' && isLikeTheirs(word)) throw new Mistake(node.line, 'nobody can write a set by the name of Electronic Arts')
+  if ((name === 'by' || name === 'name') && isLikeTheirs(word)) throw new Mistake(node.line, 'no set goes by the name of Electronic Arts')
   return tidy(word)
 }
 

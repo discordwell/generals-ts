@@ -7,6 +7,7 @@ import { SPELLS } from './births.ts'
 import { blockOfClass, scienceInfo } from './cells.ts'
 import { noEvents } from './deeds.ts'
 import { ARMOR, BLOCKS, BODY, type Field, type Place, POWER, SCIENCE, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
+import { isLikeTheirs, tidy } from './words.ts'
 
 /** A name of the files, and a label of a set's own: no other one is its to say. */
 const NAME = /^[\w.\-]{1,120}$/, OWN_LABEL = /^PACK:[\w.:\-]{1,120}$/
@@ -44,6 +45,7 @@ const PREREQUISITES = /^((Object = [\w.\- ]{1,20000}|Science = [\w.\-]{1,120})(,
 const SIZE: Field = { name: 'size', says: '', unit: '', least: 0.2, most: 5, places: [{ ini: 'Scale', form: 'number' }] }
 
 type Line = Extract<Change, { does: '=' }>
+const isTidy = (text: string): boolean => tidy(text) === text
 class Check {
   /** What the list itself makes, by kind and name, and as whose copy */
   private readonly made = new Map<string, string>()
@@ -80,10 +82,11 @@ class Check {
         : this.isMade('Object', change.thing) && SPELLS.includes(change.class) && NAME.test(change.from) && NAME.test(change.old!))
       // In the place of what somebody had comes a copy of that, with other numbers.
       case '>': return NAME.test(change.thing) && this.made.get(`${change.kind} ${change.new}`) === change.old
-      case "'": return OWN_LABEL.test(change.label) && change.text.length <= 1000
+      case "'": return OWN_LABEL.test(change.label) && change.text.length <= 1000 && isTidy(change.text)
       case '-': return NAME.test(change.name)
       case '<': return change.most >= 1 && change.things.length <= 1000 && change.things.every(name => NAME.test(name))
       case '^': return NAME.test(change.name) && this.hasPack && mayLook(change)
+      case 'event': case 'army': return change !== this.unsaid && isTidy(change.words[0]!)
       default: return change !== this.unsaid
     }
   }
@@ -141,6 +144,8 @@ export const whyNot = (list: string): string | null => withRulesOfFiles(() => wh
 function whyNotNow(list: string): string | null {
   const changes: Changes | null = readChanges(list)
   if (!changes) return 'no set that this program knows'
+  const names = [changes.name, changes.version, changes.pack?.version ?? '']
+  if (!names.every(isTidy) || isLikeTheirs(changes.name)) return `nobody can play under this name: ${tidy(changes.name)}`
   const check = new Check(changes)
   const wrong = changes.all.find(change => !check.isFine(change))
   if (wrong) return `no set says this: ${Object.values(wrong).join(' ').slice(0, 200)}`

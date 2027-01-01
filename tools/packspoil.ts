@@ -1,7 +1,7 @@
 // Packs of somebody who means ill, in the page: pictures of 30,000 points, sounds that say a second and hold an hour, models that name their parts over and over, and a hundred pictures that are fine one by one. What is broken is left out with a word
 // for the author, and the game goes on. Says yes or NO to each thing that it looks at.
 //
-//   node tools/packspoil.ts FOLDER [--only broken,heavy,room] [--browser chromium] [--out .audit/packspoil]        FOLDER as for tools/play.ts
+//   node tools/packspoil.ts FOLDER [--only broken,heavy,room,lies] [--browser chromium] [--out .audit/packspoil]        FOLDER as for tools/play.ts
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +15,7 @@ import { type Game, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 
-const { values, positionals: [folder = ''] } = parseArgs({ allowPositionals: true, options: { only: { type: 'string', default: 'broken,heavy,room' }, browser: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '.audit/packspoil' } } })
+const { values, positionals: [folder = ''] } = parseArgs({ allowPositionals: true, options: { only: { type: 'string', default: 'broken,heavy,room,lies' }, browser: { type: 'string', default: 'chromium' }, out: { type: 'string', default: '.audit/packspoil' } } })
 if (!folder) throw new Error('usage: node tools/packspoil.ts FOLDER')
 mkdirSync(values.out, { recursive: true })
 const packs = mkdtempSync(join(tmpdir(), 'packspoil-'))
@@ -93,6 +93,7 @@ lay('broken', {
   ...Object.fromEntries(Object.values(BROKEN).map(([, file, bytes]) => [`assets/${file}`, bytes])),
 })
 const HEAVY = 400
+lay('own', { 'pack.json5': head('Own'), 'rules/units.json5': text('"Ranger": { price: 5 }') })
 lay('heavy', {
   'pack.json5': head('Heavy'), 'rules/units.json5': text(Array.from({ length: HEAVY }, (_, i) => `U${i}: { like: "USA: Ranger", picture: "p${i}.png" }`).join(',\n')),
   ...Object.fromEntries(Array.from({ length: HEAVY }, (_, i) => [`assets/p${i}.png`, png(2048, 2048)])),
@@ -182,13 +183,61 @@ async function heavy(): Promise<void> {
   }
 }
 
+/** What the page of a host who has changed it sends to his guests in the place of a list: none of it is played, each has one sentence, and the next one is as if nothing had been. */
+async function lies(): Promise<void> {
+  const games: Game[] = [], line = { line: `${address.replace(/^http/, 'ws')}line`, isCardIdle: false }
+  const many = (count: number, one: (i: number) => string): string => Array.from({ length: count }, (_, i) => `|${one(i)}`).join('')
+  const lists: Record<string, string> = {
+    'two thousand modules and as many copies': `B1*Good game*1${many(2000, i => `#*AmericaInfantryRanger*AutoHealBehavior*t${i}`)}${many(2000, i => `+*Object*a${i}*AmericaInfantryRanger`)}`,
+    "another button on somebody's bar": 'B1*Good game*1|=*CommandSet*AmericaBarracksCommandSet**1*Command_Sell',
+    'a script that calls itself': 'B1*Good game*1|army*A*ffffff|script*Pack.a**called|if*CONDITION_TRUE|do*CALL_SUBROUTINE*Pack.a|script*Pack.b**once|if*CONDITION_TRUE|do*CALL_SUBROUTINE*Pack.a',
+    'a name that turns the line around': 'B1*Good%E2%80%AEgame*1|=*Object*AmericaInfantryRanger**BuildCost*5',
+    'no list at all': 'B1*Good game*1|{}',
+  }
+  const isReady = (game: Game): Promise<boolean> => game.ask(() => Engine.G.TheLAN!.GetMyGame()!.getConstSlot(1)!.hasMap())
+  try {
+    for (const i of [0, 1]) {
+      const code = i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code), game = await open(code, [], line)
+      games.push(game)
+      await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
+      if (i === 0) await game.ask(() => Engine.enterRoom(''))
+      await until('room', () => game.ask(() => Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null), 60)
+    }
+    const [host, guest] = games as [Game, Game]
+    await until('guest', () => isReady(guest), 60)
+    await guest.ask(() => {
+      const lan = Engine.G.TheLAN! as unknown as { say(words: string): void; heard: string[] }, say = lan.say.bind(lan)
+      lan.heard = []
+      lan.say = words => (lan.heard.push(words), say(words))
+    })
+    for (const [what, list] of Object.entries(lists)) {
+      // Past his own page, which would look at it too
+      await host.ask(list => {
+        const lan = Engine.G.TheLAN!, word = Engine.wordOfList(list) || `${Engine.signOf(list)} Good game`
+        lan.m_lobby.offer(`balance ${word.slice(0, 16)}`, new TextEncoder().encode(list), '')
+        lan.RequestGameSetting('balance', word)
+      }, list)
+      const began = performance.now()
+      await until('word', () => guest.ask(() => (Engine.G.TheLAN as unknown as { heard: string[] }).heard.length > 0), 30).catch(() => 0)
+      const heard = await guest.ask(() => (Engine.G.TheLAN as unknown as { heard: string[] }).heard.splice(0))
+      check(heard.length === 1 && !(await isReady(guest)), `${what}: "${heard.join('", "').slice(0, 160)}", after ${((performance.now() - began) / 1000).toFixed(1)} s`)
+    }
+    await host.ask(() => Engine.G.TheLAN!.RequestBalance(''))
+    await until('guest', () => isReady(guest), 30)
+    check(true, 'and without it he can begin again')
+  } finally {
+    for (const game of games) await game.close()
+  }
+}
+
 /** Somebody has been a guest in a stranger's room with a pack, and goes. */
 async function room(): Promise<void> {
   const games: Game[] = [], line = { line: `${address.replace(/^http/, 'ws')}line`, isCardIdle: false }
   const isIn = (game: Game): Promise<boolean> => game.ask(() => Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
   try {
+    // The guest has a pack of his own on his page.
     for (const i of [0, 1]) {
-      const code = i === 0 ? '?pack=examples/broken' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code), game = await open(code, [], line)
+      const code = i === 0 ? '?pack=examples/broken' : `${await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}?pack=examples/own`, game = await open(code, [], line)
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
       if (i === 0) await game.ask(() => Engine.enterRoom(''))
@@ -209,8 +258,7 @@ async function room(): Promise<void> {
     }
     await toSkirmish(guest)
     await sleep(3000)
-    const now = await guest.ask(() => Engine.G.TheSkirmishGameInfo!.getBalance().length)
-    check(now === 0 && await shown(guest) === '', `behind the room his own skirmish has none of it: ${now} letters of a list, "${await shown(guest)}"`)
+    check((await shown(guest)).startsWith('Own'), `behind the room his own skirmish has his own pack again: "${await shown(guest)}"`)
   } catch (error) {
     for (const [i, game] of games.entries()) await game.page.screenshot({ path: join(values.out, `stuck-${i}.png`) }).catch(() => {})
     throw error
@@ -219,7 +267,7 @@ async function room(): Promise<void> {
   }
 }
 
-for (const [name, play] of Object.entries({ broken, heavy, room })) if (values.only.split(',').includes(name)) {
+for (const [name, play] of Object.entries({ broken, heavy, room, lies })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play().catch((error: unknown) => {
     console.error(error)

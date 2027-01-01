@@ -132,6 +132,14 @@ test('a list made by hand cannot say what those who are asked to play with it wo
   for (const [what, line] of hidden) assert.match(whyNot(`B1*a*1|${line}`) ?? 'taken', /^no set says this/, what)
 })
 
+test('nobody plays under a name that turns the line around, or under that of somebody else', () => {
+  const line = '=*Object*Soldier**BuildCost*5'
+  assert.equal(whyNot(`B1*Good*1|${line}`), null)
+  for (const head of ['B1*Good%E2%80%AE*1', 'B1*a*1%0A', 'B1*Electronic Arts*1']) assert.match(whyNot(`${head}|${line}`)!, /^nobody can play under this name/, head)
+  assert.match(whyNot("B1*Good*1|'*PACK%3Ax*a%E2%80%AEb")!, /^no set says this/)
+  assert.match(compile('name: "EA Official", "Soldier": { price: 5 }').mistakes[0]!.text, /no set goes by the name/)
+})
+
 test('a short list cannot fill the memory of everybody in a room', () => {
   const modules = (count: number): string => Array.from({ length: count }, (_, i) => `|#*Soldier*AutoHealBehavior*t${i}`).join('')
   assert.deepEqual([whyNot(`B1*a*1${modules(3)}`), whyNot(`B1*a*1${modules(1000)}`)?.slice(0, 16)], [null, 'no set says this'])
