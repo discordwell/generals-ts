@@ -321,7 +321,7 @@ Measured on busy workers (2027-01-01), which say too much rather than too little
 | The letters take the page, ms of a frame | 0.3 to 1.2 | 1.9 | 4 to 8 |
 | Memory of the engine's worker, MB | 383 to 426 | 883 | 1,070 |
 | From a browser that knew nothing to the match, s | 10 to 11 | 14 | |
-| The page loaded again in the middle, s | 4.7 | 9.4 to its first frame, 12.5 in all | |
+| The page loaded again in the middle, s | 4.7 | 6.1 to 6.5, on a full worker 12.5 | |
 
 With 150 ms there and back and 2 of 100 packets lost a unit's step is off its speed by 0.08 units of the map, 95 of 100 by 0.5: two points of the screen are one unit. On an old laptop (`node tools/laptop.ts FOLDER --match ADDRESS,TICKET --many --slow 0.3 --settings original`: two processors, each a third as quick as a
 worker's) one of sixty-four is in the match after 22 s, has 30 frames and 28 pictures a second, and the whole browser takes 1.2 to 1.3 GB. Nothing of a game for sixty-four is made there but the map: no armies, no scripts, no teams, no AI, and none of the lists in which computer players look for prey (`GameLogic.m_onlyShows`).

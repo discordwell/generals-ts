@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -21,6 +21,8 @@ import { LetterTwins } from './twins.ts'
 
 /** Milliseconds from one word about the view to the next, and how much of the ground is seen each way, by the height of the camera. */
 const LOOKS = 100, ACROSS = 0.95, UP = 0.92
+/** In NOTE.SCORE the number of the name of his side stands behind so many words. */
+const SIDE = 9
 /** Places in NOTE.WHO */
 const ALIVE = 0
 
@@ -99,6 +101,7 @@ export class GuestMatch {
     this.room?.lost(isIn && this.hosted.isLost)
     if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
+    if (this.hasScore && isIn) this.learnAll()
     const { setup } = this.hosted
     if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
     this.begun = setup.match
@@ -132,6 +135,14 @@ export class GuestMatch {
     this.line.onLeave = () => this.room?.leave()
     this.line.onSeat = (slot, is, was) => this.seat(slot, is, was)
     this.line.onName = (slot, name) => this.rename(slot, name, game)
+    this.line.onPlayers = players => {
+      for (const { slot, index, side, isComputer } of players) {
+        const template = side > 0 ? G.ThePlayerTemplateStore!.getNthPlayerTemplate(side - 1) : null
+        this.learn(index, template)
+        // In the list beside a match of many a computer is called after its army.
+        if (template && isComputer) this.onRename(slot, template.getDisplayName())
+      }
+    }
     G.TheGameLogic!.m_onlyShows = true
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
@@ -165,6 +176,21 @@ export class GuestMatch {
     for (const { slot, index } of this.players) {
       const here = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))?.getPlayerIndex()
       if (here !== index) console.error(`The player in slot ${slot} has the number ${index} with the host and ${here} here.`)
+    }
+  }
+
+  /** What chance has made of somebody this engine has guessed wrong, until it is told. */
+  private learn(index: number, template: PlayerTemplate | null): void {
+    const player = G.ThePlayerList!.getNthPlayer(index)
+    if (player && template) player.m_playerTemplate = template
+  }
+  /** At the end everybody is told, for the score. */
+  private learnAll(): void {
+    const { guest } = this.letters!, all = G.ThePlayerTemplateStore!
+    for (const { index } of this.players) {
+      const words = guest?.notes.get(keyOf({ kind: NOTE.SCORE, about: index, isOfThing: false }))?.words, side = words ? guest!.text(words[SIDE] ?? 0) : ''
+      if (side === '' || G.ThePlayerList!.getNthPlayer(index)?.getPlayerTemplate()?.getSide() === side) continue
+      this.learn(index, Array.from({ length: all.getPlayerTemplateCount() }, (_, at) => all.getNthPlayerTemplate(at)!).find(it => it.isPlayableSide() && it.getSide() === side) ?? null)
     }
   }
 

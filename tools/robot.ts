@@ -1201,7 +1201,7 @@ export class Robot {
 
   /** Each way to select, order, look and cancel, once, with a look at what came of it. */
   async drill(army: number): Promise<void> {
-    await this.begin(army)
+    await (options.match ? this.untilPlaying(5) : this.begin(army))
     const { keyboard, mouse } = this.game.page
     const start = await this.look()
     const home = start.mine.find(({ role }) => role === 'center')!

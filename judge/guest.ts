@@ -5,6 +5,7 @@
  *
  * --line 150/2   milliseconds there and back, and of 100 packets so many lost: what comes behind a lost one on the same of the three lines waits for it, as with TCP
  * --many         for a match of more than eight: room for 64
+ * --tell 60      every so many seconds what a frame takes and what memory there is, for a long match
  * --lose 60      after so many seconds he gives up, and from then on he watches the others with the whole map open
  * The guest gives orders too: his units go about the map, so that he sees others. Of these none may be here that nobody of his can see, by the rules of this page and not by what the host says: it is the proof on what really comes over the line.
  */
@@ -27,7 +28,7 @@ import { mountMaps } from './maps.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' }, lose: { type: 'string', default: '0' }, threads: { type: 'string', default: '2' }, many: { type: 'boolean', default: false },
+  computers: { type: 'string', default: '3' }, map: { type: 'string', default: 'Tournament Desert' }, level: { type: 'string', default: 'M' }, seconds: { type: 'string', default: '120' }, line: { type: 'string', default: '0/0' }, program: { type: 'string' }, seed: { type: 'string', default: '3' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, threads: { type: 'string', default: '2' }, many: { type: 'boolean', default: false },
 } })
 if (!given) throw new Error('usage: node judge/guest.ts <folder of Zero Hour> [--computers 3] [--line 150/2], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), game = resolve(given), folder = withOurMaps(given), env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1', THREADS: values.threads }
@@ -99,6 +100,8 @@ guest.twins.allAwake = true
 
 interface Counts { frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number }
 const counts: Counts = { frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0 }, times: number[] = []
+/** So many distances are enough to say how far off they are, and a long match is looked at for what the page keeps. */
+const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
 const CELLS = 60, UNDERWAY = 60
 /** What was wrong with whom, by the names of their kinds. */
@@ -166,7 +169,7 @@ function compare(): void {
     }
     if (!other || best > 40) counts.lost++
     else {
-      counts.far.push(best)
+      if (counts.far.length < MOST_KEPT) counts.far.push(best)
       const body = it.getBodyModule(), ratio = body && body.getMaxHealth() > 0 ? body.getHealth() / body.getMaxHealth() : 0
       if (best < 2 && Math.abs(ratio - other.row[F.HEALTH]! / 255) > 0.1) counts.health++
     }
@@ -198,6 +201,7 @@ function tellPace(): void {
 const part = (list: number[], of: number): string => (list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(of * list.length))] ?? NaN).toFixed(2)
 
 const began = performance.now(), end = began + Number(values.seconds) * 1000
+let toldAt = began
 let ranAt = 0, stood = 0, sentAt = 0, losesAt = Number(values.lose) > 0 ? began + Number(values.lose) * 1000 : Infinity
 while (performance.now() < end) {
   const now = performance.now()
@@ -209,6 +213,12 @@ while (performance.now() < end) {
   }
   watch(now)
   guest.update(now)
+  if (Number(values.tell) > 0 && now - toldAt > 1000 * Number(values.tell)) {
+    toldAt = now
+    const { heapUsed, arrayBuffers } = process.memoryUsage()
+    console.log(`second ${((now - began) / 1000).toFixed(0)}: ${(heapUsed / 1e6).toFixed(0)} MB of objects, ${(arrayBuffers / 1e6).toFixed(0)} of buffers, ${logic.m_objVector.length} numbers of things`)
+    tellPace()
+  }
   const network = G.TheNetwork
   G.TheGameClient!.updateHeadless()
   G.TheMessageStream!.propagateMessages()

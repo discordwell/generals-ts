@@ -115,9 +115,9 @@ export const NOTE = {
   SCIENCES: 5,
   /** Of a player, for all: of each superweapon that has a clock on the screen the frame in which it is ready and whether it is halted, and then their names */
   CLOCKS: 6,
-  /** Of a player, for all: is he alive, side, color, place, team */
+  /** Of a player, for all: is he alive, and does he only watch. What he plays chance may have decided, and then it is nobody's business before the end */
   WHO: 7,
-  /** Of a player, for all when it is over: what stands in the score */
+  /** Of a player, for all when it is over: what stands in the score (9), and then the name of his side */
   SCORE: 8,
   /** Of any thing, for all who see it: the 4 words of ObjectStatusMaskType and the 4 of DisabledMaskType that can be seen, its bonus as far as it shows, where its second turret looks and how far up (256 and 64 steps) */
   SEEMS: 9,

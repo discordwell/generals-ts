@@ -187,8 +187,8 @@ fn ofPlayers(w: &World, door: &mut Door, objects: &[Obj], notes: &mut Vec<Note>)
             kind: NOTE::WHO,
             about,
             to: For::All,
+            // What chance has made of him nobody is told before the end: he sees it when he sees him.
             words: vec![!isOut as i32, it.isPlayerObserver() as i32],
-            names: vec![door.nameOf(&it.m_side)],
             ..Note::default()
         });
         let (words, names) = std::mem::take(&mut clocksOf[i]);
@@ -218,7 +218,7 @@ fn ofPlayers(w: &World, door: &mut Door, objects: &[Obj], notes: &mut Vec<Note>)
                 score.m_totalMoneySpent,
                 score.m_currentScore,
             ];
-            notes.push(Note { kind: NOTE::SCORE, about, to: For::All, words, ..Note::default() })
+            notes.push(Note { kind: NOTE::SCORE, about, to: For::All, words, names: vec![door.nameOf(&it.m_side)], ..Note::default() })
         }
     }
 }

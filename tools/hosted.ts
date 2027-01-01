@@ -10,6 +10,7 @@
  * --tell 60            how each page stands, every so many seconds, and what it does when it does not answer
  * --again 60           after so many seconds the first of those loads his page again, twice
  * --program FILE       the host, built before. Without it this builds it
+ * --card               draws with the graphics card of this machine, and says how many pictures there are and what each takes
  * --pictures 60        draws, and keeps a picture of each page every so many seconds in --out .audit/hosted. Without it nothing is drawn, which takes a tenth of the time where there is no graphics card
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
@@ -26,9 +27,10 @@ import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, level: { type: 'string', default: 'M' }, map: { type: 'string', default: 'Tournament Desert' }, side: { type: 'string', default: '-1' }, seed: { type: 'string', default: '3' }, minutes: { type: 'string', default: '5' },
-  lines: { type: 'string', default: '' }, idle: { type: 'string', default: '0' }, still: { type: 'string', default: '0' }, again: { type: 'string', default: '0' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, program: { type: 'string' }, pictures: { type: 'string', default: '0' }, threads: { type: 'string', default: '3' }, cash: { type: 'string', default: '10000' },
+  lines: { type: 'string', default: '' }, idle: { type: 'string', default: '0' }, still: { type: 'string', default: '0' }, again: { type: 'string', default: '0' }, lose: { type: 'string', default: '0' }, tell: { type: 'string', default: '0' }, program: { type: 'string' }, card: { type: 'boolean', default: false }, pictures: { type: 'string', default: '0' }, threads: { type: 'string', default: '3' }, cash: { type: 'string', default: '10000' },
   size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hosted' },
 } })
+if (Number(values.again) > 0 && Number(values.lose) > 0) throw new Error('--again or --lose: a page that was loaded again is no longer the one that is asked')
 if (!given) throw new Error('usage: node tools/hosted.ts <folder of Zero Hour> [--people 2] [--computers 0] [--lines 150/2,40/0], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
 mkdirSync(out, { recursive: true })
@@ -114,7 +116,7 @@ async function until(evaluate: (code: string) => Promise<unknown>, code: string)
 async function come(i: number): Promise<Person> {
   const began = performance.now(), isStill = i < Number(values.still), said = new Map<string, number>()
   const game = await openGame(folder, {
-    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original' }, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: everySeconds === 0,
+    width, height, match: matchOf(`${addressOf(i)},${tickets[i]}`), words: ['-nologo'], settings: { ...BEST, graphics: 'original' }, isForMany: people + idle + Number(values.computers) > 8, isCardIdle: everySeconds === 0 && !values.card, hasCard: values.card, pictures: 60,
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -199,6 +201,7 @@ try {
     console.log(`  ${await game.ask(tell).catch(error => String(error))}`)
     const memory = await game.memory().catch(() => null), traffic = network?.traffic(number - 1)
     if (memory) console.log(`  megabytes: ${memory.objects + memory.buffers} in the engine's worker (${memory.objects} of objects), ${memory.page} in the page`)
+    if (values.card) console.log(`  ${await game.times().catch(String)}`)
     if (traffic) console.log(`  over the line: ${(traffic.down / 1e6).toFixed(2)} MB to him, ${(traffic.up / 1e6).toFixed(2)} from him`)
     if (everySeconds > 0) await game.shot(join(out, `${number}-end.png`)).catch(() => {})
     if (robot && robot.faults.size > 0) {
