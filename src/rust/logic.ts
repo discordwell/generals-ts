@@ -7,7 +7,7 @@ import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
   type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade,
-  SnapshotType, type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, isCrew, VeterancyLevel, withHandOf, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
+  SnapshotType, type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, isCrew, VeterancyLevel, withHandOf, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, ORIGINAL_PLAYERS, RecorderModeType,
 } from '../engine/all.ts'
 import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
@@ -262,13 +262,14 @@ export class RustLogic {
   /** It has not been able to begin a game, and is not asked again. */
   private hasGivenUp = false
   /**
-   * For a game alone that Rust cannot begin, as with a mod that it cannot read: the engine in TypeScript has its map and its first frame, and simply goes on. Not in a room, where all have to come to the same, and not with a game that only Rust can go on with.
+   * For a game alone that Rust cannot begin, as with a mod that it cannot read: the engine in TypeScript has its map and its first frame, and simply goes on. Not in a room, where all have to come to the same, and not with a game that only Rust can go on with:
+   * one with 60 steps, or of more than the other has players for.
    * Whoever has asked for this engine in the address hears of it.
    */
   onUnable: ((error: unknown) => void) | null = null
   private beginOrGiveUp(logic: GameLogic, mission: ((to: Bytes) => void) | null): void { this.orGiveUp(() => this.begin(logic, mission)) }
   private orGiveUp(act: () => void): void {
-    const isOnlyOurs = this.loaded !== null && this.steps !== 30
+    const isOnlyOurs = (this.loaded !== null && this.steps !== 30) || G.ThePlayerList!.getPlayerCount() > ORIGINAL_PLAYERS
     try {
       act()
     } catch (error) {

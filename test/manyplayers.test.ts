@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, EnableSlotListUpdates, UpdateSlotList, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, numberOfPlace, populateRandomSideAndColor, SightingInfo, Squad, VictoryConditions, VictoryType, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, EnableSlotListUpdates, UpdateSlotList, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, Region3D, numberOfPlace, populateRandomSideAndColor, SightingInfo, Squad, VictoryConditions, VictoryType, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
@@ -41,18 +41,36 @@ test('a saved game of many players has masks of 16 bytes, and one of the origina
   })
 })
 
-/** Who sits at the page: only what he knows of the map is told there. */
-const sit = (seat: number): void => void (G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => seat }) } as never)
-/** What a map has for its cells, as PartitionManager.init makes it on a page for many */
+/** Who sits at the page, and how many players this game has: only of a game of many the page is told no more than what he knows of the map. */
+const sit = (seat: number, players: number): void => void (G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => seat }), getPlayerCount: () => players } as never)
+/** A map of one row of cells, for the game that `sit` has named */
 function cellsOf(count: number): InstanceType<typeof PartitionManager> {
-  const manager = new PartitionManager()
-  Object.assign(manager, { m_cellSize: 40, m_totalCellCount: count, m_shroudLevels: new Int16Array(2 * count).map((_, i) => 1 - (i & 1)), m_cellShrouds: new Uint8Array(count).fill(2), refreshShroudForLocalPlayer() {} })
-  manager.m_cells = Array.from({ length: count }, (_, i) => new PartitionCell(i, manager))
+  const before = { terrain: G.TheTerrainLogic, data: G.TheWritableGlobalData }, map = new Region3D()
+  Object.assign(map.hi, { x: 40 * count, y: 40 })
+  G.TheTerrainLogic = { getExtent: (to: typeof map) => void (to.lo.set(map.lo), to.hi.set(map.hi)), getCornerHeights: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height) } as never
+  G.TheWritableGlobalData = { m_partitionCellSize: 40 } as never
+  const manager = Object.assign(new PartitionManager(), { refreshShroudForLocalPlayer() {} })
+  manager.init()
+  G.TheTerrainLogic = before.terrain
+  G.TheWritableGlobalData = before.data
   return manager
 }
 
+test('on a page for many each player of a small game sees with his own eyes, so that the engine in TypeScript can go on with it when the one in Rust cannot begin', () => {
+  sit(2, 5)
+  const map = cellsOf(100), of = (player: number): number => map.m_cells[50]!.getShroudStatusForPlayer(player)
+  map.m_cells[50]!.setShroudLevel(3, -1, 0)
+  map.m_cells[50]!.addThreatValue(3, 700)
+  assert.deepEqual([2, 3, 4].map(of), [2, 0, 2])
+  assert.deepEqual([2, 3, 4].map(player => map.m_cells[50]!.getThreatValue(player)), [0, 700, 0])
+  saved(16, xfer => map.xfer(xfer))
+  const other = cellsOf(100)
+  loaded(16, xfer => other.xfer(xfer))
+  assert.deepEqual(other.m_shroudLevels, map.m_shroudLevels)
+})
+
 test('what the fortieth player knows of the map comes back with a saved game', () => {
-  sit(40)
+  sit(40, 67)
   const map = cellsOf(1000)
   for (let cell = 200; cell < 260; cell++) map.m_cells[cell]!.setShroudLevel(40, 0, 0)
   map.m_cells[230]!.setShroudLevel(40, -2, 0)
@@ -65,7 +83,7 @@ test('what the fortieth player knows of the map comes back with a saved game', (
 })
 
 test('a saved game of eight is read by a page that has room for sixty-four', () => {
-  sit(5)
+  sit(5, 11)
   const map = cellsOf(100), other = cellsOf(100)
   map.m_cells[50]!.setShroudLevel(5, -1, 0)
   saved(16, xfer => map.xfer(xfer))

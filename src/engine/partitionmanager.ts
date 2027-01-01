@@ -24,7 +24,7 @@ import {
   type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_PLAYER_COUNT, ORIGINAL_PLAYERS, Object, ObjectShroudStatus, ObjectStatusMaskType,
   ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PartitionFilterRelationship_RelationshipAllowTypes, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
-  SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
+  SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, isNetworkGame, ref, refTo, sqr, realRef } from './all.ts'
 
 export class FindPositionOptions {
   /** flags for finding the legal position */
@@ -682,10 +682,11 @@ function rangesOfRow(heights: Uint8Array, row: number, steps: number, lowest: Ui
 /** Not in the C++: whose the object of a PartitionData is, the index of a player or this for what belongs to nobody. */
 const NO_PLAYER = MAX_PLAYER_COUNT
 /**
- * Not in the C++: so many columns the lists of the cells have. On a page with room for many the engine in Rust plays, and tells it only what the one sees who sits here (src/rust/fog.ts): so all players share a column there, and the lists of a
- * large map are not a quarter of a gigabyte.
+ * Not in the C++: so many columns the lists of the cells have. A match of more than it has players for, or a room on a page for so many, only the engine in Rust plays, and it tells what the one sees who sits here and no other (src/rust/fog.ts):
+ * so all players share a column there, and the lists of a large map are not a quarter of a gigabyte. Every other game this engine may have to go on with by itself (RustLogic.onUnable).
  */
-const COLUMNS = MAX_PLAYER_COUNT > ORIGINAL_PLAYERS ? 1 : MAX_PLAYER_COUNT
+let COLUMNS = ORIGINAL_PLAYERS
+const columnsNow = (): number => (MAX_PLAYER_COUNT > ORIGINAL_PLAYERS && ((G.ThePlayerList?.getPlayerCount() ?? 0) > ORIGINAL_PLAYERS || isNetworkGame()) ? 1 : ORIGINAL_PLAYERS)
 const columnOf = (playerIndex: number): number => (COLUMNS === 1 ? 0 : playerIndex)
 /** The player who sits here, -1 before there is one */
 const seatOf = (): number => G.ThePlayerList?.getLocalPlayer()?.getPlayerIndex() ?? -1
@@ -841,8 +842,8 @@ export class PartitionCell extends Snapshot {
   override destroy(): void {}
 
   override crc(xfer: Xfer): void {
-    for (let i = 0; i < 2 * MAX_PLAYER_COUNT; ++i) shroudLevelMemory[i] = this.m_shroudLevels[this.levelOf(i >> 1) + (i & 1)]!
-    xfer.xferUser(shroudLevelBytes, 4 * MAX_PLAYER_COUNT)
+    for (let i = 0; i < 2 * ORIGINAL_PLAYERS; ++i) shroudLevelMemory[i] = this.m_shroudLevels[this.levelOf(i >> 1) + (i & 1)]!
+    xfer.xferUser(shroudLevelBytes, 4 * ORIGINAL_PLAYERS)
     shortMemory[0] = this.m_cellX
     xfer.xferUser(shortBytes, 2)
     shortMemory[0] = this.m_cellY
@@ -2908,6 +2909,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
       const { lo, hi } = this.m_worldExtents
       this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
+      COLUMNS = columnsNow()
       this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * COLUMNS).fill(CellShroudStatus.CELLSHROUD_SHROUDED)
       this.m_shroudLevels = new Int16Array(2 * this.m_cellShrouds.length)
       for (let i = 0; i < this.m_shroudLevels.length; i += 2) this.m_shroudLevels[i] = 1 // Default is "passive shroud".  1,0.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { G } from '../src/engine/all.ts'
 import { RustLogic } from '../src/rust/logic.ts'
 
 /** A program with so many megabytes. */
@@ -28,4 +29,19 @@ test('behind a game on a large map the engine in Rust gives its memory back, but
     const late = await renew(programOf(638), meanwhile)
     assert.ok(late.has === late.old && !late.old.hasEnded && late.fresh.hasEnded)
   }
+})
+
+test('a game alone that the engine in Rust cannot begin goes on in TypeScript, and one of more than that has players for ends with the error', () => {
+  const before = { players: G.ThePlayerList, recorder: G.TheRecorder, network: G.TheNetwork }, error = new Error('a rule that nobody can read')
+  Object.assign(G, { TheRecorder: null, TheNetwork: null })
+  const begin = (players: number): { heard: unknown[]; hasGivenUp: boolean } => {
+    G.ThePlayerList = { getPlayerCount: () => players } as never
+    const heard: unknown[] = [], logic = { loaded: null, steps: 60, hasGivenUp: false, onUnable: (what: unknown) => void heard.push(what) }
+    const { orGiveUp } = RustLogic.prototype as unknown as { orGiveUp(this: object, act: () => void): void }
+    orGiveUp.call(logic, () => { throw error })
+    return { heard, hasGivenUp: logic.hasGivenUp }
+  }
+  assert.deepEqual(begin(11), { heard: [error], hasGivenUp: true })
+  assert.throws(() => begin(67), error)
+  Object.assign(G, { ThePlayerList: before.players, TheRecorder: before.recorder, TheNetwork: before.network })
 })
