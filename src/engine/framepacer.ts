@@ -33,8 +33,8 @@ import { Coord3D, type Drawable, FilterTypes, G, Matrix3D, type Network, ObjectI
 
 const fround = Math.fround
 
-/** So many frames of the logic are made up for at most. When it is slower than its own pace, the game slows down, as the original does. */
-const MaxCatchUpFrames = 4
+/** So many seconds of the game are made up for at most. What a machine is late beyond that nobody sees in a hurry. */
+const LONGEST_CATCH_UP = 1
 /** What takeLogicFrames gives for a picture between two frames. */
 export const BETWEEN = -1
 /** What goes farther in one frame of the logic was put there and did not move. */
@@ -74,6 +74,7 @@ export class FramePacer {
   private m_updateTime = 0
   /** Frames of the logic that are due, with the part of the next one that has passed. Below 0 when the last one ran a little early. */
   private m_pendingFrames = 0
+  private m_isForgiven = false
   /** The part of a frame of the logic that passes from one picture to the next. */
   private m_step = 1
   /** So many frames of the logic ran behind the last whole picture. */
@@ -142,8 +143,16 @@ export class FramePacer {
   /** As getBaseOverUpdateFpsRatio, for the camera. */
   getCameraFpsRatio(): number { return this.movesCamera() ? fround(this.m_cameraTime * 30) : this.getBaseOverUpdateFpsRatio() }
 
+  /** What has passed since the last round is no time of the game: a map was loaded, or nobody saw the page. */
+  forgive(): void {
+    this.m_pendingFrames = 0
+    this.m_isForgiven = true
+  }
+
   /** Before each round: so much time has passed since the last one. */
-  update(seconds: number, framesPerSecond: number): void {
+  update(passed: number, framesPerSecond: number): void {
+    const seconds = this.m_isForgiven ? Math.min(passed, 1 / framesPerSecond) : passed
+    this.m_isForgiven = false
     // The frame that a round of the original shows has run in the round before it.
     this.m_ranAt = this.m_now
     this.m_now = Clock.QueryPerformanceCounter()
@@ -155,7 +164,7 @@ export class FramePacer {
     }
     this.m_updateTime = Math.min(seconds, 0.2)
     this.m_step = Math.min(seconds * framesPerSecond, 1)
-    this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, MaxCatchUpFrames)
+    this.m_pendingFrames = Math.min(this.m_pendingFrames + seconds * framesPerSecond, LONGEST_CATCH_UP * framesPerSecond)
   }
 
   /** When another worker draws: milliseconds from the last round until a frame of the logic is due. */

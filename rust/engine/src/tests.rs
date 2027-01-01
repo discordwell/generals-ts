@@ -7,7 +7,7 @@
 mod field;
 
 use crate::eyes::{Eyes, FORGOTTEN};
-use crate::twins::Twins;
+use crate::twins::{Twins, text};
 use ai::AIUpdateInterfaceMembers;
 use draw::format::{Unit, rows, words};
 use enums::*;
@@ -133,7 +133,7 @@ fn look(twins: &mut Twins, lo: [f32; 2], hi: [f32; 2], chosen: &[u32]) {
 fn frame(f: &mut Field, twins: &mut Twins) -> Vec<u32> {
     (0..f.steps / 30).for_each(|_| logic::update(&mut f.w));
     let mut to = Vec::new();
-    twins.write(&mut f.w, &mut to);
+    twins.write(&mut f.w, &mut to, 1);
     twins.told_last()
 }
 fn is_known(w: &World, twins: &Twins, who: Obj) -> bool {
@@ -276,7 +276,7 @@ fn a_unit_of_the_others_has_no_twin_until_it_is_seen_and_a_minute_later_none_aga
     let gone = |f: &mut Field, twins: &mut Twins| {
         logic::update(&mut f.w);
         let mut to = Vec::new();
-        twins.write(&mut f.w, &mut to);
+        twins.write(&mut f.w, &mut to, 1);
         to[1..=to[0] as usize].to_vec()
     };
     let when: Vec<_> = (0..FORGOTTEN + 64).filter_map(|at| Some((at, gone(&mut f, &mut twins))).filter(|(_, who)| !who.is_empty())).collect();
@@ -357,6 +357,51 @@ fn what_is_not_in_the_picture_is_heard() {
     assert!(matches!(told(far, None), Some(Seen::MiscSound { .. })))
 }
 
+/// A machine that is late plays several frames and then tells of all of them at once. Who has shot and died in between had no flash and no sound: he was gone when the page came to his shot.
+#[test]
+fn of_frames_that_were_not_told_nothing_is_lost() {
+    let mut f = field((FAST, 60, 1), THINGS);
+    let [near, far, mate] = [100.0, 1500.0, 120.0].map(|at| f.put(b"Soldier", 1, at, at));
+    let ids = [near, far, mate].map(|it| f.w.number(it));
+    let mut twins = Twins::default();
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    (0..3).for_each(|_| drop(frame(&mut f, &mut twins)));
+    let rules = f.w.rules::<Rules>();
+    let weapon = rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(b"Cannon").unwrap());
+    let shot = |who: u32| Seen::Shot {
+        who: ObjectID(who as i32),
+        weapon,
+        slot: WeaponSlotType::PRIMARY_WEAPON,
+        barrel: 0,
+        victim: ObjectID::INVALID_ID,
+        pos: Coord3D::default(),
+    };
+    for who in [near, far] {
+        let number = f.w.number(who);
+        f.w.now(who, |w| show(w, Audience::Thing, shot(number)));
+    }
+    twins.keep(&mut f.w);
+    f.w.now_nobody(|w| [near, far, mate].into_iter().for_each(|it| TheGameLogic_destroyObject(w, it)));
+    (0..4).for_each(|_| {
+        logic::update(&mut f.w);
+        twins.keep(&mut f.w)
+    });
+    assert!(ids.iter().all(|it| f.w.find::<Object>(*it).is_none()));
+    let mut to = Vec::new();
+    twins.write(&mut f.w, &mut to, 3);
+    // Whoever has done nothing goes first, and the gunner behind his shot. Who was out of sight has become a sound at a place.
+    let first = &to[1..1 + to[0] as usize];
+    assert!(first.contains(&ids[2]) && !first.contains(&ids[0]), "{first:?} of {ids:?}");
+    assert_eq!(to[to.len() - 2..], [1, ids[0]]);
+    assert!(to.windows(4).any(|it| it[0] == 1 && it[3] == ids[0]), "the shot is not there");
+    let bang: Vec<u32> = {
+        let mut to = Vec::new();
+        text(&mut to, b"Loud");
+        to
+    };
+    assert!(to.windows(bang.len()).any(|it| it == bang), "nobody hears who was out of sight")
+}
+
 /// It was counted and had no words: the page read what came behind it, and where nothing did, the game stopped.
 #[test]
 fn a_shot_whose_effect_is_held_back_is_no_line_for_the_page() {
@@ -365,7 +410,7 @@ fn a_shot_whose_effect_is_held_back_is_no_line_for_the_page() {
     let mut told = |f: &mut Field, seen: Vec<Seen>| {
         f.w.now(house, |w| seen.into_iter().for_each(|it| show(w, Audience::All, it)));
         let mut to = Vec::new();
-        twins.write(&mut f.w, &mut to);
+        twins.write(&mut f.w, &mut to, 1);
         to
     };
     (0..3).for_each(|_| drop(told(&mut f, vec![])));

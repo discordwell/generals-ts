@@ -20,6 +20,8 @@ pub struct Play {
     game: Game,
     areForMany: bool,
     twins: Twins,
+    /// So many frames the page has not been told of.
+    untold: u32,
     /// For the page, until the next frame
     rows: Vec<u32>,
     /// The same, of what is no words
@@ -41,7 +43,7 @@ impl Play {
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
-        Play { game, areForMany, twins, rows, bytes: Vec::new(), toldIn: 0.0 }
+        Play { game, areForMany, twins, untold: 0, rows, bytes: Vec::new(), toldIn: 0.0 }
     }
 
     /// The player whose eyes the page shows the map with. He may be another one in the middle of a game.
@@ -51,8 +53,8 @@ impl Play {
         }
     }
 
-    /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each.
-    pub fn frame(&mut self, orders: &[u8]) {
+    /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each. Without `isTold` the page hears the head alone: it has no time for more, and the next frame comes at once. Whatever it has missed it hears with the next one that is told.
+    pub fn frame(&mut self, orders: &[u8], isTold: bool) {
         let world = &self.game.world;
         if self.areForMany && world.frame.is_multiple_of(FRAMES) {
             let moving = world.the::<GameLogic>().objects.iter().filter(|it| world[**it].m_ai.is_some()).count();
@@ -61,20 +63,28 @@ impl Play {
         // The page has taken them. A state may have a hundred megabytes.
         self.bytes = Vec::new();
         let isStill = self.game.frame(orders);
-        self.tell(isStill)
+        self.untold += 1;
+        self.tell(isStill, isTold)
+    }
+    /// The frames of which nobody was told, if there are any: no other one comes for now.
+    pub fn catch_up(&mut self) {
+        self.tell(false, true)
     }
     /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how many steps a second it has, how
-    /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, and what the others have to hear: how many words, and of each behind how many steps, and the word.
-    fn tell(&mut self, isStill: bool) {
+    /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, of how many frames the rest tells (none: nothing follows), and what the others have to hear: how many words, and of each behind how many steps, and the word.
+    fn tell(&mut self, isStill: bool, isTold: bool) {
         let begun = Instant::now();
         let isHealing = self.game.is_healing();
         let (how, step) = self.game.healed().map_or((0, 0), |(how, step)| (how as u32 + 1, step));
         let said = self.game.said();
         self.rows.clear();
-        self.rows.extend([if isHealing { 2 } else { isStill as u32 }, self.game.went(), self.game.world.steps(), how, step, said.len() as u32]);
+        let frames = if isTold && !isHealing { std::mem::take(&mut self.untold).max(1) } else { 0 };
+        self.rows.extend([if isHealing { 2 } else { isStill as u32 }, self.game.went(), self.game.world.steps(), how, step, frames, said.len() as u32]);
         self.rows.extend(said.into_iter().flat_map(|(step, word)| [step, word]));
-        if !isHealing {
-            self.twins.write(&mut self.game.world, &mut self.rows)
+        if frames > 0 {
+            self.twins.write(&mut self.game.world, &mut self.rows, frames)
+        } else if !isHealing {
+            self.twins.keep(&mut self.game.world)
         }
         self.toldIn = begun.elapsed().as_secs_f64() * 1000.0
     }
@@ -85,7 +95,7 @@ impl Play {
     pub fn differs(&mut self, step: u32, words: &[u8]) {
         let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
         self.game.differs(step, &words);
-        self.tell(false)
+        self.tell(false, true)
     }
     /// The state of another machine, as `state` gives it. Whether it could be read.
     pub fn take(&mut self, packed: &[u8]) -> bool {
@@ -97,7 +107,7 @@ impl Play {
         } else {
             logic::showAgain(&mut self.game.world)
         }
-        self.tell(false);
+        self.tell(false, true);
         done.is_ok()
     }
     /// For a test: a bit of the state is another one from now on. What it was, as text

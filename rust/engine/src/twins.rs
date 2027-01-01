@@ -159,13 +159,16 @@ pub struct Twins {
     fog: Fog,
     /// Nobody sleeps as long as the page has not said where it looks.
     eyes: Option<Eyes>,
-    /// Frames of the page so far
+    /// Frames of the page so far, and how many of them are told of at once
     turn: u32,
+    frames: u32,
     lent: Lent,
     /// Of each player how many units the page has no twin of
     unseen: Vec<u32>,
     /// What was to be seen of things of which the page does not know yet, and lasts: it comes with them.
     held: Vec<(ObjectID, Audience, Seen)>,
+    /// What was to be seen and heard in frames of which nobody was told, sifted as it was then. Only who was new then is sifted later (false).
+    kept: Vec<(bool, Audience, Seen)>,
     #[cfg(test)]
     last: Vec<u32>,
 }
@@ -695,22 +698,40 @@ impl Twins {
         self.lent.draw(w, now, isHealing, to)
     }
 
-    pub fn write(&mut self, w: &mut World, to: &mut Vec<u32>) {
-        self.turn += 1;
-        // First who has gone: his row may be somebody else's by now.
-        let count = to.len();
+    /// Of a frame of which the page is not told. Of all things it hears with the next one what has become of them; but who has shot now may be gone by then, or be seen where he is not now.
+    pub fn keep(&mut self, w: &mut World) {
+        for (audience, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
+            let isNew = seen.about().is_some_and(|(who, _)| self.twinOf(w, who).is_none() && w.find::<Object>(who.0 as u32).is_some());
+            if isNew {
+                self.kept.push((false, audience, seen))
+            } else if let Some((audience, seen)) = self.sift(w, (audience, seen)) {
+                self.kept.push((true, audience, seen))
+            }
+        }
+    }
+
+    /// `frames`: so many have gone by since the page was told last.
+    pub fn write(&mut self, w: &mut World, to: &mut Vec<u32>, frames: u32) {
+        (self.turn, self.frames) = (self.turn + frames, frames);
+        let mut spoken = Vec::new();
+        self.kept.iter().for_each(|(.., seen)| seen.names(&mut spoken));
+        spoken.sort_unstable();
+        // First who has gone: his row may be somebody else's by now. But who has done something meanwhile goes behind that.
+        let (count, mut behind) = (to.len(), Vec::new());
         to.push(0);
         // Or it is another one now, or has another row: a state of another machine has come.
         let isAnother = |place: usize, twin: &Twin| w.find::<Object>(twin.told.id).is_none_or(|it| it.place() != place || w[it].m_template != twin.template);
         for (_, twin) in self.twins.iter_mut().enumerate().filter(|(place, it)| it.told.id != 0 && isAnother(*place, it)) {
-            if !twin.isUnknown {
+            if !twin.isUnknown && spoken.binary_search(&twin.told.id).is_ok() && w.find::<Object>(twin.told.id).is_none() {
+                behind.push(twin.told.id)
+            } else if !twin.isUnknown {
                 to.push(twin.told.id);
                 to[count] += 1
             }
             twin.told.id = 0
         }
         // Then whom it has not seen for long, with all that are in him. It does not know of them any more, as if they had gone.
-        if let Some(eyes) = self.eyes.as_ref().filter(|eyes| eyes.leavesOut && self.turn.is_multiple_of(32)) {
+        if let Some(eyes) = self.eyes.as_ref().filter(|eyes| eyes.leavesOut && self.turn % 32 < frames) {
             let hasSlept = |it: &&Twin| it.told.id != 0 && !it.isUnknown && !it.told.isAwake && self.turn - it.sleepsSince > FORGOTTEN;
             let mut left: Vec<Obj> =
                 self.twins.iter().filter(hasSlept).filter_map(|it| w.find::<Object>(it.told.id)).filter(|it| isLeftOut(w, *it, self.fog.seat, eyes)).collect();
@@ -749,6 +770,9 @@ impl Twins {
         }
 
         let mut shown = self.due(w);
+        for (isSifted, audience, seen) in std::mem::take(&mut self.kept) {
+            shown.extend(if isSifted { Some((audience, seen)) } else { self.sift(w, (audience, seen)) })
+        }
         let all = std::mem::take(&mut w.the_mut::<Shown>().0);
         shown.extend(all.into_iter().filter_map(|it| self.sift(w, it)));
         let count = to.len();
@@ -773,7 +797,9 @@ impl Twins {
                 to.push(word)
             }
         });
-        to[count] = (to.len() - count - 1) as u32
+        to[count] = (to.len() - count - 1) as u32;
+        to.push(behind.len() as u32);
+        to.extend(behind)
     }
 
     fn things(&mut self, w: &mut World, to: &mut Vec<u32>, isBetween: bool) {
@@ -783,7 +809,7 @@ impl Twins {
         to.push(0);
         // Whoever came last is the last, so they come by their numbers, and the page makes them in this order.
         let all = std::mem::take(&mut w.the_mut::<GameLogic>().objects);
-        let (eyes, turn, seat) = (self.eyes.take(), self.turn, self.fog.seat);
+        let (eyes, turn, frames, seat) = (self.eyes.take(), self.turn, self.frames, self.fog.seat);
         let mut unseen = Vec::new();
         for object in all.iter().copied() {
             let number = w.number(object);
@@ -810,7 +836,7 @@ impl Twins {
             let isFar = *isUnknown
                 && !isOther
                 && (kind.isOfCrowd || kind.isLitter)
-                && !isDue(number, turn)
+                && !isDue(number, turn, frames)
                 && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y, kind.isOfCrowd));
             // A shot of light that begins so far away does not reach into the picture, and nobody waits for the end of a longer one: once it is here it never sleeps.
             let isBeam = kind.isBeam && isNew && (at.x, at.y) != (0.0, 0.0);
@@ -830,10 +856,10 @@ impl Twins {
                 *sleepsSince = turn
             }
             // Who falls asleep is told once more, or he would be seen where he stood last.
-            if !isAwake && !isNew && !told.isAwake && (isBetween || !isDue(number, turn)) {
+            if !isAwake && !isNew && !told.isAwake && (isBetween || !isDue(number, turn, frames)) {
                 continue;
             }
-            let isBeside = kind.isOfCrowd && isAwake && !isNew && told.isAwake && !number.wrapping_add(turn).is_multiple_of(4);
+            let isBeside = kind.isOfCrowd && isAwake && !isNew && told.isAwake && number.wrapping_add(turn) % 4 >= frames;
             if isBeside && eyes.as_ref().is_some_and(|eyes| !eyes.isInPicture(at.x, at.y) && !eyes.isChosen(number)) {
                 continue;
             }
@@ -852,7 +878,7 @@ impl Twins {
                 now.transform = told.transform;
                 // It leans here. The page asks how fast it is for its dust alone.
                 now.accel = told.accel;
-                if !kind.leans || !number.wrapping_add(turn).is_multiple_of(4) {
+                if !kind.leans || number.wrapping_add(turn) % 4 >= frames {
                     now.speed = told.speed
                 }
             }

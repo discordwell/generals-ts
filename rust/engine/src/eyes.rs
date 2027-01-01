@@ -61,9 +61,9 @@ impl Eyes {
             || seat.is_some() && w[object].m_team.map(|team| w[team].m_player) == seat
     }
 }
-/// Whether it is the turn of this sleeper.
-pub fn isDue(number: u32, turn: u32) -> bool {
-    number.wrapping_add(turn).is_multiple_of(BEAT)
+/// Whether it was the turn of this sleeper in one of the last `frames`, of which `turn` is the newest.
+pub fn isDue(number: u32, turn: u32, frames: u32) -> bool {
+    number.wrapping_add(turn) % BEAT < frames
 }
 
 /// Whether the twin of such a thing may sleep, and whether that of the player who sits there may not: the control bar asks his buildings and dozers wherever they are. What hangs between two others, as a laser, never sleeps: its place says

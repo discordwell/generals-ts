@@ -785,6 +785,7 @@ function ownRound(): void {
     const now = performance.now()
     const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
     const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
+    if (isStill) pacer.forgive() // Alone the game stands still meanwhile.
     if (!isStill && !frame(now, STEP)) {
       many?.step()
       running.moveCamera()
@@ -885,6 +886,7 @@ export interface Tick {
 let ahead = Infinity
 /** Before each picture of the screen. The next comes when this one is answered, so that none are waiting when a frame takes long. */
 link.on<Tick>('tick', ({ time, step }) => {
+  if (!isDivided && quiet * STEP > 2 * UNSEEN) G.TheFramePacer?.forgive()
   quiet = 0
   try {
     const begun = performance.now()

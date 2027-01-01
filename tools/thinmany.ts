@@ -170,17 +170,17 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
   /** The longest steps of ten minutes, and who takes the time: the engine in Rust, or the page that reads what it says. By --only steps, since it takes that long */
   async steps({ game, wait, check }) {
     await game.ask(() => {
-      const logic = rust as unknown as { exports: { play_frame(): void }; UPDATE(): void }, { UPDATE } = logic, { play_frame } = logic.exports, all: { frame: number; engine: number; page: number }[] = []
+      const logic = rust as unknown as { exports: { play_frame(isTold: boolean): void }; UPDATE(isFollowed?: boolean): void }, { UPDATE } = logic, { play_frame } = logic.exports, all: { frame: number; engine: number; page: number }[] = []
       let engine = 0
-      logic.exports = { ...logic.exports, play_frame() {
+      logic.exports = { ...logic.exports, play_frame(isTold: boolean) {
         const began = performance.now()
-        play_frame()
+        play_frame(isTold)
         engine += performance.now() - began
       } }
-      logic.UPDATE = function () {
+      logic.UPDATE = function (isFollowed) {
         const began = performance.now()
         engine = 0
-        UPDATE.call(this)
+        UPDATE.call(this, isFollowed)
         all.push({ frame: Engine.G.TheGameLogic!.getFrame(), engine, page: performance.now() - began - engine })
       }
       Object.assign(self, { allSteps: all })

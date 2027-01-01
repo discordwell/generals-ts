@@ -33,14 +33,11 @@ import {
 
 /** Milliseconds, for the logic of somebody who has to get back to the others. He sees now and then how far he is. */
 const LONGEST_ROUND = 100
-/** Milliseconds from one picture to the next while the logic takes longer than its frames last. Better a slower game than one that nobody sees. */
-const LONGEST_PICTURE = 66
-/** The same when another worker draws, which shows what moves on its way all the while. So the logic gets more of the time. */
-const LONGEST_TAPE = 100
-/** And this long where others play too, while this machine is behind. The relay slows the clock of all for it (Game.hold in src/net/game.ts), and their game comes before the pictures of this one. */
-const SPAREST_PICTURE = 200
-/** From so many frames behind the clock on. The relay waits until it is more than five. */
-const LATE = 2.5
+/**
+ * A second of the game takes a second, and the picture gives way: all frames that are due run before the next one is made. But so many milliseconds behind the last one it comes all the same, or a machine that cannot keep up at all would show nothing.
+ * docs/large-battles.md, "When it is too much for the machine"
+ */
+const LONGEST_PICTURE = 250
 /** From one picture to the next for somebody who has more than three seconds of the game to catch up. */
 const HURRIED_PICTURE = 1000
 
@@ -330,7 +327,6 @@ export abstract class GameEngine extends SubsystemInterface {
     this.moveCamera()
 
     this.m_pictureBegun = Clock.QueryPerformanceCounter()
-    this.spareOthers()
     G.TheRadar!.UPDATE()
 
     G.TheAudio!.UPDATE()
@@ -379,7 +375,10 @@ export abstract class GameEngine extends SubsystemInterface {
 
   /** With ?rust: who has the frames of a game in the place of TheGameLogic (src/rust/logic.ts). */
   m_logicElsewhere: {
-    UPDATE(): void
+    /** `isFollowed`: the next frame comes at once, and no picture before it. */
+    UPDATE(isFollowed?: boolean): void
+    /** It does not come after all. */
+    catchUp?(): void
     /** The picture is about to be made, and the camera stands where it will be seen from. */
     see?(): void
     /** Units that live, belong to others and are seen by nobody here: among many they are no objects of this engine. The next one is told of with the same `unit`. */
@@ -392,35 +391,23 @@ export abstract class GameEngine extends SubsystemInterface {
   /** Milliseconds of the last whole picture, and of the last frame of the logic. */
   private m_pictureTook = 0
   private m_frameTook = 0
-  /** Milliseconds from one picture to the next with which this machine has kept up with the others lately, or less. */
-  private m_sparing = 0
 
-  /** With each picture: as long as others would have to wait for this machine the next one comes later, and sooner again when it is with them. */
-  private spareOthers(): void {
-    const network = G.TheNetwork
-    const isWaitedFor = network !== null && network.isInGame() && network.getLocalPlayerID() >= 0 && network.getNumPlayers() > 1 && !G.TheGameLogic!.m_onlyShows
-    const isLate = isWaitedFor && network.getWait() <= 0 && network.getTime() - network.getLastFrame() > LATE
-    this.m_sparing = isLate ? Math.min(SPAREST_PICTURE, Math.max(LONGEST_PICTURE, this.m_sparing) * 1.25) : this.m_sparing * 0.95
-  }
-
-  /** Whether the next picture would be late behind one more frame of the logic. When it is late anyway, since it takes so long itself, the logic has half as much time again. */
-  private isPictureDue(now: number): boolean {
-    const wanted = Math.max(G.TheFramePacer!.m_isElsewhere ? LONGEST_TAPE : LONGEST_PICTURE, this.m_sparing)
-    const longest = this.m_pictureTook + this.m_frameTook > wanted ? this.m_pictureTook * 1.5 : wanted
-    return now - this.m_pictureBegun + this.m_frameTook > longest
-  }
+  /** Whether the next picture would be too late behind one more frame of the logic. Where it takes so long itself the logic has as much time again. */
+  private isPictureDue(now: number): boolean { return now - this.m_pictureBegun + this.m_frameTook > Math.max(LONGEST_PICTURE, 2 * this.m_pictureTook) }
 
   private updateLogic(frames: number, isUnseen: boolean): void {
-    const begun = Clock.QueryPerformanceCounter()
+    const begun = Clock.QueryPerformanceCounter(), elsewhere = this.m_logicElsewhere
     let now = begun
+    const isLong = (): boolean => (isUnseen || G.TheNetwork?.isCatchingUp() ? now - begun > LONGEST_ROUND : this.isPictureDue(now))
     // A frame in which a film begins is the last one until the film is over: the next would load the map behind it.
     for (let i = 0; i < frames && !this.m_quitting && !this.m_wait; i++) {
       const network = G.TheNetwork
       // In a game over a network the one before may have run in a round of its own.
       const isBehindAnother = network?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 : this.m_isFrameUndrawn
-      const isHurried = isUnseen || network?.isCatchingUp()
-      const isLong = isHurried ? i > 0 && now - begun > LONGEST_ROUND : isBehindAnother && this.isPictureDue(now)
-      if (isLong) return network ? undefined : G.TheFramePacer!.leftOver(frames - i)
+      if ((isUnseen || network?.isCatchingUp() ? i > 0 : isBehindAnother) && isLong()) {
+        if (!network) G.TheFramePacer!.leftOver(frames - i)
+        break
+      }
       if (isBehindAnother) {
         // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
         G.TheParticleSystemManager!.update()
@@ -436,13 +423,15 @@ export abstract class GameEngine extends SubsystemInterface {
         this.m_isFrameUndrawn = true
         continue
       }
-      ;(this.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
+      const before = now
+      if (elsewhere) elsewhere.UPDATE(i + 1 < frames && !isLong())
+      else G.TheGameLogic!.UPDATE()
       G.TheFramePacer!.m_ran++
       this.m_isFrameUndrawn = true
-      const before = now
       now = Clock.QueryPerformanceCounter()
       this.m_frameTook = now - before
     }
+    elsewhere?.catchUp?.()
   }
 
   setQuitting(quitting: boolean): void {

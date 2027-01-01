@@ -97,7 +97,7 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
 function watch(Engine: EngineType): void {
   const { G, LaserStatus, StaticNameKey, W3DDisplay } = Engine
   const logic = G.TheGameLogic!, key = new StaticNameKey('ParticleUplinkCannonUpdate'), nuclear = new StaticNameKey('NeutronMissileUpdate'), byID = new Map(strike.weapons.map(it => [it.id, it]))
-  const own = rust.UPDATE, inside = rust as unknown as { exports: { play_frame(): void; play_words(): number } }
+  const own = rust.UPDATE, inside = rust as unknown as { exports: { play_frame(isTold: boolean): void; play_words(): number } }
   let spent = 0, words = 0, drawing = 0
   const fresh = (): Second => ({ begun: performance.timeOrigin + performance.now(), ended: 0, frames: 0, logic: 0, most: 0, rust: 0, drawing: 0, things: 0, particles: 0, lights: 0, words: 0 })
   const display = G.TheDisplay!
@@ -121,9 +121,9 @@ function watch(Engine: EngineType): void {
   }
   const exports = { ...inside.exports }
   const { play_frame } = exports
-  exports.play_frame = () => {
+  exports.play_frame = isTold => {
     const begun = performance.now()
-    play_frame()
+    play_frame(isTold)
     spent = performance.now() - begun
     words = inside.exports.play_words()
   }

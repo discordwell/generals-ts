@@ -150,6 +150,27 @@ impl Seen {
     }
 }
 
+impl Seen {
+    /// By their numbers, those without whom it cannot be shown as it was: whoever shoots has the flash at his gun
+    pub fn names(&self, to: &mut Vec<u32>) {
+        let (one, other) = match *self {
+            Seen::Shot { who, victim, .. } => (who, victim),
+            Seen::Hit { victim, source, .. } => (victim, source),
+            Seen::Flash { who, by } | Seen::Done { who, by, .. } => (who, by),
+            Seen::Died { who, .. }
+            | Seen::Effect { who, .. }
+            | Seen::Sound { who, .. }
+            | Seen::MiscSound { who, .. }
+            | Seen::Once { who, .. }
+            | Seen::Healed { who }
+            | Seen::Particles { who, .. }
+            | Seen::Fade { who, .. } => (who, ObjectID::INVALID_ID),
+            _ => return,
+        };
+        to.extend([one, other].iter().filter(|it| **it != ObjectID::INVALID_ID).map(|it| it.0 as u32))
+    }
+}
+
 /// DebrisDrawInterface: setModelName and setAnimNames
 #[derive(Clone, PartialEq, Debug)]
 pub struct DebrisSeen {

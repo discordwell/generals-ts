@@ -70,10 +70,15 @@ extern "C" fn play_sit(player: usize) {
     CALLED.with_borrow_mut(|called| called.play.as_mut().expect("the game was begun").sit(player as u8))
 }
 
-/// A frame, with the orders of the players in the room.
+/// A frame, with the orders of the players in the room: see `Play::frame`.
 #[unsafe(no_mangle)]
-extern "C" fn play_frame() {
-    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").frame(room))
+extern "C" fn play_frame(isTold: bool) {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").frame(room, isTold))
+}
+/// What the page was not told of the last frames.
+#[unsafe(no_mangle)]
+extern "C" fn play_catch_up() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").catch_up())
 }
 
 /// How a counter of the scripts stands, whose name is in the room: a mission shows some.

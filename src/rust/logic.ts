@@ -43,10 +43,11 @@ export interface Exports {
   play_reads(): number
   play_begin(threads: number, areForMany: boolean): void
   play_sit(player: number): void
-  play_frame(): void
+  play_frame(isTold: boolean): void
   // Not there when the words are made of letters (src/guest): a host sends nobody more than he sees, and no thing stands there whose place could be made anew.
   play_eyes?(): void
   play_near?(): void
+  play_catch_up?(): void
   play_far?(): void
   play_lend?(): number
   play_patch?(): void
@@ -238,8 +239,8 @@ export class RustLogic {
     }
   }
 
-  /** In the place of GameLogic.UPDATE. */
-  UPDATE(): void {
+  /** In the place of GameLogic.UPDATE. `isFollowed`: no picture is made behind this frame, since the next one comes at once. So nobody here has to hear of it, which takes half as long again as the frame itself. */
+  UPDATE(isFollowed = false): void {
     const logic = G.TheGameLogic!
     if (this.hasGivenUp) return logic.UPDATE()
     if (!this.hasHooks) this.hook()
@@ -255,7 +256,7 @@ export class RustLogic {
       withPayloads(logic, () => this.beginOrGiveUp(logic, null))
     }
     this.isChanged = false
-    if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
+    if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic, isFollowed)
     seeThroughRust(false)
     leavePlayersToRust(false)
     const mission = newMission(logic)
@@ -466,9 +467,9 @@ export class RustLogic {
   }
 
   private readonly orders = new Bytes()
-  private update(logic: GameLogic): void {
+  private update(logic: GameLogic, isFollowed: boolean): void {
     const begun = performance.now(), { steps } = this
-    this.updateNow(logic)
+    this.updateNow(logic, isFollowed)
     for (const until = begun + this.least * steps / 60; performance.now() < until;);
     if (this.frame === -1 || this.isHealing || Pro.repairs === 0) return // By Original it has 30 and keeps them.
     const bears = this.bearing.saw(performance.now() - begun, steps, this.together!.isLate)
@@ -477,7 +478,7 @@ export class RustLogic {
     else if (G.TheRecorder!.getMode() !== RecorderModeType.RECORDERMODETYPE_PLAYBACK) this.says = bears
   }
   /** GameLogic::update, with Rust in the place of all that has turns. */
-  private updateNow(logic: GameLogic): void {
+  private updateNow(logic: GameLogic, isFollowed: boolean): void {
     logic.m_isInUpdate = true
     G.TheGameClient!.setFrame(logic.getFrame())
     this.countDown()
@@ -502,34 +503,51 @@ export class RustLogic {
         orders.int(...words)
       }
       this.kept.step(orders.done())
-      this.tellEyes()
+      const isTold = !isFollowed || this.isFirst
+      if (isTold) this.tellEyes()
       this.put(orders.done())
       this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-      if (!this.readAll(this.call(() => this.exports.play_frame(), this.ofFrame), logic)) {
+      if (!this.readAll(this.call(() => this.exports.play_frame(isTold), this.ofFrame), logic)) {
         G.TheCommandList!.reset()
         logic.m_isInUpdate = false
         this.together!.behind()
         return
       }
 
-      shimmer(logic.getFrame())
-      keepMobsTogether(logic)
       swell(logic.getFrame())
       throb()
       fly()
       sway()
-      this.lookAround()
-      // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
-      if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
+      if (isTold) this.look(logic)
       G.TheVictoryConditions!.UPDATE()
       this.scriptsHere?.update()
-      this.bringAll(logic)
+      if (isTold) this.bringAll(logic)
       wantRetaliation(logic.getFrame())
     } else this.end()
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
     this.together?.behind()
   }
+
+  /** When they stand where Rust has them */
+  private look(logic: GameLogic): void {
+    shimmer(logic.getFrame())
+    keepMobsTogether(logic)
+    this.lookAround()
+    // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
+    if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
+  }
+  /** Behind frames of which nobody was told: no other one comes before the picture after all. */
+  catchUp(): void {
+    const logic = G.TheGameLogic!
+    if (!this.isBehind || this.frame === -1 || this.isHealing || !this.exports.play_catch_up) return
+    this.tellEyes()
+    this.readAll(this.call(() => this.exports.play_catch_up!(), this.ofFrame), logic)
+    this.look(logic)
+    this.bringAll(logic)
+  }
+  /** Rust has run a frame of which this page has not been told. */
+  private isBehind = false
 
   private readonly eyes = new Eyes()
   private tellEyes(): void {
@@ -540,7 +558,7 @@ export class RustLogic {
   /** Between two frames the camera has gone somewhere else, or the game stands still and the player looks around. */
   see(): void {
     const logic = G.TheGameLogic!
-    if (this.frame === -1 || this.isFirst || logic.getFrame() !== this.frame || !this.eyes.isBeyond) return
+    if (this.frame === -1 || this.isFirst || this.isBehind || logic.getFrame() !== this.frame || !this.eyes.isBeyond) return
     this.tellEyes()
     this.readNear(logic)
   }
@@ -588,7 +606,8 @@ export class RustLogic {
     this.steps = head.steps
     this.together!.isHealing = how === HEALS
     this.together!.hear(head)
-    if (how !== HEALS) onlyByRust(logic, () => {
+    this.isBehind = head.told === 0
+    if (head.told > 0) onlyByRust(logic, () => {
       this.read(words, logic)
       logic.processDestroyList()
     })
@@ -660,15 +679,18 @@ export class RustLogic {
   /** Behind the first frame Rust says all that is there. Whatever else stands here goes. */
   private isFirst = false
   private read(words: Words, logic: GameLogic): void {
-    for (let left = words.int; left > 0; left--) {
-      const thing = logic.findObjectByID(words.int)
-      if (!thing) continue
-      silence(thing.getID())
-      forgetSmokes(thing.getID())
-      closeWindows(thing)
-      letOut(thing)
-      destroy(logic, thing)
+    const go = (): void => {
+      for (let left = words.int; left > 0; left--) {
+        const thing = logic.findObjectByID(words.int)
+        if (!thing) continue
+        silence(thing.getID())
+        forgetSmokes(thing.getID())
+        closeWindows(thing)
+        letOut(thing)
+        destroy(logic, thing)
+      }
     }
+    go()
     const all = new Set<Thing>()
     for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
     putEarly(logic)
@@ -682,6 +704,7 @@ export class RustLogic {
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     this.readAllSeen(words, logic)
     readFog(words)
+    go() // Who has gone in a frame of which nobody was told, and was seen to do something before that
   }
 
   private readAllSeen(words: Words, logic: GameLogic): void { for (let left = words.int; left > 0; left--) words.part(words.int, () => this.readSeen(words, logic)) }

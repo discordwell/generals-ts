@@ -66,7 +66,7 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 - **Latecomers take over a computer's army**, under More, ticked by itself with more than eight players: whoever opens the link when the match is on can have one of its three largest armies of computers. It is never that of somebody who may come back.
 - **Watching**, under More: how many minutes later those who watch see the match. Whoever has lost can choose it for himself in the corner, when the engine is the one in Rust.
 
-**When the computer does other things too,** such as filming, or a battle is too much for it, the host's own pictures give way first: they come up to a fifth of a second apart before the clock of the others goes slower. So it is for everybody who plays with others. In a match that a machine plays nobody's computer holds up anybody.
+**When the computer does other things too,** such as filming, or a battle is too much for it, the host's own pictures give way first: they come up to a quarter of a second apart before the clock of the others goes slower. So it is for everybody who plays with others. In a match that a machine plays nobody's computer holds up anybody.
 
 Measured with the engine in Rust on two threads, on a machine with eight processors that had to draw with them too, against six hard computers, with programs beside it that take a whole processor each. One match in each column, 20 seconds in each row:
 

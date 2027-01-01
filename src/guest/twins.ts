@@ -133,7 +133,7 @@ export class LetterTwins {
     const exports: Exports & { _initialize(): void } = {
       _initialize() {}, play_sit() {},
       room: size => (out.holds(size), this.asked = size, 0),
-      play_reads: () => 1, play_begin: () => this.begin(), play_frame: () => this.frame(), play_rows: nothing, play_words: () => out.length,
+      play_reads: () => 1, play_begin: () => this.begin(), play_frame: isTold => this.frame(isTold), play_rows: nothing, play_words: () => out.length,
       play_anew: () => 0xffffffff, play_counter: () => this.counter(), play_flag: nothing, play_sum: nothing, play_asks: nothing, play_look: noWords, play_random: noWords, play_sums: noWords, play_squads: noWords, play_strengths: noWords,
       // Nothing is saved here, and nobody can part from the others.
       play_save: nothing, play_history: nothing, play_state: nothing, play_ground: nothing, play_bytes: nothing, play_differs: noWords, play_take: nothing, play_parted: nothing, play_spoil: nothing,
@@ -245,12 +245,14 @@ export class LetterTwins {
   }
   private keyAt(look: number, x: number, y: number): string { return `${look} ${Math.round(x)} ${Math.round(y)}` }
 
-  private frame(): void {
+  /** What the page has no time to hear now stays with the letters until it has. */
+  private frame(isTold: boolean): void {
     const { out, letters } = this, logic = G.TheGameLogic!, guest = letters.guest!, now = letters.next(), lists = this.lists!
     if (this.series < 0) this.start()
     out.clear()
     // It goes on, and stands so many frames behind the one in which it began here: the clocks of weapons and powers are those of the host.
-    out.all(wordsOfHead({ how: 0, frame: now - this.beganAt, steps: 60, healing: 0, healedFrom: 0, sums: [] }))
+    out.all(wordsOfHead({ how: 0, frame: now - this.beganAt, steps: 60, healing: 0, healedFrom: 0, told: isTold ? 1 : 0, sums: [] }))
+    if (!isTold) return
     const ended = letters.takeEnded(), isAnew = this.series !== letters.series, told = letters.takeTold(), hasBegun = this.byName.size > 0
     if (isAnew) {
       // Names begin anew. Whoever is still there gets his twin back by what it is and where, and the others go a little later.
@@ -371,6 +373,7 @@ export class LetterTwins {
     }
     events(count)
     this.fog()
+    out.int(0) // Nobody goes behind what was seen of him: who has ended may do so a little later here (LEAVES).
   }
 
   private readonly eyes = new Eyes()

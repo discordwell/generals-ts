@@ -2627,7 +2627,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   isInGameLogicUpdate(): boolean { return this.m_isInUpdate }
   setObjectIDCounter(nextObjID: ObjectID): void { this.m_nextObjID = nextObjID }
   getObjectIDCounter(): ObjectID { return this.m_nextObjID }
-  setLoadingMap(loading: boolean): void { this.m_loadingMap = loading }
+  setLoadingMap(loading: boolean): void {
+    this.m_loadingMap = loading
+    G.TheFramePacer?.forgive()
+  }
   /** Whenever a map is in the process of loading. */
   isLoadingMap(): boolean { return this.m_loadingMap }
   enableScoring(score: boolean): void { this.m_isScoringEnabled = score }
