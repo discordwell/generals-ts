@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: FileSystem.h and FileSystem.cpp. Left out: the music on a CD.
 
-import { File, File_access, SubsystemInterface, compareNoCase, toLower } from './all.ts'
+import { File, File_access, SubsystemInterface, compareNoCase, startsWithNoCase, toLower } from './all.ts'
 import { G } from './globals.ts'
 
 export class FileInfo {
@@ -68,8 +68,12 @@ export class FileSystem extends SubsystemInterface {
   /**
    * The first answer for a name stays, also when the file is made later. The C++ keeps it under the number that TheNameKeyGenerator gives the name in lower case. The reference
    * takes no number here, but calls NameKeyGenerator::syncNameKeyID, and so does the port.
+   *
+   * Changed: it does not stay for the player's own files. In a room a map comes from somebody else, and may take the place of one that was played before with a map.ini, or without.
    */
   doesFileExist(filename: string): boolean {
+    const own = G.TheWritableGlobalData?.getPath_UserData()
+    if (own && startsWithNoCase(filename, own)) return G.TheLocalFileSystem!.doesFileExist(filename)
     const key = toLower(filename)
     const known = this.m_fileExist.get(key)
     if (known !== undefined) return known

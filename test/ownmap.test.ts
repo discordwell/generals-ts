@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { packMap, unpackMap } from '../src/browser/page/ownmap.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
+import { type ArchiveFileSystem, FileSystem, G, Win32LocalFileSystem, XferDisk } from '../src/engine/all.ts'
 import { readZip, writeZip } from '../src/formats/zip.ts'
 
 const MAPS = 'C:\\Documents\\Data\\Maps\\'
@@ -41,6 +42,19 @@ test('a map that this player has under the same name is only covered until the p
   assert.deepEqual(files.get(`${MAPS}hill\\hill.map`), bytes('hill.map'))
   assert.equal(files.has(`${MAPS}hill\\map.ini`), false)
   assert.deepEqual(written, [])
+})
+
+test('what the last map of this name had beside it is not asked for in the one that has come from somebody else', async () => {
+  const files = new KeptFiles(), map = `${MAPS}hill\\hill.map`
+  XferDisk.files = files
+  G.TheLocalFileSystem = new Win32LocalFileSystem()
+  G.TheArchiveFileSystem = { doesFileExist: () => false } as unknown as ArchiveFileSystem
+  G.TheWritableGlobalData = { getPath_UserData: () => 'C:\\Documents\\Data\\' } as typeof G.TheWritableGlobalData
+  const system = new FileSystem(), has = (): boolean[] => ['map.ini', 'solo.ini'].map(name => system.doesFileExist(`${MAPS}Hill\\${name}`))
+  await unpackMap(files, map, await archive('hill.map', 'map.ini'))
+  assert.deepEqual(has(), [true, false])
+  await unpackMap(files, map, await archive('hill.map', 'solo.ini'))
+  assert.deepEqual(has(), [false, true])
 })
 
 test('an archive from somebody else is unpacked up to a size and no further', async () => {
