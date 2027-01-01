@@ -71,9 +71,9 @@ Its address is that of a repository at GitHub: `somebody/wizard-wars` is github.
 
     node tools/pack.ts put FOLDER REPOSITORY --game GAME
 
-With `--game`, the folder of your own copy, the file also says what the names in your rules and events mean (`names.json5`: "Barracks" is another word in the German game). Without it only those can open the pack who have the game in your language; guests in a room can in any case.
-
 That is the one file of this version, the logo, the picture, and `versions.json`, which says of each version how large it is and its SHA-256. Versions that were there stay, so running games and recordings keep theirs, and one that is out cannot be changed any more: another one gets the next number.
+
+With `--game`, the folder of your own copy, the file also says what the names in your rules and events mean (`names.json5`: "Barracks" is another word in the German game). Without it only those can open the pack who have the game in your language; guests in a room can in any case.
 
 - The page says what a pack weighs before it comes. It comes when somebody presses Play, and has to have the size and the sum that stand there.
 - It stays in the browser, up to 512 MB of all packs together. The next time nothing comes.

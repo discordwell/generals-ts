@@ -35,7 +35,9 @@ export class PackSeat {
   private taken: unknown = null
   private readonly listening = new Map<number, (heard: Heard | null) => void>()
   private sounds = 0
-  private readonly coming: ((file: Bytes | null) => void)[] = []
+  /** Who waits for a pack, by the number of his wish: of two the page may answer the later one first, or the first one never, when nobody presses its button. */
+  private readonly coming = new Map<number, (file: Bytes | null) => void>()
+  private wishes = 0
 
   constructor(link: Link) {
     this.link = link
@@ -43,7 +45,10 @@ export class PackSeat {
       this.listening.get(id)?.(heard)
       this.listening.delete(id)
     })
-    link.on<Bytes | null>('pack comes', file => this.coming.shift()?.(file))
+    link.on<{ id: number; file: Bytes | null }>('pack comes', ({ id, file }) => {
+      this.coming.get(id)?.(file)
+      this.coming.delete(id)
+    })
     // One that somebody has on his own disk, as its author while he makes it.
     link.on<Blob>('open pack', async file => this.open(new Uint8Array(await file.arrayBuffer()), '', undefined, true))
   }
@@ -99,8 +104,8 @@ export class PackSeat {
     get: async list => {
       const changes = readChanges(list)
       const file = changes?.pack ? await new Promise<Bytes | null>(resolve => {
-        this.coming.push(resolve)
-        this.link.send('get pack', { ...changes.pack!, name: changes.name, size: Number(G.TheLAN?.m_lobby.room?.values.get('pack')?.split(' ')[1]) } satisfies PackWish)
+        this.coming.set(++this.wishes, resolve)
+        this.link.send('get pack', { id: this.wishes, ...changes.pack!, name: changes.name, size: Number(G.TheLAN?.m_lobby.room?.values.get('pack')?.split(' ')[1]) } satisfies PackWish)
       }) : null
       if (file) await this.ofRoom.take(file, list)
       return file !== null

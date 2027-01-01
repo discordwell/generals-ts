@@ -515,7 +515,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     rules.redraw()
     for (const { file, line, text } of said) console.warn(`${name}: ${file}, line ${line}: ${text}`)
   })
-  link.on<PackWish>('get pack', async wish => link.send('pack comes', await findPack(wish, pack, (words, act) => faults.show(words, act))))
+  link.on<PackWish>('get pack', async wish => link.send('pack comes', { id: wish.id, file: await findPack(wish, pack, (words, act) => faults.show(words, act)) }))
   link.on('quit', () => end(null))
   // The room has become larger or smaller than what the engine was made for. His place there is his as long as he has his token.
   link.on<{ code: string; isForMany: boolean }>('other size', ({ code, isForMany }) => {

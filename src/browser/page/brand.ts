@@ -61,8 +61,8 @@ export function logoOf(name: string): HTMLImageElement[] {
   return [image]
 }
 
-/** The pack of a room that this player has not */
-export interface PackWish extends PackMark { name: string; size: number }
+/** The pack of a room that this player has not. `id`: which answer is for it */
+export interface PackWish extends PackMark { id: number; name: string; size: number }
 /** From this browser, or from its author: at once when this page is the one of that pack, and else when it is too large for the way over the room, and the player says yes to what it weighs. Null: the host has to send it. */
 export async function findPack({ address, sum, name, size }: PackWish, own: PackPage | null, ask: (words: string, act?: HTMLElement) => void): Promise<Bytes | null> {
   const kept = await keptPack(sum)
