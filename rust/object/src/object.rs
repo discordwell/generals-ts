@@ -46,7 +46,7 @@ fields! {
         m_cachedAngle: Real, state;
         m_cachedDirVector: Coord3D, state;
         m_cacheFlags: i32, state;
-        /// How high it stood above another layer, where it still is
+        /// How high it stands, as it was worked out when it came here
         m_cachedAltitudeAboveTerrain: Real, state;
     }
 }
@@ -427,7 +427,8 @@ impl Object {
         let pos = w[this].getPosition();
         pos.z - TerrainLogic_getLayerHeight(w, pos.x, pos.y, w[this].m_layer)
     }
-    /// Before its layer becomes another one. A fault of the original, which works out the altitude once for each place: who comes off a bridge stands above the ground as high as he stood above the bridge, until he has moved.
+    /// At the end of each step of its physics, and before its layer becomes another one. A fault of the original, which works out the altitude once for each place: who comes off a bridge stands above the ground as high as he
+    /// stood above the bridge, until he has moved, and so does a tank below which the ground is made flat for a building.
     pub fn keepAltitude(w: &mut W) {
         let me = w.me();
         if !w.isOptimized() {

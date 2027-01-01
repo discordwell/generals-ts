@@ -531,9 +531,13 @@ impl Object {
     }
     #[inline]
     pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {
-        match (w[this].m_team, w[that].m_team) {
-            (Some(mine), Some(his)) => Team::getRelationship(w, mine, his),
-            _ => Relationship::NEUTRAL,
+        let (Some(mine), Some(his)) = (w[this].m_team, w[that].m_team) else { return Relationship::NEUTRAL };
+        if w[this].isUndetectedDefector() {
+            Relationship::NEUTRAL // so my AI does not give away my position by auto acquire
+        } else if w[that].isUndetectedDefector() {
+            Relationship::ALLIES // so I treat undetecteddefectors like they were my very own
+        } else {
+            Team::getRelationship(w, mine, his)
         }
     }
     /// The number of whoever it belongs to

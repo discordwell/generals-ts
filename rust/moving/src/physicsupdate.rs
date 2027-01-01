@@ -394,6 +394,7 @@ impl PhysicsBehavior {
             Self::applyForce(w, this, &bounceForce)
         }
 
+        Object::keepAltitude(w);
         let airborneAtEnd = Object::isAboveTerrain(w, me.idx());
 
         // it's not good enough to check for airborne being different between the start and end of this func... we have to compare since last frame,

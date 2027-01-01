@@ -88,8 +88,11 @@ impl FirestormDynamicGeometryInfoUpdate {
         }
         // it's too high above us. skip it.
         let isLow = |it: Obj| w[it].getPosition().z <= pos.z + d.m_maxHeightForDamage;
-        for (other, _) in iterateObjectsInRange(w, Around::Pos(pos), range, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, isLow) {
-            hit(w, other, damage)
-        }
+        let all = iterateObjectsInRange(w, Around::Pos(pos), range, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, isLow);
+        // One DamageInfo for all, as in the original: that it did nothing to a house stands there still for the soldier behind it.
+        w.then(rank::DAMAGE, me, move |w| {
+            let mut damageInfo = DamageInfo { in_: damage, ..Default::default() };
+            all.iter().for_each(|(other, _)| Object::attemptDamage(w, *other, &mut damageInfo))
+        })
     }
 }

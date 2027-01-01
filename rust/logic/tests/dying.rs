@@ -337,12 +337,17 @@ fn a_pilot_is_left_alone_for_a_while() {
         let mut files = Files::new();
         let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[]);
         let mut game = files.begin(way);
-        let pilot = game.put(soldier, 0, 0.0, 0.0, 0.0);
+        let [pilot, other] = [(0, 0.0), (1, 50.0)].map(|(player, x)| game.put(soldier, player, x, 0.0, 0.0));
         let time = 3 * game.steps;
+        let between = |game: &Game| game.w.ask(|w| [Object::getRelationship(w, other, pilot), Object::getRelationship(w, pilot, other)]);
+        let before = between(&game);
         game.w.now(pilot, |w| Object::goInvulnerable(w, pilot, time));
         assert!(game.w[pilot].isUndetectedDefector());
+        // Nobody aims at him by himself, and he at nobody.
+        assert_eq!(between(&game), [Relationship::ALLIES, Relationship::NEUTRAL]);
         let seconds = game.until(|w| !w[pilot].isUndetectedDefector());
-        assert!((seconds - 3.0).abs() < 0.1, "{seconds}")
+        assert!((seconds - 3.0).abs() < 0.1, "{seconds}");
+        assert_eq!(between(&game), before)
     }
 }
 
