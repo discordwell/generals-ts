@@ -188,6 +188,7 @@ async function showHeap(names: string): Promise<void> {
     const { all, classes, ways, holders, buffers } = snapshot.sum(5, 60), size = (bytes: number): string => (bytes / 1e6).toFixed(1).padStart(7)
     console.log(`\n-- the memory of ${name}: ${size(all)} MB\nby class\n${classes.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nbuffers, lists and numbers by who has them\n${holders.map(([name, bytes, count]) => `${size(bytes)} ${String(count).padStart(8)} ${name}`).join('\n')}\nby the way to it\n${ways.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}\nthe largest\n${buffers.map(([way, bytes]) => `${size(bytes)} ${way}`).join('\n')}`)
   })
+  peak.take() // A snapshot takes gigabytes of the browser itself.
 }
 
 interface Heap { usedSize: number; totalSize: number; embedderHeapUsedSize?: number; backingStorageSize?: number }
@@ -322,6 +323,10 @@ async function measureGames(): Promise<void> {
     const from = performance.now()
     for (const second of values.seconds.split(',').map(Number)) {
       await sleep(Math.max(0, from + second * 1000 - performance.now()))
+      if (await game.ask(() => Engine.G.TheGameLogic!.getObjectCount()) === 0) {
+        console.log(`\n== ${what}: over before ${second} s, so nothing is measured. --slots with computers only plays longer.`)
+        break
+      }
       await measure(`${what}, after ${second} s`)
     }
     if (values.minutes) {
