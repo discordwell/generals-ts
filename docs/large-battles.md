@@ -48,6 +48,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
 - **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second. The original lets a unit that asks twice within three frames stand for a second or two. Here a new order of the player does not count for that.
+  In Rust the first four of a step search together, then eight, and so on, and no more begin once 2,500 cells have been looked at the original's way (at 60 steps a second). Who stands in closed ground looks at up to 30,000, and sixty-four of those at once made single steps of most of a second. Cells are counted and not time, so every machine stops at the same one.
 - **What is odd goes the original's way**: into a building that is no obstacle to the unit, and on walls. A way that ends against a building ends a step before it, as in the original. Who comes out of a building takes the side of its goal.
 - **No way there:** the unit goes to the open cell nearest to the goal that it can reach, as in the original, also when it is walled in.
 

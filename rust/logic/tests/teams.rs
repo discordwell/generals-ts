@@ -94,7 +94,7 @@ impl Field {
     /// A frame, and then the scripts, as the script engine has them at the end of its turn
     fn frame(&mut self) -> Vec<String> {
         logic::update(&mut self.w);
-        self.w.now_nobody(PlayerList::updateTeamStates);
+        self.w.now_nobody(|w| PlayerList::updateTeamStates(w, |_, _| true));
         ran()
     }
 }

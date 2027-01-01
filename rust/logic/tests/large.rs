@@ -548,3 +548,37 @@ fn hundreds_who_die_leave_no_thousands_of_pieces() {
         assert_eq!(pieces(&f.w), at_once + later, "{game:?}")
     }
 }
+
+/// Sixty tanks in the midst of cliffs want to get out. Only the search of the original finds a way from there, and it looks at thousands of cells for each. That all of them searched in one step made a step of most of a second.
+#[test]
+fn many_who_search_long_do_not_all_search_in_one_step() {
+    for game in [(FAST, 30, 1), (FAST, 60, 3)] {
+        let mut f = battlefield(3000.0, game);
+        let pf = f.w.the_mut::<paths::Pathfinder>();
+        for (x, y) in (90..210).flat_map(|x| (90..210).map(move |y| (x, y))) {
+            let cell = pf.getCell(PathfindLayerEnum::LAYER_GROUND, x, y).unwrap();
+            pf.m_cells.setType(cell, paths::CELL_CLIFF)
+        }
+        let tanks = block(&mut f, b"Tank", 60, (1370.0, 1420.0), 26.0);
+        (0..3).for_each(|_| logic::update(&mut f.w));
+        order(&mut f, &tanks, |w, tanks| {
+            for tank in tanks {
+                AIGroup_groupMoveToPosition(w, &[*tank], &at(300.0, 300.0), false, PLAYER)
+            }
+        });
+        let (mut most, mut all) = (0, 0);
+        let isWaiting = |w: &World| tanks.iter().any(|it| w[w[*it].m_ai.unwrap()].m_waitingForPath);
+        for step in 0.. {
+            assert!(step < 30 * f.steps, "{game:?}: somebody still waits for his way");
+            logic::update(&mut f.w);
+            let cells = f.w.the::<paths::Pathfinder>().m_cumulativeCellsAllocated;
+            (most, all) = (most.max(cells), all + cells);
+            if step > 1 && !isWaiting(&f.w) {
+                break;
+            }
+        }
+        // Or it is no test: they have to have searched long.
+        assert!(all > 200_000, "{game:?}: {all} cells in all");
+        assert!(most <= 4 * 30_000, "{game:?}: {most} of {all} cells in one step")
+    }
+}

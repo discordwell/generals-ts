@@ -24,7 +24,7 @@ use fields::fields;
 use math::basetype::{Coord2D, Coord3D};
 use std::collections::BTreeMap;
 use text::AsciiString;
-use world::Idx;
+use world::{Idx, W};
 use xfer::{Saved, Snapshot, Xfer, XferMode, xferVersion};
 
 /// m_resourceGatherers, all of them nobody: the original saves them and never uses them.
@@ -390,4 +390,38 @@ pub const FEW_PLAYERS: usize = 8;
 /// More than eight have begun this game, by the rules Optimized: whoever has lost counts too, so that it holds until the last one. With eight or fewer, and by the rules Original, computers are the original's.
 pub fn isManyPlayers(w: &W) -> bool {
     w.isOptimized() && w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isPlayableSide && !w[**player].m_observer).count() > FEW_PLAYERS
+}
+
+/// When whose scripts have their turn. That is 30 times a second, and in the original for all in the same step. Where more than eight play each computer has a step of its own in this time, and when more than
+/// COMPUTERS_AT_ONCE of them are alive it has a turn only half as often: all that sixty-four of them think in a single step was what made the longest ones.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ScriptTurns {
+    /// So many steps from one turn of those who are no computers to the next
+    pub each: u32,
+    /// The same for computers, if each has a step of his own
+    pub ofComputers: Option<u32>,
+}
+const COMPUTERS_AT_ONCE: usize = 32;
+impl ScriptTurns {
+    /// As it was when this step began: nobody has to look at the players for it.
+    pub fn of(w: &W) -> ScriptTurns {
+        w.the::<GameLogic>().m_scriptTurns.unwrap_or(ScriptTurns { each: frames(w, 1).max(1), ofComputers: None })
+    }
+    /// For whoever begins a step
+    pub fn count(w: &W) -> ScriptTurns {
+        // In macro mode a step is longer than one of the original's frames.
+        let each = frames(w, 1).max(1);
+        let alive = || w.the::<PlayerList>().m_players.iter().filter(|player| w[**player].m_isSkirmishAI && w[**player].isPlayerActive()).count();
+        ScriptTurns { each, ofComputers: isManyPlayers(w).then(|| each * if stepsPerSecond(w) >= 30 && alive() > COMPUTERS_AT_ONCE { 2 } else { 1 }) }
+    }
+    pub fn has(&self, w: &W, player: Idx<Player>, step: u32) -> bool {
+        match self.ofComputers.filter(|_| w[player].m_isSkirmishAI) {
+            Some(each) => step.wrapping_add(w[player].m_playerIndex as u32).is_multiple_of(each),
+            None => step.is_multiple_of(self.each),
+        }
+    }
+    /// After so many steps everybody's scripts have had one.
+    pub fn longest(&self) -> u32 {
+        self.ofComputers.unwrap_or(self.each)
+    }
 }

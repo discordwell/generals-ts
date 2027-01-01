@@ -484,44 +484,31 @@ impl ScriptEngine {
 impl ScriptEngine {
     pub fn update(w: &mut World) {
         // Its own count, since the world's stands still while a script has frozen time.
-        let every = (w.steps() / TURNS).max(1);
+        let turns = w.ask(ScriptTurns::count);
+        w.the_mut::<GameLogic>().m_scriptTurns = Some(turns);
         let it = w.the_mut::<ScriptEngine>();
         it.m_step = it.m_step.wrapping_add(1);
-        if it.m_step % every == 0 && !it.m_isNowhere() {
-            w.now_nobody(Self::turn)
+        let (step, isOfAll) = (it.m_step, it.m_step.is_multiple_of(turns.each));
+        // In the steps between it is the turn of some computers alone, when each has one of his own.
+        if (isOfAll || turns.ofComputers.is_some() && !it.m_firstUpdate) && !it.m_isNowhere() {
+            w.now_nobody(|w| Self::turn(w, isOfAll, |w, player| turns.has(w, player, step)))
         }
     }
     /// No map has put any scripts here.
     fn m_isNowhere(&self) -> bool {
         self.m_playerNames.is_empty()
     }
-    fn turn(w: &mut Now) {
-        if engine(w).m_firstUpdate {
-            Self::createNamedCache(w);
-            w.the_mut::<ScriptEngine>().m_firstUpdate = false
+    fn turn(w: &mut Now, isOfAll: bool, hasTurn: impl Fn(&W, Idx<Player>) -> bool) {
+        if isOfAll && !Self::beginTurn(w) || engine(w).m_endGameTimer >= 0 {
+            return;
         }
-        let passed = passed(w);
-        let it = w.the_mut::<ScriptEngine>();
-        // That of the windows runs in the page, which has them. The same for the end of the game.
-        if it.m_closeWindowTimer > 0 {
-            it.m_closeWindowTimer = (it.m_closeWindowTimer - passed).max(0)
-        }
-        if it.m_endGameTimer > 0 {
-            it.m_endGameTimer = (it.m_endGameTimer - passed).max(0)
-        }
-        if it.m_fade != ScriptEngine_TFade::FADE_NONE {
-            it.updateFades()
-        }
-        if it.m_endGameTimer >= 0 {
-            return; // we are just timing down
-        }
-        // Update any countdown timers. If counter has any time left, decrement.  Counters go to -1 and stop.
-        it.m_counters[1..].iter_mut().filter(|it| it.isCountdownTimer && it.value >= 0).for_each(|it| it.value = (it.value - passed).max(-1));
-
         // Evaluate the scripts.
-        let all = it.m_scripts.clone();
+        let all = engine(w).m_scripts.clone();
         for (number, list) in all.lists.iter().enumerate() {
             let player = w.the::<PlayerList>().m_players.get(number).copied();
+            if !player.map_or(isOfAll, |player| hasTurn(w, player)) {
+                continue;
+            }
             w.the_mut::<ScriptEngine>().m_currentPlayer = player;
             let standIn = all.standIns.get(number).and_then(Option::as_ref).filter(|_| engine(w).m_isAway.has(number as u8));
             if list.is_none() && standIn.is_none() {
@@ -539,11 +526,38 @@ impl ScriptEngine {
         }
 
         // Reset the entered/exited flag in teams, so the next update sets them correctly.  Also, execute any team created scripts.
-        w.timed("updateTeamStates", PlayerList::updateTeamStates);
-        // Clear the UI Interaction flags.
-        w.the_mut::<ScriptEngine>().m_uiInteractions.clear();
-        // update all sequential stuff.
-        Self::evaluateAndProgressAllSequentialScripts(w)
+        w.timed("updateTeamStates", |w| PlayerList::updateTeamStates(w, hasTurn));
+        if isOfAll {
+            // Clear the UI Interaction flags.
+            w.the_mut::<ScriptEngine>().m_uiInteractions.clear();
+            // update all sequential stuff.
+            Self::evaluateAndProgressAllSequentialScripts(w)
+        }
+    }
+    /// What counts the turns. Returns false when the game is only timing down.
+    fn beginTurn(w: &mut Now) -> bool {
+        if engine(w).m_firstUpdate {
+            Self::createNamedCache(w);
+            w.the_mut::<ScriptEngine>().m_firstUpdate = false
+        }
+        let passed = passed(w);
+        let it = w.the_mut::<ScriptEngine>();
+        // That of the windows runs in the page, which has them. The same for the end of the game.
+        if it.m_closeWindowTimer > 0 {
+            it.m_closeWindowTimer = (it.m_closeWindowTimer - passed).max(0)
+        }
+        if it.m_endGameTimer > 0 {
+            it.m_endGameTimer = (it.m_endGameTimer - passed).max(0)
+        }
+        if it.m_fade != ScriptEngine_TFade::FADE_NONE {
+            it.updateFades()
+        }
+        if it.m_endGameTimer >= 0 {
+            return false;
+        }
+        // Update any countdown timers. If counter has any time left, decrement.  Counters go to -1 and stop.
+        it.m_counters[1..].iter_mut().filter(|it| it.isCountdownTimer && it.value >= 0).for_each(|it| it.value = (it.value - passed).max(-1));
+        true
     }
 
     /// Execute a list of scripts

@@ -4,13 +4,12 @@ const PAGE: usize = 64;
 
 pub struct Paged<T> {
     /// Where the page of each PAGE numbers lies. Those of which nobody has written anything share the first one.
-    pages: Box<[u16]>,
+    pages: Box<[u32]>,
     data: Vec<T>,
     none: T,
 }
 impl<T: Copy> Paged<T> {
     pub fn new(count: usize, none: T) -> Paged<T> {
-        assert!(count <= PAGE * u16::MAX as usize);
         Paged { pages: vec![0; count.div_ceil(PAGE)].into(), data: vec![none; PAGE], none }
     }
     #[inline(always)]
@@ -21,7 +20,7 @@ impl<T: Copy> Paged<T> {
     pub fn set(&mut self, at: u32, it: T) {
         let page = &mut self.pages[at as usize / PAGE];
         if *page == 0 {
-            *page = (self.data.len() / PAGE) as u16;
+            *page = (self.data.len() / PAGE) as u32;
             self.data.resize(self.data.len() + PAGE, self.none)
         }
         self.data[*page as usize * PAGE + at as usize % PAGE] = it

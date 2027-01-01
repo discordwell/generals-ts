@@ -42,7 +42,7 @@ The aim was 5 ms in the middle and 16 at most, in the page, with no step that st
 - With 32 armies that is so but for single steps. With 64 it is not: 12 in the middle, 24 for 99 of 100, and 44 of 108,000 steps took longer than 30.
 - **Half of a step is done by one thread alone:** the scripts of the computer players, what they decide, and what units do to each other. To get much further these have to be divided too.
 - **Single long steps:** in the first two of a match all armies begin to build at once (128 ms in the page). Three others were as long in the program as in the page (29 to 67 ms): in them the engine looked through all that it remembers of the ground, to throw away what is old. Since then it does that a little at a time, and in a match played twice without that change and twice with it such a step is gone.
-  The tables are from before. What else took more than 40 ms in the page took less than 33 at the same step of the program, so it is not the match's own work. What held the page up there is not known.
+  The tables are from before, and also from before two other changes: computers whose scripts take turns (counted, the scripts cost 37 to 40 % less and a step 2 to 6 %, in two matches; the worst ten seconds did not get shorter in all of them), and searches for ways that stop after so many cells. What else took more than 40 ms in the page took less than 33 at the same step of the program, so it is not the match's own work. What held the page up there is not known.
 
 ## By the rules Original
 

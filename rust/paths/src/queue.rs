@@ -29,7 +29,9 @@ const PATHFIND_CELLS_PER_FRAME: u32 = 5000;
 const WAYS: u32 = 5;
 
 // In the fast order, which has no limits:
-/// So many search at the same time, and then it is asked whether there is time for more.
+/// So many search at the same time, and then it is asked whether there is time for more. The first ones of a step are few, and then it is twice as many each time: whoever stands in closed ground looks at up to 30,000 cells, and sixty-four of those
+/// at once took most of a second. What is asked is how many cells they have looked at and not the clock, so that all machines do the same.
+const FIRST_ROUND: usize = 4;
 const ROUND: usize = 64;
 /// Whoever waits now has his way within half a second: so many parts of thirty frames of a second. And so many at least get theirs in each.
 const WITHIN: u32 = 15;
@@ -114,12 +116,13 @@ pub fn processPathfindQueue(w: &mut World) {
     let inStep = |n: u32| (n * LOGICFRAMES_PER_SECOND as u32).div_ceil(steps);
     pf.m_pathsPerFrame = if waiting == 0 { 0 } else { pf.m_pathsPerFrame.max(inStep(AT_LEAST)).max(inStep(waiting.div_ceil(WITHIN))) };
     let most = |cells: u32| cells * LOGICFRAMES_PER_SECOND as u32 / steps;
-    let mut left = pf.m_pathsPerFrame as usize;
+    let (mut left, mut atOnce) = (pf.m_pathsPerFrame as usize, FIRST_ROUND);
     while left > 0
         && w.the::<Pathfinder>().m_largeCells < most(LARGE_CELLS_PER_FRAME)
         && w.the::<Pathfinder>().m_cumulativeCellsAllocated < most(PATHFIND_CELLS_PER_FRAME)
     {
-        let mut next = leaveQueue(w, left.min(ROUND));
+        let mut next = leaveQueue(w, left.min(atOnce));
+        atOnce = (2 * atOnce).min(ROUND);
         if next.is_empty() {
             return;
         }

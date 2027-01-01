@@ -468,7 +468,7 @@ fn a_house_outlives_its_team() {
             team
         });
         s.w.now(man, |w| OpenContain::enter(w, garrison.up()));
-        s.w.now_nobody(PlayerList::updateTeamStates);
+        s.w.now_nobody(|w| PlayerList::updateTeamStates(w, |_, _| true));
         assert!(!s.w.isThere(team) && s.w.ask(|w| Object::getPlayerIndex(w, house)) == Some(0), "{order:?}");
         s.w.now_nobody(|w| ContainModuleInterface::removeAllContained(w, garrison.up(), false));
         assert_eq!(s.w.ask(|w| Object::getPlayerIndex(w, house)), Some(2), "{order:?}")

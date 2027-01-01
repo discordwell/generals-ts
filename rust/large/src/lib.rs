@@ -104,7 +104,8 @@ impl Large {
         let Some(threads) = self.threads.clone() else { return };
         let mut touched = std::mem::take(&mut w.the_mut::<Pathfinder>().m_cells.m_changed);
         // Whoever has taken over a state has none, and makes those that there were.
-        let isAfterLoading = self.map.count() == 0 && !self.kinds.is_empty();
+        let isFirst = self.map.count() == 0;
+        let isAfterLoading = isFirst && !self.kinds.is_empty();
         let before = std::mem::take(&mut self.kinds);
         let mut all: Vec<Kind> = before.iter().map(|(kind, _)| *kind).chain(self.wanted.drain(..)).collect();
         all.extend(wanted);
@@ -116,6 +117,10 @@ impl Large {
             self.stamp += hasChanged as u32
         }
         self.kinds = self.map.kinds();
+        if isFirst {
+            // While somebody waits for the game to begin anyway. Else the first orders across the map would wait for all tiles on their way: fifty milliseconds and more.
+            self.map.prepare(&threads, usize::MAX)
+        }
         w.the_mut::<Pathfinder>().m_cells.m_changed = touched;
         if hasChanged {
             self.forgetWaits()

@@ -21,14 +21,14 @@
 use crate::{TeamPrototypeMembers, TeamStates};
 use enums::*;
 use object::*;
-use world::{Idx, Now};
+use world::{Idx, Now, W};
 
 #[members::members(Teams)]
 impl Player {
     /// Of Player::update: the teams this player owns update themselves. It comes behind what his AIPlayer does.
     pub fn updateGenericScripts(w: &mut Now, this: Idx<Player>) {
-        // So often as scripts have their turn: 30 times a second, at 60 steps in every second one.
-        if !w.getFrame().is_multiple_of(frames(w, 1)) {
+        // So often as his other scripts
+        if !ScriptTurns::of(w).has(w, this, w.getFrame()) {
             return;
         }
         for proto in w[this].m_playerTeamPrototypes.clone() {
@@ -72,9 +72,11 @@ impl Player {
 #[members::members(Teams)]
 impl PlayerList {
     /// At the end of each turn of the scripts: teams that have just been made, that see an enemy, are idle, have lost units.
-    pub fn updateTeamStates(w: &mut Now) {
+    pub fn updateTeamStates(w: &mut Now, hasTurn: impl Fn(&W, Idx<Player>) -> bool) {
         for player in w.the::<PlayerList>().m_players.clone() {
-            Player::updateTeamStates(w, player)
+            if hasTurn(w, player) {
+                Player::updateTeamStates(w, player)
+            }
         }
     }
 }

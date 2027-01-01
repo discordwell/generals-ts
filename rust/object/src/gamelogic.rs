@@ -47,6 +47,8 @@ pub struct GameLogic {
     pub m_showDynamicLOD: bool,
     /// When somebody has gone into an area of the map or out of one last
     pub m_frameObjectsChangedTriggerAreas: u32,
+    /// It is counted anew at the beginning of each step.
+    pub m_scriptTurns: Option<ScriptTurns>,
     /// TheCaveSystem: caves with the same number are one.
     pub m_tunnelTrackerVector: Vec<TunnelTracker>,
     /// TheGameState->isInLoadGame()
@@ -179,6 +181,7 @@ impl Default for GameLogic {
             m_drawIconUI: true,
             m_showDynamicLOD: true,
             m_frameObjectsChangedTriggerAreas: 0,
+            m_scriptTurns: None,
             m_tunnelTrackerVector: Vec::new(),
             isInLoadGame: false,
             m_counted: Vec::new(),

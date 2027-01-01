@@ -75,8 +75,8 @@ fn setTriggerAreaFlagsForChangeInPosition(w: &mut W, me: Mine<Object>, more: Min
     }
     let now = w.getFrame();
     let last = w[more].m_enteredOrExitedFrame;
-    // By the rules Optimized it stays noted until the scripts have had their turn. At 60 steps they look in every second one, and whoever came or went in the other was seen by nobody.
-    let isOver = if w.isOptimized() { now - last > frames(w, 1) } else { last != now };
+    // By the rules Optimized it stays noted until the scripts have had their turn. At 60 steps they look in every second one or more seldom, and whoever came or went in the others was seen by nobody.
+    let isOver = if w.isOptimized() { now - last > ScriptTurns::of(w).longest() } else { last != now };
     if last != 0 && isOver {
         updateTriggerAreaFlags(&mut w[more])
     }

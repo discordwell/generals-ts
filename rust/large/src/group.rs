@@ -2,6 +2,7 @@
 
 use crate::gates::{ENDLESS, GOAL_SHIFT};
 use crate::ground::{SITE, STEP_STRAIGHT, STEP_X, STEP_Y};
+use crate::paged::Paged;
 use crate::trace::{Search, round};
 use crate::way::Mover;
 use crate::*;
@@ -249,14 +250,17 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
     });
     me.search(|search: &mut Search| {
         let (mut positions, mut places) = (Vec::new(), Vec::new());
-        let mut distances = BTreeMap::from([(middle, 0)]);
+        // By the cell's number in the sheet: thirty more who find a thousand places taken go through many thousands of cells.
+        let base = sheet.firstCell;
+        let mut distances = Paged::new((sheet.width * sheet.height) as usize, ENDLESS);
+        distances.set(middle - base, 0);
         // The lowest distance first and among equals the one that was found first. A cell stands in it again each time that a shorter way to it is found.
         let mut heap = BinaryHeap::from([Reverse((0, 0, middle))]);
         let mut number = 0;
         while places.len() < count
             && let Some(Reverse((distance, _, cell))) = heap.pop()
         {
-            if distances.get(&cell) != Some(&distance) {
+            if distances.get(cell - base) != distance {
                 continue;
             }
             let (x, y) = sheet.xy(cell);
@@ -273,8 +277,8 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
                     continue;
                 }
                 let (to, all) = (sheet.cell(x + dx, y + dy), distance + steps[i]);
-                if all < *distances.get(&to).unwrap_or(&ENDLESS) && search.isOpenBetween(sheet.height, cell, (dx, dy), ALL) {
-                    distances.insert(to, all);
+                if all < distances.get(to - base) && search.isOpenBetween(sheet.height, cell, (dx, dy), ALL) {
+                    distances.set(to - base, all);
                     number += 1;
                     heap.push(Reverse((all, number, to)))
                 }

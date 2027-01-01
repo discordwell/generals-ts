@@ -12,6 +12,7 @@
 //!         order=exact                               by the rules Original, with no more than eight
 //!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
 //!         guards=5000                               so many more who guard the spot where they stand, and no enemy is near
+//!         clicks=60,300                             in these steps the first player sends all that he has to the far corner of the map with one order
 //!         seconds=10,40                             in place of minutes
 //!         thorough=1                                nobody dozes (World::isThorough): another sum of the state, and the same one of what can be seen
 //!
@@ -108,10 +109,16 @@ fn play(words: &[String]) -> Result<(), String> {
             middle.x, middle.y
         )
     }
+    let clicks =
+        word("clicks").unwrap_or("").split(',').filter(|text| !text.is_empty()).map(|text| text.parse::<u32>().map_err(|_| format!("{text} is no step")));
+    let clicks: Vec<u32> = clicks.collect::<Result<_, _>>()?;
     for until in until {
         let mut frames = Vec::new();
         while w.frame < until * steps {
             let (frame, begin) = (w.frame, clock(isAlone));
+            if clicks.contains(&frame) {
+                start::placed::sendAll(&mut w)
+            }
             logic::update(&mut w);
             let time = clock(isAlone) - begin;
             if sums != 0 && w.frame % sums == 0 {

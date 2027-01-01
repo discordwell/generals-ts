@@ -655,3 +655,41 @@ fn the_wind_blows_from_the_beginning_as_in_the_original() {
         assert!(near(it.m_intensity, 0.054_977_87) && near(it.m_lean, it.m_intensity))
     }
 }
+
+/// All that many computers think in one step is a long step. So each has his own among those of a turn, and with very many of them a turn only half as often. Eight are the original's: all in one step.
+#[test]
+fn many_computers_think_one_after_the_other() {
+    use Parameter_ParameterType as P;
+    for (order, steps) in GAMES {
+        for (computers, isMany, aSecond) in [(8, false, 30), (20, true, 30), (40, true, 15)] {
+            let mut w = logic::begin(order, 1, Arc::new(Rules::default().finish(steps)), computers + 1, Arc::new(Threads::new(1)));
+            let name = |i: usize| format!("turns of {i}");
+            let list = |i: usize| {
+                let count =
+                    action(ScriptAction_ScriptActionType::INCREMENT_COUNTER, vec![parameter(P::INT, 1, 0.0, ""), parameter(P::COUNTER, 0, 0.0, &name(i))]);
+                Some(ScriptList { m_firstScript: vec![Script { m_isOneShot: false, ..script("each", always(), vec![count]) }], ..Default::default() })
+            };
+            let lists = (0..=computers).map(|i| if i == 0 { None } else { list(i) }).collect();
+            let playerNames = (0..=computers).map(|i| format!("player {i}").as_str().into()).collect();
+            w.put(ScriptEngine::new(Begin { lists, playerNames, ..Default::default() }));
+            for player in w.the::<PlayerList>().m_players.clone().into_iter().skip(1) {
+                (w[player].m_isSkirmishAI, w[player].m_isPlayableSide) = (true, true)
+            }
+            let turns =
+                |w: &World| -> Vec<i32> { (1..=computers).map(|i| w.the::<ScriptEngine>().getCounter(name(i).as_bytes()).map_or(0, |it| it.value)).collect() };
+            (0..steps).for_each(|_| logic::update(&mut w));
+            let (before, mut most) = (turns(&w), 0);
+            for _ in 0..steps {
+                let last: i32 = turns(&w).iter().sum();
+                logic::update(&mut w);
+                most = most.max(turns(&w).iter().sum::<i32>() - last)
+            }
+            // By the rules Original there are never more than eight.
+            let isMany = isMany && order != Order::Exact;
+            let each: Vec<i32> = turns(&w).iter().zip(before).map(|(now, before)| now - before).collect();
+            assert_eq!(each, vec![if isMany { aSecond } else { 30 }; computers], "{order:?} at {steps}, {computers} computers");
+            let atOnce = if isMany { computers * aSecond as usize / steps as usize } else { computers };
+            assert_eq!(most, atOnce as i32, "{order:?} at {steps}, {computers} computers: in one step")
+        }
+    }
+}

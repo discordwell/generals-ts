@@ -401,10 +401,10 @@ impl Object {
     }
     // ---- in which areas of the map's scripts it is
 
-    /// In this frame or in the one before, in which things moved after the scripts had looked.
+    /// Since the scripts have looked last: in this frame or in the one before, in which things moved after they had looked.
     pub fn didEnterOrExit(w: &Now, this: Obj) -> bool {
         let when = w[this].m_more.map_or(0, |more| w[more].m_enteredOrExitedFrame);
-        !Self::isKindOf(w, this, KindOfType::KINDOF_INERT) && when + frames(w, 1) >= w.getFrame() && when <= w.getFrame()
+        !Self::isKindOf(w, this, KindOfType::KINDOF_INERT) && when + ScriptTurns::of(w).longest() >= w.getFrame() && when <= w.getFrame()
     }
     fn hasArea(w: &Now, this: Obj, pTrigger: PolygonTriggerRef, is: impl Fn(&TTriggerInfo) -> bool) -> bool {
         let Some(more) = w[this].m_more.map(|more| &w[more]) else { return false };

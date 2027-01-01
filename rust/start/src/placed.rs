@@ -58,6 +58,21 @@ pub fn armies(w: &mut World, count: usize, middle: Coord3D) {
     }
 }
 
+/// What somebody does who chooses all that he has and clicks: each of the first player's who can go is sent to the same place, near the far corner of the map.
+pub fn sendAll(w: &mut World) {
+    let (player, extent) = (players(w)[0], w.the::<ground::TerrainLogic>().getExtent());
+    let there = |lo: f32, hi: f32| (lo + (hi - lo) * 0.85).round();
+    let (x, y) = (there(extent.lo.x, extent.hi.x), there(extent.lo.y, extent.hi.y));
+    let player = w.the::<PlayerList>().getNthPlayer(player);
+    w.now_nobody(|w| {
+        let isHis =
+            |it: &Obj| Object::getControllingPlayer(w, *it) == Some(player) && w[*it].m_ai.is_some() && !Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE);
+        let units: Vec<Obj> = w.the::<GameLogic>().objects.iter().copied().filter(isHis).collect();
+        let place = Coord3D { x, y, z: w.the::<ground::TerrainLogic>().getGroundHeight(x, y) };
+        AIGroup_groupMoveToPosition(w, &units, &place, false, CommandSourceType::CMD_FROM_PLAYER)
+    })
+}
+
 /// So many of the first player who sit in a square around this place, each alone, and earn from now on: a kind that has the module for it. How far apart they sit, or None if these rules have no such kind.
 pub fn hackers(w: &mut World, count: usize, middle: Coord3D) -> Option<f32> {
     let team = teamOf(w, players(w)[0]);
