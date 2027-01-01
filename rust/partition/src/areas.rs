@@ -75,7 +75,9 @@ fn setTriggerAreaFlagsForChangeInPosition(w: &mut W, me: Mine<Object>, more: Min
     }
     let now = w.getFrame();
     let last = w[more].m_enteredOrExitedFrame;
-    if last != 0 && last != now {
+    // By the rules Optimized it stays noted until the scripts have had their turn. At 60 steps they look in every second one, and whoever came or went in the other was seen by nobody.
+    let isOver = if w.isOptimized() { now - last > frames(w, 1) } else { last != now };
+    if last != 0 && isOver {
         updateTriggerAreaFlags(&mut w[more])
     }
     let mut hasChanged = false;
@@ -83,7 +85,8 @@ fn setTriggerAreaFlagsForChangeInPosition(w: &mut W, me: Mine<Object>, more: Min
     let was = w[more].m_iPos;
     for i in 0..w[more].m_numTriggerAreasActive as usize {
         let isInside = w.the::<TerrainLogic>().trigger(w[more].m_triggerInfo[i].pTrigger).is_some_and(|area| area.pointInTrigger(was.x, was.y));
-        if !isInside {
+        let isNoted = w.isOptimized() && w[more].m_triggerInfo[i].isInside == 0;
+        if !isInside && !isNoted {
             let info = &mut w[more].m_triggerInfo[i];
             (info.isInside, info.exited) = (0, 1);
             hasChanged = true

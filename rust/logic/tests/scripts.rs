@@ -2,7 +2,7 @@
 
 use enums::*;
 use ground::{PolygonTrigger, TerrainLogic};
-use math::basetype::{Coord3D, ICoord2D};
+use math::basetype::{Coord3D, ICoord2D, Region3D};
 use object::*;
 use players::VictoryConditions;
 use scripts::*;
@@ -467,5 +467,36 @@ fn others_run_for_two_seconds_from_whom_a_script_names() {
         assert!(frightens(&w, civilian) && frightens(&w, tank), "{order:?} at {steps}: after a second");
         (0..3 * steps / 2).for_each(|_| logic::update(&mut w));
         assert!(!frightens(&w, civilian) && frightens(&w, tank), "{order:?} at {steps}: after two and a half")
+    }
+}
+
+/// A unit notes in which step it has come into an area, and forgets it when it goes on. Scripts that look only in every second step have to hear of it all the same, whichever step it was.
+#[test]
+fn who_goes_into_an_area_is_seen_in_whichever_step_he_does() {
+    use Parameter_ParameterType as P;
+    for (order, steps) in GAMES {
+        for late in 0..4 {
+            let mut rules = Rules::default();
+            let kind = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Tank"), Default::default(), false);
+            let mut w = logic::begin(order, 1, Arc::new(rules.finish(steps)), 2, Arc::new(Threads::new(1)));
+            let asks = |kind, name: &str| {
+                script(name, vec![condition(kind, vec![parameter(P::UNIT, 0, 0.0, "tank"), parameter(P::TRIGGER_AREA, 0, 0.0, "area")])], vec![setFlag(name)])
+            };
+            let list = vec![asks(Condition_ConditionType::NAMED_ENTERED_AREA, "in"), asks(Condition_ConditionType::NAMED_EXITED_AREA, "out")];
+            let list = ScriptList { m_firstScript: list, ..Default::default() };
+            w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+            let map = Region3D { lo: Coord3D { x: -1000.0, y: -1000.0, z: 0.0 }, hi: Coord3D { x: 1000.0, y: 1000.0, z: 0.0 } };
+            let area = PolygonTrigger::square("area".into(), (125.0, 0.0), 25.0, &map, order != Order::Exact);
+            w.the_mut::<TerrainLogic>().setTriggers(vec![area]);
+            let tank = w.now(Obj::default(), |w| TheThingFactory_newObject(w, kind, None));
+            let more = w[tank].m_more.unwrap();
+            w[more].m_name = "tank".into();
+            for step in 0..60 {
+                w.now(tank, |w| setPosition(w, &Coord3D { x: 5.0 * (step + late) as f32, y: 0.0, z: 0.0 }));
+                logic::update(&mut w)
+            }
+            assert!(flag(&w, "in"), "{order:?} at {steps}, {late} steps later: nobody has seen it come");
+            assert!(flag(&w, "out"), "{order:?} at {steps}, {late} steps later: nobody has seen it go")
+        }
     }
 }
