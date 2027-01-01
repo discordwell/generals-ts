@@ -1,9 +1,9 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE] [pro=RULES]
 //!
-//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `track=FILE` writes what tools/warmap.ts draws.
+//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `track=FILE` writes what tools/warmap.ts draws. `pro` has the rules of docs/pro-rules.md.
 
 mod look;
 mod track;
@@ -52,6 +52,7 @@ fn play(words: &[String]) -> Result<(), String> {
         word("sides").unwrap_or("-1"),
         number("seed", 1)?,
         number("cash", 10000)?,
+        word("pro").unwrap_or_default(),
     );
     let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
     let order = if isExact { Order::Exact } else { Order::Fast(1) };
@@ -86,11 +87,11 @@ fn play(words: &[String]) -> Result<(), String> {
     Ok(())
 }
 /// So many computers, each in no team, with a colour and a place by chance. `sides` and `levels` go round.
-fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32) -> String {
+fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32, pro: &str) -> String {
     let sides: Vec<&str> = sides.split(',').collect();
     let slot = |i: usize| if i < count { format!("C{},-1,{},-1,-1", &levels[i % levels.len()..][..1], sides[i % sides.len()]) } else { "X".into() };
     let slots: Vec<String> = (0..count.max(start::MAX_SLOTS)).map(slot).collect();
-    format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={}:;", slots.join(":"))
+    format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={}:P{pro}:;", slots.join(":"))
 }
 /// Those who play here
 fn computers(w: &World) -> Vec<Idx<Player>> {

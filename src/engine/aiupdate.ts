@@ -1162,8 +1162,9 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     const p = parms!
     if (!this.isAllowedToRespondToAiCommands(p)) return
 
-    if (Pro.repairs && p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) {
-      if (isArmedByPower(this.getObject()!)) return
+    const isOrdered = p.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER
+    if (isOrdered && (Pro.repairs || Pro.noSuperweapons) && isArmedByPower(this.getObject()!)) return
+    if (Pro.repairs && isOrdered) {
       // He was let through a building for one errand, and this is another one. Whoever only lets his passengers out goes on with his own.
       if (p.m_cmd !== AICommandType.AICMD_EVACUATE && p.m_cmd !== AICommandType.AICMD_EVACUATE_INSTANTLY && !this.getObject()!.isKindOf(KindOfType.KINDOF_AIRCRAFT)) this.ignoreObstacle(null)
     }

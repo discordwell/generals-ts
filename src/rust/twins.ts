@@ -1,8 +1,8 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry,
-  type ProductionID, ProductionType, type ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player,
+  ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
@@ -15,7 +15,7 @@ import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
-  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29
+  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -165,6 +165,11 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     G.TheControlBar!.markUIDirty()
   }
   if (mask & PARKING) readPlaces(words, thing)
+  if (mask & HOLE) {
+    const hole = thing.getBehaviorModules().find(module => module instanceof RebuildHoleBehavior) as RebuildHoleBehavior
+    hole.m_rebuildTemplate = templates[words.int] ?? null
+    hole.m_reconstructingID = words.int
+  }
   if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
   // Behind the level, which gives a twin more health by itself.
   const body = thing.getBodyModule()

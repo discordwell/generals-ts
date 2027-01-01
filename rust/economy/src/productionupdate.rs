@@ -245,6 +245,10 @@ impl ProductionUpdate {
         let Some(player) = Object::getControllingPlayer(w, building) else { return false };
         let template = &rules(w).TheUpgradeCenter[upgrade];
         let isPlayers = template.m_type == UpgradeType::UPGRADE_TYPE_PLAYER;
+        // Not in the C++: by the pro rules. Scripts press a button without the question whether it may be pressed.
+        if isUpgradeForbidden(w, building, upgrade) {
+            return false;
+        }
         // sanity check to make sure we can build this upgrade
         let isWanted = if isPlayers {
             Player::canAffordUpgrade(w, player, upgrade)

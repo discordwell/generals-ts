@@ -449,8 +449,8 @@ pub struct PlayerList {
     pub m_teamRelations: Vec<BTreeMap<u32, Relationship>>,
     /// The first of all that `setTeamRelationship` and a team's own relations have: while there are none, nobody looks for them.
     pub m_hasTeamRelations: bool,
-    /// The truce of the pro rules holds in this frame.
-    pub m_isTruce: bool,
+    /// Who keeps the truce of the pro rules in this frame: none of them is an enemy of another. Nobody when there is none.
+    pub m_truce: Players,
 }
 impl PlayerList {
     pub fn getPlayerCount(&self) -> usize {
@@ -461,12 +461,20 @@ impl PlayerList {
     }
     pub fn getRelationship(&self, this: u8, that: u8) -> Relationship {
         if self.m_enemies[this as usize].has(that) {
-            Relationship::ENEMIES
+            self.orTruce(Relationship::ENEMIES, this, that)
         } else if self.m_allies[this as usize].has(that) {
             Relationship::ALLIES
         } else {
             Relationship::NEUTRAL
         }
+    }
+    /// During a truce enemies are neutral to each other, so nobody aims at another by himself. Who belongs to the map may be fought.
+    pub fn orTruce(&self, r: Relationship, this: u8, that: u8) -> Relationship {
+        if r == Relationship::ENEMIES && this != that && self.m_truce.has(this) && self.m_truce.has(that) { Relationship::NEUTRAL } else { r }
+    }
+    /// For voices that warn: an enemy is one during a truce too.
+    pub fn isFoe(&self, this: u8, that: u8) -> bool {
+        self.m_enemies[this as usize].has(that)
     }
     /// A bit for each player who has things that one of this player's holds for an enemy's: for searches. Where scripts have said of a team what others think of it, that is anybody.
     pub fn enemiesOf(&self, this: u8) -> u128 {
@@ -489,7 +497,7 @@ impl State for PlayerList {
         self.m_neutrals.put(to);
         self.m_teamRelations.put(to);
         self.m_hasTeamRelations.put(to);
-        self.m_isTruce.put(to)
+        self.m_truce.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.m_players.take(from)?;
@@ -498,7 +506,7 @@ impl State for PlayerList {
         self.m_neutrals.take(from)?;
         self.m_teamRelations.take(from)?;
         self.m_hasTeamRelations.take(from)?;
-        self.m_isTruce.take(from)
+        self.m_truce.take(from)
     }
 }
 

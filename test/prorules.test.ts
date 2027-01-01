@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  DumbProjectileBehavior, enforceProRules, G, hasEnough, isReplacementOutOfReach, KindOfType, MissileAIUpdate, NeutronBlastBehavior, type Object as GameObject, OpenContain, type Player, Pro, ProductionType, RebuildHoleBehavior,
+  AICommandParms, AICommandType, AIUpdateInterface, AttackNugget, CommandSourceType, DumbProjectileBehavior, enforceProRules, G, hasEnough, isReplacementOutOfReach, KindOfType, MissileAIUpdate, NeutronBlastBehavior, type Object as GameObject, OCLSpecialPower, OpenContain, type Player, Pro, ProductionType, ProductionUpdate, RebuildHoleBehavior,
   Relationship, ReplaceObjectUpgrade, type ThingTemplate, type UpgradeTemplate,
 } from '../src/engine/all.ts'
 
@@ -94,4 +94,30 @@ test('nobody gets into the house of another during a truce', () => {
   const man = quiet<GameObject>({ getControllingPlayer: () => one, isAnyKindOf: (mask: unknown) => mask === undefined, getRelationship: () => Relationship.NEUTRAL })
   Object.assign(house, { getObject: () => quiet({ getControllingPlayer: () => other }), getOpenContainModuleData: () => ({ m_allowNeutralInside: true, m_forbidInsideKindOf: null }) })
   assert.deepEqual(both(() => house.isValidContainerFor(man, true)), [true, false])
+})
+
+test('a script that presses the button of a forbidden upgrade gets nothing', () => {
+  let asked = 0
+  G.TheUpgradeCenter = quiet({ canAffordUpgrade: () => ++asked === 0 })
+  const factory: ProductionUpdate = Object.create(ProductionUpdate.prototype)
+  Object.assign(factory, { getObject: () => quiet({ getControllingPlayer: () => one }) })
+  const forbidden = quiet<UpgradeTemplate>({ getUpgradeName: () => 'Demo_Upgrade_SuicideBomb', getUpgradeType: () => 0 })
+  enforceProRules('', 0)
+  factory.queueUpgrade(forbidden)
+  assert.equal(asked, 1)
+  enforceProRules('noDemolitions', 0)
+  factory.queueUpgrade(forbidden)
+  assert.equal(asked, 1, 'nobody asks any more whether he can pay for it')
+})
+
+test('the rockets of a storm do not fly by an order to attack either, by the rules Original too', () => {
+  const power: OCLSpecialPower = Object.create(OCLSpecialPower.prototype), ai: AIUpdateInterface = Object.create(AIUpdateInterface.prototype)
+  Object.assign(power, { findOCL: () => ({ m_nuggets: [new AttackNugget()] }) })
+  let shots = 0
+  Object.assign(ai, { getObject: () => quiet({ isKindOf: (kind: number) => kind === KindOfType.KINDOF_STRUCTURE, getBehaviorModules: () => [power] }), isAllowedToRespondToAiCommands: () => true, privateAttackPosition: () => void ++shots })
+  for (const rules of ['', 'noSuperweapons']) {
+    enforceProRules(rules, 0)
+    ai.aiDoCommand(new AICommandParms(AICommandType.AICMD_ATTACK_POSITION, CommandSourceType.CMD_FROM_PLAYER))
+    assert.equal(shots, 1, `by '${rules}'`)
+  }
 })

@@ -3,7 +3,7 @@
 use enums::*;
 use files::{Disk, DiskEntry, FileSystem};
 use object::*;
-use players::VictoryConditions;
+use players::*;
 use start::{GameInfo, startNewGame};
 use std::sync::Arc;
 use threads::Threads;
@@ -41,6 +41,12 @@ Object House
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
   End
+End
+Object Tower
+  Side = Red
+  KindOf = STRUCTURE
+  BuildCost = 100
+  MaxSimultaneousOfType = DeterminedBySuperweaponRestriction
 End
 Object Dozer
   KindOf = VEHICLE
@@ -158,13 +164,13 @@ impl Disk for OneFile {
 }
 
 fn begin(places: usize, order: Order, steps: u32, threads: usize) -> std::result::Result<(World, GameInfo), String> {
-    beginWith(THINGS, map(true), None, &vec!["CE,-1,-1,-1,-1"; places].join(":"), order, steps, threads)
+    beginWith(THINGS, map(true), None, &format!("SR=0;SC=5000;S={}", vec!["CE,-1,-1,-1,-1"; places].join(":")), order, steps, threads)
 }
 fn beginWith(
     things: &str,
     map: Vec<u8>,
     scripts: Option<Vec<u8>>,
-    slots: &str,
+    settings: &str,
     order: Order,
     steps: u32,
     threads: usize,
@@ -178,7 +184,7 @@ fn beginWith(
     rules.TheGlobalData.m_partitionCellSize = 40.0;
     INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let line = format!("US=1;SR=0;SC=5000;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;S={slots}:;");
+    let line = format!("US=1;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;{settings}:;");
     let mut game = GameInfo::parse(&line, &rules).ok_or("a line that is none")?;
     let (w, _) = startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads)))?;
     Ok((w, game))
@@ -229,6 +235,47 @@ fn sixty_four_stand_each_in_his_own_place_and_see_only_their_own() {
     }
 }
 
+/// Money, limit, teams, places, colours and pro rules, as the windows of a room have them: people and computers, two of them, eight and sixty-four
+#[test]
+fn what_a_room_has_agreed_on_holds() {
+    for (count, order) in [(2, Order::Exact), (2, Order::Fast(1)), (8, Order::Exact), (8, Order::Fast(1)), (64, Order::Fast(1))] {
+        // Everybody in the place of another, and every other one in the same team
+        let slot = |at: usize| {
+            let (place, team) = (count - 1 - at, if count == 2 { at } else { at % 2 });
+            if at % 3 == 0 { format!("HP{at},0,0,TT,{},0,{place},{team},1", at % 2) } else { format!("CE,{},0,{place},{team}", at % 2) }
+        };
+        let slots = (0..count.max(8)).map(|at| if at < count { slot(at) } else { "X".into() }).collect::<Vec<_>>().join(":");
+        let beginBy = |settings: &str| beginWith(THINGS, map(true), None, settings, order, 30, 1);
+        for (limit, pro, money) in [(0, "", 12345), (1, ":Ptruce1", 12345), (2, ":PnoAuroras,startingMoney20", 20000)] {
+            let (mut w, game) = beginBy(&format!("SR={limit};SC=12345;S={slots}{pro}")).unwrap();
+            let rules = w.rules::<Rules>();
+            let tower = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Tower").unwrap());
+            let players = playersOf(&w, &game);
+            assert_eq!(w.the::<ProRules>().write(), pro.trim_start_matches(":P"));
+            for (at, &player) in players.iter().enumerate() {
+                let he = w.the::<PlayerList>().getNthPlayer(player);
+                assert_eq!((w[he].m_money.m_money, w[he].m_mpStartIndex), (money, (count - 1 - at) as i32), "{count}, {pro}");
+                assert_eq!(w[he].m_isSkirmishAI, at % 3 != 0);
+                for (other, &his) in players.iter().enumerate().filter(|(other, _)| *other != at) {
+                    let hoped = match (at % 2 == other % 2, pro) {
+                        (true, _) => Relationship::ALLIES,
+                        (_, ":Ptruce1") => Relationship::NEUTRAL,
+                        _ => Relationship::ENEMIES,
+                    };
+                    assert_eq!(w.the::<PlayerList>().getRelationship(player, his), hoped, "{at} and {other} of {count}, {pro}")
+                }
+            }
+            let me = w.the::<PlayerList>().getNthPlayer(players[0]);
+            for built in 0..3 {
+                assert_eq!(w.ask(|w| Player::canBuild(w, me, tower)), limit == 0 || built < limit, "{built} of {limit}");
+                let team = w[me].m_defaultTeam;
+                w.now_nobody(|w| TheThingFactory_newObject(w, tower, team));
+            }
+        }
+        assert!(beginBy(&format!("SR=0;SC=5000;S={slots}:PnoSuchRule")).is_err(), "a rule that nobody knows is no game")
+    }
+}
+
 /// What the scripts of a side name gets the number of its player's place behind it: "Guards1" of place 2 is not "Guards" of place 12.
 #[test]
 fn each_computer_has_teams_of_his_own() {
@@ -262,7 +309,7 @@ fn a_computer_plays_also_what_the_map_does_not_know() {
     let things =
         format!("{THINGS}\nPlayerTemplate FactionBlue\n  Side = Blue\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
     for (order, doesBluePlay) in [(Order::Fast(1), true), (Order::Exact, false)] {
-        let (w, game) = beginWith(&things, map(false), Some(skirmishScripts()), "CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
+        let (w, game) = beginWith(&things, map(false), Some(skirmishScripts()), "SR=0;SC=5000;S=CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
         let [red, blue] = playersOf(&w, &game)[..] else { panic!("two play") };
         let plays = |player: u8| {
             let hasTeams =

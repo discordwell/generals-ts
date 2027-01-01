@@ -62,7 +62,7 @@ pub mod forbiddenKinds {
 use forbiddenKinds::*;
 
 /// Those of which a rule says how many a player may have.
-const COUNTED: [(u16, ProRule); 7] = [
+pub const COUNTED: [(u16, ProRule); 7] = [
     (COMBAT_CHINOOK, R::combatChinooks),
     (HUMVEE, R::humvees),
     (BATTLE_BUS, R::battleBuses),
@@ -71,7 +71,8 @@ const COUNTED: [(u16, ProRule); 7] = [
     (BLACK_MARKET, R::blackMarkets),
     (DROP_ZONE, R::dropZones),
 ];
-const UPGRADES: [(&str, ProRule); 5] = [
+/// Those that a rule forbids, by their names
+pub const UPGRADES: [(&str, ProRule); 5] = [
     ("Demo_Upgrade_SuicideBomb", R::noDemolitions),
     ("Upgrade_ChinaTacticalNukeMig", R::noNukeMigs),
     ("Upgrade_ChinaNeutronShells", R::noNeutron),
@@ -139,7 +140,7 @@ impl ProRules {
         self.get(rule) != 0
     }
 }
-fn kindOfPower(kind: SpecialPowerType) -> u16 {
+pub fn kindOfPower(kind: SpecialPowerType) -> u16 {
     use SpecialPowerType as T;
     match kind {
         T::SPECIAL_PARTICLE_UPLINK_CANNON | T::SUPW_SPECIAL_PARTICLE_UPLINK_CANNON | T::LAZR_SPECIAL_PARTICLE_UPLINK_CANNON => CANNON,
@@ -149,7 +150,8 @@ fn kindOfPower(kind: SpecialPowerType) -> u16 {
         _ => 0,
     }
 }
-fn kindsOfTemplate(rules: &Rules, thing: &ThingTemplate) -> u16 {
+/// What the rules call a thing of the files
+pub fn kindsOfTemplate(rules: &Rules, thing: &ThingTemplate) -> u16 {
     let modules = &thing.m_behaviorModuleInfo;
     let has = |class: u16| modules.iter().any(|it| it.class == class);
     let powers = modules.iter().filter_map(|it| rules.moduleDatas.find::<SpecialPowerModuleData>(it.data)).filter(|it| it.m_specialPowerTemplate.is_some());
@@ -275,34 +277,33 @@ pub fn findRiderInstead(w: &W, riders: &[ThingTemplateRef]) -> Option<ThingTempl
 pub fn truceLeft(w: &W) -> u32 {
     (proRules(w).get(R::truce) as u32 * 60 * w.steps()).saturating_sub(w.getFrame())
 }
-fn isTruceNow(w: &W) -> bool {
-    w.the::<PlayerList>().m_isTruce
-}
-fn bothPlay(w: &W, one: u8, other: u8) -> bool {
-    let list = w.the::<PlayerList>();
-    one != other && w[list.getNthPlayer(one)].m_isPlayableSide && w[list.getNthPlayer(other)].m_isPlayableSide
-}
-/// `PlayerList::m_isTruce` for the frame that begins, so that whoever asks for a relation has only that to look at
+/// `PlayerList::m_truce` for the frame that begins, so that whoever asks for a relation has only that to look at
 pub fn settleTruce(w: &mut World) {
-    let end = w.the::<ProRules>().get(R::truce) as u32 * 60 * w.steps();
-    w.the_mut::<PlayerList>().m_isTruce = w.frame < end
+    let holds = w.frame < w.the::<ProRules>().get(R::truce) as u32 * 60 * w.steps();
+    let players = &w.the::<PlayerList>().m_players;
+    let keep = if holds {
+        players.iter().filter(|player| w[**player].m_isPlayableSide).fold(Players::NONE, |all, it| all | Players::of(w[*it].m_playerIndex))
+    } else {
+        Players::NONE
+    };
+    w.the_mut::<PlayerList>().m_truce = keep
 }
 /// This game has these rules from now on.
 pub fn enforceProRules(w: &mut World, rules: ProRules) {
     w.put(rules);
     settleTruce(w)
 }
-/// Whether two have to leave each other alone: both play, and they are no allies. Who belongs to the map may be fought.
-pub fn isTruce(w: &W, one: Obj, other: Obj) -> bool {
-    if !isTruceNow(w) {
-        return false;
-    }
-    let (Some(one), Some(other)) = (Object::getPlayerIndex(w, one), Object::getPlayerIndex(w, other)) else { return false };
-    bothPlay(w, one, other) && w.the::<PlayerList>().getRelationship(one, other) != Relationship::ALLIES
+/// Whether two players have to leave each other alone
+pub fn areInTruce(w: &W, one: u8, other: u8) -> bool {
+    let list = w.the::<PlayerList>();
+    one != other && list.m_truce.has(one) && list.m_truce.has(other) && list.getRelationship(one, other) != Relationship::ALLIES
 }
-/// During the truce enemies are neutral to each other, so nobody aims at another by himself.
-pub fn orTruce(w: &W, r: Relationship, one: u8, other: u8) -> Relationship {
-    if r == Relationship::ENEMIES && isTruceNow(w) && bothPlay(w, one, other) { Relationship::NEUTRAL } else { r }
+fn isTruceNow(w: &W) -> bool {
+    !w.the::<PlayerList>().m_truce.isEmpty()
+}
+/// The same for the owners of two things
+pub fn isTruce(w: &W, one: Obj, other: Obj) -> bool {
+    isTruceNow(w) && Object::getPlayerIndex(w, one).zip(Object::getPlayerIndex(w, other)).is_some_and(|(one, other)| areInTruce(w, one, other))
 }
 /// Harm that somebody does to somebody during the truce, also when he is no more himself
 pub fn isHarmForbidden(w: &W, victim: Obj, info: &DamageInfo) -> bool {
@@ -315,5 +316,5 @@ pub fn isHarmForbidden(w: &W, victim: Obj, info: &DamageInfo) -> bool {
     let mask = info.in_.m_sourcePlayerMask;
     let Some(his) = Object::getPlayerIndex(w, victim).filter(|_| !mask.isEmpty()) else { return false };
     let mine = mask.0.trailing_zeros() as u8;
-    bothPlay(w, mine, his) && w.the::<PlayerList>().getRelationship(mine, his) != Relationship::ALLIES
+    areInTruce(w, mine, his)
 }

@@ -709,7 +709,15 @@ pub fn DeliverPayloadNugget_create(
     secondary: &Coord3D,
     createOwner: bool,
 ) -> Option<Obj> {
-    let owner = Object::getControllingPlayer(w, primaryObj).and_then(|player| w[player].m_defaultTeam);
+    // Not in the C++: a plane whose whole load its owner may not have by the pro rules, or has enough of, does not come.
+    let player = Object::getControllingPlayer(w, primaryObj);
+    if proRules(w).isOn()
+        && !d.m_payload.is_empty()
+        && player.is_some_and(|player| d.m_payload.iter().all(|it| isOutOfReach(w, player, findThing(w, &it.m_payloadName))))
+    {
+        return None;
+    }
+    let owner = player.and_then(|player| w[player].m_defaultTeam);
     // What I'm doing for the purposes of the formations is to calculate the relative positions of each member of the formation. To do so, we take the vector from the target location to the lead plane location, normalize it, then rotate it 90
     // degrees (CW and CCW). When we add the resultant vectors to the initial vectors, we can calculate the delta positions for each plane.
     let sides = if d.m_formationSize > 1 {

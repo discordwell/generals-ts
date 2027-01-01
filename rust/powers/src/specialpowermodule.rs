@@ -169,7 +169,7 @@ impl SpecialPowerModule {
         if let Some([own, ally, enemy]) = launchWarning(power.m_type) {
             for that in 0..w.the::<PlayerList>().getPlayerCount() as u8 {
                 // Note: counting relationship NEUTRAL as ally.
-                let isEnemy = w.the::<PlayerList>().getRelationship(that, player) == Relationship::ENEMIES;
+                let isEnemy = w.the::<PlayerList>().isFoe(that, player);
                 let message = if that == player {
                     own
                 } else if isEnemy {

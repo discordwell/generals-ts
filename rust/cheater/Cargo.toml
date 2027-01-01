@@ -1,0 +1,27 @@
+[package]
+name = "cheater"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+economy = { path = "../economy" }
+enums = { path = "../enums" }
+files = { path = "../files" }
+logic = { path = "../logic" }
+math = { path = "../math" }
+object = { path = "../object" }
+orders = { path = "../orders" }
+page = { path = "../page" }
+players = { path = "../players" }
+start = { path = "../start" }
+text = { path = "../text" }
+threads = { path = "../threads" }
+world = { path = "../world" }
+
+[dev-dependencies]
+damage = { path = "../damage" }
+ground = { path = "../ground" }

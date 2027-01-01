@@ -74,9 +74,9 @@ It is asked when something is ordered and not later. So a capture can make it mo
 
 **Firing a superweapon** (`isPowerForbidden`). A power of a superweapon that its owner may not fire is never ready: `isReady` is false, `getPercentReady` 0 and `getReadyFrame` 0xffffffff. All else follows from it: orders, scripts and computer
 players find it not ready, the silo keeps its door shut. The functions that carry out a power refuse as well. This asks for the owner of the moment, so it is the same for a building that was captured, that the map has put there, or
-that was given away. With `oneCannon` the Superweapon General fires the cannon with the lowest number of all that are his, which after a capture can be more than one. When that one is lost the next one fires, and it is as far as its own clock has come.
+that was given away. The rockets of a SCUD Storm are a weapon like any other too: an order of its player to attack with them does nothing (`AIUpdateInterface.aiDoCommand`), by the rules Original as well. With `oneCannon` the Superweapon General fires the cannon with the lowest number of all that are his, which after a capture can be more than one. When that one is lost the next one fires, and it is as far as its own clock has come.
 
-**Upgrades.** `Object.canProduceUpgrade` says no, which every way to buy one asks. What a map's script gives away is not bought.
+**Upgrades.** `Object.canProduceUpgrade` says no, and so does `ProductionUpdate.queueUpgrade`, since the scripts of a map or a computer press a button without asking whether it may be pressed. What a script gives away is not bought.
 
 **Cycles.** `RiderChangeContain.isValidContainerFor` refuses the Terrorist, also on a stolen cycle and in all armies. A cycle that would come with one comes with that one of its other riders who can capture buildings, a Rebel. Jarmen Kell, a
 Worker and the others ride as before. With the Demolitions upgrade a cycle explodes when it dies, as everything of that general does.
@@ -123,3 +123,29 @@ that he may not have. The game is played by an engine for each player and out of
 builders and factories of all sides offer such things for little money.
 
 With `--warden <text>` in place of `--pro` the same people play without the rules, and the warden has to find something. Otherwise nobody has tried.
+
+## In the Rust engine
+
+All of it is there, word for word: what a thing is, who may have it, what he may fire, and the truce in `rust/object/src/prorules.rs`, and how many he has in `rust/economy/src/countforbidden.rs`. Each rule is asked inside the function that does the deed, so it makes no difference who gives the order or how it comes:
+with the mouse, by a shortcut, from a script, from a computer player, or written by hand.
+
+A game begins in `start::startNewGame` with the rules that its settings name (`P<text>:`), the same way on the page, in a room, as a native program, and on a machine that plays the match for all (docs/hosted.md, once it is there). What a page hands over in the middle, a loaded game for instance, has them in the block `CHUNK_ProRules`.
+A game that names a rule or a number that this program does not know does not begin.
+
+| Rule | Asked in | Tried without the game's files |
+|---|---|---|
+| `noSuperweapons`, `silos`, `oneCannon`: to build | `Player::canBuild`, `BuildAssistant::buildObjectNow` | `nobody_builds_what_is_forbidden_or_one_too_many`, `nobody_builds_what_is_forbidden` |
+| The same: to fire | `SpecialPowerModule::isReady`, `getPercentReady`, `getReadyFrame`, `isLocked`, and `AIUpdateInterface::aiDoCommand` for rockets that are a weapon like any other | `nobody_fires_a_superweapon_wherever_he_has_it_from`, `one_cannon_fires_and_no_second_one`, `nobody_shoots_with_the_rockets_either` |
+| `noAuroras`, `noAircraft` | `Player::canBuild`, `BuildAssistant::buildObjectNow` | `nobody_builds_what_is_forbidden_or_one_too_many` |
+| `noDemolitions`, `noNukeMigs`, `noNeutron`, `noStealthComanches` | `canProduceUpgrade` and `ProductionUpdate::queueUpgrade` | `nobody_buys_a_forbidden_upgrade_or_an_early_science` |
+| `combatChinooks` to `dropZones` | `Player::canBuildMoreOfType`, for a fake building `queueUpgrade`, for a crate `UnitCrateCollide`, for a plane with vehicles `DeliverPayloadNugget_create` | `there_are_so_many_and_no_more`, `a_fake_building_becomes_real_only_within_the_limit`, `a_hole_counts`, `nothing_too_many_is_found_or_dropped` |
+| `noDemoBikes` | `RiderChangeContain` | `nobody_rides_with_a_bomb` |
+| `carpetBombing` | `Player::isCapableOfPurchasingScience` | `nobody_buys_a_forbidden_upgrade_or_an_early_science` |
+| `truce` | `PlayerList::getRelationship`, `Team::getRelationship`, `WeaponSet`, `Object::attemptDamage`, `ActionManager`, `SpecialAbilityUpdate`, `OpenContain`, `EMPUpdate`, `NeutronBlastBehavior`, both kinds of projectiles | `nobody_is_harmed_in_a_truce`, `nobody_is_killed_or_visited_in_a_truce`, `a_truce_ends` |
+| `startingMoney` | `startNewGame` | `what_a_room_has_agreed_on_holds` |
+
+The tests are in `rust/cheater/tests`, the last one in `rust/start/tests/everybody.rs`. That one also has everything else that the windows of a room agree on, for 2, 8 and 64 who play: money, the limit for superweapons, teams, and places. Most of them give their order by hand, by the original's rules and by Optimized, with 30 and 60 steps a second.
+
+`rust/x run cheater map=NAME slots=HHHHEMMB pro=RULES` plays with the player's own files (`rust/cheater`). H is a person, and E, M and B are computers. After five seconds everybody gets a fake market and the real one, two particle cannons, a silo, a SCUD Storm, a Terrorist, a cycle, a Reinforcement Pad, the factories of his side, and an army
+that stands in the next one's base. All builders and factories offer what the rules speak of. The people send forged orders: to build it, buy it, fire it, chosen or named as by a shortcut, and to shoot at the others, enter them, take their buildings. After 40 seconds what was given changes hands, and the market falls and leaves its hole.
+A warden looks after each step at what there is. With `warden=RULES` in place of `pro=RULES` the same people play without the rules, and he has to find something. The first word that it prints is the sum of the whole state, which is the same with each number of threads.

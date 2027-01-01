@@ -3,7 +3,7 @@
 
 use ai::AIUpdateInterfaceMembers;
 use air::JetAIUpdate;
-use economy::{ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
+use economy::{ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
     BattlePlanStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectStatusTypes,
     ProductionType, TransitionStatus,
@@ -66,6 +66,8 @@ mod has {
     pub const DRIVES: u32 = 1 << 28;
     /// Of a supply warehouse, a truck and a worker: how many boxes there are
     pub const BOXES: u32 = 1 << 29;
+    /// Of a hole: the number of the template that rises from it, and the building that does so already. By the pro rules a button goes out for it.
+    pub const HOLE: u32 = 1 << 30;
 }
 
 /// What the page knows of a thing.
@@ -97,6 +99,7 @@ struct Told {
     accel: [u32; 3],
     drives: [u32; 3],
     boxes: u32,
+    hole: [u32; 2],
 }
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
@@ -167,6 +170,7 @@ struct Kind {
     overcharge: Option<Idx<OverchargeBehavior>>,
     plans: Option<Idx<BattlePlanUpdate>>,
     dock: Option<Idx<DockUpdate>>,
+    hole: Option<Idx<RebuildHoleBehavior>>,
     /// Whether the page shows what its weapons are at
     hasWeapons: bool,
     hasPlaces: bool,
@@ -197,6 +201,7 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         overcharge: module(it),
         plans: module(it),
         dock: it.m_behaviors.iter().find_map(|module| w.down(*module)),
+        hole: module(it),
         hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
             || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
         hasPlaces: it.m_behaviors.iter().any(|module| air::hasPlaces(*module)),
@@ -369,6 +374,7 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         }),
         drives: if kind.leans { drives(w, object) } else { [0; 3] },
         boxes: boxes(w, kind).unwrap_or(0) as u32,
+        hole: kind.hole.map_or([0; 2], |hole| [w[hole].m_rebuildTemplate.index() as u32, w[hole].m_reconstructingID.0 as u32]),
     }
 }
 
@@ -498,6 +504,10 @@ impl Twins {
                 mask |= has::PARKING;
                 to.push(now.parking.len() as u32);
                 to.extend_from_slice(&now.parking)
+            }
+            if now.hole != told.hole {
+                mask |= has::HOLE;
+                to.extend(now.hole)
             }
             if mask == 0 {
                 to.truncate(at);

@@ -22,7 +22,7 @@ import {
   CanMakeType, type CommandButton, type DamageInfo, type DieModuleInterface, DisabledMaskType, DisabledType, EvaMessage, ExitDoorType, type FieldParse, G, INI, KindOfType, MAKE_DISABLED_MASK, MAX_UPGRADE_CAMEO_UPGRADES,
   ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes, ProductionID, ProductionType,
   RadarEventType, type Ref, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, UpgradeStatusType, type UpgradeTemplate, UpgradeType, type Xfer, XferMode, XferType,
-  format, ref, refTo, Pro,
+  format, ref, refTo, Pro, isReplacementOutOfReach, isUpgradeForbidden,
 } from './all.ts'
 
 const fround = Math.fround
@@ -299,6 +299,9 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
 
     // get the player
     const player = this.getObject()!.getControllingPlayer()!
+
+    // Not in the C++: by the rules of prorules.ts. Scripts press a button without the question whether it may be pressed.
+    if (isUpgradeForbidden(upgrade) || isReplacementOutOfReach(this.getObject()!, upgrade)) return false
 
     // sanity check to make sure we can build this upgrade
     if (upgrade.getUpgradeType() === UpgradeType.UPGRADE_TYPE_PLAYER && !G.TheUpgradeCenter!.canAffordUpgrade(player, upgrade)) return false

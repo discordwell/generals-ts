@@ -102,7 +102,7 @@ pub fn startNewGame(
         w.the_mut::<ScriptEngine>().m_gameDifficulty = GameDifficulty(mission.m_difficulty);
         w.the_mut::<GameLogic>().m_rankPointsToAddAtGameStart = mission.m_rankPoints
     }
-    newPlayers(&mut w, &mut sides, game, &rules);
+    newPlayers(&mut w, &mut sides, game, &rules, proRules.get(ProRule::startingMoney) as u32 * 1000);
     newTeams(&mut w, &sides);
     // if there are no other teams (happens for debugging) don't end the game immediately
     if mission.is_none()
@@ -216,8 +216,8 @@ fn playersAgainstEachOther(game: &GameInfo) -> bool {
     count > 1
 }
 
-/// PlayerList::newGame, and of each Player::initFromDict
-fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rules) {
+/// PlayerList::newGame, and of each Player::initFromDict. `agreed`: with so much money everybody begins by the pro rules, or 0.
+fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rules, agreed: u32) {
     // The neutral one is the first. In the map he stands anywhere.
     let all: Vec<usize> = (0..sides.m_sides.len()).filter(|i| !sides.m_sides[*i].playerName.is_empty()).collect();
     let mut list = vec![Side { playerType: PlayerType::PLAYER_COMPUTER, ..Default::default() }];
@@ -242,7 +242,7 @@ fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rul
             color: side.playerColor.map_or(0, |color| color | 0xff00_0000_u32 as i32),
             nightColor: side.playerNightColor.or(side.playerColor).map_or(0, |color| color | 0xff00_0000_u32 as i32),
             mpStartIndex: side.multiplayerStartIndex,
-            money: if own != 0 { own } else { game.m_startingCash } + side.playerStartMoney,
+            money: [agreed, own].into_iter().find(|money| *money != 0).unwrap_or(game.m_startingCash) + side.playerStartMoney,
             handicap: Some(side.handicap.clone()),
         })
     }

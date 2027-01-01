@@ -1228,10 +1228,11 @@ impl AIUpdateInterface {
             return;
         }
         let (pos, obj, source) = (&parms.m_pos, parms.m_obj, parms.m_cmdSource);
-        if w.isOptimized() && source == CommandSourceType::CMD_FROM_PLAYER {
-            if isArmedByPower(w, w.me().idx()) {
-                return;
-            }
+        let isOrdered = source == CommandSourceType::CMD_FROM_PLAYER;
+        if isOrdered && (w.isOptimized() || proRules(w).has(ProRule::noSuperweapons)) && isArmedByPower(w, w.me().idx()) {
+            return;
+        }
+        if w.isOptimized() && isOrdered {
             // He was let through a building for one errand, and this is another one. Whoever only lets his passengers out goes on with his own.
             if !matches!(parms.m_cmd, C::AICMD_EVACUATE | C::AICMD_EVACUATE_INSTANTLY) && !Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_AIRCRAFT) {
                 w[this].m_ignoreObstacleID = ObjectID::INVALID_ID
