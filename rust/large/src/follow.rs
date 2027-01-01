@@ -105,8 +105,13 @@ pub fn pointOnPath(w: &mut W, this: Mine<Path>, pos: &Coord3D) -> Option<Closest
     Some(point)
 }
 /// The unit has passed so many corners.
-fn dropFirst(path: &mut Path, count: usize) {
+pub(crate) fn dropFirst(path: &mut Path, count: usize) {
+    if count == 0 {
+        return;
+    }
     path.m_nodes.drain(..count);
+    // Whoever counts on from the corner where he was last begins at the first one that is left.
+    path.m_cpopRecentStart = None;
     path.m_nodes.iter_mut().for_each(|node| node.m_nextOpti = node.m_nextOpti.map(|next| next - count as u32))
 }
 
@@ -246,6 +251,7 @@ fn renewPath(w: &mut W, this: Mine<Path>, set: Mine<LocomotorSet>, pos: &Coord3D
     }
     let path = &mut w[this];
     path.m_nodes = fresh.m_nodes;
+    path.m_cpopRecentStart = None;
     path.m_groundVersion = fresh.m_groundVersion;
     path.m_hasExactEnd = fresh.m_hasExactEnd;
     chain(path);

@@ -140,3 +140,17 @@ fn a_ground_that_is_made_anew_in_parts_is_the_whole_one() {
     assert!(still > 20, "what hangs together was worked out anew nearly each time: kept {still} times");
     assert!(tails[0] > 20 && tails[1] > 20, "no border was ragged, or no tile had many gates: {tails:?}")
 }
+
+/// Somebody who counts how far he still has to fly remembers the corner from which he counted last. One that lies behind him is gone, and a match has ended for it.
+#[test]
+fn whoever_has_passed_corners_counts_on_from_one_that_is_there() {
+    use moving::PathMembers;
+    let mut path = object::Path::newInstance();
+    let at = |x: f32| math::basetype::Coord3D { x, y: 0.0, z: 0.0 };
+    (0..5).for_each(|i| path.appendNode(&at(100.0 * i as f32), PathfindLayerEnum::LAYER_GROUND));
+    paths::chain(&mut path);
+    assert_eq!(path.computeFlightDistToGoal(&at(310.0)), (90.0, at(400.0)));
+    crate::follow::dropFirst(&mut path, 3);
+    assert_eq!(path.m_nodes.len(), 2);
+    assert_eq!(path.computeFlightDistToGoal(&at(310.0)), (90.0, at(400.0)))
+}

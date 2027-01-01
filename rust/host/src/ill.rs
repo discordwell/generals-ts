@@ -11,7 +11,7 @@ use enums::*;
 use math::basetype::Coord3D;
 use object::*;
 use orders::Message;
-use players::PlayerMembers;
+use players::{MoneyMembers, PlayerMembers};
 use scripts::MSG_TAKE_OVER;
 use seen::{F, M, PLACE};
 use std::collections::BTreeMap;
@@ -132,6 +132,27 @@ impl Order {
         }
         self.0.push(n as u8)
     }
+    fn name(&mut self, letter: u8, name: &str) {
+        self.0.push(letter);
+        self.int(1);
+        self.int(name.len() as i32);
+        self.0.extend(name.as_bytes())
+    }
+    fn places(&mut self, places: &[[f32; 3]]) {
+        self.0.push(b'l');
+        self.int(places.len() as i32);
+        places.iter().flatten().for_each(|it| self.0.extend(it.to_le_bytes()))
+    }
+    fn numbers(&mut self, numbers: &[i32]) {
+        self.0.push(b'i');
+        self.int(numbers.len() as i32);
+        numbers.iter().for_each(|it| self.int(*it))
+    }
+    fn angle(&mut self, angle: f32) {
+        self.0.push(b'r');
+        self.int(1);
+        self.0.extend(angle.to_le_bytes())
+    }
     fn things(&mut self, names: &[i32]) {
         if !names.is_empty() {
             self.0.push(b'o');
@@ -216,11 +237,7 @@ impl Guest {
                 }
                 b'A'..=b'Z' => {
                     let all = &names.0["TSUP".bytes().position(|it| it == letter).unwrap_or(0)];
-                    let name = all[dice.next(all.len())].as_bytes();
-                    order.0.push(letter);
-                    order.int(1);
-                    order.int(name.len() as i32);
-                    order.0.extend(name)
+                    order.name(letter, &all[dice.next(all.len())])
                 }
                 _ => {
                     order.0.push(letter);
@@ -235,6 +252,87 @@ impl Guest {
             }
         }
         order.0
+    }
+    /// One of his, and a button that it has: so what is rare has its turn too, and with a target that may be anything.
+    fn press(&self, dice: &mut Dice, rules: &Rules, across: f32) -> Vec<Vec<u8>> {
+        type C = GUICommandType;
+        let me = i32::from(self.player);
+        let mut looks: Vec<i32> = self.page.iter().flat_map(|it| it.shown.values()).filter(|it| it.row[F::OWNER] == me).map(|it| it.row[F::LOOK]).collect();
+        looks.sort();
+        looks.dedup();
+        let Some(look) = dice.one(&looks) else { return Vec::new() };
+        let one = dice.one(&self.names(|it| it[F::OWNER] == me && it[F::LOOK] == look)).unwrap_or(0);
+        let Some((_, template)) = rules.TheThingFactory.iter().find(|(_, it)| i32::from(it.m_templateID) == look) else { return Vec::new() };
+        let set = rules.TheControlBar.m_commandSets.iter().find(|(_, set)| set.m_name == template.m_commandSetString);
+        let buttons: Vec<CommandButtonRef> = set.into_iter().flat_map(|(_, set)| set.m_command).filter(|button| button.is_some()).collect();
+        let Some(button) = dice.one(&buttons).map(|button| rules.commandButton(button)) else { return Vec::new() };
+        let mut choose = Order::default();
+        choose.int(Type::MSG_CREATE_SELECTED_GROUP.0);
+        choose.0.extend([b'b', 2, 2]);
+        choose.things(&[one]);
+        let (mut order, target) = (Order::default(), dice.one(&self.names(|_| true)).unwrap_or(0));
+        let (place, what) = (self.place(dice, across), dice.next(3));
+        let thing = button.m_thingTemplate.is_some().then(|| text::shown(&rules.thing(button.m_thingTemplate).m_nameString).to_string());
+        let upgrade = button.m_upgradeTemplate.is_some().then(|| text::shown(&rules.TheUpgradeCenter[button.m_upgradeTemplate].m_name).to_string());
+        let power = button.m_specialPower.is_some().then(|| text::shown(&rules.specialPower(button.m_specialPower).m_name).to_string());
+        match (button.m_command, thing, upgrade, power) {
+            (C::GUI_COMMAND_DOZER_CONSTRUCT, Some(thing), ..) => {
+                order.int(Type::MSG_DOZER_CONSTRUCT.0);
+                order.name(b'T', &thing);
+                order.places(&[place]);
+                order.angle(dice.between(-3.0, 3.0))
+            }
+            (C::GUI_COMMAND_UNIT_BUILD, Some(thing), ..) => {
+                order.int(Type::MSG_QUEUE_UNIT_CREATE.0);
+                order.name(b'T', &thing);
+                order.numbers(&[dice.next(4) as i32])
+            }
+            (C::GUI_COMMAND_PLAYER_UPGRADE | C::GUI_COMMAND_OBJECT_UPGRADE, _, Some(upgrade), _) => {
+                order.int(Type::MSG_QUEUE_UPGRADE.0);
+                order.things(&[one]);
+                order.name(b'U', &upgrade)
+            }
+            (C::GUI_COMMAND_FIRE_WEAPON, ..) => match what {
+                0 => {
+                    order.int(Type::MSG_DO_WEAPON.0);
+                    order.numbers(&[button.m_weaponSlot.0, button.m_maxShotsToFire])
+                }
+                1 => {
+                    order.int(Type::MSG_DO_WEAPON_AT_LOCATION.0);
+                    order.numbers(&[button.m_weaponSlot.0]);
+                    order.places(&[place]);
+                    order.numbers(&[button.m_maxShotsToFire])
+                }
+                _ => {
+                    order.int(Type::MSG_DO_WEAPON_AT_OBJECT.0);
+                    order.numbers(&[button.m_weaponSlot.0]);
+                    order.things(&[target]);
+                    order.numbers(&[button.m_maxShotsToFire])
+                }
+            },
+            (_, _, _, Some(power)) => {
+                let (kind, source) =
+                    ([Type::MSG_DO_SPECIAL_POWER, Type::MSG_DO_SPECIAL_POWER_AT_LOCATION, Type::MSG_DO_SPECIAL_POWER_AT_OBJECT][what], [0, one][dice.next(2)]);
+                order.int(kind.0);
+                order.name(b'P', &power);
+                match what {
+                    0 => order.numbers(&[button.m_options as i32]),
+                    1 => {
+                        order.places(&[place]);
+                        order.angle(dice.between(-3.0, 3.0));
+                        order.things(&[target]);
+                        order.numbers(&[button.m_options as i32])
+                    }
+                    _ => {
+                        order.things(&[target]);
+                        order.numbers(&[button.m_options as i32])
+                    }
+                }
+                order.things(&[source])
+            }
+            _ => return Vec::new(),
+        }
+        vec![choose.0, order.0]
     }
     fn choose(&self, dice: &mut Dice) -> Vec<u8> {
         let me = i32::from(self.player);
@@ -270,6 +368,10 @@ impl Guest {
         let newest = if dice.chance(5) { dice.one(NUMBERS).unwrap_or(0) } else { page.newest };
         let mut all = Vec::new();
         for _ in 0..if dice.chance(5) { 40 } else { 1 } {
+            if dice.chance(30) {
+                all.extend(self.press(dice, rules, door.world.across));
+                continue;
+            }
             if dice.chance(60) {
                 all.push(self.choose(dice))
             }
@@ -336,6 +438,29 @@ fn give(w: &mut World, player: Idx<Player>, count: usize) {
     }
 }
 
+/// Each of them knows all that his side can learn, has money, and his powers are ready.
+fn makeReady(w: &mut World, people: &[u8]) {
+    for player in people {
+        let player = w.the::<PlayerList>().getNthPlayer(*player);
+        w.now(player, |w| {
+            for science in rules(w).TheScienceStore.iter().map(|(_, it)| it.m_science).collect::<Vec<_>>() {
+                if !w[player].m_sciences.contains(&science) {
+                    Player::addScience(w, player, science);
+                }
+            }
+            Money::deposit(w, player, 50_000)
+        });
+        let modules: Vec<Idx<SpecialPowerModule>> = {
+            let his: Vec<Obj> =
+                w.all::<Object>().filter(|it| w[*it].m_team.is_some_and(|team| w.the::<PlayerList>().getNthPlayer(w[team].m_player) == player)).collect();
+            his.iter().flat_map(|it| w[*it].m_behaviors.iter()).filter_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module)).collect()
+        };
+        for module in modules {
+            w[module].m_availableOnFrame = 0
+        }
+    }
+}
+
 fn kindsOf(orders: &[Message]) -> String {
     let mut all = BTreeMap::<i32, (usize, usize)>::new();
     for it in orders {
@@ -358,8 +483,10 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     let (names, dice) = (Names::new(&game.rules), &mut Dice(seed.into()));
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
-    let people = setup.seats.iter().filter_map(|it| game.players.get(usize::from(it.slot)).copied().flatten());
+    let people: Vec<u8> = setup.seats.iter().filter_map(|it| game.players.get(usize::from(it.slot)).copied().flatten()).collect();
     let mut guests: Vec<Guest> = people
+        .iter()
+        .copied()
         .map(|player| Guest {
             player,
             viewer: Viewer::new(Who::Player(player), seed, Limit::default()),
@@ -373,6 +500,9 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     let first = game.state().len();
     for step in 0..seconds * setup.steps {
         let mut orders = Vec::new();
+        if step % (20 * setup.steps) == 0 {
+            makeReady(&mut game.world, &people)
+        }
         for guest in &mut guests {
             if dice.chance(each) {
                 guest.gives(dice, &names, &door, &game.rules)
