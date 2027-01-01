@@ -215,10 +215,13 @@ class Pair {
   }
 }
 
+/** The room of a match */
+const codeOf = (match: string): string => match.slice(0, match.lastIndexOf('-'))
+
 export class PlayingMachines implements Machines, Streams {
   private readonly pairs: readonly Pair[]
   /** The pages that can play the match of their own room. Null: here none does. */
-  pages: Pages | null = null
+  private pages: Pages | null = null
   /** Of each match that a page plays, as long as it lasts: to everything here it is a machine alone. By the name that the relay has given the match, and never by what the page says that it plays. */
   private readonly own = new Map<string, Pair>()
 
@@ -264,26 +267,34 @@ export class PlayingMachines implements Machines, Streams {
     machine.begins(match.name)
     return true
   }
-  private ownFor(name: string): Pair | undefined {
-    const { pages } = this, code = name.slice(0, name.lastIndexOf('-'))
-    if (!pages || pages.freeFor(code) === null) return undefined
-    const own = new Pair([hears => pages.match(code, hears)], '', () => {})
-    this.own.set(name, own)
+  letPagesPlay(pages: Pages): void {
+    this.pages = pages
+    pages.finds = match => this.ownOf(match, pages).machines[0]!.way as PageMatch
+  }
+  private ownOf(match: string, pages: Pages): Pair {
+    const own = new Pair([hears => pages.match(codeOf(match), hears)], '', () => {})
+    own.match = match
+    this.own.set(match, own)
     return own
   }
-  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean {
-    const machine = this.pairFor(purpose)?.machines.find(({ state }) => state)
-    machine?.along(match, settings, state)
-    return machine !== undefined
+  private ownFor(match: string): Pair | undefined {
+    return this.pages && this.pages.freeFor(codeOf(match)) !== null ? this.ownOf(match, this.pages) : undefined
   }
-  private playsAlong(match: string): Machine | undefined { return this.pairs.flatMap(({ machines }) => machines).find(({ came }) => came?.match === match) }
+  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean {
+    const machine = this.pairFor(purpose)?.machines.find(({ state }) => state), page = machine ? undefined : this.ownFor(match)?.machines[0]
+    ;(machine ?? page)?.along(match, settings, state)
+    // Its program begins only now, and says nothing until then.
+    page?.begins('')
+    return (machine ?? page) !== undefined
+  }
+  private playsAlong(match: string): Machine | undefined { return [...this.pairs, ...this.own.values()].flatMap(({ machines }) => machines).find(({ came }) => came?.match === match) }
   frames(match: string, bytes: Uint8Array): void { this.playsAlong(match)?.tell({ kind: 'frames', match, bytes }) }
   cameOf(match: string): { frame: number; words: { frame: number; sum: number }[] } | null {
     const machine = this.playsAlong(match), came = machine?.state ? machine.came : null
     return came && { frame: came.frame, words: came.words.splice(0) }
   }
   leads(setup: Match): void {
-    const machine = this.playsAlong(setup.name), pair = this.pairs.find(({ machines }) => machine && machines.includes(machine))
+    const machine = this.playsAlong(setup.name), pair = [...this.pairs, ...this.own.values()].find(({ machines }) => machine && machines.includes(machine))
     if (!machine || !pair) return
     machine.tell({ kind: 'leads', setup })
     machine.came = null

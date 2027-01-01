@@ -91,6 +91,14 @@ mod own {
         let kept = if isState(&path) { Kept::Less(bytes) } else { Kept::Whole(bytes) };
         with(|files| files.all.insert(path, kept));
     }
+    /// Once more all that is there, for a relay that has nothing any more
+    pub fn tellAll() {
+        let all = with(|files| files.all.clone());
+        for (path, kept) in all.iter().filter(|(path, _)| nameOf(path) != "new") {
+            let (Kept::Whole(bytes) | Kept::Less(bytes)) = kept;
+            tell(WRITE, path, bytes)
+        }
+    }
     fn change(path: &Path, act: impl FnOnce(&mut Vec<u8>)) {
         with(|files| {
             if let Kept::Whole(bytes) = files.all.entry(path.into()).or_insert_with(|| Kept::Whole(Arc::default())) {

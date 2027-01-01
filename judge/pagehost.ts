@@ -7,6 +7,7 @@
  * --pages 3     so many pages of the room can play
  * --kill 40     in these seconds the program of the page that plays is killed, as when somebody closes his tab
  * --goes 60     in these it says goodbye
+ * --relay 50    in these the relay is another one from one moment to the next, which knows nothing of the match
  * --line 60/1/2000  how the line of each page is: milliseconds there and back, of 100 packets so many lost, and so many kbit/s upwards. What comes behind a lost one over the same of its three lines waits for it, as with TCP
  * --program FILE     rust/host, built before, for the guests. Without it this builds it
  */
@@ -31,7 +32,7 @@ if (process.argv[2] === 'page') {
   setFlagsFromString('--no-wasm-loop-unrolling')
   const [, , , address, token, folder, threads, number] = process.argv as string[], folders = [folder!, join(folder!, 'ZH_Generals')].filter(existsSync), say = (what: string): void => console.log(`[page ${number}] ${what}`)
   const module = new WebAssembly.Module(readFileSync(join(root, 'build/rust/hostpage-threads.wasm')))
-  const machine = new HostMachine(aroundInNode(address!, module, folders, Number(threads), say), { code: CODE, token: new Uint8Array(Buffer.from(token!, 'hex')), threads: Number(threads) })
+  const machine = new HostMachine(aroundInNode(address!, module, folders, Number(threads), say), { code: CODE, token: new Uint8Array(Buffer.from(token!, 'hex')), threads: Number(threads), loads: 0 })
   process.on('message', () => machine.close())
 } else await judge()
 
@@ -66,7 +67,7 @@ async function badLine(port: number, delay: number, loss: number, carries: numbe
 
 async function judge(): Promise<void> {
   const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' },
+    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' },
     map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' }, line: { type: 'string', default: '' }, program: { type: 'string' },
   } })
   if (!given) throw new Error('usage: node judge/pagehost.ts <folder of Zero Hour>, see the head of this file')
@@ -77,18 +78,23 @@ async function judge(): Promise<void> {
   const program = values.program ? resolve(values.program) : spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
 
   let said: FromMachine | null = null, saidAt = 0
-  const pages = new Pages({ codeOf: code => code, isIn: code => code === CODE, hostOf: () => '' }), match = pages.match(CODE, {
-    said(bytes) {
+  const word = new Uint8Array(randomBytes(16)), hears = {
+    said(bytes: Uint8Array) {
       const what = fromBytes(fromMachine, bytes)
       if (what.kind === 'cannot') throw new Error('it cannot play it')
       if (what.kind === 'state') [said, saidAt] = [what, now()]
     },
     gone() { said = null },
-  })
+  }
+  const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, hostOf: () => '', wordOf: () => word })
+  let pages = begin(), match = pages.match(CODE, hears)
   /** Of each page that could play, by the port from which it calls: what it has sent and got so far */
   const sockets = new Map<Socket, string>()
   const server = createServer()
+  const all = new Set<Socket>()
   server.on('upgrade', (request, socket, head) => {
+    all.add(socket as Socket)
+    socket.once('close', () => all.delete(socket as Socket))
     const [, kind, name] = /^\/(host|play)\/(?:abcd-1\/)?([0-9a-f]{33})$/.exec(request.url!) ?? []
     if (kind === 'host') sockets.set(socket as Socket, name!.slice(0, 32))
     if (kind === 'host') pages.comes(new WebSocketLine(request, socket as never, head, 1 << 24, now()))
@@ -139,9 +145,20 @@ async function judge(): Promise<void> {
     ;[before, at] = [all, now()]
   }
   setInterval(sayLines, 30_000).unref()
-  const does = [...times(values.kill).map(at => ({ at, isKilled: true })), ...times(values.goes).map(at => ({ at, isKilled: false }))].sort((a, b) => a.at - b.at)
-  for (const { at, isKilled } of does) {
+  const does = [...times(values.kill).map(at => ({ at, isKilled: true, isRelay: false })), ...times(values.goes).map(at => ({ at, isKilled: false, isRelay: false })), ...times(values.relay).map(at => ({ at, isKilled: false, isRelay: true }))].sort((a, b) => a.at - b.at)
+  for (const { at, isKilled, isRelay } of does) {
     while ((stands()?.seconds ?? 0) < at) await sleep(20)
+    if (isRelay) {
+      const from = now(), second = stands()!.seconds
+      console.log(`second ${second}: the relay is another one`)
+      said = null
+      pages = begin()
+      pages.finds = () => (match = pages.match(CODE, hears))
+      for (const socket of all) socket.destroy()
+      while ((stands()?.seconds ?? 0) < second) await sleep(5)
+      console.log(`  the page that has the match is there again after ${Math.round(now() - from)} ms`)
+      continue
+    }
     const { page } = match, { child, number } = of.get(page!.token)!, second = stands()!.seconds
     console.log(`second ${second}: page ${number} ${isKilled ? 'is killed' : 'says goodbye'}; ${Math.round(match.size / 1000)} kB lie at the relay`)
     const from = now()

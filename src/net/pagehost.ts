@@ -27,8 +27,11 @@ export const PAGE_ENDS = ['fault', 'goes', 'cannot'] as const
 export const DISK = ['write', 'add', 'cut', 'remove', 'all'] as const
 
 export const fromPage = message({
-  /** The first word over each of the three. `life` is another number each time the page is loaded. `threads`: what it has for the rules. */
-  hello: { protocol: uint, lane: upTo(LANES - 1), code: text(40), token: exactly(16), life: word, threads: upTo(64) },
+  /**
+   * The first word over each of the three. `life` is another number each time the page is loaded. `threads`: what it has for the rules. `loads`: kbit/s with which it was loaded, or 0. `plays`, `map`, `follows` and `word`: of the match that its program has now, if it has one.
+   * A relay that has begun anew knows by that who has it.
+   */
+  hello: { protocol: uint, lane: upTo(LANES - 1), code: text(40), token: exactly(16), life: word, threads: upTo(64), loads: uint, plays: text(40), map: text(200), follows: flag, word: exactly(16) },
   /** What the program says to the relay: fromMachine of machines.ts */
   said: { bytes: blob(MOST_SAID) },
   send: { line: uint, bytes: blob(0x10000) },
@@ -39,7 +42,10 @@ export const fromPage = message({
   ends: { why: oneOf(...PAGE_ENDS) },
   /** Also with half the steps the clock of the match falls behind here. Whoever has played it along may be quicker. */
   slow: {},
-  here: {},
+  /** Whoever plays along has played all that is there, and could lead at once. */
+  ready: {},
+  /** Each second. `took`: milliseconds from one of these to its answer, the least of the last ones, or 0 */
+  here: { took: uint },
 })
 export const toPage = message({
   /**
@@ -54,6 +60,10 @@ export const toPage = message({
   entries: { bytes: blob(MOST_SAID) },
   /** That one is gone. */
   leads: {},
+  /** By this the relay knows again who has had the match, also when it has lost everything else. It changes with those who are in it. */
+  word: { word: exactly(16) },
+  /** The relay has begun anew. The lines of all guests are gone, and it needs all that is written down of the match. */
+  again: {},
   /** To the page that leads: another one plays along, and gives the states. */
   followed: { is: flag },
   /** The match is over, or somebody else has it. */

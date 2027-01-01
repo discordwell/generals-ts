@@ -234,6 +234,8 @@ export class Relay {
   codeOf(code: string): string { return this.rooms.has(code) ? code : this.before.get(code)?.code ?? '' }
   /** Whether whoever has this token has a place there. */
   isIn(code: string, token: string): boolean { return this.rooms.get(this.codeOf(code))?.room.knows(token) ?? false }
+  /** What only whoever has played this match for all knows. Null: no room is in it. */
+  wordOf(match: string): Uint8Array | null { return this.rooms.get(this.codeOf(match.slice(0, match.lastIndexOf('-'))))?.room.wordOf(match) ?? null }
   hostOf(code: string): string { return this.rooms.get(this.codeOf(code))?.room.hostsToken ?? '' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {

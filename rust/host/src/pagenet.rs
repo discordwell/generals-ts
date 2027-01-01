@@ -61,6 +61,8 @@ const FOLLOWED: u8 = 4;
 /// Entries of the match, each as it stands in the file, and that there are no more: this page leads from now on.
 const ENTRIES: u8 = 5;
 const LEADS: u8 = 6;
+/// The relay has begun anew, and needs all that is written down.
+const ALL: u8 = 7;
 
 impl Net {
     /// The relay is there at once, and says its key as over a socket.
@@ -117,6 +119,13 @@ pub fn follows() {
 pub fn entries() -> Option<Entries> {
     held(&LEADER).as_mut()?.1.take()
 }
+/// It has played everything that the other one has written down, and could go on with it at once.
+pub fn hasCaughtUp() {
+    static IS_SAID: AtomicBool = AtomicBool::new(false);
+    if !IS_SAID.swap(true, Relaxed) {
+        page::say("caught up", &[])
+    }
+}
 /// Whether the relay has said that this page leads
 pub fn leads() -> bool {
     held(&LEADER).is_none()
@@ -145,6 +154,7 @@ pub fn hear(word: u8, number: Number, mut bytes: &[u8]) {
             return;
         }
         LEADS => return *held(&LEADER) = None,
+        ALL => return crate::disk::tellAll(),
         _ => {}
     }
     let mut lines = held(&LINES);

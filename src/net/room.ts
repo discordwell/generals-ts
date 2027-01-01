@@ -1548,6 +1548,13 @@ export class RelayRoom {
     this.isChanged = true
     return true
   }
+  /** What only whoever has played this match for all knows: the tickets of everybody, laid over each other. Null: this room is not in it. */
+  wordOf(match: string): Uint8Array | null {
+    if (this.played?.name !== match) return null
+    const word = new Uint8Array(16)
+    for (const ticket of this.played.tickets.values()) ticket.forEach((byte, i) => { word[i]! ^= byte })
+    return word
+  }
   get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   /** The word in hexadecimal digits, and what its window shows. It shows the whole map: so when one of those who know the word has an army himself it is late, whatever he has asked for, and it is where nobody may watch. */
   get streamed(): (Streamed & { key: string }) | null {

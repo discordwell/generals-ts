@@ -10,7 +10,8 @@ import { Here, SIGN } from './here.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
 import { namedMachines } from '../relay/machines.ts'
-import { HAS_MACHINES, HAS_OWN_MACHINE, isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
+import { doesOneRun } from '../relay/rooms.ts'
+import { HAS_MACHINES, HAS_OWN_MACHINE, isFromHere, isNear, NO_LIST, Page, PAGES_PLAY, relayServer } from '../relay/server.ts'
 import { Disk } from '../relay/shelf.ts'
 
 export type FromServer =
@@ -70,7 +71,7 @@ export function serve(folder: string, { port: wanted, hasList, word }: HostOptio
   const PICTURES = `/${SIGN}/art/`
   // A rented machine may play the matches of this house: docs/hosted.md.
   const machines = namedMachines()
-  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? (machines.isHere ? HAS_OWN_MACHINE : HAS_MACHINES) : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
+  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? (machines.isHere ? HAS_OWN_MACHINE : HAS_MACHINES) : ''}${doesOneRun() ? PAGES_PLAY : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
   const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, isHere: here.is, tellShared: why => say({ kind: 'shared', why }), answer: (request, response) => {
     if (here.opens(request, response)) return true
     const isVisit = !isFromHere(request)
@@ -91,6 +92,7 @@ export function serve(folder: string, { port: wanted, hasList, word }: HostOptio
   } })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
+  if (rooms.relay.oneRuns) rooms.letPagesPlay()
   relay.onRenewed = (old, code) => say({ kind: 'renewed', old, code })
   // A recording may come over a slow line.
   server.requestTimeout = 120_000

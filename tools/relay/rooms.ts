@@ -12,6 +12,7 @@ import { Relay } from '../../src/net/relay.ts'
 import type { RoomSeen } from '../../src/net/room.ts'
 import { Streaming } from '../../src/net/streaming.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
+import { ONE_RUNS } from '../../src/net/runs.ts'
 import { PlayingMachines } from './machines.ts'
 import { MOST_OF_PAGE, Pages } from './pages.ts'
 import { awakeClock } from './awake.ts'
@@ -29,6 +30,9 @@ const QUESTION = 100
 const OF_MACHINE = 1 << 20
 /** Milliseconds from one look at the windows of streams to the next */
 const STREAMS = 250
+
+/** The switch of src/net/runs.ts, which our tools turn by the environment. */
+export const doesOneRun = ({ ONE_RUNS: said } = process.env): boolean => (said ? said === '1' : ONE_RUNS)
 
 export interface RoomsOptions {
   /** All codes begin with it, and all addresses. */
@@ -78,6 +82,7 @@ export class Rooms {
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
+  private pagesThatPlay: Pages | null = null
   private readonly pages: readonly string[]
   /** Null as long as no machine plays matches here. */
   private streaming: Streaming | null = null
@@ -86,8 +91,8 @@ export class Rooms {
   private readonly now = awakeClock()
 
   constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, pages = [], tell = null }: RoomsOptions = {}) {
-    const relay = this.relay = new Relay(randomBytes, {}, sign), { ONE_RUNS } = process.env
-    if (ONE_RUNS) relay.oneRuns = ONE_RUNS === '1'
+    const relay = this.relay = new Relay(randomBytes, {}, sign)
+    relay.oneRuns = doesOneRun()
     this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
@@ -150,7 +155,8 @@ export class Rooms {
   /** The page of a player can play the match of his own room: pages.ts. */
   letPagesPlay(): void {
     const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
-    machines.pages = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code) })
+    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code), wordOf: match => relay.wordOf(match) })
+    machines.letPagesPlay(this.pagesThatPlay)
     if (!this.machines) this.letPlay(machines)
   }
   /** They play along where each machine works the game out for itself. */
@@ -165,10 +171,10 @@ export class Rooms {
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || this.pages.includes(origin)
       const [path, isLook, isStream, isTwin, isMachine, own, isPage] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(stream)|(twin)|(machine)(?:\/([0-9a-f]{32}))?|(host)\/[0-9a-f]{33})$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
       const number = own ?? undefined
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isStream && !this.streaming) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) || (isPage && !this.machines?.pages) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isStream && !this.streaming) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) || (isPage && !this.pagesThatPlay) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
-      if (status === null && isPage) return this.machines!.pages!.comes(new WebSocketLine(request, socket, head, MOST_OF_PAGE, performance.now()))
+      if (status === null && isPage) return this.pagesThatPlay!.comes(new WebSocketLine(request, socket, head, MOST_OF_PAGE, performance.now()))
       if (status === null && isMachine) return this.letCome(number, request, socket, head)
       if (status === null && isTwin) return this.hear(this.beside!.second, request, socket, head)
       if (status === null && isStream) return this.show(this.streaming!, request, socket, head)

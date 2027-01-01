@@ -16,7 +16,7 @@ export class HostSeat {
   /** The folders of the player, as soon as they are open. */
   share: GameFile[][] | null = null
   /** Where the relay is that has the room of this code, and by what it knows this player. Null: no page plays here. */
-  offer: ((code: string) => { address: string; token: Uint8Array }) | null = null
+  offer: ((code: string) => { address: string; token: Uint8Array; loads: number }) | null = null
   /** It plays this match, or '' */
   match = ''
   private worker: Worker | null = null
@@ -30,13 +30,13 @@ export class HostSeat {
     this.code = code
     const { offer, share } = this
     if (code === '' || !offer || !share || !HOST || !mayShare() || navigator.hardwareConcurrency < LEAST) return
-    const worker = this.worker = new Worker(new URL(HOST.worker, self.location.href), { type: 'module' }), { address, token } = offer(code)
+    const worker = this.worker = new Worker(new URL(HOST.worker, self.location.href), { type: 'module' }), { address, token, loads } = offer(code)
     worker.onmessage = ({ data }: MessageEvent<FromHost>) => {
       if (data.kind === 'match') this.match = data.match
       else console.log(`[host] ${data.what}`)
     }
     worker.onerror = ({ message }) => console.warn(`This page cannot play for others: ${message}`)
-    const start: HostStart = { address, program: HOST.program, helper: HOST.helper, share, who: { code, token, threads: threads() } }
+    const start: HostStart = { address, program: HOST.program, helper: HOST.helper, share, who: { code, token, threads: threads(), loads } }
     worker.postMessage(start satisfies ToHost)
   }
   /** He goes, and somebody else goes on with the match. */

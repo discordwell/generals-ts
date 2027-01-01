@@ -530,7 +530,7 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
-  if (rooms.canHost) hosts.offer = code => ({ address: lineOf(code).replace(/\/line$/, ''), token })
+  if (rooms.canHost) hosts.offer = code => ({ address: lineOf(code).replace(/\/line$/, ''), token, loads })
   const waysTo = (code: string): string[] => addressesOf(lineOf(code), rooms.second, rooms.detour)
   LANRoomFile.enter = (code, name) => new Client({ connect: (ways = new Ways(waysTo(code).map(reached(abreast)))).connect, code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {

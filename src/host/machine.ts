@@ -14,7 +14,7 @@ interface Exports {
   host_hear(word: number, line: number): void
 }
 /** Words of rust/host/src/pagenet.rs, to the program and from it */
-const OPENED = 0, MESSAGE = 1, CLOSED = 2, WAITS = 3, FOLLOWED = 4, ENTRIES = 5, LEADS = 6
+const OPENED = 0, MESSAGE = 1, CLOSED = 2, WAITS = 3, FOLLOWED = 4, ENTRIES = 5, LEADS = 6, ALL = 7
 const SEND = 0
 /** The number of the line that is the relay itself */
 const RELAY = 0
@@ -29,10 +29,10 @@ const DRAINS = 15, FREE = 1 << 15
 /** A state goes to the relay beside the letters, and nothing may wait behind it. So much more than at best a piece may take, in milliseconds, before there are fewer of them on the way. */
 const LATE = 30, MOST_AHEAD = 64
 
-/** So many workers the program needs beside the one that loads it: the match itself, what helps it with the rules, the letters with their helpers, who writes a state down, and the match once more for those who watch it later. */
-export const helpersFor = (threads: number): number => 1 + (threads - 1) + 1 + (Math.ceil(threads / 2) - 1) + 1 + 1
+/** So many workers the program needs beside the one that loads it: the match itself, what helps it with the rules, the letters with their helpers, who writes a state down, and the match once more: for those who watch it later, or while it is only played along. */
+export const helpersFor = (threads: number): number => 1 + (threads - 1) + 1 + (Math.ceil(threads / 2) - 1) + 1 + threads
 
-export interface WhoPlays { code: string; token: Uint8Array; threads: number }
+export interface WhoPlays { code: string; token: Uint8Array; threads: number; loads: number }
 /** What a browser and Node have each in its own way. */
 export interface Around {
   /** A WebSocket to the relay's /host/NAME. */
@@ -164,10 +164,17 @@ export class HostMachine {
   private readonly clocks: ReturnType<typeof setInterval>[] = []
   private heardAt = performance.now()
   private looks = 0
+  private saidAt = 0
+  /** The last times that an answer took. Before the first one nobody knows. */
+  private took = [0]
   private files = new Map<string, File>()
   private begins: Begins | null = null
   /** Another page leads the match that this one plays along. */
   private follows = false
+  /** What the relay has given for it: pagehost.ts, `word` */
+  private word: Uint8Array = new Uint8Array(16)
+  /** The lines of guests that the program knows */
+  private readonly guests = new Set<number>()
   private running: Running | null = null
   private isClosed = false
   private readonly freight = new Freight(piece => this.say(piece))
@@ -192,10 +199,10 @@ export class HostMachine {
 
   private open(lane: number): void {
     if (this.isClosed) return
-    const line = this.lanes[lane] = this.around.connect(`${this.name}${lane}`), { code, token, threads } = this.who
+    const line = this.lanes[lane] = this.around.connect(`${this.name}${lane}`), { code, token, threads, loads } = this.who
     line.binaryType = 'arraybuffer'
     line.onopen = () => {
-      line.send(toBytes(fromPage, { kind: 'hello', protocol: PAGE_HOST, lane, code, token, life: this.life, threads }) as Uint8Array<ArrayBuffer>)
+      line.send(toBytes(fromPage, { kind: 'hello', protocol: PAGE_HOST, lane, code, token, life: this.life, threads, loads, plays: this.match, map: this.match && this.begins!.map, follows: this.follows, word: this.word }) as Uint8Array<ArrayBuffer>)
       if (lane === 0) this.freight.again()
     }
     line.onmessage = ({ data }) => {
@@ -214,7 +221,8 @@ export class HostMachine {
     line?.send(toBytes(fromPage, what) as Uint8Array<ArrayBuffer>)
   }
   private look(): void {
-    this.say({ kind: 'here' })
+    this.saidAt = performance.now()
+    this.say({ kind: 'here', took: Math.ceil(Math.min(...this.took)) })
     if (this.running && ++this.looks % TELLS === 0) this.around.say(`match ${this.match}${this.follows ? ', which another one leads' : ''}: the program has ${this.running.megabytes} MB`)
     if (performance.now() - this.heardAt < SILENT) return
     this.heardAt = performance.now()
@@ -261,14 +269,27 @@ export class HostMachine {
       case 'leads':
         this.follows = false
         return this.running?.tell(LEADS, RELAY, new Uint8Array())
+      case 'word':
+        this.word = what.word.slice()
+        return
+      case 'again':
+        for (const line of this.guests) this.running?.tell(CLOSED, line, new Uint8Array())
+        this.guests.clear()
+        return this.running?.tell(ALL, RELAY, new Uint8Array())
       case 'followed': return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())
       case 'ends': return this.stop()
       case 'said': return this.running?.tell(MESSAGE, RELAY, what.bytes)
-      case 'opened': return this.running?.tell(OPENED, what.line, new TextEncoder().encode(what.name))
+      case 'opened':
+        this.guests.add(what.line)
+        return this.running?.tell(OPENED, what.line, new TextEncoder().encode(what.name))
       case 'message': return this.running?.tell(MESSAGE, what.line, what.bytes)
-      case 'closed': return this.running?.tell(CLOSED, what.line, new Uint8Array())
+      case 'closed':
+        this.guests.delete(what.line)
+        return this.running?.tell(CLOSED, what.line, new Uint8Array())
       case 'has': return this.freight.arrived(performance.now())
-      case 'here': return
+      case 'here':
+        this.took = [...(this.took[0] === 0 ? [] : this.took.slice(-9)), performance.now() - this.saidAt]
+        return
     }
     void lane
   }
@@ -276,6 +297,7 @@ export class HostMachine {
     this.running?.end()
     this.running = null
     this.files = new Map()
+    this.guests.clear()
     if (this.match !== '') this.onMatch(this.match = '')
   }
 
@@ -284,6 +306,7 @@ export class HostMachine {
     if (kind === 'lines') this.leadOn(data)
     else if (kind === 'disk') this.writeDown(data)
     else if (kind === 'slow') this.say({ kind: 'slow' })
+    else if (kind === 'caught up') this.say({ kind: 'ready' })
   }
   private leadOn(data: Uint8Array): void {
     const view = new DataView(data.buffer, data.byteOffset, data.length)

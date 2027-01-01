@@ -10,7 +10,8 @@ import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts
 import { namedMachines } from './machines.ts'
 import { packFiles } from './packed.ts'
 import { NativeReferees } from './referee.ts'
-import { HAS_MACHINES, HAS_MACHINES_FOR_PASS, NO_LIST, Page, relayServer } from './server.ts'
+import { doesOneRun } from './rooms.ts'
+import { HAS_MACHINES, HAS_MACHINES_FOR_PASS, NO_LIST, Page, PAGES_PLAY, relayServer } from './server.ts'
 import { Disk } from './shelf.ts'
 import { tryPage } from './trial.ts'
 import { WebSocketLine } from './websocket.ts'
@@ -38,10 +39,11 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
   const machines = namedMachines(), { REFEREE: referee } = process.env
   /** Of two relays the other one. */
   const other = first || second
-  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? (machines.takesPass ? HAS_MACHINES_FOR_PASS : HAS_MACHINES) : ''}`, '', { second: other, own, name })
+  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? (machines.takesPass ? HAS_MACHINES_FOR_PASS : HAS_MACHINES) : ''}${doesOneRun() ? PAGES_PLAY : ''}`, '', { second: other, own, name })
   const { server, rooms } = relayServer(page, { sign, isProxied, hasList, pages: [other, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
+  if (relay.oneRuns) rooms.letPagesPlay()
   if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
   const count = (): Count => {
     const { user, system } = process.cpuUsage()

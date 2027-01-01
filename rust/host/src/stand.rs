@@ -440,6 +440,8 @@ impl Stand {
                 let (bytes, at) = match from.entries.try_recv() {
                     Ok(it) => it,
                     Err(TryRecvError::Empty) => {
+                        #[cfg(target_family = "wasm")]
+                        crate::net::hasCaughtUp();
                         isSilent = heardAt.elapsed() > SILENT;
                         break;
                     }
