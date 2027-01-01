@@ -100,7 +100,7 @@ export class Story {
     if (at < this.at) this.forget()
     this.at = at
     if (this.since < 0) this.since = at
-    const alive = persons.filter(it => it.isAlive), [first] = alive.toSorted((a, b) => worthOf(b) - worthOf(a) || a.number - b.number)
+    const alive = persons.filter(it => it.isAlive), [first] = [...alive].sort((a, b) => worthOf(b) - worthOf(a) || a.number - b.number)
     this.past.push({ at, units: new Map(alive.map(({ number, units }) => [number, units])) })
     while (this.past.length > 2 && this.past[1]!.at <= at - GROWS) this.past.shift()
     if (first && first.number !== this.ahead?.who) this.ahead = { who: first.number, since: at }
@@ -178,11 +178,11 @@ export class Story {
     }
 
     const most = (of: (it: Person) => number): [Person, number, number] => {
-      const [first, second] = alive.toSorted((a, b) => of(b) - of(a))
+      const [first, second] = [...alive].sort((a, b) => of(b) - of(a))
       return [first!, of(first!), of(second!)]
     }
     // Those who are out may have beaten more.
-    const [victor, next] = persons.toSorted((a, b) => b.beaten - a.beaten), { beaten } = victor!, won = stepOf(BEATEN, beaten)
+    const [victor, next] = [...persons].sort((a, b) => b.beaten - a.beaten), { beaten } = victor!, won = stepOf(BEATEN, beaten)
     if (won && victor!.isAlive && beaten > (next?.beaten ?? 0)) yield { weight: 35 + Math.min(10, beaten), key: `beaten ${victor!.number}`, step: won, words: [who(victor!.number), ` has beaten ${few(beaten)} others, more than anyone else`] }
     const [rich, income, less] = most(it => it.income)
     if (income >= 5000 && less > 0 && income > 2 * less) yield { weight: 34, key: `rich ${rich.number}`, words: [who(rich.number), ` makes ${dollars(income)} a minute, more than twice as much as anyone else`] }

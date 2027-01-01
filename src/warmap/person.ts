@@ -53,7 +53,7 @@ export const worthOf = ({ units, buildings, beaten }: Pick<Person, 'units' | 'bu
 
 /** Those who live, whoever leads (story.ts) before the strongest, and then the others, the last of them to go first */
 export const ranked = (persons: readonly Person[], leader: number | null): Person[] =>
-  persons.toSorted((a, b) => Number(b.isAlive) - Number(a.isAlive) || Number(b.number === leader) - Number(a.number === leader) || (a.isAlive ? worthOf(b) - worthOf(a) : (b.outAt ?? 0) - (a.outAt ?? 0)) || a.number - b.number)
+  [...persons].sort((a, b) => Number(b.isAlive) - Number(a.isAlive) || Number(b.number === leader) - Number(a.number === leader) || (a.isAlive ? worthOf(b) - worthOf(a) : (b.outAt ?? 0) - (a.outAt ?? 0)) || a.number - b.number)
 
 /** How much has come in during the last minute, out of how much has in all. */
 export class Income {

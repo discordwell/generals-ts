@@ -1,3 +1,5 @@
+// Streaming programs bring a browser of their own, and it may be some years old: OBS has Chromium 103 from version 28 to 30. What is newer does not belong here, nor in what this takes from src/warmap (test/streamwindow.test.ts).
+//
 // The window of a stream (docs/streaming.md): who leads, the list and the map from above, for a streaming program, without the game and without sound. Its address has the code of a room and a word that only the host of the room gets. What comes here is as old as he has said.
 
 import { readForWindow } from '../../net/streaming.ts'

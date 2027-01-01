@@ -7,7 +7,7 @@
   :root { background: none; color: #fff; font: 2.6vh/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow: hidden }
   body { margin: 0; height: 100vh; box-sizing: border-box; padding: 1.5vh; display: grid; grid-template: 1fr auto / auto 1fr; gap: .5vh 2.5vh; opacity: 0; transition: opacity 1s }
   body.shows { opacity: 1 }
-  #map { --side: 85vh; width: var(--side); height: var(--side); mask: linear-gradient(to right, #0000, #000 4%, #000 96%, #0000) intersect, linear-gradient(#0000, #000 4%, #000 96%, #0000) }
+  #map { --side: 85vh; width: var(--side); height: var(--side); -webkit-mask-image: linear-gradient(to right, #0000, #000 4%, #000 96%, #0000), linear-gradient(#0000, #000 4%, #000 96%, #0000); -webkit-mask-composite: source-in; mask-composite: intersect }
   #list { align-self: start; min-width: 0; margin: 2vh 2vh 0 0; padding: 1vh 1.5vh; background: #0a0d11c8; box-shadow: 0 0 2vh 1.5vh #0a0d11c8 }
   #list header { display: flex; align-items: baseline; gap: 1.5vh; margin-bottom: .5vh }
   #list header strong { font-size: 5vh; font-weight: 700; line-height: 1.1 }

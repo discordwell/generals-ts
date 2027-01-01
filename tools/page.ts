@@ -89,7 +89,7 @@ const html = (art: readonly string[], script = 'page.js', { source } = origin())
 }
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), host: join(page, 'hostworker.ts'), waits: join(page, 'waitsworker.ts') }
-/** The window of a stream (docs/streaming.md): a page of its own, at /SIGN/stream. */
+/** The window of a stream (docs/streaming.md): a page of its own, at /SIGN/stream, for the browsers of streaming programs too. */
 const STREAM = { script: join(root, 'src/browser/stream/main.ts'), html: join(root, 'src/browser/stream/stream.html') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
 const NET = join(root, 'rust/enlarge/textures.net')
@@ -192,7 +192,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
     }
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
     if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
-    if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
+    if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), target: 'chrome103', entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {
@@ -220,8 +220,8 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   if (!rust && USUAL === 'rust') throw new Error('This page would be without the engine in Rust, and everybody would play the other one and not know it. See above how to get it.')
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
-  const write = async (name: string, file: string, names: Names): Promise<string> => {
-    const { metafile } = await build({ ...settings(false, hasRelay, names, from), entryPoints: { [name]: file }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist })
+  const write = async (name: string, file: string, names: Names, more: BuildOptions = {}): Promise<string> => {
+    const { metafile } = await build({ ...settings(false, hasRelay, names, from), entryPoints: { [name]: file }, entryNames: '[name]-[hash]', metafile: true, minify: true, outdir: dist, ...more })
     return basename(Object.keys(metafile!.outputs).find(path => metafile!.outputs[path]!.entryPoint)!)
   }
   const writeProgram = (name: string, content: Uint8Array, ending = 'wasm'): string => {
@@ -240,7 +240,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   }
   names.worker = await write('worker', ENTRIES.worker, names)
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
-  const stream = await write('stream', STREAM.script, {})
+  const stream = await write('stream', STREAM.script, {}, { target: 'chrome103' })
   writeFileSync(join(dist, 'stream.html'), readFileSync(STREAM.html, 'utf8').replace('src="stream.js"', `src="${stream}"`))
   writeFileSync(join(dist, APP), app())
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))

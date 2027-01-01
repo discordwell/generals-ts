@@ -38,6 +38,8 @@ Only where a machine plays the match (Anti-maphack), and only for the host: **Mo
 
 **From two metres** at a screen of 24 inches with 1080 lines two points of it are as wide as the finest that a good eye can tell apart. So the window was looked at in half its size: every number and name can be read, the word "kills" above its column is the smallest. The letters of the window are set in 23 to 54 points, those of the line over the picture in 21 and 25, and those of its list in 17: that one is for whoever sits before the screen.
 
+**Older streaming programs:** they bring a browser of their own. OBS has Chromium 103 from version 28 on and 127 from version 31 on, by its release notes. The window was seen in Chromium 103 itself and looks the same there as in a new one; what is newer may not come into it (`test/streamwindow.test.ts`).
+
 ### How it comes there
 
 The machine counts once in a second (`rust/warmap`): where everybody stands, who was hit where and by whom, what each has. It says that to the relay, as soon as the host has asked for an address, and for the relay alone. There it waits for as long as the host wants (`src/net/streaming.ts`), and only then goes to the window, which is a page of its own (`src/browser/stream`) at `/SIGN/stream#CODE.WORD`.
