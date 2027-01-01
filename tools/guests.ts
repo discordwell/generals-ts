@@ -81,7 +81,7 @@ const isIn = (place: Place): boolean => [place.zeroHour, place.generals].every(p
 let code = ''
 await part('the first start, without Node.js and without a game', async say => {
   const began = Date.now(), host = new Host(folder, opener.path(), ['--port', String(PORT)])
-  const question = await host.says(/This needs Node\.js: (\d+) MB/, 20)
+  const question = await host.says(/ needs Node\.js: (\d+) MB/, 20)
   say(question !== null, `it asks whether it may fetch Node.js${question ? ` (${question[1]} MB)` : `. It said: ${host.text.slice(-600)}`}`)
   const asked = Date.now()
   host.press('\r\n')

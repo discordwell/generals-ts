@@ -9,7 +9,7 @@ import { Before, household, Unread, visitor, Visitors } from './limits.ts'
 import { type Body, hasModelsElsewhere, held, OnDisk, pack, type Way, WAYS } from './packed.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary', webmanifest: 'application/manifest+json' }
 
 /** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
 export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }
@@ -68,6 +68,9 @@ export class Page {
       const type = TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream'
       this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: find(name)!, br: find(`${name}.br`), gzip: find(`${name}.gz`) })
     }
+    // The files lie below the sign, and the page, where the app begins, does not.
+    const app = 'app.webmanifest'
+    if (names.has(app)) this.contents.set(`/${sign}/${app}`, { type: TYPES.webmanifest!, isForEver: false, plain: held(Buffer.from(readFileSync(join(dist, app), 'utf8').replaceAll('"./"', '"/"'))) })
     /** Where the same files lie, and lines may go. */
     const others = [own, second].filter(Boolean)
     const metas = Object.entries({ second, own, name }).map(([what, address]) => (address ? `<meta name="${what}" content="${address}">` : '')).join('')
@@ -90,7 +93,7 @@ export class Page {
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
       // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts).
-      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin), ...others.flatMap(address => [address, address.replace(/^http/, 'ws')])])].join(' ')}; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin), ...others.flatMap(address => [address, address.replace(/^http/, 'ws')])])].join(' ')}; font-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
       ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',

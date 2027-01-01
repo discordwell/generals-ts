@@ -1,4 +1,6 @@
-# Generals / Zero Hour
+# %OURS%
+
+%FOR%
 
 EA has not endorsed and does not support this product.
 

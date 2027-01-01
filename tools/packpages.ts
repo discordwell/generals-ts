@@ -7,6 +7,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, type Page, webkit } from 'playwright'
+import { NAME } from '../src/name.ts'
 import { packFile } from '../src/packs/pack.ts'
 import { filesOf } from './pack.ts'
 import { packFiles, serve } from './page.ts'
@@ -64,7 +65,7 @@ async function start(name: string, width: number, height: number, hasGame: boole
     await it.screenshot({ path: join(values.out, `start-${name}.png`) })
     const [notice, top, h1, note, made, title] = await Promise.all([it.locator('#notice').textContent(), it.locator('#notice').boundingBox(), it.locator('h1').textContent(), it.locator('#note').textContent(), it.locator('.made').textContent(), it.title()])
     check(notice === 'EA has not endorsed and does not support this product.' && top!.y < 60 && (await it.locator('img.title').boundingBox())!.y > top!.y, `${name}: the sentence of Electronic Arts stands above all else`)
-    check(title === h1 && h1 !== 'Generals / Zero Hour', `${name}: "${h1}", and below: "${made}"`)
+    check(title === h1 && h1 !== NAME, `${name}: "${h1}", and below: "${made}"`)
     check(/ [KM]B, from /.test(note ?? '') && !asked.some(url => url.endsWith('.zip')), `${name}: what it weighs is said before it comes: "${note}"`)
     if (hasGame) check(await it.locator('#play').textContent() === 'Play' && !(await it.locator('#first').isVisible()), `${name}: one button, "Play"`)
     check(await it.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: nothing is wider than the window`)
@@ -153,7 +154,7 @@ async function mine(): Promise<void> {
     await choose('Open ZIP', zip)
     await it.locator('#start.brand img.title').waitFor()
     await it.screenshot({ path: join(values.out, 'mine.png') })
-    check(await it.title() !== 'Generals / Zero Hour' && !(await it.locator('dialog[open]').count()), `the ZIP is a game at once: "${await it.title()}"`)
+    check(await it.title() !== NAME && !(await it.locator('dialog[open]').count()), `the ZIP is a game at once: "${await it.title()}"`)
     await choose('Open folder', source)
     await sleep(1000)
     check(await it.locator('header img').count() === 1 && await it.locator('.made').count() === 1 && await it.locator('.says').count() === 1, 'and chosen once more it stands there once')

@@ -1,6 +1,6 @@
 # Playing
 
-You need your own copy of Zero Hour, with Generals. The quickest way to play is [the download](../README.md#play). [hosting.md](hosting.md) says what else its window can do.
+For Generals Unlimited you need your own copy of Zero Hour, with Generals. The quickest way to play is [the download](../README.md#play). [hosting.md](hosting.md) says what else its window can do.
 
 ## The game folder
 

@@ -1,6 +1,6 @@
 # Hosting an evening
 
-[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) is the page and the rooms in one folder (21 MB as a ZIP, most of it maps of our own). Whoever starts it needs no account and nothing installed: where
+[The download](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) of Generals Unlimited is the page and the rooms in one folder (21 MB as a ZIP, most of it maps of our own). Whoever starts it needs no account and nothing installed: where
 Node.js 22 or later is missing the start file asks for a key, then fetches it from nodejs.org into the folder (38 to 59 MB, once) and compares its checksum. It runs on Windows 10, macOS 13.5, a Linux from 2019, and whatever is newer. To remove everything delete the folder.
 
 - **Windows:** `host.cmd`, which Windows may show as `host`, a Windows Command Script (`host.command` and `host.sh` beside it are for the others). It is not signed, so Windows asks before it starts what came from the internet: Run, or More info and Run anyway. When the firewall asks about Node.js, allow it, or nobody gets in by the house or the router. That can take the rights of an administrator; T should need none.

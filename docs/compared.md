@@ -2,7 +2,7 @@
 
 The rules of the game live in floating-point numbers: one number rounded otherwise, and the battle goes another way. So nothing is judged by eye that a program can compare.
 
-Computer players fight whole battles in the original C++ and in this version, by the original's rules. The random numbers of every frame are compared, and in every thirtieth frame the state of the whole game, bit by bit.
+Computer players fight whole battles in the original C++ and in Generals Unlimited, by the original's rules. The random numbers of every frame are compared, and in every thirtieth frame the state of the whole game, bit by bit.
 Missions are played in the same way: once while nobody gives orders, and once with somebody who does.
 
 ## Zero Hour

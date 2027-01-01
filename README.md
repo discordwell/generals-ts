@@ -5,10 +5,13 @@
   <img src="docs/pictures/logo-light.svg" width="130" alt="">
 </picture>
 
-# Generals / Zero Hour
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/name.svg">
+  <img src="docs/pictures/name-light.svg" width="430" alt="Generals Unlimited">
+</picture></h1>
 
-Command & Conquer Generals and Zero Hour in your browser, alone or against others.<br>
-You need your own copy of the game.
+for Command & Conquer Generals and Zero Hour, with your own copy<br>
+In your browser, alone or against others.
 
 <!-- 2026-12-31: exactly these words, as Electronic Arts' guidelines for mods ask for them. They stay. -->
 EA has not endorsed and does not support this product.

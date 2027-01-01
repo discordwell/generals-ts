@@ -20,6 +20,7 @@ import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { sha256 } from '../src/formats/sha256.ts'
+import { MADE_FOR, NAME } from '../src/name.ts'
 import { shelve } from '../src/packs/address.ts'
 import { openPack, packFile } from '../src/packs/pack.ts'
 import { brandIn } from '../src/packs/brand.ts'
@@ -34,7 +35,7 @@ import { built } from './rust/built.ts'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const page = join(root, 'src/browser/page')
 const TEXTS = ['LICENSE.md', 'NOTICES.md']
-const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm', glb: 'model/gltf-binary', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', json: 'application/json' }
+const TYPES: { [ending: string]: string } = { woff2: 'font/woff2', wasm: 'application/wasm', glb: 'model/gltf-binary', zip: 'application/zip', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', json: 'application/json', webmanifest: 'application/manifest+json' }
 
 /** Of this folder's own repository, not of one around it. */
 const git = (...words: string[]): string =>
@@ -70,10 +71,20 @@ const notice = (source: string): string => `/* generals-ts: a changed version of
 /** Where the set of enlarged pictures lies (src/browser/artform.ts), and where else when it does not answer. Whoever hands out one of his own puts his address into package.json, with a / at its end, or none. */
 const { art: ART } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { art: string[] }
 
-/** The page with the logo in it, as it moves, and the icon of the tab. */
+const picture = (name: string): string => readFileSync(join(root, 'docs/pictures', name), 'utf8').trim()
+const asAddress = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`
+/** What a browser needs to install the page as an app. */
+const APP = 'app.webmanifest'
+const app = (): string => JSON.stringify({
+  name: NAME, short_name: NAME, description: MADE_FOR, start_url: './', scope: './', display: 'standalone', background_color: '#131310', theme_color: '#131310', icons: [{ src: asAddress(picture('app.svg')), sizes: 'any', type: 'image/svg+xml' }],
+})
+/** The picture beside a link that somebody sends. Who shows it fetches it himself and wants a whole address. */
+const shared = (): string => `${(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }).repository.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/main/docs/pictures/shared.png`
+
+/** The page with the logo in it, as it moves, its lettering, and the icon of the tab. */
 const html = (art: readonly string[], script = 'page.js', { source } = origin()): string => {
-  const picture = (name: string): string => readFileSync(join(root, 'docs/pictures', name), 'utf8').trim()
-  return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => `data:image/svg+xml,${encodeURIComponent(picture('icon.svg'))}`)
+  return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => asAddress(picture('icon.svg')))
+    .replace('%LETTERS%', () => picture('name.svg').replace('<svg ', '<svg aria-hidden="true" ')).replaceAll('%NAME%', NAME).replaceAll('%FOR%', MADE_FOR).replace('%SHARED%', shared())
     .replaceAll('%SOURCE%', source).replaceAll('%HOME%', home()).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
@@ -167,7 +178,7 @@ export async function serve(port: number, games: string | null = null, maps?: st
       // The map of a script in a file of its own: inside of it each worker would hold it too, 77 MB of text in the engine's alone.
       const all = settings(true, true, names), { DEVICE_MEMORY: memory } = process.env // DEVICE_MEMORY=8: the page takes this machine for one with so many gigabytes.
       const { outputFiles } = await build({ ...all, ...(memory && { define: { ...all.define, 'navigator.deviceMemory': String(Number(memory)) } }), write: false, outdir: root, sourcemap: 'linked' })
-      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models), ...packFiles(packs)])
+      made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models), ...packFiles(packs)]).set(APP, Buffer.from(app()))
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
@@ -221,6 +232,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   const stream = await write('stream', STREAM.script, {})
   writeFileSync(join(dist, 'stream.html'), readFileSync(STREAM.html, 'utf8').replace('src="stream.js"', `src="${stream}"`))
+  writeFileSync(join(dist, APP), app())
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
   const elsewhere = published(from)
   for (const [name, content] of [...mapFiles(), ...modelFiles(undefined, elsewhere && `${elsewhere}models/`), ...packFiles()]) writeFileSync(join(dist, name), content)

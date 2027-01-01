@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { findGames, type Game, missingArchives, NO_GAME } from '../../src/browser/page/folders.ts'
+import { MADE_FOR, NAME, OURS } from '../../src/name.ts'
 import { writeBig } from '../../tools/guests/big.ts'
 import { shareFiles } from '../../tools/host/files.ts'
 import { startOrSkip } from './start.ts'
@@ -79,6 +80,14 @@ test('each copy that is not whole, in each way in which the page can come to it'
   match(await chosen('holidays'), /^No game in that folder\. .*steamapps\\common/)
   match(await chosen('saved games'), /^Added: Zero Hour medals\. .*steamapps\\common/)
 
+  // What a visitor reads first: our name and what it is for, and above it the sentence of Electronic Arts.
+  const fresh = await open(address)
+  equal(await fresh.title(), NAME)
+  equal(await fresh.getByRole('heading', { name: NAME, exact: true }).isVisible(), true)
+  equal(await fresh.locator('#madeFor').innerText(), MADE_FOR)
+  equal((await fresh.locator('#start').innerText()).startsWith('EA has not endorsed and does not support this product.'), true)
+  equal((await (await fetch(new URL('app.webmanifest', address))).json() as { name: string }).name, NAME)
+
   const played = await open(address)
   await played.locator('#folder').setInputFiles(join(root, 'only Generals'))
   await played.locator('#ownOpen').click()
@@ -117,6 +126,11 @@ test('each copy that is not whole, in each way in which the page can come to it'
   await byHimself.locator('#play').waitFor()
   await byHimself.waitForTimeout(700)
   equal(await byHimself.locator('#note').innerText(), '')
+  // The window goes by the game that runs in it, and behind it by both again.
+  await byHimself.locator('#play').click()
+  await byHimself.waitForFunction(name => document.title === name, OURS.zeroHour)
+  await byHimself.locator('#start').waitFor()
+  equal(await byHimself.title(), NAME)
 
   // Friends send the link to a telephone first. Nobody can play there, and the program of the game is not fetched over its line.
   const scripts = (page: Awaited<ReturnType<typeof open>>): Promise<string[]> => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/(worker|rust)\b/.test(name)))

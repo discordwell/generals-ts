@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
+import { OURS } from '../../src/name.ts'
 import type { RoomNow } from '../../src/net/room.ts'
 import { FAULTS, forgetFaults, keepFaults } from './faults.ts'
 import type { FromGames, ToGames } from './games.ts'
@@ -111,6 +112,7 @@ export async function showWindow(program: URL): Promise<void> {
     [...codes, ...rooms.filter(({ isBeside }) => !isBeside).map(({ code }) => code).filter(code => !codes.includes(code))].slice(0, 9).map(code => ({ code, now: rooms.find(room => room.code === code) }))
   const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : `Nothing here can copy it. ${isHidden ? '[H] shows the link: then mark' : 'Mark'} it with the mouse.`)
 
+  const name = (): string => OURS[game ? 'generals' : 'zeroHour']
   function lines(): string[] {
     const shown = (address: string, code: string): string => isHidden ? '  hidden, [C] copies it' : `  ${address}/${code}${game}`
     const [first, ...others] = inHouse()
@@ -119,7 +121,7 @@ export async function showWindow(program: URL): Promise<void> {
     const code = codes[0]!
     const all = allRooms()
     return [
-      `${game ? 'Generals' : 'Zero Hour'}   ${COMMIT.slice(0, 8)}`, '',
+      `${name()}   ${COMMIT.slice(0, 8)}`, '',
       ...(looked === null ? [] : [`Looking for the game  [${'#'.repeat(looked * WIDTH).padEnd(WIDTH, '.')}]  any key ends it`, '']),
       ...(anywhere ? ['Link for everybody:', '', shown(anywhere, code), ''] : []),
       'Link in this house:', '', shown(first!, code), '',
@@ -145,7 +147,10 @@ export async function showWindow(program: URL): Promise<void> {
     const text = lines().map(line => ` ${line}`).join('\n')
     if (text === shown) return
     shown = text
-    if (process.stdout.isTTY) console.clear()
+    if (process.stdout.isTTY) {
+      console.clear()
+      process.stdout.write(`\x1b]0;${name()}\x07`) // The title of the window.
+    }
     console.log(`\n${text}\n`)
   }
   const say = (text: string): void => {

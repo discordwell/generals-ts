@@ -1,6 +1,6 @@
 # How the code works
 
-The C++ of the game is translated file by file: `GameLogic.cpp` and `GameLogic.h` are `src/engine/gamelogic.ts`, with the same names of classes, functions and fields inside. Whoever knows the original finds everything at once, and a comment in the original's words is the original's.
+Generals Unlimited is the C++ of the game, translated file by file: `GameLogic.cpp` and `GameLogic.h` are `src/engine/gamelogic.ts`, with the same names of classes, functions and fields inside. Whoever knows the original finds everything at once, and a comment in the original's words is the original's.
 What the original asked of Windows, DirectX and its libraries is asked here through a few small files, and the browser answers.
 
 ## Folders

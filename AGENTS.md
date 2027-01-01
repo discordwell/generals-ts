@@ -1,6 +1,6 @@
 # Before you change anything here
 
-This is Command & Conquer Generals and Zero Hour (2003) in a browser, made from the C++ that Electronic Arts published. It plays with the files of the player's own copy, and none of those files are here. [docs/map.md](docs/map.md) says what lies where.
+This is Generals Unlimited: Command & Conquer Generals and Zero Hour (2003) in a browser, made from the C++ that Electronic Arts published. It plays with the files of the player's own copy, and none of those files are here. [docs/map.md](docs/map.md) says what lies where.
 
 ## There are two engines
 

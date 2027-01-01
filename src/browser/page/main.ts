@@ -28,6 +28,7 @@ import { watchPutAway } from './putaway.ts'
 import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
+import { NAME, OURS } from '../../name.ts'
 import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
 import { damageLine, isPatched, KEPT_ELSEWHERE } from './whole.ts'
@@ -282,7 +283,8 @@ engines.addEventListener('change', () => {
 })
 
 /** From the start page to the game and back. */
-function toStage(is: boolean): void {
+function toStage(is: boolean, isGenerals = false): void {
+  if (!pack?.shelf) document.title = !is ? NAME : isGenerals ? OURS.generals : OURS.zeroHour
   element('start').hidden = is
   element('stage').hidden = !is
   undress()
@@ -296,7 +298,7 @@ function toStage(is: boolean): void {
 async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<void> {
   say('')
   if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return // Before the full screen, which the browser leaves for its question.
-  toStage(true)
+  toStage(true, isGenerals)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
   if (!(await getPack())) {
@@ -353,7 +355,7 @@ const PLAIN_ROOM = 'without mods'
 function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void = () => {}): void {
   const { zeroHour, generals } = games
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
-  toStage(true)
+  toStage(true, more.isGenerals)
   const progress = element('progress')
 
   const { worker, link, error } = prepared ??= prepare(undefined, wasForMany())

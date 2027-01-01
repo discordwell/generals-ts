@@ -3,8 +3,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <meta name="art" content="%ART%">
-<title>Generals / Zero Hour</title>
+<title>%NAME%</title>
 <link rel="icon" href="%ICON%">
+<link rel="manifest" href="app.webmanifest">
+<meta name="description" content="%FOR%">
+<meta property="og:title" content="%NAME%">
+<meta property="og:description" content="%FOR%">
+<meta property="og:image" content="%SHARED%">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   :root { color-scheme: dark; --ink: #ece8dc; --dim: #a19c8b; --edge: #6d6a5a; --plate: #1f1f1a; --mark: #e2a63b; font: 100%/1.5 system-ui, sans-serif; font-size: clamp(1rem, .65rem + .55vw, 1.7rem); background: #131310; color: var(--ink); overscroll-behavior: none }
   body { margin: 0 }
@@ -23,9 +29,14 @@
   #start > div { align-self: center }
   header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem }
   h1 { margin: 0; font-size: 1.6rem; font-weight: 500; line-height: 1.2; letter-spacing: -.01em }
+  h1 svg { display: block; width: 8.6em; max-width: 100% }
+  #madeFor { margin: .3rem 0 0; font-size: .85rem; color: var(--dim); text-wrap: balance }
   #logo { flex: none; display: block; height: 3rem; --b-wait: 0s }
   header:has(+ #area.empty) { flex-direction: column; gap: 1.5rem; margin-bottom: 1.5rem }
-  header:has(+ #area.empty) #logo { height: min(12rem, 28vh) }
+  header:has(+ #area.empty) h1 { font-size: 2.4rem }
+  header:has(+ #area.empty) h1 svg { margin: auto }
+  header:has(+ #area.empty) #madeFor { margin-top: .7rem; text-align: center }
+  header:has(+ #area.empty) #logo { height: min(12rem, 30vh - 2.2rem) }
   #area { border-radius: .6rem }
   #area.empty { display: grid; place-items: center; min-height: 11rem; outline: 2px dashed var(--edge) }
   #area.over { outline: 3px dashed var(--mark); outline-offset: .5rem }
@@ -147,14 +158,18 @@
 </style>
 <!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so.
      2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo.
-     2027-01-01: Zero Hour is the large button, since nearly everybody plays it, and the first game a small one below it. Whoever has the first game alone is told what he can play. -->
+     2027-01-01: Zero Hour is the large button, since nearly everybody plays it, and the first game a small one below it. Whoever has the first game alone is told what he can play.
+     2027-01-01, later: the name, and below it what it is for: src/name.ts. -->
 <main id="start">
   <!-- 2026-12-31: exactly these words, and at the top: the owner asks for them, and Electronic Arts' guidelines for mods. -->
   <p id="notice">EA has not endorsed and does not support this product.</p>
   <div>
     <header>
       %LOGO%
-      <h1 translate="no">Generals / Zero Hour</h1>
+      <div>
+        <h1 translate="no" aria-label="%NAME%">%LETTERS%</h1>
+        <p id="madeFor">%FOR%</p>
+      </div>
     </header>
     <div id="area">
       <div id="games" hidden>

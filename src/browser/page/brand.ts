@@ -19,7 +19,7 @@ const STYLE = `
   .brand button.main { background: var(--mark); border-color: var(--mark); color: var(--on) }
   .brand button.main:hover { background: color-mix(in srgb, var(--mark) 82%, var(--ink)) }
   .brand input[type=checkbox] { accent-color: var(--mark) }
-  .brand #logo { display: none }
+  .brand :is(#logo, #madeFor) { display: none }
   .brand header { flex-direction: row !important; align-items: center; gap: 1rem !important; margin-bottom: 1.25rem !important }
   .brand header img { flex: none; height: 4rem; max-width: 12rem; object-fit: contain }
   .brand h1 { font-size: 2rem; overflow-wrap: anywhere }
@@ -117,19 +117,15 @@ export class PackPage {
     style.textContent = STYLE
     document.head.append(style)
     document.title = shelf.name
+    document.querySelector('link[rel=manifest]')?.remove() // What is installed from here would go by our name.
     paint(start, shelf.colors)
     const header = start.querySelector('header')!, name = start.querySelector('h1')!
     name.textContent = shelf.name
-    let words = name.parentElement!
-    if (words === header) {
-      words = document.createElement('div')
-      name.replaceWith(words)
-      words.append(name)
-    }
+    name.removeAttribute('aria-label')
     const says = document.createElement('p')
     says.className = 'says'
     says.textContent = shelf.says
-    if (shelf.says !== '') words.append(says)
+    if (shelf.says !== '') name.after(says)
     const made = document.createElement('span'), home = isAddress(address) && !address.startsWith('examples/') ? Object.assign(document.createElement('a'), { href: homeOf(address), target: '_blank', rel: 'noopener noreferrer' }) : document.createElement('span')
     made.className = 'made'
     home.textContent = shelf.name

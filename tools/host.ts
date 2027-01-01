@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { MADE_FOR, NAME } from '../src/name.ts'
 import { origin, type Origin, writeDist } from './page.ts'
 import { tryPage } from './relay/trial.ts'
 
@@ -38,7 +39,7 @@ async function write(from: Origin, folder: string): Promise<void> {
     entryPoints: [join(root, 'tools/host/main.ts')], outfile: join(program, 'host.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', minify: true, legalComments: 'none', logLevel: 'warning',
     define: { COMMIT: JSON.stringify(commit) }, banner: { js: `// generals-ts, ${source}. GNU General Public License v3 with additional terms, without warranty: LICENSE.md` },
   })
-  const text = (name: string): string => readFileSync(join(root, 'tools/host', name), 'utf8')
+  const text = (name: string): string => readFileSync(join(root, 'tools/host', name), 'utf8').replaceAll('%OURS%', NAME).replace('%FOR%', MADE_FOR)
   // cmd.exe loses its place in a file without the line ends of Windows.
   writeFileSync(join(folder, 'host.cmd'), text('host.cmd').replaceAll('\n', '\r\n'))
   for (const name of ['host.sh', 'host.command']) {

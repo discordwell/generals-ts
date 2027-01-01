@@ -37,7 +37,7 @@ function startWith(programs: Record<string, string>): string {
 
 test('Node.js cannot be fetched, or does not run on a system that is too old for it', { skip: process.platform === 'win32' }, () => {
   const without = startWith({ curl: 'exit 6' })
-  assert.match(without, /This needs Node\.js: \d+ MB from nodejs\.org/)
+  assert.match(without, / needs Node\.js: \d+ MB from nodejs\.org/)
   assert.match(without, /That did not work\. Is this computer on the internet, and is there room on this disk\?/)
   const [, sum] = /'Linux x86_64'\) .* sum=(\w+)/.exec(readFileSync(new URL('../tools/host/host.sh', import.meta.url), 'utf8'))!
   const old = startWith({ curl: 'exit 0', sha256sum: `echo "${sum}  node.tar.gz"`, tar: `/bin/mkdir -p node/bin; printf '#!/bin/sh\\nexit 1\\n' > node/bin/node; /bin/chmod +x node/bin/node` })

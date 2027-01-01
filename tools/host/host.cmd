@@ -1,7 +1,7 @@
 @echo off
 rem Starts the program of whoever hosts. It uses Node.js, and fetches that when it is not there.
 setlocal
-title Generals / Zero Hour
+title %OURS%
 set "VERSION=v24.24.0"
 set "NAME=node-%VERSION%-win-x64"
 set "SUM=97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"
@@ -19,7 +19,7 @@ if not defined NODE goto fetch
 
 :fetch
 echo.
-echo  This needs Node.js: 38 MB from nodejs.org, into this folder.
+echo  %OURS% needs Node.js: 38 MB from nodejs.org, into this folder.
 echo.
 pause
 "%SystemRoot%\System32\curl.exe" -fL -o node.zip "https://nodejs.org/dist/%VERSION%/%NAME%.zip" || goto failed

@@ -27,7 +27,7 @@ else
   esac
   name=node-$version-$system
   echo
-  echo " This needs Node.js: $size MB from nodejs.org, into this folder."
+  echo " %OURS% needs Node.js: $size MB from nodejs.org, into this folder."
   printf ' Enter fetches it. '
   read -r _ || exit 1
   if command -v curl >/dev/null; then curl -fL -o node.tar.gz "https://nodejs.org/dist/$version/$name.tar.gz" || fail
