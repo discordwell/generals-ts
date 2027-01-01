@@ -202,9 +202,9 @@ test('a battle from a file that somebody has written himself opens no machine, a
 
 test('where a machine plays the match that one gives it, and another one goes on with it', () => {
   const begun: [Match, { bytes: Uint8Array; absent: number[] } | undefined][] = [], asked: string[] = []
-  let saved: { seconds: number; bytes: Uint8Array } | null = null
+  let saved: { seconds: number; bytes: Uint8Array } | null = null, isOver = false
   const machines: Machines = {
-    areThere: true, recordOf: () => null, runsOn: () => null, sizeOf: () => 0, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver: false, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
+    areThere: true, recordOf: () => null, runsOn: () => null, sizeOf: () => 0, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
     save: match => void asked.push(match), savedOf: () => [saved, saved = null][0],
   }
   const day = (players: number): Days => {
@@ -224,7 +224,18 @@ test('where a machine plays the match that one gives it, and another one goes on
   const state = Uint8Array.from({ length: 50_000 }, (_, i) => i * i)
   saved = { seconds: 9010, bytes: gzipSync(state) }
   first.wait(3)
+  assert.equal(first.host.file, null, 'the host plays himself, and all that the others have is in it')
+  first.wait(180)
   const bytes = first.host.file!.bytes!
+  first.tell({ kind: 'save', game: 1 })
+  first.wait(1)
+  saved = { seconds: 9200, bytes: gzipSync(state.subarray(9)) }
+  first.wait(3)
+  isOver = true
+  first.wait(3)
+  const last = fromFile(first.host.file!.bytes!)
+  assert.equal(typeof last !== 'string' && last.seconds, 9200, 'when it is over he has it at once')
+  isOver = false
 
   const second = day(0)
   second.come({ name: 'P1' })

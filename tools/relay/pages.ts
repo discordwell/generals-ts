@@ -199,7 +199,6 @@ export class PageMatch implements Way {
     page.say({ kind: 'begins', match: this.name, map: this.map, tries: follows ? 0 : this.tries, follows })
     for (const [name, file] of this.files) page.file(name, file)
     page.say({ kind: 'starts' })
-    this.word = ''
   }
   private next(): void {
     const { second } = this, rests = this.tries > 1 && this.pages.now() - this.since < Math.min(LONGEST_REST.leads, 1000 * (this.tries - 1)), page = second ?? (rests ? undefined : this.best())
@@ -207,6 +206,7 @@ export class PageMatch implements Way {
     console.log(`a page plays match ${this.name}${this.files.size > 0 ? `, ${Math.round(this.pages.now() - this.since)} ms after the last one, ${second ? 'which it has played along' : `with ${Math.round(this.size / 1000)} kB of it`}` : ''}`)
     this.page = page
     this.second = null
+    this.word = ''
     this.beganAt = this.pages.now()
     if (second) page.say({ kind: 'leads' })
     else {
@@ -264,7 +264,8 @@ export class PageMatch implements Way {
     const word = this.pages.rooms.wordOf(this.name), text = word ? Buffer.from(word).toString('hex') : ''
     if (!word || text === this.word) return
     this.word = text
-    for (const page of [this.page, this.second]) page?.say({ kind: 'word', word })
+    // Not the one that plays along: behind a relay that begins anew it could say that it has led.
+    this.page?.say({ kind: 'word', word })
   }
   look(now: number): void {
     if (this.name === '') return

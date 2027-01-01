@@ -175,7 +175,7 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
 /** So many who have not come to a saved battle are called by their names. */
 const MOST_MISSING = 5
 /** Milliseconds until the button to save can be pressed again when nothing has come. */
-const SAVES = 180_000
+const SAVES = 200_000
 const nameOfBattle = (seconds: number): string => `battle-${new Date().toLocaleDateString('sv')}-${Math.floor(seconds / 3600)}h${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}.generals`
 
 
@@ -528,7 +528,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     setTimeout(() => saves('Save this battle'), SAVES) // Should it never come.
     canvas.focus()
   })
-  save.title = 'Everybody can go on with it another day. Whoever has the file could read in it what each side has.'
+  save.title = 'Everybody can go on with it another day. Whoever has the file could read in it what each side has, so where a server runs the match you get it three minutes later, or when the match is over.'
   save.hidden = true
   const saves = (text: string): void => {
     save.textContent = text

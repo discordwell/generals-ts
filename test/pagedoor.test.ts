@@ -71,6 +71,18 @@ test('no ticket reaches the page that plays, and with what it has instead nobody
   assert.deepEqual(packets(rest), [{ hello: { protocol: HOSTED, ticket: stampOf(ticket(2)), life: 1, series: 0, news: 0 }, ping: 5 }, { ping: 6 }])
   pages.close()
 })
+test('only the page that leads knows the word by which a relay that has begun anew lets it go on', () => {
+  const { pages, begin } = room({ wordOf: () => token(42) }), host = new FakePage(pages, 1), other = new FakePage(pages, 2), words = (page: FakePage): number => page.take().filter(({ kind }) => kind === 'word').length
+  begin()
+  host.add('begin')
+  host.keep('state-10')
+  later(pages, 6000, host, other)
+  assert.deepEqual([words(host), words(other)], [1, 0])
+  host.say({ kind: 'ends', why: 'goes' })
+  later(pages, 200, other)
+  assert.equal(words(other), 1)
+  pages.close()
+})
 test('whoever was in a match with others knows none of their tickets by the word of the match', () => {
   const all = [1, 2].map(ticket), word = wordOf(all)
   assert.deepEqual(wordOf([...all].reverse()), word)

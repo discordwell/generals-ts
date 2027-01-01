@@ -100,7 +100,7 @@ const numbered = (place: number): string => `Player ${place + 1}`
 
 /** After so many milliseconds a page that was on its way to a room beside this one has not come there. */
 const ON_ITS_WAY = 60_000
-/** Seconds by which the window of a stream is behind at least when whoever has its address plays himself, or nobody may watch the match */
+/** Seconds by which the window of a stream is behind at least when whoever has its address plays himself, or nobody may watch the match. So long a host who plays himself waits for the file of a match that he has saved. */
 const BLIND = 180
 /** So many of those who have been told its address are remembered. */
 const TOLD = 50
@@ -247,6 +247,8 @@ export class RelayRoom {
   private battle: Battle | null = null
   /** The host waits for what the machine gives of the match. */
   private saves = false
+  /** It is for him from then on, or as soon as the match is over. */
+  private later: { battle: Battle; at: number } | null = null
   /** Who says at the start page that he was playing in this match */
   private claims = new Claims()
   private readonly machines: Machines | null
@@ -368,7 +370,7 @@ export class RelayRoom {
   /** Bytes that it keeps. */
   get size(): number {
     const games = new Set([this.game, ...this.members.map(({ game }) => game)])
-    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), [...this.files.values()].reduce((sum, file) => sum + file.have, 0) + (this.handover?.size ?? 0) + (this.game?.saves.size ?? 0) + (this.machines?.sizeOf(this.played?.name ?? this.nameOfMatch) ?? 0))
+    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), [...this.files.values()].reduce((sum, file) => sum + file.have, 0) + (this.handover?.size ?? 0) + (this.game?.saves.size ?? 0) + (this.later?.battle.match.length ?? 0) + (this.machines?.sizeOf(this.played?.name ?? this.nameOfMatch) ?? 0))
   }
 
   get now(): RoomNow {
@@ -919,6 +921,7 @@ export class RelayRoom {
     this.wentOverAt = this.over = null
     this.parted = []
     this.doubted.clear()
+    this.giveLater()
     this.seatThoseLeftOut()
     if (this.members.some(({ beside }) => beside !== '') && startsIn(this.values) === '') this.values.set(STARTS, String(Math.round(this.neighbours!.date(now) + NEXT)))
     this.changeSetup()
@@ -1513,6 +1516,11 @@ export class RelayRoom {
     const none = beginning(0).marks[0]!
     return { room: { ...this.view(0), code: '' }, people: this.peopleNow, seconds, stream: new Uint8Array(0), mark: none, states: [], match: bytes, files: this.ownFiles }
   }
+  private giveLater(): void {
+    const host = this.members.find(({ seat }) => seat.place === this.host)
+    if (host && this.later) this.giveBattle(host, this.later.battle)
+    this.later = null
+  }
   /** As a file that he has asked for. */
   private giveBattle(host: Member, battle: Battle | null): void {
     if (!battle) return
@@ -1744,8 +1752,11 @@ export class RelayRoom {
     const saved = this.saves ? this.machines?.savedOf(played.name) : null, host = this.members.find(({ seat }) => seat.place === this.host)
     if (saved) {
       this.saves = false
-      if (host) this.giveBattle(host, this.battleOfMatch(saved))
+      // All of the match is in it. So whoever plays in it himself against others has it no sooner than the window of a stream, but where all of it is in his computer anyway.
+      const isHis = host !== undefined && String(host.seat.id) === this.values.get(RUNS), isAmongOthers = [...this.began.keys()].some(token => token !== host?.token)
+      this.later = { battle: this.battleOfMatch(saved), at: now + (host && host.seat.place < SLOTS && !isHis && isAmongOthers ? BLIND * 1000 : 0) }
     }
+    if (this.later && now >= this.later.at) this.giveLater()
     this.moved = this.moved.filter(({ until }) => now < until)
     for (const moved of state ? this.moved.filter(({ at }) => now - at > 1000) : []) {
       moved.at = now
