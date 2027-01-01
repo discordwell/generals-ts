@@ -59,7 +59,7 @@ export type Saying = { at: number } & (
   | { kind: 'sums'; sums: News['sums'] }
   | { kind: 'changes'; changes: Change[] }
   | { kind: 'text'; text: Text; picture?: string }
-  | { kind: 'now'; place: string; frame: number; closed: number; game: number; pictures: number; drawn: number; memory: number; processor: number }
+  | { kind: 'now'; place: string; room: [there: number, ready: number, withMap: number]; frame: number; closed: number; game: number; pictures: number; drawn: number; memory: number; processor: number }
   /** What he is doing meets with something that nobody has planned. */
   | { kind: 'trouble'; what: string }
   /** For whoever holds the lines. */
@@ -353,8 +353,8 @@ class Visitor {
     if (!news.hasMap) return
     if (this.options.number === 0 && this.startedFor < 0) await this.settle()
     if (this.armyFor !== next) {
-      this.armyFor = next
       const army = await new Robot(this.seat()).chooseArmy(news.me, 1 + ((number + next) % 12))
+      this.armyFor = next // Only now: a page that begins anew for a larger room has forgotten the choice.
       return say({ kind: 'did', what: `chooses ${army === '' ? 'an army' : 'his army'}` })
     }
     if (!this.isHost) {
@@ -379,6 +379,13 @@ class Visitor {
   /** The host chooses the map and the rules. */
   private async settle(): Promise<void> {
     const { wanted, isOptimized, isHosted, late } = this.options
+    // Before the map: with it even a page without the engine in Rust gets a room for as many as the map has starts.
+    if (isHosted) {
+      const more = this.page!.locator('.fold summary')
+      await more.click()
+      await this.page!.getByLabel('Anti-maphack').check()
+      await more.click()
+    }
     const isThere = await this.ask(({ wanted, rules }) => {
       const { G } = Engine, path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === wanted.toLowerCase())
       if (!path) return false
@@ -389,12 +396,6 @@ class Visitor {
     if (!isThere) throw new Error(`the host has no map ${wanted}`)
     this.startedFor = 0
     if (late > 0) await this.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), late)
-    if (isHosted) {
-      const more = this.page!.locator('.fold summary')
-      await more.click()
-      await this.page!.getByLabel('Anti-maphack').check()
-      await more.click()
-    }
     say({ kind: 'did', what: `chooses the map ${wanted}${isHosted ? ', and that a machine plays for all' : ''}` })
   }
 
@@ -539,8 +540,8 @@ class Visitor {
   async live(): Promise<void> {
     setInterval(() => {
       if (this.isAway) return
-      const { memory, processor } = cost(), { place = 'start', frame = 0, closed = 0, game = 0 } = this.news ?? {}
-      say({ kind: 'now', place, frame, closed, game, pictures: this.drawn, drawn: this.news?.pictures ?? 0, memory, processor })
+      const { memory, processor } = cost(), { place = 'start', there = 0, ready = 0, withMap = 0, frame = 0, closed = 0, game = 0 } = this.news ?? {}
+      say({ kind: 'now', place, room: [there, ready, withMap], frame, closed, game, pictures: this.drawn, drawn: this.news?.pictures ?? 0, memory, processor })
       this.drawn = 0
     }, 5000)
     await this.open()

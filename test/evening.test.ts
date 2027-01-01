@@ -11,7 +11,7 @@ function came(number: number, deeds: Deed[] = []): Came {
   const guest: Guest = { name: number === 0 ? 'Host' : `Guest ${number}`, about: '', line: { delay: 50, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: false, deeds }
   const sayings: Saying[] = []
   const say = (second: number, saying: Without<Saying>): void => void sayings.push({ at: second * 1000, ...saying } as Saying)
-  for (let second = 0; second < 300; second += 5) say(second, { kind: 'now', place: 'match', frame: 0, closed: 0, game: 1, pictures: 0, drawn: 0, memory: 500, processor: second })
+  for (let second = 0; second < 300; second += 5) say(second, { kind: 'now', place: 'match', room: [3, 3, 3], frame: 0, closed: 0, game: 1, pictures: 0, drawn: 0, memory: 500, processor: second })
   for (const game of [1, 2]) {
     const from = 100 * game - 90
     if (number > 0) say(from, { kind: 'did', what: 'is ready' })
