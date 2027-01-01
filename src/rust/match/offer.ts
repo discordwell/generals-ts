@@ -5,8 +5,8 @@ import type { Rules } from '../../browser/page/rules.ts'
 import { type Asked, usualMatch } from './asked.ts'
 
 const COUNT = 64
-/** Only with &offer in the address, until such a match has been seen on a Mac with its graphics card: once it took all of the memory there. Then this line goes. */
-const isOffered = (): boolean => new URLSearchParams(location.search).has('offer')
+/** On a Mac such a match took up to 8.4 GB of memory, so it is offered only where there may be as much: a browser says 8 for all that a machine has above it, or nothing. And 64 armies want processors. */
+const isOffered = (): boolean => ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8 && navigator.hardwareConcurrency >= 8
 /** The place of whoever plays. All are worth the same. */
 const SEAT = 1
 
