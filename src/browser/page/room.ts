@@ -9,6 +9,7 @@ import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { watchPeople } from './people.ts'
 import type { Rules } from './rules.ts'
+import { hold, isHeld } from './held.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { wordForOthers } from './which.ts'
 
@@ -71,7 +72,6 @@ export function takeLastRoom(): void {
 /** Whether this tab was in the room of the link when it was last here. */
 export const wasInRoom = (): boolean => codeOfLink() !== '' && ofTab.get('room') === codeOfLink()
 
-const LOCK = 'generals-ts seat '
 const SEATS = 'seats'
 /** So many rooms are remembered. */
 const KEPT = 20
@@ -82,20 +82,11 @@ const seats = (): Seat[] => ofBrowser.read<Seat[]>(SEATS) ?? []
 /** Whether this browser has been in the room of the link. */
 export const hasSeat = (): boolean => seats().some(([code]) => code === codeOfLink())
 
-/** Without HTTPS and not on this machine itself, as between two computers at home, a page has neither locks nor the clipboard. */
-const isPlain = !isSecureContext
-
-/** Holds a token for as long as the page is there. Two tabs of a browser are two players. */
-const hold = async (token: string): Promise<boolean> => isPlain || new Promise(resolve => void navigator.locks.request(LOCK + token, { ifAvailable: true }, lock => {
-  resolve(lock !== null)
-  return lock === null ? undefined : new Promise(() => {})
-}).catch(() => resolve(true))) // No locks with all cookies blocked.
-
 /** The token with which this browser was in the room before, unless another tab of it is there with that one. A page that is loaded again gets its own. */
 async function tokenFor(code: string): Promise<string> {
   const mine = ofTab.get('seat')
   const known = seats().filter(([of]) => code !== '' && of === code).map(([, token]) => token)
-  for (const token of [...known.filter(token => token === mine), ...(isPlain ? [] : known)]) if (await hold(token)) return token
+  for (const token of [...known.filter(token => token === mine), ...known]) if (await hold(token)) return token
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
   await hold(token)
   return token
@@ -110,8 +101,7 @@ function speedOfPage(): number {
 /** '' also when he is there in another tab. */
 export async function lastRoom(): Promise<string> {
   const last = ofBrowser.get(LAST) ?? '', token = seats().find(([code]) => code === last.split('#')[0])?.[1]
-  const { held = [] } = isPlain ? {} : await navigator.locks.query().catch(() => ({ held: [] }))
-  return token === undefined || held.some(({ name }) => name === LOCK + token) ? '' : last
+  return token === undefined || await isHeld(token) ? '' : last
 }
 
 let token: Promise<string> | null = null
@@ -228,7 +218,7 @@ export async function linkForOthers(): Promise<string> {
 
 /** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */
 export async function copyText(coming: string | Promise<string>): Promise<void> {
-  if (!isPlain) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(coming).then(text => new Blob([text], { type: 'text/plain' })) })])
+  if (isSecureContext) return navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(coming).then(text => new Blob([text], { type: 'text/plain' })) })])
   const text = await coming
   const field = document.createElement('textarea')
   field.value = text
