@@ -1,34 +1,55 @@
-// What Rust gets of a map that this engine has started: rust/engine/src/handed.rs reads it in the same order.
+// What Rust gets of a map that this engine has started: rust/line/src/handed.rs reads it in the same order.
 
 import {
-  G, type GameLogic, Pro, type VictoryConditions,
+  G, GameInfoToAsciiString, type GameLogic, Pro, type VictoryConditions,
 } from '../engine/all.ts'
-import { savedGame } from './saved.ts'
+import { savedGame, savedRules } from './saved.ts'
+import { writeScripts } from './scripts.ts'
 import { Bytes } from './words.ts'
 
-/** As rust/engine/src/handed.rs reads it. */
-export function handedOver(logic: GameLogic): Uint8Array {
+/** As rust/line/src/handed.rs reads it. */
+export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array | null): Uint8Array {
+  const isNew = beginsThere(logic)
   // Who goes at the end of the next frame would still be in the file.
   logic.processDestroyList()
   const to = new Bytes()
   to.int(G.TheGameInfo?.getSeed() ?? 0)
-  const game = savedGame()
+  const game = isNew ? savedRules() : savedGame(loaded)
   to.int(game.length)
   to.bytes(game)
   const map = G.TheWritableGlobalData!.m_mapName, folder = (G.TheGameState!.isInSaveDirectory(map) ? G.TheGameState!.getSaveGameInfo()!.pristineMapName : map).replace(/[\\/][^\\/]*$/, '')
-  to.list([`${folder}\\map.ini`, `${folder}\\solo.ini`].filter(name => G.TheFileSystem!.doesFileExist(name)), name => {
-    const file = G.TheFileSystem!.openFile(name)!, text = file.readEntireAndClose()
-    to.int(text.length)
-    to.bytes(text)
-  })
+  const filesOf = (...names: string[]): string[] => names.filter(name => G.TheFileSystem!.doesFileExist(`${folder}\\${name}`))
+  const content = (name: string): void => {
+    const bytes = G.TheFileSystem!.openFile(`${folder}\\${name}`)!.readEntireAndClose()
+    to.int(bytes.length)
+    to.bytes(bytes)
+  }
+  to.list(filesOf('map.ini', 'solo.ini'), content)
   handGround(to)
 
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
   to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
   to.int(G.TheVictoryConditions!.m_victoryConditions)
   to.boolean(Pro.repairs !== 0)
+  to.int(steps)
+  to.ascii(isNew ? GameInfoToAsciiString(G.TheGameInfo) : '')
+  const leaf = folder.replace(/^.*[\\/]/, '')
+  to.list(isNew ? [leaf, ...filesOf(`${leaf}.map`, 'map.ini', 'solo.ini')] : [], name => {
+    to.ascii(name)
+    if (name === leaf) to.int(0)
+    else content(name)
+  })
+  to.int(logic.getFrame())
+  const scripts = isNew ? writeScripts(true) : new Uint8Array()
+  to.int(scripts.length)
+  to.bytes(scripts)
   return to.done()
 }
+
+/** A skirmish that has just begun Rust begins by itself. All other games go over as they stand. */
+export const beginsThere = (logic: GameLogic): boolean => logic.isInSkirmishGame() && logic.getFrame() === 1 && G.TheGameInfo === G.TheSkirmishGameInfo
+/** So many steps of the game a second: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
+export const stepsOf = (logic: GameLogic): number => beginsThere(logic) && Pro.repairs !== 0 ? 60 : 30
 
 /** What the game has made of its map: how high each point is */
 function handGround(to: Bytes): void {

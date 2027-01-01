@@ -7,7 +7,7 @@ use xfer::State;
 fields! {
     pub struct Handed, state {
         seed: u32, state;
-        /// A saved game of the original's form, with the blocks of src/rust/beside.ts. What only the picture needs is not in it.
+        /// A saved game of the original's form, with the blocks of src/rust/beside.ts. What only the picture needs is not in it. Where there are `settings` only its rules and its campaign.
         game: Vec<u8>, state;
         /// The map's own rules, map.ini and solo.ini, as far as it has them
         rulesOfMap: Vec<Vec<u8>>, state;
@@ -19,6 +19,15 @@ fields! {
         victoryConditions: i32, state;
         /// It is played with the repairs of docs/repairs.md, so the files are repaired too.
         isRepaired: bool, state;
+        /// So many steps of the game in a second: 30 or 60. The page always has 30 frames.
+        steps: i32, state;
+        /// Of a skirmish that has just begun: what its slots say, as in the head of a recording. Then this engine begins it by itself, and plays as many frames as the page has.
+        settings: Vec<u8>, state;
+        /// The files of its map: it may be one that only the page has. First the name of its folder with nothing, then each by its name.
+        mapFiles: Vec<(Vec<u8>, Vec<u8>)>, state;
+        frame: u32, state;
+        /// CHUNK_Scripts for it: whether the page shows what scripts do, and how long its sounds are
+        scripts: Vec<u8>, state;
     }
 }
 impl Handed {

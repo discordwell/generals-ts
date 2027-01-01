@@ -141,7 +141,8 @@ const steps: Record<string, () => Promise<void>> = {
   async start() {
     await wait(30)
     await shot('start')
-    check((await game.frame()) > 20, 'the game goes on')
+    const steps = await game.ask(() => (Engine.G.TheGameEngine as unknown as { m_logicElsewhere: { steps: number } }).m_logicElsewhere.steps)
+    check((await game.frame()) > 20 && steps === (options.original ? 30 : 60), `the game goes on with ${steps} steps a second`)
   },
   async drive() {
     const [dozer] = await things('KINDOF_DOZER', true)
@@ -187,17 +188,15 @@ const steps: Record<string, () => Promise<void>> = {
     await shot('army')
   },
   async enemy() {
-    // What the computer does by himself
-    const count = async (): Promise<string> => {
-      const all = (await lookAround()).enemies
-      return `${all.filter(it => it.isBuilding).length} buildings and ${all.filter(it => !it.isBuilding).length} units`
-    }
-    const before = (await lookAround()).enemies.length, first = await count()
-    for (let round = 0; round < 6; round++) {
+    // What the computer has done by himself: he begins with a command center and a dozer, and an easy one takes his time.
+    for (let round = 0; round < 8; round++) {
+      const { enemies } = await lookAround(), buildings = enemies.filter(it => it.isBuilding).length
+      console.log(`    frame ${await game.frame()}: he has ${buildings} buildings and ${enemies.length - buildings} units`)
+      if (buildings > 3 && enemies.length - buildings > 3) break
       await wait(600)
-      console.log(`    frame ${await game.frame()}: he has ${await count()}`)
     }
-    check((await lookAround()).enemies.length > before + 2, `the computer builds: ${first}, then ${await count()}`)
+    const { enemies } = await lookAround(), buildings = enemies.filter(it => it.isBuilding).length
+    check(buildings > 3 && enemies.length - buildings > 3, `the computer builds and trains: ${buildings} buildings and ${enemies.length - buildings} units`)
     await shot('enemy')
   },
   async save() {

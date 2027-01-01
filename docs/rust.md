@@ -234,15 +234,20 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 ## In the page
 
 `?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's. `&threads=4` says on how many threads. What this game has asked
-for and nobody has written yet stands in the upper left corner of the page.
+for and nobody has written yet stands in the upper right corner of the page.
 
-- **The one in TypeScript starts the map** and has its first frame. Then `src/rust/logic.ts` hands over a saved game of this moment, and beside it the little that no crate reads yet (`rust/line/src/handed.rs`), and `rust/engine/src/play.rs` has every frame. In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
+- **A skirmish begins in both.** The one in TypeScript has the map's first frame, for the picture. Then `src/rust/handed.ts` hands over what the slots say, and `rust/line/src/game.rs` begins the same game by itself (`rust/start`). Every other game goes over as it stands: a saved game of this moment, and what no such file says
+  (`src/rust/beside.ts`). In `src/engine/gameengine.ts` that is one line: who is called in the place of `GameLogic.UPDATE`.
+- **30 or 60 steps a second:** the page has 30 frames a second, and its clocks count them. A skirmish by the rules Optimized has two steps in each of them (`line::stepsInFrame`), and `rust/engine/src/twins.rs` turns every number of a frame over. A game that goes over as it stands keeps 30. A saved game says how many it has in a block
+  of its own, CHUNK_RustSteps.
+- **Behind its first frame this engine says all that is there.** What stands at the page with the same number and of the same kind stays, and everything else goes.
 - **Its objects are twins from then on:** the control bar and the pointer ask them, but none of them has a turn. In each frame the orders of the players go over (`rust/orders` is GameLogicDispatch.cpp), and what comes back is set on the twins.
 - **Whoever writes to a row is seen without doing anything for it.** `rust/engine/src/twins.rs` looks at all things behind each frame and hands over what is another than before: who is new, who has gone, place, speed, health, status, model conditions, owner, level. A field that windows or pictures
-  need and that is not among them gets a line there and one in `src/rust/logic.ts`.
+  need and that is not among them gets a line there and one in `src/rust/twins.ts`. Most buttons go by what somebody is at: `deeds` there.
 - **What happens and is no thing** (a shot, an effect, a sound, a line of text) a rule says with `show(w, Audience::Thing, Seen::Shot { .. })`, from a turn or a deed. `Audience` says for whom it is.
 - Whenever a game begins, is loaded, or is changed around this engine, all is handed over anew.
-- Fog, radar and whether something may be built at a place are worked out by the twins' own partition manager and path finder until this engine says them.
+- Whether something may be built at a place is worked out by the twins' own path finder: it looks at its zones only while somebody looks for a place.
+- **Still open:** games against others and games that are handed over have 30 steps. The rows of things go to the twins and from there into the picture, and not straight into `rust/draw`.
 
 `node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
 

@@ -20,6 +20,8 @@ page = { path = "../page" }
 players = { path = "../players" }
 rules = { path = "../rules" }
 saves = { path = "../saves" }
+scripts = { path = "../scripts" }
+start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }

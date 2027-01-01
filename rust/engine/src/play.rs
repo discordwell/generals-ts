@@ -17,8 +17,8 @@ pub struct Play {
 impl Play {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: &[u8], threads: usize) -> Play {
         let game = Game::begin(folders, handed, threads);
-        let mut twins = Twins::default();
-        twins.begin(&game.world);
+        // Behind the first frame the page hears of all that is there.
+        let twins = Twins::default();
         let rows = twins.names(&game.world);
         Play { game, twins, rows, bytes: Vec::new() }
     }

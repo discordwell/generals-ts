@@ -3,8 +3,9 @@
 
 use ai::AIUpdateInterfaceMembers;
 use economy::{ProductionUpdate, workOf};
-use enums::{BattlePlanStatus, DozerTask, GUICommandType, KindOfType, ProductionType, TransitionStatus};
+use enums::{BattlePlanStatus, DozerTask, GUICommandType, KindOfType, ModelConditionFlagType, ObjectStatusTypes, ProductionType, TransitionStatus};
 use ground::TerrainLogic;
+use line::stepsInFrame;
 use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
@@ -94,12 +95,16 @@ pub struct Twins {
     players: Vec<Vec<u32>>,
 }
 
+/// A frame of this game, or how many of them, in those of the page. What never comes does not come there either.
+fn frames(w: &World, frame: u32) -> u32 {
+    if frame == u32::MAX { frame } else { frame.div_ceil(stepsInFrame(w)) }
+}
 /// What a player has: first, in every frame, his money, the power that is made and used and until when it is sabotaged. Then how many words follow, none if they are as before: his rank (5), his radars (3), the upgrades that he has and
 /// those that are being made (4 and 4), what stands in the score (9), of each player how many units and buildings of his he has destroyed, and the names of his sciences, in three lists.
 fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     let it = &w[player];
     let (energy, score) = (&it.m_energy, &it.m_scoreKeeper);
-    let first = [it.m_money.m_money, energy.m_energyProduction as u32, energy.m_energyConsumption as u32, energy.m_powerSabotagedTillFrame];
+    let first = [it.m_money.m_money, energy.m_energyProduction as u32, energy.m_energyConsumption as u32, frames(w, energy.m_powerSabotagedTillFrame)];
     let mut to: Vec<u32> = [it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints, it.m_levelUp, it.m_levelDown].map(|it| it as u32).into();
     to.extend([it.m_radarCount as u32, it.m_disableProofRadarCount as u32, it.m_radarDisabled as u32]);
     to.extend(words(it.m_upgradesCompleted.0));
@@ -160,7 +165,13 @@ fn production(w: &World, production: Idx<ProductionUpdate>) -> Vec<u32> {
     let mut to = Vec::new();
     for it in &w[production].m_productionQueue {
         let what = if it.m_type == ProductionType::PRODUCTION_UNIT { it.m_objectToProduce.index() } else { it.m_upgradeToResearch.index() };
-        to.extend([it.m_type.0 as u32, what as u32, it.m_productionID.0 as u32, it.m_percentComplete.to_bits(), it.m_framesUnderConstruction as u32]);
+        to.extend([
+            it.m_type.0 as u32,
+            what as u32,
+            it.m_productionID.0 as u32,
+            it.m_percentComplete.to_bits(),
+            frames(w, it.m_framesUnderConstruction as u32),
+        ]);
         to.extend([it.m_productionQuantityTotal, it.m_productionQuantityProduced, it.m_exitDoor.0].map(|it| it as u32))
     }
     to
@@ -179,7 +190,8 @@ fn powers(w: &W, object: Obj) -> Vec<u32> {
         let shared = power.filter(|it| it.m_sharedNSync).map_or(NOT_SHARED, |power| w[player].getSpecialPowerReadyFrame(power).unwrap_or(0));
         let update = power.and_then(|power| Object::findSpecialAbilityUpdate(w, object, power.m_type));
         let atWork = update.map_or(0, |it| SpecialAbilityUpdate::isInUse(&w[it], power) as u32 | ((w[it].m_specialObjectEntries != 0) as u32) << 1);
-        [it.m_availableOnFrame, it.m_pausedCount as u32, it.m_pausedOnFrame, it.m_pausedPercent.to_bits(), shared, atWork]
+        let frames = |frame| if frame == u32::MAX { frame } else { u32::div_ceil(frame, w.steps() / 30) };
+        [frames(it.m_availableOnFrame), it.m_pausedCount as u32, frames(it.m_pausedOnFrame), it.m_pausedPercent.to_bits(), frames(shared), atWork]
     })
     .collect()
 }
@@ -222,7 +234,9 @@ fn weapons(w: &World, object: Obj) -> [u32; 16] {
     to[0] = set.m_curWeapon.0 as u32;
     for (words, weapon) in to[1..].chunks_mut(5).zip(&set.m_weapons) {
         if let Some(it) = weapon.map(|weapon| &w[weapon]) {
-            words.copy_from_slice(&[it.m_status.0 as u32, it.m_ammoInClip, it.m_whenWeCanFireAgain, it.m_whenPreAttackFinished, it.m_whenLastReloadStarted])
+            let when = [it.m_whenWeCanFireAgain, it.m_whenPreAttackFinished, it.m_whenLastReloadStarted].map(|frame| frames(w, frame));
+            words[..2].copy_from_slice(&[it.m_status.0 as u32, it.m_ammoInClip]);
+            words[2..].copy_from_slice(&when)
         }
     }
     to
@@ -248,7 +262,9 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
     Told {
         id: w.number(object),
         transform,
-        speed: it.m_physics.map_or([0; 3], |physics| coord(&w[physics].m_vel)),
+        speed: it
+            .m_physics
+            .map_or([0; 3], |physics| [w[physics].m_vel.x, w[physics].m_vel.y, w[physics].m_vel.z].map(|it| (it * stepsInFrame(w) as f32).to_bits())),
         health: bodyOf(w, object).map_or([0; 2], |body| [w[body].m_currentHealth, w[body].m_maxHealth].map(f32::to_bits)),
         status: it.m_status.0,
         condition: it.m_modelCondition.0,
@@ -269,14 +285,6 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
 }
 
 impl Twins {
-    /// All that is there now the page knows already, but for what they are at.
-    pub fn begin(&mut self, w: &World) {
-        for object in w.all::<Object>() {
-            let kind = kindOf(w, object);
-            let told = Told { deeds: u32::MAX, weapons: [u32::MAX; 16], commands: AsciiString::default(), ..look(w, object, &kind) };
-            *self.of(object) = Twin { kind, told }
-        }
-    }
     fn of(&mut self, object: Obj) -> &mut Twin {
         let place = object.place();
         if self.twins.len() <= place {
@@ -343,25 +351,28 @@ impl Twins {
                 }
             };
             put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team.0, now.team.1, w[object].m_producerID.0 as u32]);
-            put(now.inside != told.inside, has::INSIDE, &[now.inside]);
-            put(now.transform != told.transform, has::PLACE, &now.transform);
-            put(now.speed != told.speed, has::SPEED, &now.speed);
+            put(isNew || now.inside != told.inside, has::INSIDE, &[now.inside]);
+            put(isNew || now.transform != told.transform, has::PLACE, &now.transform);
+            put(isNew || now.speed != told.speed, has::SPEED, &now.speed);
             // A new level gives a twin another health by itself.
-            put(now.health != told.health || now.level != told.level, has::HEALTH, &now.health);
-            for (bit, now, told) in [(has::STATUS, now.status, told.status), (has::CONDITION, now.condition, told.condition)] {
-                put(now != told, bit, &[words(told & !now), words(now & !told)].concat())
+            put(isNew || now.health != told.health || now.level != told.level, has::HEALTH, &now.health);
+            let (statuses, conditions) = (ObjectStatusTypes::OBJECT_STATUS_COUNT.0, ModelConditionFlagType::MODELCONDITION_COUNT.0);
+            for (bit, now, told, count) in [(has::STATUS, now.status, told.status, statuses), (has::CONDITION, now.condition, told.condition, conditions)] {
+                // Whoever is new at the page has made himself some bits there.
+                let gone = if isNew { !now & ((1 << count) - 1) } else { told & !now };
+                put(isNew || now != told, bit, &[words(gone), words(now & !told)].concat())
             }
             put(!isNew && now.team != told.team, has::TEAM, &[now.team.0, now.team.1]);
-            put(now.level != told.level, has::LEVEL, &[now.level]);
-            put(now.built != told.built, has::BUILT, &now.built);
-            put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
+            put(isNew || now.level != told.level, has::LEVEL, &[now.level]);
+            put(isNew || now.built != told.built, has::BUILT, &now.built);
+            put(isNew || now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
             put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
-            put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
+            put(isNew || now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
             put(now.deeds != told.deeds, has::DEEDS, &[now.deeds]);
             put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 6], &now.powers[..]].concat());
-            put(now.bonus != told.bonus, has::BONUS, &now.bonus);
+            put(isNew || now.bonus != told.bonus, has::BONUS, &now.bonus);
             put(now.disguise != told.disguise, has::DISGUISE, &now.disguise.map(|it| it.wrapping_sub(1)));
-            put(kind.hasWeapons && now.weapons != told.weapons, has::WEAPONS, &now.weapons);
+            put(kind.hasWeapons && (isNew || now.weapons != told.weapons), has::WEAPONS, &now.weapons);
             if now.commands != told.commands {
                 mask |= has::COMMANDS;
                 text(to, &now.commands)
@@ -560,9 +571,9 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend(coord(end));
             text(to, bone)
         }
-        Seen::Particles { system, who, offset, frames } => {
+        Seen::Particles { system, who, offset, frames: long } => {
             begin(to, kind::PARTICLES);
-            to.extend([who.0 as u32, *frames]);
+            to.extend([who.0 as u32, frames(w, *long)]);
             to.extend(coord(offset));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
@@ -571,9 +582,9 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend([who.0 as u32, *isOn as u32]);
             text(to, name)
         }
-        Seen::Animation { who, frames, isLoop } => {
+        Seen::Animation { who, frames: long, isLoop } => {
             begin(to, kind::ANIMATION);
-            to.extend([who.0 as u32, *frames, *isLoop as u32])
+            to.extend([who.0 as u32, frames(w, *long), *isLoop as u32])
         }
         Seen::Flash { who, by } => {
             begin(to, kind::FLASH);
@@ -632,7 +643,7 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend([who, decal.place as u32, decal.player as u32]);
             to.extend(coord(&decal.pos));
             to.extend([decal.radius, t.m_minOpacity, t.m_maxOpacity].map(Real::to_bits));
-            to.extend([t.m_shadowType, t.m_opacityThrobTime, t.m_color as u32, t.m_onlyVisibleToOwningPlayer as u32]);
+            to.extend([t.m_shadowType, frames(w, t.m_opacityThrobTime), t.m_color as u32, t.m_onlyVisibleToOwningPlayer as u32]);
             text(to, &t.m_name)
         }
         Seen::DecalMoves { who, place, pos } => {

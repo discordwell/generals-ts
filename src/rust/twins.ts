@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
@@ -22,21 +22,41 @@ const nothing = (): void => {}
 /** In which areas of the scripts a twin stands nobody asks. */
 export const beTwin = (thing: Thing): void => void (thing.setTriggerAreaFlagsForChangeInPosition = nothing)
 
+/** Its number is free at once: somebody new may have it in the same frame, and would be gone with this one at its end. */
+function remove(logic: GameLogic, thing: Thing): void {
+  logic.destroyObject(thing)
+  thing.setID(ObjectID.INVALID_ID)
+}
+function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, team: Team | null): Thing {
+  logic.setObjectIDCounter(id)
+  const thing = G.TheThingFactory!.newObject(template, team)!
+  // What modules make of themselves when something is made comes from Rust, if at all.
+  for (let extra = id + 1, last = logic.getObjectIDCounter(); extra < last; extra++) {
+    const it = logic.findObjectByID(extra)
+    if (it) remove(logic, it)
+  }
+  beTwin(thing)
+  return thing
+}
+
 /** What Rust says by numbers */
 export interface Kinds { templates: readonly ThingTemplate[]; weapons: readonly (WeaponTemplate | null)[]; upgrades: readonly (UpgradeTemplate | null)[] }
 
-export function readThing(words: Words, logic: GameLogic, kinds: Kinds): void {
+export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   const { templates } = kinds
   const id = words.int, mask = words.int
-  let thing = logic.findObjectByID(id)
+  let thing = logic.findObjectByID(id), isMade = false
   if (mask & NEW) {
     const template = templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
-    logic.setObjectIDCounter(id)
-    thing = G.TheThingFactory!.newObject(template, team)
-    beTwin(thing)
+    if (thing && thing.getTemplate()!.getFinalOverride() === template) {
+      // At the beginning the same stands here already.
+      if (thing.getTeam() !== team) thing.setTeam(team)
+    } else {
+      if (thing) remove(logic, thing)
+      thing = make(logic, id, template, team)
+      isMade = true
+    }
     thing.setProducer(logic.findObjectByID(maker))
-    // What modules make of themselves when something is made comes from Rust, if at all.
-    for (let extra = id + 1; extra < logic.getObjectIDCounter(); extra++) logic.destroyObject(logic.findObjectByID(extra))
   }
   if (!thing) throw new Error(`Rust knows a thing ${id} that is not here.`)
   if (mask & INSIDE) putInside(thing, logic.findObjectByID(words.int))
@@ -105,11 +125,12 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): void {
     body.m_currentHealth = health
     if (thing.isKindOf(KindOfType.KINDOF_BRIDGE)) seeBridge(thing)
   }
-  if (mask & NEW && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+  if (isMade && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
     // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.
     if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) G.TheTerrainLogic!.flattenTerrain(thing)
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(thing)
   }
+  return thing
 }
 
 function putInside(rider: Thing, container: Thing | null): void {

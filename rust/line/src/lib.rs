@@ -2,5 +2,6 @@
 
 mod game;
 mod handed;
+mod shelf;
 pub use game::*;
 pub use handed::*;

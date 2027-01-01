@@ -6,20 +6,20 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
-  type WeaponTemplate, WWMath, XferMode, isNetworkGame,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, SaveCode, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
-import { handedOver } from './handed.ts'
+import { handedOver, stepsOf } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { beginsNow, isOrder, isOurs, nameEngine, record } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
-import { withBlocksOf } from './saved.ts'
+import { stepsOfFile, withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
@@ -83,6 +83,11 @@ export class RustLogic {
   /** As Rust numbers them. */
   private kinds: Kinds = { templates: [], weapons: [], upgrades: [] }
 
+  /** Of the game that runs, a second: 30 or 60. The frames here are always 30. */
+  steps = 30
+  /** The file of a game that Rust has saved and that is just loaded. It goes on from there, and no frame runs here. */
+  private loaded: Uint8Array | null = null
+
   private readonly program: Program
   private readonly threads: number
   private readonly complaints: string[]
@@ -103,12 +108,15 @@ export class RustLogic {
   UPDATE(): void {
     const logic = G.TheGameLogic!
     if (beginsNow(logic, this.frame)) this.begin(logic)
+    if (this.loaded && isOurs(logic)) this.begin(logic)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
     logic.UPDATE()
     if (this.frame !== -1) this.tellMissing([])
     this.frame = -1
-    if (isOurs(logic)) this.begin(logic)
+    if (!isOurs(logic)) return
+    this.steps = stepsOf(logic)
+    this.begin(logic)
   }
 
   /** For tests: the kinds of the last orders. */
@@ -173,21 +181,30 @@ export class RustLogic {
     const state = G.TheGameState!, { loadGame, xferSaveData } = state
     state.loadGame = game => {
       this.frame = -1
-      return loadGame.call(state, game)
+      const file = XferDisk.files.get(state.getFilePathInSaveDirectory(game.filename)), steps = file ? stepsOfFile(file) : 0
+      const code = loadGame.call(state, game)
+      if (steps !== 0 && code === SaveCode.SC_OK) {
+        this.loaded = file!.slice()
+        this.steps = steps
+        G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / steps
+      }
+      return code
     }
     state.xferSaveData = (xfer, which) => {
       const write = (): void => xferSaveData.call(state, xfer, which)
       if (this.frame === -1 || xfer!.getXferMode() !== XferMode.XFER_SAVE || which !== SnapshotType.SNAPSHOT_SAVELOAD) return write()
       const size = this.exports.play_save()
       if (size === 0) throw new Error(this.complaints.splice(0).join('\n'))
-      withBlocksOf(this.bytesOf(size), write)
+      withBlocksOf(this.bytesOf(size), this.steps, write)
     }
   }
 
   private begin(logic: GameLogic): void {
     if (!this.hasHooks) this.hook()
     forgetDecals()
-    this.put(handedOver(logic))
+    this.put(handedOver(logic, this.steps, this.loaded))
+    this.loaded = null
+    this.isFirst = true
     const names = this.call(() => this.exports.play_begin(this.threads))
     const templates = Array.from({ length: names.int }, () => {
       const id = names.int, name = names.text, template = G.TheThingFactory!.findTemplate(name)
@@ -277,6 +294,8 @@ export class RustLogic {
     manager.m_crowd?.settle()
   }
 
+  /** Behind the first frame Rust says all that is there. Whatever else stands here goes. */
+  private isFirst = false
   private read(words: Words, logic: GameLogic): void {
     for (let left = words.int; left > 0; left--) {
       const thing = logic.findObjectByID(words.int)
@@ -287,7 +306,10 @@ export class RustLogic {
       thing.getContain()?.removeAllContained()
       logic.destroyObject(thing)
     }
-    for (let left = words.int; left > 0; left--) readThing(words, logic, this.kinds)
+    const all = new Set<Thing>()
+    for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
+    if (this.isFirst) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!all.has(it)) logic.destroyObject(it)
+    this.isFirst = false
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
     readFog(words)

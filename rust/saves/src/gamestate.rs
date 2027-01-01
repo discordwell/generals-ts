@@ -149,6 +149,10 @@ impl Kept {
             ..Default::default()
         }
     }
+    /// What the page knows of a game that has begun here: by which rules it is played, and which campaign it belongs to.
+    pub fn know(&mut self, page: SavedGame) {
+        self.game = page.beside(std::mem::take(&mut self.game))
+    }
 }
 impl One for Kept {
     const NUMBER: usize = ones::KEPT;
