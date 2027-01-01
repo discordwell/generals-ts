@@ -172,8 +172,6 @@ const MOST_MISSING = 5
 const SAVES = 180_000
 const nameOfBattle = (seconds: number): string => `battle-${new Date().toLocaleDateString('sv')}-${Math.floor(seconds / 3600)}h${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}.generals`
 
-/** So many slow players have a line of their own, or with many of them the bar covers the game. */
-const MOST_SLOW = 3
 
 /** What the worker says of the room. The code is '' outside, and that of the first room in one beside it. */
 export interface InRoom {
@@ -212,8 +210,8 @@ export interface InRoom {
   asking: readonly Asking[]
   /** The next match is one that was saved, so far in, and these have not come yet. */
   battle: { time: string; missing: readonly string[] } | null
-  /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
-  slow: { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[]
+  /** This player's computer does not keep up with the game. */
+  isSlow: boolean
   /** What this player's army does while he is not back yet. */
   without: string
   /** The time of the game from which the host can let it go on. Null: there is none, or he is not the host. */
@@ -402,29 +400,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const bar = document.createElement('progress')
   const slow = document.createElement('span')
   slow.className = 'slow'
-  const slowOnes = new Map<string, HTMLElement>(), moreSlow = document.createElement('span')
-  /** The line of somebody, and the button in it, stay the same ones while the seconds run: a click that is on its way must not get lost. */
-  function showSlow(all: InRoom['slow']): void {
-    slow.hidden = all.length === 0
-    const others = all.filter(({ isMine }) => !isMine), left = others.length - MOST_SLOW
-    const lines = [...all.filter(({ isMine }) => isMine), ...others.slice(0, MOST_SLOW)].map(({ slot, name, time, isMine, canVote }) => {
-      const key = `${slot} ${name} ${canVote}`, line = slowOnes.get(key) ?? document.createElement('span')
-      if (!slowOnes.has(key)) line.append(document.createElement('span'), ...(canVote ? [' ', button(`Go on without ${name}`, () => {
-        link.send('without', slot)
-        canvas.focus()
-      })] : []))
-      slowOnes.set(key, line)
-      const words = `${isMine ? 'Your computer is too slow. Close other programs.' : `${name} has a slow computer.`}${time === '' ? '' : ` ${time}.`}`
-      if (line.firstChild!.textContent !== words) line.firstChild!.textContent = words
-      return line
-    })
-    if (left > 0) {
-      moreSlow.textContent = `And ${left} more.`
-      lines.push(moreSlow)
-    }
-    if (lines.some((line, i) => slow.children[i] !== line) || slow.children.length !== lines.length) slow.replaceChildren(...lines)
-    for (const [key, line] of slowOnes) if (!lines.includes(line)) slowOnes.delete(key)
-  }
+  slow.textContent = 'Your computer is too slow. Close other programs.'
   const moved = document.createElement('span')
   moved.className = 'slow'
   moved.hidden = true
@@ -547,7 +523,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -558,7 +534,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   rules.onChange = showTournament
   link.on<InRoom>('room', async said => {
     const { code } = now
-    showSlow(said.slow.filter(({ slot }) => !said.gone.some(other => other.slot === slot))) // Who is waited for stands at the upper edge already.
+    slow.hidden = !said.isSlow
     isAtSecond = said.isAtSecond
     if (said.isHost && isAtSecond !== now.isAtSecond) moved.hidden = !isAtSecond
     without.hidden = said.without === ''

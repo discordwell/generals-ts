@@ -33,7 +33,6 @@ import { dealt } from '../net/dealt.ts'
 import { startsIn } from '../net/beside.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
-import { Patience } from '../net/patience.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
 import { type Army, type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
@@ -310,7 +309,6 @@ export class LANRoom {
   private m_playsSince = 0
   private m_wasLoading = false
   private m_gone: readonly Gone[] = []
-  private m_patience: Patience | null = null
   /** What this player's army does without him, or null. */
   private m_without: 'computer' | 'stands' | null = null
   /** The game goes on from this frame of the one before, and nobody has been told yet. */
@@ -446,21 +444,18 @@ export class LANRoom {
     if (this.m_room!.phase !== 'playing') this.m_playsSince = 0
     else if (isNews && this.m_wasLoading) this.m_playsSince = now
     this.m_wasLoading = this.m_room!.phase === 'loading'
-    this.m_patience?.see(this.m_lobby.speed * 100, passed)
     const { held } = this.m_room!
     this.m_pauseLeft = held === this.m_heldBefore ? Math.max(0, this.m_pauseLeft - passed) : held?.left ?? 0
     this.m_heldBefore = held
     for (const { place, left } of this.m_room!.seats) if (place < SLOTS) this.m_left[place] = isNews ? left : this.m_left[place]! - passed * this.lossBy(place)
   }
-  /** The part of the time that a slot loses of its own, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
+  /** The part of the time that a slot loses of its own, as the relay counts it (Game.count in src/net/game.ts). */
   private lossBy(slot: number): number {
-    const { held, slow, phase, seats } = this.m_room!
+    const { held, phase, seats } = this.m_room!
     const { progress } = this.m_lobby
     if (phase === 'loading') return seats[slot]!.loaded < 100 ? 1 : 0
     if (this.isLosing(slot)) return held?.reason === 'pause' || (slot === this.m_room!.me && progress.closed - progress.ran <= NEAR) ? 0 : 1
-    if (held) return held.reason !== 'pause' && held.slots.includes(slot) ? 1 : 0
-    const playing = seats.filter(({ place, kind, isHere, isOut }) => place < SLOTS && kind === 'player' && isHere && !isOut)
-    return slow.includes(slot) && slow.length * 2 <= playing.length && !this.m_patience?.isBearable ? 1 - this.m_lobby.speed : 0
+    return held !== null && held.reason !== 'pause' && held.slots.includes(slot) ? 1 : 0
   }
   /** The others go on without him, but his time runs until he is back, and then he has lost. */
   private isLosing(slot: number): boolean {
@@ -733,14 +728,10 @@ export class LANRoom {
   }
   /** For whom the clock stands still. The original has a window for it in the middle of the picture, whose button to leave the game lies under the mouse of whoever is fighting. Here the page says it at the edge (src/browser/page/room.ts). */
   getGone(): readonly Gone[] { return this.m_gone }
-  /** Those whose machines hold up the game, this player himself too. The game goes on meanwhile, so no window opens for them. `time` is '' when it is nobody's fault. */
-  getSlow(): { slot: number; name: string; time: string; isMine: boolean; canVote: boolean }[] {
-    const { slow, seats, me } = this.m_room!
-    const mine = this.mySeat()
-    if (!mine || me >= SLOTS || mine.isOut || this.m_isLost || this.looksOn()) return []
-    return seats.filter(({ place }) => slow.includes(place) && (place !== me || this.lossBy(me) > 0)).map(({ place, name }) => ({
-      slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', isMine: place === me, canVote: place !== me && !mine.without.includes(place),
-    }))
+  /** This player's machine does not keep up. The others notice nothing of it, and read nothing. */
+  isSlow(): boolean {
+    const { slow, me } = this.m_room!, mine = this.mySeat()
+    return mine !== undefined && me < SLOTS && !mine.isOut && !this.m_isLost && !this.looksOn() && slow.includes(me)
   }
   /** For as long as it lasts, for all who are there and for whoever looks at somebody's screen. */
   private sayPause(): string {
@@ -1211,7 +1202,6 @@ export class LANRoom {
     const { me, seats } = this.m_room!, hasCome = me < SLOTS && setup.seats[me]?.kind === 'computer'
     startNetworkGame(game, isOut || me >= SLOTS ? -1 : me, this.m_lobby)
     this.m_without = hasCome && seats[me]!.isLetGo ? 'computer' : null
-    this.m_patience = new Patience(setup)
     this.m_hasCome.clear()
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
     G.TheNetwork!.onChange = change => this.OnChange(change)

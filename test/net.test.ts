@@ -334,26 +334,23 @@ test('the others wait for a player who is gone until more than half of them go o
   assert.equal(table.robots[3]!.states[600], table.robots[0]!.states[600])
 })
 
-test('the others can go on without a machine that is too slow, and it counts again when it has caught up', () => {
-  const table = new Table(2)
-  const slow = table.join({}, { frame: 80 })
-  table.start()
-  table.wait(5)
-  const before = table.frame()
-  table.wait(10)
-  assert.deepEqual(table.room().slow, [2])
-  assert.ok(table.frame() - before < 200)
-  for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
-  table.wait(3)
-  assert.equal(table.room().seats[2]!.isLetGo, false, 'he has not cost them enough yet')
-  table.wait(30)
-  const frame = table.frame()
-  table.wait(10)
-  assert.ok(table.frame() - frame > 290, `${table.frame() - frame} frames`)
-  assert.deepEqual([table.room().slow, table.room().seats[2]!.isLetGo], [[], true])
-  slow['machine'].frame = 3
-  table.wait(20)
-  assert.equal(table.room().seats[2]!.isLetGo, false)
+test('one slow machine costs the others nothing, however few they are: its player has his army until he is far behind, then a computer leads it until he keeps up again', () => {
+  for (const count of [2, 3, 5, 8]) {
+    const table = new Table(count), slow = table.robots[count - 1]!
+    table.start()
+    const before = table.frame()
+    table.wait(15)
+    slow['machine'].frame = 80
+    table.wait(15)
+    assert.deepEqual([table.room().slow, changesOf(table.robots[0]!)], [[count - 1], []])
+    table.wait(30)
+    assert.deepEqual([changesOf(table.robots[0]!), table.room().held], [[`${count - 1} computer`], null])
+    slow['machine'].frame = 3
+    table.wait(20)
+    assert.deepEqual([...new Set(table.robots.map(robot => changesOf(robot).join()))], [`${count - 1} computer,${count - 1} back`])
+    assert.ok(table.frame() - before >= 79 * 30, `${table.frame() - before} frames in 80 seconds with ${count} players`)
+    assert.deepEqual([table.room().slow, slow.states[600]], [[], table.robots[0]!.states[600]])
+  }
 })
 
 test('when the machine of one is too slow for 60 steps a second all go on with 30 from the same frame on, without a wait, until it can do more or is gone', () => {
@@ -398,21 +395,6 @@ test('when the time of somebody who is gone is up a computer plays for him, in t
   table.wait(15)
   assert.deepEqual(table.robots.map(({ changes }) => changes.map(({ frame }) => frame)), Array(3).fill(table.robots[0]!.changes.map(({ frame }) => frame)))
   assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['1 computer', '1 back']))
-})
-
-test('whoever was gone or too slow is back also when the clock never goes at full speed, since the machine of another one holds it up', () => {
-  for (const isSlow of [false, true]) {
-    const table = new Table(4)
-    table.robots[3]!['machine'].frame = 38
-    if (isSlow) table.robots[1]!['machine'].frame = 80
-    table.start()
-    if (isSlow) table.wait(100)
-    else away(table, 1, 40)
-    assert.deepEqual(changesOf(table.robots[0]!), ['1 computer'])
-    table.robots[1]!['machine'].frame = 3
-    table.wait(40)
-    assert.deepEqual(changesOf(table.robots[0]!), ['1 computer', '1 back'])
-  }
 })
 
 test('whoever has used up his time in the whole game is no longer waited for', () => {
@@ -482,20 +464,19 @@ test('in a tournament whoever is gone for too long has lost, but not sooner beca
   assert.ok(table.robots[1]!.events.some(event => event.includes('"over"')))
 })
 
-test('whoever was too slow does not lose once he keeps up, although the others wanted to go on without him', () => {
+test('where one loses who is gone for too long a slow machine has as long to be back with the others when it is far behind', () => {
   for (const heals of [true, false]) {
     const table = new Table(2)
     const slow = table.join({}, { frame: 80 })
     table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 10, inAll: 60, then: 'lost' } })
     table.wait(1)
     table.start()
-    for (let time = 0; time < 40 && changesOf(table.robots[0]!).length === 0; ++time) {
-      for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
-      table.wait(1)
-    }
+    const before = table.frame()
+    for (let time = 0; time < 60 && changesOf(table.robots[0]!).length === 0; ++time) table.wait(1)
     if (heals) slow['machine'].frame = 3
     table.wait(60)
     assert.deepEqual(changesOf(table.robots[0]!), ['2 stands', heals ? '2 back' : '2 lost'])
+    assert.ok(table.frame() - before > 60 * 30)
   }
 })
 
@@ -515,18 +496,19 @@ test('nobody loses while no other player is there to wait for him', () => {
   assert.deepEqual([changesOf(table.robots[0]!), table.room().phase], [[], 'playing'])
 })
 
-test('a machine that is too slow uses up the time of its player, but not when most machines are', () => {
+test('only when more than half of all machines are too slow the clock goes as the one in the middle can, and nobody loses his army', () => {
   const played = [1, 2].map(count => {
     const table = new Table(3)
     for (const robot of table.robots.slice(-count)) robot['machine'].frame = 80
     table.start()
+    const before = table.frame()
     table.wait(100)
-    return changesOf(table.robots[0]!)
+    return [changesOf(table.robots[0]!), Math.round((table.frame() - before) / 1000)]
   })
-  assert.deepEqual(played, [['2 computer'], []])
+  assert.deepEqual(played, [[['2 computer'], 3], [[], 1]])
 })
 
-test('the clock waits for the last half of the players, however slow their machines are, until the others want to go on without one', () => {
+test('the clock goes as slow as the last half of the players needs', () => {
   const table = new Table(4)
   table.start()
   for (const robot of table.robots.slice(1).reverse()) {
@@ -535,12 +517,9 @@ test('the clock waits for the last half of the players, however slow their machi
   }
   assert.deepEqual(changesOf(table.robots[0]!), ['3 computer', '2 computer'])
   assert.ok(table.frame() - table.frame(1) < 150)
-  for (const { client } of table.robots) client.tell({ kind: 'without', slot: 1, is: true })
-  table.wait(60)
-  assert.deepEqual(changesOf(table.robots[0]!), ['3 computer', '2 computer', '1 computer'])
 })
 
-test('the clock waits for the last half of the players also when the time of two runs out at once', () => {
+test('the clock goes as slow as the last half of the players needs also when two fall behind at once', () => {
   const table = new Table(6)
   table.start()
   for (const robots of [[5], [4], [1, 2]]) {
@@ -567,16 +546,6 @@ test('from five players on nobody stands still for longer than two seconds when 
     return [stood > 2, changesOf(table.robots[0]!)]
   })
   assert.deepEqual(standing, [[true, []], [false, ['4 computer', '4 back']]])
-})
-
-test('a machine far below half speed is borne with for half a minute also where nobody stands still for longer than two seconds', () => {
-  const table = new Table(5)
-  table.start()
-  table.robots[4]!['machine'].frame = 80
-  table.wait(40)
-  assert.ok(table.frame() - table.frame(4) < 60)
-  table.wait(60)
-  assert.deepEqual(changesOf(table.robots[0]!), ['4 computer'])
 })
 
 test('nobody loses his army or the game before he has played its first ten seconds, however slow his machine is at the start', () => {
@@ -648,24 +617,7 @@ test('whoever has used up his time and stumbles again and again keeps his army, 
   assert.deepEqual(changesOf(table.robots[0]!), ['4 computer', '4 back'])
 })
 
-test('where few play a machine at more than half speed costs its player nothing, but the others can go on without him, and he is back when it does nearly full speed', () => {
-  const table = new Table(3)
-  table.robots[2]!['machine'].frame = 55
-  table.start()
-  table.wait(300)
-  assert.deepEqual([changesOf(table.robots[0]!), table.room().slow, table.frame() - table.frame(2) < 30], [[], [2], true])
-  for (const { client } of table.robots.slice(0, 2)) client.tell({ kind: 'without', slot: 2, is: true })
-  table.wait(60)
-  assert.deepEqual(changesOf(table.robots[0]!), ['2 computer'])
-  assert.ok(table.frame() - table.frame(2) > 500)
-  table.robots[2]!['machine'].frame = 36
-  const frame = table.frame()
-  table.wait(300)
-  assert.deepEqual(table.robots.map(changesOf), Array(3).fill(['2 computer', '2 back']))
-  assert.ok(table.frame() - frame > 300 * 24, 'the others do not feel it')
-})
-
-test('among more than eight, and in a tournament, a machine at more than half speed uses up the time of its player', () => {
+test('a machine at more than half speed falls behind too, and then a computer has its army, or in a tournament it loses', () => {
   const ends = [9, 3].map(count => {
     const table = new Table(1)
     table.robots[0]!.client.tell({ kind: 'slots', count: 9 })
@@ -673,10 +625,10 @@ test('among more than eight, and in a tournament, a machine at more than half sp
     table.wait(1)
     for (let index = 1; index < count; ++index) table.join({}, { frame: index === 1 ? 55 : 4 })
     table.start()
-    table.wait(100)
+    table.wait(150)
     return changesOf(table.robots[0]!)
   })
-  assert.deepEqual(ends, [['1 computer'], ['1 lost']])
+  assert.deepEqual(ends, [['1 computer'], ['1 stands', '1 lost']])
 })
 
 test('a game does not end when the lines of all its players break off for a while and somebody watches', () => {

@@ -276,8 +276,9 @@ export class Relay {
       if (!peer.member) this.enter(connection, peer, content, now)
       if (peer.member?.connection === connection) peer.room!.receive(peer.member, content, now)
     } catch (error) {
-      if (!(error instanceof Malformed || error instanceof OtherProtocol)) throw error
-      this.close(connection, error instanceof Malformed ? 'malformed' : 'version', now)
+      if (error instanceof Malformed || error instanceof OtherProtocol) this.close(connection, error instanceof Malformed ? 'malformed' : 'version', now)
+      else if (peer.room) this.meet(error, peer.room, now)
+      else throw error
     }
   }
   private close(connection: Connection, reason: Closed, now: number): void {
@@ -347,6 +348,12 @@ export class Relay {
     return kept
   }
 
+  /** A fault of ours in one room must not end the games of the others, in its round or when it hears a letter. */
+  private meet(fault: unknown, room: RelayRoom, now: number): void {
+    console.error(fault)
+    const kept = this.rooms.get(room.code)
+    if (kept?.room === room && !this.mend(kept, now)) this.end(kept)
+  }
   /** Says when it wants to be called again. */
   step(now: number): number {
     this.ahead = this.wall() - now
@@ -355,9 +362,7 @@ export class Relay {
       try {
         kept.room.step(now)
       } catch (error) {
-        // A fault in one room must not end the games of the others.
-        console.error(error)
-        if (!this.mend(kept, now)) this.end(kept)
+        this.meet(error, kept.room, now)
       }
       next = Math.min(next, kept.room.wakes)
     }

@@ -271,6 +271,10 @@ export interface Machine {
   draw: number
   /** Milliseconds for loading the map. */
   load: number
+  /** Again and again something holds it up, and a frame takes longer: from one time to the next, for how long, and how much a frame takes then, all in milliseconds. */
+  spells?: { every: number; lasts: number; frame: number }
+  /** And so it is when the game begins, for so many milliseconds. */
+  begins?: { lasts: number; frame: number }
 }
 export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, draw: 0, load: 3000 }
 
@@ -372,6 +376,8 @@ export class Robot {
   isFlooding = false
   private movedAt: number = 0
   private loadedAt: number = Infinity
+  /** When he had the map. */
+  beganAt: number = 0
   /** The state that goes from one machine to another has so many bytes, all of them made of the one number that it is here. 0: this engine cannot do that. */
   stateSize = 0
   /** In this frame something goes wrong in this machine. */
@@ -400,8 +406,14 @@ export class Robot {
     this.setup = null
     this.isReloaded = true
   }
+  /** What a frame takes this machine now. */
+  private costOf(now: number): number {
+    const { frame, spells, begins } = this.machine, plays = now - this.beganAt
+    if (begins && plays < begins.lasts) return begins.frame
+    return spells && plays % spells.every > spells.every - spells.lasts ? spells.frame : frame
+  }
   private play(now: number): number {
-    const { client, machine } = this
+    const { client, machine } = this, cost = this.costOf(now)
     client.step()
     for (const event of client.events()) this.events.push(`${Math.round(now)} ${JSON.stringify(event)}`)
     if (!client.setup) return 0
@@ -420,7 +432,7 @@ export class Robot {
     if (now >= this.loadedAt) {
       this.loadedAt = Infinity
       client.loaded(100)
-      this.movedAt = now
+      this.movedAt = this.beganAt = now
     }
     // As in the page: a game begins with its first frame, and only one that has begun takes a state.
     const state = this.states.length > 1 ? client.state() : null
@@ -434,12 +446,12 @@ export class Robot {
       this.orders = []
       this.isReloaded = true
       client.took(number)
-      return machine.frame
+      return cost
     }
     const isHeld = client.room?.held !== null
     // As GameEngine.updateLogic does it: a picture at least each 66 ms, unless he is far behind.
     const due = client.due(now, 8)
-    const frames = client.progress.closed - client.progress.ran > 90 ? due : Math.min(due, Math.max(1, Math.floor((66 - machine.draw) / machine.frame)))
+    const frames = client.progress.closed - client.progress.ran > 90 ? due : Math.min(due, Math.max(1, Math.floor((66 - machine.draw) / cost)))
     for (let count = 0; count < frames; ++count) {
       const frame = this.states.length
       const entries = client.take(frame)!
@@ -478,7 +490,7 @@ export class Robot {
       const size = this.world.random() < 0.03 ? 4000 : 8 + Math.floor(this.world.random() * 50)
       this.give(this.world.bytes(size))
     }
-    return machine.draw + frames * machine.frame
+    return machine.draw + frames * cost
   }
   give(...orders: Uint8Array[]): void {
     for (const order of orders) this.orders.push({ at: this.world.now, sum: sumOf(order) })

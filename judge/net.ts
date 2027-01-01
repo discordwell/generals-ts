@@ -138,6 +138,11 @@ const scenes: Scene[] = [
     players: [0, 1, 2].map(index => ({ line: usual(50, 0, { up: new Narrow(5), down: new Narrow(50) }), stateSize: 2 << 20, ...(index === 2 && { reloads: 50 * MINUTE }) })),
   },
   { name: '3 players, one machine at half speed', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 66 } }] },
+  ...[2, 8].map((count): Scene => ({
+    // As an old laptop was seen in a room of eight (docs/old-laptop.md).
+    name: `${count} players, one machine does 12 frames a second for 5 seconds of each 90, and 8 for the first 20`,
+    players: Array.from({ length: count }, (_, i) => ({ line: usual(50), ...(i === count - 1 && { machine: { frame: 14, spells: { every: 90_000, lasts: 5000, frame: 83 }, begins: { lasts: 20_000, frame: 125 } } }) })),
+  })),
   { name: '3 players, one machine at nine tenths', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 37 } }] },
   { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), comes: 2 * MINUTE }], watch: 60 },
 ]
@@ -466,21 +471,24 @@ else if (values.crowd) {
   crowd(players, { each, inAll, then: 'computer' }, times, longest, Number(values.seed))
 }
 else {
-  const rows = ['| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |', '|---|---|---|---|---|---|']
+  const rows = ['| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | The game went at, % of full speed | KB a second for a player: up, down | The same |', '|---|---|---|---|---|---|---|']
   console.log(rows.join('\n'))
   for (const scene of scenes) {
     if (!scene.name.includes(values.only) || (values.write && WAYS.slice(1).some(([way]) => scene.name.endsWith(way)))) continue
     const time = Number(values.minutes) * MINUTE
     const { robots, traffic } = play(scene, time, Number(values.seed))
     const frame = difference(robots)
-    const isShort = robots.map(robot => robot.client.progress).some(({ ran, closed }) => closed - ran > 30)
+    // But for a machine that can do less than that.
+    const isShort = robots.some(({ client: { progress: { ran, closed } } }, index) => closed - ran > 30 && (scene.players[index]!.machine?.frame ?? 0) < 1000 / FRAMES_PER_SECOND)
     if (frame !== null || isShort) process.exitCode = 1
+    // From the moment at which the first one has the map until all is over, and with the time that somebody was waited for.
+    const speed = Math.round(100 * (robots[0]!.client.progress.closed / FRAMES_PER_SECOND) / ((time + 5 * SECOND - robots[0]!.beganAt) / SECOND))
     const row = (name: string, some: Robot[]): void => {
       const delays = some.flatMap(robot => robot.delays), stalls = some.flatMap(robot => robot.stalls)
       const hours = some.length * time / (60 * MINUTE), seconds = robots.length * time / SECOND
       const kilobytes = (['up', 'down'] as const).map(direction => (traffic.reduce((sum, one) => sum + one[direction], 0) / seconds / 1000).toFixed(1)).join(', ')
       const delay = delays.length > 0 ? `${Math.round(part(delays, 0.5))}, ${Math.round(part(delays, 0.95))}` : ''
-      rows.push(`| ${name} | ${delay} | ${Math.round(stalls.length / hours)}, ${Math.round(part(stalls, 1))} | ${(some[0]!.held / 1000).toFixed(1)} | ${kilobytes} | ${frame !== null ? `NO, frame ${frame}` : isShort ? 'NOT ALL' : 'yes'} |`)
+      rows.push(`| ${name} | ${delay} | ${Math.round(stalls.length / hours)}, ${Math.round(part(stalls, 1))} | ${(some[0]!.held / 1000).toFixed(1)} | ${speed} | ${kilobytes} | ${frame !== null ? `NO, frame ${frame}` : isShort ? 'NOT ALL' : 'yes'} |`)
       console.log(rows.at(-1))
     }
     const special = robots.filter((_, index) => scene.players[index]!.machine || scene.players[index]!.reloads || scene.players[index]!.line.breaks || scene.players[index]!.comes)

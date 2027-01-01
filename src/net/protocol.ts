@@ -98,7 +98,7 @@ export interface Seat {
   isOut: boolean
   /** Nobody waits for him: the others went on without him, and he has not caught up yet. */
   isLetGo: boolean
-  /** Milliseconds that the others still wait for him. They run while the clock stands still for him, and a part of them while it goes too slow for the others to bear with (patience.ts). */
+  /** Milliseconds that the others still wait for him. They run while the clock stands still for him. */
   left: number
   asksPause: boolean
   /** He plays in a room beside this one (beside.ts), and keeps his place here. Nobody waits for him. */
@@ -138,7 +138,7 @@ export interface Room {
   game: number
   seed: number
   held: Held | null
-  /** The slots whose machines are so slow that the clock goes slower for all. The others can go on without them too. */
+  /** The slots whose machines do not keep up. The clock goes on without them, and only they themselves are told. */
   slow: readonly number[]
   wait: Waiting
   /** Seconds that those who watch are behind the game. Null: nobody but the host may watch. */
@@ -295,7 +295,7 @@ export const upLetter = message({
   leave: { game: uint },
   /** The clock stands still when all players ask for it, and goes on when all have taken it back, or half a minute after the first one. */
   pause: { is: flag },
-  /** Go on without this slot, for which the clock stands still or goes slower, before his time is up. It happens when more than half of the others want it and he has kept them waiting for long enough (SOONER in game.ts). */
+  /** Go on without this slot, for which the clock stands still, before his time is up. It happens when more than half of the others want it and he has kept them waiting for long enough (SOONER in game.ts). */
   without: { slot, is: flag },
   /** Asks for a file that somebody in the room has. */
   want: { name },

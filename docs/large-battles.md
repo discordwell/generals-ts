@@ -168,8 +168,7 @@ Time in which a map was loaded or nobody saw the page is none of the game (`Fram
 
 With 57 ms for each picture and 22 for each frame, which was half of full speed when the picture came first, it is full speed now, with 6 tapes a second. Where another worker draws, the screen still shows up to 60 pictures between them.
 
-Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for all to what the slowest machine can do (`Game.hold` in `src/net/game.ts`),
-and comes back to full speed some seconds after it can do more.
+Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for nobody, unless more than half of all machines cannot do more ([multiplayer.md](multiplayer.md#the-relay-sets-the-pace)).
 
 Before the picture gave way, on an Apple M4 Max, 1440 by 900, with a later and a sooner picture:
 

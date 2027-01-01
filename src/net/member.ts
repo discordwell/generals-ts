@@ -125,6 +125,8 @@ export class Member {
   sentAt: number = -Infinity
   /** The clock stands still for him. */
   isWaitedFor = false
+  /** His page has to play all of the game first, since he has opened it in the middle of it: as if he were gone. */
+  comesAnew = false
   /** Has played the first seconds of this game, and was with the others after them. */
   hasPlayed = false
   wasThere = false
@@ -147,8 +149,6 @@ export class Member {
   /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */
   lost = new Toll()
   waited = new Toll()
-  /** The part of that in which the clock only went slower, where few play. */
-  slowed = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
   /** His machine bears 60 steps a second, as far as he has said, and when he last said that it does not. */
@@ -156,8 +156,8 @@ export class Member {
   slowAt: number = -Infinity
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
-  /** It was for his slow machine, and the others bear with it: until he is back the clock goes a little slower for him, as long as nobody feels it. */
-  isHelpedBack = false
+  /** Since when his machine has been some frames behind without a moment in which it was not. */
+  slowSince = Infinity
   readonly talk: Talk
   owesConfirm = false
   /** What he has asked at `at`, until it is answered. */
@@ -211,6 +211,7 @@ export class Member {
     if (this.frames) this.frames.more = this.letters.more
     this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
     this.isWaitedFor = this.isToldOver = this.hasLeft = this.isParted = false
+    this.comesAnew = game !== null && game.closed > 0
     this.takesUpUntil = -Infinity
     this.took = this.said = 0
     this.lacking = null
