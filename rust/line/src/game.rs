@@ -150,6 +150,14 @@ pub struct Game {
     pub differences: Vec<Difference>,
 }
 
+/// A slot of the settings
+#[derive(Clone, Copy, Debug)]
+pub struct Seat {
+    /// In the engine. None: nobody plays there.
+    pub number: Option<u8>,
+    pub isHuman: bool,
+}
+
 /// Of a whole world
 pub fn sumOf(w: &World) -> u32 {
     xfer::shorter(w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it))
@@ -197,12 +205,13 @@ impl Game {
         Ok(Game::of(folders, world, rules, began, first))
     }
 
-    /// Of each slot of its settings his number in the engine. Not by their names: that of a computer is another one than that of a person in his slot.
-    pub fn numbers(&self) -> Vec<Option<u8>> {
+    /// Who sits in each slot of its settings. Not by their names: that of a computer is another one than that of a person in his slot.
+    pub fn seats(&self) -> Vec<Seat> {
         let (Start::Settings { text, .. } | Start::Room(text)) = &self.history.began else { return Vec::new() };
         let Some(game) = start::GameInfo::parse(text, &self.rules) else { return Vec::new() };
         let mut all = self.world.the::<players::VictoryConditions>().m_players.iter();
-        game.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { all.next() } else { None }).collect()
+        let number = |slot: &start::GameSlot| if slot.isOccupied() && !slot.isObserver() { all.next() } else { None };
+        game.m_slot.iter().map(|slot| slot.isHuman()).zip(game.m_slot.iter().map(number)).map(|(isHuman, number)| Seat { number, isHuman }).collect()
     }
     /// A step of the game with the orders that came for it: see `eachOf`. Whether time has stood still.
     pub fn frame(&mut self, orders: &[u8]) -> bool {
@@ -473,7 +482,10 @@ mod tests {
             "US=1;M=07maps/small;MC=0;MS=0;SD=3;C=100;SR=0;SC=0;O=N;S=X:HP,1,0,TT,-1,-1,-1,-1,1:HWatches,2,0,TT,-1,-2,-1,-1,1:O:CE,-1,-1,-1,-1:X:X:X:;".into(),
         );
         game.world.the_mut::<players::VictoryConditions>().m_players = Players(0b110);
-        assert_eq!(game.numbers(), [None, Some(1), None, None, Some(2), None, None, None])
+        let seats = game.seats();
+        assert_eq!(seats.iter().map(|it| it.number).collect::<Vec<_>>(), [None, Some(1), None, None, Some(2), None, None, None]);
+        assert_eq!(seats.iter().position(|it| it.isHuman), Some(1));
+        assert!(seats[2].isHuman && !seats[4].isHuman)
     }
 
     #[test]

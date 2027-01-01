@@ -182,21 +182,22 @@ export class Together {
     if (asks) network.keepSum(this.rust.sum())
     network.frameDone()
     if (asks === 'state') {
-      const standing = network.getStanding(), state = this.rust.state(), all = new Uint8Array(standing.length + state.length)
-      all.set(standing)
-      all.set(state, standing.length)
+      const standing = network.getStanding(), state = this.rust.state(), all = new Uint8Array(1 + standing.length + state.length)
+      all[0] = standing.length
+      all.set(standing, 1)
+      all.set(state, 1 + standing.length)
       line.give!(frame, all)
     }
   }
 
-  /** In each round of the engine: the state of another machine may have come. Before it stands what only the frames say of the players (Network.getStanding). */
+  /** In each round of the engine: the state of another machine may have come. Before it stands what only the frames say of the players, and of how many (Network.getStanding, and standing in rust/line/src/referee.rs, which writes one for each slot of the room). */
   private look(): void {
     const network = G.TheNetwork, line = network?.m_line as Partial<States> | undefined, coming = line?.state?.()
     if (!network || !line || !coming) return // It is over, or nothing has come.
-    const slots = network.getStanding().length, isRight = this.rust.take(coming.bytes.subarray(slots))
+    const behind = 1 + (coming.bytes[0] ?? 0), isRight = this.rust.take(coming.bytes.subarray(behind))
     if (isRight) {
       if (this.beganAt + coming.frame - 1 > this.recordedTo) G.TheRecorder!.m_lacks = true
-      network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
+      network.goOnFrom(coming.frame, coming.bytes.subarray(1, behind))
       this.rust.asks(coming.frame)
       this.words.clear()
       this.lastWord = 0

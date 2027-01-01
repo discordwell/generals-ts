@@ -580,7 +580,7 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let played = catch_unwind(AssertUnwindSafe(|| {
         let (mut first, mut second, mut third) = (begin(1), begin(4), begin(1));
         second.world.backwards = true;
-        let mut people: Vec<u8> = first.numbers().into_iter().flatten().collect();
+        let mut people: Vec<u8> = first.seats().iter().filter_map(|it| it.number).collect();
         let mut computers = people.split_off(slots.len());
         let (dice, late) = (&mut Dice(seed as u64), &mut Dice(seed as u64 ^ 0x6c61_7465));
         let (mut wrong, mut came, mut away) = (0, 0, Vec::new());

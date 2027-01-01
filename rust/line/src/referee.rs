@@ -2,7 +2,7 @@
 //! message has its length before it, four bytes as everywhere, and then its kind. Only programs on the same machine reach it.
 
 use enums::GameMessage_Type;
-use line::{Game, Start, pack};
+use line::{Game, Seat, Start, pack};
 use orders::{Argument, Message};
 use players::VictoryConditions;
 use std::io::{BufReader, Read, Write};
@@ -29,6 +29,9 @@ const CHANGES: [Option<(GameMessage_Type, Option<u32>)>; 8] = [
     Some((line::MSG_STEPS, Some(30))),
     Some((line::MSG_STEPS, Some(60))),
 ];
+/// Of these: his army stands still, and he is back.
+const STANDS: u8 = 5;
+const BACK: u8 = 6;
 
 struct Bytes<'a>(&'a [u8]);
 impl<'a> Bytes<'a> {
@@ -47,20 +50,34 @@ impl<'a> Bytes<'a> {
 
 struct Referee {
     game: Game,
-    /// Of each slot his number in the engine
-    numbers: Vec<Option<u8>>,
-    /// Who is there no more, and whose army stands still: by slot
-    hasLeft: u128,
+    seats: Vec<Seat>,
+    /// Whose orders count, and whose army stands still: by slot
+    counts: u128,
     stands: u128,
 }
 impl Referee {
+    fn new(game: Game) -> Referee {
+        let seats = game.seats();
+        let counts = seats.iter().enumerate().filter(|(_, seat)| seat.isHuman).fold(0, |all, (slot, _)| all | 1 << slot);
+        Referee { game, seats, counts, stands: 0 }
+    }
     fn playerOf(&self, slot: u8) -> Option<u8> {
-        self.numbers.get(usize::from(slot)).copied().flatten()
+        self.seats.get(usize::from(slot))?.number
+    }
+    /// What a page writes before its state: what only the frames say of the players (Together.behind in src/rust/line.ts)
+    fn standing(&self) -> Vec<u8> {
+        let of = |slot: usize| (self.counts >> slot & 1) as u8 + 2 * (self.stands >> slot & 1) as u8;
+        std::iter::once(self.seats.len() as u8).chain((0..self.seats.len()).map(of)).collect()
     }
     /// An entry of a frame, or nothing where the pages drop it
     fn entry(&mut self, from: &mut Bytes) -> Option<Option<Message>> {
         let (slot, what) = (from.byte()?, from.byte()?);
-        let (bit, player) = (1 << (slot & 127), self.playerOf(slot).filter(|_| self.hasLeft >> (slot & 127) & 1 == 0));
+        let bit = 1 << (slot & 127);
+        // Where a computer has played so far somebody has come late.
+        if what == BACK && self.playerOf(slot).is_some() {
+            self.counts |= bit
+        }
+        let player = self.playerOf(slot).filter(|_| self.counts & bit != 0);
         if what == 0 {
             let count = from.word()? as usize;
             let order = from.take(count)?;
@@ -72,11 +89,10 @@ impl Referee {
             return Some(Some(Message { kind: line::MSG_STEPS, player: 0, arguments }));
         }
         let Some(player) = player else { return Some(None) };
-        // The fifth of them: his army stands still.
-        self.stands = if what == 5 { self.stands | bit } else { self.stands & !bit };
+        self.stands = if what == STANDS { self.stands | bit } else { self.stands & !bit };
         Some(change.map(|(kind, _)| {
             if kind == GameMessage_Type::MSG_SELF_DESTRUCT {
-                self.hasLeft |= bit
+                self.counts &= !bit
             }
             Message { kind, player, arguments }
         }))
@@ -134,11 +150,11 @@ fn game(line: TcpStream, folders: &[Arc<dyn files::Disk>; 2], threads: usize) ->
             (BEGIN, _) => {
                 let began = Game::begin(folders, Start::Room(String::from_utf8_lossy(rest).into()), threads);
                 let answer = began.as_ref().err().cloned().unwrap_or_default().into_bytes();
-                referee = began.ok().map(|game| Referee { numbers: game.numbers(), game, hasLeft: 0, stands: 0 });
+                referee = began.ok().map(Referee::new);
                 Some(answer)
             }
             (FRAME, Some(referee)) => referee.frame(&mut Bytes(rest)),
-            (STATE, Some(referee)) => Some([&referee.game.sum().to_le_bytes()[..], &pack(&referee.game.state())].concat()),
+            (STATE, Some(referee)) => Some([&referee.game.sum().to_le_bytes()[..], &referee.standing(), &pack(&referee.game.state())].concat()),
             (END, Some(referee)) => Some(referee.end()),
             (SUM, Some(referee)) => Some(referee.game.sum().to_le_bytes().to_vec()),
             _ => None,

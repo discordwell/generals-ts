@@ -50,6 +50,12 @@ test('whoever goes on from the state of another machine knows whose army stands 
   const heard: number[] = []
   for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) heard.push(msg.getPlayerIndex())
   assert.deepEqual(heard, [2])
+
+  // The referee of a room writes only as many slots as the room has: of eight here the last ones are missing, and nobody sits there.
+  coming = { frame: 2, bytes: Uint8Array.of(3, 1, 3, 0, ...state) }
+  taken = []
+  other.liteupdate()
+  assert.deepEqual([taken, [...other.getStanding()]], [[...state], [1, 3, 0, 0, 0, 0, 0, 0]])
 })
 
 /** A room whose line is at `line`, and what its recorder writes: in which frame, and each sum with the frame of which it is. */
