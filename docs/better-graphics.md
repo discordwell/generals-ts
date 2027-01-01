@@ -18,7 +18,7 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 - `node tools/play.ts FOLDER --enhance 213 --map NAME "wait 60" "both NAME"` shows the same moment twice, the original on the left.
 - `node tools/draw/run.ts field FOLDER --enhance 213` is the field of thousands.
 
-**In numbers:** `node tools/draw/outline.ts FOLDER --map NAME` puts every unit that can be built onto the ground of a map, in rows, takes the same moment with both graphics, and says for both how far each unit's outline stands out from its ground, how much of the outline is lost in it, how far each unit looks from the one most like it, and how many points of the picture it covers. No unit may lose by the better graphics, and none may get larger.
+**In numbers:** `node tools/draw/outline.ts FOLDER --map NAME` puts every unit that can be built onto the ground of a map, in rows, takes the same moment with both graphics, and says for both how far each unit's outline stands out from its ground, how much of the outline is lost in it, how far each unit looks from the one most like it, and how many points of the picture it covers. No unit may lose by the better graphics, and none may get larger. With clean edges it says less than there is: see "What it does to outlines" below.
 
 ## Which picture is bound, and what a machine makes itself
 
@@ -37,6 +37,28 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 **The control bar and all windows** were drawn for a screen 600 points high. On one with more than 1,200 they become four times as large, else two. They are known by being drawn without a look at the depth. The game's pointers become twice as fine on a screen with small points (`page/largerpointers.ts`).
 
 **Where it shows.** For a unit of the map a building has 2.5 to 4 points of texture, a soldier 3.7, the ground 3.2, a tank 6 to 9. The usual camera shows 4 points of the screen for a unit of the map on a canvas 1,440 wide, and 8 to 10 on a screen with small points, where the canvas is 2,880 wide or more. So the gain is on such screens and near by, and the largest is in the control bar, which is drawn out 3.6 times there.
+
+## Better light
+
+All of it is in `rust/draw/src/enhance_light.rs`. It keeps the brightness and the colours of the original: over four places the mean of the picture is within 2 of 100 of what it was.
+
+| Step | What it adds | Calls of WebGL more | Draws more |
+|---:|---|---:|---:|
+| 1 | light for each point and not for each corner; an unevenness out of the brightness of the picture, by which seams and hatches stand out of a plate; a shine on what is painted bright and grey; textures that stay sharp where they lie flat to the eye | 2 | 0 |
+| 2 | four samples for each point; holes of fences and leaves go to the samples; shadows soft at their rims | 117 | 6 |
+| 3 | it is darker where things touch; what shines has a glow and lights up what is near; smoke has no edge where it comes out of the ground; every explosion near a unit lights it, and not only the strongest | 109 | 8 |
+| 4 | water has ripples and mirrors what stands at it | not counted | 1 |
+
+The calls are those of the field of 1,252 units with shadows, which makes 441 calls and 62 draws without any of it. They cost the processor little; what the steps cost is time of the graphics card, for each point of the picture, and that is **not measured yet**.
+
+- **From step 2 on the world is drawn into a picture of its own** with four samples, by the crate and by what the engine still draws itself, and comes onto the screen when it is done. Windows are drawn afterwards, straight onto the screen as before. Whoever copies from the picture while the world is drawn has to go through `Light::read`.
+- **Shadows** are the volumes of the original. Where they are is drawn into a picture of its own, which is made soft across less than half a step of the world, and only over what lies equally far away. They are as dark as before in the middle, and one that is no wider than its rims, that of a mast or a barrel, stays dark too. In a shadow nothing shines.
+- **The glow** is made out of what is added to the picture: fire, flashes, lasers, lamps. Its light on what is near brightens what is there and lays no veil over it, and many explosions at once add less each, or nobody would be seen in them.
+- **Water** is whatever draws between `Crate.rows.water(true)` and `water(false)`: it leaves its depth and a mark in the stencil buffer. The mirror looks for what is there in the picture itself, so it does not show what is outside of the picture or behind something.
+
+**What it does to outlines.** By `tools/draw/outline.ts`, 90 units on the sand of one desert map, 1440 by 900, the middle one: step 1 makes them stand out more, by 4 of 100. Steps 2 and 3 say 8 and 10 of 100 less. That comes from the clean edge: its points are half unit and half ground, and the tool counts them as the unit's. Drawn with one sample, step 2 says 4 more and step 3 says 1 more, and 7 units of the 90 lose more than 5 of 100 by the shade around them, soldiers in dark clothes above all. Nobody has measured what an eye makes of a clean edge. Grass and snow were not measured with the light as it is now.
+
+**Not done:** windows of houses and cars mirror nothing, since no file says what is glass.
 
 ## Rounder shapes
 
