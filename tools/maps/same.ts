@@ -1,5 +1,6 @@
-// node tools/maps/same.ts FOLDER... : reads each map in these folders (also those inside .big files), writes it again, and says whether that is the same to the byte; and that a small change changes nothing else. It prints no names but those of maps that differ.
+// node tools/maps/same.ts FOLDER... : reads each map in these folders (also those inside .big files), writes it again, and says whether that is the same to the byte, also by way of the editor's document; and that a small change changes nothing else. It prints no names but those of maps that differ.
 
+import { readMap as readDocument, writeMap as writeDocument } from '../../src/editor/mapfile.ts'
 import { type GameMap, readMap, unpacked, writeMap } from '../../src/formats/map.ts'
 import { mapsIn } from './all.ts'
 
@@ -13,6 +14,7 @@ for (const folder of process.argv.slice(2)) for (const [name, file] of mapsIn(fo
     seconds += (performance.now() - from) / 1000
     for (const [part, version] of Object.entries(map.file.versions)) versions.set(`${part} ${version}`, (versions.get(`${part} ${version}`) ?? 0) + 1)
     if (!isSame(plain, unpacked(file))) throw new Error('is not the same when it is written again')
+    if (!isSame(writeDocument(readDocument(file)), plain)) throw new Error('is another one after the editor has had it')
     const changed: GameMap = { ...map, things: map.things.map((thing, n) => n === 0 ? { ...thing, x: thing.x + 10 } : thing) }
     const again = readMap(writeMap(changed))
     if (!isSame(writeMap({ ...again, things: map.things }), plain)) throw new Error('is another one after a change')

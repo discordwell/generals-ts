@@ -106,14 +106,20 @@ export class Stage {
       case 'lists': return this.tellLists()
       case 'swatches': return this.tell({ is: 'swatches', all: words.names.map(name => swatchOf(name, true)) })
       case 'read': return this.read(words.path)
-      case 'open': return this.open(words.map, words.beside, words.camera)
+      case 'open':
+        this.goesTo = null
+        return this.open(words.map, words.beside, words.camera)
       case 'deed':
         this.doc?.do(words.deed.name, words.deed.changes)
         return this.show(words.deed.changes)
       case 'tool': return this.take(words.tool)
       case 'chosen': return void (this.chosen = words.chosen)
       case 'shows': return void (this.shows = words.shows)
-      case 'look at': return this.view.lookAt(new Coord3D(words.x, words.y, 0))
+      case 'look at':
+        // While the map is loaded again the camera has no place yet: it goes there afterwards.
+        if (this.opens || this.waits) this.goesTo = [words.x, words.y]
+        else this.view.lookAt(new Coord3D(words.x, words.y, 0))
+        return
       case 'pointer': return this.point(words)
       case 'wheel': return this.zoom(words.notches)
       case 'scroll': return void (this.scroll = words)
@@ -184,6 +190,7 @@ export class Stage {
     else act()
   }
   private waits: (() => void) | null = null
+  private goesTo: Spot | null = null
 
   open(map: MapData, beside: Beside[], camera: Camera | null): void {
     if (G.TheGameLogic!.isLoadingMap()) return this.whenLoaded(() => this.open(map, beside, camera))
@@ -220,6 +227,8 @@ export class Stage {
     this.stale = { trees: true, props: true, roads: false, areas: false }
     this.refresh()
     if (camera) this.place(camera)
+    if (this.goesTo) this.view.lookAt(new Coord3D(...this.goesTo, 0))
+    this.goesTo = null
     this.paint.attach()
     this.unseen = 2
     if (this.again) {

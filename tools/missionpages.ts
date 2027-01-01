@@ -33,6 +33,13 @@ const sentences = (): Promise<string[]> => page.locator('.edit .right .sentence'
 const button = (name: string | RegExp) => page.locator('.edit').getByRole('button', { name, exact: typeof name === 'string' })
 const middle = { x: width * 0.48, y: height * 0.5 }
 
+const until = async (what: string, is: () => Promise<boolean>, seconds: number): Promise<void> => {
+  for (const end = performance.now() + seconds * 1000; !await is();) {
+    if (performance.now() > end) throw new Error(`After ${seconds} s still not: ${what}`)
+    await page.waitForTimeout(250)
+  }
+}
+
 try {
   await page.locator('.edit .open').waitFor({ timeout: 120_000 })
   const maps = page.locator('.edit .open section').nth(1).locator('li button')
@@ -61,6 +68,12 @@ try {
     await page.waitForTimeout(600)
   }
   await looksAt(start)
+  // With a new side the stage loads the map once more, and the camera still has to come to where it was sent.
+  await until('the camera is there', () => game.ask(({ x, y }) => {
+    const at = new Engine.Coord3D()
+    Engine.G.TheTacticalView!.getPosition(at)
+    return !Engine.G.TheGameLogic!.isLoadingMap() && Math.hypot(at.x - x, at.y - y) < 60
+  }, start), 30)
   await button('Ambush').click()
   await page.mouse.click(middle.x + 200, middle.y - 120)
   await page.waitForTimeout(200)
@@ -104,12 +117,6 @@ try {
   // He plays it: all that is his goes where the ambush waits, and then against whoever is there.
   await page.keyboard.press('F5')
   const isPlaying = (): Promise<boolean> => game.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isInShellGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 30)
-  const until = async (what: string, is: () => Promise<boolean>, seconds: number): Promise<void> => {
-    for (const end = performance.now() + seconds * 1000; !await is();) {
-      if (performance.now() > end) throw new Error(`After ${seconds} s still not: ${what}`)
-      await page.waitForTimeout(250)
-    }
-  }
   await until('the mission runs', isPlaying, 120)
   console.log(`${since()}: it runs`)
   await shot('played')
