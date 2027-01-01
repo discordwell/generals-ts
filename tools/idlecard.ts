@@ -106,7 +106,7 @@ export class IdleCard {
     const pixel = (type: number): number => (type === gl.UNSIGNED_BYTE ? 4 : type === gl.FLOAT || type === gl.UNSIGNED_INT ? 16 : 2)
 
     Object.assign(gl, {
-      getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : 16),
+      getParameter: (name: number) => (name === gl.ALIASED_POINT_SIZE_RANGE ? new Float32Array([1, 256]) : name === gl.MAX_TEXTURE_SIZE ? 8192 : [gl.VIEWPORT, gl.COLOR_CLEAR_VALUE, gl.COLOR_WRITEMASK].includes(name) ? new Float32Array(4) : 16),
       getExtension: (name: string) => (name === 'WEBGL_compressed_texture_s3tc' ? { COMPRESSED_RGBA_S3TC_DXT1_EXT: 1, COMPRESSED_RGBA_S3TC_DXT3_EXT: 2, COMPRESSED_RGBA_S3TC_DXT5_EXT: 3 } : null),
       isContextLost: () => false,
       checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
