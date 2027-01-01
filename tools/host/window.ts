@@ -159,6 +159,13 @@ export async function showWindow(program: URL): Promise<void> {
     const isOpen = await fetch(`http://${door.address}:${door.port}/`, { signal: AbortSignal.timeout(4000) }).then(({ ok }) => ok, () => false)
     say(`Port ${door.port} is open until you end this.${isOpen ? '' : ' Let somebody try it.'}`)
   }
+  /** This program has ended without a word, as with the machine, and nobody goes on here. The port that was open then shall not stay so. */
+  async function closeLeft(): Promise<void> {
+    say('Closing the port that was open the last time ...')
+    await (asked = openDoor(port, house.map(({ address }) => address)).then(left => typeof left === 'string' ? null : left.close()))
+    rmSync(placeOfDoor(), { force: true })
+    say('')
+  }
   async function toggleTunnel(): Promise<void> {
     if (tunnel) {
       tunnel.close()
@@ -198,9 +205,9 @@ export async function showWindow(program: URL): Promise<void> {
       tunnel?.close()
       rmSync(placeOfDoor(), { force: true })
     }
-    // Else the port that it opens now would stay open.
+    // Else the port that it opens now would stay open. The next start asks for it again when the game goes on, and meanwhile it would lead to whatever else listens here.
     await asked
-    if (!goesOn) await door?.close()
+    await door?.close()
     process.exit(code)
   }
   async function press(key: string): Promise<void> {
@@ -252,7 +259,7 @@ export async function showWindow(program: URL): Promise<void> {
       codes.push(...message.codes)
       if (message.isBack) tunnel = takeTunnel(place(), port, tunnelEnded)
       else leaveTunnel(place())
-      if (message.isBack && existsSync(placeOfDoor())) void change(toggleDoor)
+      if (existsSync(placeOfDoor())) void change(message.isBack ? toggleDoor : closeLeft)
       tell({ kind: 'link', address: best() })
       // The page of whoever plays here is still open, and comes back by itself.
       if (message.isBack) games = lookForGames()
