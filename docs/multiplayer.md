@@ -223,6 +223,8 @@ A checksum goes to the relay every 100 frames. When two differ, each page keeps 
 `node tools/netpages.ts <folder of the game> --table --write` lets two real pages meet in a room and play by the mouse, over lines that the kernel makes slow and lossy, and says where the time goes from the button of the mouse to the
 picture in which the unit moves. Each part in milliseconds, middle and 95 of 100, 60 pictures a second, without the cost of drawing.
 
+With `--rust 1` the Rust engine has the frames. In a room it still has 30 steps a second, and over 125 ms a click takes as long as without it.
+
 The shortest that this design allows: the way there and back; one frame of the logic, since by the original's rules a unit that gets an order in one frame begins to move in the next; half a frame in the middle until that one closes, since
 the game has 30 a second; and half a picture until the next one is drawn. That is the way there and back and 33 + 17 + 8 = 58 ms. Some 10 more are lost to the drawing and to
 waiting for one's turn in the browser. What moves is drawn where it was 0.6 frames before, so the picture has reached what the logic had some 20 ms later.

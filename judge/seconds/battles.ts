@@ -35,8 +35,11 @@ const { values, positionals: [folder] } = parseArgs({
 })
 const read = (path: string): Battle[] => readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Battle)
 
-if (values.compare) compare(...values.compare.split(',').map(read) as [Battle[], Battle[]])
-else if (!folder) throw new Error('usage: node judge/seconds/battles.ts <folder of Zero Hour> --games 0-199 --to FILE | --compare FILE,FILE')
+if (values.compare) {
+  // Those that both have played: then the sides are the same.
+  const [here, there] = values.compare.split(',').map(read) as [Battle[], Battle[]], inBoth = (one: Battle[], other: Battle[]): Battle[] => one.filter(({ game }) => other.some(battle => battle.game === game))
+  compare(inBoth(here, there), inBoth(there, here))
+} else if (!folder) throw new Error('usage: node judge/seconds/battles.ts <folder of Zero Hour> --games 0-199 --to FILE | --compare FILE,FILE')
 else if (values.one !== undefined) {
   console.log(JSON.stringify(play(folder, Number(values.one))))
   process.exit()
@@ -105,10 +108,11 @@ function byHarm([a, b]: [Score, Score]): number {
   return of(a) === of(b) ? -1 : of(a) < of(b) ? 0 : 1
 }
 
-/** So many standard errors lie between two means. Beyond 3 it is hardly chance. */
+/** So many standard errors lie between two means, by how much the numbers of both lists spread together: a few battles that all end the same say little of how they spread. Beyond 3 it is hardly chance. */
 function between(a: readonly number[], b: readonly number[]): { a: number; b: number; sigma: number; doubt: number } {
   const mean = (list: readonly number[]): number => list.reduce((sum, n) => sum + n, 0) / Math.max(1, list.length), [x, y] = [mean(a), mean(b)]
-  const spread = (list: readonly number[], middle: number): number => list.reduce((sum, n) => sum + (n - middle) ** 2, 0) / Math.max(1, list.length - 1) / Math.max(1, list.length), error = Math.sqrt(spread(a, x) + spread(b, y))
+  const squares = (list: readonly number[], middle: number): number => list.reduce((sum, n) => sum + (n - middle) ** 2, 0)
+  const spread = (squares(a, x) + squares(b, y)) / Math.max(1, a.length + b.length - 2), error = Math.sqrt(spread * (1 / Math.max(1, a.length) + 1 / Math.max(1, b.length)))
   return { a: x, b: y, sigma: error ? (y - x) / error : x === y ? 0 : Infinity, doubt: 2 * error }
 }
 function compare(here: readonly Battle[], there: readonly Battle[]): void {

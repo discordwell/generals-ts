@@ -5,7 +5,7 @@
 //   node tools/netpages.ts --write
 //
 // FOLDER as for tools/play.ts. --lines makes the line of each player as bad as this: milliseconds there and back / packets lost of a hundred. The last one goes for the rest too. Linux alone, with sudo (tools/netns.ts).
-// --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
+// --rust 1: with ?rust, on so many threads. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
 // costs no time. --draw new,old,new: in which pages a worker of its own draws, and in which the engine's (?draw=old). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -39,7 +39,7 @@ interface Result { line: string; ways: Way[]; up: number; down: number }
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true,
   options: {
-    in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
+    rust: { type: 'string' }, in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
     lines: { type: 'string' }, net: { type: 'string', default: '0' }, table: { type: 'boolean', default: false }, only: { type: 'string', default: '25/0,25/1,125/0,125/1,230/0,230/1' }, write: { type: 'boolean', default: false }, relay: { type: 'string' }, draw: { type: 'string', default: '' },
   },
 })
@@ -81,8 +81,9 @@ function measure(): void {
   const { G, W3DModelDraw } = Engine
   const kept: typeof seen = { clicks: [], differs: null }
   const now = (): number => performance.timeOrigin + performance.now()
-  const logic = G.TheGameLogic!, network = G.TheNetwork!, pacer = G.TheFramePacer!, display = G.TheDisplay!
-  const update = logic.UPDATE.bind(logic), moveOut = pacer.moveOut.bind(pacer), draw = display.DRAW.bind(display), drawBetween = display.drawBetween.bind(display)
+  // With ?rust that engine has the frames.
+  const { rust } = globalThis as { rust?: { UPDATE(): void } }, logic = G.TheGameLogic!, ticks = rust ?? logic, network = G.TheNetwork!, pacer = G.TheFramePacer!, display = G.TheDisplay!
+  const update = ticks.UPDATE.bind(ticks), moveOut = pacer.moveOut.bind(pacer), draw = display.DRAW.bind(display), drawBetween = display.drawBetween.bind(display)
   const { m_line } = network, send = m_line.send.bind(m_line), take = m_line.take.bind(m_line)
   /** Where something stands and where it looks, in units of the map: a turn of a radian is worth ten. */
   type Place = [x: number, y: number, angle: number]
@@ -110,7 +111,7 @@ function measure(): void {
     }
     return entries
   }
-  logic.UPDATE = () => {
+  ticks.UPDATE = () => {
     update()
     if (!last?.ran || last.moved || !stood) return
     const at = place()
@@ -219,7 +220,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
   try {
     for (const [i, browser] of places.entries()) {
       const link = `${address}${i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}#${ticket}`
-      const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
+      const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], rust: values.rust, link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
       if (i === 0) await game.ask(() => Engine.enterRoom(''))
