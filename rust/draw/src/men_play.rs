@@ -112,6 +112,8 @@ const AIMS_ON: f32 = 2.2;
 const BRACES_ON: f32 = 1.3;
 /// In this part of `recover` his foot is still behind him.
 const STILL_BACK: f32 = 0.2;
+/// What a shot does to him while he stands braced: one, or several that take turns by chance
+const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -164,18 +166,10 @@ impl Playing {
         let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
         if goal != self.goal {
-            let first = match (self.goal, goal) {
-                ("free_fall", "hang") => "chute_opens",
-                ("hang" | "chute_opens", "stand") => "touch_down",
-                (_, "flail") => "blown_up",
-                // What he carries low he brings up to his eye, if he has a movement for it. A shot does not wait for that.
-                ("run" | "walk" | "limp", "aim") => "take_aim",
-                _ => goal,
-            };
-            self.goal = goal;
+            let was = std::mem::replace(&mut self.goal, goal);
             // Who is stepping forward again does so to the end before he waits.
             if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
-                self.start(if all.find(first).is_some() { first } else { goal }, all);
+                self.go_over(was, all);
             }
         }
         if fired && matches!(self.goal, "strike" | "strike_b") {
@@ -186,9 +180,7 @@ impl Playing {
             let name = match () {
                 _ if second => "fire_b",
                 _ if !is_back => "fire",
-                // Two that take turns by chance: then a row of shots does not look like a loop.
-                _ if self.random() < 0.5 && all.find("fire_on_2").is_some() => "fire_on_2",
-                _ => "fire_on",
+                _ => self.further_shot(all),
             };
             self.start(name, all);
         } else if self.is_thrown_back() && self.since_shot > BRACES_ON {
@@ -199,7 +191,9 @@ impl Playing {
             }
         } else if rounds > 0 {
             let is_round = all.of(self.now.movement).is_round;
-            if self.name != self.goal {
+            if self.name == "recover" {
+                self.go_over("aim", all);
+            } else if self.name != self.goal {
                 self.start(self.goal, all);
             } else if self.goal == "stand" && is_round && self.random() < 0.3 {
                 let idle = IDLE[(self.random() * IDLE.len() as f32) as usize % IDLE.len()];
@@ -302,7 +296,30 @@ impl Playing {
 
     /// He stands a step back, where a shot has thrown him, or is on his way there.
     fn is_thrown_back(&self) -> bool {
-        self.braces && matches!(self.name, "fire" | "fire_on" | "fire_on_2" | "brace")
+        self.braces && (matches!(self.name, "fire" | "brace") || FURTHER.contains(&self.name))
+    }
+
+    /// One of those that he has, and never the same one twice running: then a row of shots is no loop.
+    fn further_shot(&mut self, all: &impl Repertoire) -> &'static str {
+        let others = FURTHER.map(|name| (name != self.name && all.find(name).is_some()).then_some(name));
+        let count = others.iter().flatten().count();
+        let chosen = (self.random() * count as f32) as usize;
+        others.into_iter().flatten().nth(chosen).unwrap_or(FURTHER[0])
+    }
+
+    /// Begins what leads from one goal to the one that he has now, if there is a movement for it, and else the goal itself.
+    fn go_over(&mut self, was: &str, all: &impl Repertoire) {
+        let first = match (was, self.goal) {
+            ("free_fall", "hang") => "chute_opens",
+            ("hang" | "chute_opens", "stand") => "touch_down",
+            (_, "flail") => "blown_up",
+            // What he carries low he brings up to his eye, and from one stance to the other he sets one foot and then the other. A shot waits for none of it.
+            ("run" | "walk" | "limp", "aim") => "take_aim",
+            ("stand" | "wounded", "aim") => "raise",
+            ("aim", "stand" | "wounded") => "lower",
+            (_, goal) => goal,
+        };
+        self.start(if all.find(first).is_some() { first } else { self.goal }, all);
     }
 
     fn start(&mut self, name: &'static str, all: &impl Repertoire) {
@@ -321,9 +338,9 @@ impl Playing {
         self.passes = 1.0
             / match (self.name, name) {
                 // It begins where he stands, and its largest step is the first: nothing may soften that.
-                (_, "fire" | "fire_on" | "fire_on_2") if is_still => 0.03,
-                (_, "fire" | "fire_on" | "fire_on_2" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
-                ("fire" | "fire_on" | "fire_on_2", "brace") => 0.1,
+                (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3") if is_still => 0.03,
+                (_, "fire" | "fire_on" | "fire_on_2" | "fire_on_3" | "fire_b" | "strike" | "strike_b" | "blown_up") => 0.06,
+                ("fire" | "fire_on" | "fire_on_2" | "fire_on_3", "brace") => 0.1,
                 // An order takes him out of it: his foot has a long way.
                 _ if self.is_thrown_back() || self.name == "recover" => 0.2,
                 ("crash", "stand") => 0.5,
@@ -457,20 +474,23 @@ mod tests {
         ("brace", 4.0, true, 0.0),
         ("fire_on", 0.8, false, 0.0),
         ("fire_on_2", 0.8, false, 0.0),
+        ("fire_on_3", 0.8, false, 0.0),
+        ("raise", 0.6, false, 0.0),
+        ("lower", 0.9, false, 0.0),
         ("recover", 1.2, false, 0.0),
         ("load", 3.0, false, 0.0),
         ("die_back", 2.3, false, 0.0),
         ("die_front", 2.6, false, 0.0),
         ("die_spin", 2.4, false, 0.0),
     ]);
-    /// So many shots, `every` seconds one behind the other. What he does, each thing once; the two further shots count as one.
+    /// So many shots, `every` seconds one behind the other. What he does, each thing once; all further shots count as one.
     fn shots(playing: &mut Playing, doing: &mut Doing, count: u32, every: f32) -> Vec<&'static str> {
         let mut names = vec![playing.name];
         for _ in 0..count {
             doing.shots = doing.shots.wrapping_add(1);
             for frame in 0..(every / STEP).round() as u32 {
                 playing.go_on(doing, &THROWN, STEP);
-                let name = if playing.name == "fire_on_2" { "fire_on" } else { playing.name };
+                let name = if FURTHER.contains(&playing.name) { "fire_on" } else { playing.name };
                 if *names.last().unwrap() != name || frame == 0 {
                     names.push(name);
                 }
@@ -489,30 +509,32 @@ mod tests {
         assert_eq!(shots(&mut playing, &mut doing, 3, 1.0), ["aim", "fire", "brace", "fire_on", "brace", "fire_on", "brace"]);
         doing.states = 0;
         let mut names = vec![playing.name];
-        for _ in 0..60 {
+        for _ in 0..90 {
             playing.go_on(&doing, &THROWN, STEP);
             if *names.last().unwrap() != playing.name {
                 names.push(playing.name);
             }
         }
-        assert_eq!(names, ["brace", "recover", "stand"], "the step forward is not broken off by waiting");
+        assert_eq!(names, ["brace", "recover", "lower", "stand"], "the step forward is not broken off by waiting");
     }
 
     #[test]
     fn with_a_shot_each_half_second_each_is_seen_from_its_beginning() {
         let (mut playing, mut doing) = aiming(3);
         assert_eq!(shots(&mut playing, &mut doing, 1, 0.5), ["aim", "fire"]);
-        let mut kinds = std::collections::BTreeSet::new();
+        let (mut kinds, mut was) = (std::collections::BTreeSet::new(), "");
         for _ in 0..12 {
             doing.shots += 1;
             playing.go_on(&doing, &THROWN, STEP);
-            assert!(matches!(playing.name, "fire_on" | "fire_on_2") && playing.now.second == 0.0);
-            kinds.insert(playing.name);
+            assert!(FURTHER.contains(&playing.name) && playing.now.second == 0.0);
+            assert_ne!(playing.name, was, "never the same one twice running");
+            was = playing.name;
+            kinds.insert(was);
             playing.go_on(&doing, &THROWN, STEP);
             assert!(playing.over == 1.0 && playing.now.second > 0.0, "the first picture of the shot is not softened: {}", playing.over);
             (0..13).for_each(|_| playing.go_on(&doing, &THROWN, STEP));
         }
-        assert_eq!(kinds.len(), 2, "it is not a loop");
+        assert_eq!(kinds.len(), 3, "all take turns");
     }
 
     #[test]
@@ -541,9 +563,15 @@ mod tests {
     }
 
     #[test]
-    fn he_brings_up_what_he_carries_low_and_a_shot_does_not_wait_for_it() {
+    fn he_brings_it_up_before_he_aims_and_a_shot_does_not_wait_for_that() {
         let run = Doing { states: MOVING, speed: 20.0, number: 8, ..Doing::default() };
-        for (shot_after, expected) in [(None, ["run", "take_aim", "aim"]), (Some(5), ["run", "take_aim", "fire"])] {
+        let stand = Doing { states: 0, speed: 0.0, ..run };
+        for (run, shot_after, expected) in [
+            (run, None, ["run", "take_aim", "aim"]),
+            (run, Some(5), ["run", "take_aim", "fire"]),
+            (stand, None, ["stand", "raise", "aim"]),
+            (stand, Some(3), ["stand", "raise", "fire"]),
+        ] {
             let mut playing = Playing::begin(&run, &THROWN);
             let mut names = vec![playing.name];
             for frame in 0..20 {
