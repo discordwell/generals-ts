@@ -56,6 +56,11 @@ When it is done,
 says in words what is wrong with it, and writes a sheet with the game's model and ours beside each other: in each thing that its units do, near by and from where one plays, in two armies' colours. `node tools/play.ts FOLDER --models FOLDER2 ...` plays
 with the models in a folder of one's own instead of those of the repository.
 
+    node tools/models/anywhere.ts --browser chromium,webkit,firefox
+
+needs no file of the game: it makes up what the page would say of the game's model, and shows each of our files standing, running, firing, dead, driving and by night in every browser of this machine. It says which one does not come, does not move, or covers other
+points than in the first browser. A Mac of GitHub's does it whenever a file in `models/` is new (`.github/workflows/models.yml`), so Safari is asked too. The sheets hold nothing but our own work.
+
 ## One of our own men
 
 A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself:

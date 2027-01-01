@@ -21,6 +21,7 @@ import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
 import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
+import { viewOf } from './view.ts'
 
 const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
@@ -189,18 +190,6 @@ function boxAt({ name, meshes, bones }: GameModel, movement: string | null, fram
   return boxOf(all.filter(([, , z]) => z > -50))
 }
 
-/** `View` of scene.rs, from far away through a long lens */
-function viewOf(middle: readonly number[], turn: number, pitch: number, points: number): Float32Array {
-  const FAR = 400, wide = (2 * points * FAR) / SIZE, [near, far] = [FAR - 200, FAR + 200]
-  const forward = [-Math.cos(pitch) * Math.cos(turn), -Math.cos(pitch) * Math.sin(turn), -Math.sin(pitch)], right = [-Math.sin(turn), Math.cos(turn), 0], up = [-Math.sin(pitch) * Math.cos(turn), -Math.sin(pitch) * Math.sin(turn), Math.cos(pitch)]
-  const eye = middle.map((value, k) => value - FAR * forward[k]!), row = (axis: number[], k: number): number[] => [...axis.map(value => value * k), -k * axis.reduce((sum, value, i) => sum + value * eye[i]!, 0)]
-  const depth = row(forward, far / (far - near))
-  depth[3]! -= (far * near) / (far - near)
-  const view = new Float32Array([...row(right, wide), ...row(up, wide), ...depth, ...row(forward, 1), ...eye, 1, ...right, 0, ...up, 0, 0, 0, 0, 1, 0, 0, 0, 0])
-  new Int32Array(view.buffer).set([0, 0, SIZE, SIZE], 32)
-  return view
-}
-
 async function picture({ name, theirs, uses }: (typeof places)[number]): Promise<void> {
   const crate = built('drawpage')
   if (!crate) return void odd.push('There are no pictures without the crate (tools/rust/built.ts).')
@@ -254,7 +243,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
   const columns = [[0, 1, 0], [0, 1, 1], [1, 2, 0], [1, 2, 1], [2, 1, 0], [2, 1, 1], [2, 2, 0], [2, 2, 1]] as const
   // What shines by night is seen by night alone.
   if (own!.materials.some(({ glow }) => glow.some(Boolean))) poses.push({ ...poses[0]!, what: 'by night', isNight: true })
-  const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, isNight: pose.isNight === true, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose))) })))
+  const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, isNight: pose.isNight === true, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose), SIZE)) })))
 
   // The light of an afternoon, without a map
   const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene

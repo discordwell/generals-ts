@@ -1,0 +1,41 @@
+# Our own soldiers, vehicles and houses on a Mac, in Safari's engine, Chrome's and Firefox's: does each come, is it seen, does it move, and does it look the same? tools/models/anywhere.ts. NOTHING OF THE GAME COMES HERE: what is drawn is
+# our own work in models/, and of the game's models the tool makes up what it needs.
+name: our models on a Mac
+on:
+  push:
+    branches: [main]
+    paths: ['models/**', 'tools/models/anywhere.ts', '.github/workflows/models.yml']
+  # What draws them changes more often than they do.
+  schedule:
+    - cron: '11 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: models
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: npx playwright install chromium webkit firefox
+      - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
+      # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
+      - run: |
+          node tools/models/anywhere.ts --browser chromium,webkit,firefox --out pictures 2>&1 | tee said || touch failed
+          grep -E 'WRONG|wrong|shown in|, ' said | grep -v covers | head -c 3800 | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 } BEGIN { printf "::notice title=models::" } END { print "" }'
+          [ -z "$(grep 'things are wrong' said)" ] && [ ! -e failed ]
+      # A few of them as Safari's engine shows them, a JPEG in pieces: join the notes, and base64 -d
+      - if: always()
+        run: |
+          node tools/models/anywhere.ts --browser webkit --only airngr_skn,nithnt_skn,avleopard.glb,uvquadcann.glb --size 110 --out few || true
+          base64 -i few/webkit.jpg | tr -d '\n' | fold -w 3900 | head -10 | awk '{ print "::notice title=picture " NR "::" $0 }'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: pictures, path: pictures, retention-days: 7 }
