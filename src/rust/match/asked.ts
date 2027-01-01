@@ -7,8 +7,10 @@ export interface Asked {
   /** The name of the map's folder */
   map: string
   seed: number
-  /** &play=1: whoever sits here has one of the armies, and does not watch. */
-  isPlaying: boolean
+  /** &play=1: whoever sits here has one of the armies, that of this number, and does not watch. 0: he watches. */
+  me: number
+  /** What he plays, as the game's files call it without the word Faction: &army=China. Empty: by chance */
+  army: string
 }
 
 const MOST = 64
@@ -23,5 +25,5 @@ export function matchAsked(words = new URLSearchParams(location.search)): Asked 
   const armies = armiesIn(words)
   if (armies === null) return null
   const count = Math.min(MOST, Math.max(2, Math.trunc(Number(armies)) || MOST))
-  return { count, map: words.get('map') ?? MAPS.find(([room]) => count <= room)![1], seed: Number(words.get('seed')) || 1 + Math.floor(Math.random() * 1e6), isPlaying: words.has('play') }
+  return { count, map: words.get('map') ?? MAPS.find(([room]) => count <= room)![1], seed: Number(words.get('seed')) || 1 + Math.floor(Math.random() * 1e6), me: words.has('play') ? Math.min(count, Math.max(1, Math.trunc(Number(words.get('play'))) || 1)) : 0, army: words.get('army') ?? '' }
 }

@@ -1,0 +1,198 @@
+// What tools/thin.ts asks beside all else when the player is one of many (--armies 64): what was made for eight players and has to do for the seventeenth and the fortieth too. Nothing is put there: it is a match as people play it.
+import { ROWS } from '../src/engine/many.ts'
+import type { Eyes } from './eyes.ts'
+import type { Hands } from './thinpowers.ts'
+
+declare const Engine: typeof import('../src/engine/all.ts')
+declare const eyes: Eyes
+
+export interface MoreHands extends Hands {
+  things(kind: string, isMine: boolean): Promise<number[]>
+  /** So many play, and the player here has this number. */
+  count: number
+  seat: number
+}
+/** Of the page that Playwright has open */
+type Page = import('playwright').Page
+
+export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
+  /** His place, and what he sees when it begins. */
+  async seat({ game, things, look, wait, check, shot, count, seat }) {
+    await wait(20)
+    const [center] = await things('KINDOF_COMMANDCENTER', true), home = (await look(center!))!
+    const seen = await game.ask(({ x, y }) => {
+      const { G, CellShroudStatus, Coord3D, NAMEKEY, ObjectShroudStatus, KindOfType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!, here = me.getPlayerIndex(), view = G.TheTacticalView!.getPosition_void(), cells = G.ThePartitionManager!.m_cells
+      let others = 0, strangers = 0
+      const players = new Set()
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) {
+        const player = it.getControllingPlayer()!
+        if (player === me || !player.isPlayableSide() || !it.isKindOf(KindOfType.KINDOF_SELECTABLE)) continue
+        others++
+        players.add(player)
+        if (it.getShroudedStatus(here) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR) strangers++
+      }
+      return {
+        number: here, isSeat: [...Array(64).keys()].findIndex(at => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${at}`)) === me) + 1, others, strangers, players: players.size,
+        fog: cells.filter(cell => cell.getShroudStatusForPlayer(here) !== CellShroudStatus.CELLSHROUD_CLEAR).length / cells.length, isHomeClear: G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(here, new Coord3D(x, y, 0)) === CellShroudStatus.CELLSHROUD_CLEAR,
+        away: Math.hypot(view.x - x, view.y - y), hasRadar: me.hasRadar(), color: me.getPlayerColor() >>> 0, sameColor: [...players].filter(it => (it as typeof me).getPlayerColor() === me.getPlayerColor()).length,
+      }
+    }, { x: home.x, y: home.y })
+    check(seen.isSeat === seat && seen.players === count - 1, `he is number ${seen.isSeat}, player ${seen.number} of the engine, and ${seen.players} others have something on the map`)
+    check(home.isSelected, `his command center is chosen when it begins: ${home.name}`)
+    check(seen.away < 300, `the picture begins at his base: ${seen.away.toFixed()} from it`)
+    check(seen.isHomeClear && seen.fog > 0.9, `he sees his base, and ${(100 * seen.fog).toFixed(1)} of 100 of the map lie in the fog`)
+    check(seen.strangers === 0, `he sees nothing of the others: ${seen.strangers} of ${seen.others}`)
+    check(seen.sameColor === 0, `nobody else has his color ${seen.color.toString(16)}: ${seen.sameColor}`)
+    await shot('many-seat')
+  },
+  /** Groups by the keyboard, which the engine keeps for each player */
+  async groups({ game, things, look, lookAt, selectIt, wait, check }) {
+    const keyboard = (game as unknown as { page: Page }).page.keyboard, all = await things('KINDOF_SELECTABLE', true), [dozer] = await things('KINDOF_DOZER', true), [center] = await things('KINDOF_COMMANDCENTER', true)
+    await selectIt(dozer!)
+    await keyboard.press('Control+1', { delay: 60 })
+    await wait(8)
+    await selectIt(center!)
+    await keyboard.press('1', { delay: 60 })
+    await wait(8)
+    const chosen = (await Promise.all(all.map(look))).filter(it => it?.isSelected)
+    check(chosen.length === 1 && chosen[0]!.id === dozer, `Control+1 makes a group, and 1 brings it back: ${chosen.map(it => it!.name).join(', ')}`)
+    const { x, y } = (await look(dozer!))!
+    await lookAt(x + 900, y + 900)
+    await wait(4)
+    await keyboard.press('1', { delay: 60 })
+    await keyboard.press('1', { delay: 60 })
+    await wait(8)
+    const view = await game.ask(() => Engine.G.TheTacticalView!.getPosition_void(), null)
+    check(Math.hypot(view.x - x, view.y - y) < 400, `twice 1 goes there: ${Math.hypot(view.x - x, view.y - y).toFixed()} from it`)
+  },
+  /** An order is obeyed at once, he hears the voice of whom he sends, and a click on the radar goes there. */
+  async prompt({ game, things, look, lookAt, selectIt, wait, check, shot }) {
+    const { mouse } = (game as unknown as { page: Page }).page, [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!
+    await game.ask(() => eyes.sounds(), null)
+    await selectIt(dozer!)
+    const took: number[] = []
+    for (let times = 0; times < 5; times++) {
+      // He stands again, and there is nothing but ground to click on.
+      for (let before = null, now = await look(dozer!); before === null || Math.hypot(now!.x - before.x, now!.y - before.y) > 0.1; now = await look(dozer!)) {
+        before = now!
+        await wait(20)
+      }
+      const here = (await look(dozer!))!
+      await lookAt(here.x, here.y)
+      await wait(6)
+      const at = await game.ask(from => eyes.ground(from), { x: here.x, y: here.y })
+      if (!at) continue
+      await mouse.move(at.x, at.y)
+      await wait(5)
+      const goes = game.ask(id => new Promise<number>(done => {
+        const thing = Engine.G.TheGameLogic!.findObjectByID(id as 0)!, { x, y } = thing.getPosition()!.clone(), angle = thing.getOrientation(), began = performance.now()
+        const ask = (): void => {
+          const now = performance.now(), at = thing.getPosition()!
+          if (now - began > 5000 || Math.hypot(at.x - x, at.y - y) > 0.01 || Math.abs(thing.getOrientation() - angle) > 0.001) done(now - began)
+          else setTimeout(ask, 2)
+        }
+        ask()
+      }), dozer!)
+      await mouse.click(at.x, at.y)
+      took.push(await goes)
+    }
+    took.sort((a, b) => a - b)
+    check(took.at(-1)! < 1000, `his dozer goes after ${took.map(it => it.toFixed()).join(', ')} ms`)
+    const heard = await game.ask(() => eyes.sounds(), null)
+    check(heard.length > 0, `and it is heard: ${[...new Set(heard)].slice(0, 6).join(', ')}`)
+    const goal = { x: home.x + 2500, y: home.y + 2500 }, on = await game.ask(({ x, y }) => eyes.onRadar(x, y), goal)
+    if (!on) return check(false, 'there is a radar')
+    await mouse.click(400, 200, { button: 'right' }) // Whoever is chosen would be sent there.
+    await wait(6)
+    await mouse.move(on.x, on.y)
+    await wait(3)
+    await mouse.click(on.x, on.y)
+    await wait(10)
+    const view = await game.ask(() => Engine.G.TheTacticalView!.getPosition_void(), null)
+    check(Math.hypot(view.x - goal.x, view.y - goal.y) < 600, `a click on the radar goes there: ${Math.hypot(view.x - goal.x, view.y - goal.y).toFixed()} from it`)
+    await shot('many-radar')
+    await lookAt(home.x, home.y)
+  },
+  /** The list beside the picture (src/rust/match/list.ts) says who lives, and of the others no more. */
+  async list({ game, check, shot, count }) {
+    const { page } = game as unknown as { page: Page }, rows = page.locator('.armies li')
+    await rows.first().waitFor({ state: 'attached' })
+    const told = await rows.evaluateAll(rows => rows.map(row => [...row.children].map(it => it.textContent ?? '')))
+    check(told.length === count, `the list has all: ${told.length}`)
+    check(told.filter(row => row[2] !== '').length === 1, `and the units of him alone: ${told.filter(row => row[2] !== '').map(row => row.join(' ')).join(', ')}`)
+    await page.locator('.armies header').click()
+    await shot('many-list')
+    await page.locator('.armies header').click()
+  },
+  /** The window of the original with its eight rows */
+  async diplomacy({ game, wait, check, shot, count }) {
+    const { mouse } = (game as unknown as { page: Page }).page
+    const window = (name: string): Promise<{ x: number; y: number; width: number; height: number; text: string } | null> => game.ask(name => eyes.window(name), name)
+    const rows = async (): Promise<string[]> => (await Promise.all(Array.from({ length: ROWS }, (_, at) => window(`Diplomacy.wnd:StaticTextPlayer${at}`)))).map(it => it?.text ?? '')
+    const open = (await window('ControlBar.wnd:PopupCommunicator'))!
+    await mouse.move(open.x, open.y)
+    await wait(3)
+    await mouse.click(open.x, open.y)
+    await wait(40)
+    const first = await rows()
+    await shot('many-diplomacy')
+    check(first.every(name => name !== '') && new Set(first).size === ROWS, `the window of the players has ${first.join(', ')}`)
+    const middle = (await window('Diplomacy.wnd:StaticTextPlayer4'))!
+    await mouse.move(middle.x, middle.y)
+    for (let turns = count - ROWS; turns > 0; turns--) await mouse.wheel(0, 100)
+    await wait(8)
+    const last = await rows()
+    await shot('many-diplomacy-end')
+    check(last.every(name => name !== '' && !first.includes(name)), `the wheel goes on to the last ones: ${last.join(', ')}`)
+    await game.ask(() => Engine.HideDiplomacy(), null)
+    await wait(20)
+  },
+  /** He gives up: the numbers at the end, of all of them */
+  async surrender({ game, wait, check, shot, seat }) {
+    const { page } = game as unknown as { page: Page }, { mouse, keyboard } = page
+    const window = (name: string): Promise<{ x: number; y: number; text: string } | null> => game.ask(name => eyes.window(name), name)
+    const press = async (name: string): Promise<void> => {
+      for (let left = 30; left > 0 && !(await window(name)); left--) await new Promise(done => setTimeout(done, 500))
+      const at = await window(name)
+      if (!at) return check(false, `there is ${name}`)
+      await new Promise(done => setTimeout(done, 1000))
+      await mouse.click(at.x, at.y)
+    }
+    await wait(2)
+    await keyboard.press('Escape', { delay: 60 })
+    await press('QuitMenu.wnd:ButtonExit')
+    await press('QuitMessageBox.wnd:ButtonYes')
+    for (let left = 120; left > 0 && !(await window('ScoreScreen.wnd:ButtonOk')); left--) await new Promise(done => setTimeout(done, 500))
+    await new Promise(done => setTimeout(done, 4000))
+    const rows = async (): Promise<string[]> => (await Promise.all(Array.from({ length: ROWS }, (_, at) => window(`ScoreScreen.wnd:StaticTextPlayer${at}`)))).map(it => it?.text ?? '')
+    const first = await rows(), own = await game.ask(seat => Engine.G.ThePlayerList!.findPlayerWithNameKey(Engine.NAMEKEY(`player${seat - 1}`))?.getPlayerDisplayName() ?? '', seat)
+    await shot('many-score')
+    check(first.includes(own), `the numbers at the end have himself, ${own}: ${first.join(', ')}`)
+    const middle = (await window('ScoreScreen.wnd:StaticTextPlayer3'))
+    if (!middle) return
+    await mouse.move(middle.x, middle.y)
+    for (let turns = 64; turns > 0; turns--) await mouse.wheel(0, 100)
+    await new Promise(done => setTimeout(done, 1000))
+    const last = await rows()
+    await shot('many-score-end')
+    check(last.every(name => name !== '') && last.join() !== first.join(), `the wheel goes on to the last ones: ${last.join(', ')}`)
+    // The page has room for many, and the windows of the menu have rows for eight: a usual game behind the match.
+    await press('ScoreScreen.wnd:ButtonOk')
+    for (let left = 60; left > 0 && !(await window('MainMenu.wnd:ButtonSinglePlayer')) && !(await window('SkirmishGameOptionsMenu.wnd:ButtonStart')); left--) {
+      await mouse.move(300 + (left % 2) * 100, 300)
+      await new Promise(done => setTimeout(done, 1000))
+    }
+    if (!(await window('SkirmishGameOptionsMenu.wnd:ButtonStart'))) for (const button of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish']) {
+      await press(button)
+      await new Promise(done => setTimeout(done, 2000))
+    }
+    await new Promise(done => setTimeout(done, 3000))
+    await shot('many-menu')
+    await press('SkirmishGameOptionsMenu.wnd:ButtonStart')
+    const isPlaying = (): Promise<number> => game.ask(() => (Engine.G.TheGameLogic!.isInSkirmishGame() && !Engine.G.TheGameLogic!.isLoadingMap() ? Engine.G.TheGameLogic!.getFrame() : 0), null)
+    for (let left = 120; left > 0 && (await isPlaying()) < 90; left--) await new Promise(done => setTimeout(done, 1000))
+    const players = await game.ask(() => Engine.G.TheGameInfo!.getNumPlayers(), null)
+    check((await isPlaying()) >= 90 && players < 9, `a usual game goes on behind it, frame ${await isPlaying()} with ${players} players`)
+    await shot('many-again')
+  },
+}

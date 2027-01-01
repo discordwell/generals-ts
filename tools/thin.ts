@@ -2,6 +2,7 @@
 // the thing stands in Rust, and with the same health. Of each step there is a picture.
 //
 //   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER --armies 64 [--play 40] [--army China] [--seed 1] ...      the player is number 40 in a match of 64, all others are computers: src/rust/match
 //
 // --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
 // --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
@@ -13,6 +14,7 @@ import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { MOST } from '../src/rust/enhance.ts'
 import { openGame } from './play.ts'
+import { many } from './thinmany.ts'
 import { powers } from './thinpowers.ts'
 import { rules } from './thinrules.ts'
 import { wizards } from './thinsets.ts'
@@ -24,7 +26,7 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, pro: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
@@ -72,12 +74,13 @@ async function byTheMenu(): Promise<void> {
     await game.close()
   }
 }
-if (options.only === '' || options.only.split(',').includes('menu')) {
+if (!options.armies && options.only === '' || options.only.split(',').includes('menu')) {
   console.log('-- menu')
   await byTheMenu()
 }
 const game = await openGame(folder, {
-  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') },
+  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind,
+  ...options.armies ? { asked: { armies: options.armies, play: options.play, army: options.army, seed: options.seed, map: options.map }, settings: {} } : { skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') } },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const { mouse } = game.page
@@ -333,8 +336,9 @@ const steps: Record<string, () => Promise<void>> = {
     await wait(6)
     const send = async (who: number, to: number): Promise<void> => {
       await selectIt(who)
-      const at = (await look(to))!
-      await click(at.screenX, at.screenY)
+      const at = await look(to)
+      if (at) await click(at.screenX, at.screenY)
+      else check(false, 'whom he shall go to is still there')
     }
     const before = await money()
     await shot('small')
@@ -882,10 +886,11 @@ function putFinder(ghost: number): void {
   }
 }
 
-/** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
+/** Tanks of the player here and of one other in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
 function putTanks({ count, theirs = count, x, y }: { count: number; theirs?: number; x: number; y: number }): void {
   const { BuildableStatus, Coord3D, DamageType, G, KindOfType, WeaponSetFlags } = Engine
-  const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
+  const me = G.ThePlayerList!.getLocalPlayer(), all = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
+  const foe = all.find(player => player !== me), players = all.filter(player => player === me || player === foe)
   players.forEach((player, side) => {
     const many = player === G.ThePlayerList!.getLocalPlayer() ? count : theirs
     let tank = null, most = 0
@@ -905,10 +910,14 @@ function putTanks({ count, theirs = count, x, y }: { count: number; theirs?: num
 }
 
 try {
-  for (const [name, step] of [...Object.entries(steps), ...Object.entries(extra)]) {
-    if (only ? !only.has(name) : name in extra) continue
+  const hands = { game, things, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said, count: Number(options.armies), seat: Number(options.play) }
+  // Among many he does what one does among two, and gives up at the end instead of beating them all.
+  const { surrender, ...first } = Object.fromEntries(Object.entries(many).map(([name, step]) => [name, () => step(hands)])), { small, inside, air } = steps
+  const mine = { ...first, drive: steps.drive, around: steps.around, build: steps.build, save: steps.save, small, inside, air, fight: steps.fight, march: steps.march, powers: extra.powers }
+  for (const [name, step] of Object.entries(options.armies ? { ...mine, ...extra, surrender } : { ...steps, ...extra })) {
+    if (only ? !only.has(name) : options.armies ? !(name in mine || name === 'surrender') : name in extra) continue
     console.log(`-- ${name}`)
-    await step()
+    await step!()
   }
   const found = await game.ask(() => (self as unknown as { found: string[] }).found)
   check(found.length === 0, `in every frame the twins are as Rust has them${found.length ? `\n${found.join('\n')}` : ''}`)

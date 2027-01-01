@@ -6,7 +6,7 @@ declare const Engine: typeof import('../src/engine/all.ts')
 declare const rust: import('../src/rust/logic.ts').RustLogic
 declare const eyes: Eyes
 
-interface Seen { id: number; name: string; x: number; y: number; z: number; health: number; screenX: number; screenY: number }
+interface Seen { id: number; name: string; x: number; y: number; z: number; health: number; isSelected: boolean; screenX: number; screenY: number }
 /** What thin.ts can do for it */
 export interface Hands {
   game: { ask<Result, Argument>(does: (argument: Argument) => Result, argument: Argument): Promise<Result>; page: { mouse: { move(x: number, y: number): Promise<void> } } }

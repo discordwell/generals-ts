@@ -159,7 +159,7 @@ what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its fil
 `FAST=1 rust/x run start everybody count=64 map=Meridian maps=maps seed=1 levels=MH threads=8 last=54000 every=1800 long=yes things=FILE` plays so many computers, everybody against everybody, until one is left, and says each minute who lives, what he has, whom he is after, and what a frame costs. `judge/above.ts` draws `FILE`. `node judge/sixtyfour.ts <Zero Hour> --seeds 1-10` plays whole matches with other seeds on both maps for 64, with a line for
 each: who has won and when, the worst second, and the memory at the end; `--same "native 1,native 8,page 4"` holds two machines against each other after every 1,000 frames.
 
-What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40 --blind` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --match 64 --seat 40 --side China --rust 1 --blind` plays a whole match there, and
+What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40 --blind` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --among 64 --seat 40 --side China --rust 1 --blind` plays a whole match there, and
 `node judge/rusttwins.ts <Zero Hour> --many 64 --seat 40 --save 300` saves one and loads it again without a page.
 
 ### Forbidden

@@ -39,7 +39,7 @@ export class Match {
   private told = ''
 
   /** In the place of the menu. */
-  static begin({ count, map, seed, isPlaying }: Asked, link: Link, logic: RustLogic): Match {
+  static begin({ count, map, seed, me, army }: Asked, link: Link, logic: RustLogic): Match {
     const found = G.TheMapCache!.findMap(toLower(`${G.TheMapCache!.getMapDir()}\\${map}\\${map}.${G.TheMapCache!.getMapExtension()}`))
     if (!found) throw new Error(`There is no map ${map}.`)
     const places = Array.from({ length: Math.min(count, found.m_numPlayers) }, (_, at) => found.m_waypoints.get(`Player_${at + 1}_Start`)!), all = G.TheMultiplayerSettings!
@@ -48,7 +48,8 @@ export class Match {
     const colours = colourEach(places, Array.from({ length: all.getNumColors() }, (_, at) => all.getColor(at)!.getColor() & 0xffffff))
     // An easy one has its few buildings after three minutes, and then only saves money.
     const chance = new Chance(seed), levels = places.map(() => (chance.next() < 0.5 ? 'M' : 'H'))
-    startSkirmish({ map, seed, slots: places.map((_, at) => (isPlaying && at === 0 ? `HPlayer,0,0,TT,${colours[at]},-1,0,-1,1` : `C${levels[at]},${colours[at]},-1,${at},-1`)).join(':'), cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES })
+    const templates = G.ThePlayerTemplateStore!, chosen = Array.from({ length: templates.getPlayerTemplateCount() }, (_, at) => templates.getNthPlayerTemplate(at)!).findIndex(it => it.isPlayableSide() && it.getName().toLowerCase() === `faction${army}`.toLowerCase())
+    startSkirmish({ map, seed, slots: places.map((_, at) => (at === me - 1 ? `HPlayer,0,0,TT,${colours[at]},${chosen},${at},-1,1` : `C${levels[at]},${colours[at]},-1,${at},-1`)).join(':'), cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES })
     return new Match(places.length, link, logic)
   }
 

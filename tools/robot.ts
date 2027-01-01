@@ -10,6 +10,7 @@
 //   --names           says the lists of maps, armies and opponents with their numbers, and ends
 //   --foes 3          so many computers, on the first map with room for them. On a map of --map no more than it has places
 //   --large           by the rules for large battles
+//   --among 64        begins by the address and not by the menu: one among so many, everybody against everybody (src/rust/match). --seat 40 is his number, --side China what he plays, --map Meridian the name of a folder in maps
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
@@ -59,6 +60,7 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    among: { type: 'string' }, seat: { type: 'string', default: '1' }, side: { type: 'string', default: 'America' },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -308,6 +310,10 @@ export class Robot {
   async begin(army: number, game = 0): Promise<void> {
     this.name = `army ${army}`
     await this.forget()
+    if (options.among) {
+      this.name = `number ${options.seat} of ${options.among}`
+      return this.untilPlaying()
+    }
     await this.openSkirmish()
     const chosen: string[] = []
     const wanted = options.map.split(',')[game % options.map.split(',').length]!
@@ -1745,6 +1751,7 @@ if (isMain) {
   const game = await openGame(folder, {
     ...(options.generals && { isGenerals: true }),
     width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+    ...(options.among && { asked: { armies: options.among, play: options.seat, army: options.side, seed: options.seed, ...(options.map && { map: options.map }) }, settings: options.settings === 'best' ? BEST : {} }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)
@@ -1761,7 +1768,7 @@ if (isMain) {
       await game.ask(() => eyes.hold())
     }
     await game.page.mouse.move(width / 2, height / 2)
-    await robot.skipFilms()
+    if (!options.match && !options.among) await robot.skipFilms()
     const results: string[] = []
     if (options.names) await robot.names()
     else if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
