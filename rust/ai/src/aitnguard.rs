@@ -291,7 +291,7 @@ pub(crate) mod guardTunnelNetwork {
             return Failure;
         }
         let result = MACHINE.setState(w, this, AI_TN_GUARD_RETURN as u32);
-        forgetAggressor(w, this, &MACHINE);
+        forgetAggressor(w, this, &MACHINE, result);
         result
     }
     pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
@@ -305,7 +305,7 @@ pub(crate) mod guardTunnelNetwork {
             return Failure;
         }
         let result = AIStateMachine::updateInner(w, ai, &MACHINE);
-        forgetAggressor(w, this, &MACHINE);
+        forgetAggressor(w, this, &MACHINE, result);
         result
     }
 }

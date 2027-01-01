@@ -111,35 +111,33 @@ impl PointDefenseLaserUpdate {
         }
         let t = &rules(w).TheWeaponStore[d.m_weaponTemplate];
         let fireRange = t.getAttackRange(&WeaponBonus::default());
-        // The best ones: in range or outside of it, and of each the primary targets or the secondary ones (use only if we can't find any primary targets)
-        let mut best: [[Option<(Real, Obj)>; 2]; 2] = Default::default();
         // order matters: we want to know if I consider it to be an enemy, not vice versa. Don't kill our friends!
         let enemies = Object::getPlayerIndex(w, me).map_or(0, |player| w.the::<PlayerList>().enemiesOf(player));
         let around = Around::Pos(*w[me].getPosition());
-        iterateObjectsInRangeOf(w, enemies, around, d.m_scanRange, DistanceCalculationType::FROM_CENTER_2D, |other| {
-            let kind = if Object::isAnyKindOf(w, other, d.m_primaryTargetKindOf) { 0 } else { 1 };
+        let isPrimary = |other: Obj| Object::isAnyKindOf(w, other, d.m_primaryTargetKindOf);
+        let isTarget = |other: Obj| {
             let him = &w[other];
             let isHidden = him.testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
                 && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
                 && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED);
             // Since we don't have an actual weapon or a weapon set, we lose all of the automatic checks. "Borrow" the check for being an AA only laser to stop from shooting planes on airports.
             let isOnGround = !RTS::GENERALS() && !him.isAirborneTarget();
-            if kind == 1 && !Object::isAnyKindOf(w, other, d.m_secondaryTargetKindOf)
-                || w.isOptimized() && him.isEffectivelyDead() // A repair: it aims at what falls down already.
-                || isOnGround && t.m_antiMask & WeaponAntiMaskType::WEAPON_ANTI_GROUND.0 as u32 == 0
-                || Object::getRelationship(w, me, other) != Relationship::ENEMIES
-                || isHidden
-            {
-                return false;
-            }
+            (isPrimary(other) || Object::isAnyKindOf(w, other, d.m_secondaryTargetKindOf))
+                && !(w.isOptimized() && him.isEffectivelyDead()) // A repair: it aims at what falls down already.
+                && (!isOnGround || t.m_antiMask & WeaponAntiMaskType::WEAPON_ANTI_GROUND.0 as u32 != 0)
+                && Object::getRelationship(w, me, other) == Relationship::ENEMIES
+                && !isHidden
+        };
+        // The best ones: in range or outside of it, and of each the primary targets or the secondary ones (use only if we can't find any primary targets). Of two as far away it is the first one of the list, which is not the one that is found first.
+        let mut best: [[Option<(Real, Obj)>; 2]; 2] = Default::default();
+        for (other, _) in iterateObjectsInRangeOf(w, enemies, around, d.m_scanRange, DistanceCalculationType::FROM_CENTER_2D, isTarget) {
             let fDist = getDistanceSquared(w, me, other, DistanceCalculationType::FROM_CENTER_2D).sqrt();
             // The original works out where one outside will be by m_velocityFactor, and forgets to use it.
-            let best = &mut best[(fDist > fireRange) as usize][kind];
+            let best = &mut best[(fDist > fireRange) as usize][!isPrimary(other) as usize];
             if best.is_none_or(|(least, _)| fDist < least) {
                 *best = Some((fDist, other))
             }
-            false
-        });
+        }
         let [[a, b], [c, e]] = best;
         let found = a.or(b).or(c).or(e);
         let id = found.map_or(ObjectID::INVALID_ID, |(_, it)| w.getID(it));

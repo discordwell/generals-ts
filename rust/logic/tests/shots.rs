@@ -654,6 +654,28 @@ fn a_laser_of_a_point_defense_shoots_as_often_with_60_steps() {
     }
 }
 
+/// Of two missiles as far away the laser takes the first one of the list. In the original's order that is the one that the search has found last, so who decides while it searches takes the other one.
+#[test]
+fn of_two_missiles_as_far_away_a_laser_takes_the_first_of_the_list() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        for (i, j) in [(1, 2), (2, 1)] {
+            game.w.the_mut::<PlayerList>().setPlayerRelationship(i, j, Relationship::ENEMIES)
+        }
+        let lighthouse = game.put(b"Lighthouse", 1, 300.0, 300.0);
+        let all = [(); 2].map(|()| game.put(b"Balloon", 2, 400.0, 300.0));
+        for balloon in all {
+            game.w.now(balloon, |w| setPosition(&mut w.be(balloon), &Coord3D { x: 400.0, y: 300.0, z: 50.0 }))
+        }
+        run(&mut game, 1.0);
+        let list = game.w.ask(|w| {
+            iterateObjectsInRange(w, Around::Pos(*w[lighthouse].getPosition()), 200.0, DistanceCalculationType::FROM_CENTER_2D, |it| all.contains(&it))
+        });
+        let isHit = [0, 1].map(|i| health(&mut game, list[i].0) < 1000.0);
+        assert_eq!((list[0].1, isHit), (list[1].1, [true, false]), "{way:?}")
+    }
+}
+
 /// Whoever is hit by an enemy is helped by those around him: his own, his player's allies, and a team that a script has made one of them.
 #[test]
 fn a_team_that_a_script_calls_an_ally_helps() {

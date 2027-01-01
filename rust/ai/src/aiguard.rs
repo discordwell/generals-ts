@@ -149,8 +149,11 @@ pub(crate) fn setLastDamageCleared(w: &mut W, cleared: bool) {
         w[body].m_lastDamageCleared = cleared
     }
 }
-/// Behind each step: when it is in a state that asks for an aggressor it has just asked.
-pub(crate) fn forgetAggressor(w: &mut W, this: States, machine: &Machine<AIStates>) {
+/// Behind each step: when it stays in a state that asks for an aggressor it has just asked. Whoever has gone round from state to state, as one who is dead and can attack nobody, stays in none and has not asked.
+pub(crate) fn forgetAggressor(w: &mut W, this: States, machine: &Machine<AIStates>, result: StateReturn) {
+    if result == Failure {
+        return;
+    }
     let current = w[this].m_machine.m_currentState;
     let hasAttacker = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].getClearableLastAttacker() != ObjectID::INVALID_ID);
     if hasAttacker && machine.states.iter().any(|state| state.id == current && !state.conditions.is_empty()) {
@@ -498,7 +501,7 @@ pub(crate) mod guard {
             return Failure;
         }
         let result = machine.setState(w, this, AI_GUARD_RETURN as u32);
-        forgetAggressor(w, this, machine);
+        forgetAggressor(w, this, machine, result);
         result
     }
     pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
@@ -515,7 +518,7 @@ pub(crate) mod guard {
             return Failure;
         }
         let result = AIStateMachine::updateInner(w, ai, machine);
-        forgetAggressor(w, this, machine);
+        forgetAggressor(w, this, machine, result);
         result
     }
 }
@@ -530,7 +533,7 @@ pub(crate) mod guardRetaliate {
             AIGuardMachine { m_positionToGuard: w[ai].m_stateMachine.m_goalPosition, m_nemesisToAttack: goal, m_isTold: true, ..Default::default() };
         // When he cannot attack him he turns for home, asks there for the first time who has hit him, and tries once more, all in the same moment.
         let result = RETALIATE.initDefaultState(w, this);
-        forgetAggressor(w, this, &RETALIATE);
+        forgetAggressor(w, this, &RETALIATE, result);
         result
     }
     pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
@@ -543,7 +546,7 @@ pub(crate) mod guardRetaliate {
             return Failure;
         }
         let result = RETALIATE.updateStateMachine(w, this);
-        forgetAggressor(w, this, &RETALIATE);
+        forgetAggressor(w, this, &RETALIATE, result);
         result
     }
 }
