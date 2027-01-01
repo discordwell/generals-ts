@@ -605,8 +605,9 @@ class Robot {
       return false
     }
     await this.use(button)
-    if ((await this.look()).pendingPlace !== button.thing) {
-      this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${seen.money}, now ${(await this.look()).mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}`)
+    const pressed = await this.look()
+    if (pressed.pendingPlace !== button.thing) {
+      this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}`)
       this.refuse(button.thing, 2000)
       return false
     }
