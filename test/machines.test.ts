@@ -70,6 +70,7 @@ class Trial implements Machines {
   along(): boolean { return false }
   frames(): void {}
   cameOf(): null { return null }
+  comeTo(): number { return 0 }
   leads(): void {}
   order(): void {}
   begin(match: Match): boolean {

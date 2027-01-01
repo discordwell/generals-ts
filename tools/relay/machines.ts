@@ -268,6 +268,8 @@ export class PlayingMachines implements Machines, Streams {
   private readonly beginning = new Map<string, Beginning>()
   /** For these every place was taken by others. */
   private readonly unplaced = new Set<string>()
+  /** Who has opened a line to a match that is played along */
+  private readonly come = new Map<string, Set<string>>()
   private readonly records = new Map<string, Recorded>()
 
   readonly takesPass: Machines['takesPass']
@@ -383,9 +385,11 @@ export class PlayingMachines implements Machines, Streams {
     if (!machine || !pair) return
     machine.tell({ kind: 'leads', setup })
     machine.came = null
+    this.come.delete(setup.name)
     machine.begins(setup.name)
     pair.match = setup.name
   }
+  comeTo(match: string): number { return this.come.get(match)?.size ?? 0 }
   order(match: string, slot: number, bytes: Uint8Array): void {
     const pair = this.pairOf(match)
     ;(pair?.leads(match) ?? pair?.machines[0])?.tell({ kind: 'order', match, slot, bytes })
@@ -427,6 +431,7 @@ export class PlayingMachines implements Machines, Streams {
     const pair = this.pairOf(match), along = this.playsAlong(match)
     along?.tell({ kind: 'end', match })
     if (along) along.came = null
+    this.come.delete(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })
     if (pair) pair.match = ''
     this.own.delete(match)
@@ -443,8 +448,10 @@ export class PlayingMachines implements Machines, Streams {
   /** Whether this is the line of a guest. `head` is what has come behind the request, and `address` whose it is. */
   take(request: IncomingMessage, socket: Socket, head: Buffer, address: string): boolean {
     const { url = '', headers, httpVersion } = request, [, match, name] = PLAY.exec(url) ?? []
-    const machine = match === undefined ? undefined : this.pairOf(match)?.next(match)
+    const along = match === undefined ? undefined : this.playsAlong(match), machine = along ?? (match === undefined ? undefined : this.pairOf(match)?.next(match))
     if (!machine) return false
+    // All lines of one page have the name that it has made for them, with the number of each behind it.
+    if (along) (this.come.get(match!) ?? this.come.set(match!, new Set()).get(match!)!).add(name!.slice(0, -1))
     if (machine.way instanceof PageMatch) {
       machine.way.take(request, socket, head, name!)
       return true

@@ -147,6 +147,8 @@ export interface Machines {
   frames(match: string, bytes: Uint8Array): void
   /** What it has come to since the last call. Null: it cannot play it along, or is gone. */
   cameOf(match: string): { frame: number; words: readonly { frame: number; sum: number }[] } | null
+  /** So many people have opened a line to a match that is played along: it keeps what they say until it leads. */
+  comeTo(match: string): number
   /** It leads what it has played along, from behind the last frame that it was given. */
   leads(match: Match): void
   order(match: string, slot: number, bytes: Uint8Array): void

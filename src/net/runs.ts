@@ -18,9 +18,9 @@ export const NOBODY = 'nobody'
 
 /**
  * When a match that each page works out goes over to one machine while it runs (goesover.ts): when somebody has been out of step so many times, or has not come right again after so many milliseconds (`heals`), and when somebody's computer has been too slow for so many (`slow`, Game.isTooSlow). What lies fewer frames apart is the
- * same time. When it has not come to it, it is tried again after so many milliseconds, and so long orders still come from pages that did not know it yet.
+ * same time. When it has not come to it, it is tried again after so many milliseconds, and so long orders still come from pages that did not know it yet. So long it waits at most for the lines of the pages before it leads.
  */
-export const GOES_OVER = { times: 2, apart: 300, heals: 10_000, slow: 8000, again: 60_000, late: 5000 } as const
+export const GOES_OVER = { times: 2, apart: 300, heals: 10_000, slow: 8000, again: 60_000, late: 5000, opens: 2000 } as const
 
 /** A machine plays this match, if there is one. The game's value ANTI_MAPHACK is the choice of the host, and beyond eight nobody's. */
 export const wantsOne = (values: Values, slots: number): boolean => !values.get(OTHER_GAME) && (slots > USUAL_SLOTS || values.get(ANTI_MAPHACK) === '1')

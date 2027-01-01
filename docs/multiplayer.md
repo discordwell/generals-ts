@@ -93,8 +93,8 @@ original does not hold everything. Each page says in `hello` whether its engine 
 What heals once may not heal for ever: a computer whose memory turns bits does it again. So the second time that somebody is out of step in a match, or that his engine has ended with a fault that nobody else has, or when he has not come right after ten seconds, or when the computer of somebody stays behind for eight seconds though all have 30 steps a second for his sake (`GOES_OVER`), the match goes over to one machine while it runs, if there is one ([hosted.md](hosted.md)). Nobody leaves it and nobody presses anything. It is switched off until `ONE_RUNS` in `src/net/runs.ts` is on.
 
 1. **The machine plays along.** The relay gives it a state of a page that it has kept (`src/net/saves.ts`), and every frame since then (`src/net/goesover.ts`). Such a state comes from the page of one player, and a word says only the sum of a share of it. So it is the newest one behind which most of the players have been together for 140 frames, in which the words have gone through all of it, and the machine has to have the same words as they: else an older one, and without any it plays the match from its first frame. It works them out faster than the clock (`rust/host/src/along.rs`) and says its words like a page. Until it is as far as the clock, and has said the same as the players, all go on as before. One that says something else than they do never leads, and neither does one that does not get there in two minutes.
-2. **The relay closes the last frame of its own,** with whatever orders have come so far, and gives each of them a ticket. The machine leads from that frame on.
-3. **Each page** opens its line to the machine while it still shows what it has worked out itself, and when the first of its letters are here everything goes on where it stands, without the map being loaded (`GuestMatch.isUnderWay`): each unit is the twin of the one that the letters name there, and keeps its number, so what is chosen and the groups of the player stay. Who was out of step has the right game by that alone.
+2. **Each page gets a ticket** and opens its line to the machine, while the match still goes on as before. The machine keeps what comes over these lines.
+3. **The relay closes the last frame of its own** when all lines are there, or after two seconds, with whatever orders have come so far. The machine leads from that frame on, and answers at once. When the first of its letters are here everything goes on where it stands, without the map being loaded (`GuestMatch.isUnderWay`): each unit is the twin of the one that the letters name there, and keeps its number, so what is chosen and the groups of the player stay. Who was out of step has the right game by that alone.
 4. **An order that was on its way** comes to the relay and not into any of its frames. It hands these on to the machine, for five seconds. So none is lost, and none counts twice.
 5. **What somebody has seen before** and does not see now he keeps in mind as it stands at that moment, since no page says to others how it was when he saw it last (`PartitionManager::beginsToRemember`).
 
@@ -104,7 +104,12 @@ It stays as it was by the rules Original, where somebody who is gone loses (Tour
 
 A map of the host's own goes to the relay as soon as it is chosen, so that the machine can have it.
 
-`node tools/hostedroom.ts FOLDER --over` does it with two real pages, and says for how long each had nothing new to show. `ONE_RUNS=1 node tools/evening.ts FOLDER --plant over --engine rust` does it in a whole evening, with the page or the download of a player as the machine. In one such evening of four, each over a line of his own, the pictures stood still for 0.7 s with no way to the relay, 1.2 s with 50 ms there and back, 2.7 s with 150 and 2 of 100 packets lost, and 3.1 s with 300.
+`node tools/hostedroom.ts FOLDER --over` does it with two real pages, and says for how long each had nothing new to show. `ONE_RUNS=1 node tools/evening.ts FOLDER --plant over --engine rust` does it in a whole evening, with the page or the download of a player as the machine. How long the pictures stood still in such an evening of four, each over a line of his own, one evening each, in seconds:
+
+| There and back | 0 ms | 50 ms | 150 ms, 2 of 100 packets lost | 300 ms, 1 of 100 lost |
+|---|---|---|---|---|
+| Lines opened behind the last frame, as it was first | 0.7 | 1.2 | 2.7 | 3.1 |
+| Lines opened before it | 0.7 | 0.9 | 0.9 | 1.1 |
 
 ## Going back
 

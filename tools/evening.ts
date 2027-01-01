@@ -24,7 +24,7 @@
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
-//   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit), over (the same twice, and then one machine has to have the match for all: with ONE_RUNS=1 in the environment, --engine rust, and the machine or the pages of --rooms server or page, which the host does not choose. The map is not one of his own)
+//   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit), over (the same twice, and then one machine has to have the match for all: with ONE_RUNS=1 in the environment, --engine rust, and the machine or the pages of --rooms server or page, which the host does not choose)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Player 3>Remove@70' in the list of players, with the names as they stand there. More than once for several
 //   --moves 'name@90' so many seconds after it the first guest's computer is gone, and he comes from another one: with his name, which the host has to confirm, or with his 'own link'
@@ -248,7 +248,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay || plant === 'over' ? map : MAP, isHosted: isServer && plant !== 'over', late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: isServer && plant !== 'over', late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
         door: line < 0 ? null : { names: standing.length > 0 ? standing.map(({ hostname }, i): [string, string] => [hostname, `${network.address(line)}:${ports[i]}`]) : [[NAME, `${network.address(line)}:${GUESTS_PORT}`]], key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: number !== 1 ? [] : plant === 'bit' ? [50] : plant === 'over' ? [50, 75] : [], thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }

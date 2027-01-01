@@ -1676,11 +1676,21 @@ export class RelayRoom {
     if (stands === 'plays along') return
     if (stands === 'lost') {
       machines!.end(this.nameOfMatch)
-      this.over = null
+      this.over = this.ticketed = null
       this.triesAgainAt = now + GOES_OVER.again
       return
     }
-    const members = this.members.filter(member => this.sees(member)), name = this.nameOfMatch, tickets = new Map(members.map(({ token }) => [token, this.random(16)])), match = this.matchOf(name, this.games, this.settingsNow, members, tickets, this.map)
+    const members = this.members.filter(member => this.sees(member)), name = this.nameOfMatch
+    // They open their lines to it while their own match still goes on. To wait for that afterwards would cost everybody some ways there and back.
+    if (this.ticketed?.name !== name) {
+      const tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
+      this.ticketed = { name, tickets, heardAt: now, host: '' }
+      for (const member of members) member.tell({ kind: 'played', game: this.games, match: name, ticket: tickets.get(member.token)! })
+    }
+    if (now - this.ticketed.heardAt < GOES_OVER.opens && machines!.comeTo(name) < members.filter(({ connection }) => connection).length) return
+    const { tickets } = this.ticketed
+    for (const { token } of members) if (!tickets.has(token)) tickets.set(token, this.random(16))
+    const match = this.matchOf(name, this.games, this.settingsNow, members, tickets, this.map)
     game!.finish(now)
     over!.finish()
     machines!.leads(match)

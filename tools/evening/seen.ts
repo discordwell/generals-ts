@@ -65,10 +65,10 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
   }
 
   const room = () => G.TheLAN?.m_lobby.room ?? null
-  /** One that a machine plays for all (docs/hosted.md) has no frames at the relay, and nothing of them stands in the lobby. One that has gone over to a machine while it ran has begun as any other, and both have its number. */
+  /** One that a machine plays for all (docs/hosted.md) has no frames at the relay, and nothing of them stands in the lobby. One that has gone over to a machine while it ran has begun as any other, and both have its number: the page works it out until the first letters are here. */
   const isServed = (): boolean => {
     const played = G.TheLAN?.m_lobby.played?.game
-    return played !== undefined && played >= (G.TheLAN?.m_lobby.setup?.game ?? 0)
+    return played !== undefined && played >= (G.TheLAN?.m_lobby.setup?.game ?? 0) && G.TheLAN!['m_setup']?.game !== played
   }
   /** The number of the match in this room. */
   const matchNow = (): number => Math.max(G.TheLAN?.m_lobby.played?.game ?? 0, G.TheLAN?.m_lobby.setup?.game ?? 0)

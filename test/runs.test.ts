@@ -16,7 +16,7 @@ interface Trial {
 function roomOf(people: number, free: Trial['free'], oneRuns = true): { company: Company; trial: Trial; set(name: string, value: string): void; runs(): string } {
   const company = new Company(people), trial: Trial = { free, asked: null, begun: [], state: { seconds: 1, isOver: false, back: 0 } }
   const machines = {
-    areThere: true, canPlayBeside: false, freeFor: (_: string, purpose: Purpose) => (trial.asked = purpose, trial.free), begin: match => trial.free !== null && trial.begun.push(match) > 0, stateOf: () => trial.state, along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, armiesOf: () => [], recordOf: () => null, runsOn: () => null, sizeOf: () => 0, savedOf: () => null,
+    areThere: true, canPlayBeside: false, freeFor: (_: string, purpose: Purpose) => (trial.asked = purpose, trial.free), begin: match => trial.free !== null && trial.begun.push(match) > 0, stateOf: () => trial.state, along: () => false, frames() {}, cameOf: () => null, comeTo: () => 0, leads() {}, order() {}, armiesOf: () => [], recordOf: () => null, runsOn: () => null, sizeOf: () => 0, savedOf: () => null,
     seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {},
   } satisfies Machines
   for (const { room } of company.service.relay!['rooms'].values()) Object.assign(room, { machines, oneRuns })

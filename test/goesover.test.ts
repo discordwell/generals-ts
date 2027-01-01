@@ -20,6 +20,7 @@ class Machine implements Machines {
   words: { frame: number; sum: number }[] = []
   /** It does not get on. */
   isSlow = false
+  isGone = false
   /** In this frame something goes wrong in it. */
   partsAt = Infinity
   readonly led: { match: Match; frame: number }[] = []
@@ -58,10 +59,13 @@ class Machine implements Machines {
   private readonly keptAt: () => number
   constructor(keptAt: () => number) { this.keptAt = keptAt }
   cameOf(match: string): { frame: number; words: { frame: number; sum: number }[] } | null {
-    if (this.state === null || match !== this.whose) return null
+    if (this.isGone || this.state === null || match !== this.whose) return null
     const at = this.since
     return { frame: this.isSlow ? 0 : this.frame + at, words: this.words.splice(0).filter(({ frame }) => (frame + at) % 100 === 0).map(({ frame, sum }) => ({ frame: frame + at, sum })) }
   }
+  /** So many have opened a line to it. */
+  come = Infinity
+  comeTo(match: string): number { return match === this.whose ? this.come : 0 }
   leads(match: Match): void {
     this.led.push({ match, frame: this.frame + this.since })
     this.state = null
@@ -170,6 +174,28 @@ test('without a state it plays the match from its first frame', () => {
   part(2)
   part(2)
   assert.deepEqual([machine.from?.state, machine.led.length], [null, 1])
+})
+
+test('everybody has a ticket before the last frame, and the machine leads when their lines are there, or when one takes too long', () => {
+  for (const isLost of [false, true]) {
+    const { company, machine, part } = evening(3)
+    company.wait(70)
+    part(1)
+    machine.come = 2
+    company.robots[1]!.partsAt = company.robots[1]!.states.length + 30
+    for (let tries = 0; !company.host.played && tries < 200; ++tries) company.wait(0.1)
+    const { ticket } = company.host.played!, closed = company.host.progress.closed
+    assert.ok(company.robots.every(({ client }) => client.played?.match === `${company.room.code}-1`))
+    company.wait(1)
+    assert.deepEqual([machine.led.length, company.room.phase], [0, 'playing'])
+    assert.ok(company.host.progress.closed > closed + 20, 'their own match goes on meanwhile')
+    machine.isGone = isLost
+    company.wait(3)
+    assert.deepEqual(machine.led.map(({ match }) => match.seats[0]!.ticket.join()), isLost ? [] : [ticket.join()])
+    const last = company.host.progress.closed
+    company.wait(2)
+    assert.equal(company.host.progress.closed > last, isLost, 'without the machine it stays with the pages')
+  }
 })
 
 test('a map of the host goes to the machine with the match, and without it the match stays with the pages', () => {

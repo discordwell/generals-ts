@@ -314,11 +314,23 @@ impl Beside {
     }
 }
 
+/// So much at most of what guests say is kept until this machine leads their match.
+const MOST_EARLY: usize = 10_000;
+/// The match of these is not played here: they look again.
+fn turnAway(net: &Net, early: &mut Vec<Event>) {
+    for event in early.drain(..) {
+        if let Event::Opened { link, .. } = event {
+            net.close(link.number)
+        }
+    }
+}
+
 impl Stand {
     /// Whatever comes: follows the other machine when that one leads, goes on with what lies on the disk, or plays `first`. With `isOnce` it ends with the match.
     pub fn run(&self, mut net: Net, mut first: Option<Next>, isOnce: bool) -> Result<(), String> {
         let mut ours = Ours::new(&self.key);
         let mut along = None;
+        let mut early = Vec::new();
         loop {
             net.leads(false);
             ours.sendAway(&net);
@@ -332,7 +344,7 @@ impl Stand {
             };
             let leads = match (line, found, first.take()) {
                 (None, None, None) => {
-                    first = self.wait(&net, &mut ours, &mut along);
+                    first = self.wait(&net, &mut ours, &mut along, &mut early);
                     continue;
                 }
                 (None, None, Some(next)) => {
@@ -348,7 +360,9 @@ impl Stand {
                             continue;
                         }
                     };
-                    Play::new(net, ours, setup, game, before, Some(log), self.place())
+                    let mut play = Play::new(net, ours, setup, game, before, Some(log), self.place());
+                    early.drain(..).for_each(|event| play.hear(event));
+                    play
                 }
                 (line, found, _) => {
                     let Leads { setup, game, before, log } = match self.follow(&net, &mut ours, line, found)? {
@@ -441,8 +455,8 @@ impl Stand {
         #[cfg(not(target_family = "wasm"))]
         false
     }
-    /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants.
-    fn wait(&self, net: &Net, ours: &mut Ours, along: &mut Option<Along>) -> Option<Next> {
+    /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants. `early`: what the guests of a match say that this machine plays along. They come shortly before it leads, and then it has heard them.
+    fn wait(&self, net: &Net, ours: &mut Ours, along: &mut Option<Along>, early: &mut Vec<Event>) -> Option<Next> {
         ours.tell(net, Stands::default());
         if let Some(it) = along {
             match it.came() {
@@ -453,6 +467,9 @@ impl Stand {
                     *along = None
                 }
             }
+        }
+        if along.is_none() {
+            turnAway(net, early)
         }
         let until = Instant::now() + if along.is_some() { Duration::from_millis(10) } else { Duration::from_millis(300) };
         while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
@@ -490,6 +507,8 @@ impl Stand {
                     None => ours.cannot(net, &setup.name),
                 },
                 Heard::Friend(_) => ours.sendAway(net),
+                Heard::Other(Event::Woken) => {}
+                Heard::Other(event) if along.is_some() && early.len() < MOST_EARLY => early.push(event),
                 Heard::Other(Event::Message { link, .. }) => net.close(link),
                 _ => {}
             }

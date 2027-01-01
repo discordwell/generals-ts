@@ -481,7 +481,7 @@ impl Play {
         leads
     }
 
-    fn hear(&mut self, event: Event) {
+    pub fn hear(&mut self, event: Event) {
         let event = match self.ours.hear(&self.net, event) {
             Heard::Nothing => return,
             Heard::Friend(link) => return self.friend(link),
