@@ -836,7 +836,7 @@ export class GameLogic_Dispatch {
           const obj = G.TheGameLogic!.findObjectByID(msg.getArgument(i)!.objectID)
           if (!obj) continue
 
-          G.TheGameLogic!.selectObject(obj, createNewGroup && firstObject, player.getPlayerMask())
+          G.TheGameLogic!.selectObjectFor(player, obj, createNewGroup && firstObject)
           firstObject = false
         }
         break
@@ -860,7 +860,7 @@ export class GameLogic_Dispatch {
           const objToRemove = G.TheGameLogic!.findObjectByID(objID)
           if (!objToRemove) continue
 
-          G.TheGameLogic!.deselectObject(objToRemove, player.getPlayerMask())
+          G.TheGameLogic!.deselectObjectFor(player, objToRemove)
         }
         break
       }

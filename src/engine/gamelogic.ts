@@ -27,7 +27,7 @@ import {
   G, GAME_INTERNET, GAME_LAN, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameInfo, GameLogicRandomValue, GameLogic_Dispatch,
   GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetGameLogicRandomSeedCRC, GhostObjectManager, GhostObjectManagerDummy, HideControlBar, INI, INILoadType, InitGameLogicRandom, KEYNAME, KindOfType,
   LoadScreen, MAKE_OBJECT_STATUS_MASK, MAX_MP_STARTING_UNITS, MAX_PLAYER_COUNT, MAX_SLOTS, MapObject, Mouse_MouseCursor, MultiPlayerLoadScreen, NAMEKEY, Object, ObjectID,
-  ObjectStatusMaskType, ObjectStatusTypes, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile,
+  ObjectStatusMaskType, ObjectStatusTypes, ORIGINAL_PLAYERS, PLAYERMASK_ALL, PLAYERTEMPLATE_OBSERVER, PartitionManager, PathfindLayerEnum, Player, PlayerTemplate, PlayerType, PolygonTrigger, RTS, RecorderFile,
   RecorderModeType, type Ref, Region3D, Relationship, ScriptActions, ScriptConditions, ScriptEngine, ScriptList, ShellGameLoadScreen, ShowControlBar, SinglePlayerLoadScreen,
   SlotState, Snapshot, SnapshotType, StaticGameLODLevel, StatsCollector, SubsystemInterface, Team, TerrainLogic, TheKey_InitialCameraPosition, TheKey_multiplayerIsLocal,
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
@@ -390,7 +390,7 @@ export function populateRandomStartPosition(game: GameInfo | null): void {
 function findAndSelectCommandCenter(obj: Object, alreadyFound: Ref<boolean>): void {
   if (!alreadyFound.value && obj.isKindOf(KindOfType.KINDOF_COMMANDCENTER)) {
     alreadyFound.value = true
-    G.TheGameLogic!.selectObject(obj, true, obj.getControllingPlayer()!.getPlayerMask(), obj.isLocallyControlled())
+    G.TheGameLogic!.selectObjectFor(obj.getControllingPlayer()!, obj, true, obj.isLocallyControlled())
   }
 }
 
@@ -1579,65 +1579,75 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
    * If createToSelection is TRUE, this object causes a new group to be selected.
    */
   selectObject(obj: Object | null, createNewSelection: boolean, playerMask: number, affectClient: boolean = false): void {
+    const mask = ref(playerMask)
+    while (mask.value) {
+      const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
+      if (!player) return
+      this.selectObjectFor(player, obj, createNewSelection, affectClient)
+    }
+  }
+  /** Not in the C++: for one player alone, who may be one that a mask has no room for. */
+  selectObjectFor(player: Player, obj: Object | null, createNewSelection: boolean, affectClient: boolean = false): void {
     if (!obj) return
 
     if (!obj.isMassSelectable() && !createNewSelection) return
 
-    const mask = ref(playerMask)
-    while (mask.value) {
-      const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
-      if (!player) return
+    const group = G.TheAI!.createGroup()!
+    group.add(obj)
 
-      const group = G.TheAI!.createGroup()!
-      group.add(obj)
+    // add all selected agents to the AI group
+    if (createNewSelection) player.setCurrentlySelectedAIGroup(group)
+    else player.addAIGroupToCurrentSelection(group)
 
-      // add all selected agents to the AI group
-      if (createNewSelection) player.setCurrentlySelectedAIGroup(group)
-      else player.addAIGroupToCurrentSelection(group)
+    G.TheAI!.destroyGroup(group)
 
-      G.TheAI!.destroyGroup(group)
-
-      if (affectClient) {
-        const draw = obj.getDrawable()
-        if (draw) G.TheInGameUI!.selectDrawable(draw)
-      }
+    if (affectClient) {
+      const draw = obj.getDrawable()
+      if (draw) G.TheInGameUI!.selectDrawable(draw)
     }
   }
 
   deselectObject(obj: Object | null, playerMask: number, affectClient: boolean = false): void {
-    if (!obj) return
-
     const mask = ref(playerMask)
     while (mask.value) {
       const player = G.ThePlayerList!.getEachPlayerFromMask(mask)
-      if (!player) return
+      if (!player) break
+      this.deselectObjectFor(player, obj, affectClient)
+    }
+    if (playerMask !== PLAYERMASK_ALL) return
+    for (let i = ORIGINAL_PLAYERS; i < G.ThePlayerList!.getPlayerCount(); i++) {
+      const player = G.ThePlayerList!.getNthPlayer(i)!
+      if (obj && player.m_currentSelection?.m_objectIDs.includes(obj.getID())) this.deselectObjectFor(player, obj)
+    }
+  }
+  deselectObjectFor(player: Player, obj: Object | null, affectClient: boolean = false): void {
+    if (!obj) return
 
-      const group = G.TheAI!.createGroup()
-      player.getCurrentSelectionAsAIGroup(group)
+    const group = G.TheAI!.createGroup()
+    player.getCurrentSelectionAsAIGroup(group)
 
-      let deleted = false
-      let actuallyRemoved = false
+    let deleted = false
+    let actuallyRemoved = false
 
-      if (group) {
-        deleted = group.remove(obj)
-        actuallyRemoved = true
+    if (group) {
+      deleted = group.remove(obj)
+      actuallyRemoved = true
+    }
+
+    if (actuallyRemoved) {
+      // Set this to be the currently selected group.
+      if (!deleted) {
+        player.setCurrentlySelectedAIGroup(group)
+        // Then, cleanup the group.
+        G.TheAI!.destroyGroup(group)
+      } else {
+        // NULL will clear the group.
+        player.setCurrentlySelectedAIGroup(null)
       }
 
-      if (actuallyRemoved) {
-        // Set this to be the currently selected group.
-        if (!deleted) {
-          player.setCurrentlySelectedAIGroup(group)
-          // Then, cleanup the group.
-          G.TheAI!.destroyGroup(group)
-        } else {
-          // NULL will clear the group.
-          player.setCurrentlySelectedAIGroup(null)
-        }
-
-        if (affectClient) {
-          const draw = obj.getDrawable()
-          if (draw) G.TheInGameUI!.deselectDrawable(draw)
-        }
+      if (affectClient) {
+        const draw = obj.getDrawable()
+        if (draw) G.TheInGameUI!.deselectDrawable(draw)
       }
     }
   }
