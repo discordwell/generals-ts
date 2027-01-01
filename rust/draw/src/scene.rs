@@ -486,7 +486,7 @@ impl Scene {
                 }
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
-                self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.poses);
+                self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, 0, &mut self.poses);
             }
         }
         if drives {

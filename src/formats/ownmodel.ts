@@ -2,7 +2,7 @@
 // with a file is an error in words, and then the game's own model stays.
 
 import { Glb, type Gltf, type GltfTexture } from './glb.ts'
-import type { Men } from './movements.ts'
+import { type Men, wordsOfText } from './movements.ts'
 
 /** What has to be known of the game's model. */
 export interface Theirs {
@@ -62,6 +62,8 @@ export interface OwnModel {
   keep: string[]
   /** How he carries what he has, the first half of the names of his movements: then he is one of our men and moves by himself (docs/men.md). Empty: he moves as the game's model does. */
   carries: string
+  /** What brings him another way to carry, and which, those first that count first: `armed`, the weapon that an upgrade gives him, or one of his choices, `d:2`. What that way lacks he does as before. */
+  brings: { by: string; carries: string }[]
   /** `parent` in this list, or -1 */
   bones: { name: string; place: number[]; parent: number }[]
   materials: OwnMaterial[]
@@ -125,9 +127,9 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
   countAll(json)
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -367,10 +369,10 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   return all
 }
 
-/** `Man::read` of rust/draw/src/enhance_men.rs: how he carries, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
-function wordsOfMan({ carries, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
-  const letters = new TextEncoder().encode(carries), padded = new Uint8Array((letters.length + 3) & ~3)
-  padded.set(letters)
+/** `When` of rust/draw/src/enhance_men.rs */
+const ARMED = 0xffffffff
+/** `Man::read` of rust/draw/src/enhance_men.rs: how he carries what he has, and what brings him another way, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
+function wordsOfMan({ carries, brings, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
   const named = bones.filter(({ name }) => MUZZLE.test(name)), ends = named.filter(({ name }) => /\d/.test(name) && !/FX/i.test(name)), far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
   // Of several weapons in one model each flash belongs to the barrel that it lies at
   const endOf = ({ place }: (typeof bones)[number]) => (ends.length ? ends : named).reduce((best, end) => (far(end.place, place) < far(best.place, place) ? end : best))
@@ -380,7 +382,8 @@ function wordsOfMan({ carries, without }: OwnModel, { rest, size }: Laid, { bone
     // From the bone that it hangs on in the game to the end of the barrel, whose X is that of the barrel in both
     ...hung.map(({ on, end }) => [...turned(back(end.turn), on.turn), ...rotate(back(end.turn), plus(on.place, end.place, -1)), 1]),
   ]
-  const words = [letters.length, ...new Uint32Array(padded.buffer), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
+  const others = brings.filter(({ by }) => by === 'armed')
+  const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ carries }) => [ARMED, ...wordsOfText(carries)]), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
   const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)
   all.set(words)
   numbers[words.length] = size

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
-import { PLACE, readMen, SIZE, TURN } from '../src/formats/movements.ts'
+import { type Men, PLACE, readMen, SIZE, TURN, wordsOfMen } from '../src/formats/movements.ts'
 import { fitOwnModel, MOST, readOwnModel, type Theirs } from '../src/formats/ownmodel.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 import { CardCount } from '../tools/cardcount.ts'
@@ -17,9 +17,9 @@ const theirs: Theirs = {
 }
 /** One triangle whose last corner hangs on both bones */
 /** `beside`: the name of a picture that lies beside it */
-function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false, beside = '' } = {}): Uint8Array {
+function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false, beside = '', extras = {} } = {}): Uint8Array {
   const json: Gltf = {
-    asset: { version: '2.0' }, nodes: [{ name: 'root', children: [1] }, { name: bone, translation: [0, at, 0], children: [3] }, { name: names[0]!, mesh: 0, skin: 0 }, { name: names[1]!, mesh: 1 }], skins: [{ joints: [0, 1] }],
+    asset: { version: '2.0', extras }, nodes: [{ name: 'root', children: [1] }, { name: bone, translation: [0, at, 0], children: [3] }, { name: names[0]!, mesh: 0, skin: 0 }, { name: names[1]!, mesh: 1 }], skins: [{ joints: [0, 1] }],
     meshes: [], materials: [{ name: 'cloth_army' }],
   }
   const glb = new GlbWriter(json), attributes = { POSITION: glb.numbers(new Float32Array([0, 0, 0, 1, 0, 0, 0, 3, 0]), 'VEC3'), NORMAL: glb.numbers(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 'VEC3'), ...(hasPicture && { TEXCOORD_0: glb.numbers(new Float32Array(6), 'VEC2') }) }, indices = glb.numbers(new Uint32Array(corners), 'SCALAR')
@@ -290,6 +290,19 @@ test('a file whose corners take a few bytes says the same as one with long numbe
   assert.deepEqual([...body!.coordinates], [0, 0, 1, 0, 0, 1])
 })
 
+test('a man says how he carries what he has, and what brings him another way', () => {
+  const turn = [0, 0, 0, 1] as const, men = { bones: [{ name: 'root', parent: -1, turn: [...turn], place: [0, 0, 0] }, { name: 'hips', parent: 0, turn: [...turn], place: [0, 0, 3] }], movements: [] } as unknown as Men
+  const wordsOf = (extras: Record<string, unknown>): string => {
+    const words = fitOwnModel(readOwnModel(file({ bone: 'hips', extras }), 'man.glb'), theirs, [], men), behind = words[6]!
+    return Buffer.from(words.slice(words.length - behind).buffer).toString('latin1')
+  }
+  const [armed, other] = [wordsOf({ carries: 'angry', brings: { armed: 'angry_rifle' } }), wordsOf({ carries: 'angry' })]
+  assert.equal(armed.slice(0, 36), '\x05\0\0\0angry\0\0\0\x01\0\0\0\xff\xff\xff\xff\x0b\0\0\0angry_rifle\0')
+  assert.equal(other.slice(0, 16), '\x05\0\0\0angry\0\0\0\0\0\0\0')
+  assert.equal(armed.slice(36), other.slice(16))
+  assert.deepEqual(readOwnModel(file({ extras: { carries: 'bayonet', brings: { 'd:2': 'Bayonet_Hat', armed: 'angry_rifle', 'd:3': 7, 'd:4': '' } } }), 'man.glb').brings, [{ by: 'd:2', carries: 'bayonet_hat' }, { by: 'armed', carries: 'angry_rifle' }])
+})
+
 test('the movements of our men are the same as animations of glTF and in the long rows of tools/models/smaller.py', () => {
   const nodes = [{ name: 'root', children: [1] }, { name: 'hips', translation: [0, 0, 8] }], scene = { scene: 0, skins: [{ joints: [0, 1] }] }, times = [0, 0.5, 1]
   const turns = [0, 0, 0, 1, 0.6, 0, 0, -0.8, 0.5, -0.5, 0.5, -0.5], places = [0, 0, 8, 0.5, 0, 7.5, -1, 0, 8], sizes = [1, 1, 1, 0, 0, 0]
@@ -318,5 +331,7 @@ test('the movements of our men are the same as animations of glTF and in the lon
     assert.ok(Math.abs(sign * value - before[n]!) < 1e-4, `${i} ${k} ${n}: ${value} and ${before[n]}`)
   }) }))
   assert.equal(is.movements[0]!.tracks[0], is.movements[2]!.tracks[0], 'what two movements have in common is there once')
+  // Three names for two movements, of whose four tracks two are one
+  assert.deepEqual([...wordsOfMen(is).subarray(0, 4)], [2, 3, 2, 3])
   assert.throws(() => read([0, 1, 0, 7]), /track that is not there/)
 })

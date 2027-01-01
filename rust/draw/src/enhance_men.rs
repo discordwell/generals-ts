@@ -4,12 +4,12 @@
 //! A movement is worked out the first time that somebody makes it, 30 times a second, all bones where they are in the model, and stays on the card beside the movements of the game (`Scene::poses`). For each man and frame of the logic
 //! the card gets three rows of four numbers, and the vertex shader mixes the two movements. So a thousand men cost the processor no more than a look at what each of them does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::enhance_drive::Drives;
 use crate::format::{Did, Unit, rows};
 use crate::gl;
-use crate::men_play::{Doing, Movement, Part, Playing, Repertoire};
+use crate::men_play::{Doing, Movement, Part, Playing, Repertoire, state::ARMED};
 use crate::pose::Pose;
 use crate::poses::Poses;
 use crate::store::{Table, round_up};
@@ -64,15 +64,20 @@ impl Track {
 }
 
 struct Known {
-    name: String,
     movement: Movement,
-    tracks: Vec<Track>,
+    /// In `Men::tracks`
+    tracks: Vec<usize>,
+    /// One of its names is `load`.
+    loads: bool,
 }
 
-/// The skeleton and the movements of all our men
+/// The skeleton and the movements of all our men. What several have in common is here once: a way to carry something may have all movements of another one, and other arms in some of them.
 pub struct Men {
     parents: Vec<Option<usize>>,
+    tracks: Vec<Track>,
     known: Vec<Known>,
+    /// The names of the movements: the way to carry something and what he does
+    names: Vec<(String, usize)>,
     /// `other`, in which only some movements put something
     other: Option<usize>,
 }
@@ -87,58 +92,81 @@ fn text(words: &[u32]) -> Option<(String, &[u32])> {
 impl Men {
     /// From what `wordsOfMen` of src/formats/movements.ts writes
     pub fn read(words: &[u32]) -> Option<Men> {
-        let (&[bones, movements, other], mut rest) = words.split_first_chunk()?;
-        let mut parents = Vec::new();
+        let (&[bones, tracks, movements, names, other], mut rest) = words.split_first_chunk()?;
+        let mut men = Men { parents: Vec::new(), tracks: Vec::new(), known: Vec::new(), names: Vec::new(), other: (other < bones).then_some(other as usize) };
         for bone in 0..bones {
             let (&[parent, ..], next) = rest.split_first_chunk::<9>()?;
             (parent == u32::MAX || parent < bone).then_some(())?;
-            parents.push((parent != u32::MAX).then_some(parent as usize));
+            men.parents.push((parent != u32::MAX).then_some(parent as usize));
             rest = next;
         }
-        let mut known = Vec::new();
+        for _ in 0..tracks {
+            let (&[bone, what, keys], next) = rest.split_first_chunk()?;
+            let wide = *[4, 3, 1].get(what as usize)?;
+            let (times, next) = rows::<f32>(next, keys as usize)?;
+            let (values, next) = rows::<f32>(next, keys as usize * wide)?;
+            (bone < bones && keys > 0).then_some(())?;
+            men.tracks.push(Track { bone: bone as usize, what, times: times.to_vec(), values: values.to_vec() });
+            rest = next;
+        }
         for _ in 0..movements {
-            let (name, next) = text(rest)?;
-            let (&[seconds, round, way, tracks], mut next) = next.split_first_chunk()?;
-            let mut own = Vec::new();
-            for _ in 0..tracks {
-                let (&[bone, what, keys], behind) = next.split_first_chunk()?;
-                let wide = *[4, 3, 1].get(what as usize)?;
-                let (times, behind) = rows::<f32>(behind, keys as usize)?;
-                let (values, behind) = rows::<f32>(behind, keys as usize * wide)?;
-                (bone < bones && keys > 0).then_some(())?;
-                own.push(Track { bone: bone as usize, what, times: times.to_vec(), values: values.to_vec() });
-                next = behind;
-            }
+            let (&[seconds, round, way, count], next) = rest.split_first_chunk()?;
+            let (own, next) = next.split_at_checked(count as usize)?;
             let movement = Movement { seconds: f32::from_bits(seconds), is_round: round != 0, way: f32::from_bits(way) };
-            (movement.seconds > 0.0 && movement.seconds < 60.0).then_some(())?;
-            known.push(Known { name, movement, tracks: own });
+            (movement.seconds > 0.0 && movement.seconds < 60.0 && own.iter().all(|&track| track < tracks)).then_some(())?;
+            men.known.push(Known { movement, tracks: own.iter().map(|&track| track as usize).collect(), loads: false });
             rest = next;
         }
-        let has_one = known.iter().any(|known: &Known| known.name.ends_with("/stand"));
-        has_one.then_some(Men { parents, known, other: (other < bones).then_some(other as usize) })
+        for _ in 0..names {
+            let (name, next) = text(rest)?;
+            let (&number, next) = next.split_first()?;
+            men.known.get_mut(number as usize)?.loads |= name.ends_with("/load");
+            men.names.push((name, number as usize));
+            rest = next;
+        }
+        men.names.iter().any(|(name, _)| name.ends_with("/stand")).then_some(men)
     }
 
+    /// The movements of this way to carry something. Of two with one name the first one counts.
+    fn of_way<'a>(&'a self, way: &'a str) -> impl Iterator<Item = (&'a str, usize)> {
+        self.names.iter().rev().filter_map(move |(name, number)| name.split_once('/').filter(|&(own, _)| own == way).map(|(_, what)| (what, *number)))
+    }
+    /// What somebody can do whom something brings these ways to carry, beside his usual one: each movement is that of the first way that has it. But what belongs together (`goes_with`) comes out of one.
+    fn can(&self, usual: &str, brought: &[&str]) -> Vec<(String, usize)> {
+        let mut can: BTreeMap<&str, usize> = self.of_way("all").chain(self.of_way(usual)).collect();
+        for way in brought.iter().rev() {
+            let whole: BTreeSet<&str> =
+                self.of_way(way).filter(|&(name, _)| name == goes_with(name) || name == "strike").map(|(name, _)| goes_with(name)).collect();
+            can.retain(|name, _| !whole.contains(goes_with(name)));
+            can.extend(self.of_way(way));
+        }
+        can.into_iter().map(|(name, number)| (name.to_string(), number)).collect()
+    }
+    fn tracks_of(&self, movement: usize) -> impl Iterator<Item = &Track> {
+        self.known[movement].tracks.iter().map(|&track| &self.tracks[track])
+    }
     /// How large a bone is there. None if the movement says nothing of it.
     fn size_at(&self, Part { movement, second, .. }: Part, bone: usize) -> Option<f32> {
-        self.known[movement].tracks.iter().find(|track| track.bone == bone && track.what == SIZE).map(|track| track.at::<1>(second)[0])
+        self.tracks_of(movement).find(|track| track.bone == bone && track.what == SIZE).map(|track| track.at::<1>(second)[0])
     }
     fn loads(&self, part: Part) -> bool {
-        self.known[part.movement].name.ends_with("/load")
+        self.known[part.movement].loads
     }
-    /// While he loads: what he has thrown away, if it is there now
+    /// While he loads: what he has thrown away, if it is there now. What was there from the start is what he holds.
     fn thrown_away(&self, part: Part) -> Option<usize> {
-        self.other.filter(|&other| self.loads(part) && self.size_at(part, other).is_some_and(|size| size > 0.5))
+        let is_there = |other: usize, second: f32| self.size_at(Part { second, ..part }, other).is_some_and(|size| size > 0.5);
+        self.other.filter(|&other| self.loads(part) && is_there(other, part.second) && !is_there(other, 0.0))
     }
     /// While he loads: what he has taken off his back by now, and has no more when he is done
     fn used_up(&self, part: Part) -> Option<usize> {
-        let tracks = self.loads(part).then_some(&self.known[part.movement].tracks)?;
-        let taken = tracks.iter().find(|track| track.what == SIZE && track.values[0] > 0.5 && track.values[track.values.len() - 1] < 0.5)?;
+        let mut tracks = self.loads(part).then(|| self.tracks_of(part.movement))?;
+        let taken = tracks.find(|track| track.what == SIZE && track.values[0] > 0.5 && track.values[track.values.len() - 1] < 0.5)?;
         (taken.at::<1>(part.second)[0] < 0.5).then_some(taken.bone)
     }
 
     /// All bones in each picture of a movement, in the model
     fn work_out(&self, number: usize, size: f32, rest: &[Pose]) -> (Vec<Pose>, u32) {
-        let Known { movement, tracks, .. } = &self.known[number];
+        let (movement, tracks) = (&self.known[number].movement, self.tracks_of(number).collect::<Vec<_>>());
         let steps = (movement.seconds * RATE).round().max(1.0) as u32;
         // The last picture of a round is the first one again.
         let frames = if movement.is_round { steps } else { steps + 1 };
@@ -149,7 +177,7 @@ impl Men {
         }
         for frame in 0..frames {
             let second = movement.seconds * frame as f32 / steps as f32;
-            for track in tracks {
+            for track in &tracks {
                 let pose = &mut own[track.bone];
                 match track.what {
                     TURN => pose.turn = unit(track.at(second)),
@@ -172,6 +200,42 @@ impl Men {
     }
 }
 
+/// All that he does with his weapon
+const WITH_WEAPON: [&str; 18] = [
+    "aim",
+    "fire",
+    "ready",
+    "strike",
+    "reload",
+    "load",
+    "busy",
+    "raise",
+    "lower",
+    "take_aim",
+    "brace",
+    "recover",
+    "walk_fire",
+    "hurt_aim",
+    "hurt_brace",
+    "set_off",
+    "dash_off",
+    "halt",
+];
+/// The movement to which this one belongs. All that he does with his weapon goes with `aim`: who throws stones does not throw the rifle that he has got, as he would by a `strike` of his usual way. And the kinds of one movement go together, as does all that one does while one waits: nobody has the rifle in his hands in one round and the stone in the next.
+fn goes_with(name: &str) -> &str {
+    let first = ["_empty", "_2", "_3", "_low", "_b", "_on"].iter().fold(name, |name, end| name.strip_suffix(end).unwrap_or(name));
+    match first {
+        "look_about" | "shift_weight" | "helmet" => "stand",
+        _ if WITH_WEAPON.contains(&first) => "aim",
+        _ => first,
+    }
+}
+
+/// The movement of this name in such a list
+fn numbered(can: &[(String, usize)], name: &str) -> Option<usize> {
+    can.binary_search_by(|(own, _)| own.as_str().cmp(name)).ok().map(|at| can[at].1)
+}
+
 fn unit(turn: [f32; 4]) -> [f32; 4] {
     let length = turn.iter().map(|k| k * k).sum::<f32>().sqrt();
     turn.map(|k| k / length)
@@ -183,10 +247,22 @@ pub struct Hung {
     pub pose: Pose,
 }
 
+/// What brings somebody another way to carry something
+#[derive(Clone, Copy, PartialEq)]
+enum When {
+    /// He has the weapon that an upgrade gives him (`state::ARMED`).
+    Armed,
+    /// He wears one of his choices: its bit in `worn`
+    Wears(u32),
+}
+
 /// One of our men as his file has him
 pub struct Man {
-    /// What he can do, by its name, in the order of the names: what is made for his way to carry something, and else what all can. Each man asks for a dozen of them in each frame.
-    can: Vec<(String, usize)>,
+    carries: String,
+    /// Those first that count first
+    brings: Vec<(When, String)>,
+    /// What he can do, by its name, in the order of the names, for each set of `brings` (a bit for each) in which anybody has been. Each man asks for a dozen of them in each frame.
+    can: BTreeMap<u32, Vec<(String, usize)>>,
     size: f32,
     /// At rest, in the model
     pub rest: Vec<Pose>,
@@ -201,6 +277,17 @@ impl Man {
     /// From what `wordsOfMan` of src/formats/ownmodel.ts writes
     pub fn read(words: &[u32], men: &Men) -> Option<Man> {
         let (carries, rest) = text(words)?;
+        let (&count, mut rest) = rest.split_first()?;
+        let mut brings = Vec::new();
+        for _ in 0..count.min(u32::BITS) {
+            let (&when, next) = rest.split_first()?;
+            let (way, next) = text(next)?;
+            (when == u32::MAX || when < u64::BITS).then_some(())?;
+            brings.push((if when == u32::MAX { When::Armed } else { When::Wears(when) }, way));
+            rest = next;
+        }
+        // One that names nothing brings nothing.
+        brings.retain(|(_, way)| men.of_way(way).next().is_some());
         let (&[bones, muzzle, hung], rest) = rest.split_first_chunk()?;
         let (parts, rest) = rest.split_at_checked(hung as usize)?;
         let (&size, rest) = rest.split_first()?;
@@ -209,24 +296,32 @@ impl Man {
         (rest.len() == men.parents.len() && muzzle < bones).then_some(())?;
         let size = f32::from_bits(size);
         let on_parents = rest.iter().zip(&men.parents).map(|(pose, parent)| parent.map_or(*pose, |parent| rest[parent].back().of(pose))).collect();
-        let mut can = BTreeMap::new();
-        for way in ["all", &carries] {
-            let own = men
-                .known
-                .iter()
-                .enumerate()
-                .filter_map(|(number, known)| known.name.split_once('/').filter(|(own, _)| *own == way).map(|(_, what)| (what.to_string(), number)));
-            // Of two with one name the first one counts.
-            can.extend(own.collect::<Vec<_>>().into_iter().rev());
-        }
         Some(Man {
-            can: can.into_iter().collect(),
+            carries,
+            brings,
+            can: BTreeMap::new(),
             size,
             rest: rest.iter().map(|pose| Pose { place: pose.place.map(|k| k * size), ..*pose }).collect(),
             on_parents,
             muzzle,
             hung: parts.iter().zip(hung).map(|(&part, &pose)| Hung { part, pose }).collect(),
             made: vec![None; men.known.len()],
+        })
+    }
+
+    /// Which of `brings` hold for somebody, a bit for each
+    fn way(&self, is_armed: bool, worn: u64) -> u32 {
+        let holds = |when| match when {
+            When::Armed => is_armed,
+            When::Wears(bit) => worn >> bit & 1 != 0,
+        };
+        self.brings.iter().enumerate().map(|(at, &(when, _))| (holds(when) as u32) << at).sum()
+    }
+    fn can(&mut self, men: &Men, way: u32) -> &[(String, usize)] {
+        let Man { carries, brings, can, .. } = self;
+        can.entry(way).or_insert_with(|| {
+            let brought: Vec<&str> = brings.iter().enumerate().filter(|(at, _)| way >> at & 1 != 0).map(|(_, (_, way))| way.as_str()).collect();
+            men.can(carries, &brought)
         })
     }
 
@@ -248,7 +343,7 @@ struct Own<'a> {
 }
 impl Repertoire for Own<'_> {
     fn find(&self, name: &str) -> Option<usize> {
-        self.can.binary_search_by(|(own, _)| own.as_str().cmp(name)).ok().map(|at| self.can[at].1)
+        numbered(self.can, name)
     }
     fn of(&self, movement: usize) -> Movement {
         self.men.known[movement].movement
@@ -313,14 +408,16 @@ impl Plays {
         self.say(row, said);
     }
 
-    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. A movement that nobody has made before him comes behind the others in `poses`.
-    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, poses: &mut Poses) {
+    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. `worn`: a bit for each of his choices that he wears. A movement that nobody has made before him comes behind the others in `poses`.
+    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, worn: u64, poses: &mut Poses) {
         let Did { states, shots, hit, lasts, number } = unit.did();
-        let all = Own { men, can: &man.can };
+        let size = man.size;
+        let carries = man.way(states & ARMED != 0, worn);
+        let all = Own { men, can: man.can(men, carries) };
         let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
         let step = before.as_ref().map_or(0.0, |&(step, _)| step);
-        let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / man.size;
-        let doing = Doing { states, shots, hit, speed, lasts, number };
+        let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / size;
+        let doing = Doing { states: states & !ARMED, shots, hit, speed, lasts, number, carries };
         let mut mine = match before {
             Some((_, mine)) => mine,
             None => Mine { playing: Playing::begin(&doing, &all), seen: self.clock, used_up: None, left: None },
@@ -441,17 +538,43 @@ mod tests {
     use super::*;
     use crate::pose::rotate;
 
+    /// As `text` reads it
+    fn said(name: &str) -> Vec<u32> {
+        let mut bytes = name.as_bytes().to_vec();
+        bytes.resize(name.len().next_multiple_of(4), 0);
+        [vec![name.len() as u32], bytes.chunks(4).map(|four| u32::from_le_bytes(four.try_into().unwrap())).collect()].concat()
+    }
+    const REST: [f32; 8] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+    /// A movement: its names, seconds, whether it is a round, how far it carries him, and its tracks by their numbers
+    type Made<'a> = (&'a [&'a str], f32, bool, f32, &'a [u32]);
+    /// The words of bones (on which each hangs), tracks (bone, what, times, values) and movements
+    fn words_of(bones: &[(u32, [f32; 8])], tracks: &[(u32, u32, &[f32], &[f32])], movements: &[Made], other: u32) -> Vec<u32> {
+        let bits = |values: &[f32]| values.iter().map(|value| value.to_bits()).collect::<Vec<_>>();
+        let names = movements.iter().map(|(names, ..)| names.len()).sum::<usize>();
+        let mut words = vec![bones.len() as u32, tracks.len() as u32, movements.len() as u32, names as u32, other];
+        bones.iter().for_each(|(parent, pose)| words.extend([vec![*parent], bits(pose)].concat()));
+        tracks.iter().for_each(|(bone, what, times, values)| words.extend([vec![*bone, *what, times.len() as u32], bits(times), bits(values)].concat()));
+        movements
+            .iter()
+            .for_each(|(_, seconds, round, way, own)| words.extend([&[seconds.to_bits(), *round as u32, way.to_bits(), own.len() as u32], *own].concat()));
+        for (number, (names, ..)) in movements.iter().enumerate() {
+            names.iter().for_each(|name| words.extend([said(name), vec![number as u32]].concat()));
+        }
+        words
+    }
+    /// The words of a man with so many bones
+    fn man_of(carries: &str, brings: &[(u32, &str)], bones: usize) -> Vec<u32> {
+        let ways = brings.iter().flat_map(|(when, way)| [vec![*when], said(way)].concat()).collect();
+        let rest = REST.repeat(bones).iter().map(|k| k.to_bits()).collect();
+        [said(carries), vec![brings.len() as u32], ways, vec![bones as u32, 0, 0, 1f32.to_bits()], rest].concat()
+    }
+
     /// A root and an arm that hangs on it, 2 above; in `all/stand` the arm turns from rest to a quarter about X in a second, and the root goes 3 along.
     fn men() -> Vec<u32> {
-        let f = f32::to_bits;
         let quarter = std::f32::consts::FRAC_1_SQRT_2;
-        let mut words = vec![2, 1, u32::MAX];
-        words.extend([u32::MAX, f(0.0), f(0.0), f(0.0), f(1.0), f(0.0), f(0.0), f(0.0), f(1.0)]);
-        words.extend([0, f(0.0), f(0.0), f(0.0), f(1.0), f(0.0), f(0.0), f(2.0), f(1.0)]);
-        words.extend([9, u32::from_le_bytes(*b"all/"), u32::from_le_bytes(*b"stan"), u32::from_le_bytes(*b"d\0\0\0"), f(1.0), 0, f(0.0), 2]);
-        words.extend([1, TURN, 2, f(0.0), f(1.0), f(0.0), f(0.0), f(0.0), f(1.0), f(quarter), f(0.0), f(0.0), f(quarter)]);
-        words.extend([0, PLACE, 2, f(0.0), f(1.0), f(0.0), f(0.0), f(0.0), f(3.0), f(0.0), f(0.0)]);
-        words
+        let turns = (1, TURN, &[0.0, 1.0][..], &[0.0, 0.0, 0.0, 1.0, quarter, 0.0, 0.0, quarter][..]);
+        let goes = (0, PLACE, &[0.0, 1.0][..], &[0.0, 0.0, 0.0, 3.0, 0.0, 0.0][..]);
+        words_of(&[(u32::MAX, REST), (0, [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 2.0, 1.0])], &[turns, goes], &[(&["all/stand"], 1.0, false, 0.0, &[0, 1])], u32::MAX)
     }
 
     #[test]
@@ -466,30 +589,17 @@ mod tests {
 
     /// A root with `other` and a spare one; in `load` the first is there from the second 2 to 5, and the second is gone from 2 on.
     fn loader() -> (Men, Man) {
-        let f = f32::to_bits;
-        let pose = [f(0.0), f(0.0), f(0.0), f(1.0), f(0.0), f(0.0), f(0.0), f(1.0)];
-        let text = |name: &str| {
-            let mut bytes = name.as_bytes().to_vec();
-            bytes.resize(name.len().next_multiple_of(4), 0);
-            [vec![name.len() as u32], bytes.chunks(4).map(|four| u32::from_le_bytes(four.try_into().unwrap())).collect()].concat()
-        };
-        let mut words = vec![3, 5, 1];
-        for parent in [u32::MAX, 0, 0] {
-            words.push(parent);
-            words.extend(pose);
-        }
-        for (name, seconds, is_round, way) in [("tube/stand", 1.0, 1, 0.0), ("tube/aim", 1.0, 1, 0.0), ("tube/fire", 0.5, 0, 0.0), ("tube/run", 1.0, 1, 20.0)] {
-            words.extend(text(name));
-            words.extend([f(seconds), is_round, f(way), 0]);
-        }
-        words.extend(text("tube/load"));
-        words.extend([f(6.0), 1, f(0.0), 2, 1, SIZE, 4]);
-        words.extend([0.0, 2.0, 4.9, 5.1, 0.0, 1.0, 1.0, 0.0].map(f));
-        words.extend([2, SIZE, 3]);
-        words.extend([0.0, 2.0, 6.0, 1.0, 0.0, 0.0].map(f));
-        let men = Men::read(&words).unwrap();
-        let man = [text("tube"), vec![3, 0, 0, f(1.0)], pose.repeat(3)].concat();
-        let man = Man::read(&man, &men).unwrap();
+        let (waits, loads) = ([0.0, 2.0, 4.9, 5.1], [0.0, 2.0, 6.0]);
+        let tracks = [(1, SIZE, &waits[..], &[0.0, 1.0, 1.0, 0.0][..]), (2, SIZE, &loads[..], &[1.0, 0.0, 0.0][..])];
+        let movements: [Made; 5] = [
+            (&["tube/stand"], 1.0, true, 0.0, &[]),
+            (&["tube/aim"], 1.0, true, 0.0, &[]),
+            (&["tube/fire"], 0.5, false, 0.0, &[]),
+            (&["tube/run"], 1.0, true, 20.0, &[]),
+            (&["tube/load"], 6.0, true, 0.0, &[0, 1]),
+        ];
+        let men = Men::read(&words_of(&[(u32::MAX, REST), (0, REST), (0, REST)], &tracks, &movements, 1)).unwrap();
+        let man = Man::read(&man_of("tube", &[], 3), &men).unwrap();
         (men, man)
     }
     /// Somebody who has shot once and then waits, until he has loaded for so many seconds. None if he does not want to load.
@@ -500,7 +610,7 @@ mod tests {
         for frame in 1..300 {
             unit.treads[0] = (frame > 1) as i16;
             plays.begin(0, frame);
-            plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, &mut Poses::default());
             let now = plays.playing[&number].playing.now;
             if men.loads(now) && now.second >= second {
                 return Some((men, man, plays, unit));
@@ -525,7 +635,7 @@ mod tests {
             let left = plays.left(Some(&men));
             plays.begin(0, frame);
             unit.place[0] += 0.7;
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, &mut Poses::default());
             if frame == first {
                 assert!(left.is_empty());
                 assert_eq!(away(&plays, 0), [3, 0, 0], "in this frame it is still with him");
@@ -542,7 +652,7 @@ mod tests {
         assert!((57..63).contains(&lay), "once, and until it has sunk into the ground, two seconds later: {lay} frames");
         unit.treads[0] = 2;
         plays.begin(0, first + 90);
-        plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Poses::default());
+        plays.go_on(&men, &mut man, &unit, 0, 0.0, 0, &mut Poses::default());
         assert_eq!(away(&plays, 0), [0, 2, 0]);
     }
 
@@ -553,8 +663,8 @@ mod tests {
         let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), sun: f32::from_bits(4), ..Unit::default() };
         let mut at = |clock: u32, way: f32| {
             plays.begin(clock, 1);
-            plays.go_on(&men, &mut man, &unit, 0, way, &mut Poses::default());
-            assert_eq!(men.known[plays.playing[&4].playing.now.movement].name, "tube/run", "{clock}");
+            plays.go_on(&men, &mut man, &unit, 0, way, 0, &mut Poses::default());
+            assert_eq!(name_of(&men, plays.playing[&4].playing.now.movement), "tube/run", "{clock}");
             plays.rows[0]
         };
         let first = at(1000, 0.0);
@@ -562,6 +672,75 @@ mod tests {
         (1..20).for_each(|frame| _ = at(1000 + 33 * frame, 0.66));
         let held = at(1627, 0.0);
         assert_eq!([at(1627, 0.0), at(1627, 0.0)], [held; 2]);
+    }
+
+    fn name_of(men: &Men, movement: usize) -> &str {
+        &men.names.iter().find(|(_, number)| *number == movement).unwrap().0
+    }
+
+    #[test]
+    fn who_is_armed_or_wears_something_has_the_movements_that_it_brings_him_and_nobody_else_hears_of_it() {
+        let names = ["stones/stand", "stones/strike", "rifle/stand", "rifle/aim", "hat/stand"].map(|name| [name]);
+        let movements: Vec<Made> = names.iter().map(|names| (&names[..], 1.0, true, 0.0, &[][..])).collect();
+        let men = Men::read(&words_of(&[(u32::MAX, REST)], &[], &movements, u32::MAX)).unwrap();
+        // What he does in three seconds, in which his state is another one each time
+        let plays = |brings: &[(u32, &str)], states: [u32; 3], worn: u64| {
+            let (mut man, mut plays) = (Man::read(&man_of("stones", brings, 1), &men).unwrap(), Plays::default());
+            let all = (0..90).map(|frame| {
+                let unit = Unit { reach: f32::from_bits(states[frame as usize / 30]), sun: f32::from_bits(4), ..Unit::default() };
+                plays.begin(0, frame + 1);
+                plays.go_on(&men, &mut man, &unit, 0, 0.0, worn, &mut Poses::default());
+                (name_of(&men, plays.playing[&4].playing.now.movement), plays.rows[0])
+            });
+            all.collect::<Vec<_>>()
+        };
+        fn seen<'a>(all: &[(&'a str, [u32; WORDS])]) -> Vec<&'a str> {
+            all.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>().into_iter().collect()
+        }
+        let fights = crate::men_play::state::ATTACKING | crate::men_play::state::FIRING;
+        let armed = [(u32::MAX, "rifle")];
+        let all = plays(&armed, [0, 0, ARMED], 0);
+        assert_eq!([seen(&all[..60]), seen(&all[60..])], [["stones/stand"], ["rifle/stand"]]);
+        assert_eq!(seen(&plays(&armed, [ARMED | fights; 3], 0)), ["rifle/aim"], "who comes into sight armed, or out of a saved game");
+        assert_eq!([0, 1 << 2, 1 << 3].map(|worn| seen(&plays(&[(3, "hat")], [0; 3], worn))), [["stones/stand"], ["stones/stand"], ["hat/stand"]]);
+        // Who has no such word, or one that names nothing
+        for none in [&[][..], &[(u32::MAX, "nothing")]] {
+            for states in [0, fights] {
+                assert_eq!(plays(none, [states, states | ARMED, states], 0), plays(none, [states; 3], 0), "{none:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn what_a_way_lacks_is_as_usual_but_nobody_throws_a_rifle() {
+        let names = [
+            "stones/stand",
+            "stones/stand_2",
+            "stones/look_about",
+            "stones/ready",
+            "stones/strike",
+            "stones/cheer",
+            "stones/run",
+            "rifle/stand",
+            "rifle/aim",
+            "rifle/fire",
+            "hat/run",
+            "hat/cheer",
+        ];
+        let one = names.map(|name| [name]);
+        let mut movements: Vec<Made> = one.iter().map(|names| (&names[..], 1.0, true, 0.0, &[][..])).collect();
+        // The hat and the rifle have the same one.
+        movements.push((&["rifle/die_back", "hat/die_back"], 1.0, false, 0.0, &[]));
+        let men = Men::read(&words_of(&[(u32::MAX, REST)], &[], &movements, u32::MAX)).unwrap();
+        let can = |brought: &[&str]| men.can("stones", brought).into_iter().map(|(_, number)| name_of(&men, number)).collect::<Vec<_>>();
+        assert_eq!(can(&[]), ["stones/cheer", "stones/look_about", "stones/ready", "stones/run", "stones/stand", "stones/stand_2", "stones/strike"]);
+        assert_eq!(can(&["rifle"]), ["rifle/aim", "stones/cheer", "rifle/die_back", "rifle/fire", "stones/run", "rifle/stand"]);
+        assert_eq!(
+            can(&["hat"]),
+            ["hat/cheer", "rifle/die_back", "stones/look_about", "stones/ready", "hat/run", "stones/stand", "stones/stand_2", "stones/strike"]
+        );
+        assert_eq!(can(&["rifle", "hat"]), ["rifle/aim", "hat/cheer", "rifle/die_back", "rifle/fire", "hat/run", "rifle/stand"]);
+        assert_eq!(men.known.len(), names.len() + 1);
     }
 
     #[test]
@@ -572,7 +751,7 @@ mod tests {
             let next = plays.clock / STEP + 1;
             assert!(plays.left(Some(&men)).is_empty(), "{frame}");
             plays.begin(0, next);
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Poses::default());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, 0, &mut Poses::default());
             assert_eq!(away(&plays, 0), [0; 3]);
         }
     }

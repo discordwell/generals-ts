@@ -19,6 +19,8 @@
 //!
 //! Who is shot at what he has set up before him (a hacker at the keys) and has `die_at_work` falls over it.
 //!
+//! Something may bring him another way to carry what he has (`brings` in his file), as the weapon that an upgrade gives him does: then his movements are others under the same names. What goes round passes over into its counterpart at once, in step; whatever has an end, a shot or a fall, is done to its end with what he had.
+//!
 //! Who is hit and does not fall flinches now and then, where he stands: `hurt` while he waits, `hurt_aim` while he aims, `hurt_brace` while he stands braced. It is for the eye alone: no shot waits for it, and nothing that he does with his hands is broken off.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
@@ -52,8 +54,10 @@ pub mod state {
     pub const STUNNED_FLAILING: u32 = 1 << 26;
     pub const DEPLOYED: u32 = 1 << 27;
     pub const ACTIVELY_CONSTRUCTING: u32 = 1 << 28;
+    /// He has the weapon that an upgrade gives him (WEAPONSET_PLAYER_UPGRADE). What that changes says `Doing::carries`.
+    pub const ARMED: u32 = 1 << 29;
     /// It is night on the map.
-    pub const NIGHT: u32 = 1 << 29;
+    pub const NIGHT: u32 = 1 << 30;
 }
 use state::*;
 
@@ -71,6 +75,8 @@ pub struct Doing {
     pub lasts: f32,
     /// The thing's number, for chance: men of one kind do not do the same at the same time.
     pub number: u32,
+    /// Which of his ways to carry something he has now: another number when the `Repertoire` is another one.
+    pub carries: u32,
 }
 
 /// What the file says of a movement
@@ -111,6 +117,7 @@ pub struct Playing {
     name: &'static str,
     goal: &'static str,
     states: u32,
+    carries: u32,
     shots: u8,
     since_shot: f32,
     /// How long he waits after the last shot before he loads. Infinite when he has done it, or does not want to.
@@ -138,6 +145,8 @@ const BRACES_ON: f32 = 1.3;
 const STILL_BACK: f32 = 0.24;
 /// What a shot does to him while he stands braced: one, or several that take turns by chance
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
+/// So many seconds he takes to hold his weapon in the other way.
+const CHANGES_HANDS: f32 = 0.35;
 /// How he dies when he is shot, and the same for who carries his weapon low just then
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
@@ -186,6 +195,7 @@ impl Playing {
             name: "",
             goal: "",
             states: doing.states,
+            carries: doing.carries,
             shots: doing.shots,
             since_shot: f32::INFINITY,
             loads_after: f32::INFINITY,
@@ -232,14 +242,21 @@ impl Playing {
 
         // What hangs on his speed and on the last shot can change without his state.
         let can_change = matches!(self.goal, "run" | "charge" | "walk" | "walk_fire" | "panic" | "limp" | "stand" | "wounded" | "aim");
-        let goal = if doing.states == self.states && !can_change { self.goal } else { self.wanted(doing, all) };
+        let is_other_way = std::mem::replace(&mut self.carries, doing.carries) != doing.carries;
+        let goal = if doing.states == self.states && !is_other_way && !can_change { self.goal } else { self.wanted(doing, all) };
         self.states = doing.states;
+        if is_other_way {
+            self.braces = all.find("brace").is_some();
+        }
         if goal != self.goal {
             let was = std::mem::replace(&mut self.goal, goal);
             // Who is stepping forward again does so to the end before he waits.
             if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
                 self.go_over(was, all);
             }
+        } else if is_other_way && all.of(self.now.movement).is_round {
+            self.start(if all.find(self.name).is_some() { self.name } else { self.goal }, all);
+            self.passes = self.passes.min(1.0 / CHANGES_HANDS);
         }
         if fired && matches!(self.goal, "strike" | "strike_b") {
             self.start(self.goal, all);
@@ -1421,6 +1438,107 @@ mod tests {
         for _ in 0..(seconds / STEP).round() as u32 {
             playing.go_on(&doing, man, STEP);
         }
+    }
+
+    /// Three ways to carry something, whose movements stand in one list as in the file
+    const WAYS: Man = Man(&[
+        ("stones/stand", 7.0, true, 0.0),
+        ("stones/stand_2", 6.2, true, 0.0),
+        ("stones/run", 0.7, true, 14.0),
+        ("stones/ready", 0.8, false, 0.0),
+        ("stones/strike", 2.3, false, 0.0),
+        ("pistol/stand", 7.0, true, 0.0),
+        ("pistol/aim", 4.0, true, 0.0),
+        ("pistol/fire", 0.7, false, 0.0),
+        ("pistol/die_back", 2.2, false, 0.0),
+        ("pistol/die_front", 2.2, false, 0.0),
+        ("pistol/die_spin", 2.2, false, 0.0),
+        ("rifle/stand", 5.0, true, 0.0),
+        ("rifle/run", 0.8, true, 16.0),
+        ("rifle/aim", 4.0, true, 0.0),
+        ("rifle/fire", 0.3, false, 0.0),
+    ]);
+    struct Way(&'static str);
+    impl Repertoire for Way {
+        fn find(&self, name: &str) -> Option<usize> {
+            WAYS.find(&format!("{}/{name}", self.0))
+        }
+        fn of(&self, movement: usize) -> Movement {
+            WAYS.of(movement)
+        }
+    }
+    fn what(part: Part) -> &'static str {
+        WAYS.0[part.movement].0
+    }
+
+    #[test]
+    fn whom_an_upgrade_arms_passes_over_from_what_he_did_to_the_same_with_his_rifle() {
+        for (states, speed, was, is) in
+            [(0, 0.0, "stones/stand", "rifle/stand"), (MOVING, 20.0, "stones/run", "rifle/run"), (ATTACKING, 0.0, "pistol/aim", "rifle/aim")]
+        {
+            for number in 0..20 {
+                let (before, rifle) = (Way(was.split_once('/').unwrap().0), Way("rifle"));
+                let doing = Doing { states, speed, number, ..Doing::default() };
+                let mut playing = Playing::begin(&doing, &before);
+                (0..40).for_each(|_| playing.go_on(&doing, &before, STEP));
+                assert!(what(playing.now).starts_with(was));
+                let step = playing.now.second / WAYS.of(playing.now.movement).seconds;
+                let armed = Doing { carries: 1, ..doing };
+                playing.go_on(&armed, &rifle, STEP);
+                assert_eq!((what(playing.now), playing.over), (is, 0.0), "the picture is still the one before");
+                assert!(what(playing.before).starts_with(was));
+                if speed > 0.0 {
+                    let [now, then] = [playing.now.second / 0.8, step + STEP * speed / 14.0];
+                    assert!((now - then - (now - then).round()).abs() < 1e-3, "his feet stay in step: {now} and {then}");
+                }
+                for _ in 0..12 {
+                    let over = playing.over;
+                    playing.go_on(&armed, &rifle, STEP);
+                    assert!(what(playing.now) == is && playing.over >= over && playing.over - over < 0.11, "{over} and then {}", playing.over);
+                }
+                assert_eq!(playing.over, 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn who_is_armed_in_the_middle_of_a_shot_ends_it_and_shoots_the_next_one_with_his_rifle() {
+        let (pistol, rifle) = (Way("pistol"), Way("rifle"));
+        let mut doing = Doing { states: ATTACKING | FIRING, number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &pistol);
+        doing.shots = 1;
+        (0..6).for_each(|_| playing.go_on(&doing, &pistol, STEP));
+        doing.carries = 1;
+        let all: Vec<_> = (0..30)
+            .map(|_| {
+                playing.go_on(&doing, &rifle, STEP);
+                what(playing.now)
+            })
+            .collect();
+        assert_eq!(all.iter().filter(|&&name| name == "pistol/fire").count(), 15, "{all:?}");
+        assert!(all[15..].iter().all(|&name| name == "rifle/aim"), "{all:?}");
+        doing.shots = 2;
+        playing.go_on(&doing, &rifle, STEP);
+        assert_eq!(what(playing.now), "rifle/fire");
+    }
+
+    #[test]
+    fn who_throws_stones_does_not_throw_his_rifle_and_who_is_dead_keeps_what_he_had() {
+        let mut doing = Doing { states: ATTACKING | PREATTACK, number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &Way("stones"));
+        doing.states = ATTACKING | FIRING;
+        doing.shots = 1;
+        playing.go_on(&doing, &Way("stones"), STEP);
+        assert_eq!(what(playing.now), "stones/strike");
+        doing.carries = 1;
+        playing.go_on(&doing, &Way("rifle"), STEP);
+        assert_eq!(what(playing.now), "rifle/aim");
+
+        let dies = Doing { states: DYING, number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&dies, &Way("pistol"));
+        let fell = playing.now.movement;
+        (0..90).for_each(|_| playing.go_on(&Doing { carries: 1, ..dies }, &Way("rifle"), STEP));
+        assert_eq!(playing.now.movement, fell);
     }
 
     #[test]

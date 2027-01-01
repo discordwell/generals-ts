@@ -58,7 +58,9 @@ const USUAL = 8
 /** `Unit::marks` of rust/draw/src/format.rs */
 const CASTS = 1, GLOWS_ONLY = 8, HIDES = 16, SHINES_THROUGH = 32
 /** `state` of rust/draw/src/men_play.rs */
-const STATE = { MOVING: 1, DYING: 2, FREEFALL: 16, ATTACKING: 64, FIRING: 256, PRONE: 8192, RAISING_FLAG: 16384 }
+const STATE = { MOVING: 1, DYING: 2, FREEFALL: 16, ATTACKING: 64, FIRING: 256, PRONE: 8192, RAISING_FLAG: 16384, ARMED: 1 << 29 }
+/** In the game's words: he has the weapon that an upgrade gives him */
+const ARMED = /\+?WEAPONSET_PLAYER_UPGRADE/
 /** What one of our men does in a picture: for so many seconds, so fast, and a shot so long before its end */
 interface Does { states: number; seconds: number; speed?: number; shot?: number }
 const LOOKS: Record<string, UnitLook> = {
@@ -97,10 +99,11 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5, { states: STATE.RAISING_FLAG, seconds: 1.5 }],
   ]
   const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
-  for (const [what, state, at, own] of wanted) {
-    const movement = movements.find(([, states]) => [...states].some(one => state.test(one))), anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
+  for (const isArmed of own!.brings.some(({ by }) => by === 'armed') ? [false, true] : [false]) for (const [what, state, at, own] of wanted) {
+    const plain = movements.find(([, states]) => [...states].some(one => state.test(one)))
+    const movement = (isArmed && movements.find(([, states]) => [...states].some(one => ARMED.test(one) && state.test(one.replace(ARMED, '') || 'STANDING')))) || plain, anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
     const frame = anim ? Math.floor(at * (anim.Get_Num_Frames() - 1)) : 0
-    if (anim) poses.push({ what, animation: intake.animation(known, anim), frame, box: boxAt(theirs, movement[0], frame), own })
+    if (anim) poses.push({ what: isArmed ? `${what}, armed` : what, animation: intake.animation(known, anim), frame, box: boxAt(theirs, movement[0], frame), own: isArmed ? { ...own, states: own.states | STATE.ARMED } : own })
   }
 
   if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
@@ -114,12 +117,12 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   } }))
   const writer = new FrameWriter()
   const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 } }: (typeof poses)[number], who = 7, way = 0): string[] => {
-    const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && what !== 'fires' ? 1 << i : 0), 0) >>> 0
+    const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && !what.startsWith('fires') ? 1 << i : 0), 0) >>> 0
     const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, Math.sin(way / 2), Math.cos(way / 2)] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
     // One of our men begins to do it while he stands, and then goes on for so long.
     const before = men ? 15 : 0, count = men ? before + Math.round(30 * seconds) + 1 : 2
     return Array.from({ length: count }, (_, number) => {
-      const left = (count - 1 - number) / 30, did = { states: number < before ? 0 : states, shots: shot >= left ? 1 : 0, lasts: 0, number: who }
+      const left = (count - 1 - number) / 30, did = { states: number < before ? states & STATE.ARMED : states, shots: shot >= left ? 1 : 0, lasts: 0, number: who }
       writer.begin()
       writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, ...how, ...(men && look === 1 && { did }) })
       // The game's model stands before it, and hides half of it.

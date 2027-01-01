@@ -85,7 +85,7 @@ SHA-256 of its content. `models/store.json` on `main` is the list: name, sum, si
 
 ## One of our own men
 
-A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself:
+A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself. Whoever holds something else after an upgrade, or while he wears something, says `brings` too ([men.md](men.md), "Another way to carry"):
 
 - His bones have the names of our skeleton and lie where it has them, all times one number if he is larger or smaller. `muzzle`, `load`, `pack` and `bag` may lie elsewhere. A bone that no movement knows, in a scarf or a hose, goes with the one it hangs on.
 - **The game only says what he does:** he moves, aims, has fired, was hit (each blow, and not poison, fire or radiation), dies, hangs below a parachute; how long the logic wants that to last; and how fast he goes. Which movement that is, and how one passes over into the next, is `rust/draw/src/men_play.rs`.

@@ -27,7 +27,7 @@ export interface Men {
 const turnedUp = (x: number, y: number, z: number): Vector => [x, -z + 0, y]
 const WIDE = [4, 3, 1], PATHS = ['rotation', 'translation', 'scale']
 /** What the drawing bears */
-const MOST = { bones: 64, movements: 1000, seconds: 30 }
+const MOST = { bones: 64, movements: 4000, seconds: 30 }
 
 /** What the extras of a movement say. `also`: what two ways to carry something have in common stands there once. */
 interface About { name?: string; seconds?: number; round?: boolean; way?: number; also?: string[] }
@@ -96,7 +96,7 @@ export function readMen(file: Uint8Array): Men {
   return { bones, movements }
 }
 
-/** `Men::read` of rust/draw/src/enhance_men.rs */
+/** `Men::read` of rust/draw/src/enhance_men.rs. A movement that has several names is there once, and so is a track that several movements have. */
 export function wordsOfMen({ bones, movements }: Men): Uint32Array {
   const words: number[] = [], bits = new Float32Array(1), word = new Uint32Array(bits.buffer)
   const float = (...values: number[]): void => {
@@ -105,24 +105,31 @@ export function wordsOfMen({ bones, movements }: Men): Uint32Array {
       words.push(word[0]!)
     }
   }
+  // Names that share a movement have the same list of tracks (`also`).
+  const known = new Map(movements.map(movement => [movement.tracks, movement])), tracks = new Set([...known.keys()].flat())
+  const numberOf = new Map([...known.keys()].map((its, number) => [its, number])), trackNumberOf = new Map([...tracks].map((track, number) => [track, number]))
   // What hangs on `other` is seen only in movements that name it.
-  words.push(bones.length, movements.length, bones.findIndex(({ name }) => name === 'other') >>> 0)
+  words.push(bones.length, tracks.size, known.size, movements.length, bones.findIndex(({ name }) => name === 'other') >>> 0)
   for (const { parent, turn, place } of bones) {
     words.push(parent < 0 ? 0xffffffff : parent)
     float(...turn, ...place, 1)
   }
-  for (const { name, seconds, isRound, way, tracks } of movements) {
-    const letters = new TextEncoder().encode(name), padded = new Uint8Array((letters.length + 3) & ~3)
-    padded.set(letters)
-    words.push(letters.length, ...new Uint32Array(padded.buffer))
+  for (const { bone, what, times, values } of tracks) {
+    words.push(bone, what, times.length)
+    float(...times, ...values)
+  }
+  for (const { seconds, isRound, way, tracks } of known.values()) {
     float(seconds)
     words.push(isRound ? 1 : 0)
     float(way)
-    words.push(tracks.length)
-    for (const { bone, what, times, values } of tracks) {
-      words.push(bone, what, times.length)
-      float(...times, ...values)
-    }
+    words.push(tracks.length, ...tracks.map(track => trackNumberOf.get(track)!))
   }
+  for (const { name, tracks } of movements) words.push(...wordsOfText(name), numberOf.get(tracks)!)
   return Uint32Array.from(words)
+}
+/** How many letters it has, and these, four in a word: `text` of rust/draw/src/enhance_men.rs */
+export function wordsOfText(text: string): number[] {
+  const letters = new TextEncoder().encode(text), padded = new Uint8Array((letters.length + 3) & ~3)
+  padded.set(letters)
+  return [letters.length, ...new Uint32Array(padded.buffer)]
 }

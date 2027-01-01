@@ -123,6 +123,19 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   if (turned > triangles / 50) odd.push(`${turned} faces look to the inside: recalculate the normals.`)
 }
 
+/** What brings him other ways to carry what he has, and what these lack */
+function lookAtWays({ carries, brings, meshes }: OwnModel, men: Men | null, { bad, odd, good }: Words): void {
+  const of = (way: string): string[] => (men?.movements ?? []).flatMap(({ name }) => (name.startsWith(`${way}/`) ? [name.slice(way.length + 1)] : [])), usual = of(carries)
+  for (const { by, carries: way } of brings) {
+    const has = of(way), lacks = usual.filter(name => !has.includes(name) && !/^(ready|strike|reload|load)|_[23]$/.test(name))
+    if (!carries) bad.push("'brings' stands beside 'carries', and this file has none.")
+    else if (by !== 'armed' && !meshes.some(({ name }) => name.toLowerCase().startsWith(by) && !/^\d/.test(name.slice(by.length)))) bad.push(`'brings' names ${by}, and nothing in the file is called so.`)
+    else if (has.length === 0) bad.push(`'brings' names ${way}, and there is no movement of this name.`)
+    else if (lacks.length) odd.push(`${by} brings him ${way}, which lacks ${lacks.join(', ')}: these are those of ${carries}, with what he has in his hands there.`)
+    else good.push(`${by} brings him ${way}, which has all that ${carries} has.`)
+  }
+}
+
 /** startGame has to have been there. `men`: the movements, if it is one of our men. */
 export function wordsOn(own: OwnModel, bytes: Uint8Array, men: Men | null): Words & { places: Place[] } {
   const words: Words = { bad: [], odd: [], good: [] }
@@ -133,6 +146,7 @@ export function wordsOn(own: OwnModel, bytes: Uint8Array, men: Men | null): Word
     if (!theirs?.meshes.length) words.bad.push(`The game has no model ${name}.`)
     return theirs?.meshes.length ? [{ name, theirs, uses: usesOf(name) }] : []
   })
+  lookAtWays(own, men, words)
   for (const place of places) lookAt(own, men, place, words)
   return { ...words, places }
 }
