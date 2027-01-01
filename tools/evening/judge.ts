@@ -16,8 +16,8 @@ export interface Evening {
   /** Matches that were planned. */
   matches: number
   all: Came[]
-  /** Of each machine: percent of the time in which some work waited for a processor, at its worst. */
-  machines: { name: string; waits: number }[]
+  /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. */
+  machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
 }
 export interface Fault {
   kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end'
@@ -27,6 +27,8 @@ export interface Fault {
 
 /** Seconds. */
 const LONGEST_STAND = 2
+/** From five players on a room waits for just two seconds, and then the next frame has to come and be noticed: in the first evening that had this rule each such wait was measured as 2.0 to 2.1 s. */
+const MEASURED = 0.25
 /** Fewer players wait for whoever is gone as long as the room says (usualWaiting in src/net/protocol.ts): that is fairer among few. */
 const CROWD = 5
 const LONGEST_START = 15
@@ -77,9 +79,20 @@ export function partings({ all }: Evening): { who: string; game: number; from: n
   return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
 }
 
+/** On the fullest machine, in the middle of this span. */
+function waitsAt({ machines }: Evening, from: number, until: number): number {
+  return Math.max(0, ...machines.map(({ waits }) => middle(waits.filter(([at]) => at > from - 5000 && at < until + 5000).map(([, percent]) => percent)) || 0))
+}
+/** What a machine was like while matches were played: in the middle, and at its worst. */
+export function loadOf({ all }: Evening, { waits }: Evening['machines'][number]): { middle: number; worst: number } {
+  const playing = all.flatMap(came => of(came, 'now').filter(({ place }) => place === 'match').map(({ at }) => at)), first = Math.min(...playing), last = Math.max(...playing)
+  const during = waits.filter(([at]) => at >= first && at <= last).map(([, percent]) => percent)
+  return { middle: Math.round(middle(during)), worst: Math.round(Math.max(0, ...during)) }
+}
+
 export function faultsOf(evening: Evening): Fault[] {
   const { all, matches } = evening, faults: Fault[] = partings(evening).filter(({ isHealed }) => !isHealed).map(({ who, game, from }): Fault => ({ kind: 'parted', who, what: `has another game than the others from match ${game}, frame ${from} on` }))
-  const standing: { game: number; frame: number; ms: number; who: string[]; reasons: string }[] = []
+  const standing: { game: number; frame: number; ms: number; from: number; who: string[]; reasons: string }[] = []
   const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
   for (const came of all) {
     const { guest: { name, deeds } } = came, away = absences(came)
@@ -108,7 +121,7 @@ export function faultsOf(evening: Evening): Fault[] {
     const stands = new Map<number, Of<'stand'>['stand']>()
     for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
     for (const { from, ms, why, game, frame } of stands.values()) {
-      if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
+      if (ms <= (LONGEST_STAND + MEASURED) * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
       if (all.length < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
       const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
       // Who stands for the same reason at the same moment is told of in one line.
@@ -116,11 +129,12 @@ export function faultsOf(evening: Evening): Fault[] {
       if (same) {
         if (!same.who.includes(name)) same.who.push(name)
         same.ms = Math.max(same.ms, ms)
-      } else standing.push({ game, frame, ms, who: [name], reasons })
+      } else standing.push({ game, frame, ms, from, who: [name], reasons })
     }
   }
-  for (const { game, frame, ms, who, reasons } of standing) {
-    faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}` })
+  for (const { game, frame, ms, from, who, reasons } of standing) {
+    const waits = waitsAt(evening, from, from + ms)
+    faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}${waits > OVERFULL ? `. WORK WAITED ${waits} % OF THAT TIME ON THE MACHINE: this may be its fault and not the game's` : ''}` })
   }
   // From the last one who is ready to the start.
   const ready = all.flatMap(came => of(came, 'did')).filter(({ what }) => what.startsWith('is ready')).map(({ at }) => at)

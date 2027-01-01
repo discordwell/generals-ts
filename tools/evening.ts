@@ -12,6 +12,7 @@
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --map NAME        the host's map. He gives it a name of his own, so it goes from him to all others
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
+//   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
@@ -21,6 +22,7 @@
 //   --part 1/3        needs --socket, a file that leads to the --socket of part 0, by ssh for example
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -31,16 +33,17 @@ import { parseArgs } from 'node:util'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, type Evening, faultsOf, HEAD, OVERFULL, partings, PLANTS, rowOf, textsOf } from './evening/judge.ts'
+import { type Came, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
+import { withOurMaps } from '../judge/ourmaps.ts'
 
 const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -60,7 +63,8 @@ const MAP = 'Rehearsal'
 const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
-const HOST: Guest = { name: 'Host', about: 'has the rooms on his computer', line: { delay: 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: [] }
+const isServer = values.rooms === 'server'
+const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: [] }
 const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) })]
 
 // What came of it
@@ -77,7 +81,10 @@ function judge(): boolean {
   const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null
   const lines = [
     `${plan.length} players, ${commit}${engine && `, engine ${engine}`}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
-    ...evening.machines.map(({ name, waits }) => `${name}: work waited for a processor ${waits} % of the time at the worst${waits > OVERFULL ? '. TOO FULL: a standstill may be this machine\'s and not the game\'s' : ''}`), '',
+    ...evening.machines.map(machine => {
+      const { middle, worst } = loadOf(evening, machine)
+      return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
+    }), '',
     ...partings(evening).filter(({ isHealed }) => isHealed).map(({ who, game, from, until }) => `${who} was out of step in match ${game} from frame ${from} to ${until}, and was healed`),
     ...(faults.length === 0 ? ['PASSED'] : [`NOT PASSED: ${faults.length} faults`, ...faults.map(({ kind, who, what }) => `- ${kind}: ${who} ${what}`)]),
     ...(plant ? ['', isFound ? `The fault that was planted was found: ${plant}` : `THE FAULT THAT WAS PLANTED WAS NOT FOUND: ${plant}`] : []),
@@ -92,6 +99,8 @@ function judge(): boolean {
 
 const children: ChildProcess[] = []
 let ours: Network | null = null
+/** Folders that go at the end. */
+const leftovers: string[] = []
 /** All programs below one. */
 function below(pid: number): number[] {
   const { stdout } = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' })
@@ -104,7 +113,7 @@ async function run(): Promise<void> {
   const folder = resolve(given), work = mkdtempSync(join(tmpdir(), 'evening-'))
   const isHost = part === 0
   /** Of the guests, one after the other to each machine. */
-  const mine = guests.map((_, number) => number).filter(number => number > 0 && number % parts === part)
+  const mine = guests.map((_, number) => number).filter(number => (number > 0 || isServer) && number % parts === part)
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
   const network = ours = new Network(`ev${process.pid % 10000}`, mine.map(number => guests[number]!.line))
@@ -117,15 +126,17 @@ async function run(): Promise<void> {
   }
   const script = (name: string): string[] => [process.execPath, join(root, 'tools/evening', name)]
   const socket = values.socket ?? join(work, 'rooms'), told = join(work, 'told.json')
-  let worst = 0
-  const watching = setInterval(() => (worst = Math.max(worst, waits())), 5000)
+  const full: [at: number, percent: number][] = []
+  const watching = setInterval(() => full.push([Date.now(), waits()]), 5000)
   try {
     let hostsLink = '', link = '', program: ChildProcess | null = null
     if (isHost) {
       say('builds the download')
       const { status } = spawnSync(process.execPath, ['tools/host.ts', 'eyes', join(work, 'download')], { cwd: root, stdio: 'inherit' })
       if (status !== 0) throw new Error('the download cannot be built')
-      ;({ program, hostsLink, link } = await host(work, enter, values.way === 'tunnel' ? `https://${NAME}` : ''))
+      const address = values.way === 'tunnel' ? `https://${NAME}` : ''
+      if (isServer) ({ program, link } = await rentedMachine(work, folder, enter, address))
+      else ({ program, hostsLink, link } = await host(work, enter, address))
     }
     const key = values.way === 'tunnel' ? certificate(work) : ''
     const door = enter('relay', [...script('door.ts'), JSON.stringify({
@@ -159,17 +170,19 @@ async function run(): Promise<void> {
     })
 
     const maps = await mapsFor(work)
+    /** Who comes by the router has another address here for each line, so ROUTER stands in the link. */
+    const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
     const isThere = new Set<number>()
     let overAt = Infinity
     const come = (number: number, address: string): void => {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: MAP, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
-        door: number === 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps.now : guest.hasOldMap ? maps.old : null,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? values.map : MAP, isHosted: isServer, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
+        door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: isServer ? null : number === 0 ? maps.now : guest.hasOldMap ? maps.old : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
-      const child = enter(number === 0 ? 'relay' : line, [...script('guest.ts'), JSON.stringify(options)])
+      const child = enter(line < 0 ? 'relay' : line, [...script('guest.ts'), JSON.stringify(options)])
       child.on('exit', code => say(`${guest.name} ends${code ? ` with ${code}` : ''}`))
       createInterface(child.stdout!).on('line', text => {
         appendFileSync(fileOf(number), `${text}\n`)
@@ -177,7 +190,7 @@ async function run(): Promise<void> {
         if (saying.kind === 'did' || saying.kind === 'trouble') say(`${guest.name}: ${saying.what}`)
         else if (saying.kind === 'away') say(`${guest.name}: ${saying.why}${saying.seconds === null ? '' : ` for ${saying.seconds} s`}`)
         else if (saying.kind === 'over') say(`${guest.name}: match ${saying.game} is over at frame ${saying.frame}, ${saying.how}`)
-        else if (saying.kind === 'line' && number > 0) network.set(line, saying.is === 'cut' ? { delay: 0, loss: 100 } : guest.line)
+        else if (saying.kind === 'line' && line >= 0) network.set(line, saying.is === 'cut' ? { delay: 0, loss: 100 } : guest.line)
         if (number > 0) return
         if (saying.kind === 'match') {
           tell({ link, match: saying.game })
@@ -186,7 +199,7 @@ async function run(): Promise<void> {
       })
     }
     if (isHost) {
-      come(0, hostsLink)
+      come(0, hostsLink || ownLink(0, link))
       tell({ link })
     }
     const longest = Date.now() + 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
@@ -205,12 +218,12 @@ async function run(): Promise<void> {
         const { comes } = guests[number]!
         if (isThere.has(number) || (comes === null ? (now.match ?? 0) < 1 : Date.now() < sentAt + comes * 1000)) continue
         if (comes === null) await sleep(60_000)
-        come(number, now.link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`))
+        come(number, ownLink(number, now.link))
       }
     }
     for (const child of children) child.stdin?.write('over\n')
     await sleep(8000)
-    writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, waits: Math.round(worst) }))
+    writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full } satisfies Evening['machines'][number]))
     if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: values.engine } satisfies Kept))
   } finally {
     clearInterval(watching)
@@ -219,7 +232,7 @@ async function run(): Promise<void> {
   }
 }
 
-/** Starts the download as a player does and goes into the first room. Gives the address that it opens in his browser for that, and the link for the others. Who comes by the router has another address here for each line, so ROUTER stands in the link. */
+/** Starts the download as a player does and goes into the first room. Gives the address that it opens in his browser for that, and the link for the others. */
 async function host(work: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; hostsLink: string; link: string }> {
   const bin = join(work, 'bin'), opened = join(work, 'opened')
   mkdirSync(bin)
@@ -240,8 +253,27 @@ async function host(work: string, enter: (who: 'relay', words: string[], env: No
   program.stdin!.write('1')
   const hostsLink = await pages(2), [, code] = /\/(\w+)[#~]/.exec(new URL(hostsLink).href.replace(/^http:\/\/[^/]+/, '')) ?? []
   if (!code) throw new Error(`no room in ${hostsLink}`)
-  const asked = new URLSearchParams({ ...(values.engine && { engine: values.engine }), ...(values.threads && { threads: values.threads }) }).toString(), word = asked && `?${asked}`
-  return { program, hostsLink: hostsLink.replace(/(?=[#~]|$)/, word), link: `${address || 'http://ROUTER'}/${code}${word}` }
+  return { program, hostsLink: hostsLink.replace(/(?=[#~]|$)/, asked()), link: `${address || 'http://ROUTER'}/${code}${asked()}` }
+}
+/** What stands behind the code of a room in its link. */
+function asked(): string {
+  const words = new URLSearchParams({ ...(values.engine && { engine: values.engine }), ...(values.threads && { threads: values.threads }) }).toString()
+  return words && `?${words}`
+}
+/** The relay with the page of the download, and the program that plays. Gives the relay, and the link of a room in which nobody is. */
+async function rentedMachine(work: string, folder: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; link: string }> {
+  say('builds the program that plays')
+  const games = withOurMaps(folder)
+  leftovers.push(games)
+  const env = { ZEROHOUR: games, GENERALS: join(games, 'ZH_Generals'), FAST: '1' }, key = join(work, 'machines.key')
+  const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (built.status !== 0) throw new Error('rust/host cannot be built')
+  writeFileSync(key, randomBytes(32).toString('hex'), { mode: 0o600 })
+  const plays = enter('relay', [built.stdout.trim().split('\n').at(-1)!, 'stand', `port=${ROOMS_PORT + 100}`, `key=${key}`, `save=${join(work, 'match')}`], env)
+  createInterface(plays.stdout!).on('line', line => say(`[plays] ${line}`))
+  const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), `ws://127.0.0.1:${ROOMS_PORT + 100}`, key], {})
+  const code = await new Promise<string>(done => createInterface(program.stdout!).once('line', done))
+  return { program, link: `${address || 'http://ROUTER'}/${code}${asked()}` }
 }
 /** The program of the host stands still, as with a line or a machine that hangs. */
 async function stop(program: ChildProcess): Promise<void> {
@@ -278,6 +310,7 @@ async function mapsFor(work: string): Promise<{ now: string; old: string }> {
 function endAll(): void {
   for (const pid of children.flatMap(({ pid }) => below(pid!)).reverse()) spawnSync('sudo', ['-n', 'kill', '-KILL', String(pid)])
   ours?.close()
+  for (const folder of leftovers) rmSync(folder, { recursive: true, force: true })
 }
 for (const name of ['SIGINT', 'SIGTERM'] as const) process.on(name, () => {
   endAll()

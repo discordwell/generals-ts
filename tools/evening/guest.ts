@@ -34,6 +34,8 @@ export interface GuestOptions extends Guest {
   /** The host chooses this one. */
   wanted: string
   isOptimized: boolean
+  /** And that a machine plays for all. */
+  isHosted: boolean
   /** Minutes of each match, after which one after the other gives up. */
   matches: number[]
   /** So many are there before the host starts the first match, and the next ones. */
@@ -352,7 +354,7 @@ class Visitor {
   }
   /** The host chooses the map and the rules. */
   private async settle(): Promise<void> {
-    const { wanted, isOptimized } = this.options
+    const { wanted, isOptimized, isHosted } = this.options
     const isThere = await this.ask(({ wanted, rules }) => {
       const { G } = Engine, path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === wanted.toLowerCase())
       if (!path || !G.TheLAN!.hasSettings()) return path !== undefined
@@ -362,7 +364,13 @@ class Visitor {
     }, { wanted, rules: isOptimized ? RULES_LARGE_BATTLES : RULES_ORIGINAL })
     if (!isThere) throw new Error(`the host has no map ${wanted}`)
     this.startedFor = 0
-    say({ kind: 'did', what: `chooses the map ${wanted}` })
+    if (isHosted) {
+      const more = this.page!.locator('.fold summary')
+      await more.click()
+      await this.page!.getByLabel('Anti-maphack').check()
+      await more.click()
+    }
+    say({ kind: 'did', what: `chooses the map ${wanted}${isHosted ? ', and that a machine plays for all' : ''}` })
   }
 
   private async during(news: News, isWatching: boolean): Promise<void> {
