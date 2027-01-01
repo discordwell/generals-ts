@@ -19,6 +19,7 @@ world = { path = "../world" }
 xfer = { path = "../xfer" }
 
 [dev-dependencies]
+ground = { path = "../ground" }
 logic = { path = "../logic" }
 rules = { path = "../rules" }
 threads = { path = "../threads" }

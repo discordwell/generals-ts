@@ -2,7 +2,7 @@
 
 import {
   ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, type Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
+  ProductionType, type ProductionUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -168,6 +168,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) G.TheTerrainLogic!.flattenTerrain(thing)
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(thing)
   }
+  if (mask & (NEW | STATUS | POWERS)) showTimers(thing)
   return thing
 }
 
@@ -195,6 +196,15 @@ const early: [rider: Thing, into: ObjectID][] = []
 export function putEarly(logic: GameLogic): void {
   for (const [rider, into] of early.splice(0)) putInside(rider, logic.findObjectByID(into))
 }
+/** The clock of a superweapon at the edge of the screen, for all to see. In the original the building begins it that is done (SpecialPowerCreate). */
+export function showTimers(thing: Thing): void {
+  if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return
+  for (const power of thing.m_interfaces.m_specialPower) {
+    const science = power.getSpecialPowerTemplate()?.getRequiredScience() ?? ScienceType.SCIENCE_INVALID
+    if (power instanceof SpecialPowerModule && (science === ScienceType.SCIENCE_INVALID || thing.getControllingPlayer()?.hasScience(science))) power.addPublicTimer()
+  }
+}
+
 function putInside(rider: Thing, container: Thing | null): void {
   const before = rider.getContainedBy()
   if (before === container) return

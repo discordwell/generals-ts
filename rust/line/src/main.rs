@@ -5,6 +5,7 @@
 //!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
+//!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
@@ -21,6 +22,7 @@
 //!     keep=FILE                           what is needed to play it again
 
 mod flip;
+mod time;
 
 use line::{Game, History, Start};
 use object::Object;
@@ -247,6 +249,7 @@ fn main() {
         }
         ["flip", _, ..] => flip::flip(&history(&words), &words),
         ["look", _, ..] => look(&history(&words), &words),
+        ["time", _, ..] => time::time(&history(&words), &words),
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["differ", _, a, b] => {
             let history = history(&words);
@@ -256,7 +259,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
+            println!("line again | hand | time | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
             false
         }
     };

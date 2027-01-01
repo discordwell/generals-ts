@@ -32,7 +32,7 @@ import {
   UpdateDiplomacyBriefingText, type VideoBuffer, type VideoStreamInterface, type View, ViewLocation, type Weapon, WeaponSlotType, WIN_STATUS_SEE_THRU, type WindowLayout,
   WindowMsgHandledType, WorldAnimationOptions, type Xfer, XferMode, RTS, sizeOfPart,
   isPowerForbidden, isNoEnemy,
-  truceLeft,
+  truceLeft, Large, ManyTimers,
 } from './all.ts'
 
 const fround = Math.fround
@@ -354,6 +354,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_superweaponLastFlashFrame: number = 0
   m_superweaponFlashColor: number = GameMakeColor(255, 255, 255, 255)
   m_superweaponUsedFlashColor: boolean = true // so next one is false
+  private readonly m_manyTimers = new ManyTimers()
   m_namedTimers: Map<string, NamedTimerInfo> = new Map()
   m_namedTimerPosition: Coord2D = new Coord2D(fround(0.05), fround(0.7))
   m_namedTimerFlashDuration: number = 1
@@ -822,6 +823,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
       for (const swList of superweapons.values()) for (const info of swList) info.destroy()
       superweapons.clear()
     }
+    this.m_manyTimers.clear()
 
     for (const info of this.m_namedTimers.values()) {
       G.TheDisplayStringManager!.freeDisplayString(info.displayString)
@@ -1520,6 +1522,15 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     }
   }
 
+  private drawManyTimers(x: number, y: number, height: number, places: number, frame: number): void {
+    if (this.m_superweaponFlashDuration !== 0 && frame >= (this.m_superweaponLastFlashFrame + REAL_TO_INT(this.m_superweaponFlashDuration)) >>> 0) {
+      this.m_superweaponUsedFlashColor = !this.m_superweaponUsedFlashColor
+      this.m_superweaponLastFlashFrame = frame | 0
+    }
+    const normal = { name: this.m_superweaponNormalFont, size: this.m_superweaponNormalPointSize, isBold: this.m_superweaponNormalBold }, ready = { name: this.m_superweaponReadyFont, size: this.m_superweaponReadyPointSize, isBold: this.m_superweaponReadyBold }
+    this.m_manyTimers.draw(x, y, height, places, frame, normal, ready, this.m_superweaponFlashDuration === 0 || this.m_superweaponUsedFlashColor ? 0 : this.m_superweaponFlashColor)
+  }
+
   /** Set the superweapon display enabled or disabled */
   setSuperweaponDisplayEnabledByScript(enable: boolean): void { this.m_superweaponHiddenByScript = !enable }
 
@@ -2042,7 +2053,10 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
       const bottomMargin = REAL_TO_INT(fround(fround(G.TheTacticalView!.getFramedHeight()) * fround(0.82)))
 
-      let marginExceeded = false
+      const height = Math.max(1, getFont(this.m_superweaponNormalFont, this.m_superweaponNormalPointSize, this.m_superweaponNormalBold)!.height), places = Math.ceil((bottomMargin - startY) / height)
+      const areMany = Large.on && !this.m_superweaponHiddenByScript && this.m_manyTimers.look(this.m_superweapons, places)
+      if (areMany) this.drawManyTimers(startX, startY, height, places, frame)
+      let marginExceeded = areMany
 
       for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
         const bgColor = GameMakeColor(0, 0, 0, 255)
@@ -2050,7 +2064,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
           for (const info of swList) {
             if (info && !info.m_hiddenByScript && !info.m_hiddenByScience) {
               //enforce bottom margin of tactical view
-              if (startY >= bottomMargin) {
+              if (startY >= bottomMargin && !areMany) {
                 info.setText('...', '...')
                 info.setFont(this.m_superweaponReadyFont, this.m_superweaponNormalPointSize, this.m_superweaponNormalBold)
                 info.drawTime(startX, startY, this.m_superweaponFlashColor, bgColor)

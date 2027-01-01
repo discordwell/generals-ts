@@ -24,6 +24,8 @@ pub fn fieldOf(size: Real, (order, steps, threads): (Order, u32, usize), things:
     (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox, rules.TheGlobalData.m_partitionCellSize) = (-0.07, 100, 40.0);
     INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
+    WeaponStore::postProcessLoad(&mut rules);
+    ObjectCreationListStore::postProcessLoad(&mut rules);
     let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: corner(0.0, 0.0), hi: corner(size, 1.0) }));

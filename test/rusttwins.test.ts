@@ -9,7 +9,7 @@ import { destroy, make, onlyByRust } from '../src/rust/twins.ts'
 function thing(id: number, onDestroy: () => void = () => {}): Thing {
   let isDestroyed = false
   const it: Thing = Object.assign(Object.create(Thing.prototype), {
-    m_id: id, isDestroyed: () => isDestroyed, setStatus: () => { isDestroyed = true }, getBehaviorModules: () => [], getAIUpdateInterface: () => null, onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
+    m_id: id, isDestroyed: () => isDestroyed, setStatus: () => { isDestroyed = true }, m_behaviors: [], getBehaviorModules: () => [], getAIUpdateInterface: () => null, onDestroy, isKindOf: () => false, hasAnySpecialPower: () => false,
   })
   logic.addObjectToLookupTable(it)
   return it
