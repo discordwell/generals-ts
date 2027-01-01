@@ -277,6 +277,25 @@ fn threads_and_places_decide_nothing() {
     assert!(sums.iter().all(|sum| *sum == sums[0]))
 }
 
+/// Somebody comes late into a game with more things than he has room for.
+#[test]
+fn who_takes_the_state_has_room_for_all() {
+    for order in [FAST, Order::Exact] {
+        let (mut f, mut late) = (Field::new(order, 1), Field::new(order, 1));
+        let (template, team) = (f.w[f.all[0]].m_template, f.w[f.all[0]].m_team);
+        for _ in 0..f.all.len() {
+            let (it, at) = (f.w.now_nobody(|w| TheThingFactory_newObject(w, template, team)), f.place());
+            f.put(it, &at, 0.0)
+        }
+        let mut bytes = Vec::new();
+        f.w.put_state(&mut bytes);
+        late.w.take_state(&mut &bytes[..]).unwrap();
+        partition::update(&mut f.w);
+        partition::update(&mut late.w);
+        assert_eq!(f.w.sums(), late.w.sums(), "{order:?}")
+    }
+}
+
 /// Physics changes a little about whoever stands still, by rounding. For the original that is no move: nobody looks whether he touches somebody now.
 #[test]
 fn whoever_trembles_has_not_moved() {

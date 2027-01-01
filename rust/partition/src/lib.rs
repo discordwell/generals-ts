@@ -445,12 +445,14 @@ impl State for PartitionManager {
         self.isSorted = [true; SETS];
         self.home.fill(NONE);
         if self.exact {
-            let room = self.home.len();
-            self.home.take(from)?;
-            self.standing.take(from)?;
-            // What has room for more keeps it.
-            self.home.resize(room.max(self.home.len()), NONE);
-            self.standing.resize(self.home.len(), Standing::default());
+            let (mut home, mut standing) = (Vec::<u32>::new(), Vec::<Standing>::new());
+            home.take(from)?;
+            standing.take(from)?;
+            // More may be here than there are places of those who look. What has room for more keeps it.
+            self.room(home.len().max(1) - 1);
+            self.home[..home.len()].copy_from_slice(&home);
+            self.standing.fill(Standing::default());
+            self.standing[..standing.len()].copy_from_slice(&standing);
             self.lists.take(from)?;
             self.lists.room(self.home.len());
             for it in &self.lists.all {
