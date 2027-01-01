@@ -626,13 +626,16 @@ export class ChallengeLoadScreen extends LoadScreen {
     const wndVideoManager = this.m_wndVideoManager
     const behind = (): void => {
       const event = new AudioEventRTS(generalOpponent.getRandomTauntSound())
-      G.TheAudio!.addAudioEvent(event)
+      const taunt = G.TheAudio!.addAudioEvent(event)
 
       this.m_ambientLoopHandle = G.TheAudio!.addAudioEvent(this.m_ambientLoop)
       G.TheAudio!.update()
+      // Who has ended the film with Escape is in a hurry.
+      if (isSeenToItsEnd()) this.letSpeak(taunt, G.TheAudio!.getAudioLengthMS(event))
     }
 
     const videoStream = this.m_videoStream
+    const isSeenToItsEnd = (): boolean => videoStream.frameIndex() >= videoStream.frameCount() - 1
     if (G.TheGameLODManager && G.TheGameLODManager.didMemPass()) {
       const progressUpdateCount = Math.trunc(videoStream.frameCount() / FRAME_FUDGE_ADD)
       let shiftedPercent = -FRAME_FUDGE_ADD + 1
@@ -666,6 +669,23 @@ export class ChallengeLoadScreen extends LoadScreen {
         behind()
       })
     }
+  }
+
+  /**
+   * Not in the C++, where a map took half a minute: today it is loaded in a second or two, and its opening, where the same general speaks again, came into the middle of what he says here, or cut it off. So the map is loaded behind
+   * as much of it as the last one has taken.
+   */
+  private letSpeak(voice: number, length: number): void {
+    const begun = Clock.timeGetTime()
+    G.TheGameEngine!.waitWhile(() => {
+      const isHeard = G.TheAudio!.isCurrentlyPlaying(voice) && Clock.timeGetTime() - begun < length - G.TheGameLogic!.m_mapLoadedIn
+      if (!isHeard || GameClient.isMovieAbortRequested()) return false
+      this.m_wndVideoManager?.update()
+      G.TheWindowManager!.update()
+      G.TheDisplay!.draw()
+      G.TheAudio!.update()
+      return true
+    })
   }
 
   override reset(): void {

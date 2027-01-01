@@ -209,6 +209,8 @@ export class W3DFilterInterface {
   }
   /** Called after render. */
   postRender(_mode: FilterModes, _scrollDelta: Coord2D, _doExtraRender: Ref<boolean>): boolean { return false }
+  /** In the place of both for a frame of which no picture is drawn: what counts pictures goes on. Whether the effect does. */
+  passFrame(_mode: FilterModes): boolean { return true }
   /** Called when the filter is started, one time before the first prerender. */
   setup(_mode: FilterModes): boolean { return false }
   /** setup shader for the specified rendering pass. */
@@ -296,14 +298,8 @@ export class ScreenBWFilter extends W3DFilterInterface {
     return true
   }
 
-  private static readonly luminance = D3DXVECTOR4(0.3, 0.59, 0.11, 1)
-  private static readonly color = D3DXVECTOR4()
-  private static readonly fadeValue = D3DXVECTOR4()
-
-  protected override set(mode: FilterModes): boolean {
-    if (mode <= FilterModes.FM_NULL_MODE) return false
-
-    const { fade, luminance, color, fadeValue } = ScreenBWFilter
+  override passFrame(): boolean {
+    const { fade } = ScreenBWFilter
     if (fade.m_fadeDirection > 0) {
       // turning effect on
       fade.m_curFadeFrame++
@@ -324,7 +320,18 @@ export class ScreenBWFilter extends W3DFilterInterface {
         fade.m_fadeDirection = 0
       }
     }
+    return true
+  }
 
+  private static readonly luminance = D3DXVECTOR4(0.3, 0.59, 0.11, 1)
+  private static readonly color = D3DXVECTOR4()
+  private static readonly fadeValue = D3DXVECTOR4()
+
+  protected override set(mode: FilterModes): boolean {
+    if (mode <= FilterModes.FM_NULL_MODE) return false
+
+    this.passFrame()
+    const { fade, luminance, color, fadeValue } = ScreenBWFilter
     setScreenStates(ShaderClass._PresetOpaqueShader)
     DX8Wrapper.Apply_Render_State_Changes()
 
@@ -407,6 +414,11 @@ export class ScreenCrossFadeFilter extends W3DFilterInterface {
         return false
       }
     }
+    return true
+  }
+
+  override passFrame(): boolean {
+    this.updateFadeLevel()
     return true
   }
 
@@ -493,6 +505,8 @@ export class ScreenMotionBlurFilter extends W3DFilterInterface {
   private m_lastFrame = 0
   private m_decrement = false
   private m_skipRender = false
+  /** What lies in the texture is from before the camera jumped, or from before the effect. */
+  private m_isSceneOld = true
   private m_additive = false
   private m_doZoomTo = false
   private readonly m_priorDelta = new Coord2D()
@@ -512,7 +526,8 @@ export class ScreenMotionBlurFilter extends W3DFilterInterface {
   }
 
   override preRender(skipRender: Ref<boolean>): boolean {
-    skipRender.value = this.m_skipRender
+    skipRender.value = this.m_skipRender && !this.m_isSceneOld
+    this.m_isSceneOld = false
     W3DShaderManager.startRenderToTexture()
     return true
   }
@@ -547,29 +562,12 @@ export class ScreenMotionBlurFilter extends W3DFilterInterface {
         centerX += (0.5 * this.m_priorDelta.x) / len
         centerY -= (0.5 * this.m_priorDelta.y) / len
       }
-      this.m_decrement = false
-      this.m_maxCount--
-      if (this.m_maxCount < 2) continueEffect = false
+      continueEffect = this.countPan()
       pan = true
     }
 
-    this.m_skipRender = false
-    if (!pan && this.m_lastFrame !== G.TheGameLogic!.getFrame()) {
-      if (this.m_decrement) {
-        this.m_maxCount -= COUNT_STEP
-        if (this.m_maxCount < 1) {
-          this.m_decrement = false
-          continueEffect = false
-        } else this.m_skipRender = true
-      } else {
-        this.m_maxCount += COUNT_STEP
-        if (this.m_maxCount >= MAX_COUNT) {
-          this.m_decrement = true
-          if (this.m_doZoomTo && ScreenMotionBlurFilter.m_zoomToValid) G.TheTacticalView!.lookAt(ScreenMotionBlurFilter.m_zoomToPos)
-          else continueEffect = false
-        } else this.m_skipRender = true
-      }
-    }
+    if (pan) this.m_skipRender = false
+    else continueEffect = this.count()
 
     if (!pan) this.shrink(centerX, centerY, Math.sqrt(1 - (this.m_maxCount / MAX_COUNT) * 0.9))
     device().SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_CURRENT)
@@ -594,10 +592,37 @@ export class ScreenMotionBlurFilter extends W3DFilterInterface {
     }
 
     this.m_lastFrame = G.TheGameLogic!.getFrame()
-    if (pan) this.m_skipRender = false
     this.reset()
     if (!continueEffect) ScreenMotionBlurFilter.m_zoomToValid = false
     return continueEffect
+  }
+
+  /** As many steps as there are frames. Whether the effect goes on */
+  private count(): boolean {
+    this.m_skipRender = false
+    const frame = G.TheGameLogic!.getFrame()
+    if (this.m_lastFrame === frame) return true
+    this.m_lastFrame = frame
+    this.m_maxCount += this.m_decrement ? -COUNT_STEP : COUNT_STEP
+    if (this.m_decrement ? this.m_maxCount >= 1 : this.m_maxCount < MAX_COUNT) {
+      this.m_skipRender = true
+      return true
+    }
+    this.m_decrement = !this.m_decrement
+    if (!this.m_decrement || !this.m_doZoomTo || !ScreenMotionBlurFilter.m_zoomToValid) return false
+    G.TheTacticalView!.lookAt(ScreenMotionBlurFilter.m_zoomToPos)
+    this.m_isSceneOld = true
+    return true
+  }
+  private countPan(): boolean {
+    this.m_decrement = false
+    this.m_maxCount--
+    return this.m_maxCount >= 2
+  }
+  override passFrame(mode: FilterModes): boolean {
+    const goesOn = mode === FilterModes.FM_VIEW_MB_END_PAN_ALPHA ? this.countPan() : mode >= FilterModes.FM_VIEW_MB_PAN_ALPHA || this.count()
+    if (!goesOn) ScreenMotionBlurFilter.m_zoomToValid = false
+    return goesOn
   }
 
   /** The part of the picture that the quad shows, around a center */
@@ -619,6 +644,7 @@ export class ScreenMotionBlurFilter extends W3DFilterInterface {
     if (mode !== FilterModes.FM_VIEW_MB_END_PAN_ALPHA) this.m_maxCount = 0
     this.m_decrement = false
     this.m_skipRender = false
+    this.m_isSceneOld = true
     if (mode === FilterModes.FM_VIEW_MB_OUT_SATURATE || mode === FilterModes.FM_VIEW_MB_OUT_ALPHA) {
       this.m_maxCount = MAX_COUNT
       this.m_decrement = true
@@ -1182,6 +1208,8 @@ export class W3DShaderManager {
     W3DShaderManager.m_currentFilter = FilterTypes.FT_NULL_FILTER
     return false
   }
+
+  static filterPassFrame(filter: FilterTypes, mode: FilterModes): boolean { return W3DFilters[filter]?.passFrame(mode) ?? false }
 
   static filterSetup(filter: FilterTypes, mode: FilterModes): boolean { return W3DFilters[filter]?.setup(mode) ?? false }
 

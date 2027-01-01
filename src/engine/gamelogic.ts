@@ -455,6 +455,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   /** Scripts can change the lifetime of a hulk -- defaults to off (-1) in frames. */
   m_scriptHulkMaxLifetimeOverride: number = 0
   m_startNewGame: boolean = false
+  /** Milliseconds that the last map has taken to load */
+  m_mapLoadedIn = 1000
   /** The map of a game over a network is loaded, and the game begins when the others have it, too. */
   m_isWaitingForOthers: boolean = false
   /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
@@ -1856,8 +1858,10 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   private updateLatched(): void {
     /// @todo remove this hack
     if (this.m_startNewGame && !G.TheDisplay!.isMoviePlaying()) {
+      const begun = Clock.timeGetTime()
       this.startNewGame(false)
       this.m_startNewGame = false
+      this.m_mapLoadedIn = Clock.timeGetTime() - begun
     }
     if (this.m_isWaitingForOthers) {
       this.updateLoadProgress(101) // keep greater then 100

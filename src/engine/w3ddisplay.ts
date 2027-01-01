@@ -448,7 +448,11 @@ export class W3DDisplay extends Display {
   /** The block of draw() between Begin_Render and End_Render. */
   private renderFrame(now: number): void {
     const TheGlobalData = G.TheWritableGlobalData!
-    if (TheGlobalData.m_breakTheMovie || TheGlobalData.m_disableRender || (G.TheFramePacer?.m_drawsNothing && !G.TheGameLogic!.isLoadingMap())) return
+    if (TheGlobalData.m_breakTheMovie || TheGlobalData.m_disableRender) return
+    if (G.TheFramePacer?.m_drawsNothing && !G.TheGameLogic!.isLoadingMap()) {
+      if (!G.TheFramePacer.m_drawsBetween) for (let view = this.getFirstView(); view; view = this.getNextView(view)) (view as W3DView).passFrame()
+      return
+    }
     if (WW3D.Begin_Render(true, true, black, G.TheWaterTransparency!.getFinalOverride().m_minWaterOpacity) !== WW3DErrorType.WW3D_ERROR_OK) return
 
     if (TheGlobalData.m_loadScreenRender) {

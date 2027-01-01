@@ -1007,10 +1007,23 @@ export class W3DView extends View implements SubsystemInterface {
   /** Draw member for the W3D window, this will literally draw the window for this view */
   override drawView(): void { this.DRAW() }
 
+  private hasFilter(): boolean { return this.m_viewFilterMode !== FilterModes.FM_NULL_MODE && this.m_viewFilter > FilterTypes.FT_NULL_FILTER && this.m_viewFilter < FilterTypes.FT_MAX }
+  private shutFilterDown(): void {
+    this.m_viewFilter = FilterTypes.FT_VIEW_DEFAULT
+    this.m_viewFilterMode = FilterModes.FM_VIEW_DEFAULT
+  }
+  /**
+   * In the place of draw for a frame of which no picture is drawn, since the card is behind. In the middle of a blur the camera jumps, and the next action of the script moves it on from there: if that came first, the jump would end
+   * its way, and the player would be left far from his base.
+   */
+  passFrame(): void {
+    if (this.hasFilter() && !W3DShaderManager.filterPassFrame(this.m_viewFilter, this.m_viewFilterMode)) this.shutFilterDown()
+  }
+
   draw(): void {
     const m_3DScene = W3DDisplay.m_3DScene!
     const camera = this.m_3DCamera!
-    const hasFilter = this.m_viewFilterMode !== FilterModes.FM_NULL_MODE && this.m_viewFilter > FilterTypes.FT_NULL_FILTER && this.m_viewFilter < FilterTypes.FT_MAX
+    const hasFilter = this.hasFilter()
     let isSkipped = false
     let customScenePassMode: CustomScenePassModes = CustomScenePassModes.SCENE_PASS_DEFAULT
     let preRenderResult = false
@@ -1056,11 +1069,7 @@ export class W3DView extends View implements SubsystemInterface {
         WW3D.Flush(rinfo)
         rinfo.destroy()
       }
-      if (!continueTheEffect) {
-        // shut it down.
-        this.m_viewFilter = FilterTypes.FT_VIEW_DEFAULT
-        this.m_viewFilterMode = FilterModes.FM_VIEW_DEFAULT
-      }
+      if (!continueTheEffect) this.shutFilterDown()
 
       // Some effects require that we render a modified version of the scene into a texture but also require an unaltered version in the framebuffer.
       // So we re-render again into framebuffer after texture rendering was turned off by filterPostRender().
