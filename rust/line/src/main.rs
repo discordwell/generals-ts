@@ -46,6 +46,7 @@
 //!     rates=900:30,1800:60                in this step the game goes on with so many frames a second
 //!     units=1000                          of a battle: so many units beside what the map has
 //!     changes=take:2@900:1,back:2@9000    behind so many steps a computer takes the place of the player with this number (how hard: 0, 1, 2), or gives it back
+//!     state=FILE                          the whole state at the end, as a page takes it (`RustLogic.goOn`): `judge/rusttwins.ts --from FILE` goes on there with the page's client
 //!     keep=FILE                           what is needed to play it again
 
 mod flip;
@@ -211,6 +212,9 @@ fn play(history: &History, words: &Words) -> Option<Game> {
     world::readAgain().iter().for_each(|place| println!("reads somebody again after a deed: {place}"));
     if let Some(file) = words.get("keep") {
         std::fs::write(file, game.history()).unwrap_or_else(|error| panic!("{file}: {error}"))
+    }
+    if let Some(file) = words.get("state") {
+        std::fs::write(file, line::pack(&game.state())).unwrap_or_else(|error| panic!("{file}: {error}"))
     }
     Some(game)
 }

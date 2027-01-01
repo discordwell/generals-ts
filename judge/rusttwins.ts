@@ -6,9 +6,10 @@
  * --every: in which frames they are compared. --who: says when the thing with this number comes and goes at the page, and from where. --save 1800: in that frame the game is saved, goes on for ten seconds, and is loaded again.
  * --slow 300-1200: between these frames the machine is too slow for 60 steps a second, and the game goes on with 30 (src/rust/steps.ts)
  *   node judge/rusttwins.ts <folder> --many 64 [--map Meridian] [--seat 40] [--seed 1] ...      instead of --start: so many, everybody against everybody, and number 40 is the one who sits here
+ * --from FILE: goes on from a state that `rust/x run line again "SETTINGS" steps=54000 state=FILE` has written of the same settings (--many says them at its beginning): so one is in the thirtieth minute of a match without waiting for it
  */
 import './formany.ts'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { AvailableGameInfo, G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, REPAIRS, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
@@ -18,7 +19,7 @@ import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' }, slow: { type: 'string', default: '' },
+  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' }, from: { type: 'string' }, slow: { type: 'string', default: '' },
   many: { type: 'string' }, map: { type: 'string', default: 'Meridian' }, seat: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rusttwins.ts <folder of Zero Hour> --start "skirmish ..."') })())
@@ -35,7 +36,9 @@ G.TheGameEngine = engine
 const rust = await rustLogic([game, join(game, 'ZH_Generals')], Number(values.threads))
 engine.init_int_char(2, ['port', '-headless'])
 const everybody = Array.from({ length: Number(values.many ?? 0) }, (_, at) => (at + 1 === Number(values.seat) ? `HPlayer,0,0,TT,-1,-1,${at},-1,1` : `C${at % 2 ? 'M' : 'H'},-1,-1,${at},-1`))
-start(everybody.length === 0 ? values.start : `skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=10000;O=N;S=${everybody.join(':')}${':X'.repeat(64 - everybody.length)}:R1:F${REPAIRS}:;`)
+const settings = `US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=10000;O=N;S=${everybody.join(':')}${':X'.repeat(64 - everybody.length)}:R1:F${REPAIRS}:;`
+if (everybody.length > 0) console.log(settings)
+start(everybody.length === 0 ? values.start : `skirmish ${settings}`)
 G.TheMessageStream!.propagateMessages()
 
 const logic = G.TheGameLogic!
@@ -93,6 +96,11 @@ do {
   const { steps } = rust
   rust.UPDATE()
   if (rust.steps !== steps) console.log(`frame ${logic.getFrame()}: ${rust.steps} steps a second`)
+  if (values.from && logic.getFrame() > 2) {
+    rust.goOn(new Uint8Array(readFileSync(values.from)))
+    values.from = undefined
+    console.log(`goes on from frame ${logic.getFrame()}, ${JSON.stringify(stands())}`)
+  }
   if (values.save) saveOrLoad(logic.getFrame())
   if (logic.getFrame() % Number(values.every) !== 0) continue
   const found = rust.differences()
