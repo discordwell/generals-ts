@@ -52,8 +52,15 @@ impl Object {
         Self::getPristineBonePositions(w, this, boneName, 0, 1).first().map(place)
     }
     pub fn getSingleLogicalBonePosition(w: &W, this: Obj, boneName: &[u8]) -> LogicalBone {
+        Self::inWorld(w, this, Self::getPristineBonePositions(w, this, boneName, 0, 1).first())
+    }
+    /// Where it is drawn when the thing has just come into its condition. For what is only seen.
+    pub fn getSingleBonePositionAtStart(w: &W, this: Obj, boneName: &[u8]) -> LogicalBone {
+        Self::inWorld(w, this, rules(w).getBonePositionAtStart(Self::getTemplate(w, this), &w[this].m_modelCondition, boneName).as_ref())
+    }
+    fn inWorld(w: &W, this: Obj, bone: Option<&Matrix3D>) -> LogicalBone {
         let own = *w[this].getTransformMatrix();
-        match Self::getPristineBonePositions(w, this, boneName, 0, 1).first() {
+        match bone {
             Some(bone) => {
                 let (mtx, at) = (Matrix3D::Multiply(&own, bone), Matrix3D::Transform_Vector(&own, &bone.Get_Translation()));
                 LogicalBone { found: true, pos: Coord3D { x: at.X, y: at.Y, z: at.Z }, mtx }

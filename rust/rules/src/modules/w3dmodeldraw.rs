@@ -37,6 +37,7 @@ const ACBitsNames: &[&str] = &[
     "MAINTAIN_FRAME_ACROSS_STATES3",
     "MAINTAIN_FRAME_ACROSS_STATES4",
 ];
+pub const START_FRAME_LAST: u32 = 1 << 2;
 pub const PRISTINE_BONE_POS_IN_FINAL_FRAME: u32 = 1 << 4;
 
 fields! {

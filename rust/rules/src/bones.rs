@@ -122,6 +122,16 @@ impl Rules {
         }
         all
     }
+    /// One of them as it is drawn when its state has just begun: some states begin at the end of their animation, as a mast that stands.
+    pub fn getBonePositionAtStart(&self, thing: &ThingTemplate, condition: &ModelConditionFlags, boneName: &[u8]) -> Option<Matrix3D> {
+        self.models(thing, condition).find_map(|(draw, state, bones)| {
+            if state.m_flags & START_FRAME_LAST == 0 {
+                return bones.named(boneName, 0).first().copied();
+            }
+            let last = ModelConditionInfo { m_flags: state.m_flags | PRISTINE_BONE_POS_IN_FINAL_FRAME, ..state.clone() };
+            self.theBones.validateStuff(draw, &last, thing.m_assetScale, &self.TheGlobalData.m_standardPublicBones).named(boneName, 0).first().copied()
+        })
+    }
     /// Drawable::getBarrelCount
     pub fn getBarrelCount(&self, thing: &ThingTemplate, condition: &ModelConditionFlags, wslot: WeaponSlotType) -> i32 {
         self.models(thing, condition).map(|(_, _, bones)| bones.m_weaponBarrelInfoVec[wslot.0 as usize].len() as i32).find(|&count| count != 0).unwrap_or(0)

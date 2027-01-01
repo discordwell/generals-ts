@@ -524,7 +524,7 @@ impl ParticleUplinkCannonUpdate {
         // From where the beam goes up, once it stands there unpacked
         if newStatus.0 >= S::STATUS_ALMOST_READY.0 && !w[this].m_upBonesCached {
             let (me, data) = (w.me().idx(), Self::data(w, this));
-            let [connector, origin] = [&data.m_connectorBoneName, &data.m_fireBoneName].map(|bone| Object::getSingleLogicalBonePosition(w, me, bone).pos);
+            let [connector, origin] = [&data.m_connectorBoneName, &data.m_fireBoneName].map(|bone| Object::getSingleBonePositionAtStart(w, me, bone).pos);
             (w[this].m_connectorNodePosition, w[this].m_laserOriginPosition, w[this].m_upBonesCached) = (connector, origin, true)
         }
         Self::showIt(w, this, false)
