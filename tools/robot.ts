@@ -13,6 +13,7 @@
 //   --seed 1          of the robot's own choices
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
+//   --keen            plays better: trains at more doors, goes with more, and meets whoever comes near his buildings. Against the strong computers
 //   --peace           builds and trains, and leaves everybody to himself
 //   --visit           in the middle of each game: pause, options, save and load
 //   --away 9000,5400  in this frame a computer takes his place for so many frames, and he looks on. Then he plays on
@@ -50,7 +51,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -79,6 +80,8 @@ const ofGame = (list: string, game: number, otherwise: number): number => {
   return list === '' ? otherwise : Number(all[game % all.length])
 }
 const oneOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(dice() * list.length)]
+/** With all that is needed to find him in a kept game. */
+const who = ({ name, id, x, y, isIdle, isInside }: Thing): string => `${name} ${id} at ${Math.round(x)},${Math.round(y)}${isIdle ? ' idle' : ''}${isInside ? ' inside' : ''}`
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
 
 class OutOfTime extends Error {}
@@ -560,7 +563,7 @@ class Robot {
     if (!dozer || this.isRefused('build')) return false
     if (now.hasIdleWorker && dozer.isIdle && dice() < 0.4) {
       await this.press('ControlBar.wnd:ButtonIdleWorker', 6)
-      if (!(await this.look()).mine.some(({ isSelected, role }) => isSelected && role === 'dozer')) this.fault('the button of the idle worker selects nobody')
+      if (!(await this.look()).mine.some(({ isSelected, role }) => isSelected && role === 'dozer')) this.fault('the button of the idle worker selects nobody', (await this.look()).mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', '))
     } else if (!(await this.select(dozer))) return false
     const seen = await this.look()
     const builder = seen.mine.find(({ isSelected, role }) => isSelected && role === 'dozer')
@@ -603,7 +606,7 @@ class Robot {
     }
     await this.use(button)
     if ((await this.look()).pendingPlace !== button.thing) {
-      this.fault('a button to build does nothing', button.thing)
+      this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${seen.money}, now ${(await this.look()).mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}`)
       this.refuse(button.thing, 2000)
       return false
     }
@@ -655,7 +658,7 @@ class Robot {
     const makers = now.mine.filter(({ isBuilding, isReady, queue, role, id }) => isBuilding && isReady && queue < 2 && ['center', 'supply', 'barracks', 'factory', 'airfield'].includes(role) && !this.isRefused(`train ${id}`))
     const maker = oneOf(makers)
     if (!maker || (count('supply') === 0 && now.money < 4000)) return false
-    this.refuse(`train ${maker.id}`, 250)
+    this.refuse(`train ${maker.id}`, options.keen && now.money > 1500 ? 100 : 250)
     if (!(await this.select(maker))) return false
     let seen = await this.look()
     if (!this.rallied.has(maker.id) && ['barracks', 'factory', 'supply'].includes(maker.role)) {
@@ -667,12 +670,12 @@ class Robot {
     const wanted = units.filter(({ role, cost }) =>
       role === 'dozer' ? (count('dozer') < 2 || cost * 12 < seen.money) && count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
       role === 'harvester' ? count('harvester') < 2 + 2 * count('supply') :
-      count('fighter') + count('aircraft') < 45)
+      count('fighter') + count('aircraft') < (options.keen ? 90 : 45))
     const best = wanted.toSorted((a, b) => b.cost - a.cost).filter(({ cost, role }) => cost < 1500 && role === 'fighter')
     const button = dice() < 0.7 ? (best[0] ?? oneOf(wanted)) : oneOf(wanted)
     if (!button) return false
     const before = (await this.look()).mine.find(({ id }) => id === maker.id)?.queue ?? 0
-    for (let n = button.role === 'fighter' && seen.money > 5000 ? 3 : 1; n > 0; n--) await this.use(button)
+    for (let n = button.role === 'fighter' && seen.money > (options.keen ? 2000 : 5000) ? 3 : 1; n > 0; n--) await this.use(button)
     await this.wait(4)
     const after = (await this.look()).mine.find(({ id }) => id === maker.id)
     if (after && after.queue === 0 && before === 0 && after.isReady) this.fault('a unit is not queued', `${button.thing} at ${maker.name}`)
@@ -704,12 +707,30 @@ class Robot {
     return near(now.enemies.filter(({ isBuilding }) => isBuilding)) ?? near(now.enemies)
   }
 
-  private async fight(now: Look, atLeast = now.frame < 9000 ? 12 : 8): Promise<boolean> {
-    const army = now.mine.filter(({ role, isInside, isReady }) => role === 'fighter' && !isInside && isReady)
+  /** All who come near our buildings are met by all who can fight. */
+  private async defend(now: Look): Promise<boolean> {
+    const army = this.army(now), houses = now.mine.filter(({ isBuilding }) => isBuilding)
+    const threats = now.enemies.filter(foe => !foe.isBuilding && !foe.isStealthed && houses.some(house => distance(house, foe) < 350))
+    if (threats.length === 0 || army.length < 3 || this.isRefused('defend')) return false
+    this.refuse('defend', 300)
+    return this.strike(now, army, threats.toSorted((a, b) => distance(a, army[0]!) - distance(b, army[0]!))[0])
+  }
+
+  private army(now: Look): Thing[] {
+    return now.mine.filter(({ role, isInside, isReady }) => role === 'fighter' && !isInside && isReady)
+  }
+
+  private async fight(now: Look, atLeast = options.keen ? 20 : now.frame < 9000 ? 12 : 8): Promise<boolean> {
+    const army = this.army(now)
     const idle = army.filter(({ isIdle }) => isIdle)
     const isUnderway = this.lastAttack > 0 && now.frame - this.lastAttack < 900
     if (army.length < (this.lastAttack > 0 ? Math.min(6, atLeast) : atLeast) || (isUnderway && idle.length < army.length * 0.6) || now.frame - this.lastAttack < 400) return false
-    const isGroup = this.lastAttack > 0 && dice() < 0.3
+    return this.strike(now, army)
+  }
+
+  /** Sends the army to `threat`, or else to the nearest of the others. */
+  private async strike(now: Look, army: Thing[], threat?: Thing): Promise<boolean> {
+    const isGroup = !threat && this.lastAttack > 0 && dice() < 0.3
     await this.deselect()
     if (!(await this.key(isGroup ? 'MSG_META_SELECT_TEAM1' : 'MSG_META_SELECT_ALL'))) return false
     await this.wait(4)
@@ -727,10 +748,10 @@ class Robot {
     }
     if (!isGroup) await this.key('MSG_META_CREATE_TEAM1')
     const lead = selected.find(({ role }) => role === 'fighter') ?? selected[0]!
-    const foe = this.nearestFoe(seen, lead)
+    const foe = threat ?? this.nearestFoe(seen, lead)
     if (!foe) return false
     // On the way they fight whom they meet, and a building that is near is theirs to destroy: a click on it.
-    const isNear = distance(lead, foe) < 450
+    const isNear = !threat && distance(lead, foe) < 450
     const attackMove = isNear ? undefined : seen.buttons.find(({ command, isEnabled }) => command === 'ATTACK_MOVE' && isEnabled)
     if (attackMove) await this.use(attackMove)
     else if (!isNear) await this.key('MSG_META_TOGGLE_ATTACKMOVE')
@@ -742,11 +763,11 @@ class Robot {
       const after = await this.look()
       const moving = after.mine.filter(({ isIdle, id }) => !isIdle && selected.some(other => other.id === id)).length
       const how = isNear ? 'by a click on it' : `${onRadar ? 'by radar' : 'in the picture'}, ${attackMove ? 'button' : 'key'}`
-      if (moving === 0 && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how}`)
+      if (moving === 0 && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how} ${who(foe)}: ${selected.map(who).join(', ')}`)
       this.count(`attack ${how}`)
-      this.say(`attack with ${selected.length} at ${foe.name}, ${Math.round(distance(lead, foe))} away, ${how}; ${seen.enemies.filter(({ isBuilding }) => isBuilding).length} buildings and ${seen.enemies.filter(({ isBuilding }) => !isBuilding).length} units left`)
+      this.say(`${threat ? 'defends' : 'attack'} with ${selected.length} at ${foe.name}, ${Math.round(distance(lead, foe))} away, ${how}; ${seen.enemies.filter(({ isBuilding }) => isBuilding).length} buildings and ${seen.enemies.filter(({ isBuilding }) => !isBuilding).length} units left`)
     }
-    this.lastAttack = now.frame
+    if (!threat) this.lastAttack = now.frame
     await this.cancel()
     return true
   }
@@ -927,7 +948,7 @@ class Robot {
         await this.sellAll(now)
         continue
       }
-      const acts = options.peace ? [this.build, this.train] : [this.build, this.train, this.fight, this.science, this.powers, this.seek, ...(dice() < 0.4 ? [this.explore] : [])]
+      const acts = options.peace ? [this.build, this.train] : [this.build, ...(options.keen ? [this.train, this.train, this.defend] : []), this.train, this.fight, this.science, this.powers, this.seek, ...(dice() < 0.4 ? [this.explore] : [])]
       for (const act of acts) {
         await act.call(this, now)
         const { hasWon, hasLost, isInGame } = await this.look()
