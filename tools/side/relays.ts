@@ -45,11 +45,13 @@ export async function withRepository<T>(work: (folder: string) => Promise<T>): P
 const ours = (place: string): string => `ours() { for at in /proc/[0-9]*/cwd; do case "$(readlink $at)/" in "$HOME/${place}/"*) pid=\${at#/proc/}; echo "\${pid%/cwd}";; esac; done; }
 `
 /** What starts it, and again whenever it has ended */
-const loop = (hasKey: boolean, words: readonly string[], environment: readonly string[]): string => `cat > run.sh <<'END'
+/** What nobody else may read, as files beside the page: the key that relays or machines know each other by, and the word with which a host gets a machine for his room. */
+export interface Secrets { key?: string; pass?: string }
+const loop = (secrets: Secrets, words: readonly string[], environment: readonly string[]): string => `cat > run.sh <<'END'
 #!/bin/bash
 cd "$(dirname "$0")/page"
 ${environment.map(word => `export ${word}\n`).join('')}while :; do
-  node tools/relay.ts ${words.join(' ')}${hasKey ? ' --key=../key' : ''}
+  node tools/relay.ts ${[...words, ...Object.keys(secrets).map(name => `--${name}=../${name}`)].join(' ')}
   echo "it has ended ($?), and starts again"
   sleep 1
 done
@@ -57,8 +59,8 @@ END
 `
 /** A relay that runs there all year as a service (tools/relay.ts install) has the same port. It goes on when the evening is over. Nobody is thrown out of a room there. */
 const SERVICE = 'generals-relay', BEFORE = '.evening-before'
-/** Ends what of ours runs there and puts the repository and the key there. `words`: those behind `node tools/relay.ts`. `rooms`: a folder with those of another relay (copies.ts), which stand there then. */
-export async function put(name: string, repository: string, key: string | null, words: readonly string[], environment: readonly string[] = [], rooms = ''): Promise<void> {
+/** Ends what of ours runs there and puts the repository and the secrets there. `words`: those behind `node tools/relay.ts`. `rooms`: a folder with those of another relay (copies.ts), which stand there then. */
+export async function put(name: string, repository: string, secrets: Secrets, words: readonly string[], environment: readonly string[] = [], rooms = ''): Promise<void> {
   await on(name, `export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user is-active -q ${SERVICE} 2> /dev/null || exit 0
 port=$(systemctl --user show ${SERVICE} -p ExecStart --value | grep -o 'relay.ts [0-9]*' | grep -o '[0-9]*$')
@@ -72,10 +74,10 @@ systemctl --user stop ${SERVICE} && touch ${BEFORE}`)
 cd ${PLACE}
 umask 077
 git -C page reset -q --hard
-${key === null ? '' : `cat > key <<'END'
-${key}
+${Object.entries(secrets).map(([name, secret]) => `cat > ${name} <<'END'
+${secret}
 END
-`}${loop(key !== null, words, environment)}chmod 700 run.sh`)
+`).join('')}${loop(secrets, words, environment)}chmod 700 run.sh`)
 }
 /** Starts it, unless it runs. */
 export const start = async (name: string): Promise<void> => void await on(name, `${ours(PLACE)}pgrep -f 'tools/relay.ts [0-9]' | grep -qxFf <(ours) && exit 0
@@ -89,12 +91,12 @@ export const restart = async (name: string): Promise<void> => void await on(name
 /** Where the rooms lie, of this commit. */
 export const roomsAt = (commit: string): string => `${PLACE}/page/build/relay/${commit}/build/rooms`
 /** It runs with other words from now on. Its rooms lie on the disk, and stand again after some seconds. */
-export async function change(name: string, hasKey: boolean, words: readonly string[], environment: readonly string[] = []): Promise<void> {
+export async function change(name: string, secrets: Secrets, words: readonly string[], environment: readonly string[] = []): Promise<void> {
   await on(name, `set -e
 cd ${PLACE}
 umask 077
 rm -f run.sh # The one that runs is being read.
-${loop(hasKey, words, environment)}chmod 700 run.sh`)
+${loop(secrets, words, environment)}chmod 700 run.sh`)
   await on(name, `${ours(PLACE)}kill -9 $(ours) 2> /dev/null; true`)
   await start(name)
 }

@@ -10,6 +10,7 @@
  * --original       by the original's rules
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
+ * --pass WORD      with --at: that with which the host gets a machine for his room there. Only he has it
  * --browser WORDS  more words for Chromium
  * --crowd N        so many more come who have no page (tools/crowd.ts), on the first map with starts for eight. Who finds no seat watches. What they have met with is told at the end
  * --pulse FILE     five times a second a line with how far each page is, its newest letter and what stands at its upper edge, for tools/side/breaks.ts
@@ -34,7 +35,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  page: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
+  page: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -148,7 +149,7 @@ const players: Player[] = []
 try {
   for (const name of ['host', 'guest']) {
     const code = players[0] ? await players[0].game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) : ''
-    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket || (values.pass && !players[0] ? `pass=${values.pass}` : '')}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)

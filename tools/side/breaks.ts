@@ -118,7 +118,7 @@ async function play(): Promise<void> {
     return spawn(program, rest, { stdio: ['ignore', 'pipe', 'pipe'] })
   }
   const crowd = Number(values.people) - 2
-  const child = pages = begin(`exec node tools/hostedroom.ts ${game} --at ${address} --matches 1 --minutes 300 --pulse ~/evening-pages/pulse --crowd ${crowd} ${browserWords() && `'${browserWords()}'`}`)
+  const child = pages = begin(`exec node tools/hostedroom.ts ${game} --at ${address} --pass ${(JSON.parse(written('evening.json')) as { pass: string }).pass} --matches 1 --minutes 300 --pulse ~/evening-pages/pulse --crowd ${crowd} ${browserWords() && `'${browserWords()}'`}`)
   let said = ''
   for (const stream of [child.stdout!, child.stderr!]) stream.on('data', piece => (said = (said + String(piece)).slice(-3000)))
   const isOn = (): boolean => beats().slice(-10).filter(({ ran }) => ran > 300).length > 5

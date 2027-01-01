@@ -20,7 +20,7 @@
 //   --rooms relay     the rooms are on a machine of their own, by tools/relay.ts as whoever runs one starts it, and the referee plays along there. The host makes the room himself, on a map of ours or of the game, and each page works the match out
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
 //   --rooms https://A,https://B   the evening stands already, with two relays and two machines (tools/evening-side.ts): page, rooms and match are theirs, and the guests' lines lead there as they are. --reach ADDRESS:PORT,ADDRESS:PORT
-//                     where the two are, when their names lead nowhere here, and --key HASH that of a certificate of one's own, as openssl gives it (certificate() below)
+//                     where the two are, when their names lead nowhere here, --pass WORD what its host's link has behind #pass=, and --key HASH that of a certificate of one's own, as openssl gives it (certificate() below)
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
@@ -59,7 +59,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '1' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -275,7 +275,7 @@ async function run(): Promise<void> {
       const others = Array.from({ length: parts - 1 }, (_, i) => i + 1)
       for (const end = Date.now() + GATHER; !others.every(one => existsSync(`${told}.${one}`)); await sleep(1000)) if (Date.now() > end) throw new Error(`only these parts have come: 0, ${others.filter(one => existsSync(`${told}.${one}`)).join(', ')}`)
       if (others.length > 0) say('all machines are there')
-      come(0, hostsLink || ownLink(0, link))
+      come(0, hostsLink || ownLink(0, link) + (values.pass && `#pass=${values.pass}`))
       tell(isMadeByHost ? {} : { link }) // At a relay that stands by itself the host makes the room, and says its code.
     }
     const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))

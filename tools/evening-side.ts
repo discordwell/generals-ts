@@ -60,6 +60,8 @@ interface Evening {
   relayKey: string
   secrets: [string, string]
   secret: string
+  /** The word with which the host's rooms get a machine. */
+  pass: string
 }
 
 const root = resolve(import.meta.dirname, '..'), own = join(root, 'build/evening-side')
@@ -99,8 +101,8 @@ function log(line: string): void {
 }
 
 /** By what a machine was made of. Anything else is put there anew. */
-const stampOf = ({ relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name }: Evening, of: string): string =>
-  createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name])).digest('hex')
+const stampOf = ({ relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name, pass }: Evening, of: string): string =>
+  createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, name, pass])).digest('hex')
 const stamp = (evening: Evening, name: string, place: string, of: string): Promise<string> => on(name, `echo ${stampOf(evening, of)} > ${place}/stamp`)
 /** What a relay is started with. */
 function wordsOfRelay(evening: Evening, i: number): string[] {
@@ -109,7 +111,9 @@ function wordsOfRelay(evening: Evening, i: number): string[] {
   return [String(port), '--proxy', ...name ? [`--own=${evening.relays[i]!.url}`, `--name=${name}`] : [], `--side=${sidePort}`, `--machines=${places}`, ...(i === 1 ? [`--first=${first.url}`] : second ? [`--second=${second.url}`] : [])]
 }
 /** A relay that calls the machines and knows a second one has one key for both. One that is called has none, unless there is a second one. */
-const keyOfRelay = (evening: Evening): string | null => !areCalling(evening) ? evening.key : evening.relays[1] ? evening.relayKey : null
+const secretsOfRelay = (evening: Evening): relay.Secrets => ({ ...(!areCalling(evening) ? { key: evening.key } : evening.relays[1] && { key: evening.relayKey }), pass: evening.pass })
+/** With this link the host opens the page, and his rooms get a machine. Nobody else's do. */
+const linkOfHost = ({ pass }: Evening, address: string): string => `${address}/#pass=${pass}`
 async function putMachine(evening: Evening, which: 0 | 1, save = ''): Promise<void> {
   const { machines, key, machinePort, environment, secrets } = evening, one = machines[which]!, other = machines[1 - which] ?? undefined
   await machine.put(other && areCalling(evening) ? { ...one, other: besideOf(evening, which) } : one, other, key, machinePort, environment, areCalling(evening) ? { relays: urlsOf(evening), secret: secrets[which] } : undefined, save)
@@ -210,7 +214,7 @@ function read(words: readonly string[], values: ReturnType<typeof options>['valu
   return {
     relays: [r1, r2] as Evening['relays'], machines: [m1, m2 ?? null], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
     environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh), name: values.name && new URL(values.name).origin,
-    commit: relay.commitHere(), key: before?.key ?? random(32), relayKey: before?.relayKey ?? random(32), secrets: before?.secrets ?? [random(32), random(32)], secret: before?.secret ?? random(16),
+    commit: relay.commitHere(), key: before?.key ?? random(32), relayKey: before?.relayKey ?? random(32), secrets: before?.secrets ?? [random(32), random(32)], secret: before?.secret ?? random(16), pass: before?.pass ?? random(16),
   }
 }
 
@@ -231,7 +235,7 @@ async function bring(evening: Evening, isAnew: boolean): Promise<void> {
       ...relays.flatMap(relay => relay ? [relay] : []).map(async ({ name }, i) => {
         if (!(await runs(name, relay.PLACE, commit))) {
           console.log(`${name}: puts the relay there, and makes the page`)
-          await relay.put(name, repository, keyOfRelay(evening), wordsOfRelay(evening, i), environment)
+          await relay.put(name, repository, secretsOfRelay(evening), wordsOfRelay(evening, i), environment)
           await stamp(evening, name, relay.PLACE, commit)
         }
         await relay.start(name)
@@ -284,10 +288,10 @@ export function lacking({ beats, isOpen, until, now, absent = [] }: { beats: Rea
 }
 
 /** Two pages play a short match by the address of the evening. Gives what was wrong with it. */
-async function play({ relays, machines, pages, browser, commit }: Evening, side: Side, address = relays[0].url): Promise<string[]> {
+async function play({ relays, machines, pages, browser, commit, pass }: Evening, side: Side, address = relays[0].url): Promise<string[]> {
   const hasSecond = machines[1] !== null
   if (!pages) return ['Nobody has played by the address of the evening (--pages).']
-  const words = ['tools/hostedroom.ts', pages.folder, '--at', address, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
+  const words = ['tools/hostedroom.ts', pages.folder, '--at', address, '--pass', pass, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
   const hear = (line: string): void => {
     // What the robots think is for whoever looks for a fault of theirs.
     if (!line.trimStart().startsWith('[')) console.log(`  ${line}`)
@@ -359,7 +363,7 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   keep()
   const all = [...lacks, ...wrong], [address, other] = urlsOf(evening).map(url => `${url}/side/${evening.secret}`)
   console.log(all.length === 0 ? '\nready' : `\nNOT READY:\n${all.map(text => `- ${text}`).join('\n')}`)
-  console.log(`\nThe address of the evening:       ${evening.relays[0].url}\nThe page for whoever helps the host: ${address}\n${other ? `  the same by the second relay:      ${other}\n` : ''}It goes on looking after this window is closed. node tools/evening-side.ts look | wipe`)
+  console.log(`\nThe address of the evening:       ${evening.name || evening.relays[0].url}\nThe link for the host alone:      ${linkOfHost(evening, evening.name || evening.relays[0].url)}\nThe page for whoever helps the host: ${address}\n${other ? `  the same by the second relay:      ${other}\n` : ''}It goes on looking after this window is closed. node tools/evening-side.ts look | wipe`)
   process.exitCode = all.length === 0 ? 0 : 1
 }
 
@@ -397,7 +401,7 @@ async function replace(name: string, by: string): Promise<void> {
     pair[which] = { name: ofNew, ...(url && { url }) } as Named
     console.log(isLed ? `${other!.name} goes on with it, and ${ofNew} stands by.` : save ? `${ofNew} goes on with what was there ${age} seconds ago.` : `Nothing is kept here, and ${ofNew} begins anew.`)
     if (isOfRelays) await relay.withRepository(async repository => {
-      await relay.put(ofNew, repository, keyOfRelay(evening), wordsOfRelay(evening, which), environment, save)
+      await relay.put(ofNew, repository, secretsOfRelay(evening), wordsOfRelay(evening, which), environment, save)
       await relay.start(ofNew)
       await relay.isReady(ofNew)
     })
@@ -406,7 +410,7 @@ async function replace(name: string, by: string): Promise<void> {
     // Relays that call the machines have to know where the new one is. Each starts again with its rooms, the second one first: when the first one is away for a moment everybody may go there.
     for (const [i, one] of [...relays.entries()].reverse()) {
       if (!one) continue
-      const change = url !== old.url ? relay.change(one.name, keyOfRelay(evening) !== null, wordsOfRelay(evening, i), environment) : Promise.resolve()
+      const change = url !== old.url ? relay.change(one.name, secretsOfRelay(evening), wordsOfRelay(evening, i), environment) : Promise.resolve()
       await change.then(() => stamp(evening, one.name, relay.PLACE, commit)).catch((error: unknown) => console.log(`${one.name}: ${reason(error)}`))
     }
     for (const one of machines) if (one) await stamp(evening, one.name, machine.PLACE, machine.packedCommit()).catch(() => {})
@@ -476,7 +480,8 @@ async function wipe(): Promise<void> {
     ...(pages?.name ? [relay.wipe(pages.name, PAGES).then(text => [pages.name!, text] as const)] : []),
   ])
   const hasKey = (name: string): boolean => relays[1] !== null && relays.some(one => one?.name === name)
-  for (const [name, text] of left) console.log(`${name}: ${text === '' ? `nothing is left${hasKey(name) ? ', and the key between the two relays is gone' : ''}` : `STILL THERE: ${text}`}`)
+  const isRelayOf = (name: string): boolean => relays.some(one => one?.name === name)
+  for (const [name, text] of left) console.log(`${name}: ${text === '' ? `nothing is left${hasKey(name) ? ', and the key between the two relays is gone' : ''}${isRelayOf(name) ? ', and so is the host\'s word' : ''}` : `STILL THERE: ${text}`}`)
   console.log(`The matches that were played, without names, and the log: ${own}`)
   rmSync(KEPT, { recursive: true, force: true })
   if (left.some(([, text]) => text !== '')) process.exitCode = 1
