@@ -178,7 +178,8 @@ async function areTogether(what: string): Promise<void> {
 async function begin(hasFilm = true): Promise<void> {
   const [host, ...guests] = all as [Member, ...Member[]]
   for (const guest of guests) await guest.presses(START)
-  await host.until('the last one to be ready', () => host.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats.every(({ kind, place, isReady, isHere }) => kind !== 'player' || place === 0 || (isReady && isHere))))
+  // The window hears of it a frame behind the line, and who presses Play Game between the two is told that not all are ready.
+  await host.until('the last one to be ready', () => host.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats.every(({ kind, place, isReady, isHere }) => kind !== 'player' || place === 0 || (isReady && isHere && Engine.G.TheLAN!.GetMyGame().getConstSlot(place)!.isAccepted()))))
   await host.presses(START)
   if (hasFilm && people > 1) {
     await Promise.all(all.map(it => it.until('the film', async () => await it.showsFilm() || await it.plays(), 60)))

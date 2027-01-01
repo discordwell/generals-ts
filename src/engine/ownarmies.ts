@@ -37,7 +37,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a38f99d3': { places: [{ at: [2300, 400], store: [2525, 325] }], isPlayed: true },
   '678014f1': { places: [{ at: [350, 700], store: [275, 475] }], isPlayed: true },
   '9cd0a9d0': { places: [{ at: [600, 400], store: [525, 175] }], isPlayed: true },
-  'a89ac66a': { places: [{ at: [550, 150], store: [800, 175] }] },
+  'a89ac66a': { places: [{ at: [1200, 1150], store: [1250, 1375] }], isPlayed: true },
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
   'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
   '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
@@ -55,12 +55,11 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
   '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }] },
   '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
-  // Zero Hour's USA 1, which is full of players, and where nobody has a base at the beginning: USA 2, 4, GLA 1, 3, 4, 5
+  // Zero Hour's USA 1, which is full of players, and where nobody has a base at the beginning: USA 2, 4, GLA 1, 4, 5. In GLA 3 the only way to the next island are two tunnels, and they let in the people of one player alone
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
   'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
-  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
@@ -70,7 +69,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '395811a3': { places: [{ at: [200, 1000], begins: Begins.WITH_NOTHING }] },
   'bdb81029': { places: [{ at: [250, 400], begins: Begins.WITH_NOTHING }] },
   '7ad8224f': { places: [{ at: [667, 139], begins: Begins.WITH_NOTHING, shares: 100 }] },
-  '85f84f1c': { places: [{ at: [550, 300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  '85f84f1c': { places: [{ at: [450, 800], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }] },
 }
 
 /** How many can play this mission with an army each: 1 where it has no line, or where nobody has tried it. */
