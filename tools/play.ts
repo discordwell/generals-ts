@@ -76,6 +76,7 @@ import type { Start, Times } from '../src/browser/page/worker.ts'
 import { lookAtFight, middleOfMap, orderMen, placeArmies, placeHackers, placeMen, sumsOf, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
 import { Snapshot } from './laptop/heap.ts'
+import { keepNoAnswers } from './noanswers.ts'
 import { serve } from './page.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -403,6 +404,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   await onBrowser()
   const context = await launched.newContext({ viewport: { width: width / ratio, height: height / ratio }, deviceScaleFactor: ratio })
   const page = await context.newPage()
+  if (browser === 'chromium') await keepNoAnswers(page)
   if (isByHand && more.withMods) await page.addInitScript(() => localStorage.setItem('mods', 'true')) // WITH_MODS of main.ts
   page.on('console', message => onMessage(message.text()))
   page.on('pageerror', error => onMessage(String(error)))

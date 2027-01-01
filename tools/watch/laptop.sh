@@ -15,4 +15,7 @@ grep '^WORSE ' "$out/laptop.txt" | while read -r _ what; do bad "laptop:${what%%
 [ -s "$out/now.json" ] && grep -q 'back in the menu' "$out/laptop.txt" || bad laptop:end "breaks off ($code): $(tail -3 "$out/laptop.txt")"
 [ -z "$now" ] || [ ! -s "$out/now.json" ] || cp "$out/now.json" "$now"
 took laptop
+# And what two players take of a guest's 8 GB: a line for each day, and one more when it has grown by a tenth.
+bash "$(dirname "$0")/memory.sh" | sed -n 's/^@said /as before /p; /^@bad /p'
+took memory
 echo @done

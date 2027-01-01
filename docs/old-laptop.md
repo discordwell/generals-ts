@@ -27,7 +27,7 @@ With `--limit` it says yes or NO to memory, to 28 frames of the logic and to 30 
 
 ## What it costs
 
-On 1 January 2027, 1366 by 768, Graphics Upscaled as the page chooses it, with `?rust`, on the emulated laptop beside other work, one run each. Megabytes of all processes of the browser behind a garbage collection, and in brackets what lies on the card. Between two collections it was up to 400 more.
+On 1 January 2027, 1366 by 768, Graphics Upscaled as the page chooses it, with `?rust`, on the emulated laptop beside other work, one run each. Megabytes of all processes of the browser behind a garbage collection, and in brackets what lies on the card. Between two collections it was up to 400 more. Since then it has become less: the browser's debugger kept a copy of all files of the game for our tools, 270 MB that no player has (`tools/noanswers.ts`), and much that lay there twice is gone. A machine with 8 GB has 0.9 GB for two players on Tournament Desert after a minute, 1.2 at the highest moment, and 0.24 on the card (`tools/watch/memory.sh`).
 
 | | MB | Frames a second, 30 at most | Pictures a second |
 |---|---:|---:|---:|

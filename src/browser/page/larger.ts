@@ -200,11 +200,15 @@ const nameOf = ({ sum: [low, high], colour, scale, format }: ToLarger['ask']): s
 function open(): Promise<FileSystemDirectoryHandle | null> {
   return folder ??= (async () => {
     const root = await navigator.storage.getDirectory()
-    const own = await root.getDirectoryHandle(FOLDER, { create: true })
-    // One of the workers tidies up.
-    await navigator.locks?.request('generals-ts larger', { ifAvailable: true }, async lock => { if (lock) await tidy(root, own) })
-    return own
+    return root.getDirectoryHandle(FOLDER, { create: true })
   })().catch(() => null)
+}
+let isTidy = false
+/** To look at some thousand pictures takes most of a second, and these workers come and go all through a game: so only who puts something there does it, once, and nobody waits for it. One of the workers is enough. */
+function tidyOnce(own: FileSystemDirectoryHandle): void {
+  if (isTidy) return
+  isTidy = true
+  void navigator.locks?.request('generals-ts larger', { ifAvailable: true }, async lock => { if (lock) await tidy(await navigator.storage.getDirectory(), own) }).catch(() => {})
 }
 async function tidy(root: FileSystemDirectoryHandle, own: FileSystemDirectoryHandle): Promise<void> {
   for await (const name of (root as unknown as { keys(): AsyncIterable<string> }).keys()) if (name.startsWith('larger ') && name !== FOLDER) await root.removeEntry(name, { recursive: true })
@@ -233,6 +237,7 @@ async function read(order: ToLarger['ask']): Promise<Kept | null> {
 async function write(order: ToLarger['ask'], { width, height, format, bytes }: Kept): Promise<void> {
   const own = await open()
   if (!own) return
+  tidyOnce(own)
   try {
     const file = await (await own.getFileHandle(nameOf(order), { create: true })).createSyncAccessHandle()
     try {
