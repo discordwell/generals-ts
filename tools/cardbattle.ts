@@ -187,6 +187,12 @@ export class Battle {
     return words
   }
 
+  /** The player has chosen other graphics, and when they are the original's has kept them for a while (src/browser/crateplay.ts). */
+  choose(enhance: number): void {
+    this.drawing.setEnhance(enhance)
+    if (enhance === 0) this.drawing.giveBack()
+  }
+
   /** Nobody draws it any more. */
   end(): void { this.drawing.destroy() }
 }

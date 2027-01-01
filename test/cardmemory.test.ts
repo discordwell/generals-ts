@@ -40,6 +40,24 @@ function wrong(armies: 8 | 64, each: (gl: WebGL2RenderingContext, picture: numbe
 
 for (const armies of [8, 64] as const) test(`a battle of ${armies} keeps little on the card, sends little in a picture, and leaves nothing there`, { skip }, () => assert.equal(wrong(armies), ''))
 
+test('whoever goes back to the original’s picture has the room of the better graphics again, and they come back when he wants them', { skip }, () => {
+  const kept = (...choices: number[]): number[] => {
+    const card = new CardCount(new IdleCard(true).gl), battle = new Battle(card.gl, new WebAssembly.Module(program![0]!), { armies: 8, cells: 700, things: 40, width: 1440, height: 900, enhance: 0 })
+    const all = choices.map(choice => {
+      battle.choose(choice)
+      for (let picture = 0; picture < 80; picture++) battle.step()
+      return card.look().bytes
+    })
+    battle.end()
+    assert.equal(card.look().bytes, 0)
+    return all
+  }
+  const [, plain] = kept(0, 0) as [number, number], [better, again, once] = kept(MOST, 0, MOST) as [number, number, number]
+  assert.ok(better > plain + 50 * MB, `${better} and ${plain}: the better graphics take something`)
+  assert.ok(again < plain + 2 * MB, `${again / MB} MB are left and not ${plain / MB}`)
+  assert.ok(once > 0.9 * better)
+})
+
 test('a picture that somebody makes in each tenth picture and never gives back is found', { skip }, () => {
   const leak = (gl: WebGL2RenderingContext, picture: number): void => {
     if (picture % 10 !== 0) return

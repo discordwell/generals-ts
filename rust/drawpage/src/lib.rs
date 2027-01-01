@@ -133,6 +133,12 @@ pub extern "C" fn set_enhance(number: u32, strength: f32) {
     with(|scene, _| scene.enhance = Enhance::of(number, strength));
 }
 
+/// What only the better graphics need goes from the card. Nothing of it is on now.
+#[unsafe(no_mangle)]
+pub extern "C" fn give_back() {
+    with(|scene, _| scene.give_back());
+}
+
 /// Has the programs built that this needs, and says how many are still to come.
 #[unsafe(no_mangle)]
 pub extern "C" fn prepare(number: u32) -> u32 {

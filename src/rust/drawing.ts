@@ -21,6 +21,7 @@ interface Exports {
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
+  give_back(): void
   open_world(width: number, height: number): number
   darken_world(color: number, mask: number): number
   begin_water(): void
@@ -207,6 +208,8 @@ export class Drawing {
   setShadows(way: (typeof SHADOWS)[number]): void { this.crate.set_shadows(SHADOWS.indexOf(way)) }
   /** What of the better graphics is on: enhance.ts. And how much of the highest step of its light, from 0 to 1 */
   setEnhance(number: number, strength = 1): void { this.crate.set_enhance(number, strength) }
+  /** What only the better graphics need goes from the card, and is made anew when they come again. */
+  giveBack(): void { this.crate.give_back() }
   /** Has the programs built that this needs for all that is known now, beside whoever draws, and says how many are still to come. */
   prepare(number: number): number { return this.crate.prepare(number) }
   /** A block of format.rs */

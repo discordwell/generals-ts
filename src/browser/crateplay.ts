@@ -4,7 +4,7 @@ import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
-import { type Larger, picturesOf } from './larger.ts'
+import { COMPARES, type Larger, picturesOf } from './larger.ts'
 import { OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
@@ -22,6 +22,8 @@ export class CratePlayer implements CrateHere {
   private isNew = true
   private enhance = 0
   private strength = 1
+  /** When the better graphics were on last. 0: what they alone need is no longer on the card. */
+  private better = 0
   private isBroken = false
   private readonly broken: (error: unknown) => void
   readonly own: OwnGrounds
@@ -109,6 +111,12 @@ export class CratePlayer implements CrateHere {
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null {
     return this.with(drawing => {
       drawing.setEnhance(enhance, strength)
+      const now = performance.now()
+      if (enhance > 0) this.better = now
+      else if (this.better > 0 && now - this.better > COMPARES) {
+        this.better = 0
+        drawing.giveBack()
+      }
       return drawing.openWorld(width, height)
     })
   }

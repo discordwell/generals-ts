@@ -69,6 +69,14 @@ impl Growing {
         Growing { buffer: gl::create_buffer(), target, room: 0, sent: 0, stage: 0 }
     }
 
+    /// The card has its room again, and this is empty as a new one.
+    pub fn give_back(&mut self) {
+        for buffer in [std::mem::take(&mut self.buffer), std::mem::take(&mut self.stage)] {
+            gl::delete_buffer(buffer);
+        }
+        (self.room, self.sent) = (0, 0);
+    }
+
     /// `all` begins with what was there the last time. What `append` says.
     pub fn put<T: Copy>(&mut self, all: &[T]) -> bool {
         self.append(&all[self.sent / size_of::<T>()..])

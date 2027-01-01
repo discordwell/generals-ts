@@ -104,7 +104,7 @@ interface Target {
   isGone(): boolean
 }
 /** A picture of the crate's, with three layers if it takes the colour of a player. */
-interface Skin { sums: [number, number][]; own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done: when it is seen the first time. */ ask: (() => void) | null }
+interface Skin { sums: [number, number][]; own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; isAsked: boolean; /** When it is seen the first time */ ask(): void }
 
 /** Bytes that go to the card between two pictures: so none of them is late. */
 const PIECE = 1 << 20
@@ -123,6 +123,8 @@ const ROOM = 4e8
 const LITTLE_ROOM = 1.2e8
 /** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
 const RISE = 600
+/** So many milliseconds after the original's picture was chosen the card has its room again. Whoever only compares the two goes back before. */
+export const COMPARES = 10_000
 /** Milliseconds after which the one that draws does himself what was asked of a worker beside */
 const PATIENCE = 30_000
 /** Steps for each level on that way */
@@ -226,18 +228,21 @@ export class Larger {
     const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
     if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
     const { width, height } = first
-    const skin: Skin = { sums: sources.map(({ sum }) => sum), own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height), kind)) }
+    const skin: Skin = { sums: sources.map(({ sum }) => sum), own, larger: null, isGone: false, isAsked: false, ask: () => {
+      const target = targetNow()
+      sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height), kind))
+    } }
     this.skins.set(number, skin)
     this.skinOf.set(own, skin)
     const relief = this.reliefs.get(nameOf(skin.sums[0]!))
     if (relief) this.raise?.(number, relief)
-    const target: Target = {
-      size: null, layers: textures.length, isFlat: false, filters: [...filters], name: null, missing: textures.length, isGone: () => skin.isGone,
+    const all = [...filters], targetNow = (): Target => ({
+      size: null, layers: textures.length, isFlat: false, filters: all, name: null, missing: textures.length, isGone: () => skin.isGone,
       done: name => {
         skin.larger = name
         if (this.step > 0) this.swap(own, name)
       },
-    }
+    })
   }
   /** Packs a picture that is on the card and no larger one of anything, as those of our own models are (ownmodels.ts): so it needs a quarter of the room there. `done` hears of the packed one. */
   readonly pack = (from: WebGLTexture, width: number, height: number, filters: number[], done: (packed: WebGLTexture) => void): void => {
@@ -259,9 +264,9 @@ export class Larger {
   /** The crate draws with this one: so it is in sight. */
   readonly onBound = (texture: WebGLTexture | null): void => {
     const skin = this.step > 0 && texture ? this.skinOf.get(texture) : undefined
-    if (!skin?.ask) return
+    if (!skin || skin.isAsked) return
+    skin.isAsked = true
     skin.ask()
-    skin.ask = null
   }
   /** The crate begins anew. */
   dropSkins(): void { for (const number of this.skins.keys()) this.dropSkin(number) }
@@ -303,6 +308,24 @@ export class Larger {
     if ((step > 0) !== (this.step > 0)) for (const { own, larger } of this.skins.values()) if (larger) this.swap(step > 0 ? own : larger, step > 0 ? larger : own)
     this.step = step
     this.now = performance.now()
+    if (step > 0) this.seen = this.now
+    else if (this.seen > 0 && this.now - this.seen > COMPARES) this.giveBack()
+  }
+  /** When larger pictures were shown last. 0: none since the card has its room again. */
+  private seen = 0
+  /** What is wanted once more comes out of the browser's storage. */
+  private giveBack(): void {
+    this.seen = 0
+    for (const skin of this.skins.values()) {
+      if (!skin.larger) continue
+      this.delete(skin.larger)
+      skin.larger = null
+      skin.isAsked = false
+    }
+    for (const thing of this.card.live) {
+      const { source } = thing as Partial<Texture>
+      if (source?.larger) this.free(source)
+    }
   }
 
   private get isFine(): boolean { return this.card.gl.drawingBufferHeight > FINE }

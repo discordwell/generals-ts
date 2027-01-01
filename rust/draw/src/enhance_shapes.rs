@@ -50,6 +50,11 @@ impl<T: Copy> List<T> {
     fn bytes(&self) -> usize {
         self.count as usize * size_of::<T>()
     }
+    fn give_back(&mut self) {
+        self.buffer.give_back();
+        self.new = Vec::new();
+        self.count = 0;
+    }
     fn send(&mut self) -> bool {
         let grows = self.buffer.append(&self.new);
         self.new = Vec::new();
@@ -164,6 +169,16 @@ impl Shapes {
         for (known, _) in self.known.iter_mut().zip(models).filter(|(_, model)| model.batches.iter().any(|batch| batch.look.texture == skin)) {
             *known = None;
         }
+    }
+
+    /// Every unit has the shape of its file again, and whoever wants them round has them made anew.
+    pub fn give_back(&mut self) {
+        self.known.clear();
+        self.wanted.clear();
+        self.vertices.give_back();
+        self.indices.give_back();
+        self.rims.give_back();
+        self.rim_indices.give_back();
     }
 
     fn bytes(&self) -> usize {

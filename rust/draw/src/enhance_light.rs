@@ -263,6 +263,13 @@ impl Light {
         }
     }
 
+    /// Nobody draws into the plate any more. It is made anew when somebody does.
+    pub fn give_back(&mut self) {
+        if let Some(plate) = self.plate.take() {
+            plate.free();
+        }
+    }
+
     /// Whoever draws the world draws it into the framebuffer with this number until `close`. None if this step needs none of its own.
     pub fn open(&mut self, size: [i32; 2]) -> Option<u32> {
         self.is_open = self.enhance.light >= EDGES && gl::has_color_masks() != 0;

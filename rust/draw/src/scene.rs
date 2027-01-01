@@ -473,6 +473,12 @@ impl Scene {
         Some(())
     }
 
+    /// The original's picture has been chosen: what only the better graphics need, and can be made anew, goes from the card.
+    pub fn give_back(&mut self) {
+        self.light.give_back();
+        self.shapes.give_back();
+    }
+
     /// None if the block is none of effects.rs.
     pub fn take_effects(&mut self, block: &[u32]) -> Option<()> {
         self.effects.take(block, &self.skins)

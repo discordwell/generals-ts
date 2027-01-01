@@ -47,3 +47,36 @@ test('no larger picture is made for a weak card: it gets what is there, and the 
     assert.equal(larger.of(texture, source, false), texture.name)
   }
 })
+
+test('whoever goes back to the original’s picture has the room of the larger ones again after a while, and gets them anew when he wants them', context => {
+  let now = 1000
+  context.mock.method(performance, 'now', () => now)
+  const { card, calls } = silentCard(), asked: number[] = []
+  const workers = { send: (_: string, { id }: { id: number }) => void asked.push(id), expect() {} } as unknown as LargerWorkers
+  const swapped: unknown[] = [], larger = Larger.on(card, workers, (_, to) => swapped.push(to))!, sum = [1, 2] as [number, number]
+  const source = { sum, colour: 0, wanted: null, larger: null as WebGLTexture | null }, texture = { width: 64, height: 64, name: { its: 'own' }, source } as unknown as Texture, skin = { the: 'skin' } as unknown as WebGLTexture
+  card.live.add(texture as unknown as { forget(): void })
+  const come = (): void => {
+    const picture = { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] }
+    larger.setStep(1)
+    larger.of(texture, source, false)
+    larger.onBound(skin)
+    for (const id of asked.splice(0)) larger.there({ id, picture })
+    while (larger.hasWork && !(source.larger && swapped.length > 0)) larger.work()
+  }
+  larger.addSkin(1, [texture], skin, [], 2)
+  come()
+  assert.ok(source.larger && source.larger === larger.of(texture, source, false))
+  const deleted = (): number => calls.filter(([name]) => name === 'deleteTexture').length
+  larger.setStep(0)
+  now += 5000
+  larger.setStep(0)
+  assert.equal(deleted(), 0, 'whoever only compares')
+  now += 6000
+  larger.setStep(0)
+  assert.deepEqual([deleted(), source.larger, larger.of(texture, source, false)], [2, null, texture.name])
+  swapped.length = 0
+  come()
+  assert.ok(source.larger)
+  assert.equal(swapped.length, 1)
+})
