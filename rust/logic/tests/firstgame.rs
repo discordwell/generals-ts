@@ -350,3 +350,53 @@ End
         assert_eq!(says, counts, "{game:?} {}", command.0)
     }
 }
+
+/// A script lets a whole team press the button of an upgrade. Who only needs it for another weapon does not make it himself: the smithy does.
+#[test]
+fn who_only_needs_an_upgrade_does_not_make_it() {
+    const THINGS: &str = "
+Upgrade Sharper
+  Type = PLAYER
+  BuildTime = 3.0
+  BuildCost = 100
+End
+CommandButton MakeSharper
+  Command = PLAYER_UPGRADE
+  Upgrade = Sharper
+End
+CommandButton TakeTheSharpOne
+  Command = SWITCH_WEAPON
+  Options = NEED_UPGRADE
+  Upgrade = Sharper
+  WeaponSlot = SECONDARY
+End
+CommandSet OfTheSmithy
+  1 = MakeSharper
+End
+CommandSet OfTheSoldier
+  1 = TakeTheSharpOne
+End
+Object Smithy
+  KindOf = STRUCTURE
+  CommandSet = OfTheSmithy
+  Body = ActiveBody Body
+    MaxHealth = 100.0
+  End
+End
+Object Soldier
+  KindOf = INFANTRY
+  CommandSet = OfTheSoldier
+  Body = ActiveBody Body
+    MaxHealth = 100.0
+  End
+End
+";
+    RTS::setGenerals(true);
+    let mut f = field::field((Order::Exact, 30, 1), THINGS);
+    let (smithy, soldier) = (f.put(b"Smithy", 1, 0.0, 0.0), f.put(b"Soldier", 1, 100.0, 0.0));
+    let rules = f.w.rules::<Rules>();
+    let button = rules.TheControlBar.m_commandButtons.find(rules.TheNameKeyGenerator.findKey(b"MakeSharper").unwrap());
+    let sharper = rules.commandButton(button).m_upgradeTemplate;
+    let makes = f.w.now_nobody(|w| [smithy, soldier].map(|it| economy::canProduceUpgrade(w, it, sharper)));
+    assert_eq!(makes, [true, false])
+}

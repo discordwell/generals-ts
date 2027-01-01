@@ -652,9 +652,11 @@ pub fn buttonsOf<'a>(w: &Now<'a>, object: Obj) -> impl Iterator<Item = &'a Comma
     let buttons = set.filter(|set| set.is_some()).map(|set| rules.commandSet(set).m_command);
     buttons.into_iter().flatten().filter(|button| button.is_some()).map(|button| rules.commandButton(button))
 }
-/// Object::canProduceUpgrade: We need to have the button to make the upgrade.
+/// Object::canProduceUpgrade: We need to have the button to make the upgrade. In the first game one that only needs the upgrade, as that for another weapon, is none.
 pub fn canProduceUpgrade(w: &Now, object: Obj, upgrade: UpgradeTemplateRef) -> bool {
-    !isUpgradeForbidden(w, object, upgrade) && buttonsOf(w, object).any(|button| button.m_upgradeTemplate == upgrade)
+    let makes = [GUICommandType::GUI_COMMAND_PLAYER_UPGRADE, GUICommandType::GUI_COMMAND_OBJECT_UPGRADE];
+    let isIt = |button: &CommandButton| button.m_upgradeTemplate == upgrade && (!RTS::GENERALS() || makes.contains(&button.m_command));
+    !isUpgradeForbidden(w, object, upgrade) && buttonsOf(w, object).any(isIt)
 }
 /// The width of a square of the map
 const MAP_XY_FACTOR: Real = 10.0;
