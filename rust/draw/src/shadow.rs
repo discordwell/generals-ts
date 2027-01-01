@@ -41,12 +41,12 @@ pub fn end_of(ball: &[f32; 4], sun: Vector, ground: f32) -> Vector {
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Rim {
     pub place: Vector,
-    /// Of the side. None where nothing meets the other side of the edge, and that counts as dark.
-    pub normal: Vector,
+    /// Of the side, 32767 for 1. None where nothing meets the other side of the edge, and that counts as dark.
+    pub normal: [i16; 3],
+    /// Of the mesh, above the place of the unit, in 16th parts of a step: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
+    pub top: i16,
     /// The bone in the lower half, the number of the mesh in the upper one
     pub bone: u32,
-    /// Of the mesh, above the place of the unit: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
-    pub top: f32,
 }
 impl Plain for Rim {}
 
@@ -191,7 +191,12 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
         if is_flat(one, other) {
             return;
         }
-        to.add([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone, top }));
+        to.add([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim {
+            place,
+            normal: normal.map(|k| (k * 32767.0) as i16),
+            top: (top * 16.0).ceil() as i16,
+            bone,
+        }));
     };
     for (number, side) in sides.iter().enumerate() {
         // `buildSilhouette`: the one that comes first looks at both.
@@ -288,10 +293,10 @@ mod tests {
         rims(&places, &corners, 0, 1.0, &mut to);
         // Not for the one across each of its sides, where light never meets dark.
         assert_eq!((to.rims.len(), to.corners.len()), (12 * 4, 12 * 6));
-        assert!(to.rims.iter().all(|rim| rim.normal != [0.0; 3]));
+        assert!(to.rims.iter().all(|rim| rim.normal != [0; 3]));
         // A single triangle has nothing on the other side of its edges.
         rims(&places, &corners[..3], 0, 1.0, &mut to);
-        assert_eq!(to.rims[12 * 4..].iter().filter(|rim| rim.normal == [0.0; 3]).count(), 6);
+        assert_eq!(to.rims[12 * 4..].iter().filter(|rim| rim.normal == [0; 3]).count(), 6);
     }
 
     #[test]
@@ -300,7 +305,7 @@ mod tests {
         let places: Vec<Vector> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 1.0], [0.5, -1.0, 0.5], [0.5, -1.0, -1.0]];
         let mut to = Walls::default();
         rims(&places, &[0, 1, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5], 0, 1.0, &mut to);
-        let open = to.rims.iter().filter(|rim| rim.normal == [0.0; 3]).count() / 2;
+        let open = to.rims.iter().filter(|rim| rim.normal == [0; 3]).count() / 2;
         // Three walls between it and the others, and two open edges of each of these
         assert_eq!((to.rims.len() / 4, open), (3 + 6, 6));
         // Two that lie back to back are none, so each has its own three edges.

@@ -1616,12 +1616,12 @@ fn lay_vertices(size: usize) {
 
 fn lay_rims() {
     let size = size_of::<Rim>() as u32;
-    for (index, count, offset) in [(0, 3, 0), (1, 3, 12), (3, 1, 28)] {
+    for (index, count, kind, is_part, offset) in [(0, 3, gl::FLOAT, 0, 0), (1, 3, gl::SHORT, 1, 12), (3, 1, gl::SHORT, 0, 18)] {
         gl::enable_vertex_attrib_array(index);
-        gl::vertex_attrib_pointer(index, count, gl::FLOAT, 0, size, offset);
+        gl::vertex_attrib_pointer(index, count, kind, is_part, size, offset);
     }
     gl::enable_vertex_attrib_array(2);
-    gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 24);
+    gl::vertex_attrib_i_pointer(2, 1, gl::UNSIGNED_INT, size, 20);
 }
 
 /// The one attribute that goes on with each unit and not with each vertex: `Instance`

@@ -393,7 +393,7 @@ void main() {
   vec3 sun = vec3(sunPlace.xy, max(sunPlace.z, length(sunPlace.xy) * end.y)), way = spot - sun; // shadow::own_sun
   if (dot(n, way) >= 0.) {
     vec2 feet = mix(uintBitsToFloat(uvec2(row(before, 0u).z, row(before, 4u).x)), vec2(uintBitsToFloat(row(unit.x, 0u).z), end.x), eye.w);
-    float high = max(spot.z, feet.x + top * uintBitsToFloat(row(unit.x, 3u).w));
+    float high = max(spot.z, feet.x + top / 16. * uintBitsToFloat(row(unit.x, 3u).w));
     spot += way * max((high - feet.x + feet.y) / (sun.z - high), 0.);
   }
   gl_Position = seen(spot);

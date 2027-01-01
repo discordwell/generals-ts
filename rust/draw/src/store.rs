@@ -80,7 +80,7 @@ pub struct Growing {
 /// So much goes through the small one at once.
 const PIECE: usize = 1 << 20;
 /// A large one grows by so much, and not to twice of what it is.
-const STEP: usize = 16 << 20;
+const STEP: usize = 8 << 20;
 
 impl Growing {
     pub fn new(target: u32) -> Growing {

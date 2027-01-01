@@ -358,7 +358,9 @@ export class Larger {
   /** One that is only packed needs no net. */
   private make(wanted: Wanted): void {
     if (this.workers.isWeak && wanted.order.scale > 1) return this.drop(wanted.order.id, true)
-    this.toRead.push(wanted)
+    // That makes room on the card at once: nobody waits for it behind the pictures of the net.
+    if (wanted.order.scale === 1) this.toRead.unshift(wanted)
+    else this.toRead.push(wanted)
   }
   failed(id: number): void { this.drop(id, true) }
   /** It is done. Or it has failed, or nobody wants it any more: then those that belong to it are of no use either. */
