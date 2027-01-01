@@ -70,6 +70,12 @@ extern "C" fn play_counter() -> i32 {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.counter(&called.room)))
 }
 
+/// For a robot: whether the flag of the scripts is set whose name is in the room.
+#[unsafe(no_mangle)]
+extern "C" fn play_flag() -> i32 {
+    CALLED.with_borrow(|called| called.play.as_ref().is_some_and(|play| play.flag(&called.room)) as i32)
+}
+
 /// The page has nobody for this number: which kind of thing it is, -1 if there is none. The next frame says all of it.
 #[unsafe(no_mangle)]
 extern "C" fn play_anew(id: u32) -> i32 {

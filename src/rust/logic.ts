@@ -37,6 +37,7 @@ interface Exports {
   play_anew(id: number): number
   play_look(): void
   play_counter(): number
+  play_flag(): number
   play_save(): number
   play_random(): void
   play_sum(): number
@@ -168,6 +169,12 @@ export class RustLogic {
     const words = this.call(() => this.exports.play_sums()), all: string[] = []
     while (!words.isAtEnd) all.push(`${words.text} ${(words.int >>> 0).toString(16)}${(words.int >>> 0).toString(16).padStart(8, '0')}`)
     return all
+  }
+
+  /** For a robot that plays a mission: whether a flag of its scripts is set. */
+  flag(name: string): boolean {
+    this.put(Uint8Array.from(name, letter => letter.charCodeAt(0)))
+    return this.exports.play_flag() !== 0
   }
 
   /** All that is needed to play this game again without a page, for rust/line, and the whole state as it is now. */

@@ -321,6 +321,9 @@ impl ScriptEngine {
         (self.m_fadeFramesIncrease, self.m_fadeFramesHold, self.m_fadeFramesDecrease) = (0, 0, FRAMES_TO_FADE_IN_AT_START)
     }
 
+    pub fn isFlagSet(&self, name: &[u8]) -> bool {
+        self.m_flags.iter().any(|it| it.value && it.name[..] == *name)
+    }
     pub fn getCounter(&self, name: &[u8]) -> Option<&TCounter> {
         self.m_counters[1..].iter().find(|it| *it.name == *name)
     }

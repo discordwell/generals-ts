@@ -77,6 +77,10 @@ impl Play {
     pub fn counter(&self, name: &[u8]) -> i32 {
         self.game.world.the::<scripts::ScriptEngine>().getCounter(name).map_or(0, |it| it.value)
     }
+    /// For a robot that plays a mission: whether a flag of the scripts is set
+    pub fn flag(&self, name: &[u8]) -> bool {
+        self.game.world.the::<scripts::ScriptEngine>().isFlagSet(name)
+    }
     /// What the page reads: see twins.rs.
     pub fn rows(&self) -> &[u32] {
         &self.rows
