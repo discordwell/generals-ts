@@ -119,12 +119,16 @@ const noBans = (): void => void Object.assign(Bans, { on: false, things: new Set
 /** The list of the game that runs, or '' */
 export const InForce = { list: '' }
 let undo: (() => void)[] = []
-/** Things that have their own override and their own modules already */
-let own = new Map<ThingTemplate, ThingTemplate>()
+/** Things that have weapons, armor and modules for themselves already */
+let own = new Set<ThingTemplate>()
 
-/** What it holds now it holds again when the game is over. */
+/** What it holds now it holds again when the game is over. What is read into it meanwhile goes into lists of its own. */
 function keep(it: object): void {
-  const old = Object.fromEntries(Object.entries(it).map(([name, value]) => [name, Array.isArray(value) ? [...value] : value instanceof Map ? new Map(value) : value]))
+  const old = { ...it }
+  for (const [name, value] of Object.entries(it)) {
+    if (Array.isArray(value)) Object.assign(it, { [name]: [...value] })
+    else if (value instanceof Map) Object.assign(it, { [name]: new Map(value) })
+  }
   undo.push(() => void Object.assign(it, old))
 }
 function found<T>(it: T | null | undefined, name: string): T {
@@ -134,18 +138,30 @@ function found<T>(it: T | null | undefined, name: string): T {
 const isFree = (it: unknown, name: string): void => { if (it) throw new Error(`INI_INVALID_DATA: there is one already: ${name}`) }
 
 const thingNamed = (name: string): ThingTemplate => found(G.TheThingFactory!.findTemplate(name, false), name).friend_getFinalOverride()
-/** An override of its own, as a map makes one, with its own data for each module. */
+/**
+ * The thing itself, or what a map has put over it, and no override of ours: in the original some ask a thing without looking for its last override, as for how long it takes to build, and a map that changes that changes nothing. What is
+ * in its lists and its modules becomes its own.
+ */
 function thingToChange(name: string): ThingTemplate {
-  const last = thingNamed(name)
-  if (own.has(last)) return last
-  const it = G.TheThingFactory!.newOverride(last)
-  undo.push(() => last.setNextOverride(null))
+  const it = thingNamed(name)
+  if (own.has(it)) return it
+  keep(it)
+  keep(it.getBehaviorModuleInfo())
+  const forget = (): void => {
+    it.m_weaponTemplateSetFinder.clear()
+    it.m_armorTemplateSetFinder.clear()
+  }
+  forget()
+  undo.push(forget)
+  it.m_weaponTemplateSets = it.m_weaponTemplateSets.map(set => set.clone())
+  it.m_armorTemplateSets = it.m_armorTemplateSets.map(set => set.clone())
   return withOwnData(it)
 }
 const copyOf = (data: ModuleData): ModuleData => Object.assign(Object.create(Object.getPrototypeOf(data)), data, Object.fromEntries(Object.entries(data).filter(([, value]) => Array.isArray(value) || value instanceof Map).map(([name, value]) => [name, Array.isArray(value) ? [...value] : new Map(value)])))
 function withOwnData(it: ThingTemplate): ThingTemplate {
-  for (const nugget of it.getBehaviorModuleInfo().m_info) nugget.second = copyOf(nugget.second)
-  own.set(it, it)
+  const modules = it.getBehaviorModuleInfo()
+  modules.m_info = modules.m_info.map(nugget => Object.assign(nugget.clone(), { second: copyOf(nugget.second) }))
+  own.add(it)
   return it
 }
 
@@ -175,6 +191,13 @@ const powerNamed = (name: string) => G.TheSpecialPowerStore!.findSpecialPowerTem
 const buttonNamed = (name: string) => G.TheControlBar!.findNonConstCommandButton(name)
 const setNamed = (name: string) => (G.TheControlBar!.findNonConstCommandSet(name)?.getFinalOverride() ?? null)
 
+/** What has to stand before somebody can build it */
+function* thingsOf({ m_prereqInfo }: ThingTemplate): Generator<ThingTemplate> {
+  for (const { m_prereqUnits } of m_prereqInfo) for (const { name } of m_prereqUnits) {
+    const it = G.TheThingFactory!.findTemplate(name, false)
+    if (it) yield it
+  }
+}
 const BLOCKS_OF_THINGS: Record<string, RegExp | undefined> = { Prerequisites: /^(Object|Science) = /, WeaponSet: /^(Conditions|Weapon) = / }
 function changeLine({ kind, name, module, field, value }: Extract<Change, { does: '=' }>): void {
   if (/[\n;\0]/.test(field + value)) throw new Error('INI_INVALID_DATA: more than a line')
@@ -193,7 +216,11 @@ function changeLine({ kind, name, module, field, value }: Extract<Change, { does
   if (module === '') {
     if (field === 'WeaponSet') thing.m_weaponTemplateSets = [] // In the files each one of them stands beside the others.
     read(ini => ini.initFromINI(thing, thing.getFieldParse()))
-    if (field === 'Prerequisites') thing.resolveNames()
+    if (field === 'Prerequisites') {
+      const others = [...thingsOf(thing)].filter(it => !it.m_isBuildFacility)
+      thing.resolveNames()
+      undo.push(() => { for (const it of others) it.m_isBuildFacility = false })
+    }
     return
   }
   const data = thing.getBehaviorModuleInfo().m_info.find(({ m_moduleTag, first }) => m_moduleTag === module || first === module)?.second
@@ -329,7 +356,7 @@ function changeOne(change: Change): void {
 export function applyChanges(list: string): void {
   for (const back of undo.reverse()) back()
   undo = []
-  own = new Map()
+  own = new Set()
   noBans()
   InForce.list = ''
   if (list === '') return

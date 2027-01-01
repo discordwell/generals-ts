@@ -89,6 +89,15 @@ test('who is named gets other numbers, whoever shares with him keeps his own, an
   assert.deepEqual([look('Soldier'), look('Guard'), counts()], [AS_MADE, AS_MADE, before])
 })
 
+test('a thing is changed also for whoever does not ask for its last override', () => {
+  // As the original does where it asks how long something takes to build
+  const first = G.TheThingFactory!.findTemplate('Soldier', false)!
+  applyChanges('B1*a*1|=*Object*Soldier**BuildTime*7|=*Object*Soldier**Prerequisites*Object = Hut')
+  assert.deepEqual([first.getBuildTime(), first.m_prereqInfo.length, G.TheThingFactory!.findTemplate('Hut', false)!.m_isBuildFacility], [7, 1, true])
+  applyChanges('')
+  assert.deepEqual([first.getBuildTime(), first.m_prereqInfo.length, G.TheThingFactory!.findTemplate('Hut', false)!.m_isBuildFacility], [1, 0, false])
+})
+
 test('a new thing is a copy of its own, and is gone afterwards', () => {
   const before = counts()
   applyChanges("B1*a*1|'*PACK:Mage*M%C3%A4ge|+*Object*Mage*Soldier|=*Object*Mage**DisplayName*PACK:Mage|=*Object*Mage**BuildCost*900|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut")

@@ -96,7 +96,8 @@ function putThings(before: string, isAll = before === ''): void {
   for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
     const last = it.getFinalOverride()
     if (!isAll && !last.m_isOverride) continue
-    put('ThingTemplate', before + it.getName(), Object.assign(Object.create(null) as object, last))
+    // What a set changes is the thing itself, and it is taken back.
+    put('ThingTemplate', before + it.getName(), Object.assign(Object.create(null) as object, last, structuredCloneOf(last), { m_behaviorModuleInfo: { m_info: last.m_behaviorModuleInfo.m_info.map(nugget => ({ ...nugget })) } }))
     for (const { m_moduleTag, second } of [...last.m_behaviorModuleInfo.m_info, ...last.m_clientUpdateModuleInfo.m_info]) {
       put(second.constructor.name.replace(/^ModuleData$/, 'BehaviorModuleData'), `${before}${it.getName()} ${m_moduleTag}`, structuredCloneOf(second))
     }
@@ -136,8 +137,7 @@ if (balance !== undefined) {
   putThings('without the set ', true)
 }
 /** What only one of the two engines has: numbers of its own, names that this one forgets when it has the picture, and things that it looks up later. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName',
-  ...(balance === undefined ? [] : ['copiedFromDefault', 'm_weaponsCopiedFromDefault', 'm_armorCopiedFromDefault'])]) // A thing that a set changes is an override here and none there.
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
 
 // ---- what the Rust engine has, as its Debug writes it
 
