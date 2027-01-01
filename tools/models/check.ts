@@ -1,8 +1,8 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks] [--men models/men/movements.glb]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks] [--words] [--men models/men/movements.glb]
 //
-// FOLDER holds Generals and Zero Hour. --looks: also chosen, half seen, found while it hides, and behind something. The pictures show the game's own model too, so they stay at home.
+// FOLDER holds Generals and Zero Hour. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. The pictures show the game's own model too, so they stay at home.
 
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,7 +22,7 @@ import { built } from '../rust/built.ts'
 import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 /** So many triangles are plenty for a soldier, and for anything else. */
@@ -145,6 +145,10 @@ const places = own.replaces.flatMap(name => {
   return theirs?.meshes.length ? [{ name, theirs, uses: usesOf(name) }] : []
 })
 for (const { name, theirs, uses } of places) lookAt(own, name, theirs, uses)
+if (values.words) {
+  for (const line of bad) console.log(`WRONG: ${line}`)
+  process.exit(bad.length > 0 ? 1 : 0)
+}
 
 // ---- Pictures
 
