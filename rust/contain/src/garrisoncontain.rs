@@ -26,7 +26,7 @@ use ai::*;
 use bitflags::ModelConditionFlags;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord3D, RTS};
+use math::basetype::{Coord2D, Coord3D, RTS};
 use math::matrix3d::Matrix3D;
 use math::trig::{Cos, Sin};
 use math::vector3::Vector3;
@@ -84,6 +84,8 @@ fields! {
         /// The original does not save it, so the points come from the art once more after loading.
         m_stationGarrisonPointsInitialized: bool, state;
         m_evacDisposition: EvacDisposition = EvacDisposition::EVAC_BURST_FROM_CENTER, state;
+        /// The guns at its windows as they were shown last
+        m_gunsShown: Vec<GunSeen>, state;
     }
 }
 class!(GarrisonContain = classes::GARRISON_CONTAIN, shared, is OpenContain UpdateModule BehaviorModule);
@@ -186,7 +188,7 @@ impl GarrisonContain {
     /// Whoever is inside is moved about by the house: one deed. An empty one has nothing to do.
     pub fn update(w: &mut W, this: Mine<GarrisonContain>) -> SleepTime {
         OpenContain::update(w, this.up());
-        if w[this].getContainCount() > 0 || w[this].m_garrisonPointsInUse > 0 {
+        if w[this].getContainCount() > 0 || w[this].m_garrisonPointsInUse > 0 || !w[this].m_gunsShown.is_empty() {
             let me = w.me().idx();
             w.then(rank::CONTAIN, me, move |w| Self::updateThoseInside(w, this.idx()))
         }
@@ -230,7 +232,31 @@ impl GarrisonContain {
         // any units that have just fired need to have a muzzle flash display out of the fire point
         Self::updateEffects(w, this);
         // given all the objects that are at the garrison points shooting at something, if their target moves around the structure and closer to another open garrison point we want to shuffle our object to the new closest garrison point.
-        Self::trackTargets(w, this)
+        Self::trackTargets(w, this);
+        Self::showGuns(w, this)
+    }
+    /// A gun barrel shows that there is somebody ready to shoot. It is told as often as it is seen to change.
+    fn showGuns(w: &mut Now, this: Idx<GarrisonContain>) {
+        const TURNS: Real = 0.05;
+        let old = &w[this].m_gunsShown;
+        let gun = |place: usize| {
+            let it = &w[this].m_garrisonPointData[place];
+            let (obj, before) = (it.object?, old.iter().find(|gun| gun.place as usize == place).map_or(0.0, |gun| gun.angle));
+            let pos = *w[obj].getPosition();
+            let to = Self::victimOf(w, obj).map(|victim| victim.pos(w) - pos);
+            let angle = to.map_or(before, |to| Coord2D { x: to.x, y: to.y }.toAngle());
+            Some(GunSeen { place: place as u8, pos, angle, isFiring: it.lastEffectFrame != 0 })
+        };
+        let guns: Vec<GunSeen> = (0..MAX_GARRISON_POINTS).filter_map(gun).collect();
+        let isSame = |(new, old): (&GunSeen, &GunSeen)| {
+            (new.place, new.isFiring, new.pos) == (old.place, old.isFiring, old.pos) && (new.angle - old.angle).abs() < TURNS
+        };
+        if guns.len() != old.len() || !guns.iter().zip(old).all(isSame) {
+            w[this].m_gunsShown = guns.clone();
+            let me = owner(w, this.up());
+            let who = w.getID(me);
+            show(&mut w.be(me), Audience::Thing, Seen::Guns { who, guns })
+        }
     }
     /// When somebody has shot last from his window, for as long as the flash is to be seen there.
     fn updateEffects(w: &mut Now, this: Idx<GarrisonContain>) {

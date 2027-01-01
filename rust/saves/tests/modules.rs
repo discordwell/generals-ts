@@ -92,6 +92,45 @@ fn every_state_of_an_ai_can_be_saved() {
     }
 }
 
+/// Whether somebody attacks a place or an object no file says, only the state that he is in. An attack on a place ended once with loading, since there was nobody there.
+#[test]
+fn an_attack_on_a_place_goes_on_after_loading() {
+    let module = findModuleTemplate(b"AIUpdateInterface", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    for (state, isAttackingObject) in [(AIStateType::AI_ATTACK_POSITION, false), (AIStateType::AI_ATTACK_OBJECT, true)] {
+        let (mut w, object, rules) = with(module, "", Order::Exact);
+        let ai = w[object].m_ai.unwrap();
+        let attack = w[ai].m_attackState.unwrap();
+        w[ai].m_stateMachine.m_currentState = state.0 as u32;
+        w[attack].m_isActive = true;
+        w[attack].m_attackMachine.m_currentState = enums::AttackStateMachine_StateType::AIM_AT_TARGET.0 as u32;
+        let bytes = saved(&mut w, object, &rules);
+        let (mut w, object, rules) = with(module, "", Order::Exact);
+        let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+        w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names })).unwrap();
+        let ai = w[object].m_ai.unwrap();
+        w.now(object, |w| moduleClass(w, ai.up()).loadPostProcess.unwrap()(w, ai.up()));
+        assert_eq!(w[w[ai].m_attackState.unwrap()].m_isAttackingObject, isAttackingObject, "{state:?}")
+    }
+}
+
+/// On his way back to what he guards somebody saves as much as while he stands there. Where he goes was saved too once, and no game with such a one could be read.
+#[test]
+fn a_guard_on_his_way_back_saves_no_more_than_one_who_stands() {
+    let module = findModuleTemplate(b"AIUpdateInterface", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    for guards in [AIStateType::AI_GUARD, AIStateType::AI_GUARD_RETALIATE] {
+        let [stands, goesBack] = [enums::AI_GUARD_IDLE, enums::AI_GUARD_RETURN].map(|state| {
+            let (mut w, object, rules) = with(module, "", Order::Exact);
+            let ai = w[object].m_ai.unwrap();
+            let states = w[ai].m_states.unwrap();
+            w[ai].m_stateMachine.m_currentState = guards.0 as u32;
+            w[states].m_hasMachine = true;
+            w[states].m_machine.m_currentState = state as u32;
+            saved(&mut w, object, &rules).len()
+        });
+        assert_eq!(stands, goesBack, "{guards:?}")
+    }
+}
+
 /// Its turrets were gone once after two changes had been merged, and a saved game with a tank in it could not be read any more.
 #[test]
 fn a_unit_has_the_turrets_that_its_data_name() {

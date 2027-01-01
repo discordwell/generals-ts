@@ -108,7 +108,10 @@ try {
   // A saved game begins with the state in which it was loaded.
   if (what.startsWith('load ')) {
     dump?.frame()
-    if (values.beside) writeFileSync(values.beside, written(BESIDE))
+    if (values.beside) {
+      writeFileSync(values.beside, written(BESIDE))
+      G.TheWritableGlobalData!.m_clientRetaliationModeEnabled = false // No saved game has it, and the Rust engine has nobody here who orders it anew.
+    }
     const frame = G.TheGameLogic!.getFrame()
     if (saves.delete(frame)) save(frame)
   }

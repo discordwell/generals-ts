@@ -1,7 +1,7 @@
 // What the crate small says to the page: money that rises from a crate, who has been found out, what a detector sees, a horde's mark, a disguise. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
 import {
-  type AudioEventRTS, Coord3D, EvaMessage, type GameLogic, G, HordeUpdate, KindOfType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
+  type AudioEventRTS, Coord3D, type Drawable, EvaMessage, type GameLogic, G, HordeUpdate, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
   TerrainDecalType, type ThingTemplate, WeaponBonusConditionType, WorldAnimationOptions,
 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
@@ -10,7 +10,7 @@ import { ofThisGame } from './thisgame.ts'
 export interface Words { readonly int: number; readonly real: number; readonly text: string; coord(): Coord3D }
 
 /** `kind` in twins.rs. */
-const MISC_SOUND = 23, HEALED = 24, DETECTED = 25, PING = 26, ICON = 27, SUB_OBJECTS = 28
+const MISC_SOUND = 23, HEALED = 24, DETECTED = 25, PING = 26, ICON = 27, SUB_OBJECTS = 28, GUNS = 29
 
 const list = (words: Words): string[] => Array.from({ length: words.int }, () => words.text)
 
@@ -49,8 +49,41 @@ export function seeSmall(kind: number, isMine: boolean, words: Words, logic: Gam
       draw?.updateSubObjects()
       return true
     }
+    case GUNS: {
+      const house = logic.findObjectByID(words.int), old = house && windows.get(house), now = new Map<number, Drawable>()
+      for (let left = words.int; left > 0; left--) {
+        const place = words.int, isFiring = words.int !== 0, angle = words.real, pos = words.coord()
+        const gun = old?.get(place) ?? (house && newGun(house))
+        if (!gun) continue
+        now.set(place, gun)
+        gun.setPosition(pos)
+        gun.setOrientation(angle)
+        if (isFiring) gun.setModelConditionState(ModelConditionFlagType.MODELCONDITION_FIRING_A)
+        else gun.clearModelConditionState(ModelConditionFlagType.MODELCONDITION_FIRING_A)
+      }
+      if (house) {
+        for (const [place, gun] of old ?? []) if (!now.has(place)) G.TheGameClient!.destroyDrawable(gun)
+        windows.set(house, now)
+      }
+      return true
+    }
     default: return false
   }
+}
+
+/** The guns at the windows of each house, by the numbers of its garrison points */
+const windows = new WeakMap<Thing, Map<number, Drawable>>()
+
+/** GarrisonContain::putObjectAtGarrisonPoint: a gun barrel which shows that there is somebody ready to shoot. */
+function newGun(house: Thing): Drawable | null {
+  const template = G.TheThingFactory!.findTemplate('GarrisonGun'), gun = template && G.TheThingFactory!.newDrawable(template), draw = house.getDrawable()
+  if (gun && draw) gun.setFullyObscuredByShroud(draw.getFullyObscuredByShroud())
+  return gun
+}
+/** The house goes, and its guns with it. */
+export function closeWindows(house: Thing): void {
+  for (const gun of windows.get(house)?.values() ?? []) G.TheGameClient!.destroyDrawable(gun)
+  windows.delete(house)
 }
 
 export function playMisc(name: string, place: (sound: AudioEventRTS) => void): void {

@@ -320,6 +320,15 @@ impl Door {
                 lasts = Some((who, (KIND::SUB_OBJECTS, which), false));
                 sure(event(KIND::SUB_OBJECTS, 0, &[who], &words))
             }
+            Seen::Guns { who, guns } => {
+                lasts = Some((who, (KIND::GUNS, 0), guns.is_empty()));
+                let house = w.ask(|w| w.findObjectByID(who).map_or(math::basetype::Coord3D::default(), |it| *w[it].getPosition()));
+                let one = |gun: &GunSeen| {
+                    let from = gun.pos - house;
+                    [gun.place as i32, gun.isFiring as i32, part(gun.angle), fine(from.x), fine(from.y), fine(from.z)]
+                };
+                sure(event(KIND::GUNS, 0, &[who], &guns.iter().flat_map(one).collect::<Vec<i32>>()))
+            }
             Seen::Script { script, isFalse, place, whom } => sure(event(KIND::SCRIPT, script as i32, &[], &[isFalse as i32, place as i32, whom.player])),
             Seen::Wave { who, isOver } => {
                 lasts = Some((who, (KIND::WAVE, 0), isOver));

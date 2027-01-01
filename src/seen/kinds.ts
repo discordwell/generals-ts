@@ -89,6 +89,8 @@ export const KIND = {
   ROPE: 44,
   /** [who] (frames until they are gone): it lets go of all its ropes */
   ROPES_FALL: 45,
+  /** [who] (for each gun at its windows: which of them, does it flash, 1024 times its angle, and 64 times x, y and z from the middle of the house): all that it has from now on */
+  GUNS: 46,
 } as const
 /** Their number is for a text. */
 export const NAMED: ReadonlySet<number> = new Set([

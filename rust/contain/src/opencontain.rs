@@ -564,7 +564,9 @@ impl OpenContain {
         exitPath.push(endPosition);
         exitPath.extend(rally);
         if isInAHurry {
-            doQuickExit(&mut w, ai, exitPath)
+            doQuickExit(&mut w, ai, exitPath);
+            let layer = TerrainLogic_getLayerForDestination(&w, &endPosition);
+            Pathfinder_updateGoal(&mut w, &endPosition, layer)
         } else {
             // Can fall problem - When units exit from planes, they are airborne for a while as they drop. Airborne units dont' do pathfinding, and this is fine. However, amphibious transports unload 3 feet off the ground. This is enough
             // to trigger the airborne flag, and they don't pathfind. So they all unload at the same exact point, and life is ugly. So temporarily, we turn off the allowToFall flag, so they aren't considered airborne. Then we turn the
@@ -575,12 +577,12 @@ impl OpenContain {
                 w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL, false)
             }
             AIUpdateInterface::aiFollowPath(&mut w, ai, exitPath, Some(me), CommandSourceType::CMD_FROM_AI);
+            let layer = TerrainLogic_getLayerForDestination(&w, &endPosition);
+            Pathfinder_updateGoal(&mut w, &endPosition, layer);
             if let (Some(physics), Some(canFall)) = (physics, canFall) {
                 w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL, canFall)
             }
         }
-        let layer = TerrainLogic_getLayerForDestination(&w, &endPosition);
-        Pathfinder_updateGoal(&mut w, &endPosition, layer)
     }
     /// get the natural "rally point" for units to move towards
     fn getNaturalRallyPoint(w: &W, this: Idx<OpenContain>) -> Coord3D {

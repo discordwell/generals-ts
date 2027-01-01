@@ -1000,6 +1000,12 @@ impl AIAttackState {
         if let Some(victim) = w.findObjectByID(outerGoal(w, ai).0) {
             w[this].m_victimTeam = w[victim].m_team
         }
+        // What the constructors of the four states say: all others attack an object.
+        let state = AIStateType(w[ai].getCurrentStateID() as i32);
+        let attack = &mut w[this];
+        attack.m_isAttackingObject = state != AIStateType::AI_ATTACK_POSITION;
+        attack.m_isForceAttacking = state == AIStateType::AI_FORCE_ATTACK_OBJECT;
+        attack.m_follow = state == AIStateType::AI_ATTACK_AND_FOLLOW_OBJECT;
         w[this].m_lockedWeaponOnEnter = w[me].getCurrentWeapon().filter(|_| w[me].m_weaponSet.isCurWeaponLocked())
     }
     /// Begin an attack on the machine's goal object. To do this complex behavior, instantiate another state machine as a "sub-machine" of the attack state.

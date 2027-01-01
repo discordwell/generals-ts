@@ -696,6 +696,7 @@ enum Says {
     SUB_OBJECTS = 28,
     DEBRIS = 36,
     FADE = 37,
+    GUNS = 29,
     HIDDEN = 50,
     ONCE = 51,
 }
@@ -933,6 +934,14 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             for names in [show, hide] {
                 to.push(names.len() as u32);
                 names.iter().for_each(|name| text(to, name))
+            }
+        }
+        Seen::Guns { who, guns } => {
+            begin(to, Says::GUNS);
+            to.extend([who.0 as u32, guns.len() as u32]);
+            for gun in guns {
+                to.extend([gun.place as u32, gun.isFiring as u32, gun.angle.to_bits()]);
+                to.extend(coord(&gun.pos))
             }
         }
         Seen::Script { script, isFalse, place, whom } => {

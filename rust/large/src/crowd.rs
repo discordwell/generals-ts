@@ -602,6 +602,14 @@ pub fn settleDown(w: &mut W, this: Mine<AIUpdateInterface>) {
     if me.is & (INFANTRY | SWARMS | inCrowd::WORKS as u32) != INFANTRY || isApart(w, &me, me.x, me.y) {
         return;
     }
+    // All who come to the same spot in one frame choose at the same time, each without the others: so the third of them, by their numbers, takes the third free place.
+    let (mut before, number) = (0, w.number(me.it));
+    w.the::<Large>().crowd.look(w.the::<PartitionManager>(), me.x, me.y, me.wide + MARGIN + LOOK, |seen, _| {
+        let apart = me.wide + seen.wide + MARGIN;
+        let isOnSpot = (seen.x - me.x) * (seen.x - me.x) + (seen.y - me.y) * (seen.y - me.y) < apart * apart;
+        let settles = seen.is & (INFANTRY | SWARMS | DEAD | ASIDE | inCrowd::WORKS as u32) == INFANTRY;
+        before += (isOnSpot && settles && seen.it.is_some_and(|it| w.number(it) < number)) as i32
+    });
     let step = 2.0 * me.wide + 2.0 * MARGIN;
     for ring in 1..=3 {
         for turn in 0..8 * ring {
@@ -618,6 +626,10 @@ pub fn settleDown(w: &mut W, this: Mine<AIUpdateInterface>) {
             let (x, y) = (me.x + step * x as Real, me.y + step * y as Real);
             let isInTheOpen = [-SLIDES, SLIDES].iter().all(|dx| [-SLIDES, SLIDES].iter().all(|dy| isOpen(w, this, &me, x + dx, y + dy)));
             if isInTheOpen && isFree(w, this, &me, x, y) {
+                before -= 1;
+                if before >= 0 {
+                    continue;
+                }
                 let now = w.getFrame();
                 let mine = &mut w[me.states].m_inCrowd;
                 (mine.aside, mine.askedIn) = (Aside::Goes, now);

@@ -48,6 +48,7 @@ pub mod KIND {
     pub const FADE: u8 = 43;
     pub const ROPE: u8 = 44;
     pub const ROPES_FALL: u8 = 45;
+    pub const GUNS: u8 = 46;
 }
 
 #[allow(non_snake_case)]

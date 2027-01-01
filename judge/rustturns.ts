@@ -280,7 +280,10 @@ engine.init_int_char(2, ['port', '-headless'])
 begin(values.start)
 G.TheMessageStream!.propagateMessages()
 if (values.orders) giveOrders(values.orders)
-if (values.beside) writeFileSync(values.beside, written(BESIDE))
+if (values.beside) {
+  writeFileSync(values.beside, written(BESIDE))
+  G.TheWritableGlobalData!.m_clientRetaliationModeEnabled = false // No saved game has it, and the Rust engine has nobody here who orders it anew.
+}
 if (values.upgrades) {
   const lines: string[] = []
   for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) lines.push(`${upgrade.getUpgradeNameKey()} ${upgrade.getUpgradeName()}`)

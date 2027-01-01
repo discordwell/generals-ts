@@ -26,7 +26,7 @@ import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
-import { seeSmall, shimmer } from './small.ts'
+import { closeWindows, seeSmall, shimmer } from './small.ts'
 import { forgetGame } from './thisgame.ts'
 import { beTwin, destroy, type Kinds, letOut, letRustDefeat, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, Words } from './words.ts'
@@ -464,6 +464,7 @@ export class RustLogic {
       if (!thing) continue
       silence(thing.getID())
       forgetSmokes(thing.getID())
+      closeWindows(thing)
       letOut(thing)
       destroy(logic, thing)
     }

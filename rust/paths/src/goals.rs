@@ -66,6 +66,14 @@ fn roomOf(w: &W) -> Room {
     Room::of(w[w.me()].m_geometryInfo.m_boundingCircleRadius)
 }
 
+/// In a deed a goal is taken at once: of ten who leave a house one after the other each sees where those before him go. In a turn it waits for the end of the batch.
+fn claim(w: &mut W, deed: impl FnOnce(&mut Now) + Send + 'static) {
+    let (me, isExact) = (w.me().idx(), w.isExact());
+    match w.asDeed().filter(|_| !isExact) {
+        Some(w) => deed(w),
+        None => w.then(rank::CLAIM, me, deed),
+    }
+}
 /// The cells to which the unit goes: nobody else shall take them.
 pub fn updateGoal(w: &mut W, newGoalPos: &Coord3D, layer: PathfindLayerEnum) {
     let Some(ai) = mobileAI(w) else { return };
@@ -89,7 +97,7 @@ pub fn updateGoal(w: &mut W, newGoalPos: &Coord3D, layer: PathfindLayerEnum) {
     w[ai].m_pathfindGoalCell = cell;
     let id = w.getID(me.idx());
     let place = Place { cell, room, layer, isOnGround };
-    w.then(rank::CLAIM, me.idx(), move |w| place.each(w, |cells, cell| cells.setGoalUnit(cell, id)))
+    claim(w, move |w| place.each(w, |cells, cell| cells.setGoalUnit(cell, id)))
 }
 fn updateAircraftGoal(w: &mut W, ai: Mine<AIUpdateInterface>, newGoalPos: &Coord3D) {
     removeGoal(w);
@@ -106,7 +114,7 @@ fn updateAircraftGoal(w: &mut W, ai: Mine<AIUpdateInterface>, newGoalPos: &Coord
     w[ai].m_pathfindGoalCell = cell;
     let id = w.getID(me.idx());
     let place = Place { cell, room, layer: GROUND, isOnGround: true };
-    w.then(rank::CLAIM, me.idx(), move |w| place.each(w, |cells, cell| cells.setGoalAircraft(cell, id)))
+    claim(w, move |w| place.each(w, |cells, cell| cells.setGoalAircraft(cell, id)))
 }
 pub fn removeGoal(w: &mut W) {
     let Some(ai) = mobileAI(w) else { return };
@@ -119,7 +127,7 @@ pub fn removeGoal(w: &mut W) {
     room.radius = room.radius.max(1);
     let id = w.getID(me.idx());
     let place = Place { cell, room, layer: w[me].m_destinationLayer, isOnGround: true };
-    w.then(rank::CLAIM, me.idx(), move |w| {
+    claim(w, move |w| {
         place.each(w, |cells, cell| {
             if cells.getGoalUnit(cell) == id {
                 cells.setGoalUnit(cell, ObjectID::INVALID_ID)
