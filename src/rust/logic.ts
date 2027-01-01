@@ -21,7 +21,7 @@ import { withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
-import { beTwin, readPlayer, readThing, seeDefeat } from './twins.ts'
+import { beTwin, type Kinds, readPlayer, readThing, seeDefeat } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -73,8 +73,7 @@ export class RustLogic {
   private frame = -1
   private scripts = new PageOfScripts()
   /** As Rust numbers them. */
-  private templates: ThingTemplate[] = []
-  private weapons: (WeaponTemplate | null)[] = []
+  private kinds: Kinds = { templates: [], weapons: [], upgrades: [] }
 
   private readonly program: Program
   private readonly threads: number
@@ -111,7 +110,7 @@ export class RustLogic {
     if (this.frame === -1) return []
     const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found: string[] = [], seen = new Set<number>()
     while (!all.isAtEnd) {
-      const id = all.int, template = this.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real
+      const id = all.int, template = this.kinds.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real
       seen.add(id)
       if (!twin) found.push(`${id}, ${template.getName()}, is not here`)
       else if (place.some((it, at) => it !== twin.getTransformMatrix().Row[at])) found.push(`${id} stands elsewhere: ${place[3]},${place[7]},${place[11]} and here ${twin.getPosition()!.x},${twin.getPosition()!.y},${twin.getPosition()!.z}`)
@@ -157,12 +156,13 @@ export class RustLogic {
     forgetDecals()
     this.put(handedOver(logic))
     const names = this.call(() => this.exports.play_begin(this.threads))
-    this.templates = Array.from({ length: names.int }, () => {
+    const templates = Array.from({ length: names.int }, () => {
       const id = names.int, name = names.text, template = G.TheThingFactory!.findTemplate(name)
       if (template?.getTemplateID() !== id) console.warn(`${name} has the number ${id} in Rust and ${template?.getTemplateID()} here`)
       return template?.getFinalOverride() as ThingTemplate
     })
-    this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
+    const weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
+    this.kinds = { templates, weapons, upgrades: Array.from({ length: names.int }, () => G.TheUpgradeCenter!.findUpgrade(names.text)) }
     this.frame = logic.getFrame()
     seeThroughRust(true)
     this.scripts = new PageOfScripts()
@@ -248,7 +248,7 @@ export class RustLogic {
       thing.getContain()?.removeAllContained()
       logic.destroyObject(thing)
     }
-    for (let left = words.int; left > 0; left--) readThing(words, logic, this.templates)
+    for (let left = words.int; left > 0; left--) readThing(words, logic, this.kinds)
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
     readFog(words)
@@ -260,12 +260,12 @@ export class RustLogic {
     const isMine = audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     switch (kind) {
       case SHOT: {
-        const who = logic.findObjectByID(words.int), weapon = this.weapons[words.int], slot = words.int as WeaponSlotType, victim = logic.findObjectByID(words.int), pos = words.coord()
+        const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, victim = logic.findObjectByID(words.int), pos = words.coord()
         if (who && weapon) seeShot(who, weapon, slot, victim, pos)
         break
       }
       case BURST: {
-        const who = logic.findObjectByID(words.int), weapon = this.weapons[words.int], pos = words.coord()
+        const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], pos = words.coord()
         if (weapon) FXList.doFXPos(weapon.getProjectileDetonateFX(who?.getVeterancyLevel() ?? VeterancyLevel.LEVEL_REGULAR), pos, null, weapon.getWeaponSpeed(), pos, weapon.m_primaryDamageRadius)
         break
       }

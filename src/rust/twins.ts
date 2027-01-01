@@ -1,15 +1,17 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type VeterancyLevel,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
+  type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { seeBonus, seeDisguise, seeStatus } from './small.ts'
 import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
+  WEAPONS = 1 << 23, COMMANDS = 1 << 24
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -20,7 +22,11 @@ const nothing = (): void => {}
 /** In which areas of the scripts a twin stands nobody asks. */
 export const beTwin = (thing: Thing): void => void (thing.setTriggerAreaFlagsForChangeInPosition = nothing)
 
-export function readThing(words: Words, logic: GameLogic, templates: readonly ThingTemplate[]): void {
+/** What Rust says by numbers */
+export interface Kinds { templates: readonly ThingTemplate[]; weapons: readonly (WeaponTemplate | null)[]; upgrades: readonly (UpgradeTemplate | null)[] }
+
+export function readThing(words: Words, logic: GameLogic, kinds: Kinds): void {
+  const { templates } = kinds
   const id = words.int, mask = words.int
   let thing = logic.findObjectByID(id)
   if (mask & NEW) {
@@ -71,18 +77,24 @@ export function readThing(words: Words, logic: GameLogic, templates: readonly Th
     words.bits(thing.m_disabledMask)
     thing.m_isDisabled = thing.m_disabledMask.any()
   }
-  if (mask & PRODUCTION) readProduction(words, thing, templates)
+  if (mask & PRODUCTION) readProduction(words, thing, kinds)
   if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
-  if (mask & IDLE) noteIdle(thing, words.int)
+  if (mask & DEEDS) noteDeeds(thing, words.int)
   if (mask & POWERS) readPowers(words, thing)
   if (mask & BONUS) {
     seeBonus(thing, words.int >>> 0)
     thing.m_curWeaponSetFlags.clear()
     for (let word = words.int, bit = 0; word !== 0; word >>>= 1, bit++) if (word & 1) thing.m_curWeaponSetFlags.set(bit)
+    thing.m_weaponSet.updateWeaponSet(thing)
   }
   if (mask & DISGUISE) {
     const as = words.int
     seeDisguise(thing, templates[as] ?? null, words.int)
+  }
+  if (mask & WEAPONS) readWeapons(words, thing)
+  if (mask & COMMANDS) {
+    thing.m_commandSetStringOverride = words.text
+    G.TheControlBar!.markUIDirty()
   }
   if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
   // Behind the level, which gives a twin more health by itself.
@@ -107,16 +119,54 @@ function putInside(rider: Thing, container: Thing | null): void {
   container?.getContain()?.addToContain(rider)
 }
 
-/** Whose AI has nothing to do, in Rust: a twin's own machine stands still. */
-const idle = new WeakSet<Thing>()
-function noteIdle(thing: Thing, how: number): void {
-  const ai = thing.getAI(), isWaiting = (how & 2) !== 0
-  if (how & 1) idle.add(thing)
-  else idle.delete(thing)
-  if (ai) ai.isIdle = () => idle.has(thing)
+/** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */
+const deeds = new WeakMap<Thing, number>()
+const IS_IDLE = 1, WAITS = 2, MOVES = 4, TASKS = 8, HACKS = 64, OVERCHARGED = 128, IS_USED = 256, IS_SHUT = 512, PLANS = 10, SCRIPTS = 16
+function noteDeeds(thing: Thing, now: number): void {
+  const before = deeds.get(thing) ?? 0, ai = thing.getAI(), isNew = !deeds.has(thing), is = (bit: number): boolean => (deeds.get(thing)! & bit) !== 0
+  deeds.set(thing, now)
+  thing.m_singleUseCommandUsed = is(IS_USED)
+  thing.m_scriptStatus = now >>> SCRIPTS & 255
+  if (isNew) {
+    if (ai) {
+      ai.isIdle = () => is(IS_IDLE)
+      ai.isMoving = () => is(MOVES)
+      const dozer = ai.getDozerAIInterface(), hacker = ai.getHackInternetAIInterface()
+      if (dozer) dozer.isTaskPending = task => is(TASKS << task)
+      if (hacker) hacker.isHackingPackingOrUnpacking = () => is(HACKS)
+    }
+    for (const module of thing.getBehaviorModules()) {
+      const overcharge = module.getOverchargeBehaviorInterface()
+      if (overcharge) overcharge.isOverchargeActive = () => is(OVERCHARGED)
+    }
+    const dock = thing.getDockUpdateInterface()
+    if (dock) dock.isDockOpen = () => !is(IS_SHUT)
+  }
+  const plans = now >>> PLANS & 63, update = plans === (before >>> PLANS & 63) ? undefined : thing.getBehaviorModules().find(module => module instanceof BattlePlanUpdate)
+  if (update) {
+    update.m_desiredPlan = (plans >> 3) as BattlePlanStatus
+    update.getActiveBattlePlan = () => (plans & 7) as BattlePlanStatus
+  }
+  // The bar asks again only when something has changed.
+  if ((before ^ now) & ~(IS_IDLE | MOVES | WAITS) && thing.isLocallyControlled()) G.TheControlBar!.markUIDirty()
   if (!thing.isKindOf(KindOfType.KINDOF_DOZER)) return
-  if (isWaiting) G.TheInGameUI!.addIdleWorker(thing)
+  if (is(WAITS)) G.TheInGameUI!.addIdleWorker(thing)
   else G.TheInGameUI!.removeIdleWorker(thing, thing.getControllingPlayer()!.getPlayerIndex())
+}
+
+/** `weapons` in twins.rs */
+function readWeapons(words: Words, thing: Thing): void {
+  const set = thing.m_weaponSet
+  set.m_curWeapon = words.int as WeaponSlotType
+  for (let slot = 0; slot < 3; slot++) {
+    const weapon = set.m_weapons[slot], [status, ammo, again, ready, reload] = words.ints5()
+    if (!weapon) continue
+    weapon.m_status = status as WeaponStatus
+    weapon.m_ammoInClip = ammo >>> 0
+    weapon.m_whenWeCanFireAgain = again >>> 0
+    weapon.m_whenPreAttackFinished = ready >>> 0
+    weapon.m_whenLastReloadStarted = reload >>> 0
+  }
 }
 
 /** `player` in twins.rs */
@@ -149,7 +199,7 @@ export function readPlayer(words: Words, player: Player): void {
   if (player.isLocalPlayer()) G.TheControlBar!.markUIDirty()
 }
 
-function readProduction(words: Words, thing: Thing, templates: readonly ThingTemplate[]): void {
+function readProduction(words: Words, thing: Thing, { templates, upgrades }: Kinds): void {
   const queue = thing.getProductionUpdateInterface() as ProductionUpdate
   queue.m_productionQueue = queue.m_productionQueueTail = null
   queue.m_productionCount = words.int
@@ -157,8 +207,7 @@ function readProduction(words: Words, thing: Thing, templates: readonly ThingTem
     const entry = new ProductionEntry()
     entry.m_type = words.int as ProductionType
     const what = words.int
-    // TODO: upgrades, as soon as Rust has them.
-    entry.m_objectOrUpgrade = entry.m_type === ProductionType.PRODUCTION_UNIT ? templates[what]! : null
+    entry.m_objectOrUpgrade = entry.m_type === ProductionType.PRODUCTION_UNIT ? templates[what]! : upgrades[what]!
     entry.m_productionID = words.int as ProductionID
     entry.m_percentComplete = words.real
     entry.m_framesUnderConstruction = words.int

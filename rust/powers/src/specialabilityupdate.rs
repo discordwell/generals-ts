@@ -319,6 +319,10 @@ impl SpecialAbilityUpdate {
             // This is the detonate charge button. Treat it backwards saying it's in use when we don't have any special objects (charges). That way, the button will be grayed out.
             return it.m_specialObjectEntries == 0;
         }
+        Self::isInUse(it, power)
+    }
+    /// The same of any button but that which sets off charges
+    pub fn isInUse(it: &SpecialAbilityUpdate, power: Option<&SpecialPowerTemplate>) -> bool {
         // exception for powers with zero reload time... they are ready to use immediately!
         let isOver = matches!(it.m_packingState, P::STATE_PACKING | P::STATE_PACKED) && power.is_some_and(|power| power.m_reloadTime == 0);
         it.m_packingState != P::STATE_NONE && !isOver && it.m_withinStartAbilityRange

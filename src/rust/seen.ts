@@ -1,6 +1,6 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, BodyDamageType, Coord3D, DamageType, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
+  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, SpecialPowerType, StaticNameKey,
 } from '../engine/all.ts'
 
 /** What logic.ts reads the words with */
@@ -40,7 +40,15 @@ export function readPowers(words: Words, thing: Thing): void {
     module.m_pausedOnFrame = words.int >>> 0
     module.m_pausedPercent = words.real
     const shared = words.int >>> 0
-    if (shared !== NOT_SHARED) thing.getControllingPlayer()?.expressSpecialPowerReadyFrame(all[at]!.getSpecialPowerTemplate(), shared)
+    const power = all[at]!.getSpecialPowerTemplate()!, work = words.int
+    if (shared !== NOT_SHARED) thing.getControllingPlayer()?.expressSpecialPowerReadyFrame(power, shared)
+    const update = thing.findSpecialAbilityUpdate(power.getSpecialPowerType())
+    if (!update) continue
+    update.isPowerCurrentlyInUse = command => {
+      // The button that sets off charges is grey when none lies anywhere.
+      const isForCharges = command?.getSpecialPowerTemplate()?.getSpecialPowerType() === SpecialPowerType.SPECIAL_REMOTE_CHARGES && !(command.getOptions() & CommandOption.CONTEXTMODE_COMMAND)
+      return isForCharges ? !(work & 2) : (work & 1) !== 0
+    }
   }
 }
 

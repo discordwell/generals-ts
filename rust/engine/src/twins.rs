@@ -1,14 +1,17 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
+use ai::AIUpdateInterfaceMembers;
 use economy::{ProductionUpdate, workOf};
-use enums::{KindOfType, ProductionType};
+use enums::{BattlePlanStatus, DozerTask, GUICommandType, KindOfType, ProductionType, TransitionStatus};
 use ground::TerrainLogic;
 use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
 use partition::PartitionManager;
-use world::World;
+use powers::{BattlePlanUpdate, HackInternetAIUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate};
+use text::AsciiString;
+use world::{Class, Is, World};
 
 /// Which of a thing's words follow, in this order.
 mod has {
@@ -34,16 +37,20 @@ mod has {
     pub const PRODUCTION: u32 = 1024;
     /// 4 for all bits of UpgradeMaskType: those that are the thing's own
     pub const UPGRADES: u32 = 2048;
-    /// 1 when its AI has nothing to do, and 2 more for a dozer that waits for work
-    pub const IDLE: u32 = 4096;
+    /// What it is at: the bits of `deeds`
+    pub const DEEDS: u32 = 4096;
     /// Inside of whom it is, or 0. These words come before those of its place.
     pub const INSIDE: u32 = 8192;
-    /// How many special powers, and of each 5 words: in which frame it is ready, how often it is paused, since when, how far it was then, and when it is ready for all buildings of its player that have it
+    /// How many special powers, and of each 6 words: in which frame it is ready, how often it is paused, since when, how far it was then, when it is ready for all buildings of its player that have it, and whether it is at work now (1) and has charges that lie somewhere (2)
     pub const POWERS: u32 = 1 << 20;
     /// m_weaponBonusCondition, and the first 32 of its WeaponSetFlags
     pub const BONUS: u32 = 1 << 21;
     /// What it is disguised as: the template's number and the player's, or -1 for nothing
     pub const DISGUISE: u32 = 1 << 22;
+    /// Of whoever has buttons or marks for them: which weapon he has in hand, and of each of the three 5 words
+    pub const WEAPONS: u32 = 1 << 23;
+    /// The name of a set of buttons that is another than its template's
+    pub const COMMANDS: u32 = 1 << 24;
 }
 
 /// What the page knows of a thing.
@@ -62,12 +69,14 @@ struct Told {
     disabled: u128,
     production: Vec<u32>,
     upgrades: u128,
-    idle: u32,
+    deeds: u32,
     inside: u32,
     powers: Vec<u32>,
     bonus: [u32; 2],
     /// 1 more than what goes over: 0 is nothing
     disguise: [u32; 2],
+    weapons: [u32; 16],
+    commands: AsciiString,
 }
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
@@ -116,11 +125,34 @@ fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
 struct Kind {
     production: Option<Idx<ProductionUpdate>>,
     isDozer: bool,
+    hacker: Option<Idx<HackInternetAIUpdate>>,
+    overcharge: Option<Idx<OverchargeBehavior>>,
+    plans: Option<Idx<BattlePlanUpdate>>,
+    dock: Option<Idx<DockUpdate>>,
+    /// Whether the page shows what its weapons are at
+    hasWeapons: bool,
 }
 fn kindOf(w: &World, object: Obj) -> Kind {
+    let (rules, it) = (w.rules::<Rules>(), &w[object]);
+    let template = &rules.TheThingFactory[it.m_template];
+    fn module<T: Class + Is<BehaviorModule>>(it: &Object) -> Option<Idx<T>> {
+        it.m_behaviors.iter().find_map(|module| module.down())
+    }
+    let buttons = rules.TheControlBar.m_commandSets.iter().find(|(_, set)| set.m_name == template.m_commandSetString);
+    let isOfWeapon = |button: &CommandButtonRef| {
+        button.is_some()
+            && matches!(rules.commandButton(*button).m_command, GUICommandType::GUI_COMMAND_FIRE_WEAPON | GUICommandType::GUI_COMMAND_SWITCH_WEAPON)
+    };
+    let hasMarks = |weapon: &WeaponTemplateRef| weapon.is_some() && rules.TheWeaponStore[*weapon].m_isShowsAmmoPips;
     Kind {
-        production: w[object].m_behaviors.iter().find_map(|module| module.down()),
-        isDozer: w.rules::<Rules>().TheThingFactory[w[object].m_template].m_kindof.test(KindOfType::KINDOF_DOZER),
+        production: module(it),
+        isDozer: template.m_kindof.test(KindOfType::KINDOF_DOZER),
+        hacker: it.m_ai.and_then(|ai| ai.down()),
+        overcharge: module(it),
+        plans: module(it),
+        dock: it.m_behaviors.iter().find_map(|module| w.down(*module)),
+        hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
+            || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
     }
 }
 /// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
@@ -135,17 +167,19 @@ fn production(w: &World, production: Idx<ProductionUpdate>) -> Vec<u32> {
 }
 /// A power that no building of its player shares has this in the place of its player's frame.
 const NOT_SHARED: u32 = u32::MAX;
-fn powers(w: &World, object: Obj) -> Vec<u32> {
-    let (it, rules) = (&w[object], w.rules::<Rules>());
+fn powers(w: &W, object: Obj) -> Vec<u32> {
+    let (it, rules) = (&w[object], rules(w));
     let player = it.m_team.map(|team| w.the::<PlayerList>().getNthPlayer(w[team].m_player)).filter(|_| it.m_specialPowerBits.any());
     let Some(player) = player else { return Vec::new() };
     let all = it.m_behaviors.iter().filter_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module));
     all.flat_map(|module| {
         let data: &SpecialPowerModuleData = rules.moduleDatas.get(w[module].m_moduleData);
-        let power = Some(data.m_specialPowerTemplate).filter(|it| it.is_some()).map(|it| rules.specialPower(it)).filter(|it| it.m_sharedNSync);
+        let power = Some(data.m_specialPowerTemplate).filter(|it| it.is_some()).map(|it| rules.specialPower(it));
         let it = &w[module];
-        let shared = power.map_or(NOT_SHARED, |power| w[player].getSpecialPowerReadyFrame(power).unwrap_or(0));
-        [it.m_availableOnFrame, it.m_pausedCount as u32, it.m_pausedOnFrame, it.m_pausedPercent.to_bits(), shared]
+        let shared = power.filter(|it| it.m_sharedNSync).map_or(NOT_SHARED, |power| w[player].getSpecialPowerReadyFrame(power).unwrap_or(0));
+        let update = power.and_then(|power| Object::findSpecialAbilityUpdate(w, object, power.m_type));
+        let atWork = update.map_or(0, |it| SpecialAbilityUpdate::isInUse(&w[it], power) as u32 | ((w[it].m_specialObjectEntries != 0) as u32) << 1);
+        [it.m_availableOnFrame, it.m_pausedCount as u32, it.m_pausedOnFrame, it.m_pausedPercent.to_bits(), shared, atWork]
     })
     .collect()
 }
@@ -156,10 +190,42 @@ fn text(to: &mut Vec<u32>, text: &[u8]) {
 fn coord(it: &Coord3D) -> [u32; 3] {
     [it.x, it.y, it.z].map(f32::to_bits)
 }
-fn idle(w: &W, object: Obj, kind: &Kind) -> u32 {
-    let isIdle = w[object].m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai));
-    let waits = kind.isDozer && workOf(w, object).is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle);
-    isIdle as u32 | (waits as u32) << 1
+/// From the lowest bit: its AI has nothing to do; a dozer waits for work; it is moving; something is to be built, repaired, fortified by it; it hacks; it is overcharged; its one command has been given; its dock is closed; 3 bits each for
+/// the battle plan that holds and the one that is wanted; and 8 for m_scriptStatus
+fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
+    let it = &w[object];
+    let work = if kind.isDozer { workOf(w, object) } else { None };
+    let isPending = |task| work.is_some_and(|work| work.isTaskPending(task));
+    let all = [
+        it.m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai)),
+        work.is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle),
+        it.m_ai.is_some_and(|ai| AIUpdateInterface::isMoving(w, ai)),
+        isPending(DozerTask::DOZER_TASK_BUILD),
+        isPending(DozerTask::DOZER_TASK_REPAIR),
+        isPending(DozerTask::DOZER_TASK_FORTIFY),
+        kind.hacker.is_some_and(|ai| w[ai].isHackingPackingOrUnpacking()),
+        kind.overcharge.is_some_and(|it| w[it].m_overchargeActive),
+        it.m_singleUseCommandUsed,
+        kind.dock.is_some_and(|dock| !w[dock].m_dockOpen),
+    ];
+    let bits = all.iter().enumerate().fold(0, |bits, (at, is)| bits | (*is as u32) << at);
+    let plans = kind.plans.map_or(0, |it| {
+        let it = &w[it];
+        let holds = if it.m_status == TransitionStatus::TRANSITIONSTATUS_ACTIVE { it.m_planAffectingArmy } else { BattlePlanStatus::PLANSTATUS_NONE };
+        holds.0 as u32 | (it.m_desiredPlan.0 as u32) << 3
+    });
+    bits | plans << 10 | (it.m_scriptStatus as u32) << 16
+}
+/// The slot that is in hand, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
+fn weapons(w: &World, object: Obj) -> [u32; 16] {
+    let (mut to, set) = ([0; 16], &w[object].m_weaponSet);
+    to[0] = set.m_curWeapon.0 as u32;
+    for (words, weapon) in to[1..].chunks_mut(5).zip(&set.m_weapons) {
+        if let Some(it) = weapon.map(|weapon| &w[weapon]) {
+            words.copy_from_slice(&[it.m_status.0 as u32, it.m_ammoInClip, it.m_whenWeCanFireAgain, it.m_whenPreAttackFinished, it.m_whenLastReloadStarted])
+        }
+    }
+    to
 }
 fn words(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
@@ -192,20 +258,22 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         disabled: it.m_disabledMask.0,
         production: kind.production.map_or(Vec::new(), |it| production(w, it)),
         upgrades: it.m_objectUpgradesCompleted.0,
-        idle: 0,
+        deeds: 0,
         inside: it.m_containedBy.map_or(0, |container| w.number(container)),
-        powers: powers(w, object),
+        powers: Vec::new(),
         bonus: [it.m_weaponBonusCondition, it.m_curWeaponSetFlags.0 as u32],
         disguise: disguise(w, object),
+        weapons: if kind.hasWeapons { weapons(w, object) } else { [0; 16] },
+        commands: it.m_more.map_or(AsciiString::default(), |more| w[more].m_commandSetStringOverride.clone()),
     }
 }
 
 impl Twins {
-    /// All that is there now the page knows already, but for who is idle.
+    /// All that is there now the page knows already, but for what they are at.
     pub fn begin(&mut self, w: &World) {
         for object in w.all::<Object>() {
             let kind = kindOf(w, object);
-            let told = Told { idle: u32::MAX, ..look(w, object, &kind) };
+            let told = Told { deeds: u32::MAX, weapons: [u32::MAX; 16], commands: AsciiString::default(), ..look(w, object, &kind) };
             *self.of(object) = Twin { kind, told }
         }
     }
@@ -226,7 +294,7 @@ impl Twins {
         }
     }
 
-    /// The names by which the page finds what is a number here: of all things with the number that orders call them by, and of the weapons.
+    /// The names by which the page finds what is a number here: of all things with the number that orders call them by, of the weapons and of the upgrades.
     pub fn names(&self, w: &World) -> Vec<u32> {
         let (things, weapons) = (&w.rules::<Rules>().TheThingFactory, &w.rules::<Rules>().TheWeaponStore);
         let mut to = vec![things.iter().count() as u32];
@@ -236,6 +304,9 @@ impl Twins {
         }
         to.push(weapons.iter().count() as u32);
         weapons.iter().for_each(|(_, weapon)| text(&mut to, &weapon.m_name));
+        let upgrades = &w.rules::<Rules>().TheUpgradeCenter;
+        to.push(upgrades.iter().count() as u32);
+        upgrades.iter().for_each(|(_, upgrade)| text(&mut to, &upgrade.m_name));
         to
     }
 
@@ -257,10 +328,11 @@ impl Twins {
             let twin = self.of(object);
             let isNew = twin.told.id != w.number(object);
             if isNew {
-                *twin = Twin { kind: kindOf(w, object), told: Told { id: w.number(object), idle: u32::MAX, ..Default::default() } }
+                *twin = Twin { kind: kindOf(w, object), told: Told { id: w.number(object), deeds: u32::MAX, ..Default::default() } }
             }
             let Twin { kind, told } = twin;
-            let now = Told { idle: w.ask(|w| idle(w, object, kind)), ..look(w, object, kind) };
+            let (deeds, powers) = w.ask(|w| (deeds(w, object, kind), powers(w, object)));
+            let now = Told { deeds, powers, ..look(w, object, kind) };
             let at = to.len();
             to.extend([now.id, 0]);
             let mut mask = 0;
@@ -285,10 +357,15 @@ impl Twins {
             put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
             put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
             put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
-            put(now.idle != told.idle, has::IDLE, &[now.idle]);
-            put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 5], &now.powers[..]].concat());
+            put(now.deeds != told.deeds, has::DEEDS, &[now.deeds]);
+            put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 6], &now.powers[..]].concat());
             put(now.bonus != told.bonus, has::BONUS, &now.bonus);
             put(now.disguise != told.disguise, has::DISGUISE, &now.disguise.map(|it| it.wrapping_sub(1)));
+            put(kind.hasWeapons && now.weapons != told.weapons, has::WEAPONS, &now.weapons);
+            if now.commands != told.commands {
+                mask |= has::COMMANDS;
+                text(to, &now.commands)
+            }
             if mask == 0 {
                 to.truncate(at);
                 continue;

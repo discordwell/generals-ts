@@ -329,6 +329,23 @@ fn a_building_is_left_and_resumed_and_given_up() {
     }
 }
 
+/// The next building is ordered while he is at work on one: he leaves that as it is and builds the next.
+#[test]
+fn a_dozer_at_work_is_sent_to_the_next_building() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let first = b.build(dozer, b.plant, 60.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[first].m_constructionPercent > 20.0);
+        let second = b.build(dozer, b.plant, 60.0, 150.0).unwrap();
+        b.steps(2);
+        let left = b.w[first].m_constructionPercent;
+        b.until(20 * SECOND, |b| b.w[second].m_constructionPercent > 0.0);
+        b.until(30 * SECOND, |b| b.isFinished(second));
+        assert_eq!((b.w[first].m_constructionPercent, b.isFinished(first)), (left, false), "{order:?}")
+    }
+}
+
 /// A soldier costs, takes his time, comes out of the door and goes to the place in front of it, or to where the player wants him. With too little power it takes longer.
 #[test]
 fn a_barracks_trains() {
