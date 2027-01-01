@@ -98,9 +98,10 @@ class Piece:
     def __init__(p, part, turns, sheets, places, paint, fine): p.part, p.turns, p.sheets, p.places, p.paint, p.fine = part, turns, sheets, places, paint, fine
 
 class Canvas(men.Canvas):
-    """The points of the picture on one piece. x, y, z: place on the vehicle; N: where it looks; a, b, c and LN: the same in the shape's own space; edge: way to the next hard edge; col and team (the army's share) are painted, with `lay`."""
+    """The points of the picture on one piece. x, y, z: place on the vehicle; N: where it looks; a, b, c and LN: the same in the shape's own space; edge: way to the next hard edge; col, team (the army's share) and rough are painted, with `lay`.
+    lies: where snow, dust and mud stay is found by a rule (`lying`); `c.lies -= mask` keeps a place bare that the rule would cover (glass, an exhaust), `+=` covers it."""
     def __init__(c, M, own, normal, edge):
-        c.L, c.LN, c.edge = own, unit(normal), edge; c.P, c.N = own @ M[:3, :3].T + M[:3, 3], unit(normal @ M[:3, :3].T); c.x, c.y, c.z = c.P.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(own) + .5; c.team, c.H, c.rough, c.bare = np.zeros((4, len(own))); c.all = np.ones(len(own))
+        c.L, c.LN, c.edge = own, unit(normal), edge; c.P, c.N = own @ M[:3, :3].T + M[:3, 3], unit(normal @ M[:3, :3].T); c.x, c.y, c.z = c.P.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(own) + .5; c.team, c.H, c.bare, c.lies = np.zeros((4, len(own))); c.rough = np.full(len(own), .8); c.all = np.ones(len(own))
 
 class Vehicle:
     """coat: f(Canvas), the paint of all that has none of its own. ring: x and y of the axis about which the turret turns. look: `LOOK`, for who wants another. soot: (x, y, z, radius) where it has burnt."""
@@ -127,9 +128,10 @@ class Vehicle:
         m = V(sum(x), sum(y), sum(z)) / 2; a, b, c = V(x[1] - x[0], y[1] - y[0], z[1] - z[0]) / 2; r = lambda a, b, z: [(a, b, z), (-a, b, z), (-a, -b, z), (a, -b, z)]
         v.add(solid([r(a, b, -c), r(a - top, b - top, c)], w), paint, at=[M @ put(m, turn) for M in at or [np.eye(4)]], **k)
     def grille(v, x, y, z, bars, paint=None, lie='y'):
-        """So many bars over a dark hole, in a field that lies at the height z. lie: the axis along which each of them goes."""
-        v.box(x, y, (z - .3, z + .03), DARK, w=.02, fine=.4); lo, hi = x if lie == 'y' else y; s = (hi - lo) / bars
-        for a, b in ((lo + s * (n + .2), lo + s * (n + .8)) for n in range(bars)): v.box(*(((a, b), y) if lie == 'y' else (x, (a, b))), (z - .1, z + .16), paint, w=.07, fine=.7)
+        """So many bars over a dark hole, in a field that lies at the height z. lie: the axis along which each of them goes. It is warm: no snow stays."""
+        def warm(c): v.painter(paint)(c); c.lies -= 1
+        v.box(x, y, (z - .3, z + .03), lambda c: (c.lay(c.all, DARK), np.subtract(c.lies, 1, out=c.lies)), w=.02, fine=.4); lo, hi = x if lie == 'y' else y; s = (hi - lo) / bars
+        for a, b in ((lo + s * (n + .2), lo + s * (n + .8)) for n in range(bars)): v.box(*(((a, b), y) if lie == 'y' else (x, (a, b))), (z - .1, z + .16), warm, w=.07, fine=.7)
 
     # ---- round things
     def round(v, profile, at, paint=None, cols=16, w=EDGE, **k):
@@ -142,7 +144,7 @@ class Vehicle:
     def gun(v, a, b, profile, paint=None, bore=.5, cols=14, **k):
         """A barrel from a to where shots start, b. profile: (way from a to b from 0 to 1, radius). Its end is open, `bore` of its last radius."""
         M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); p = [(t * long, r) for t, r in profile]; x, r = p[-1]; coat = v.painter(paint)
-        def hollow(c): coat(c); c.lay(step(r * bore + .06, r * bore - .02, np.hypot(c.b, c.c)) * (c.a > x - 1), DARK); c.bare = np.maximum(c.bare, 1. * (c.a > x - 1))
+        def hollow(c): coat(c); c.lay(step(r * bore + .06, r * bore - .02, np.hypot(c.b, c.c)) * (c.a > x - 1), DARK); c.bare = np.maximum(c.bare, 1. * (c.a > x - 1)); c.lies -= 1
         v.round(p + ([(x, r * bore), (x - .7, r * bore * .9), (x - .7, 0)] if bore else []), M, hollow, cols, w=.1, **k)
     def hatch(v, at, r, high=.3, paint=None):
         """A round lid with a raised middle and a handle."""
@@ -264,16 +266,20 @@ def pack(v, top):
     where = fit(lo); print(f'picture: {lo:.0f} points a unit')
     for i, (p, sh, least, size) in enumerate(items): sh.spot = lambda q, o=V(*where[i]), least=least, k=lo * p.fine, lying=size[1] >= size[0]: o + (q - least)[:, ::-1 if lying else 1] * k
 
+def lying(c, a):
+    """Where snow, dust and mud come to lie and stay, 0 to 1: on what is flat and sees the sky, more in corners, less on edges, where they are rubbed off."""
+    flat = step(.55, .92, c.N[:, 2]) * step(.25, .6, a); return np.clip(flat * (.75 + .25 * step(.95, .7, a)) * (1 - .5 * np.exp(-(c.edge / .22) ** 2)) + c.lies, 0, 1)
+
 def links(h, v):
     """The strip with the links of all tracks, over all the width of the picture, h points high."""
     y, x = np.meshgrid((np.arange(h) + .5) / h, (np.arange(SIZE) + .5) / SIZE * v.look['links'], indexing='ij'); t = np.abs(x % 1 - .5) * 2; d = np.abs(y / OUTSIDE[1] - .5) * 2; out, side = y < OUTSIDE[1], y < BESIDE[1]
     pad = step(.84, .66, t) * step(.97, .84, d) * step(.04, .2, d); rib = np.exp(-((x % 1 - .2) / .07) ** 2) * pad
     k = np.where(out, .34 + .66 * pad + .25 * rib, np.where(side, .22 + .9 * step(.86, .66, t), .30 + .3 * step(.9, .5, t)))
-    return np.array(v.look['track'])[None, None] * k[..., None]
+    return np.array(v.look['track'])[None, None] * k[..., None], np.where(out, .9 - .9 * pad, np.where(side, .5 * step(.66, .86, t), .6))
 
 def finish(v, grey=False):
-    """Paints all pieces point by point, with shade, light edges, dust below and soot. Out: the picture with the army's share as its alpha."""
-    drop_hidden(v, Sky(v)); strip = STRIP if v.tracks else 0; pack(v, strip); sky = Sky(v); C = np.zeros((SIZE, SIZE, 4)); flat, full = C.reshape(-1, 4), np.zeros(SIZE * SIZE, bool)
+    """Paints all pieces point by point, with shade, light edges, dust below and soot. Out: the picture with the army's share as its alpha; and one that has in its red where snow and dust come to lie, and in its green how rough all is."""
+    drop_hidden(v, Sky(v)); strip = STRIP if v.tracks else 0; pack(v, strip); sky = Sky(v); C = np.zeros((SIZE, SIZE, 6)); flat, full = C.reshape(-1, 6), np.zeros(SIZE * SIZE, bool)          # red, green, blue, army, lies, rough
     sheets = [sh for p in v.pieces for sh in p.sheets]; which, share, _ = draw(np.concatenate([np.dstack([sh.spot(sh.flat)[sh.tri], np.ones((len(sh.tri), 3))]) for sh in sheets]), SIZE, SIZE)
     first = np.cumsum([0] + [len(sh.tri) for sh in sheets]); points = np.nonzero(which >= 0)[0]; points = points[np.argsort(which[points], kind='stable')]; cuts = np.searchsorted(which[points], first); made, i = [], 0
     for p in v.pieces:
@@ -284,7 +290,7 @@ def finish(v, grey=False):
         mine = [(on, c) for p, on, c in made if p.turns == turns]
         if not mine: continue
         a = np.split(sky.of(np.concatenate([c.P for _, c in mine]), np.concatenate([c.N for _, c in mine]), turns), np.cumsum([len(on) for on, _ in mine])[:-1])
-        for (on, c), q in zip(mine, a): flat[on] = np.c_[light(v, c, q), c.team] if not grey else (.55, .55, .52, 0); full[on] = True
+        for (on, c), q in zip(mine, a): flat[on] = np.c_[light(v, c, q), c.team, lying(c, q), c.rough] if not grey else (.55, .55, .52, 0, 0, .8); full[on] = True
     full = full.reshape(SIZE, SIZE)
     for _ in range(PAD + 1):                                             # what lies beside a piece takes the colour of its neighbours
         near, count = np.zeros_like(C), np.zeros((SIZE, SIZE))
@@ -292,8 +298,9 @@ def finish(v, grey=False):
             for s in (1, -1): f = np.roll(full, s, axis); near += np.roll(C, s, axis) * f[..., None]; count += f
         new = ~full & (count > 0); C[new] = near[new] / count[new][:, None]; full = full | new
     C[~full, :3] = C[full, :3].mean(0)
-    if strip: C[:strip, :, :3] = links(strip, v) if not grey else .35; C[:strip, :, 3] = 0
-    return np.clip(C, 0, 1)
+    if strip:
+        colour, lies = links(strip, v); C[:strip, :, :3], C[:strip, :, 3], C[:strip, :, 4], C[:strip, :, 5] = .35 if grey else colour, 0, lies, .9
+    C = np.clip(C, 0, 1); facts = np.dstack([C[..., 4], C[..., 5], np.zeros((SIZE, SIZE)), np.ones((SIZE, SIZE))]); return C[..., :4], facts.reshape(SIZE // 2, 2, SIZE // 2, 2, 4).mean((1, 3))
 
 def light(v, c, a):
     """Shade where things touch, light on edges, dust below."""
@@ -302,9 +309,9 @@ def light(v, c, a):
     for *p, r in v.soot: k = step(1.25, .25, np.linalg.norm(c.P - V(*p), axis=1) / r + .9 * (cloud(c.P, .35, 40, 3) - .5)); col = mix(col, mix(np.broadcast_to(RUST, col.shape), SOOT, step(.3, .8, k)), .88 * k); c.team = c.team * (1 - .5 * k)
     rim = np.exp(-(c.edge / .2) ** 2) * step(.35, .8, a) * (.4 + .6 * step(-.2, .6, c.N[:, 2])) * (1 - bare); col = col * (1 + L['rim'] * rim)[:, None]
     shade = (L['deep'] + (1 - L['deep']) * a) * (L['side'] + (1 - L['side']) * step(-.3, .95, c.N[:, 2])); return np.clip(col * L['bright'] * shade[:, None] * (1 - (1 - shade)[:, None] * V(0, .03, .08)), 0, 1)
-# Colour and share of the dust; how light edges are; how dark what lies deep and what looks down gets; how bright all is. Of a track: its colour, how long a link is, and how many lie on the width of the picture. The drawing moves that
+# Colour and share of the dust, a hint, since the drawing lays on that of the map; how light edges are; how dark what lies deep and what looks down gets; how bright all is. Of a track: its colour, how long a link is, and how many lie on the width of the picture. The drawing moves that
 # by as many links as go over the ground.
-LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.18, deep=.28, side=.40, bright=1.05, track=rgb(112, 106, 94), pitch=1.5, links=4)
+LOOK = dict(dust=rgb(150, 138, 112), dusty=.12, rim=.18, deep=.28, side=.40, bright=1.05, track=rgb(112, 106, 94), pitch=1.5, links=4)
 
 
 # ---------------------------------------------------------------- the file
@@ -326,9 +333,9 @@ def extras(v, replaces):
     for x, y, wide, r in v.tyres:
         if not any(abs(y * 2 - t['apart']) < t['width'] for t in v.treads): tyres.setdefault((wide, y, r), set()).add(near(x))
     treads = [{k: near(q) if isinstance(q, float) else q for k, q in t.items()} for t in v.treads] + [dict(width=near(wide), apart=near(2 * y), link=near(r * math.pi / 12), pattern='tyre', axles=sorted(at, reverse=True)) for (wide, y, r), at in tyres.items()]
-    return dict(replaces=replaces, **({'without': v.without} if v.without else {}), **({'tread': treads[0]} if len(treads) == 1 else {'treads': treads} if treads else {}))
+    return dict(replaces=replaces, lies='red', **({'without': v.without} if v.without else {}), **({'tread': treads[0]} if len(treads) == 1 else {'treads': treads} if treads else {}))
 
-def write(path, parts, picture, name, extras):
+def write(path, parts, picture, facts, name, extras):
     """glTF has Y up: (x, y, z) -> (x, z, -y). The tracks are no parts of the game's model, so they hang on the bone at its foot, which all of them have."""
     lay = lambda P: np.c_[P[:, 0], P[:, 2], -P[:, 1]]; out = bytearray(); views, acc = [], []
     def store(b): views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(b))); out.extend(b); out.extend(bytes(-len(out) % 4)); return len(views) - 1
@@ -336,11 +343,11 @@ def write(path, parts, picture, name, extras):
     made = []
     for part, (at, normal, uv, tri) in parts.items():
         P = lay(at).astype('<f4'); made.append(dict(name=part, primitives=[dict(attributes=dict(POSITION=put_(P, 'VEC3', '<f4', min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put_(lay(normal), 'VEC3', '<f4'), TEXCOORD_0=put_(np.c_[uv[:, 0], 1 - uv[:, 1]], 'VEC2', '<f4')), indices=put_(tri.ravel(), 'SCALAR', '<u2'), material=0)]))
-    kind, paint = men.webp(picture, 88); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
+    kind, paint = men.webp(picture, 88); _, other = men.webp(facts, 80); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
     free = [i for i, m in enumerate(made) if m['name'].startswith('track_')]; foot = len(made)
     nodes = [dict(name=m['name'], mesh=i) for i, m in enumerate(made)] + ([dict(name='ROOTTRANSFORM', children=free)] if free else []); skins = dict(skins=[dict(joints=[foot])]) if free else {}
     text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/vehicles'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in free], extras=extras)], nodes=nodes, meshes=made, **skins,
-                           materials=[dict(name=f'{name}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=.8))], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=0))) if is_webp else dict(source=0)], **webp,
-                           images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
+                           materials=[dict(name=f'{name}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0, roughnessFactor=1))], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) if is_webp else dict(source=i) for i in (0, 1)], **webp,
+                           images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint)), dict(name=f'{name}-facts', mimeType=kind, bufferView=store(other))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

@@ -8,7 +8,7 @@ PLAN = [(8.2, 1.9), (8.2, -1.9), (5.4, -5), (1.2, -5.6), (.4, -6.9), (-4.4, -6.9
 
 def make(hurt=False):
     main, dark, side = coat(SAND, PALE, OLIVE), coat(OLIVE, SAND * .9, OLIVE * .85), coat(SAND * .92, SAND, OLIVE)
-    v = Vehicle(main, ring=(.5, 0)); v.look['dusty'] = .5; hull, turret, gun = None, None, [(7.6, 0, 8.4), (28.9, 0, 9.7)]
+    v = Vehicle(main, ring=(.5, 0)); hull, turret, gun = None, None, [(7.6, 0, 8.4), (28.9, 0, 9.7)]
     if hurt:
         v.soot = [(-11.5, 1.5, 7.4, 6.5), (-3, -5, 10, 5), (5, 5, 9, 4.5), (11, 7, 5, 4), (10, -6, 5, 5), (-4, 9, 4, 5), (16, 0, 9, 3), (-8, 7, 7, 4)]; hull = put((0, 0, .1), turned(('x', 1.5))); turret = put((.3, 0, -.05), turned(('x', -2), ('y', -1))); gun[1] = (28.9, 0, 10.1)
 
@@ -44,7 +44,7 @@ def make(hurt=False):
     def plates(c): main(c); gaps(c, np.where((c.N[:, 2] > .9) & (c.y > -.7), c.x - 1.4, 9), np.where((c.N[:, 2] > .9) & (c.x > 1.4), np.abs(c.y + .1) - 2.3, 9))
     v.stack(PLAN, [(6.9, 1), (7.6, 0), (9.6, 1.2)], plates, w=.2); v.round([(0, 5.4), (.7, 5.4), (.7, 0)], put((.5, 0, 6.4), UP), DARK, 20, fine=.3)          # it stands off from the hull on a dark ring
     v.stack([(.2, -.7), (.2, -4), (-.8, -5.2), (-4.2, -5.3), (-5.6, -4), (-5.6, -.7)], [(8.3, 0), (10.1, 0), (10.6, .5)]); v.hatch((-3, -2.9, 10.55), 1.15, .15)
-    v.box((-.2, .2), (-.35, .35), (0, .4), lambda c: (main(c), c.lay(step(.9, .95, c.N @ V(1, 0, 0)), GLASS)), at=[put((-1.3, y, 10.45)) for y in (-4, -3, -2)], w=.06)
+    v.box((-.2, .2), (-.35, .35), (0, .4), lambda c: (main(c), c.lay(step(.9, .95, c.N @ V(1, 0, 0)), GLASS, .15)), at=[put((-1.3, y, 10.45)) for y in (-4, -3, -2)], w=.06)
     v.hatch((-.5, 3.5, 9.55), 1, .15)
     v.hull([(1.9, 9.5), (6, 9.5), (6, 9.9), (5.6, 10.3), (1.9, 10.3)], (-1.5, 1.3)); v.grille((2.3, 5.2), (-1.1, .9), 10.3, 5)
     def tubes(c): main(c); c.lay(step(.2, .15, np.hypot((c.b * 2 + 2) % 1 / 2 - .25, c.c)) * (c.LN[:, 0] > .9), DARK)

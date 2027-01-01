@@ -38,5 +38,7 @@ and `fine` (more or fewer points of the picture). Edges are cut off and rounded 
 - **What goes over the ground.** `track` makes the meshes `track_left` and `track_right`, whose picture moves and whose shape does not, and takes the game's own away (`without`). The extras of the scene say what the marks on the ground and the speed of the links are
   made from: `tread` with `width`, `apart` (from the middle of one to that of the other), `link` (the length of one), `links` (how many lie on the width of the picture) and `pattern` (`pads`, `bars`, `chevrons`, or `tyre`). Wheels that stand in no track are tyres, and
   `axles` says where, the front one first. Two kinds on one vehicle: `treads`, a list. Nobody writes that by hand.
+- **Where snow, dust and mud come to lie** the toolbox finds by itself: on what is flat and sees the sky, more in corners, less on edges, not on barrels and grilles. It stands in the red of the second picture (`lies: "red"` in the extras), and the drawing lays on what the map
+  has. So no maker paints more than a hint of dust. In a paint function `c.lies -= mask` keeps a place bare that the rule would cover, such as an exhaust or a large pane. `--look` shows it in grey, white where it lies.
 - **A damaged form with another outline:** something bent, something that hangs, soot with a brown edge.
 - **4,000 to 7,000 triangles**, 400 KB at most. Wheels take most of them.
