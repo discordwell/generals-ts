@@ -77,6 +77,7 @@ function tellMap(): void {
   const { m_extent, m_layers, m_wallPieces, m_numWallPieces } = pathfinder()
   const heights = G.TheTerrainVisual!.getLogicHeightMap()!
   out.int(MAP, values.generals ? 1 : 0, m_extent.hi.x, m_extent.hi.y, heights.getXExtent(), heights.getYExtent(), heights.getBorderSize())
+  out.list(G.TheTerrainLogic!.m_boundaries.flatMap(({ x, y }) => [x, y])) // a mission has several, and goes on from one to the next
   ground = heights.getDataPtr()!.slice(0, heights.getXExtent() * heights.getYExtent())
   out.list(ground)
   out.real(pathfinder().m_wallHeight)

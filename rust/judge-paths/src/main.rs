@@ -227,7 +227,13 @@ fn answer(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, order: Order,
                 count.longest = count.longest.max(time);
                 match difference {
                     None => {}
-                    Some(Other::Work) => count.otherWork += 1,
+                    Some(Other::Work(text)) => {
+                        count.otherWork += 1;
+                        if shown < show {
+                            println!("{file}, word {at}: {} {text}", QUESTIONS[kind])
+                        }
+                        shown += 1
+                    }
                     Some(Other::Answer(text)) => {
                         count.other += 1;
                         if shown < show {
@@ -312,8 +318,8 @@ fn map(w: &mut World, from: &mut Words) {
     math::basetype::RTS::setGenerals(from.is());
     let extent = IRegion2D { lo: ICoord2D::default(), hi: from.cell() };
     let (m_width, m_height, m_borderSize) = (from.int(), from.int(), from.int());
-    let playable = ICoord2D { x: m_width - 2 * m_borderSize, y: m_height - 2 * m_borderSize };
-    w.put(TerrainLogic::new(WorldHeightMap { m_width, m_height, m_borderSize, m_boundaries: vec![playable], ..Default::default() }));
+    let m_boundaries = from.list().as_chunks::<2>().0.iter().map(|[x, y]| ICoord2D { x: *x as i32, y: *y as i32 }).collect();
+    w.put(TerrainLogic::new(WorldHeightMap { m_width, m_height, m_borderSize, m_boundaries, ..Default::default() }));
     heights(w, from);
     let wallHeight = from.real();
     for _ in 0..from.int() {
@@ -455,7 +461,8 @@ fn text(name: &[u8]) -> String {
 }
 
 enum Other {
-    Work,
+    /// The same answer after another number of cells
+    Work(String),
     Answer(String),
 }
 fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32) {
@@ -617,18 +624,12 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
         why.push(format!("leaves {place:?}, there {changed:?}"))
     }
     let isOtherWork = gotCells as i32 != cells;
+    let name = || object.map_or(String::new(), |it| text(&w.rules::<Rules>().TheThingFactory[w[it].m_template].m_nameString));
+    let asked = || format!("of {} {} in frame {frame}, {reals:?} {ints:?}, {gotCells} cells and there {cells}", who.0, name());
     let other = if !why.is_empty() {
-        let name = object.map_or(String::new(), |it| {
-            let rules = w.rules::<Rules>();
-            text(&rules.TheThingFactory[w[it].m_template].m_nameString)
-        });
-        Some(Other::Answer(format!(
-            "of {} {name} in frame {frame}, {reals:?} {ints:?}, {gotCells} cells and there {cells}:\n    {}",
-            who.0,
-            why.join("\n    ")
-        )))
+        Some(Other::Answer(format!("{}:\n    {}", asked(), why.join("\n    "))))
     } else if isOtherWork {
-        Some(Other::Work)
+        Some(Other::Work(asked()))
     } else {
         None
     };
