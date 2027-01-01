@@ -1,4 +1,4 @@
-// A page that somebody else has built, for a relay on a machine that has nothing to spare. A worker builds the page of a commit and tries it; what the commit itself does not have of it lies on the branch `page-built`, some 6 MB, and a relay
+// A page that somebody else has built, for a relay on a machine that has nothing to spare. A worker builds the page of a commit and tries it; what the commit itself does not have of it lies on the branch `page-built`, 8 to 10 MB, and a relay
 // puts the two together. That takes some seconds and 150 MB, and to build it takes more than a minute and 800 MB.
 //
 // The branch is one commit without a parent, so the repository does not grow with each page. In it: list.json with the commits whose pages are there, and for each a folder with files.json, a list of all files of the page with their checksums.
