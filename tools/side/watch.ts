@@ -186,9 +186,9 @@ export class Watch {
     const { beat, heardAt } = this.four[who]
     return now - heardAt < DEAF ? beat?.relay?.processes.flatMap(({ seen }) => seen ?? []) ?? [] : []
   }
-  /** That of the evening is the one with the most people. */
+  /** That of the evening is the one with the most people. Those who are out of its match may be more, in a room beside it. */
   private findRoom(now: number): void {
-    const all = (['relay1', 'relay2'] as const).flatMap(who => this.processes(who, now).flatMap(({ rooms }) => rooms.map(room => ({ who, room }))))
+    const all = (['relay1', 'relay2'] as const).flatMap(who => this.processes(who, now).flatMap(({ rooms }) => rooms.filter(({ isBeside }) => !isBeside).map(room => ({ who, room }))))
     const count = ({ room }: (typeof all)[number]): number => room.people.filter(({ isHere }) => isHere).length + (room.phase === 'room' ? 0 : 0.5)
     const [found] = all.sort((a, b) => count(b) - count(a))
     if (!found || (count(found) < 1 && this.roomAt !== null && found.who !== this.roomAt)) return

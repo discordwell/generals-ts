@@ -39,6 +39,8 @@ class Trial {
   isLed = false
   /** The machines that play have no address, and call the relays. */
   isCalling = false
+  /** So many play beside the large match. */
+  beside = 0
 
   private readonly absent: readonly Who[]
 
@@ -50,13 +52,13 @@ class Trial {
     const is = this.is[who], isWell = is === 'well', isRelay = who.startsWith('relay'), isWatched = (which: Who): boolean => this.is[which] === 'well'
     const states = (['machine1', 'machine2'] as const).map(which => isWatched(which) ? { match: this.leads === which && this.phase === 'playing' ? 'x-1' : '', seconds: Math.floor(this.clock), here: this.people - this.gone.size, isOver: this.isOver } : null)
     const room: RoomSeen = {
-      code: 'gocode', phase: this.phase, game: 1, seconds: Math.floor(this.clock), isPlayed: true, places: 64, isLocked: false, held: null,
+      code: 'gocode', phase: this.phase, game: 1, seconds: Math.floor(this.clock), isPlayed: true, isBeside: false, places: 64, isLocked: false, held: null,
       people: Array.from({ length: this.people }, (_, place) => ({ place, name: `P${place}`, isHost: place === 0, isHere: !this.gone.has(place), away: 0, isReady: true, loaded: 100, isOut: false, delay: 50 })),
     }
     return {
       at: this.now, answers: isWell ? 3 : null, silent: 0, log: [], disk: { free: this.free, all: 100_000 }, memory: { free: 9000, all: 16_000 }, waits: 1,
       programs: is === 'dead' ? [] : [{ pid: 1, part: 'keeper', age: 999 }, ...(is === 'loop' ? [] : [{ pid: 2, part: 'program' as const, age: 999 }])],
-      ...(isWell && isRelay && { relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen: { rooms: this.roomAt === who ? [room] : [], machines: states, hasSecond: isWatched(who === 'relay1' ? 'relay2' : 'relay1') } }] } }),
+      ...(isWell && isRelay && { relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen: { rooms: this.roomAt === who ? [...this.beside > 0 ? [{ ...room, code: 'goside', isBeside: true, people: Array.from({ length: this.beside }, () => room.people[0]!) }] : [], room] : [], machines: states, hasSecond: isWatched(who === 'relay1' ? 'relay2' : 'relay1') } }] } }),
       ...(isWell && !isRelay && { machine: { leads: this.leads === who, hasOther: true, wrote: 1 } }),
     }
   }
@@ -293,6 +295,14 @@ test('both machines that play are gone for good, and have no address at which so
   assert.equal(colour, 'act')
   assert.match(text, /^No machine plays the match any more\. It is kept here/)
   assert.ok(!trial.log.some(line => /but it answer/.test(line)), trial.log.join('\n'))
+})
+
+test('the room that is watched is that of the large match, however many play beside it', () => {
+  const trial = new Trial()
+  trial.run(40)
+  for (let place = 20; place < 64; ++place) trial.gone.add(place)
+  trial.beside = 40
+  assert.match(trial.run(30).text, /^44 have lost their connection/)
 })
 
 test('a match whose clock stands, or goes too slowly, is seen', () => {

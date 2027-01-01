@@ -55,6 +55,8 @@ test('those who are out play beside the match, keep their places in it, and are 
   assert.equal(evening.room.beside, 2)
   assert.deepEqual(evening.room.seats.filter(({ isBeside }) => isBeside).map(({ place, isHere }) => [place, isHere]), [[3, false], [4, false]])
   assert.equal(evening.room.held, null, 'nobody waits for them')
+  // Nor does whoever looks after the machines take them for lost.
+  assert.deepEqual(evening.service.relay!.seen(evening.world.now).map(({ isBeside, people }) => [isBeside, people.filter(({ isHere }) => isHere).length]), [[false, 6], [true, 2]])
   // It begins by itself a minute after two are there.
   evening.wait(GATHERS / 1000 - 5)
   assert.equal(evening.at(3).phase, 'room')

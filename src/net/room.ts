@@ -143,7 +143,7 @@ export interface RoomNow {
 }
 
 /** The same for whoever watches over an evening (tools/evening-side.ts), with what becomes of each. It goes to the door of the relay's own machine and nowhere else. */
-export interface RoomSeen extends Pick<RoomNow, 'code' | 'phase' | 'game' | 'seconds' | 'isPlayed'> {
+export interface RoomSeen extends Pick<RoomNow, 'code' | 'phase' | 'game' | 'seconds' | 'isPlayed' | 'isBeside'> {
   /** So many people can play here. */
   places: number
   isLocked: boolean
@@ -153,6 +153,7 @@ export interface RoomSeen extends Pick<RoomNow, 'code' | 'phase' | 'game' | 'sec
     place: number
     name: string
     isHost: boolean
+    /** Or he plays in a room beside it. */
     isHere: boolean
     /** Milliseconds since his line has gone. 0: it is there. */
     away: number
@@ -384,10 +385,10 @@ export class RelayRoom {
   }
 
   seen(now: number): RoomSeen {
-    const { code, phase, game, seconds, isPlayed } = this.now
+    const { code, phase, game, seconds, isPlayed, isBeside } = this.now
     return {
-      code, phase, game, seconds, isPlayed, isLocked: this.isLocked, held: this.running?.held?.reason ?? null, places: this.slots.filter(({ kind }) => kind === 'open' || kind === 'player').length,
-      people: this.members.map(({ goneAt, seat: { place, name, isHere, isReady, loaded, isOut, delay } }) => ({ place, name, isHost: place === this.host, isHere, away: isHere ? 0 : Math.round(now - goneAt), isReady, loaded, isOut, delay })),
+      code, phase, game, seconds, isPlayed, isBeside, isLocked: this.isLocked, held: this.running?.held?.reason ?? null, places: this.slots.filter(({ kind }) => kind === 'open' || kind === 'player').length,
+      people: this.members.map(({ goneAt, beside, seat: { place, name, isHere, isReady, loaded, isOut, delay } }) => ({ place, name, isHost: place === this.host, isHere: isHere || beside !== '', away: isHere || beside !== '' ? 0 : Math.round(now - goneAt), isReady, loaded, isOut, delay })),
     }
   }
 
