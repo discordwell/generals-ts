@@ -318,6 +318,10 @@ impl AIUpdateInterface {
     pub fn isInState(&self, state: AIStateType) -> bool {
         self.m_stateMachine.m_currentState == state.0 as u32
     }
+    /// Who strikes back for a friend, and who guards a tunnel: in the C++ these two states do not say that there is an attack inside them (isAttack), so he does not count as attacking.
+    pub fn hidesItsAttack(&self) -> bool {
+        self.isInState(AIStateType::AI_GUARD_RETALIATE) || self.isInState(AIStateType::AI_GUARD_TUNNEL_NETWORK)
+    }
 }
 class!(AIUpdateInterface = classes::AI_UPDATE_INTERFACE, shared, open, is UpdateModule BehaviorModule);
 

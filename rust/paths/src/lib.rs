@@ -398,7 +398,8 @@ fn isAircraftThatAdjustsDestination(w: &W, ai: Mine<AIUpdateInterface>) -> bool 
 }
 /// Whether he is at an attack, or his machine has no state at all
 fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
-    w[ai].getCurrentStateID() == object::INVALID_STATE_ID || w.owner(ai).is_some_and(|it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
+    let isAt = || w.owner(ai).is_some_and(|it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING));
+    w[ai].getCurrentStateID() == object::INVALID_STATE_ID || !w[ai].hidesItsAttack() && isAt()
 }
 /// Packing or unpacking, for example
 fn isBusy(w: &W, ai: Idx<AIUpdateInterface>) -> bool {

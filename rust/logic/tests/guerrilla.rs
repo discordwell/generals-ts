@@ -3,7 +3,7 @@
 #![cfg(not(target_family = "wasm"))]
 
 mod field;
-use ai::AIUpdateInterfaceMembers;
+use ai::{AIUpdateInterfaceMembers, AIUpdateInterfaceMood};
 use enums::*;
 use field::*;
 use math::basetype::Coord3D;
@@ -181,5 +181,29 @@ fn who_is_told_to_stop_hides_and_does_not_go_on_shooting() {
             assert!(!is(&f, ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING), "{game:?}")
         }
         assert!(is(&f, ObjectStatusTypes::OBJECT_STATUS_STEALTHED), "{game:?}")
+    }
+}
+
+/// Who strikes back for a friend looks out for others on his way: the original does not count him as attacking.
+#[test]
+fn who_strikes_back_does_not_count_as_attacking() {
+    for (game, command, counts) in
+        GAMES.into_iter().flat_map(|game| [(game, AICommandType::AICMD_GUARD_RETALIATE, false), (game, AICommandType::AICMD_ATTACK_OBJECT, true)])
+    {
+        let mut f = field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let man = f.put(b"Man", 1, 600.0, 600.0);
+        let target = f.put(b"Target", 2, 700.0, 600.0);
+        logic::update(&mut f.w);
+        let m_pos = *f.w[man].getPosition();
+        let order =
+            AICommandParms { m_obj: Some(target), m_pos, m_intValue: NO_MAX_SHOTS_LIMIT, ..AICommandParms::new(command, CommandSourceType::CMD_FROM_AI) };
+        f.w.now(man, |w| {
+            let ai = w.mine(w[man].m_ai.unwrap());
+            AIInterface::aiDoCommand(w, ai, &order)
+        });
+        f.until(5, "he shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 5000.0);
+        let says = f.w.now(man, |w| AIUpdateInterface::isAttacking(w, w.mine(w[man].m_ai.unwrap())));
+        assert_eq!(says, counts, "{game:?}")
     }
 }

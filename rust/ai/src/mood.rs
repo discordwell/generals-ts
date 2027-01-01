@@ -206,7 +206,7 @@ impl AIUpdateInterface {
     }
     pub fn isAttacking(w: &W, this: Ai) -> bool {
         // AIStateMachine::isInAttackState: the attack itself, or a state with one inside
-        w[this].m_attackState.is_some_and(|attack| w[w.mine(attack)].m_isActive)
+        !w[this].hidesItsAttack() && w[this].m_attackState.is_some_and(|attack| w[w.mine(attack)].m_isActive)
     }
     /// getCurrentVictim and getCurrentVictimPos: whom, or what place, an attack is at
     pub fn getCurrentTarget(w: &W, this: Ai) -> Option<Target> {
