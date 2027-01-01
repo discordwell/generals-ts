@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { withColour } from '../src/browser/artpoints.ts'
 import { allColours, apart, brightnessOf, colourEach, inEye, MORE_COLOURS, partsOf, readable } from '../src/engine/manycolours.ts'
-import { MultiplayerSettings, RGBColor } from '../src/engine/all.ts'
+import { washNow } from '../src/browser/cratelook.ts'
+import { G, type GameLogic, MultiplayerSettings, type PlayerList, RGBColor } from '../src/engine/all.ts'
 import { COLOUR_LEAST, COLOUR_MOST } from '../src/engine/w3dassetmanager.ts'
 
 /** Eight of a game: red, green, blue and so on */
@@ -35,6 +36,18 @@ test('both engines have the same ones', () => {
   settings.addColorsForMany()
   settings.addColorsForMany()
   assert.deepEqual(Array.from({ length: settings.getNumColors() }, (_, i) => settings.getColor(i)!.getColor() & 0xffffff), ALL)
+})
+
+test('the colour of a player lies on all of his unit in a battle of more than eight, and never in a mission, whose scripts have sides of their own', () => {
+  const battle = (sides: number, isMission: boolean): number => {
+    const was = [G.ThePlayerList, G.TheGameLogic] as const, side = { isPlayableSide: () => true, isPlayerObserver: () => false }
+    G.ThePlayerList = { getPlayerCount: () => sides, getNthPlayer: () => side } as unknown as PlayerList
+    G.TheGameLogic = { isInSinglePlayerGame: () => isMission, isInShellGame: () => false } as unknown as GameLogic
+    try { return washNow() } finally { [G.ThePlayerList, G.TheGameLogic] = was }
+  }
+  assert.ok(battle(9, false) > 0)
+  assert.equal(battle(8, false), 0)
+  assert.equal(battle(12, true), 0)
 })
 
 test('a picture lies between its two layers in every colour', () => {

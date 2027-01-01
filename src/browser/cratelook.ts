@@ -233,6 +233,8 @@ export class RowWriter {
 /** With more than eight players the stripe of colour that a unit has is not enough to tell whose it is, so some of it lies softly on all of the unit: this much (`houses` of rust/draw/src/shader.rs). */
 const WASH = 0.45
 export function washNow(): number {
+  // A mission has sides for what its scripts do, often more than eight, and its units have the colours of the files.
+  if (G.TheGameLogic!.isInSinglePlayerGame() || G.TheGameLogic!.isInShellGame()) return 0
   const players = G.ThePlayerList!
   let playing = 0
   for (let i = 0; i < players.getPlayerCount(); i++) { const player = players.getNthPlayer(i)!; if (player.isPlayableSide() && !player.isPlayerObserver()) playing++ }
