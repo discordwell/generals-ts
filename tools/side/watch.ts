@@ -116,6 +116,8 @@ export class Watch {
   private leader: Who | null = null
   /** How far the clock of the match was, and when. */
   private clock: { seconds: number; at: number }[] = []
+  /** Since when the name of the evening leads to our relays, or no longer does. Null: it has never done so. */
+  private named: { isOurs: boolean; since: number } | null = null
   private readonly gone = new Map<number, number>()
   /** Since when people sit in the room without a match. */
   private waitsSince: number | null = null
@@ -146,6 +148,10 @@ export class Watch {
   door(who: Who, isOpen: boolean, now: number): void {
     const known = this.four[who]
     if (known.isShut === isOpen) Object.assign(known, { isShut: !isOpen, shutAt: now })
+  }
+  /** Whether the name by which people come leads here, where there is one before the relays. */
+  name(isOurs: boolean, now: number): void {
+    if (this.named ? this.named.isOurs !== isOurs : isOurs) this.named = { isOurs, since: now }
   }
   /** What the programs themselves say that nobody sees from outside. */
   private read(who: Who, line: string): void {
@@ -226,8 +232,11 @@ export class Watch {
       if (beat.memory.free < LITTLE_MEMORY) all.push({ key: `${who} memory`, isQuiet: true, least: 10 * SECOND, now: `${name} has hardly any memory left.`, over: time => `${name} had hardly any memory for ${time}.` })
       if (beat.relay?.warning) all.push({ key: `${who} warning`, isQuiet: true, now: beat.relay.warning, over: () => `${name} knows its guests apart again.` })
     }
-    if (this.has('relay2') && relay1.beat && relay2.beat && now - relay1.answeredAt < DEAF && now - relay2.answeredAt < DEAF && this.processes('relay1', now).some(({ hasSecond }) => hasSecond === false)) {
-      all.push({ key: 'no second', isQuiet: true, least: 10 * SECOND, now: 'The second relay does not hear the first one, and could not take over now.', over: time => `The two relays did not hear each other for ${time}.` })
+    if (this.named?.isOurs === false && now - this.named.since > DEAF) {
+      all.push({ key: 'name', since: this.named.since, now: 'The name of the evening does not lead to us any more. Whoever plays goes on, and nobody new gets in by the link.', over: time => `The name of the evening did not lead to us for ${time}.` })
+    }
+    if (this.has('relay2') && relay1.beat && relay2.beat && now - relay1.answeredAt < DEAF && now - relay2.answeredAt < DEAF && this.processes(this.roomAt === 'relay2' ? 'relay2' : 'relay1', now).some(({ hasSecond }) => hasSecond === false)) {
+      all.push({ key: 'no second', isQuiet: true, least: 10 * SECOND, now: 'The two relays do not hear each other, and none could take over now.', over: time => `The two relays did not hear each other for ${time}.` })
     }
     return all
   }
@@ -335,6 +344,9 @@ export class Watch {
     // When the name of the evening has been led to the second one the old links are good again.
     if (isLost('relay1') && this.four.relay1.isShut && this.roomAt === 'relay2' && this.room && since('relay1') > 10 * SECOND) {
       return { colour: 'wait', text: `The first relay is gone, and all go on at the second one. ${this.count(now)} Whoever opens the link for the first time needs a new one.`, button: { kind: 'copy', text: 'Copy the new link', link: `${urls.relay2}/${this.room.code}` } }
+    }
+    if (this.troubles.has('name') && !isLost('relay1') && this.room) {
+      return { colour: 'wait', text: this.troubles.get('name')!.now, button: { kind: 'copy', text: 'Copy a link without the name', link: `${urls.relay1}/${this.room.code}` } }
     }
     if (until !== null && until - now < LAST_HOUR) return { colour: 'act', text: until > now ? `The four machines end in ${span(until - now)}. Tell whoever has rented them.` : 'The time of the four machines is over. They may end at any moment.' }
     // What stops everybody comes before what has a second one.

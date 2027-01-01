@@ -1,3 +1,5 @@
+// With EVENING_LAB=real it breaks the evening that stands by evening-side.ts from here: then only programs can be ended, --only 'program'.
+//
 // Breaks one thing after the other in an evening that stands in the lab (lab.ts), while two pages play a match, and more people without a page with --people, and says of each: after how long it was noticed, after how long all was well again, and what the two players saw of it.
 //
 //   node tools/side/breaks.ts [--only WORDS] [--people 8] [--out FILE]      those whose name has these words in it. First: lab.ts up FOLDER, lab.ts side up
@@ -5,7 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { browserWords, commandAt, cut, type FOUR, hasPage, inside, join_, type Name, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
+import { address, browserWords, commandOf, cut, type FOUR, game, hasPage, inside, join_, type Name, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
 import type { Saying, Who } from './watch.ts'
 
 const { values } = parseArgs({ options: { only: { type: 'string', default: '' }, people: { type: 'string', default: '2' }, out: { type: 'string', default: '' } } })
@@ -21,15 +23,24 @@ const now = (): Now | null => {
 }
 const log = (): string[] => written('log').trim().split('\n')
 interface Beat { at: number; name: string; ran: number; heard: number; edge: string }
-const beats = (): Beat[] => tryInside('pages', 'bash', '-c', 'tail -5000 ~/pulse 2> /dev/null').split('\n').filter(line => line.endsWith('}')).map(line => JSON.parse(line) as Beat)
+const beats = (): Beat[] => tryInside('pages', 'bash', '-c', 'tail -5000 ~/evening-pages/pulse 2> /dev/null').split('\n').filter(line => line.endsWith('}')).map(line => JSON.parse(line) as Beat)
 
-/** Ends programs of ours there by the words of their command. */
-const kill = (name: Name, words: string, signal = 'KILL'): void => void tryInside(name, 'pkill', `-${signal}`, '-f', words)
+/** Ends programs of ours there by the words of their command, and no others: the machine may have some of somebody else's. */
+const kill = (name: Name, words: string, signal = 'KILL'): void => void tryInside(name, 'bash', '-c', `cd / && for pid in $(pgrep -f '${words}'); do
+  case "$(readlink /proc/$pid/cwd)/" in "$HOME/evening-relay/"*|"$HOME/match-machine/"*|"$HOME/evening-pages/"*|/repository/*) kill -${signal} $pid;; esac
+done`)
 const RELAY = 'tools/relay[.]ts [0-9]', MACHINE = 'host stand '
 const all = (name: Four): void => kill(name, name.startsWith('r') ? 'run.sh|tools/relay' : 'host (keep|stand) |tunnel')
 const fill = (name: Four): void => void inside(name, 'bash', '-c', `cd ~ && mkdir -p evening-relay match-machine && yes 'an old line of a log' | head -c 60M >> ${name.startsWith('r') ? 'evening-relay' : 'match-machine'}/log; fallocate -l $(($(df --output=avail -B1 . | tail -1) - 1000000)) filler`)
 
-const leads = (): Four => now()?.leader === 'machine2' ? 'm2' : 'm1', follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
+const leads = (): Four => {
+  for (let tries = 0; tries < 20; ++tries) {
+    const is = now()
+    if (is?.leader) return is.leader === 'machine2' ? 'm2' : 'm1'
+  }
+  throw new Error('nobody knows which machine plays')
+}
+const follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
 interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1' }
 const once = (pick: () => Four): (() => Four) => {
   let name: Four | undefined
@@ -82,14 +93,14 @@ async function play(): Promise<void> {
     await sleep(10_000)
     await calm(120)
   }
-  tryInside('pages', 'bash', '-c', 'rm -f ~/pulse')
+  tryInside('pages', 'bash', '-c', 'rm -f ~/evening-pages/pulse')
   // The robots and the crowd are those of the commit that stands there.
   const begin = (command: string): ChildProcess => {
-    const [program, rest] = commandAt('pages', 'docker', 'exec', '-e', 'PLAYWRIGHT_BROWSERS_PATH=/browsers', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', 'evening-lab-pages', 'bash', '-c', `cd ~/evening-pages && ${command}`)
+    const [program, rest] = commandOf('pages', 'bash', '-c', `cd ~/evening-pages && ${command}`)
     return spawn(program, rest, { stdio: ['ignore', 'pipe', 'pipe'] })
   }
   const crowd = Number(values.people) - 2
-  const child = pages = begin(`exec node tools/hostedroom.ts /game --at https://r1.evening.test --matches 1 --minutes 300 --pulse ~/pulse --crowd ${crowd} '${browserWords()}'`)
+  const child = pages = begin(`exec node tools/hostedroom.ts ${game} --at ${address} --matches 1 --minutes 300 --pulse ~/evening-pages/pulse --crowd ${crowd} ${browserWords() && `'${browserWords()}'`}`)
   let said = ''
   for (const stream of [child.stdout!, child.stderr!]) stream.on('data', piece => (said = (said + String(piece)).slice(-3000)))
   const isOn = (): boolean => beats().slice(-10).filter(({ ran }) => ran > 300).length > 5

@@ -6,11 +6,13 @@
 //        address call the relays and open nothing themselves: then no relay has a key for them, and the two find each other over this computer. A - stands in the place of a second one that there is not. It puts there what each needs,
 //        starts it, leads them to each other, lets two pages play a short match by the address of the evening, and says "ready", or what is not. Then it stays, also when this window is closed, and says the address of the page for
 //        whoever sits beside the host. Once more, and what runs already is left as it is.
+//   node tools/evening-side.ts try ADDRESS   the short match once more, by this address: when a name leads to the first relay now
 //   node tools/evening-side.ts look     what it sees now, and what has been
 //   node tools/evening-side.ts stay     goes on looking, when this computer has started again
 //   node tools/evening-side.ts wipe     when all is over: fetches the matches that were played, ends everything, takes it away, and looks whether anything is left
 //
 //   --pages NAME:FOLDER   a fifth machine, which has the game in FOLDER, with Chromium: the two pages of the short match are there. Without NAME: on this one. Without --pages nobody has tried the evening
+//   --name https://NAME   the name by which people come, when its web server stands elsewhere and passes everything on to the first relay (docs/relay.md). The links have it, and the pages open their lines at the relays themselves
 //   --until TIME          until when the machines are rented
 //   --lead COMMAND        leads the name of the evening to the machine whose name stands behind it, as you would do it by hand. It is run when nobody has got to the first relay for a minute and the second one is well. Without it the page
 //                         beside the host has a new link for whoever comes then
@@ -24,7 +26,7 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import * as machine from './machine.ts'
@@ -48,6 +50,7 @@ interface Evening {
   browser: string
   lead: string
   ssh: string
+  name: string
   commit: string
   /** Of the machines, and of relays that call them. Of the two relays among themselves. Of each machine, for relays that it calls. Of the page beside the host. */
   key: string
@@ -121,7 +124,9 @@ class Side {
       for (const line of beat.log) this.cannot ||= CANNOT.exec(line)?.[1] ?? ''
       this.watch.hear(who, beat, Date.now())
     }, async asked => answer(asked, at(evening, who).url ?? '', page)))
-    this.timers = [setInterval(() => void (this.saying = this.watch.look(Date.now())), SECOND), ...all.map(who => setInterval(() => void this.knock(who), DOOR_EACH))]
+    const knocksAtName = (): Promise<void> => fetch(`${evening.name}/health`, { signal: AbortSignal.timeout(DOOR_WAITS), cache: 'no-store' }).then(async answer => ((await answer.json()) as { commit?: string }).commit === evening.commit, () => false)
+      .catch(() => false).then(isOurs => this.watch.name(isOurs, Date.now()))
+    this.timers = [...evening.name ? [setInterval(() => void knocksAtName(), DOOR_EACH)] : [], setInterval(() => void (this.saying = this.watch.look(Date.now())), SECOND), ...all.map(who => setInterval(() => void this.knock(who), DOOR_EACH))]
   }
   /** As somebody from outside. */
   private async knock(who: Who): Promise<void> {
@@ -182,7 +187,7 @@ function read(words: readonly string[], values: ReturnType<typeof options>['valu
   const before = existsSync(FILE) ? load() : null
   return {
     relays: [r1, r2] as Evening['relays'], machines: [m1, m2 ?? null], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
-    environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh),
+    environment: values.environment, browser: values.browser, lead: values.lead, ssh: values.ssh && resolve(values.ssh), name: values.name && new URL(values.name).origin,
     commit: relay.commitHere(), key: before?.key ?? random(32), relayKey: before?.relayKey ?? random(32), secrets: before?.secrets ?? [random(32), random(32)], secret: before?.secret ?? random(16),
   }
 }
@@ -194,19 +199,19 @@ async function bring(evening: Evening, isAnew: boolean): Promise<void> {
   const ofRelay = !isCalled ? key : second ? relayKey : null
   const calls = isCalled ? { relays: urlsOf(evening), secret: '' } : undefined, those = machines.flatMap(one => one ? [one] : [])
   /** By what it was made of. Anything else is put there anew. */
-  const stamp = (of: string): string => createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment])).digest('hex')
+  const stamp = (of: string): string => createHash('sha256').update(JSON.stringify([of, relays, machines, port, machinePort, sidePort, key, relayKey, secrets, environment, evening.name])).digest('hex')
   const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stamp(of)
   const put = (name: string, place: string, of: string): Promise<string> => on(name, `echo ${stamp(of)} > ${place}/stamp`)
   const packed = machine.packedCommit(), isPacked = packed !== '' && spawnSync('git', ['-C', root, 'diff', '--quiet', packed, commit, '--', 'rust', 'maps', 'tools/machine']).status === 0
   if (!isPacked) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
   await relay.withRepository(async repository => {
-    const words = (of: string): string[] => [String(port), '--proxy', `--side=${sidePort}`, `--machines=${isCalled ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)}`, ...of ? [of] : []]
+    const words = (of: string, own: string): string[] => [String(port), '--proxy', ...evening.name ? [`--own=${own}`, `--name=${evening.name}`] : [], `--side=${sidePort}`, `--machines=${isCalled ? those.map((_, i) => machine.wordOf(secrets[i]!)).join('+') : machine.addressesOf(those, machinePort)}`, ...of ? [of] : []]
     // Each of them for itself, and all at the same time.
     const results = await Promise.allSettled([
       ...relays.flatMap(relay => relay ? [relay] : []).map(async ({ name }, i) => {
         if (!(await runs(name, relay.PLACE, commit))) {
           console.log(`${name}: puts the relay there, and makes the page`)
-          await relay.put(name, repository, ofRelay, words(i === 1 ? `--first=${first.url}` : second ? `--second=${second.url}` : ''), environment)
+          await relay.put(name, repository, ofRelay, words(i === 1 ? `--first=${first.url}` : second ? `--second=${second.url}` : '', relays[i]!.url), environment)
           await put(name, relay.PLACE, commit)
         }
         await relay.start(name)
@@ -253,7 +258,7 @@ export function lacking({ beats, isOpen, until, now, absent = [] }: { beats: Rea
     const seen = beat.relay?.processes.map(({ seen }) => seen) ?? []
     if (seen.some(each => each === null)) all.push(`${name}: one of its processes does not answer.`)
     for (const [i, which] of (['machine1', 'machine2'] as const).entries()) if (!absent.includes(which) && seen.some(each => each && each.machines[i] === null)) all.push(`${name} does not reach ${NAMES[which].toLowerCase()}.`)
-    if (who === 'relay1' && seen.some(each => each?.hasSecond === false)) all.push('The first relay does not reach the second one.')
+    if (isRelay(who) && !absent.includes(who === 'relay1' ? 'relay2' : 'relay1') && seen.some(each => each?.hasSecond === false)) all.push(`${name} does not reach the other one.`)
   }
   if (until === null) all.push('Nobody has said until when the machines are rented (--until).')
   else if (until - now < HOURS * HOUR) all.push(`The machines end at ${new Date(until).toISOString().slice(11, 16)}Z, in less than ${HOURS} hours.`)
@@ -261,10 +266,10 @@ export function lacking({ beats, isOpen, until, now, absent = [] }: { beats: Rea
 }
 
 /** Two pages play a short match by the address of the evening. Gives what was wrong with it. */
-async function play({ relays, machines, pages, browser, commit }: Evening, side: Side): Promise<string[]> {
+async function play({ relays, machines, pages, browser, commit }: Evening, side: Side, address = relays[0].url): Promise<string[]> {
   const hasSecond = machines[1] !== null
   if (!pages) return ['Nobody has played by the address of the evening (--pages).']
-  const words = ['tools/hostedroom.ts', pages.folder, '--at', relays[0].url, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
+  const words = ['tools/hostedroom.ts', pages.folder, '--at', address, '--matches', '1', '--minutes', '1', ...(browser ? [`--browser=${browser}`] : [])], seen: string[] = []
   const hear = (line: string): void => {
     // What the robots think is for whoever looks for a fault of theirs.
     if (!line.trimStart().startsWith('[')) console.log(`  ${line}`)
@@ -340,6 +345,20 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   process.exitCode = all.length === 0 ? 0 : 1
 }
 
+/** By a name that leads to the first relay now. Nobody looks after the evening meanwhile, so it is for the time before people come. */
+async function tryBy(address: string): Promise<void> {
+  const evening = load(), { origin } = new URL(address)
+  endKeeper()
+  const side = new Side(evening)
+  await sleep(5 * SECOND)
+  const wrong = await play(evening, side, origin), page = `${origin}/side/${evening.secret}`
+  if (!await fetch(`${page}/now`, { signal: AbortSignal.timeout(DOOR_WAITS) }).then(answer => answer.ok, () => false)) wrong.push(`The page beside the host is not there by ${origin}.`)
+  side.close()
+  keep()
+  console.log(wrong.length === 0 ? `\nready, by ${origin} too. The page for whoever helps the host: ${page}` : `\nNOT READY BY ${origin}:\n${wrong.map(text => `- ${text}`).join('\n')}`)
+  process.exitCode = wrong.length === 0 ? 0 : 1
+}
+
 // Staying
 
 /** In a session of its own, and started again after a fault. */
@@ -359,7 +378,10 @@ async function stay(): Promise<void> {
   const side = new Side(load())
   process.on('uncaughtException', error => log(`A fault of the program that watches: ${reason(error)}`))
   log('Somebody watches from now on.')
-  setInterval(() => writeFileSync(NOW, JSON.stringify({ at: Date.now(), ...side.saying, ...side.watch.state })), SECOND)
+  setInterval(() => {
+    writeFileSync(`${NOW}.new`, JSON.stringify({ at: Date.now(), ...side.saying, ...side.watch.state }))
+    renameSync(`${NOW}.new`, NOW)
+  }, SECOND)
   await side.mend()
 }
 function look(): void {
@@ -393,7 +415,7 @@ const options = () => parseArgs({
   allowPositionals: true,
   options: {
     pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '47090' },
-    lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
+    lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, name: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
   },
 })
 if (process.argv[1] === import.meta.filename) {
@@ -401,6 +423,7 @@ if (process.argv[1] === import.meta.filename) {
   try {
     if (command === 'up') await up(words, values)
     else if (command === 'look') look()
+    else if (command === 'try' && words[0]) await tryBy(words[0])
     else if (command === 'stay' && words[0] === 'inside') await stay()
     else if (command === 'stay') {
       load()
@@ -408,7 +431,7 @@ if (process.argv[1] === import.meta.filename) {
       keep()
       console.log('It watches, also when this window is closed.')
     } else if (command === 'wipe') await wipe()
-    else throw new Error('usage: node tools/evening-side.ts up ... | look | stay | wipe, see its head')
+    else throw new Error('usage: node tools/evening-side.ts up ... | try ADDRESS | look | stay | wipe, see its head')
   } catch (error) {
     console.error(reason(error))
     process.exitCode = 1

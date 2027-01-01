@@ -47,7 +47,7 @@ class Trial {
     return {
       at: this.now, answers: isWell ? 3 : null, silent: 0, log: [], disk: { free: this.free, all: 100_000 }, memory: { free: 9000, all: 16_000 }, waits: 1,
       programs: is === 'dead' ? [] : [{ pid: 1, part: 'keeper', age: 999 }, ...(is === 'loop' ? [] : [{ pid: 2, part: 'program' as const, age: 999 }])],
-      ...(isWell && isRelay && { relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen: { rooms: this.roomAt === who ? [room] : [], machines: states, hasSecond: who === 'relay1' ? isWatched('relay2') : null } }] } }),
+      ...(isWell && isRelay && { relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen: { rooms: this.roomAt === who ? [room] : [], machines: states, hasSecond: isWatched(who === 'relay1' ? 'relay2' : 'relay1') } }] } }),
       ...(isWell && !isRelay && { machine: { leads: this.leads === who, hasOther: true, wrote: 1 } }),
     }
   }
@@ -145,6 +145,19 @@ test('where there is no second relay nobody is told that it takes over', () => {
   assert.deepEqual(trial.run(20), { colour: 'wait', text: 'Nobody can play at the moment. We are at it, and the match goes on by itself. Nobody should close the page.' })
   trial.is.relay1 = 'well'
   assert.equal(trial.run(2).text, 'The first relay was gone for 21 seconds and is back. 64 of 64 are here.')
+})
+
+test('when the name of the evening leads elsewhere those who play go on, and the page has a link without it', () => {
+  const trial = new Trial()
+  trial.watch.name(false, trial.now)
+  assert.equal(trial.run(20).colour, 'well', 'it has not been led here yet')
+  trial.watch.name(true, trial.now)
+  trial.run(10)
+  trial.watch.name(false, trial.now)
+  const { colour, button } = trial.run(20)
+  assert.deepEqual([colour, button?.link], ['wait', 'https://a/gocode'])
+  trial.watch.name(true, trial.now)
+  assert.equal(trial.run(3).colour, 'well')
 })
 
 test('the machine that leads dies: the other one takes over, and the log says it', () => {
@@ -259,7 +272,7 @@ test('before the evening everything that is missing is a sentence', () => {
   beats.delete('machine2')
   isOpen.set('relay2', false)
   assert.deepEqual(lacking({ beats, isOpen, until, now: 0 }), [
-    'The first relay has only 0.9 GB free on its disk. 5 are needed.', 'The first relay: Everybody comes from one address.', 'The first relay does not reach the second machine.', 'The first relay does not reach the second one.',
+    'The first relay has only 0.9 GB free on its disk. 5 are needed.', 'The first relay: Everybody comes from one address.', 'The first relay does not reach the second machine.', 'The first relay does not reach the other one.',
     'The second relay does not answer at its address: what stands before it does not lead there.', 'The second machine cannot be reached by ssh, or has no Node 24.',
   ])
 })

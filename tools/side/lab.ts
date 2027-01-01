@@ -27,7 +27,7 @@ export const run = (program: string, ...words: string[]): string => execFileSync
 const docker = (...words: string[]): string => run('docker', ...words)
 const box = (name: Name): string => `evening-lab-${name}`
 /** Where they stand on several machines: EVENING_LAB=r1=NAME,side=NAME, by the names of those for ssh. */
-const machines = new Map((process.env.EVENING_LAB ?? '').split(',').filter(Boolean).map(word => word.split('=') as [Name, string]))
+const machines = new Map((process.env.EVENING_LAB ?? '').split(',').filter(word => word.includes('=')).map(word => word.split('=') as [Name, string]))
 const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`
 /** The command for a program on the machine on which this one stands. */
 export const commandAt = (name: Name, ...words: string[]): [string, string[]] => {
@@ -38,11 +38,23 @@ const runAt = (name: Name, ...words: string[]): string => {
   const [program, rest] = commandAt(name, ...words)
   return run(program, ...rest)
 }
-/** A program on one of them, and what it prints. */
-export const inside = (name: Name, ...words: string[]): string => runAt(name, 'docker', 'exec', box(name), ...words)
+/** With EVENING_LAB=real it is no lab but the evening that `evening-side.ts up` has made ready from here, on machines of its own (breaks.ts). */
+interface Real { relays: ({ name: string; url: string } | null)[]; machines: ({ name: string } | null)[]; pages: { name: string; folder: string }; ssh: string }
+const real = process.env.EVENING_LAB === 'real' ? JSON.parse(readFileSync(join(root, 'build/evening-side/evening.json'), 'utf8')) as Real : null
+/** Where the evening is, and where the pages find the game. */
+export const address = real ? real.relays[0]!.url : 'https://r1.evening.test', game = real ? real.pages.folder : '/game'
+const realName = (name: Name): string => name === 'pages' ? real!.pages.name : [...real!.relays, ...real!.machines][FOUR.indexOf(name as 'r1')]!.name
+/** The command for a program on one of them. */
+export const commandOf = (name: Name, ...words: string[]): [string, string[]] => !real ? commandAt(name, 'docker', 'exec', '-e', 'PLAYWRIGHT_BROWSERS_PATH=/browsers', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box(name), ...words)
+  : name === 'side' ? [words[0]!, words.slice(1)] : ['ssh', [...real.ssh ? ['-F', real.ssh] : [], '-o', 'BatchMode=yes', realName(name), words.map(quote).join(' ')]]
+/** What it prints. */
+export function inside(name: Name, ...words: string[]): string {
+  const [program, rest] = commandOf(name, ...words)
+  return run(program, ...rest)
+}
 /** The same, and it may fail. */
 export function tryInside(name: Name, ...words: string[]): string {
-  const [program, rest] = commandAt(name, 'docker', 'exec', box(name), ...words)
+  const [program, rest] = commandOf(name, ...words)
   return spawnSync(program, rest, { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout ?? ''
 }
 
@@ -125,7 +137,7 @@ export function makeKeys(keys: string): void {
 }
 
 /** With these the browsers take our certificate. */
-export const browserWords = (): string => `--browser=--ignore-certificate-errors-spki-list=${inside('side', 'bash', '-c', 'openssl x509 -in /lab/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')}`
+export const browserWords = (): string => real ? '' : `--browser=--ignore-certificate-errors-spki-list=${inside('side', 'bash', '-c', 'openssl x509 -in /lab/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')}`
 /** The words for `up` on ours. */
 function words(isCalling: boolean): string[] {
   return [...FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
@@ -138,10 +150,10 @@ export function side(...given: string[]): number {
   return spawnSync(program, rest, { stdio: 'inherit' }).status ?? 1
 }
 /** What that program writes down. */
-export const written = (file: 'log' | 'now.json' | 'evening.json'): string => tryInside('side', 'cat', `/repository/build/evening-side/${file}`)
+export const written = (file: 'log' | 'now.json' | 'evening.json'): string => tryInside('side', 'cat', `${real ? root : '/repository'}/build/evening-side/${file}`)
 /** Whether the page beside the host is there by this relay. */
 export const hasPage = (name: 'r1' | 'r2'): boolean =>
-  tryInside('pages', 'curl', '-sk', '-m', '2', `https://${name}.evening.test/side/${(JSON.parse(written('evening.json')) as { secret: string }).secret}/now`).startsWith('{')
+  tryInside('pages', 'curl', '-sk', '-m', '2', `${real ? real.relays[name === 'r1' ? 0 : 1]?.url : `https://${name}.evening.test`}/side/${(JSON.parse(written('evening.json')) as { secret: string }).secret}/now`).startsWith('{')
 
 if (process.argv[1] === import.meta.filename) {
   const [command, ...rest] = process.argv.slice(2)

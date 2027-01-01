@@ -65,7 +65,7 @@ fetches the orders of the last ten matches into `build/evening-side/past`, witho
 
 ## What does not stand twice
 
-- After the second relay has taken over nothing stands by for it, also when the first one is there again. When its program ends the room is back after some seconds, and when its machine ends the room is gone.
+- What has taken over stands alone until the other one is there again. A machine that is gone for good nobody can start from here: then the evening goes on with one of its kind.
 - This program itself. When its computer ends nobody mends anything until somebody starts it again.
 
 ## Try it, and break it
