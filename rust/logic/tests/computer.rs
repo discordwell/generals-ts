@@ -550,3 +550,21 @@ fn among_many_it_grows() {
         }
     }
 }
+
+/// Among many everybody who is not too far away turns on a giant, though others are nearer. Among few the nearest is the enemy, whoever grows.
+#[test]
+fn among_many_all_turn_on_a_giant() {
+    for players in [8, 9] {
+        let mut s = among((FAST, 60), players);
+        let (near, giant) = (s.w.the::<PlayerList>().getNthPlayer(2), s.w.the::<PlayerList>().getNthPlayer(3));
+        s.put("Center", 2, 0.0, 1000.0);
+        s.put("Soldier", 2, 0.0, 1100.0);
+        for i in 0..12 {
+            s.put("Center", 3, -1000.0 - 60.0 * (i % 4) as Real, -1000.0 - 60.0 * (i / 4) as Real);
+        }
+        s.put("Soldier", 3, -900.0, -900.0);
+        (0..12 * 60).for_each(|_| logic::update(&mut s.w));
+        let me = s.me;
+        assert_eq!(s.w.now(me, |w| Player::getCurrentEnemy(w, me)), Some(if players == 9 { giant } else { near }), "{players} players")
+    }
+}

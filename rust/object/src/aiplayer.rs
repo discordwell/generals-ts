@@ -257,6 +257,9 @@ fields! {
         m_goal: Coord3D, state;
         /// It has been called back, since the base is in danger.
         m_isHome: bool, state;
+        /// Where its middle has been, and since when
+        m_stoodAt: Coord3D, state;
+        m_stoodSince: u32, state;
     }
 }
 fields! {
