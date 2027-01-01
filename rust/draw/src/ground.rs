@@ -957,7 +957,11 @@ impl Ground {
             }
             if program.places[9] >= 0 {
                 let [across, up, [x, y, z, _]] = self.grown.way;
-                let [a, b, c] = self.land.said(&self.heights, step, &self.own, enhance.lively, self.sun.level(), self.sun.towards()[2]);
+                let [a, b, c] = if enhance.has(0, Without::Green) {
+                    self.land.said(&self.heights, step, &self.own, enhance.lively, self.sun.level(), self.sun.towards()[2])
+                } else {
+                    [[0.0; 4]; 3]
+                };
                 gl::uniform4fv(program.places[9], &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], a, b, c]);
             }
             if program.places[10] >= 0 {

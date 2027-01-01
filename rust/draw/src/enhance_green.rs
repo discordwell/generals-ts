@@ -25,7 +25,7 @@ const LONGEST: f32 = 1.3;
 pub const LOWEST: f32 = 14.0;
 
 /// How much of all this there is in each of the three ways of enhance_ground.rs. Which of them players get: 1, 2 or 3
-const MUCH: [f32; 3] = [0.55, 0.85, 1.0];
+const MUCH: [f32; 3] = [0.5, 0.85, 1.2];
 const USUAL: usize = 2;
 
 /// Flakes of a weather sway and fall at 3 or 4 units in a second, drops at 25.
@@ -91,9 +91,9 @@ impl Land {
         // A low sun finds the dew.
         let dew = if self.hour == Hour::Night { 0.0 } else { smooth(0.8, 0.45, sun) * if self.hour == Hour::Noon { 0.4 } else { 1.0 } };
         [
-            [layer(Kind::Litter), much, self.wet, self.rain],
+            [layer(Kind::Litter), much, self.wet * (0.3 + 0.82 * much).min(1.2), self.rain],
             // By night the land is dark enough without the rain.
-            [if self.hour == Hour::Morning { much } else { 0.0 }, low, much * dew, if self.hour == Hour::Night { 0.5 } else { 1.0 }],
+            [if self.hour == Hour::Morning { much } else { 0.0 }, low, much * dew, if self.hour == Hour::Night { 0.35 } else { 1.0 }],
             [sky[0], sky[1], sky[2], layer(Kind::Earth)],
         ]
     }
@@ -459,7 +459,7 @@ vec4 grownAt(vec2 place) {
 
 void strew(inout Soil soil, float whose, float much) {
   if (whose < 0. || green[3].x < 0.) return;
-  much = smoothstep(.1, .88, much + .5 * ragged + .3 * (.5 - soil.height)) * green[3].y * likesOf(whose).x * (1. - soil.snow);
+  much = smoothstep(.1, .8, much + .5 * ragged + .3 * (.5 - soil.height)) * green[3].y * likesOf(whose).x * (1. - soil.snow);
   if (much < .01) return;
   const float SCALE = 1. / EXTENT;
   vec2 turned = vec2(.8 * world.x - .6 * world.y, .6 * world.x + .8 * world.y) * SCALE;
@@ -479,11 +479,11 @@ void strew(inout Soil soil, float whose, float much) {
 
 void churn(inout Soil soil, float whose, float many) {
   float gives = likesOf(whose).y * (1. - soil.snow);
-  float much = smoothstep(.3, .78, many + .45 * ragged + .3 * (.5 - soil.height) - .25 * (1. - green[3].z) * (1. - gives)) * min(gives * 1.5, 1.);
+  float much = smoothstep(.3, .78, many + .45 * ragged + .3 * (.5 - soil.height) - .25 * (1. - green[3].z) * (1. - gives)) * min(gives * 1.5, 1.) * min(1.2 * green[3].y, 1.);
   if (much < .01 || green[5].w < 0.) return;
   vec4 look; vec2 slope;
   lay(vec3(world.yx * .0135, green[5].w), right.yx * .0135, down.yx * .0135, look, slope);
-  float bright = mix(dot(soil.colour, vec3(.3, .59, .11)), .27, .6) * mix(1., .72, green[3].z);
+  float bright = mix(dot(soil.colour, vec3(.3, .59, .11)), .27, .6) * mix(1., .86, green[3].z);
   vec3 mud = bright * vec3(1.2, .96, .68) * max(.4, 1. + .3 * (look.x * 2. - 1.) + .3 * (look.w * 2. - 1.) + .2 * ragged);
   soil.colour = mix(soil.colour, mud, much);
   soil.lean = mix(soil.lean, vec3(-.8 * slope.yx, 0.), much);
@@ -509,7 +509,8 @@ float rainOn(inout Soil soil, vec4 likes, float bed, float many) {
   float from = 1.06 - .42 * likes.z * wet, pool = smoothstep(from, from + .1, low) * smoothstep(.955, .99, up.z) * step(.02, wet);
   // Blades stand out of it.
   pool *= 1. - .8 * likes.w * smoothstep(.35, .7, soil.height);
-  soil.colour *= mix(vec3(1.), mix(vec3(.84, .85, .87), vec3(.66, .66, .67), likes.y), wet * green[4].w * (1. - worldAndWet.w)) * (1. - .2 * wet * smoothstep(from - .12, from, low));
+  // Not as dark as wet earth is: dark tanks have to stand out on it (tools/draw/outline.ts).
+  soil.colour *= mix(vec3(1.), mix(vec3(.90, .91, .93), vec3(.77, .77, .78), likes.y), wet * green[4].w * (1. - worldAndWet.w)) * (1. - .2 * wet * smoothstep(from - .12, from, low));
   soil.colour = mix(soil.colour, soil.colour * .6 + vec3(.02, .018, .014), pool);
   soil.lean *= 1. - .93 * pool;
   return pool;

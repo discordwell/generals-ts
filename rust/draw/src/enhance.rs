@@ -36,6 +36,8 @@ pub enum Without {
     Lamps = 256,
     /// Form and light of snow, what lies on things and what is thrown up: enhance_snow.rs
     Snow = 512,
+    /// What trees, rain, lit windows, the morning and many vehicles do to the ground: enhance_green.rs
+    Green = 1024,
 }
 
 impl Enhance {
@@ -46,7 +48,7 @@ impl Enhance {
             shapes: number >> 4 & 15,
             light: number & 15,
             strength,
-            without: number >> 12 & 0x1ff | (number >> 23 & 1) << 9,
+            without: number >> 12 & 0x1ff | (number >> 23 & 3) << 9,
             lively: number >> 21 & 3,
         }
     }

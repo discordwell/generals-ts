@@ -704,7 +704,7 @@ impl Scene {
     pub fn air(&self) -> Vector {
         match &self.ground {
             Some(ground) if self.is_clear() => ground.winter.air(ground.light()),
-            Some(ground) if ground.own.is_on(self.enhance) => ground.land.on_roads(),
+            Some(ground) if ground.own.is_on(self.enhance) && self.enhance.has(0, Without::Green) => ground.land.on_roads(),
             _ => [0.0; 3],
         }
     }
@@ -884,6 +884,10 @@ impl Scene {
         ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
         ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
+        if !self.enhance.has(0, Without::Green) {
+            ground.grown = Pressed::default();
+            return;
+        }
         let hour = self.weather.hour();
         self.green.lit.clear();
         for group in self.frames.groups.iter().filter(|group| hour == Hour::Night && group.marks & STANDS != 0) {

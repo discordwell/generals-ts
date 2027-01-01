@@ -642,8 +642,11 @@ pub const PIXEL_COLOUR: &str = "
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
+    vec4 others = likesOf(secondClass[0].z);
+    // One meadow goes over into another without an edge.
+    k = mix(k, smoothstep(0., 1., colour.a + 1.6 * colour.a * (1. - colour.a) * ragged), likes.w * others.w);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
-    likes = mix(likes, likesOf(secondClass[0].z), k);
+    likes = mix(likes, others, k);
     dry = mix(dry, dryOf(secondClass), k);
   }
 #else
