@@ -50,6 +50,10 @@ impl Enhance {
             lively: number >> 21 & 3,
         }
     }
+    /// Nothing of the better graphics is on.
+    pub fn is_original(&self) -> bool {
+        self.pictures == 0 && self.shapes == 0 && self.light == 0
+    }
     /// Whether the light has this step, and this part of it.
     pub fn has(&self, step: u32, part: Without) -> bool {
         self.light >= step && self.without & part as u32 == 0

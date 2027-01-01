@@ -54,7 +54,10 @@ pub const DRIVES: u32 = 1 << 26;
 pub const BARE: u32 = 1 << 27;
 /// The shroud does not darken it: `Look::stays_bright`
 pub const BRIGHT: u32 = 1 << 28;
-const NAMES: [(u32, &str); 21] = [
+/// Nobody sees through its unit here: `Scene::draw_twice`
+pub const WHOLE: u32 = 1 << 29;
+const NAMES: [(u32, &str); 22] = [
+    (WHOLE, "WHOLE"),
     (BRIGHT, "BRIGHT"),
     (BARE, "BARE"),
     (DRIVES, "DRIVES"),
@@ -91,7 +94,7 @@ pub const SET_SIZE: usize = 7;
 pub struct Picture {
     /// Rows. A place times these is what the card wants.
     pub camera: [[f32; 4]; 4],
-    /// `View::place`
+    /// `View::place`, and in its third place whether units stand as in whole frames of their animations
     pub place: [f32; 4],
     /// Place of the camera; how far the picture is on its way from one frame of the logic to the next
     pub eye: [f32; 4],
@@ -171,9 +174,10 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
   float frames = float(unit.w >> 16), last = uintBitsToFloat((unit.y >> 31) == 0u ? old0.w : now0.w), step = uintBitsToFloat(now0.w) - last;
   step -= frames * round(step / frames); // The first frame follows the last one.
   float at = last + step * phase;
+  if (screen.z > 0. && (unit.w & 32768u) != 0u) at = roundEven(at); // Anim_Update_Without_Interpolation
   at -= frames * floor(at / frames);
   float whole = min(floor(at), frames - 1.), part = at - whole;
-  uint stride = unit.w & 65535u, next = part == 0. ? uint(whole) : uint(whole) + 1u;
+  uint stride = unit.w & 32767u, next = part == 0. ? uint(whole) : uint(whole) + 1u;
   Bone a = boneAt(unit.z + uint(whole) * stride + bone), b = boneAt(unit.z + (float(next) >= frames ? 0u : next) * stride + bone);
 #endif
   vec4 turn = between(a.turn, b.turn, part);
@@ -247,7 +251,11 @@ void main() {
   int set = int((now2.w >> 8) & 255u) * 7;
   uint house = now2.w & 255u;
   bool isHouse = (marks & 1u) != 0u && house != 0u; // The first one is nobody's.
+#ifdef WHOLE
+  float opacity = 1.;
+#else
   float opacity = float(now2.y >> 16) / 65535.;
+#endif
   bool isVeiled = opacity < 1.;
   vec4 base = isVeiled && (marks & 16u) != 0u ? vec4(diffuse.rgb, opacity) : diffuse;
   if (isVeiled && (marks & 32u) != 0u) base.rgb = vec3(opacity);

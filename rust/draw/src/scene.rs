@@ -26,8 +26,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture,
-    Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN,
+    Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
@@ -158,6 +158,8 @@ pub struct Item {
     level: u32,
     /// How many others have to be there before: `layers`
     layer: u32,
+    /// `Scene::draws_twice`
+    is_twice: bool,
     instance: Instance,
 }
 
@@ -244,6 +246,8 @@ pub struct Scene {
     is_glowing: bool,
     /// The same for `Light::begin_glare`
     is_glaring: bool,
+    /// What is drawn now belongs to somebody whom one can see through, and is drawn as if one could not.
+    is_opaque: bool,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -345,6 +349,7 @@ impl Scene {
             light: Light::default(),
             is_glowing: false,
             is_glaring: false,
+            is_opaque: false,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
@@ -403,8 +408,11 @@ impl Scene {
     }
 
     /// All bones of each frame, where they are in the model. The number it gets is that of `Unit::animation`.
-    pub fn add_animation(&mut self, model: u32, poses: &[Pose]) -> Option<u32> {
-        Some(self.models.get_mut(model as usize)?.add_animation(poses, &mut self.poses))
+    pub fn add_animation(&mut self, model: u32, poses: &[Pose], is_whole: bool) -> Option<u32> {
+        let model = self.models.get_mut(model as usize)?;
+        let number = model.add_animation(poses, &mut self.poses);
+        model.animations[number as usize].is_whole = is_whole;
+        Some(number)
     }
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
@@ -527,6 +535,7 @@ impl Scene {
                 is_sampled,
                 glows: !is_solid && enhance.has(enhance_light::TOUCH, Without::Glow),
                 glares: is_solid && enhance.has(enhance_light::EDGES, Without::Glare),
+                is_opaque: false,
             };
             for is_round in [false, true].into_iter().take(1 + (enhance.shapes > 0) as usize) {
                 let traits = traits_of(look, self.body(look, *model, is_round, false), false, lit);
@@ -807,7 +816,7 @@ impl Scene {
                 self.is_glowing = self.light.begin_glow();
                 self.draw_stages(&[Stage::Levels], |_| true, false);
                 self.draw_veiled();
-                if !self.is_original() {
+                if !self.enhance.is_original() {
                     self.draw_glowing();
                 }
                 if self.effects.is_empty() {
@@ -957,9 +966,10 @@ impl Scene {
         }
     }
 
-    /// Nothing of the better graphics is on.
-    fn is_original(&self) -> bool {
-        self.enhance.pictures == 0 && self.enhance.shapes == 0 && self.enhance.light == 0
+    /// Whom one can see through is drawn later, but where a building is in the picture the original draws him here too, without a colour, for the marks in the stencil buffer (`flushOccludedObjectsIntoStencil`). What of him
+    /// has a level or is sorted only goes into a list then, and comes out of it with its colour and whole: so the lamp of a hidden motorcycle is twice as bright beside a building.
+    fn draws_twice(&self, group: &Group) -> bool {
+        self.has_both && self.enhance.is_original() && group.marks & SHINES_THROUGH != 0
     }
 
     /// What nobody sees through. If somebody may stand behind a building, then the buildings come last, and the stencil buffer knows where they cover him: there his silhouette is laid over them.
@@ -967,7 +977,7 @@ impl Scene {
     /// Of an enemy who hides and was found only the heat is seen, and that writes no depth. In the original it has its turn here, so that shadows, trees and buildings lie over it, also those behind him.
     fn draw_solid(&mut self) {
         const STAGES: [Stage; 2] = [Stage::Solid, Stage::Edges];
-        let heat_is_first = self.is_original() && self.runs.iter().any(|runs| runs[Seen::Glowing as usize].all().count > 0);
+        let heat_is_first = self.enhance.is_original() && self.runs.iter().any(|runs| runs[Seen::Glowing as usize].all().count > 0);
         if self.behind.is_empty() {
             let has_both = self.has_both;
             self.draw_stages(&STAGES, |group| !heat_is_first || !has_both || group.marks & HIDES == 0, false);
@@ -1039,6 +1049,11 @@ impl Scene {
                     if stage == Stage::Levels {
                         // The original draws them later, when it no longer knows that only the heat is wanted.
                         self.draw_run(&mut state, &look, model, batch, level, false, runs[number][Seen::Glowing as usize].of(level));
+                        if self.draws_twice(&self.frames.groups[number]) {
+                            self.is_opaque = true;
+                            self.draw_run(&mut state, &look, model, batch, level, false, runs[number][Seen::Veiled as usize].of(level));
+                            self.is_opaque = false;
+                        }
                     }
                 }
                 if level < OURS || stage != Stage::Solid {
@@ -1229,6 +1244,7 @@ impl Scene {
             let model = group.model;
             let runs = SEEN.map(|seen| {
                 let sorted = if seen == Seen::Glowing { &[][..] } else { &self.last_turns[model] };
+                let is_twice = seen == Seen::Veiled && group.marks & SHINES_THROUGH != 0;
                 let first = self.instances.len();
                 for at in group.range(seen) {
                     let sphere = between(&self.frames.spheres[at], view.phase);
@@ -1256,7 +1272,7 @@ impl Scene {
                         );
                         let seen = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
                         let place = cover(seen, ball[3] * unit.scale, wide);
-                        self.items.push(Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, instance });
+                        self.items.push(Item { place, depth: seen[3], turn, level: level as u32, run: 0, layer: 0, is_twice, instance });
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
@@ -1266,6 +1282,13 @@ impl Scene {
             self.runs.push(runs);
         }
         self.visible = self.instances.len();
+        let has =
+            |mark: u8| self.frames.groups.iter().zip(&self.runs).any(|(group, runs)| group.marks & mark != 0 && runs.iter().any(|runs| runs.all().count > 0));
+        self.has_both = has(HIDES) && has(SHINES_THROUGH);
+        if self.has_both && self.enhance.is_original() {
+            let twice: Vec<Item> = self.items.iter().filter(|item| item.is_twice).copied().collect();
+            self.items.extend(twice);
+        }
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
         self.effects.own.is_chosen = self.enhance.pictures >= 1;
@@ -1300,8 +1323,6 @@ impl Scene {
     fn choose_behind(&mut self, wide: f32) {
         self.behind.clear();
         let groups = &self.frames.groups;
-        let has = |mark: u8| groups.iter().zip(&self.runs).any(|(group, runs)| group.marks & mark != 0 && runs.iter().any(|runs| runs.all().count > 0));
-        self.has_both = has(HIDES) && has(SHINES_THROUGH);
         if !self.has_both {
             return;
         }
@@ -1350,7 +1371,7 @@ impl Scene {
         let four = |[x, y, z]: Vector, w: f32| [x, y, z, w];
         let mut picture = Picture {
             camera: view.camera,
-            place: view.place,
+            place: [view.place[0], view.place[1], self.enhance.is_original() as u32 as f32, view.place[3]],
             eye: four(view.eye, view.phase),
             right: four(view.right, view.time * 0.001 % 100.0),
             up: four(view.up, if self.light.has(enhance_light::TOUCH, Without::Lamps) { self.frames.lights.len().min(LIGHTS) as f32 } else { 0.0 }),
@@ -1410,6 +1431,7 @@ impl Scene {
             is_sampled: self.light.is_sampled(),
             glows: self.is_glowing,
             glares: self.is_glaring,
+            is_opaque: self.is_opaque,
         };
         let traits = traits_of(look, self.body(look, model, is_round, is_hung), is_veiled, lit);
         let program = self.programs.entry(traits).or_insert_with(|| {
@@ -1484,16 +1506,18 @@ struct Lit {
     is_sampled: bool,
     glows: bool,
     glares: bool,
+    is_opaque: bool,
 }
 
 /// What the program of a part of a unit has to do. `body`: what its model and its skin ask for, `Scene::body`
-fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter, is_sampled, glows, glares }: Lit) -> Traits {
+fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter, is_sampled, glows, glares, is_opaque }: Lit) -> Traits {
     let traits = [
         (look.alpha_test, ALPHA_TEST),
         (look.detail_kind == 2, DETAIL_SCALE),
         (look.detail_kind == 4, DETAIL_ADD),
         (look.detail_alpha, DETAIL_ALPHA),
         (look.stays_bright, BRIGHT),
+        (is_opaque, WHOLE),
         (is_veiled && !look.adds, VEILED),
         (is_fine, FINE),
         (is_fine && !look.is_solid(), BARE),
@@ -1634,7 +1658,7 @@ mod tests {
                 is_shape: true,
                 stays_bright: stage == Stage::Sorted,
             };
-            let lit = Lit { is_fine: true, has_matter: false, is_sampled: true, glows: false, glares: true };
+            let lit = Lit { is_fine: true, has_matter: false, is_sampled: true, glows: false, glares: true, is_opaque: false };
             traits_of(&look, 0, false, lit).0 & BARE == 0
         };
         let (hull, fence, straw) = ((Stage::Solid, Blend::None), (Stage::Edges, Blend::None), (Stage::Edges, Blend::Alpha));

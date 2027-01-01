@@ -58,12 +58,12 @@ pub extern "C" fn add_model() -> i32 {
     with(|scene, block| ModelParts::read(&mut Words(block)).map_or(-1, |parts| scene.add_model(&parts) as i32))
 }
 
-/// Its number, or -1
+/// Its number, or -1. Behind the poses there may be one word more, above 0 if the original shows only whole frames of it.
 #[unsafe(no_mangle)]
 pub extern "C" fn add_animation(model: u32) -> i32 {
     with(|scene, block| {
-        let poses = rows::<Pose>(block, block.len() * 4 / size_of::<Pose>())?.0;
-        scene.add_animation(model, poses)
+        let (poses, more) = rows::<Pose>(block, block.len() * 4 / size_of::<Pose>())?;
+        scene.add_animation(model, poses, more.first().is_some_and(|&word| word != 0))
     })
     .map_or(-1, |number| number as i32)
 }

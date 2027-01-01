@@ -16,6 +16,8 @@ const BONES_A_ROW: usize = 1024;
 const LEAP: f32 = 50.0;
 /// In `Instance::before`: the animation has begun with this frame.
 const HAS_BEGUN: u32 = 1 << 31;
+/// In `Instance::more`: `Animation::is_whole`
+const IS_WHOLE: u32 = 1 << 15;
 const NONE: u32 = u32::MAX;
 
 /// What the shader gets of a unit: where everything of it stands.
@@ -26,7 +28,7 @@ pub struct Instance {
     pub before: u32,
     /// The first bone of the first frame of the animation, or the first bone now
     pub bones: u32,
-    /// Bones of a frame, and in the upper half how many frames there are; or the first bone before
+    /// Bones of a frame, with `IS_WHOLE`, and in the upper half how many frames there are; or the first bone before
     pub more: u32,
 }
 
@@ -339,7 +341,7 @@ impl Frames {
             } else {
                 let animation = model.animations.get(unit.animation as usize).unwrap_or(&model.animations[0]);
                 instance.bones = animation.base;
-                instance.more = model.seen.len() as u32 | animation.frames << 16;
+                instance.more = model.seen.len() as u32 | if animation.is_whole { IS_WHOLE } else { 0 } | animation.frames << 16;
                 if !(has_same_bones && unit_before.animation == unit.animation) {
                     instance.before |= HAS_BEGUN;
                 }

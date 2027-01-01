@@ -182,6 +182,29 @@ fn who_hides_and_was_found_shines_through_a_building() {
     }
 }
 
+/// The lamp of a motorcycle that hides has its turn twice where a building is in the picture, with the original's graphics alone.
+#[test]
+fn glass_of_who_hides_is_drawn_twice_beside_a_building() {
+    let mut scene = Scene::new();
+    let mut lamp = parts(&tank([1, 1, 2], true)).unwrap();
+    lamp.meshes[1].flags |= draw::model::SORT;
+    scene.add_model(&lamp);
+    scene.add_model(&parts(&tank([3, 3, 4], false)).unwrap());
+    let (mut units, controls) = units(2, 2, 0.0);
+    (units[0].marks, units[0].opacity) = (SHINES_THROUGH, 30000);
+    units[1].place[0] += 500.0;
+    let mut instances = |enhance: u32, marks: u8| {
+        scene.enhance = Enhance::of(enhance, 1.0);
+        units[1].marks = marks;
+        scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
+        gl::counts();
+        scene.draw(&view(4000.0, 1.0));
+        gl::counts().instances
+    };
+    let once = instances(0, 0);
+    assert_eq!([instances(0, HIDES), instances(0x200, HIDES)], [once + 1, once]);
+}
+
 #[test]
 fn what_is_broken_is_refused() {
     let mut scene = Scene::new();
@@ -258,7 +281,7 @@ fn movements_take_no_more_room_than_they_need() {
         let model = scene.add_model(&parts(&words).unwrap());
         let bones = scene.models[model as usize].skeleton.parents.len();
         for _ in 0..20 {
-            scene.add_animation(model, &vec![draw::pose::Pose::default(); 300 * bones]).unwrap();
+            scene.add_animation(model, &vec![draw::pose::Pose::default(); 300 * bones], false).unwrap();
         }
         let Model { poses, animations, .. } = &scene.models[model as usize];
         let needed = if is_controlled { (20 * 300 + 1) * bones } else { bones };

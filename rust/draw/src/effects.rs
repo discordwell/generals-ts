@@ -823,6 +823,21 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let colour = if puff.way == ALPHA { sight.own.dusty(puff, sight.ground) } else { puff.colour };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
+    if is_flat && !sight.own.is_chosen && way != Way::Test {
+        // `SortingRendererClass` sorts triangles, and of what lies on the ground one half is nearer than the other. Each half is a quad too, of which one edge has no length.
+        let (above, below, colours) = (add(place, up), minus(place, up), [colour; 2]);
+        let along = [1.0, 0.0];
+        for (edge, tip) in [(below, minus(above, right)), (above, add(below, right))] {
+            let depth = sight.depth(add(edge, times(minus(tip, edge), 1.0 / 3.0)));
+            let half = if edge == below {
+                Quad { from: edge, to: tip, from_half: right, to_half: [0.0; 3], along, colours, look }
+            } else {
+                Quad { from: tip, to: edge, from_half: [0.0; 3], to_half: right, along, colours, look }
+            };
+            sight.push(way, depth, half);
+        }
+        return;
+    }
     if puff.marks & DEEP == 0 {
         return sight.push(way, sight.depth(place), quad(place));
     }
@@ -964,6 +979,26 @@ mod tests {
         // Nothing lies over it: one call for all.
         assert_eq!(draw(&mut effects, 1.0, &[(-50.0, 95.0), (-30.0, 80.0)]), [0, 0]);
         assert_eq!(effects.runs, [3]);
+    }
+
+    #[test]
+    fn the_halves_of_what_lies_on_the_ground_are_sorted_alone() {
+        let flat = Puff { size: 10.0, way: ALPHA, marks: FLAT, ..Puff::default() };
+        let mut effects = effects(&[flat], &[]);
+        // Seen from the side and above, so that one half is nearer.
+        let (mut view, planes) = view(1.0);
+        view.camera[3] = [0.1, 0.5, -0.5, 100.0];
+        effects.choose(&view, &planes, 0.01, None, &[], &mut []);
+        let corners = |quad: &Quad| {
+            let ends = [(quad.from, quad.from_half), (quad.to, quad.to_half)];
+            let mut all: Vec<[i32; 2]> = ends.iter().flat_map(|&(at, half)| [minus(at, half), add(at, half)]).map(|[x, y, _]| [x as i32, y as i32]).collect();
+            all.sort_unstable();
+            all.dedup();
+            all
+        };
+        let halves: Vec<_> = effects.sorted.iter().map(corners).collect();
+        // Cut from its first corner to its third, as the indices of PointGroupClass say: 0, 1, 2 and 2, 3, 0
+        assert_eq!(halves, [vec![[-10, -10], [-10, 10], [10, 10]], vec![[-10, -10], [10, -10], [10, 10]]]);
     }
 
     #[test]

@@ -219,6 +219,8 @@ pub struct Animation {
     /// In `Model::poses`
     pub first: usize,
     pub frames: u32,
+    /// The original shows only whole frames of it. Few others are packed in their file, and go from one to the next.
+    pub is_whole: bool,
     /// In the pose texture, counted in poses of a bone
     pub base: u32,
 }
@@ -321,6 +323,10 @@ impl Material {
         let [dr, dg, db, da] = self.diffuse;
         let diffuse = of(0, [dr, dg, db]);
         let alpha = if self.sources[0] == 0 { byte(da) } else { a };
+        // The colour of a player goes into the material (`Recolor_Vertex_Material`), and who does not ask that for his own has none of it.
+        if !has_gradient || !self.is_lit || self.sources[0] != 0 || self.sources[1] != 0 {
+            vertex.marks &= !HOUSE;
+        }
         if !has_gradient {
             vertex.emissive = [255; 3];
             vertex.diffuse = [0, 0, 0, 255];
@@ -574,7 +580,7 @@ impl Model {
         let (first, frames) = (self.poses.len(), (poses.len() / bones) as u32);
         let base =
             if self.is_controlled { 0 } else { card.add(poses.chunks_exact(bones).flat_map(|frame| self.seen.iter().map(move |&bone| &frame[bone as usize]))) };
-        self.animations.push(Animation { first, frames, base });
+        self.animations.push(Animation { first, frames, is_whole: false, base });
         // How it stands at first is asked for again when it becomes round.
         let stays = if self.is_controlled {
             poses.len()
@@ -715,10 +721,30 @@ impl Model {
 
 #[cfg(test)]
 mod tests {
-    use super::nearest;
+    use super::*;
 
     #[test]
     fn an_animation_that_is_a_hair_late_leaves_no_frame_out() {
         assert_eq!([0.0, 0.999, 1.998, 2.997, 3.996].map(|frame| nearest(frame, 4)), [0, 1, 2, 3, 0]);
+    }
+
+    /// The wreck of a bike was as yellow as its player, which in the original it is not.
+    #[test]
+    fn a_mesh_with_colours_of_its_own_has_not_that_of_its_player() {
+        let material = |is_lit: bool, sources: [u32; 3]| Material {
+            diffuse: [1.0; 4],
+            ambient: [1.0; 3],
+            emissive: [0.0; 3],
+            is_lit,
+            sources,
+            mappers: [0; 2],
+            motions: [[0.0; 2]; 2],
+        };
+        let is_house = |material: Material| {
+            let mut vertex = Vertex { marks: HOUSE, ..Vertex::default() };
+            material.colour(true, false, 0xff80_4020, &mut vertex);
+            vertex.marks & HOUSE != 0
+        };
+        assert_eq!([material(true, [0; 3]), material(true, [1, 1, 0]), material(false, [0; 3])].map(is_house), [true, false, false]);
     }
 }

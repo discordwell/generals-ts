@@ -85,6 +85,7 @@ export interface Known {
 export interface Sink {
   /** The numbers are those of the crate: one model after the other, and one animation of a model after the other. */
   addModel(words: Uint32Array): number
+  /** Behind the poses stands 1 if the original shows only whole frames of it. */
   addAnimation(model: number, poses: Float32Array): number
   /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. `isBody`: whoever lives wears it. */
   addSkin(number: number, layers: TextureClass[], filters: readonly number[], isBody: boolean): boolean
@@ -404,8 +405,10 @@ export class CrateModels {
     if (!anim || !known.tree) return 0
     const found = known.animations.get(anim)
     if (found !== undefined) return found
-    const poses = this.posesOf(known.tree, anim)
-    const number = this.sink.addAnimation(known.look!, poses)
+    const poses = this.posesOf(known.tree, anim), words = new Float32Array(poses.length + 1)
+    words.set(poses)
+    words[poses.length] = anim instanceof HRawAnimClass ? 1 : 0
+    const number = this.sink.addAnimation(known.look!, words)
     known.animations.set(anim, number)
     return number
   }
