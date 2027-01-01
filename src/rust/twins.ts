@@ -355,12 +355,13 @@ function getOff(rider: Thing, isReplaced: boolean): void {
 
 /** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */
 const deeds = new WeakMap<Thing, number>()
-const IS_IDLE = 1, WAITS = 2, MOVES = 4, TASKS = 8, HACKS = 64, OVERCHARGED = 128, IS_USED = 256, IS_SHUT = 512, PLANS = 10, SCRIPTS = 16, IS_QUIET = 1 << 24
+const IS_IDLE = 1, WAITS = 2, MOVES = 4, TASKS = 8, HACKS = 64, OVERCHARGED = 128, IS_USED = 256, IS_SHUT = 512, PLANS = 10, SCRIPTS = 16, IS_QUIET = 1 << 24, IS_DEFECTOR = 1 << 25
 function noteDeeds(thing: Thing, now: number): void {
   const before = deeds.get(thing) ?? 0, ai = thing.getAI(), isNew = !deeds.has(thing), is = (bit: number): boolean => (deeds.get(thing)! & bit) !== 0
   deeds.set(thing, now)
   thing.m_singleUseCommandUsed = is(IS_USED)
   thing.m_scriptStatus = now >>> SCRIPTS & 255
+  thing.friend_setUndetectedDefector(is(IS_DEFECTOR)) // Nobody may shoot at him yet, and the pointer says so.
   if (isNew) {
     if (ai) {
       ai.isIdle = () => is(IS_IDLE)

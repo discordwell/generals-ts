@@ -346,6 +346,12 @@ test('a soldier whose parachute lies in a plane is in the plane, also when the p
 })
 
 // By ?rust who was killed while he hid died unseen.
+test('nobody is offered a pilot as a target who has just jumped out of his tank', () => {
+  const DEEDS = 4096, DEFECTOR = 1 << 25, pilot = Object.assign(thing(86), { m_privateStatus: 0, getDrawable: () => null, getBodyModule: () => null, getAI: () => null, getDockUpdateInterface: () => null, isLocallyControlled: () => false })
+  const say = (deeds: number): boolean => readThing(new Words(Int32Array.of(86, DEEDS, deeds).buffer, 0, 3), logic, { templates: [], weapons: [], upgrades: [], ofLost: () => null }).getIsUndetectedDefector()
+  assert.deepEqual([say(DEFECTOR), say(0)], [true, false])
+})
+
 test('whoever hides is seen when he dies', () => {
   const HEALTH = 8, looks: string[] = [], man = thing(85), body: ActiveBody = Object.assign(Object.create(ActiveBody.prototype), { m_maxHealth: 100, m_currentHealth: 100, internalChangeHealth(by: number) { man.setEffectivelyDead(body.m_currentHealth + by <= 0) } })
   Object.assign(man, {

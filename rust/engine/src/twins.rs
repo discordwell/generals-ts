@@ -341,7 +341,7 @@ fn coord(it: &Coord3D) -> [u32; 3] {
     [it.x, it.y, it.z].map(f32::to_bits)
 }
 /// From the lowest bit: its AI has nothing to do; a dozer waits for work; it is moving; something is to be built, repaired, fortified by it; it hacks; it is overcharged; its one command has been given; its dock is closed; 3 bits each for
-/// the battle plan that holds and the one that is wanted; 8 for m_scriptStatus; and whether the engines of a jet are off
+/// the battle plan that holds and the one that is wanted; 8 for m_scriptStatus; whether the engines of a jet are off; and whether he is an undetected defector, as a pilot is who has just jumped out
 fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     let it = &w[object];
     let work = if kind.isDozer { workOf(w, object) } else { None };
@@ -364,7 +364,8 @@ fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
         let holds = if it.m_status == TransitionStatus::TRANSITIONSTATUS_ACTIVE { it.m_planAffectingArmy } else { BattlePlanStatus::PLANSTATUS_NONE };
         holds.0 as u32 | (it.m_desiredPlan.0 as u32) << 3
     });
-    bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (kind.jet.is_some_and(|jet| !w[jet].m_enginesOn) as u32) << 24
+    let isQuiet = kind.jet.is_some_and(|jet| !w[jet].m_enginesOn);
+    bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (isQuiet as u32) << 24 | (it.isUndetectedDefector() as u32) << 25
 }
 fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     let work = if kind.isDozer { workOf(w, object) } else { None };
