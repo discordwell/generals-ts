@@ -113,7 +113,7 @@ browser keeps each of these writes until the card is through with the picture, w
   lets the card copy it out of a small one; what is another one in each picture is filled whole, with `buffer_size` before it.
 
 The net that makes pictures larger runs by WebGPU on the same card, and none of this counts it: `page/net.ts` makes a picture in pieces of 384 points, since one of 1024 by 1024 at once took 0.75 GB of a Mac's card. In pieces it is 0.19, and takes 10
-seconds in place of 7 (`tools/cardtrial.ts --net`).
+seconds in place of 7, in another run 32 in place of 15 (`tools/cardtrial.ts --net`).
 
 `test/cardmemory.test.ts` holds all three against limits in some seconds and without a file of the game, in a battle of boxes (`tools/cardbattle.ts`) on a card that does nothing, and wants nothing to be left when it is over. With the game:
 
