@@ -750,34 +750,54 @@ vec3 turnedAt(vec3 n, vec2 at, float layer, sampler2DArray skin) {
   return bent(n, world, dot(slope, across), dot(slope, up), DEEP);
 }
 /// The light on a surface that is `uneven` and looks towards `n` as a whole, and in `mirrored` what of it is thrown towards the eye
+/// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
+float reach(int which, out vec3 way) {
+  vec4 source = lights[which];
+  way = source.xyz - world;
+  float distance = length(way);
+  way /= distance;
+  return distance > source.w ? 0. : 1. / (1. + distance * (lights[which + 1].w + distance * 8. / (source.w * source.w)));
+}
 vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   vec3 light = vec3(0.), there = vec3(0.), sight = normalize(eye.xyz - world), bright = normalize(uneven);
   mirrored = vec3(0.);
   vec3 all = under * (.85 + .15 * n.z) + own;
-  for (uint near = lamps.y; near != 0u; near >>= 8) {
-    int which = int(near & 255u) - 1, sun = int(lamps.x) + which;
-    vec3 way, hue;
-    if (which < 3) {
-      way = suns[sun].xyz;
-      hue = suns[sun + 3].rgb + tinted;
-    } else {
+  int set = int(lamps.x & 65535u), many = int(up.w);
+  for (int i = 0; i < 4; i++) {
+    int which = int((lamps.y >> (8 * i)) & 255u) - 1;
+    // With all lights below the suns are always there, and do not give way to an explosion.
+    if (many > 0) which = i < 3 && suns[set + 3 + i].w != 0. ? i : -1;
+    if (which < 0) continue;
+    vec3 way = suns[set + min(which, 2)].xyz, hue;
+    if (which < 3) hue = suns[set + 3 + which].rgb + tinted;
+    else {
       which = 3 * (which - 3);
-      vec4 source = lights[which];
-      hue = lights[which + 1].rgb;
-      way = source.xyz - world;
-      float distance = length(way);
-      if (distance > source.w) continue;
-      float strength = 1. / (1. + distance * (lights[which + 1].w + distance * 8. / (source.w * source.w)));
-      way /= distance;
-      hue *= strength;
+      float strength = reach(which, way);
+      hue = lights[which + 1].rgb * strength;
       all += colour.rgb * lights[which + 2].rgb * strength;
     }
     light += hue * max(dot(n, way), 0.);
     there += hue * max(dot(uneven, way), 0.);
     mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
   }
+  if (many > 0 && lamps.x > 65535u) {
+    vec3 near = vec3(0.), nearThere = vec3(0.);
+    for (int i = 0; i < many; i++) {
+      vec3 way;
+      float strength = reach(3 * i, way);
+      if (strength == 0.) continue;
+      vec3 hue = lights[3 * i + 1].rgb * strength, everywhere = lights[3 * i + 2].rgb * strength;
+      near += hue * max(dot(n, way), 0.) + everywhere;
+      nearThere += hue * max(dot(uneven, way), 0.) + everywhere;
+      mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
+    }
+    // Many at once do not add up to a white spot: one still sees who stands there.
+    vec3 part = 1. / (1. + .5 * near);
+    light += near * part;
+    there += nearThere * part;
+  }
   // What is turned to the sun is a little brighter than it was, what is turned away a little darker.
-  there *= .8 + .45 * max(dot(n, suns[int(lamps.x)].xyz), 0.);
+  there *= .8 + .45 * max(dot(n, suns[set].xyz), 0.);
   // As bright as the original on average, also where that is as bright as it can get
   light = colour.rgb * light + all;
   return clamp(light, 0., 1.) * (colour.rgb * there + all) / max(light, .004);

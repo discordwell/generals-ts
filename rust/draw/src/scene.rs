@@ -921,7 +921,7 @@ impl Scene {
             place: view.place,
             eye: four(view.eye, view.phase),
             right: four(view.right, view.time * 0.001 % 100.0),
-            up: four(view.up, 0.0),
+            up: four(view.up, if self.light.step >= enhance_light::TOUCH { self.frames.lights.len().min(LIGHTS) as f32 } else { 0.0 }),
             suns,
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],

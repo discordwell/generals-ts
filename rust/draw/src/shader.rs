@@ -215,7 +215,7 @@ void main() {
   own = emissive;
   turned = n;
   tinted = tint;
-  lamps = uvec2(set, now4.z);
+  lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, now4.z); // LIT
 #else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
   for (uint near = now4.z; near != 0u; near >>= 8) {
@@ -383,6 +383,7 @@ void main() {
   c.a = texture(detail, vec3(coordinate.zw, layer)).a;
 #endif
 #ifdef FINE
+  mirrored *= max(1. - c.rgb, 0.);
   c.rgb += mirrored;
 #endif
 #ifdef ALPHA_TEST
