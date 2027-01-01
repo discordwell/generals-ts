@@ -149,9 +149,13 @@ async function playMany(): Promise<void> {
     console.log(`\n${name}: ${battles.length} battles, ${won.length} won, after ${average(won.map(battle => battle.frame)).toFixed(0)} frames in the middle. ${[...wins].map(([side, n]) => `${side} ${n}`).join(', ')}`)
     const pauses = battles.flatMap(battle => [0, 1].map(side => longestPause(battle, side)))
     console.log(`  the longest time in which somebody with money made nothing: ${average(pauses).toFixed(1)} min in the middle, at most ${Math.max(...pauses)}, above 10 min for ${pauses.filter(it => it > 10).length} of ${pauses.length}`)
+    const homeless = battles.filter(battle => battle.left.length > 1).map(battle => battle.lines.slice(-2).filter(line => line.numbers.houses === 0)).filter(lines => lines.length)
+    console.log(`  not over though somebody had no building any more: ${homeless.length}, ${homeless.flat().map(line => `${line.side} with ${line.numbers.all} (${line.numbers.trucks} trucks)`).join(', ')}`)
     for (const minutes of [5, 10, 20, 30]) {
       const at = battles.flatMap(battle => battle.lines.filter(line => line.numbers.frame === minutes * 1800))
       if (at.length) console.log(`  after ${minutes} min (${at.length}): ${Object.keys(at[0]!.numbers).filter(key => key !== 'frame').map(key => `${key} ${average(at.map(line => line.numbers[key]!)).toFixed(1)}`).join(', ')}`)
+      const sides = [...new Set(at.map(line => line.side))].sort().map(side => `${side} $${average(at.filter(line => line.side === side).map(line => line.numbers.money!)).toFixed(0)}`)
+      if (at.length) console.log(`    by sides: ${sides.join(', ')}`)
     }
   }
 }
