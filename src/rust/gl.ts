@@ -68,9 +68,19 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     uniform1f: (place, value) => gl.uniform1f(placeOf(place!), value!),
     uniform4f: (place, x, y, z, w) => gl.uniform4f(placeOf(place!), x!, y!, z!, w!),
     create_buffer: () => add(gl.createBuffer()),
+    delete_buffer: buffer => {
+      gl.deleteBuffer(get(buffer!))
+      objects[buffer!] = null
+    },
     bind_buffer: (target, buffer) => gl.bindBuffer(target!, get(buffer!)),
     bind_buffer_base: (target, index, buffer) => gl.bindBufferBase(target!, index!, get(buffer!)),
     buffer_size: (target, size, usage) => gl.bufferData(target!, size!, usage!),
+    /** From one buffer into the one that is bound there. Both are of one kind: indices or not. */
+    copy_buffer: (from, target, fromOffset, offset, size) => {
+      gl.bindBuffer(gl.COPY_READ_BUFFER, get(from!))
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, target!, fromOffset!, offset!, size!)
+      gl.bindBuffer(gl.COPY_READ_BUFFER, null)
+    },
     fill_buffer: (target, offset, from, length) => gl.bufferSubData(target!, offset!, bytes(from!, length!)),
     create_vertex_array: () => add(gl.createVertexArray()),
     bind_vertex_array: array => gl.bindVertexArray(get(array!)),

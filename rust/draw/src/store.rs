@@ -44,33 +44,66 @@ impl Table {
     }
 }
 
-/// A buffer of what stays and becomes more. Only what is new goes to the card, and all of it once more when there is no room left behind it.
+/// A buffer of what stays and becomes more. It is written by the card, out of a small one: a browser on Metal makes a whole new buffer for each write into one that the card still draws with, so some corners behind a gigabyte
+/// of them were a gigabyte, in each picture in which something came (putDataInNewBufferAndStartUsingNewBuffer in ANGLE's BufferMtl.mm).
 pub struct Growing {
     pub buffer: u32,
     target: u32,
     /// In bytes
     room: usize,
     sent: usize,
+    /// Through this one goes what comes later.
+    stage: u32,
 }
+
+/// So much goes through the small one at once.
+const PIECE: usize = 1 << 20;
+/// A large one grows by so much, and not to twice of what it is.
+const STEP: usize = 16 << 20;
 
 impl Growing {
     pub fn new(target: u32) -> Growing {
-        Growing { buffer: gl::create_buffer(), target, room: 0, sent: 0 }
+        Growing { buffer: gl::create_buffer(), target, room: 0, sent: 0, stage: 0 }
     }
 
-    /// `all` begins with what was there the last time. The buffer is bound afterwards.
-    pub fn put<T: Copy>(&mut self, all: &[T]) {
-        gl::bind_buffer(self.target, self.buffer);
-        let size = size_of_val(all);
-        if size > self.room {
-            self.room = size.next_power_of_two();
-            self.sent = 0;
+    /// `all` begins with what was there the last time. What `append` says.
+    pub fn put<T: Copy>(&mut self, all: &[T]) -> bool {
+        self.append(&all[self.sent / size_of::<T>()..])
+    }
+
+    /// Puts `new` behind what is there. The buffer is bound afterwards. True if it is another one than before: then it has to be said again what lies where in it.
+    pub fn append<T: Copy>(&mut self, new: &[T]) -> bool {
+        let (from, size) = (new.as_ptr().cast::<u8>(), size_of_val(new));
+        let all = self.sent + size;
+        let grows = all > self.room;
+        if grows {
+            self.room = all.next_power_of_two().min(all.next_multiple_of(STEP));
+            let old = std::mem::replace(&mut self.buffer, gl::create_buffer());
+            gl::bind_buffer(self.target, self.buffer);
             gl::buffer_size(self.target, self.room as u32, gl::STATIC_DRAW);
+            // Nobody draws with it yet, so this one can be written as it is. What was there comes behind that.
+            gl::fill_buffer(self.target, self.sent as u32, from, size);
+            if self.sent > 0 {
+                gl::copy_buffer(old, self.target, 0, 0, self.sent as u32);
+            }
+            gl::delete_buffer(old);
+        } else {
+            for at in (0..size).step_by(PIECE) {
+                let length = PIECE.min(size - at);
+                if self.stage == 0 {
+                    self.stage = gl::create_buffer();
+                }
+                gl::bind_buffer(self.target, self.stage);
+                gl::buffer_size(self.target, length.next_power_of_two().max(1 << 16) as u32, gl::STREAM_DRAW);
+                // SAFETY: it ends where `new` does.
+                gl::fill_buffer(self.target, 0, unsafe { from.add(at) }, length);
+                gl::bind_buffer(self.target, self.buffer);
+                gl::copy_buffer(self.stage, self.target, 0, (self.sent + at) as u32, length as u32);
+            }
+            gl::bind_buffer(self.target, self.buffer);
         }
-        if size > self.sent {
-            gl::buffer_sub_data(self.target, self.sent as u32, &all[self.sent / size_of::<T>()..]);
-            self.sent = size;
-        }
+        self.sent = all;
+        grows
     }
 }
 

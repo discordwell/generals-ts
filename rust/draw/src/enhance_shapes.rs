@@ -6,6 +6,7 @@ use crate::enhance_relief::{Raised, Reliefs};
 use crate::gl;
 use crate::model::{Geometry, Model};
 use crate::shadow::Rim;
+use crate::store::Growing;
 
 /// The model of the file, the rounder ones, and the one with reliefs (enhance_relief.rs), which is there from this step of the choice on
 pub const LEVELS: usize = 2 + RELIEF;
@@ -27,29 +28,27 @@ struct Known {
     has_relief: bool,
 }
 
-/// A buffer that grows at its end
-struct Growing<T> {
-    target: u32,
-    buffer: u32,
-    all: Vec<T>,
-    /// How many of them the card has, and for how many it has room
-    sent: usize,
-    room: usize,
+/// What is new goes to the card with the next picture, and is there alone then.
+struct List<T> {
+    buffer: Growing,
+    new: Vec<T>,
+    /// All that there ever were
+    count: u32,
 }
 
-impl<T: Copy> Growing<T> {
-    fn new(target: u32) -> Growing<T> {
-        Growing { target, buffer: gl::create_buffer(), all: Vec::new(), sent: 0, room: 0 }
+impl<T: Copy> List<T> {
+    fn new(target: u32) -> List<T> {
+        List { buffer: Growing::new(target), new: Vec::new(), count: 0 }
     }
-    fn send(&mut self) {
-        gl::bind_buffer(self.target, self.buffer);
-        if self.all.len() > self.room {
-            self.room = self.all.len().next_power_of_two();
-            self.sent = 0;
-            gl::buffer_size(self.target, (self.room * size_of::<T>()) as u32, gl::STATIC_DRAW);
-        }
-        gl::buffer_sub_data(self.target, (self.sent * size_of::<T>()) as u32, &self.all[self.sent..]);
-        self.sent = self.all.len();
+    fn extend(&mut self, all: impl IntoIterator<Item = T>) {
+        let before = self.new.len();
+        self.new.extend(all);
+        self.count += (self.new.len() - before) as u32;
+    }
+    fn send(&mut self) -> bool {
+        let grows = self.buffer.append(&self.new);
+        self.new.clear();
+        grows
     }
 }
 
@@ -59,11 +58,11 @@ pub struct Shapes {
     wanted: Vec<usize>,
     /// Up to here all are known, also those that nobody has seen yet.
     ahead: usize,
-    vertices: Growing<Bent>,
-    indices: Growing<u32>,
+    vertices: List<Bent>,
+    indices: List<u32>,
     pub array: u32,
-    rims: Growing<Rim>,
-    rim_indices: Growing<u32>,
+    rims: List<Rim>,
+    rim_indices: List<u32>,
     pub rim_array: u32,
     reliefs: Reliefs,
 }
@@ -74,11 +73,11 @@ impl Default for Shapes {
             known: Vec::new(),
             wanted: Vec::new(),
             ahead: 0,
-            vertices: Growing::new(gl::ARRAY_BUFFER),
-            indices: Growing::new(gl::ELEMENT_ARRAY_BUFFER),
+            vertices: List::new(gl::ARRAY_BUFFER),
+            indices: List::new(gl::ELEMENT_ARRAY_BUFFER),
             array: gl::create_vertex_array(),
-            rims: Growing::new(gl::ARRAY_BUFFER),
-            rim_indices: Growing::new(gl::ELEMENT_ARRAY_BUFFER),
+            rims: List::new(gl::ARRAY_BUFFER),
+            rim_indices: List::new(gl::ELEMENT_ARRAY_BUFFER),
             rim_array: gl::create_vertex_array(),
             reliefs: Reliefs::new(),
         }
@@ -142,14 +141,13 @@ impl Shapes {
         if done == 0 {
             return;
         }
-        let is_first = self.vertices.room == 0;
         gl::bind_vertex_array(self.array);
-        self.vertices.send();
         self.indices.send();
+        let mut is_other = self.vertices.send();
         gl::bind_vertex_array(self.rim_array);
-        self.rims.send();
         self.rim_indices.send();
-        if is_first && self.vertices.room > 0 {
+        is_other |= self.rims.send();
+        if is_other {
             lay(self);
         }
         gl::bind_vertex_array(0);
@@ -165,13 +163,13 @@ impl Shapes {
     }
 
     fn take(&mut self, Round { vertices, indices, mut spans, rims, mut walls, errors, is_soft }: Round, has_relief: bool) -> Known {
-        let (first, start) = (self.vertices.all.len() as u32, self.indices.all.len() as u32);
-        self.vertices.all.extend(vertices);
-        self.indices.all.extend(indices.iter().map(|index| index + first));
+        let (first, start) = (self.vertices.count, self.indices.count);
+        self.vertices.extend(vertices);
+        self.indices.extend(indices.iter().map(|index| index + first));
         spans.iter_mut().flatten().for_each(|span| span.0 += start);
-        let (first, start) = (self.rims.all.len() as u32, self.rim_indices.all.len() as u32);
-        self.rims.all.extend(rims.0);
-        self.rim_indices.all.extend(rims.1.iter().map(|index| index + first));
+        let (first, start) = (self.rims.count, self.rim_indices.count);
+        self.rims.extend(rims.0);
+        self.rim_indices.extend(rims.1.iter().map(|index| index + first));
         walls.iter_mut().for_each(|span| span.0 += start);
         Known { errors, spans, walls, is_soft, has_relief }
     }
@@ -179,6 +177,6 @@ impl Shapes {
     /// Binds the array of the units and its buffer, or that of the walls, for whoever says what lies where in it.
     pub fn bind(&self, is_wall: bool) {
         gl::bind_vertex_array(if is_wall { self.rim_array } else { self.array });
-        gl::bind_buffer(gl::ARRAY_BUFFER, if is_wall { self.rims.buffer } else { self.vertices.buffer });
+        gl::bind_buffer(gl::ARRAY_BUFFER, if is_wall { self.rims.buffer.buffer } else { self.vertices.buffer.buffer });
     }
 }

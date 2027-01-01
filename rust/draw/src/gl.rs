@@ -128,8 +128,10 @@ functions! {
     uniform1f(place: i32, value: f32);
     uniform4f(place: i32, x: f32, y: f32, z: f32, w: f32);
     create_buffer() -> u32;
+    delete_buffer(buffer: u32);
     bind_buffer(target: u32, buffer: u32);
     buffer_size(target: u32, size: u32, usage: u32);
+    copy_buffer(from: u32, target: u32, from_offset: u32, offset: u32, size: u32);
     create_vertex_array() -> u32;
     bind_vertex_array(array: u32);
     enable_vertex_attrib_array(index: u32);
