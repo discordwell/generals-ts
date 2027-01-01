@@ -5,6 +5,7 @@ import { type Change, G, PACK_ARMY, UpgradeType } from '../engine/all.ts'
 import type { ActionName, ConditionName } from './deeds.ts'
 import { distance, type Entry, Mistake, type Node } from './json5.ts'
 import type { Found } from './names.ts'
+import { tidy } from './words.ts'
 
 /** What a word is for, for docs/events.md. `as` is an example. */
 export interface EventWordSays { says: string; as: string }
@@ -122,7 +123,7 @@ const near = (word: string, all: Iterable<string>): string => {
   return it !== undefined && far(it) < 3 ? `: ${it}?` : ''
 }
 const textIn = (node: Node, what: string, most = 60): string => {
-  const text = node.is === 'text' ? node.text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').trim() : ''
+  const text = node.is === 'text' ? tidy(node.text) : ''
   return text !== '' && text.length <= most ? text : wrong(node.line, `${what} is a short text in quotes`)
 }
 const numberIn = (node: Node, [least, most]: readonly [number, number], what: string, isWhole = false): number =>

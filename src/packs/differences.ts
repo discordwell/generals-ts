@@ -5,6 +5,7 @@ import { applyChanges, type Changes, G, readChanges, type ThingTemplate, withRul
 import type { Cell } from './cells.ts'
 import { say } from './compile.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
+import { eventsTold } from './told.ts'
 
 export interface Difference {
   title: string
@@ -53,7 +54,7 @@ function differencesOf(list: string): Difference[] {
   try {
     applyChanges(list)
     const now = new Names()
-    return [...newOnes(now, before, changes), ...numbersOf(names, before), ...bansOf(now, changes)]
+    return [...eventsTold(now, changes.all), ...newOnes(now, before, changes), ...numbersOf(names, before), ...bansOf(now, changes)]
   } finally {
     applyChanges('')
   }

@@ -7,6 +7,7 @@ import {
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
+import { differences } from '../src/packs/differences.ts'
 
 const RULES = `Object Hut
  DisplayName = OBJECT:Hut
@@ -110,6 +111,18 @@ test('a name for things of several sides means the one of each, and what can be 
   assert.match(text, /do OBJECTLIST_ADDOBJECTTYPE Pack\.list1 OtherSoldier\ndo OBJECTLIST_ADDOBJECTTYPE Pack\.list1 FirstSoldier\n/)
   assert.equal(text.split('PLAYER_LOST_OBJECT_TYPE').length, 2)
   assert.match(text, /team Pack\.e2\.t\d+\.<me> player player<me> OtherSoldier FirstSoldier 1   \n/)
+})
+
+test('everybody reads what events do before he plays, out of the lines and not out of what somebody says of them', () => {
+  const { list } = compile(`name: "x", events: {
+    counters: { night: 0 }, beaten: "events",
+    "The dead rise": { at: 180, every: 120, do: [{ add: { night: 1 } }, { for: "each player", spawn: "Ghost", count: 5, owner: "the dead", at: "north", attack: "his start" }] },
+    "Rich": { when: { money: 50000 }, do: [{ give: { upgrade: "Flag" }, to: "his enemies" }, { win: "him" }] } }`)
+  assert.deepEqual(differences(list).map(({ title, what }) => `${title}: ${what.join('; ')}`), [
+    'The dead rise: for each player; when the dead has less than 200 for each player Ghost; after 180 s; after 120 s; night +1; up to 5 × Ghost at 50%, 94% of the map; up to 5 × attacks his start',
+    'Rich: for each player; when money of him at least $50000; Flag for each of his enemies; the game is won if he has no enemy; each of his enemies loses everything',
+    'the dead: everybody\'s enemy, and nobody plays it', 'The game: nobody has lost before an event says so; looks for somebody to fight; night 0',
+  ])
 })
 
 test('a mistake in an event says its line and what was meant', () => {
