@@ -45,6 +45,10 @@ const ABLE = `
   try { new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true }); threads = WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,5,4,1,3,1,1,10,11,1,9,0,65,0,254,16,2,0,26,11)) ? 'yes' : 'no atomics' } catch (error) { threads = String(error) }
   return { card: gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'no WebGL 2', isAlone: self.crossOriginIsolated === true, isSafe: isSecureContext, threads, gpu: !!navigator.gpu, cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null, picker: 'showDirectoryPicker' in window }`
 interface Able { card: string; isAlone: boolean; isSafe: boolean; threads: string; gpu: boolean; cores: number; memory: number | null; picker: boolean }
+/** Before the click on Play: writes down what becomes of the sound, which each browser holds back until somebody has clicked, and each in its own way. */
+const LISTEN = `
+  const Own = window.AudioContext, heard = window.heard = []
+  window.AudioContext = class extends Own { constructor(...words) { super(...words); heard.push(this.state); this.addEventListener('statechange', () => heard.push(this.state)) } }`
 /** What the start page shows, once it has made up its mind. */
 const SHOWN = `
   if (!window.isStarted) return null
@@ -144,11 +148,14 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       for (const engine of ['?engine=ts', '?engine=rust']) {
         await browser.go((await ticket()).replace('#~', `${engine}#~`))
         await browser.until(SHOWN, 30)
+        await browser.run(LISTEN)
         await browser.click('#play')
         // The files are empty, so it has to end here and to say why.
         await wait(500)
         const after = await browser.until<Shown>(SHOWN, 60)
         say(after !== null && after.note !== '', `Play with ${engine}, with files that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
+        const sound = await browser.run<string[]>('return window.heard')
+        say(sound.includes('running') || null, `sound with the click on Play: ${sound.join(', ') || 'never asked for'}`)
         await browser.picture(join(out, `${kind}-empty-${engine.slice(8)}.png`))
       }
 

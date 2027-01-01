@@ -1,6 +1,6 @@
 // What the start page says to somebody who knows nothing, when something is not as it should be: always what it is and what to do, and the same whether he has chosen a folder or the program on his machine has found it (tools/host).
 
-import { doesNotMatch, equal, match } from 'node:assert/strict'
+import { deepEqual, doesNotMatch, equal, match, notDeepEqual } from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -11,7 +11,7 @@ import { writeBig } from '../../tools/guests/big.ts'
 import { shareFiles } from '../../tools/host/files.ts'
 import { startOrSkip } from './start.ts'
 
-const { chromium } = await import('playwright')
+const { chromium, devices } = await import('playwright')
 const { filesIn, serve } = await import('../../tools/page.ts')
 
 const gameIn = (folder: string, game: Game): string[] => [...missingArchives(game, []), 'Data/Scripts/SkirmishScripts.scb'].map(name => `${folder}/${name}`)
@@ -50,7 +50,7 @@ test('each copy that is not whole, in each way in which the page can come to it'
   }
   /** What the line says in the end: another sentence may come behind the first. */
   const line = async (page: Awaited<ReturnType<typeof open>>): Promise<string> => {
-    await page.locator('#note', { hasText: /./ }).waitFor()
+    await page.locator('#note', { hasText: /^(?!Looking)./ }).waitFor()
     await page.waitForTimeout(700)
     return page.locator('#note').innerText()
   }
@@ -82,6 +82,15 @@ test('each copy that is not whole, in each way in which the page can come to it'
   await played.locator('#folder').setInputFiles(join(root, 'only Generals'))
   await played.locator('#ownOpen').click()
   await played.locator('#ownNote', { hasText: /^Nothing is saved yet\. Add / }).waitFor()
+  // A browser that translates the page puts its own words into the buttons. The first click on Delete asks all the same.
+  await played.locator('#ownFiles').setInputFiles(join(root, 'saved games', COPIES['saved games'][0]!))
+  const remove = played.locator('#ownList button').last()
+  await remove.evaluate(button => void (button.innerHTML = '<font>Löschen</font>'))
+  await remove.click()
+  await played.waitForTimeout(300)
+  equal(await remove.innerText(), 'Sure?')
+  await remove.click()
+  await played.locator('#ownNote', { hasText: /^Nothing is saved yet\. Add / }).waitFor()
 
   // The program has looked everywhere and found nothing.
   const page = await open(`${address}#${NO_GAME}`)
@@ -99,6 +108,14 @@ test('each copy that is not whole, in each way in which the page can come to it'
   match(await line(asked), /press Cancel there/)
   await asked.evaluate('window.cancel()')
   await asked.locator('#note', { hasText: 'choose it once more and press Upload' }).waitFor()
+
+  // Friends send the link to a telephone first. Nobody can play there, and the program of the game is not fetched over its line.
+  const scripts = (page: Awaited<ReturnType<typeof open>>): Promise<string[]> => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/(worker|rust)\b/.test(name)))
+  const phone = await (await browser.newContext(devices['Pixel 7'])).newPage()
+  await phone.goto(room)
+  match(await line(phone), /^This game runs on a computer, not on a phone or a tablet\. Open this link there\.\s+Copy link$/)
+  deepEqual(await scripts(phone), [])
+  notDeepEqual(await scripts(played), [])
 
   // Somebody has opened the page in the unpacked folder by a double click.
   const file = join(root, 'index.html')

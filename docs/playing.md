@@ -23,15 +23,35 @@ When the page says that something is missing or damaged, Steam can check its fil
 
 ### What browsers allow
 
-Chrome and Edge remember the folder, and ask once at the next visit whether the page may read it. They refuse a folder in which, or above which, the system keeps files of its own: disk C, Program Files, your own folder, on a Mac the Library in it.
-Steam puts the games into one of these unless you tell it otherwise. If the browser says no, choose the folder once more: the second time the page takes the browser's older way, whose button says "Upload" though nothing goes anywhere, and which has to be repeated at each visit. Firefox and Safari have only that way.
+Chrome, Edge and Opera remember the folder, and ask once at the next visit whether the page may read it. They refuse a folder in which, or above which, the system keeps files of its own: disk C, Program Files, your own folder, on a Mac the Library in it.
+Steam puts the games into one of these unless you tell it otherwise. If the browser says no, choose the folder once more: the second time the page takes the browser's older way, whose button says "Upload" though nothing goes anywhere, and which has to be repeated at each visit. Firefox, Safari and Brave have only that way.
 [The download](../README.md#play) has none of these limits.
 
 ## Browsers
 
-Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
+Chrome, Edge or Firefox from 2024 or later, on a computer. Opera, Brave and Vivaldi are made of the same engine as Chrome, and should do as well; nobody has tried them. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
+
+**On a phone or a tablet** there is no game: it needs a mouse and your copy of the game. The page says so there, and has a button that copies its link for your computer.
+
+**Translated by the browser** the page works all the same. These texts name the buttons in English, as they are without that. The game itself speaks the language of your copy.
 
 There are two engines, and a browser that cannot take the newer one plays with the older one by itself: the same game, slower in large battles. In a room all play the engine that everybody has, and the room says so before the game.
+
+## Mouse, touch pad and keys
+
+| | Mouse | Touch pad |
+|---|---|---|
+| Select, and give an order | left button | one finger |
+| Let go of what is selected, or of a building that you were about to place | right button | press with two fingers, or tap with them; on a Mac also Control and a click |
+| Nearer and farther | wheel | two fingers up or down |
+| Look elsewhere | push the mouse against the edge of the picture, or hold the right button and pull | the edge, or the arrow keys |
+
+- When two fingers do nothing your system has that switched off. On Windows: Settings, Bluetooth & devices, Touchpad, Taps. On a Mac: System Settings, Trackpad, Secondary click.
+- Some browsers, such as Vivaldi and Opera, can have mouse gestures, which take the right button for themselves. Switch them off if the browser goes back a page while you scroll.
+- Ctrl with + and − changes the speed of the game, and no longer the size of the page. F10 and F12 may need the fn key on a laptop.
+- In a window some keys stay the browser's: Ctrl W closes the tab, though it asks first. In full screen Chrome, Edge and Opera leave these to the game too.
+
+**No sound?** Browsers keep a page silent until the first click or key. Whoever loads the page in the middle of a game hears it again when he clicks. Else right-click the tab: it may be muted there.
 
 ## Settings
 
@@ -51,7 +71,7 @@ While you play, the settings are in the corner as long as the game's Escape menu
 
 ## Saves
 
-The browser keeps saved games, recordings, medals and options, for this page alone. A game that you play alone is saved when its tab has been hidden for a minute, always under the same name, since browsers that are short of memory throw such tabs away. A private window forgets them when it closes, and Safari after seven days on which you use it but not this page.
+The browser keeps saved games, recordings, medals and options, for this page alone. A game that you play alone is saved when its tab has been hidden for a minute, always under the same name, since browsers that are short of memory throw such tabs away. A private window forgets them when it closes, and so does a page whose address begins with `http`, as a guest in the same house has it. Safari forgets them after seven days on which you use it but not this page.
 "Saves" on the start page copies them to your disk and adds them again, and maps of your own too. Maps for one player then stand under Custom Mission.
 
 ## Recordings

@@ -2,6 +2,7 @@
 
 import { button } from './fault.ts'
 import type { Finder } from './find.ts'
+import { isHandheld } from './handheld.ts'
 import { copyText } from './room.ts'
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
@@ -23,6 +24,7 @@ const LANGUAGES: readonly { name: string; tag: string; generals: readonly [numbe
 /** A line to be typed elsewhere, with a button that copies it. */
 function line(text: string): HTMLElement {
   const words = document.createElement('code')
+  words.translate = false
   if (text.startsWith('steam:')) words.append(Object.assign(document.createElement('a'), { href: text, textContent: text }))
   else words.textContent = text
   const copy = button('Copy', async () => {
@@ -46,7 +48,8 @@ export function bindHelp(finder: Finder): void {
   const system = element<HTMLSelectElement>('system')
   const language = element<HTMLSelectElement>('language')
 
-  system.value = /^Win/.test(navigator.platform) ? 'windows' : /^Mac/.test(navigator.platform) ? 'mac' : 'linux'
+  // Of whoever reads this on a telephone nobody knows what his computer is.
+  system.value = /^Win/.test(navigator.platform) || isHandheld ? 'windows' : /^Mac/.test(navigator.platform) ? 'mac' : 'linux'
   const showSystem = (): void => {
     for (const part of dialog.querySelectorAll<HTMLElement>('[data-on]')) part.hidden = !part.dataset.on!.split(' ').includes(system.value)
   }

@@ -16,6 +16,7 @@ import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Door } from './entry.ts'
 import { Finder } from './find.ts'
 import { type Games, inShort, missingLine, ONLY_GENERALS, playable, replaceGames, ROOM_WANTS_ZERO_HOUR } from './folders.ts'
+import { isHandheld, onHandheld } from './handheld.ts'
 import { bindHelp } from './help.ts'
 import { gamesOfHost, hasFoundNone, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
 import { ofBrowser, ofTab } from './kept.ts'
@@ -23,7 +24,7 @@ import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchOut } from './out.ts'
 import { watchPutAway } from './putaway.ts'
-import { codeOfLink, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -120,6 +121,9 @@ async function sayOfCopy(): Promise<void> {
   tell()
 }
 
+/** On a telephone, for the computer. */
+const copyLink = button('Copy link', () => void copyText(location.href).then(() => (copyLink.textContent = 'Copied')))
+
 /** Who opens the link of a room, or of the check before it. */
 const isGuest = (): boolean => codeOfLink() !== '' || isCheck
 
@@ -143,6 +147,7 @@ function show(): void {
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   for (const id of ['play', 'first']) element<HTMLButtonElement>(id).disabled ||= door.isShut
   if (!canDraw) say(UNABLE[unable])
+  else if (isHandheld && !isReady) say(onHandheld(isInvited), copyLink)
   else if (isInvited && !isReady && all.length > 0) say(ROOM_WANTS_ZERO_HOUR) // Whoever can play anything has Generals.
   else if (!isInvited && isReady && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
 }
@@ -218,8 +223,9 @@ function prepare(armies?: string, isForMany = false): { worker: Worker; link: Li
   return { worker, link, error: new Promise(resolve => worker.addEventListener('error', resolve, { once: true })), isForMany }
 }
 let prepared: ReturnType<typeof prepare> | null = null
-/** For a room into which nobody gets nothing is read. */
+/** For a room into which nobody gets nothing is read, nor on a telephone. */
 function prepareForRoom(): void {
+  if (isHandheld) return
   const isForMany = door.isForMany || wasForMany()
   if (!door.isShut && prepared?.isForMany === isForMany) return
   prepared?.worker.terminate()

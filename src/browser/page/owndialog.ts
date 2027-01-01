@@ -6,6 +6,7 @@ import { button } from './fault.ts'
 import type { GameFile } from './folders.ts'
 import { gameName, type Kind, type OwnFile, ownFiles, removeOwn, takeIn, writeAll } from './ownfiles.ts'
 import { filesOfInput } from './search.ts'
+import { sureButton } from './sure.ts'
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const megabytes = (bytes: number): string => `${bytes < 1e5 ? '0.1' : (bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`
@@ -39,10 +40,7 @@ export function bindOwnFiles(): { take(files: readonly GameFile[]): Promise<stri
     words.textContent = title
     const more = document.createElement('small')
     more.textContent = `${file.time.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${megabytes(file.size)}${file.isGenerals && file.kind !== 'Record' ? ' · Generals' : ''}`
-    const remove = button('Delete', () => {
-      if (remove.textContent === 'Delete') return void (remove.textContent = 'Sure?')
-      void removeOwn(file).then(show)
-    })
+    const { element: remove } = sureButton(() => void removeOwn(file).then(show), 'Delete')
     const save = button('Save', () => void saveOwn(file))
     for (const act of [save, remove]) {
       act.className = 'link'
@@ -65,8 +63,9 @@ export function bindOwnFiles(): { take(files: readonly GameFile[]): Promise<stri
       rows.append(...some.map(row))
       return [title, rows]
     }))
-    if (files.length === 0) return void (answer.textContent = 'Nothing is saved yet. Add brings saved games, recordings and maps from your disk.')
-    if (await openStorage() === null) answer.textContent = 'Kept only until you close the page.'
+    const isKept = await openStorage() !== null // Not in some private windows, nor for a guest whose link begins with http.
+    if (files.length === 0) return void (answer.textContent = `Nothing is saved yet. Add brings saved games, recordings and maps from your disk.${isKept ? '' : ' What you save here is gone when you close the page.'}`)
+    if (!isKept) answer.textContent = 'Kept only until you close the page.'
     // Firefox asks the player, and here it is clear what about. Others were asked when the game began.
     else if (navigator.vendor === '') void navigator.storage.persist()
   }
