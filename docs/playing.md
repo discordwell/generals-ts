@@ -106,7 +106,7 @@ With the folder of the game behind it, `pnpm start 8000 "FOLDER"` also hands out
 MULTIPLAYER, NETWORK in the game's menu then makes a room for other windows on the same machine.
 
 `pnpm build` writes the page into `dist/`. Any web server can hand it out, at any path; it needs no program on the server. The page links to the source that it was built from, as the licence asks:
-if you hand out a version that you have changed, publish its source and put that address into `repository` in `package.json` first.
+if you hand out a version that you have changed, publish its source and put that address into `repository` in `package.json` first, and into `homepage` where people shall find it.
 
 ## When something is wrong
 

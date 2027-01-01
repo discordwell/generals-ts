@@ -52,6 +52,12 @@ export function origin(isPublic = false): Origin {
   return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 
+/** Where whoever likes the game finds it (the owner, 2027-01-01: the repository that has the stars). `Source` leads to the very commit that somebody plays, and that is in `repository`. */
+const home = (): string => {
+  const { homepage, repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { homepage?: string; repository: string }
+  return homepage ?? repository
+}
+
 const notice = (source: string): string => `/* generals-ts: a changed version of the engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript and Rust.
    Source: ${source}
    GNU General Public License v3 with additional terms, without warranty: LICENSE.md. Not made, supported or endorsed by Electronic Arts, whose trademarks Command & Conquer and Generals are.
@@ -67,7 +73,7 @@ const { art: ART } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')
 const html = (art: readonly string[], script = 'page.js', { source } = origin()): string => {
   const picture = (name: string): string => readFileSync(join(root, 'docs/pictures', name), 'utf8').trim()
   return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => `data:image/svg+xml,${encodeURIComponent(picture('icon.svg'))}`)
-    .replaceAll('%SOURCE%', source).replaceAll('%REPOSITORY%', source.replace(/\/tree\/.*/, '')).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
+    .replaceAll('%SOURCE%', source).replaceAll('%HOME%', home()).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts') }
