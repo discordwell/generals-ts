@@ -25,9 +25,12 @@ TREE = Path(f"/tmp/mainwatch-{JOB[0]}-{os.getpid()}")
 PARTS = {
     "ts": (("types", "ts:"), ("src", "test", "tools", "judge", "maps", "models", "package.json", "pnpm-lock.yaml", "tsconfig.json", "NOTICES.md", "docs", "rust")),
     "rust": (("lint:", "rust:"), ("rust", "src", "tools", "models")),
-    "wasm": (("wasm:", "same", "states"), ("rust", "src/rust", "src/engine", "tools", "judge")),
+    "wasm": (("wasm:",), ("rust", "src/rust", "tools", "judge")),
+    "states": (("same", "states"), ("rust", "src/rust", "tools", "judge")),
     "play": (("build", "thin:", "robot", "room"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),
 }
+# What takes long and seldom breaks has its turn no more often than so, in minutes.
+EVERY = {"states": 15}
 
 
 def say(kind, **what):
@@ -127,6 +130,7 @@ try:
         sys.exit()
     files = {PART: HERE.parent / f"known-{PART}.json" for PART in JOB}
     known = {PART: json.loads(file.read_text()) if file.exists() else {"tried": None, "bad": {}} for PART, file in files.items()}
+    due = dict.fromkeys(JOB, 0)
     while time.monotonic() < END:
         idle = True
         fetch()
@@ -138,6 +142,8 @@ try:
             shutil.rmtree(TREE, ignore_errors=True)
             os.execv(sys.executable, [sys.executable, "-u", str(HERE), NAME, str((END - time.monotonic()) / 60)])
         for PART in JOB:
+            if time.monotonic() < due[PART]:
+                continue
             tip, last, bad = fetch(), known[PART]["tried"], known[PART]["bad"]
             try:
                 news = tip != last and (not last or between(last, tip))
@@ -145,7 +151,7 @@ try:
                 last, news = None, True
             if news:
                 once(tip, last, bad)
-                known[PART]["tried"], idle = tip, False
+                known[PART]["tried"], idle, due[PART] = tip, False, time.monotonic() + 60 * EVERY.get(PART, 0)
         if idle:
             time.sleep(15)
     say("over")

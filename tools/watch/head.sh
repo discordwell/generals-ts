@@ -1,7 +1,8 @@
 # What is tried on each state of main, all the time and by itself.  Each part is a program here, run in the root of the repository:
 #   bash tools/watch/ts.sh [NAMES]      types and the tests of test/
 #   bash tools/watch/rust.sh [NAMES]    lints and tests of rust/, natively
-#   bash tools/watch/wasm.sh [NAMES]    the tests as WebAssembly, and whether all ways to run the engine come to the same state. ZEROHOUR: the folder of the game, for a whole game
+#   bash tools/watch/wasm.sh [NAMES]    the same tests as WebAssembly
+#   bash tools/watch/states.sh [NAMES]  whether all ways to run the engine come to the same state. ZEROHOUR: the folder of the game, for a whole game
 #   bash tools/watch/play.sh [NAMES]    the page, as people play it, with ZEROHOUR
 # For each thing that is wrong there is a line "@bad NAME | why", and at the end "@done". NAMES are such names, in one word with blanks between them: then only these are tried again.
 here=$(dirname "$0") out=$(mktemp -d /tmp/watch.XXXXXX)
