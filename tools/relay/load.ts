@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { abreast } from '../../src/net/abreast.ts'
 import { Client, type Connect } from '../../src/net/client.ts'
+import { addressesIn } from '../../src/net/either.ts'
 import { Looker } from '../../src/net/looker.ts'
 import { GAME, LISTED } from '../../src/net/protocol.ts'
 import { USUAL_SLOTS } from '../../src/net/protocol.ts'
@@ -51,8 +52,7 @@ async function findLine(): Promise<string> {
   const headers = (): { [name: string]: string } => ({ ...(COOKIE && { cookie: COOKIE }), ...(values.crowd && { 'x-forwarded-for': `10.${[...randomBytes(3)].join('.')}` }) })
   globalThis.WebSocket = class extends WebSocket { constructor(address: string) { super(address, { headers: headers() } as never) } } as typeof WebSocket
   const html = await (await fetch(page!, { headers: headers() })).text()
-  const base = new URL(/<base href="([^"]+)"/.exec(html)?.[1] ?? '/', page)
-  return new URL('line', base).href.replace(/^http/, 'ws')
+  return addressesIn(html, page!)[0]!
 }
 
 /** What is said to those who look at the list. The processor that it takes says /health of the relay. */

@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util'
 import { Dice } from '../judge/dice.ts'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
-import { Ways } from '../src/net/either.ts'
+import { addressesIn, Ways } from '../src/net/either.ts'
 import { HostedLine } from '../src/net/hosted.ts'
 import { ANTI_MAPHACK, GAME, ROOM_ON_MAP, type Room, SLOTS } from '../src/net/protocol.ts'
 import { codeIn } from '../src/net/words.ts'
@@ -29,11 +29,8 @@ if (!link) throw new Error('usage: node tools/crowd.ts LINK [--people 56] [--wit
 const people = Number(values.people), within = Number(values.within) * 1000, lengths = values.minutes.split(',').map(Number), matches = Number(values.matches), dice = new Dice(Number(values.seed))
 const address = new URL(link), code = codeIn(address.pathname)
 const isThere = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address)).then(answer => answer.ok ? answer.text() : '', () => '')
-/** Beside the page's own programs, which a relay has in the folder of its sign. */
-const page = await fetch(address).then(answer => answer.text()), base = /<base href="([^"]+)"/.exec(page)?.[1] ?? '/', second = /<meta name="second" content="([^"]+)"/.exec(page)?.[1]
-const lineAddress = new URL('line', new URL(base, address)).href.replace(/^http/, 'ws')
-/** At the first relay, and at the second one when there are two. */
-const lines = [lineAddress, ...second ? [lineAddress.replace(/^wss?:\/\/[^/]+/, second.replace(/^http/, 'ws'))] : []]
+/** As a page finds them: at the relay, at the second one when there are two, and by way of the address of the link when that only leads there. */
+const lines = addressesIn(await fetch(address).then(answer => answer.text()), address.href)
 
 const NAMES = ['Ada', 'Bruno', 'Cleo', 'Dario', 'Edda', 'Finn', 'Gustav', 'Hanna', 'Ivo', 'Jana', 'Karim', 'Lotte', 'Milan', 'Nora', 'Otto', 'Pia', 'Quirin', 'Rosa', 'Sami', 'Tilda', 'Uwe', 'Vera', 'Wanja', 'Xenia', 'Yusuf', 'Zora']
 const began = performance.now()

@@ -25,7 +25,7 @@ import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
-import { Ways } from '../../net/either.ts'
+import { addressesOf, Ways } from '../../net/either.ts'
 import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
@@ -446,7 +446,7 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
-  const waysTo = (code: string): string[] => [lineOf(code), ...[rooms.second, rooms.detour].filter(Boolean).map(origin => origin.replace(/^http/, 'ws') + new URL(lineOf(code)).pathname)]
+  const waysTo = (code: string): string[] => addressesOf(lineOf(code), rooms.second, rooms.detour)
   LANRoomFile.enter = (code, name) => new Client({ connect: (ways = new Ways(waysTo(code).map(abreast))).connect, code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
     const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere

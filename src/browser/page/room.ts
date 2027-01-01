@@ -150,8 +150,7 @@ export async function lastRoom(): Promise<string> {
 
 /** What the relay has written into the head of its page, as https://name (tools/relay/server.ts): another relay that stands by, its own address where the page may have come by another name, and that name. */
 const told = (what: string): string => (RELAY ? document.querySelector<HTMLMetaElement>(`meta[name=${what}]`)?.content ?? '' : '')
-const SECOND = told('second'), NAME = told('name')
-export const DIRECT = told('own')
+const SECOND = told('second'), NAME = told('name'), DIRECT = told('own')
 /** The room has gone on there. */
 let isAtSecond = false
 
