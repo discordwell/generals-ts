@@ -5,6 +5,7 @@
  *
  *   --generals       the first game
  *   --pack NAME      on the page of a pack with a campaign (docs/campaigns.md), from the folder --packs: then --campaign is not needed
+ *   --file ZIP       each of them opens this pack from his own disk, with ?pack=mine
  *   --armies 2       each has an army of his own (docs/own-armies.md), in a battle of the Challenge that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
@@ -20,7 +21,7 @@ import { type Browser, chromium, type Page, type Worker } from 'playwright'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  armies: { type: 'string', default: '1' }, pack: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
+  armies: { type: 'string', default: '1' }, pack: { type: 'string', default: '' }, file: { type: 'string', default: '' }, packs: { type: 'string' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
   pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
@@ -35,7 +36,7 @@ function check(is: boolean, what: string): void {
 }
 const { address, ticket, server } = await serve(0, folder, undefined, [], undefined, values.packs && resolve(values.packs))
 /** The link of a room of the first game says so, and then there is no word for the files of this machine in it: a guest chooses the folder himself. */
-const linkOf = (code: string): string => `${address}${code}?engine=${values.engine}${values.pack && `&pack=examples/${values.pack}`}#${values.generals && code !== '' ? 'generals' : ticket}`
+const linkOf = (code: string): string => `${address}${code}?engine=${values.engine}${values.file ? '&pack=mine' : values.pack && `&pack=examples/${values.pack}`}#${values.generals && code !== '' ? 'generals' : ticket}`
 const START = 'LanGameOptionsMenu.wnd:ButtonStart', OK = 'ScoreScreen.wnd:ButtonOk', NAMES = ['Fred', 'Anna', 'Omar', 'Ines'], PARTS = ['Army', 'Base', 'Scouts', 'Aircraft']
 
 /** What one of them knows of the mission. */
@@ -64,6 +65,11 @@ class Member {
   /** A page that was in the room before goes in by itself. */
   async enters(): Promise<void> {
     if (this.page.url().endsWith('#generals') && await this.page.locator('#folder').count() > 0) await this.page.locator('#folder').setInputFiles(join(folder, 'ZH_Generals'))
+    if (values.file) {
+      const [chooser] = await Promise.all([this.page.waitForEvent('filechooser'), this.page.getByRole('button', { name: 'Open ZIP' }).click()])
+      await chooser.setFiles(values.file)
+      await this.until('the pack', () => this.page.locator('#start.brand').isVisible(), 30)
+    }
     await this.until('the button or the game', async () => await this.page.locator(values.generals ? '#first' : '#play').click({ timeout: 300 }).then(() => true, () => false) || !(await this.page.locator('#start').isVisible()), 120)
     await this.until('the game', async () => !(await this.page.locator('#start').isVisible()), 60)
   }
@@ -203,7 +209,7 @@ try {
   await host.page.locator('.beside button', { hasText: 'Campaign together' }).click()
   await host.until('the list', () => host.page.locator('.crew').isVisible())
   const choose = (label: string, value: string): Promise<unknown> => host.page.locator(`.crew select[aria-label=${label}]`).selectOption(value)
-  if (!values.pack) await choose('Campaign', values.campaign)
+  if (!values.pack && !values.file) await choose('Campaign', values.campaign)
   await sleep(500)
   await choose('Mission', { index: Number(values.mission) - 1 } as never)
   await sleep(500)
