@@ -378,11 +378,13 @@ class Visitor {
       if (flips !== null && second >= flips) {
         this.options.flips = null
         await this.ask(() => {
+          const { rust } = self as unknown as { rust?: { spoil(seed: number): string } }
+          if (rust && Engine.G.TheGameEngine!.m_logicElsewhere) return void rust.spoil(7)
           const money = Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney()
           if (money.countMoney() % 2 === 0) money.deposit(1, false)
           else money.withdraw(1, false)
         }, null)
-        return say({ kind: 'did', what: 'planted: one bit of his money is another one than the others know' })
+        return say({ kind: 'did', what: 'planted: one bit of his game is another one than the others have' })
       }
       if (thrown !== null && second >= thrown) {
         say({ kind: 'did', what: 'planted: is thrown out' })

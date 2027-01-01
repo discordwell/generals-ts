@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, faultsOf, PLANTS, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, faultsOf, partings, PLANTS, textsOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -32,7 +32,7 @@ test('an evening in which nothing goes wrong has passed', () => assert.deepEqual
 test('one who is gone for good is found, by what he says and by his silence', () => {
   const thrown = came(1)
   thrown.sayings.splice(thrown.sayings.findIndex(({ at }) => at > 60_000), Infinity, { at: 61_000, kind: 'left' })
-  assert.ok(PLANTS.thrown(faultsOf(evening(came(0), thrown, came(2)))))
+  assert.ok(PLANTS.thrown(evening(came(0), thrown, came(2))))
   const silent = came(2)
   silent.sayings = silent.sayings.filter(({ at }) => at < 120_000)
   assert.deepEqual(kinds(evening(came(0), came(1), silent)), ['thrown out: Guest 2', 'no end: Guest 2'])
@@ -64,9 +64,9 @@ test('few players wait for who is gone as long as their room says, and for nothi
   assert.deepEqual(faultsOf(evening(waits, came(1), came(2))), [])
   stands.sayings.push(stand(50, 3))
   other.sayings.push(stand(50, 3.1))
-  const faults = faultsOf(evening(stands, came(1), other))
-  assert.deepEqual(faults.map(({ who }) => who), ['Host, Guest 2'])
-  assert.ok(PLANTS.stop(faults))
+  const stopped = evening(stands, came(1), other)
+  assert.deepEqual(faultsOf(stopped).map(({ who }) => who), ['Host, Guest 2'])
+  assert.ok(PLANTS.stop(stopped))
 })
 test('one that lasts is told again and again, and counts once', () => {
   const waits = came(1)
@@ -81,9 +81,19 @@ test('while his own computer sleeps nobody else is to blame', () => {
 test('one bit: whoever is alone with his sum has parted, though nobody has told him', () => {
   const other = came(2)
   for (const saying of other.sayings) if (saying.kind === 'sums') saying.sums = saying.sums.map(([game, frame, sum, of]) => [game, frame, of === 'eyes' && game === 1 ? sum ^ 1 : sum, of])
-  const faults = faultsOf(evening(came(0), came(1), other))
-  assert.ok(PLANTS.bit(faults))
-  assert.deepEqual(faults.map(({ who, what }) => `${who} ${what}`), ['Guest 2 has another game than the others from match 1, frame 200 on'])
+  const parted = evening(came(0), came(1), other)
+  assert.ok(PLANTS.bit(parted))
+  assert.deepEqual(faultsOf(parted).map(({ who, what }) => `${who} ${what}`), ['Guest 2 has another game than the others from match 1, frame 200 on'])
+})
+test('one who is healed within seconds is no fault, and is found', () => {
+  const other = came(2)
+  other.sayings.push({ at: 60_000, kind: 'sums', sums: [[1, 150, 5, 'engine']] })
+  const all = [came(0), came(1)]
+  for (const one of all) one.sayings.push({ at: 60_000, kind: 'sums', sums: [[1, 150, 6, 'engine']] })
+  const healed = evening(...all, other)
+  assert.deepEqual(faultsOf(healed), [])
+  assert.ok(PLANTS.bit(healed))
+  assert.deepEqual(partings(healed).map(({ who, from, until }) => [who, from, until]), [['Guest 2', 150, 150]])
 })
 test('a start that lets everybody wait is found', () => {
   const host = came(0)

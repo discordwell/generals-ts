@@ -33,6 +33,7 @@ const LONGEST_START = 15
 /** Frames. */
 const SAME = 60
 const EARLY = 300
+const HEALED = 300
 /** So long after somebody is back his own standstills are those of his return. */
 const RETURNS = 20
 /** A machine on which work waits for so much of the time says nothing of standstills. */
@@ -55,25 +56,29 @@ function nameAt(all: readonly Came[], place: number, game: number): string {
   return all.find(came => of(came, 'match').some(match => match.game === game && match.place === place))?.guest.name ?? `place ${place}`
 }
 
-/** The frames of which two have said different sums: who is alone with his. */
-function partings({ all }: Evening): Fault[] {
+/** Who has said other sums than most of the others, from which frame to which. Whoever is back within HEALED frames was healed, and nobody has noticed. */
+export function partings({ all }: Evening): { who: string; game: number; from: number; until: number; isHealed: boolean }[] {
   const said = new Map<string, Map<number, Came[]>>()
   for (const came of all) for (const { sums } of of(came, 'sums')) for (const [game, frame, sum, of] of sums) {
     const at = `${game} ${frame} ${of}`, frames = said.get(at) ?? said.set(at, new Map()).get(at)!
     const who = frames.get(sum) ?? frames.set(sum, []).get(sum)!
     if (!who.includes(came)) who.push(came)
   }
-  const first = new Map<Came, string>()
-  for (const [at, sums] of [...said].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) {
-    if (sums.size < 2) continue
-    const [, ...others] = [...sums.values()].sort((a, b) => b.length - a.length)
-    for (const came of others.flat()) if (!first.has(came)) first.set(came, at)
+  const wrong = new Map<string, { who: string; game: number; from: number; until: number }>()
+  for (const [at, sums] of said) {
+    const [game, frame] = at.split(' ').map(Number) as [number, number]
+    for (const came of [...sums.values()].sort((a, b) => b.length - a.length).slice(1).flat()) {
+      const key = `${came.number} ${game}`, known = wrong.get(key) ?? wrong.set(key, { who: came.guest.name, game, from: frame, until: frame }).get(key)!
+      known.from = Math.min(known.from, frame)
+      known.until = Math.max(known.until, frame)
+    }
   }
-  return [...first].map(([{ guest }, at]) => ({ kind: 'parted', who: guest.name, what: `has another game than the others from match ${at.replace(/ (\d+) .*/, ', frame $1')} on` }))
+  const last = (game: number): number => Math.max(...[...said.keys()].map(at => at.split(' ').map(Number)).filter(([of]) => of === game).map(([, frame]) => frame!))
+  return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
 }
 
 export function faultsOf(evening: Evening): Fault[] {
-  const { all, matches } = evening, faults: Fault[] = partings(evening)
+  const { all, matches } = evening, faults: Fault[] = partings(evening).filter(({ isHealed }) => !isHealed).map(({ who, game, from }): Fault => ({ kind: 'parted', who, what: `has another game than the others from match ${game}, frame ${from} on` }))
   const standing: { game: number; frame: number; ms: number; who: string[]; reasons: string }[] = []
   const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
   for (const came of all) {
@@ -109,7 +114,7 @@ export function faultsOf(evening: Evening): Fault[] {
       // Who stands for the same reason at the same moment is told of in one line.
       const same = standing.find(other => other.game === game && Math.abs(other.frame - frame) < SAME)
       if (same) {
-        same.who.push(name)
+        if (!same.who.includes(name)) same.who.push(name)
         same.ms = Math.max(same.ms, ms)
       } else standing.push({ game, frame, ms, who: [name], reasons })
     }
@@ -156,9 +161,9 @@ export function textsOf({ all }: Evening): { where: string; text: string; who: s
   return [...texts.values()]
 }
 
-/** What is planted has to be among the faults. */
+/** What is planted has to be found. A bit may be healed before anybody notices, and then it is found all the same. */
 export const PLANTS = {
-  thrown: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'thrown out'),
-  stop: (faults: readonly Fault[]): boolean => faults.some(({ kind, who, what }) => kind === 'standstill' && /player|,/.test(who) && !/gone|behind/.test(what)),
-  bit: (faults: readonly Fault[]): boolean => faults.some(({ kind }) => kind === 'parted'),
+  thrown: (evening: Evening): boolean => faultsOf(evening).some(({ kind }) => kind === 'thrown out'),
+  stop: (evening: Evening): boolean => faultsOf(evening).some(({ kind, who, what }) => kind === 'standstill' && /player|,/.test(who) && !/gone|behind/.test(what)),
+  bit: (evening: Evening): boolean => partings(evening).length > 0,
 }

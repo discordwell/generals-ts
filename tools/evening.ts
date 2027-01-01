@@ -13,6 +13,7 @@
 //   --map NAME        the host's map. He gives it a name of his own, so it goes from him to all others
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --original        by the original's rules
+//   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
 //   --judge           only judges what lies in that folder
@@ -30,7 +31,7 @@ import { parseArgs } from 'node:util'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, type Evening, faultsOf, HEAD, OVERFULL, PLANTS, rowOf, textsOf } from './evening/judge.ts'
+import { type Came, type Evening, faultsOf, HEAD, OVERFULL, partings, PLANTS, rowOf, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
@@ -39,7 +40,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -64,19 +65,20 @@ const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.a
 
 // What came of it
 
-interface Kept { matches: number; plan: Guest[]; commit: string; plant: string | null }
+interface Kept { matches: number; plan: Guest[]; commit: string; plant: string | null; engine: string }
 /** What one has said, a line each. */
 const fileOf = (number: number): string => join(out, `guest-${String(number).padStart(2, '0')}.jsonl`)
 const readLines = <T>(file: string): T[] => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as T) : []
 function judge(): boolean {
-  const { matches, plan, commit, plant } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
+  const { matches, plan, commit, plant, engine } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
   const measured = new Map(readdirSync(out).filter(name => /^lines-\d+\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as [number, Measured][]))
   const all = plan.map((guest, number): Came => ({ number, guest, measured: measured.get(number) ?? null, sayings: readLines<Saying>(fileOf(number)) }))
   const evening: Evening = { matches, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
-  const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](faults) : null
+  const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null
   const lines = [
-    `${plan.length} players, ${commit}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
+    `${plan.length} players, ${commit}${engine && `, engine ${engine}`}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
     ...evening.machines.map(({ name, waits }) => `${name}: work waited for a processor ${waits} % of the time at the worst${waits > OVERFULL ? '. TOO FULL: a standstill may be this machine\'s and not the game\'s' : ''}`), '',
+    ...partings(evening).filter(({ isHealed }) => isHealed).map(({ who, game, from, until }) => `${who} was out of step in match ${game} from frame ${from} to ${until}, and was healed`),
     ...(faults.length === 0 ? ['PASSED'] : [`NOT PASSED: ${faults.length} faults`, ...faults.map(({ kind, who, what }) => `- ${kind}: ${who} ${what}`)]),
     ...(plant ? ['', isFound ? `The fault that was planted was found: ${plant}` : `THE FAULT THAT WAS PLANTED WAS NOT FOUND: ${plant}`] : []),
   ]
@@ -209,7 +211,7 @@ async function run(): Promise<void> {
     for (const child of children) child.stdin?.write('over\n')
     await sleep(8000)
     writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, waits: Math.round(worst) }))
-    if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null } satisfies Kept))
+    if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: values.engine } satisfies Kept))
   } finally {
     clearInterval(watching)
     endAll()
@@ -238,7 +240,8 @@ async function host(work: string, enter: (who: 'relay', words: string[], env: No
   program.stdin!.write('1')
   const hostsLink = await pages(2), [, code] = /\/(\w+)[#~]/.exec(new URL(hostsLink).href.replace(/^http:\/\/[^/]+/, '')) ?? []
   if (!code) throw new Error(`no room in ${hostsLink}`)
-  return { program, hostsLink, link: `${address || 'http://ROUTER'}/${code}` }
+  const asked = new URLSearchParams({ ...(values.engine && { engine: values.engine }), ...(values.threads && { threads: values.threads }) }).toString(), word = asked && `?${asked}`
+  return { program, hostsLink: hostsLink.replace(/(?=[#~]|$)/, word), link: `${address || 'http://ROUTER'}/${code}${word}` }
 }
 /** The program of the host stands still, as with a line or a machine that hangs. */
 async function stop(program: ChildProcess): Promise<void> {
