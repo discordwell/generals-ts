@@ -4,9 +4,10 @@ Two to four people play a mission with one army. All see and order the same unit
 
 ## For players
 
-1. Make a room (MULTIPLAYER, NETWORK or ONLINE) and press **Campaign together** beside the window. Choose the campaign, the mission and how hard it is. Nobody has to have played the missions before it.
+1. Make a room (MULTIPLAYER, NETWORK or ONLINE) and press **Campaign together** beside the window. Choose the campaign, the mission and how hard it is. Nobody has to have played the missions before it. With "Online" the room stands in the list for everybody.
 2. Send the link of the room to the others. Everybody needs his own copy of the game, as always.
 3. Write beside each name what he does, if you like: "Army", "Base", "Everything". These are words and no locks: everybody can still order everything. You can change them while you play.
+   **Rules** are Original, the game as it was. Optimized has its known faults repaired and answers quicker, but not every mission has been played to its end by it.
 4. When all have pressed Accept, start.
 
 **While you play** you see where the others point with their mouse, in their color and with their name. Whom they have chosen has corners in that color, and their groups have their numbers in it. Your own groups on the keys 1 to 0 are yours alone. Enter writes to the others.
@@ -51,9 +52,13 @@ A mission stays what it is, the game of one player (`GAME_SINGLE_PLAYER`), and i
 
 In the engine in Rust the same things stand in the state of the world (`m_hands` of the Player, `m_isCrew` and what follows it in `ScriptEngine`), so whoever comes in the middle gets them with the state. Above the number of the player in an order stands the seat.
 
+**Words and no locks.** Two robots with the same plan have tried both ways of sharing out. Where each keeps to his part by himself one gives some 5,000 orders to the army and the other 50 to 1,000 to the base, and no unit gets an order of both within three seconds. Where nobody has said who does what that happens 4,000 to 8,000 times in a
+mission, and one that the two win when they share is not won. Locks would add nothing to that as long as all are there. But when the one with the base had gone and the other was not allowed to touch it, 36,000 of his orders were refused and the mission was lost; without locks he led the base too, and it went on.
+
 **In the room** (`src/net`) the mission is a value of the game (`CREW`), and who does what is one of the host's own (`PARTS`), which may change while they play. Where the mouse points is a letter beside the stream of frames (`points`): it comes eight times a second, nobody waits for it, and no recording has it.
 
 ## How it is tried
 
 - `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--robot FILE` lets programs lead the parts of the army to the end.
+- `node judge/crew.ts <folder of Zero Hour>` plays every mission of both games without a page. People by chance give orders from two seats, and the same frames are played again by the engine in Rust in the last seat, by one that only watches, by one that comes in the middle with the state of another, and by the engine in TypeScript: all have to draw the same random numbers. `--optimized` does it by those rules, with Rust alone.
 - `test/crew.test.ts` has the rules of it without a map.

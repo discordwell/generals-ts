@@ -26,7 +26,7 @@ import {
   GadgetListBoxSetItemData, GadgetListBoxSetListLength, GadgetListBoxSetSelected, GadgetListBoxSetTopVisibleEntry, GadgetTextEntryGetText, GadgetTextEntrySetText, GameMakeColor, type GameWindow,
   GameWindowMessage, KEY_STATE_UP, KeyDefType, LANPreferences, LANRoomFile, NAMEKEY, NameKeyType, RULES_LARGE_BATTLES, RTS, type Ref, UnicodeStringToQuotedPrintable,
   WIN_STATUS_ONE_LINE, type WindowLayout, WindowMsgHandledType, type _EntryData, type _ListboxData, atoi, enterRoom, nameOfProRules, nameOfWord, ownFiles, readProRules, ref, sayWhyClosed, titleOfGame, translate_AsciiString,
-  trim,
+  trim, crewOf, titleOfMission,
 } from './all.ts'
 import type { Listed } from '../net/listing.ts'
 import type { Looker } from '../net/looker.ts'
@@ -261,6 +261,8 @@ function filtered(text: string): string {
   return line.value
 }
 function nameOfMap({ values }: Listed): string {
+  const crew = crewOf({ values }), title = crew && titleOfMission(crew)
+  if (title) return `Campaign together: ${title}`
   const map = values.get('map')!
   const md = G.TheMapCache!.findMap(G.TheGameState!.portableMapPathToRealMapPath(map))
   return md ? md.m_displayName : filtered(translate_AsciiString(map.slice(map.lastIndexOf('\\') + 1).replace(/\.map$/i, '')))
@@ -293,7 +295,7 @@ function insertGame(win: GameWindow, room: Listed, distance: number | null): num
   GadgetListBoxAddEntryText(win, nameOfMap(room), gameColor, index, COLUMN_MAP)
   GadgetListBoxAddEntryText(win, nameOfRules(room), colorOfRules(room, gameColor), index, COLUMN_RULES)
   GadgetListBoxAddEntryText(win, `${room.taken}/${room.places}`, gameColor, index, COLUMN_NUMPLAYERS)
-  GadgetListBoxAddEntryText(win, isOpen(room) ? '' : room.canWatch ? 'Watch' : room.hasBegun ? 'Playing' : '', gameColor, index, COLUMN_STATE)
+  GadgetListBoxAddEntryText(win, isOpen(room) ? '' : crewOf(room) && room.taken < room.places ? 'Join' : room.canWatch ? 'Watch' : room.hasBegun ? 'Playing' : '', gameColor, index, COLUMN_STATE)
   GadgetListBoxAddEntryText(win, distance === null ? '' : `${Math.ceil(distance)} ms`, gameColor, index, COLUMN_PING)
   return index
 }

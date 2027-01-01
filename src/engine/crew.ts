@@ -4,7 +4,7 @@
 // its end, how long a speech of its language is, what somebody has clicked. That is an answer: it goes to the relay like an order, and counts for all in the same frame. Every page gives it, and the first one counts. So it does not matter who of them is gone.
 
 import {
-  AudioEventRTS, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, Network, NetworkFile, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList, SkirmishGameInfo,
+  AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList, SkirmishGameInfo,
   SlotState, Squad, isNetworkGame, orderToBytes,
 } from './all.ts'
 import type { Line } from '../net/line.ts'
@@ -294,6 +294,25 @@ export interface CrewMission {
   difficulty: GameDifficulty
   /** What the army has earned in the missions before. Only the first game has it. */
   rankPoints: number
+}
+
+/** How the menus call those campaigns that are no ladder of the Generals Challenge. The others that the file has nobody can choose there. */
+const TITLES: ReadonlyMap<string, string> = new Map([['usa', 'USA'], ['china', 'China'], ['gla', 'GLA'], ['training', 'Training']])
+/** '' for one that no menu has */
+export function titleOfCampaign(campaign: string): string {
+  const general = TITLES.has(campaign) ? null : G.TheChallengeGenerals?.getPlayerGeneralByCampaignName(campaign)
+  return TITLES.get(campaign) ?? (general ? G.TheGameText!.fetch(general.getBioName()) : '')
+}
+/** In the order in which one leads to the next: the file has them in any. */
+export function missionsInOrder(campaign: Campaign): Mission[] {
+  const all: Mission[] = []
+  for (let mission = campaign.getNextMission(null); mission && !all.includes(mission); mission = campaign.getNextMission(mission)) all.push(mission)
+  return all
+}
+/** For the list of open rooms: whose campaign, and which of its missions */
+export function titleOfMission({ campaign, mission }: Pick<CrewMission, 'campaign' | 'mission'>): string {
+  const its = G.TheCampaignManager!.m_campaignList.find(({ m_name }) => m_name === campaign), place = its ? missionsInOrder(its).findIndex(({ m_name }) => m_name === mission) + 1 : 0
+  return place === 0 ? '' : `${titleOfCampaign(campaign)} ${place}`
 }
 
 /** Its map, or '' when there is no such mission */

@@ -5,6 +5,7 @@
  *
  *   --generals       the first game
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
+ *   --late           a friend comes in the middle of the mission
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room
  *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done
  *
@@ -18,7 +19,7 @@ import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
   people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
-  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
+  pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), people = Number(values.people), begun = performance.now(), robot = values.robot && readFileSync(values.robot, 'utf8')
@@ -36,7 +37,7 @@ const linkOf = (code: string): string => `${address}${code}?engine=${values.engi
 const START = 'LanGameOptionsMenu.wnd:ButtonStart', OK = 'ScoreScreen.wnd:ButtonOk', NAMES = ['Fred', 'Anna', 'Omar', 'Ines'], PARTS = ['Army', 'Base', 'Scouts', 'Aircraft']
 
 /** What one of them knows of the mission. */
-interface Now { frame: number; line: number; isInGame: boolean; money: number; player: number; units: number; buildings: number; differs: boolean; chosen: number[][]; input: boolean; outcome: string; without: string; behind: number }
+interface Now { frame: number; line: number; isInGame: boolean; money: number; player: number; units: number; buildings: number; differs: boolean; chosen: number[][]; input: boolean; outcome: string; without: string; behind: number; seat: number }
 
 class Member {
   readonly name: string
@@ -61,7 +62,8 @@ class Member {
   /** A page that was in the room before goes in by itself. */
   async enters(): Promise<void> {
     if (this.page.url().endsWith('#generals') && await this.page.locator('#folder').count() > 0) await this.page.locator('#folder').setInputFiles(join(folder, 'ZH_Generals'))
-    await this.until('the button or the game', async () => this.worker !== undefined && await this.ask(() => typeof Engine !== 'undefined') || await this.page.locator(values.generals ? '#first' : '#play').click({ timeout: 300 }).then(() => true, () => false), 120)
+    await this.until('the button or the game', async () => await this.page.locator(values.generals ? '#first' : '#play').click({ timeout: 300 }).then(() => true, () => false) || !(await this.page.locator('#start').isVisible()), 120)
+    await this.until('the game', async () => !(await this.page.locator('#start').isVisible()), 60)
   }
   private get worker(): Worker | undefined { return this.page.workers().findLast(one => /\/worker\.js/.test(one.url())) }
   async ask<T, A>(question: (argument: A) => T, argument?: A): Promise<T> {
@@ -108,7 +110,7 @@ class Member {
       if (logic.isInGame()) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me && !it.isEffectivelyDead()) it.isKindOf(KindOfType.KINDOF_STRUCTURE) ? ++buildings : ++units
       return {
         frame: logic.getFrame(), line: G.TheNetwork?.getLastFrame() ?? 0, isInGame: logic.isInGame(), money: me.getMoney().countMoney(), player: me.getPlayerIndex(), units, buildings, differs: G.TheNetwork?.sawCRCMismatch() ?? false,
-        chosen: [0, 1, 2, 3].map(seat => [...G.TheCrew?.chosenBy(seat) ?? []]), input: G.TheInGameUI!.getInputEnabled(), outcome: (self as { outcome?: string }).outcome ?? '', without: G.TheLAN?.getWithout() ?? '', behind: (({ closed, ran }) => closed - ran)(G.TheLAN?.m_lobby.progress ?? { closed: 0, ran: 0 }),
+        chosen: [0, 1, 2, 3].map(seat => [...G.TheCrew?.chosenBy(seat) ?? []]), input: G.TheInGameUI!.getInputEnabled(), outcome: (self as { outcome?: string }).outcome ?? '', without: G.TheLAN?.getWithout() ?? '', behind: (({ closed, ran }) => closed - ran)(G.TheLAN?.m_lobby.progress ?? { closed: 0, ran: 0 }), seat: G.TheCrew?.m_seat ?? -1,
       }
     })
   }
@@ -252,8 +254,20 @@ try {
     for (const it of all) await it.shot('chosen')
     await sleep(Number(values.seconds) * 1000)
     await areTogether(`${values.seconds} s later`)
+    if (values.late) {
+      const late = await Member.open(browser, 'Omar', await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
+      say(`Omar comes in the middle, and leads along after ${await late.until('the mission', async () => await late.plays() && (({ without, behind, seat }) => without === '' && behind < 90 && seat >= 0)(await late.now()), 400)}`)
+      all.push(late)
+      await late.watches()
+      await late.choosesOne(7)
+      await sleep(1500)
+      const nows = await Promise.all(all.map(it => it.now())), { seat } = nows.at(-1)!
+      check(nows.every(({ chosen }) => chosen[seat]!.length === 1 && chosen[seat]![0] === nows[0]!.chosen[seat]![0]), `all see whom he has chosen: ${JSON.stringify(nows[0]!.chosen)}`)
+      await sleep(5000)
+      await areTogether('with him')
+    }
     if (values.lose) {
-      const last = all.at(-1)!, context = last.page.context(), before = await host.now()
+      const last = all[people - 1]!, context = last.page.context(), before = await host.now()
       await context.setOffline(true)
       await last.page.reload().catch(() => {})
       say(`${last.name} is gone`)

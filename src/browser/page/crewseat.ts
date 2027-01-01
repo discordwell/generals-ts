@@ -1,6 +1,6 @@
 // A room in which all lead one army through a mission, in the worker of the engine: what the page's list of it says (crewroom.ts), and what is chosen there. docs/together.md
 
-import { type CrewMission, CREW_SEATS, G, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, toLower } from '../../engine/all.ts'
+import { type CrewMission, CREW_SEATS, G, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
 import { type Room, SLOTS } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Box } from './manyseats.ts'
@@ -34,21 +34,15 @@ export interface ToCrewRoom { now: CrewNow | null; mayBegin: boolean }
 /** From the page. `mission` null: a match as ever, and '' for the last one that was played, or the first. */
 export type CrewWish = { kind: 'mission'; mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'> | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
 
-const TITLES: ReadonlyMap<string, string> = new Map([['usa', 'USA'], ['china', 'China'], ['gla', 'GLA'], ['training', 'Training']])
-
 /** Those that the menus have: the campaigns, and a ladder for each general of the Challenge. */
 function campaigns(): Campaigns[] {
   const fetch = (label: string): string => (label === '' ? '' : G.TheGameText!.fetch(label)), all: Campaigns[] = []
   const has = (map: string): boolean => map !== '' && (G.TheMapCache!.findMap(toLower(map)) !== null || G.TheFileSystem!.doesFileExist(map))
   for (const campaign of G.TheCampaignManager!.m_campaignList) {
-    const isChallenge = campaign.m_isChallengeCampaign, general = isChallenge ? G.TheChallengeGenerals?.getPlayerGeneralByCampaignName(campaign.m_name) : null, title = TITLES.get(campaign.m_name)
-    if (!title && !general) continue
-    const missions: Named[] = []
-    // In the order in which one leads to the next: the file has them in any.
-    for (let mission = campaign.getNextMission(null); mission && missions.length < 20; mission = campaign.getNextMission(mission)) {
-      if (has(mission.m_mapName)) missions.push({ id: mission.m_name, name: [`${missions.length + 1}`, fetch(mission.m_generalName) || fetch(mission.m_locationNameLabel)].filter(Boolean).join(': ') })
-    }
-    if (missions.length > 0) all.push({ id: campaign.m_name, name: title ?? fetch(general!.getBioName()), isChallenge, missions })
+    const name = titleOfCampaign(campaign.m_name)
+    if (name === '') continue
+    const missions = missionsInOrder(campaign).filter(({ m_mapName }) => has(m_mapName)).map(({ m_name, m_generalName, m_locationNameLabel }, i) => ({ id: m_name, name: [`${i + 1}`, fetch(m_generalName) || fetch(m_locationNameLabel)].filter(Boolean).join(': ') }))
+    if (missions.length > 0) all.push({ id: campaign.m_name, name, isChallenge: campaign.m_isChallengeCampaign, missions })
   }
   return all
 }

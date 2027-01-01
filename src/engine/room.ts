@@ -1474,9 +1474,10 @@ export class LANRoom {
   private OnChatInGame(place: number, line: string): void {
     const player = place < 0 ? null : G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${place}`))
     if (player && G.ThePlayerList!.getLocalPlayer()!.isPlayerActive() && (!player.isPlayerActive() || this.m_currentGame.getConstSlot(place)!.isMuted())) return
-    if (!player) return this.say(line)
+    const isOfCrew = this.isCrew() && place >= 0 && place < MAX_SLOTS
+    if (!player && !isOfCrew) return this.say(line)
     const rgb = new RGBColor()
-    rgb.setFromInt(player.getPlayerColor())
+    rgb.setFromInt(player ? player.getPlayerColor() : this.colorIn(place))
     G.TheInGameUI!.messageColor(rgb, '%s', line)
     // feedback for received chat messages in-game
     G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
