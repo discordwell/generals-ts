@@ -100,8 +100,9 @@ export interface Sink {
   addOwn?(model: number, own: OwnAddress, theirs: Theirs): void
 }
 
-/** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too */
-export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean }
+/** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md. `isAlways`: out of a pack, and seen with the original's graphics too. `pictures`: the addresses of those that lie beside it, by
+ * the names that it has for them */
+export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>> }
 /** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
 export const ofPack = new Map<string, OwnAddress>()
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */

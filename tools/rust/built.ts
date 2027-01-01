@@ -54,12 +54,12 @@ export const CRATES = {
 export type Crate = keyof typeof CRATES
 
 /** Of this folder's own repository, not of one around it. */
-const git = (words: string[], input?: Uint8Array | string): Buffer | null => {
-  const { status, stdout } = spawnSync('git', ['-C', root, ...words], { maxBuffer: 1 << 28, timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: dirname(resolve(root)) }, ...(input !== undefined && { input }) })
+export const git = (words: string[], input?: Uint8Array | string, patience = 60_000): Buffer | null => {
+  const { status, stdout } = spawnSync('git', ['-C', root, ...words], { maxBuffer: 1 << 28, timeout: patience, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: dirname(resolve(root)) }, ...(input !== undefined && { input }) })
   return status === 0 ? stdout : null
 }
-export const must = (words: string[], input?: Uint8Array | string): string => {
-  const said = git(words, input)
+export const must = (words: string[], input?: Uint8Array | string, patience?: number): string => {
+  const said = git(words, input, patience)
   if (said === null) throw new Error(`git ${words[0]} has failed`)
   return said.toString().trim()
 }
@@ -259,7 +259,7 @@ export function put(branch: string, tip: string, commit: string, about: string, 
     `100644 blob ${keep(`${JSON.stringify(list, null, 1)}\n`)}\tlist.json`, `100644 blob ${keep(`${about}\nLICENSE.md and NOTICES.md hold for all.\n`)}\tREADME.md`,
     ...['LICENSE.md', 'NOTICES.md'].map(name => `100644 blob ${must(['rev-parse', `${commit}:${name}`])}\t${name}`),
   ]), '-m', `Built from ${commit}`]), ref = `refs/heads/${branch}`
-  must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`])
+  must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`], undefined, 600_000) // Many models are many megabytes.
 }
 
 /** Puts the build of this commit's source onto the branch, before those of other numbers. */

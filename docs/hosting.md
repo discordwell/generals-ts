@@ -187,7 +187,7 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 
 ## Models of our own
 
-Our own soldiers and vehicles ([own-models.md](own-models.md)) go the same way: whoever is in the same house gets them from the program, and a guest from outside from GitHub, out of the commit that his page is made of. If he cannot reach it he sees the game's own.
+Our own soldiers and vehicles ([own-models.md](own-models.md)) go the same way: whoever is in the same house gets them from the program, and a guest from outside from GitHub, out of the commit that his page is made of. If he cannot reach it he sees the game's own. The houses of the maps come from GitHub for everybody, also for the host himself ([the store](own-models.md#the-store)).
 
 ## How it is made
 

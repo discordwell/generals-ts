@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { modelFiles } from '../tools/page.ts'
+import type { Stored } from '../tools/models/store.ts'
 import { Page } from '../tools/relay/server.ts'
 
 /** What the page's server answers to somebody in the house, and to a guest who comes through the tunnel. */
@@ -38,9 +39,27 @@ test('a model that cannot be read is left out, and the page comes with the other
   writeFileSync(join(folder, 'broken.glb'), 'glTF')
   console.warn = (text: string) => void said.push(text)
   try {
-    assert.deepEqual(JSON.parse(new TextDecoder().decode(modelFiles(folder).get('models.json'))), { models: [], men: null })
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(modelFiles(folder).get('models.json'))), { models: [], men: null, pictures: [] })
   } finally {
     console.warn = before
   }
   assert.match(said.join(), /broken\.glb/)
+})
+
+test('a page lists the models of the store by their sums and carries none of them, and each finds the pictures that lie beside it', () => {
+  const sums = ['a', 'b', 'c'].map(letter => letter.repeat(64)) as [string, string, string]
+  const store: Stored[] = [
+    { name: 'towns/barn.glb', sum: sums[0], size: 1, replaces: ['barn', 'barn_s'], pictures: ['walls.webp'] }, { name: 'towns/mill.glb', sum: sums[1], size: 1, replaces: ['mill'], pictures: ['walls.webp'] },
+    { name: 'towns/walls.webp', sum: sums[2], size: 1 },
+  ]
+  const folder = mkdtempSync(join(tmpdir(), 'models-'))
+  try {
+    const files = modelFiles(folder, '', store), { models, pictures } = JSON.parse(new TextDecoder().decode(files.get('models.json'))) as { models: { address: string; pictures: Record<string, number> }[]; pictures: string[] }
+    assert.deepEqual([...files.keys()], ['models.json'])
+    assert.deepEqual([...models.map(({ address }) => address), ...pictures].map(address => address.split('/').at(-1)), [`${sums[0]}.glb`, `${sums[1]}.glb`, `${sums[2]}.webp`])
+    assert.deepEqual(models.map(({ pictures }) => pictures), [{ 'walls.webp': 0 }, { 'walls.webp': 0 }])
+    assert.throws(() => modelFiles(folder, '', store.slice(0, 2)), /walls\.webp/)
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
 })

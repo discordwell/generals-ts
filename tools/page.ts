@@ -25,6 +25,8 @@ import { shelve } from '../src/packs/address.ts'
 import { openPack, packFile } from '../src/packs/pack.ts'
 import { brandIn } from '../src/packs/brand.ts'
 import { shareFiles } from './host/files.ts'
+import { picturesBeside } from './models/beside.ts'
+import { addressOf, besideOf, readStore } from './models/store.ts'
 import { filesOf } from './pack.ts'
 import { namedMachines } from './relay/machines.ts'
 import { NativeReferees } from './relay/referee.ts'
@@ -128,26 +130,34 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
 /** Where the files of a commit lie that everybody can have, and '' if this is none. */
 const published = ({ source }: Origin): string => (/^https:\/\/github\.com\/.+\/tree\//.test(source) ? `${source.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/tree/', '/')}/` : '')
 
-/** The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line. */
-export function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>()
-  const names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []
+/**
+ * The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line.
+ * Those of the store are in the list alone, since every page fetches them from there. Whoever has a folder of his own sees what lies in it and nothing else.
+ */
+export function modelFiles(own?: string, elsewhere = '', store = own === undefined ? readStore() : []): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>(), folder = own ?? join(root, 'models'), models: PageModels['models'] = [], pictures: string[] = []
+  /** Where it stands in the list of the pictures */
+  const among = (address: string): number => (pictures.includes(address) ? pictures.indexOf(address) : pictures.push(address) - 1)
+  for (const one of store) {
+    const { name, replaces, isMan = false, treads = [], pictures: beside = [] } = one
+    if (replaces) models.push({ replaces, address: addressOf(one), isMan, treads, pictures: Object.fromEntries(beside.map(picture => [picture, among(addressOf(besideOf(store, name, picture)))])) })
+  }
   const put = (path: string): string => {
-    const content = readFileSync(join(folder, path)), address = `model-${basename(path, '.glb').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
+    const content = readFileSync(join(folder, path)), end = extname(path), address = `model-${basename(path, end).replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}${end.toLowerCase()}`
     files.set(address, content)
     return elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address
   }
-  const models = names.flatMap((name): PageModels['models'] => {
+  // They come behind those of the store, and so go before them.
+  for (const name of existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []) {
     try {
-      const { replaces, carries, treads } = readOwnModel(readFileSync(join(folder, name)), name)
-      return [{ replaces, address: put(name), isMan: carries !== '', treads }]
+      const model = readOwnModel(readFileSync(join(folder, name)), name), beside = Object.fromEntries(picturesBeside(model).map(picture => [picture, among(put(picture))]))
+      models.push({ replaces: model.replaces, address: put(name), isMan: model.carries !== '', treads: model.treads, pictures: beside })
     } catch (error) {
       console.warn(`models/${name} is left out, and the game's own stays: ${(error as Error).message}`)
-      return []
     }
-  })
+  }
   const movements = 'men/movements.glb', men = existsSync(join(folder, movements)) ? put(movements) : null
-  return files.set('models.json', Buffer.from(JSON.stringify({ models, men } satisfies PageModels)))
+  return files.set('models.json', Buffer.from(JSON.stringify({ models, men, pictures } satisfies PageModels)))
 }
 
 /** The examples of packs/ (docs/packs.md) as their author would put them out: ?pack=examples/wizards is the game of packs/wizards. */

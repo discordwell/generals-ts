@@ -1,26 +1,7 @@
 // node tools/maps/same.ts FOLDER... : reads each map in these folders (also those inside .big files), writes it again, and says whether that is the same to the byte; and that a small change changes nothing else. It prints no names but those of maps that differ.
 
-import { type Dirent, closeSync, openSync, readFileSync, readSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { readBigEntries } from '../../src/formats/big.ts'
 import { type GameMap, readMap, unpacked, writeMap } from '../../src/formats/map.ts'
-
-function* mapsIn(folder: string): Generator<[name: string, file: Uint8Array]> {
-  for (const entry of readdirSync(folder, { withFileTypes: true }) as Dirent[]) {
-    const path = join(folder, entry.name)
-    if (entry.isDirectory()) yield* mapsIn(path)
-    else if (/\.map$/i.test(entry.name)) yield [path, readFileSync(path)]
-    else if (/\.big$/i.test(entry.name)) {
-      const file = openSync(path, 'r')
-      const read = (at: number, length: number): Uint8Array => {
-        const bytes = new Uint8Array(length)
-        return bytes.subarray(0, readSync(file, bytes, 0, length, at))
-      }
-      for (const { name, offset, size } of readBigEntries(read) ?? []) if (/\.map$/i.test(name)) yield [`${path}: ${name}`, read(offset, size)]
-      closeSync(file)
-    }
-  }
-}
+import { mapsIn } from './all.ts'
 
 const isSame = (a: Uint8Array, b: Uint8Array): boolean => Buffer.compare(a, b) === 0
 const versions = new Map<string, number>()

@@ -16,6 +16,7 @@ import { type OwnModel, plainName, readOwnModel, type Theirs } from '../../src/f
 import { USUAL } from '../../src/rust/enhance.ts'
 import { FrameWriter } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
+import { asAddresses } from './beside.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 import { viewOf } from './view.ts'
 
@@ -93,7 +94,7 @@ function orderOf(file: string, own: OwnModel, wasm: string, movements: string): 
   const does = isMan ? MAN : THING, white = { width: 1, height: 1, levels: 1, layers: 1, internal: 0x8058, format: 0x1908, type: 0x1401, minFilter: 0x2600, magFilter: 0x2600, wrapU: 0x2901, wrapV: 0x2901 }
   return {
     wasm, model: words(standIn(bones.map(({ place }) => place))), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
-    file: readFileSync(join(folder, file)).toString('base64'), men: isMan ? movements : null, wish: theirs, enhance: USUAL, background: BACKGROUND, size: SIZE, rows: [does.map(cell)], heads: does.map(({ what }) => what), names: [file.replace('.glb', '')],
+    file: readFileSync(join(folder, file)).toString('base64'), men: isMan ? movements : null, wish: { ...theirs, pictures: asAddresses(own, folder) }, enhance: USUAL, background: BACKGROUND, size: SIZE, rows: [does.map(cell)], heads: does.map(({ what }) => what), names: [file.replace('.glb', '')],
   }
 }
 

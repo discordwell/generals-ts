@@ -9,6 +9,7 @@
     "https://discordwell.github.io/generals-ts-art/",
     "https://raw.githubusercontent.com/discordwell/generals-ts-art/main/"
   ],
+  "models": "https://raw.githubusercontent.com/discordwell/generals-ts/models-built/",
   "engines": {
     "node": ">=24"
   },

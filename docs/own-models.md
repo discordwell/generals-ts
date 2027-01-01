@@ -3,7 +3,7 @@
 With "Graphics: Upscaled" a model that we have made ourselves can stand in the place of one of the game's. It has the same bones and so the same movements, the colour of its army, its shadow, and it comes and goes where the game's would.
 Nothing else knows of it: the logic, what a click finds, sizes and the places from which shots start are those of the game's model. With Original, on a weak card, and wherever something is wrong with our file, the game's own is drawn.
 
-Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours: what moves them, the skeleton and the movements, comes from the player's own files while he plays.
+Our files lie in the folder `models/`, one `.glb` for each, and the houses of the maps in the [store](#the-store). They are wholly ours: what moves them, the skeleton and the movements, comes from the player's own files while he plays.
 
 ## The form of the file
 
@@ -30,7 +30,9 @@ Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours
 - **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing.
 - **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
 - **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
-  itself. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, a second unfolding.
+  itself, or beside it. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, a second unfolding.
+- **Pictures that several models share** lie beside them as files of their own, and each model names them: `images[].uri` is `desert-walls.webp`, a plain name and no way to another folder (Blender: export as glTF Separate, or change the file with a program). Such a
+  picture is fetched once and is on the graphics card once, however many houses have it: for the card twelve houses of a town with one set of walls and roofs are one house. In a pack each model has its pictures inside.
 - **What shines by night,** windows and lamps: `emissiveTexture` and `emissiveFactor` of the material (Blender: Emission). It is added to the light when it is night on the map, and by day nobody sees it. 256 by 256 points are enough. It throws no light on the ground; the game's own lamps and glows stay.
 - **The colour of the army:** in a material whose name ends in `_army` the alpha of the colour picture says how much of a point is the army's, from 0 to 1. Such places are painted light grey, with folds and seams: the army's colour is multiplied onto
   them. Without alpha all of the material is the army's. `alphaMode` stays OPAQUE.
@@ -61,6 +63,25 @@ with the models in a folder of one's own instead of those of the repository.
 needs no file of the game: it makes up what the page would say of the game's model, and shows each of our files standing, running, firing, dead, driving and by night in every browser of this machine. It says which one does not come, does not move, or covers other
 points than in the first browser. A Mac of GitHub's does it whenever a file in `models/` is new (`.github/workflows/models.yml`), so Safari is asked too. The sheets hold nothing but our own work.
 
+## The store
+
+The maps have some 250 kinds of houses, each whole, damaged and in ruins. Those files are not in the repository, where every version of them would stay in the history for ever, but on a branch that holds nothing else, `models-built`: one commit without a parent, each file under the
+SHA-256 of its content. `models/store.json` on `main` is the list: name, sum, size, which of the game's models it stands for, and the pictures beside it. A page fetches a file by its sum from GitHub and looks whether it has that sum.
+
+- **Only what stands on the map,** and not before the first picture of a game has been seen for two seconds; two houses at a time. Until one is there, and where it does not come, the game's own stands there. A page that somebody has built himself, a relay and the download have the same list
+  and carry none of these files. Whoever plays without the internet sees the game's own houses.
+- **One program writes it,** `tools/models/store.ts`. Several may do so in the same minute: who pushes says from which state of the branch he began, and if that is no longer the one he begins anew. What `main`, `built`, `stable`, the download or a page for relays names stays, and for a day
+  what none of them names any more. The rest goes.
+- **Nothing is pushed unseen.** Before it `put` has `check.ts` look at each model, and holds each picture against all pictures of both games. In `models/towns/` a house in one of its states has at most 250 KB, a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
+  stand on one map 20 MB with all their states and pictures. It says in words what is wrong.
+
+      node tools/models/store.ts put GAME models/towns/*        looks, pushes, and writes the list, which is then committed
+      node tools/models/store.ts get                            brings all of it into models/, to work on and for --models models/towns
+      node tools/models/onmap.ts GAME [MAP]                     what the houses of each map weigh
+
+  GAME holds both games. To take a house away delete its line in the list. What `get` has brought is not committed.
+- **Other models than ours** on a page of one's own: `models` in `package.json` is the address of the branch, with a `/` at its end.
+
 ## One of our own men
 
 A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself:
@@ -88,7 +109,7 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 
 - `tools/page.ts` puts the files of `models/` beside the scripts of the page, and a list of them, `models.json`. The engine's worker reads the list (`page/pagemodels.ts`). When it meets a model of the game for which there is one of ours
   (`cratemodels.ts`), it has all bones sent to the card, and says to the worker that draws which file it is, what the bones are called, where they lie at rest, and what the parts are called.
-- That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on and somebody on the map has the model. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
+- That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on and somebody on the map has the model, and one of the store when the first picture has been seen. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
   not have or that lies elsewhere there, or has more than 30,000 triangles, the game's own model is shown.
 - Its pictures go to the card as they are, and when a worker beside has packed them (`Larger.pack`) the packed ones take their place: a quarter of the room, 1 MB and a third for 1,024 by 1,024 points. Wider ones stay as they are.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges

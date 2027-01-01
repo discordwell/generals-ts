@@ -145,7 +145,10 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
   const models = new Map<string, OwnAddress>()
   for (const file of named(changes, 'model')) await attempt(file, async bytes => {
     const { carries, treads, pictures: skins } = readOwnModel(bytes, file)
-    const points = skins.map(({ bytes }) => sizeOf(bytes)).reduce((sum, { width, height }) => sum + width * height, 0)
+    const points = skins.map(skin => {
+      if ('beside' in skin) throw new Error(`its picture ${skin.beside} lies beside it: in a pack it has to lie in the file of the model`)
+      return sizeOf(skin.bytes)
+    }).reduce((sum, { width, height }) => sum + width * height, 0)
     if (points > room.points) throw new Error('the pictures of all models together are too large')
     room.points -= points
     if (carries !== '' && movements === null) throw new Error('this page has no movements for him')

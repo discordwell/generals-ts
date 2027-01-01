@@ -3,15 +3,21 @@
 import type { OwnTread } from '../../formats/ownmodel.ts'
 import type { OwnAddress } from '../cratemodels.ts'
 
-/** What models.json has: for each of them the models of the game in whose place it stands, its addresses with a blank between them, the next one for when the one before has it not, whether it is one of our men, and what it presses into the ground; and the address of the movements that our men have. */
-export interface PageModels { models: { replaces: string[]; address: string; isMan: boolean; treads: OwnTread[] }[]; men: string | null }
+/**
+ * What models.json has. Of each of them: the models of the game in whose place it stands, its addresses with a blank between them, the next one for when the one before has it not, whether it is one of our men, what it presses into the ground, and the pictures
+ * that lie beside it, by the names that it has for them and their places in `pictures`, where the addresses are. `men`: where the movements of our men lie. An address that ends in a sum is one of the store (tools/models/store.ts).
+ */
+export interface PageModels { models: { replaces: string[]; address: string; isMan: boolean; treads: OwnTread[]; pictures: Record<string, number> }[]; men: string | null; pictures: string[] }
 
 /** Where all movements of our men lie, or null. A man out of a pack has them too. */
 export let movements: string | null = null
 /** Their addresses, by the names of the game's. */
 export async function pageModels(): Promise<Map<string, OwnAddress>> {
   const answer = await fetch(new URL('models.json', import.meta.url)).catch(() => null)
-  const { models, men } = answer?.ok ? ((await answer.json()) as PageModels) : { models: [], men: null }
+  const { models, men, pictures: lying }: PageModels = answer?.ok ? ((await answer.json()) as PageModels) : { models: [], men: null, pictures: [] }
   movements = men
-  return new Map(models.flatMap(({ replaces, address, isMan, treads }) => replaces.map(name => [name, { address, men: isMan ? men : null, treads }] as const)))
+  return new Map(models.flatMap(({ replaces, address, isMan, treads, pictures }) => {
+    const own: OwnAddress = { address, men: isMan ? men : null, treads, pictures: Object.fromEntries(Object.entries(pictures).map(([name, at]) => [name, lying[at]!])) }
+    return replaces.map(name => [name, own] as const)
+  }))
 }

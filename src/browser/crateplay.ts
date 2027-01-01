@@ -16,6 +16,7 @@ export class CratePlayer implements CrateHere {
   /** Hears of each texture with which it draws. */
   onBound: ((texture: WebGLTexture | null) => void) | null = null
   beside: Pick<Larger, 'pack' | 'simplify'> | null = null
+  isUnseen = false
   private readonly begun = new Float32Array(VIEW_WORDS)
   /** How many of its units are in the picture. */
   visible = 0
@@ -100,7 +101,7 @@ export class CratePlayer implements CrateHere {
   swapTexture(from: WebGLTexture, to: WebGLTexture): void { this.with(drawing => drawing.swapTexture(from, to)) }
   draw(stage: number, view: Float32Array, enhance: number, strength: number, kept: number): void {
     this.with(drawing => {
-      if (this.models.look(drawing, this.beside, number => drawing.isThere(number), (enhance >> 4 & 15) >= 1)) this.isNew = true
+      if (this.models.look(drawing, this.beside, number => drawing.isThere(number), (enhance >> 4 & 15) >= 1, !this.isUnseen)) this.isNew = true
       let isSame = !this.isNew && enhance === this.enhance && strength === this.strength
       for (let i = 0; i < VIEW_WORDS && isSame; i++) isSame = this.begun[i] === view[i]
       if (!isSame) {

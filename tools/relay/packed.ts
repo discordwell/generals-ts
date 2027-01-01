@@ -12,21 +12,25 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 export const WAYS = { br: '.br', gzip: '.gz' } as const
 export type Way = keyof typeof WAYS
 
+const modelsIn = (dist: string): string => (existsSync(join(dist, 'models.json')) ? readFileSync(join(dist, 'models.json'), 'utf8') : '')
 /** Whether our own models lie at a second address too (tools/page.ts), from which every guest gets them. */
-export function hasModelsElsewhere(dist: string): boolean {
-  const list = join(dist, 'models.json')
-  return existsSync(list) && readFileSync(list).includes(' https://')
-}
+export const hasModelsElsewhere = (dist: string): boolean => modelsIn(dist).includes(' https://')
+/** The servers from which the page gets models */
+export const modelsAt = (dist: string): string[] => [...new Set(modelsIn(dist).match(/https:\/\/[^/\s"]+/g))]
+/** One of our own models, or a picture that several of them share: both begin so (modelFiles in tools/page.ts). */
+export const isModel = (name: string): boolean => name.startsWith('model-')
+/** Nothing is gained with these. */
+export const isPacked = (name: string): boolean => /\.(woff2|webp|png|jpe?g)$/.test(name)
 /** What each guest loads is worth every second. A map gains a tenth in all, and hardly more in four seconds than in a quarter of one. */
 const qualityOf = (name: string, most: number): number => (/\.(js|wasm|md|json|html)$/.test(name) ? most : Math.min(most, 5))
 
 export const pack = (name: string, way: Way, content: Buffer, most = 9): Promise<Buffer> => way === 'gzip' ? promisify(gzip)(content, { level: Math.min(most, 9) })
   : promisify(brotliCompress)(content, { params: { [constants.BROTLI_PARAM_QUALITY]: qualityOf(name, most), [constants.BROTLI_PARAM_SIZE_HINT]: content.length } })
 
-/** Writes what is not there yet. Fonts are packed in themselves, and the start page is written anew by whoever hands it out. */
+/** Writes what is not there yet. The start page is written anew by whoever hands it out. */
 export async function packFiles(dist: string): Promise<void> {
-  const others = hasModelsElsewhere(dist) ? /\.(html|woff2|br|gz|glb)$/ : /\.(html|woff2|br|gz)$/
-  for (const name of readdirSync(dist).filter(name => !others.test(name))) {
+  const isElsewhere = hasModelsElsewhere(dist)
+  for (const name of readdirSync(dist).filter(name => !/\.(html|br|gz)$/.test(name) && !isPacked(name) && !(isElsewhere && isModel(name)))) {
     for (const way of Object.keys(WAYS) as Way[]) {
       const path = join(dist, name + WAYS[way])
       if (!existsSync(path)) writeFileSync(path, await pack(name, way, readFileSync(join(dist, name)), constants.BROTLI_MAX_QUALITY))

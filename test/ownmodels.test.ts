@@ -1,5 +1,6 @@
 // A model of our own (docs/own-models.md) is a file that somebody has made by hand or that came over a line. Whatever is wrong with it, the game goes on with its own model.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
@@ -14,7 +15,8 @@ const theirs: Theirs = {
   parts: [{ name: 'SKIN', bone: 0, isSkin: true, isSeen: true, size: 9 }, { name: 'FLASH', bone: 1, isSkin: false, isSeen: true, size: 3 }],
 }
 /** One triangle whose last corner hangs on both bones */
-function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false } = {}): Uint8Array {
+/** `beside`: the name of a picture that lies beside it */
+function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false, beside = '' } = {}): Uint8Array {
   const json: Gltf = {
     asset: { version: '2.0' }, nodes: [{ name: 'root', children: [1] }, { name: bone, translation: [0, at, 0], children: [3] }, { name: names[0]!, mesh: 0, skin: 0 }, { name: names[1]!, mesh: 1 }], skins: [{ joints: [0, 1] }],
     meshes: [], materials: [{ name: 'cloth_army' }],
@@ -25,7 +27,7 @@ function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'fla
     { primitives: [{ attributes: { ...attributes, JOINTS_0: glb.numbers(new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]), 'VEC4'), WEIGHTS_0: glb.numbers(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0]), 'VEC4') }, indices, material: 0 }] },
     { primitives: [{ attributes, indices, material: 0 }] },
   )
-  if (hasPicture) Object.assign(json, { images: [{ mimeType: 'image/png', bufferView: glb.bytes(new Uint8Array(8)) }], textures: [{ source: 0 }], materials: [{ name: 'cloth_army', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }] })
+  if (hasPicture) Object.assign(json, { images: [beside ? { uri: beside } : { mimeType: 'image/png', bufferView: glb.bytes(new Uint8Array(8)) }], textures: [{ source: 0 }], materials: [{ name: 'cloth_army', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }] })
   return glb.end()
 }
 
@@ -168,6 +170,76 @@ test('with Original our own models have no picture on the card, and they come ag
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
   }
+})
+
+/** A page that fetches from a line of these files, by the ends of their addresses, and what it has asked for */
+async function withLine(files: Record<string, Uint8Array>, play: (asked: string[]) => Promise<void>): Promise<void> {
+  const before = [globalThis.fetch, globalThis.self, globalThis.createImageBitmap, console.warn] as const, asked: string[] = []
+  const answer = async (address: URL): Promise<Response> => {
+    const name = address.pathname.split('/').at(-1)!
+    asked.push(name)
+    await new Promise(resolve => setTimeout(resolve, 2))
+    return files[name] ? new Response(files[name] as Uint8Array<ArrayBuffer>) : new Response(null, { status: 404 })
+  }
+  Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: answer, createImageBitmap: async () => ({ width: 64, height: 64, close() {} }) })
+  console.warn = () => {}
+  try {
+    await play(asked)
+  } finally {
+    Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
+    console.warn = before[3]
+  }
+}
+const sumOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+test('a picture that lies beside twelve houses is fetched once and on the card once, and goes with the last of them', async () => {
+  const house = file({ hasPicture: true, beside: 'walls.png' }), names = Array.from({ length: 12 }, (_, i) => `house${i}.glb`)
+  await withLine({ ...Object.fromEntries(names.map(name => [name, house])), 'walls.png': new Uint8Array(8) }, async asked => {
+    const card = new CardCount(new IdleCard(true).gl), models = new OwnModels(card.gl, [0]), fitted: number[] = []
+    const drawing = { setOwn: (number: number, words: Uint32Array) => fitted.push(number, words[7]!) > 0, addTexture() {}, ownBack() {} } as unknown as Drawing, count = (): number => card.look().kinds.textures.alive
+    const play = async (names: readonly string[]): Promise<void> => {
+      models.restart()
+      names.forEach((address, number) => models.want(number, { address, men: null, pictures: { 'walls.png': 'walls.png' }, ...theirs }))
+      do {
+        models.look(drawing)
+        await new Promise(resolve => setTimeout(resolve, 1))
+      } while (models.waiting > 0 || models.look(drawing))
+    }
+    await play(names)
+    assert.deepEqual([asked.filter(name => name === 'walls.png').length, count()], [1, 1])
+    assert.deepEqual([fitted.filter((_, i) => i % 2 === 0), new Set(fitted.filter((_, i) => i % 2)).size], [names.map((_, number) => number), 1], 'all twelve are there, and the crate knows their picture by one number')
+    models.giveBack()
+    assert.equal(count(), 0)
+    await play(names.slice(0, 1))
+    assert.equal(count(), 1, 'one of them has it still')
+    await play(['none.glb'])
+    await play(['none.glb'])
+    assert.equal(count(), 0)
+  })
+})
+
+test('the store is asked behind the first picture that somebody sees, for two at a time, and what has another sum is not shown', async () => {
+  const houses = [0, 1, 2, 3].map(i => file({ corners: Array.from({ length: 3 * (i + 1) }, (_, k) => k % 3) })), names = houses.map(house => `${sumOf(house)}.glb`), wrong = `${'0'.repeat(64)}.glb`
+  await withLine({ ...Object.fromEntries(names.map((name, i) => [name, houses[i]!])), [wrong]: houses[0]! }, async asked => {
+    const models = new OwnModels({} as WebGL2RenderingContext, [0], 20), taken: number[] = [], drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing
+    ;[wrong, ...names].forEach((name, number) => models.want(number, { address: `https://example.com/files/${name}`, men: null, ...theirs }))
+    const look = (isSeen: boolean): boolean => models.look(drawing, null, () => true, true, isSeen), wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
+    look(false)
+    await wait(30)
+    look(false)
+    look(true)
+    assert.deepEqual(asked, [], 'pictures behind the loading screen do not count')
+    await wait(30)
+    look(true)
+    assert.equal(asked.length, 2)
+    for (let i = 0; i < 40; i++, await wait(2)) look(true)
+    assert.deepEqual([asked.toSorted(), taken.toSorted()], [[wrong, ...names].toSorted(), [1, 2, 3, 4]])
+  })
+})
+
+test('a model names a picture beside it by a plain name, and nothing in it leads anywhere else', () => {
+  assert.deepEqual(readOwnModel(file({ hasPicture: true, beside: 'walls.webp' })).pictures, [{ beside: 'walls.webp' }])
+  for (const beside of ['https://example.com/a.png', '../a.png', 'a/b.png', 'data:image/png;base64,AAAA', 'a.svg']) assert.throws(() => readOwnModel(file({ hasPicture: true, beside })), /plain name/, beside)
 })
 
 test('a file that names its parts over and over is refused before anything is worked out, and so are corners outside of the world', () => {

@@ -28,6 +28,8 @@ export interface CrateHere {
   onBound: ((texture: WebGLTexture | null) => void) | null
   /** Packs its own pictures: larger.ts */
   beside: Pick<Larger, 'pack' | 'simplify'> | null
+  /** What it draws now nobody will see: `rehearse`. */
+  isUnseen: boolean
   /** How many pictures it still waits for. Until they are there the game's own are shown. */
   readonly waiting: number
   /** Puts one texture in the place of another that it has. */
@@ -585,9 +587,11 @@ export class Player {
     const { now, before } = this
     this.now = reel
     this.before = null
+    if (this.crate) this.crate.isUnseen = true
     try {
       this.play(1, false, null, bit)
     } finally {
+      if (this.crate) this.crate.isUnseen = false
       this.now = now
       this.before = before
     }

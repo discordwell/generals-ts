@@ -6,7 +6,7 @@
 
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
@@ -19,6 +19,7 @@ import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
+import { asAddresses } from './beside.ts'
 import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 import { viewOf } from './view.ts'
@@ -35,8 +36,11 @@ const round = (value: number): string => value.toFixed(1)
 const bytes = readFileSync(file)
 let own: OwnModel | null = null
 let men: Men | null = null
+/** Of the pictures beside it, by their names */
+let beside: Record<string, string> = {}
 try {
   own = readOwnModel(bytes, basename(file))
+  beside = asAddresses(own, dirname(file))
   if (own.carries) men = readMen(readFileSync(values.men))
 } catch (error) {
   console.log(`${file} CANNOT BE USED: ${(error as Error).message}`)
@@ -258,7 +262,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
   G.TheTerrainRenderObject = terrain
 
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), night: textOf(night), file: bytes.toString('base64'), wish: { scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), night: textOf(night), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
     enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: poses.map(({ what }) => what), heads: ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }

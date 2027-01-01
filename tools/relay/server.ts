@@ -6,10 +6,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { isOfRoom } from '../../src/net/words.ts'
 import { Before, household, Unread, visitor, Visitors } from './limits.ts'
-import { type Body, hasModelsElsewhere, held, OnDisk, pack, type Way, WAYS } from './packed.ts'
+import { type Body, hasModelsElsewhere, held, isModel, isPacked, modelsAt, OnDisk, pack, type Way, WAYS } from './packed.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary', webmanifest: 'application/manifest+json' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary', webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', webmanifest: 'application/manifest+json' }
 
 /** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
 export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }
@@ -92,8 +92,8 @@ export class Page {
     void this.pack().catch(console.error)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
-      // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts).
-      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin), ...others.flatMap(address => [address, address.replace(/^http/, 'ws')])])].join(' ')}; font-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts), and so do our own models.
+      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...[...this.art, ...modelsAt(dist)].map(address => new URL(address).origin), ...others.flatMap(address => [address, address.replace(/^http/, 'ws')])])].join(' ')}; font-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
       ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',
@@ -105,12 +105,12 @@ export class Page {
   /** What the builder of the page has not packed: all of it in the small program for an evening at home. Until it is done a file goes out as it is. One after the other, and it stays in memory. */
   private async pack(): Promise<void> {
     for (const [name, content] of [['/index.html', this.start] as const, ['/stream.html', this.stream] as const, ...this.contents]) {
-      if (content.br || content.type === TYPES.woff2 || this.isElsewhere(content)) continue
+      if (content.br || isPacked(name) || this.isElsewhere(name)) continue
       for (const coding of CODINGS) content[coding] = held(await pack(name, coding, await content.plain.read()))
     }
   }
   /** No guest from outside gets it here. */
-  private isElsewhere({ type }: Content): boolean { return this.hasModelsElsewhere && type === TYPES.glb }
+  private isElsewhere(path: string): boolean { return this.hasModelsElsewhere && isModel(path.slice(path.lastIndexOf('/') + 1)) }
   answer(request: IncomingMessage, response: ServerResponse): void {
     const { method, url = '', headers } = request
     // The next request may be for another version.
@@ -118,7 +118,7 @@ export class Page {
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
     const path = url.replace(/\?.*/, '')
     const content = isOfRoom(path) ? this.start : path === this.streamPath ? this.stream : this.contents.get(path)
-    if (!content || this.isElsewhere(content) && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
+    if (!content || this.isElsewhere(path) && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
     const coding = CODINGS.find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain
     const hasBeside = this.beside !== '' && isFromHere(request)

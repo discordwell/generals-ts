@@ -66,8 +66,12 @@ export interface OwnModel {
   bones: { name: string; place: number[]; parent: number }[]
   materials: OwnMaterial[]
   meshes: OwnMesh[]
-  pictures: { type: string; bytes: Uint8Array<ArrayBuffer> }[]
+  pictures: OwnPicture[]
 }
+/** In the file itself, or beside it under this name: then several models may share it, and it is on the card once. */
+export type OwnPicture = { type: string; bytes: Uint8Array<ArrayBuffer> } | { beside: string }
+/** A name and no address: nothing in a file leads anywhere else. */
+const PLAIN_NAME = /^\w[\w.-]*\.(png|jpe?g|webp)$/i
 
 /** What the drawing bears of one model. A good one is far below it. */
 export const MOST = { bytes: 16 << 20, triangles: 30_000, corners: 60_000, materials: 8, bones: 255, picture: 4096, nodes: 4000, pieces: 1000, size: 10_000 }
@@ -156,7 +160,8 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     if (from.texCoord) throw new Error(`${what} uses a second unfolding of the model. Only the first one is read.`)
     const texture = json.textures?.[from.index], source = texture?.extensions?.EXT_texture_webp?.source ?? texture?.source ?? -1, image = json.images?.[source]
     if (!image) throw new Error(`${what} names a picture that is not there.`)
-    if (!pictureOf.has(source)) pictureOf.set(source, model.pictures.push({ type: image.mimeType ?? '', bytes: glb.piece(image.bufferView).slice() }) - 1)
+    if (image.uri !== undefined && !PLAIN_NAME.test(image.uri)) throw new Error(`${what} names '${image.uri.slice(0, 60)}'. A picture lies in the file, or beside it under a plain name, as walls.webp.`)
+    if (!pictureOf.has(source)) pictureOf.set(source, model.pictures.push(image.uri === undefined ? { type: image.mimeType ?? '', bytes: glb.piece(image.bufferView).slice() } : { beside: image.uri }) - 1)
     return pictureOf.get(source)!
   }
   const materials = json.materials?.length ? json.materials : [{ name: 'none' }], lies = said.some(({ lies }) => lies === 'red')
