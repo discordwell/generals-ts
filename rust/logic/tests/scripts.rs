@@ -217,18 +217,19 @@ fn a_battle_ends_for_whoever_watches_it() {
 /// A map for many has a place where armies meet for each start, and each player's scripts mean his own. The original's maps have one for all.
 #[test]
 fn armies_meet_where_the_map_says_so_for_their_start() {
-    let mut w = with(Order::Exact, 30, vec![], vec![]);
-    let player = *w.the::<PlayerList>().m_players.last().unwrap();
-    w[player].m_mpStartIndex = 11;
-    w.the_mut::<ScriptEngine>().m_currentPlayer = Some(player);
-    let mut meets = |zones: &[&str]| {
+    let meets = |order: Order, zones: &[&str]| {
+        let mut w = with(order, 30, vec![], vec![]);
+        let player = *w.the::<PlayerList>().m_players.last().unwrap();
+        w[player].m_mpStartIndex = 11;
+        w.the_mut::<ScriptEngine>().m_currentPlayer = Some(player);
         let areas = zones.iter().map(|name| PolygonTrigger { m_triggerName: (*name).into(), ..Default::default() }).collect();
         w.the_mut::<TerrainLogic>().setTriggers(areas);
         w.now(Obj::default(), |w| ScriptEngine::qualifiedAreaName(w, &"CombatZone".into())).unwrap()
     };
-    assert_eq!(meets(&["CombatZone"]), "CombatZone");
-    assert_eq!(meets(&["CombatZone1", "CombatZone12"]), "CombatZone12");
-    assert_eq!(meets(&["CombatZone1", "CombatZone"]), "CombatZone")
+    assert_eq!(meets(Order::Fast(1), &["CombatZone"]), "CombatZone");
+    assert_eq!(meets(Order::Fast(1), &["CombatZone1", "CombatZone12"]), "CombatZone12");
+    assert_eq!(meets(Order::Fast(1), &["CombatZone1", "CombatZone"]), "CombatZone");
+    assert_eq!(meets(Order::Exact, &["CombatZone1", "CombatZone12"]), "CombatZone", "the original does not know of it")
 }
 
 /// Player 1 can go, and a computer has a clock of its own then, a flag and a kind of team.

@@ -53,7 +53,7 @@ pub(crate) const MY_INNER_PERIMETER: &str = "[Skirmish]MyInnerPerimeter";
 pub(crate) const MY_OUTER_PERIMETER: &str = "[Skirmish]MyOuterPerimeter";
 const ENEMY_INNER_PERIMETER: &str = "[Skirmish]EnemyInnerPerimeter";
 const ENEMY_OUTER_PERIMETER: &str = "[Skirmish]EnemyOuterPerimeter";
-/// Where armies meet. The original's maps have one for all, those of this repository one for each start, with its number behind the name.
+/// Where armies meet. The original's maps have one for all, those of this repository one for each start, with its number behind the name. By the rules Original nobody knows of those, as in 2003.
 const COMBAT_ZONE: &str = "CombatZone";
 
 fields! {
@@ -789,6 +789,7 @@ impl ScriptEngine {
         } else if is([ENEMY_INNER_PERIMETER, ENEMY_OUTER_PERIMETER]) {
             current.and_then(|player| Player::getCurrentEnemy(w, player)).map_or(-1, |enemy| w[enemy].m_mpStartIndex + 1)
         } else if *name == *COMBAT_ZONE
+            && w.isOptimized()
             && let Some(player) = current
         {
             let mine: AsciiString = format!("{COMBAT_ZONE}{}", w[player].m_mpStartIndex + 1).as_str().into();

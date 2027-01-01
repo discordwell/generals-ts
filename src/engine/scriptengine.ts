@@ -20,7 +20,7 @@
 
 import {
   ActionTemplate, AudioEventRTS, COMBAT_ZONE, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER,
-  ENEMY_OUTER_PERIMETER, type FieldParse, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INNER_PERIMETER, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND,
+  ENEMY_OUTER_PERIMETER, type FieldParse, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INNER_PERIMETER, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND, Large,
   MAX_PLAYER_COUNT, MAX_SCRIPT_NAMES, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL,
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger,
   REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType,
@@ -1368,8 +1368,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
       } else {
         name = `${OUTER_PERIMETER}${mpNdx}`
       }
-    } else if (name === COMBAT_ZONE && this.m_currentPlayer) {
-      // The original's maps have one for all, those of this repository one for each start, with its number behind the name.
+    } else if (name === COMBAT_ZONE && Large.on && this.m_currentPlayer) {
+      // The original's maps have one for all, those of this repository one for each start, with its number behind the name. By the rules Original nobody knows of those, as in 2003.
       const mine = G.TheTerrainLogic!.getTriggerAreaByName(`${name}${this.m_currentPlayer.getMpStartIndex() + 1}`)
       if (mine) return mine
     }
