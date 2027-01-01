@@ -64,7 +64,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
   let now = 0
   const say = (verb: string, ...words: Word[]): void => void answer.push([now, verb, ...words])
 
-  const numbers = new Map<number, number>(), things = new Map<number, Thing>(), said = new Map<number, Said>(), watched = new Set<number>(), followed = new Set<number>()
+  const numbers = new Map<number, number>(), things = new Map<number, Thing>(), said = new Map<number, Said>(), watched = new Set<number>(), followed = new Set<number>(), minds = new Map<number, number>()
   // Those who were there before the scene are nobody's business.
   for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) numbers.set(o.getID(), 0)
   const numberOf = (o: Thing | null): number => {
@@ -75,6 +75,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
       enter(number, o)
       const { x, y, z } = o.getPosition()!
       if (followed.has(numbers.get(o.getProducerID()) ?? 0)) watched.add(number)
+      if (minds.has(numbers.get(o.getProducerID()) ?? 0)) minds.set(number, -1)
       say('born', number, o.getTemplate()!.getName(), players.indexOf(o.getControllingPlayer()!), x, y, z, numbers.get(o.getProducerID()) ?? 0)
     }
     return number
@@ -193,6 +194,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     },
     watch: who => void watched.add(who as number),
     follow: who => void followed.add(who as number),
+    mind: who => void minds.set(who as number, -1),
     bonus: (who, name) => thing(who).setWeaponBonusCondition(WeaponBonusConditionType[`WEAPONBONUSCONDITION_${name}` as keyof typeof WeaponBonusConditionType]),
     kill: who => thing(who).kill(),
     clear: () => {
@@ -228,6 +230,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     dock: (who, target) => order(T.MSG_DOCK, who, id(thing(target))),
     enter: (who, target) => order(T.MSG_ENTER, who, id(null), id(thing(target))),
     leave: who => order(T.MSG_EVACUATE, who),
+    out: (who, from) => order(T.MSG_EXIT, from!, id(thing(who))),
+    fire: (who, slot, x, y) => (x === undefined ? order(T.MSG_DO_WEAPON, who, int(slot as number), int(0x7fffffff)) :
+      y === undefined ? order(T.MSG_DO_WEAPON_AT_OBJECT, who, int(slot as number), id(thing(x)), int(0x7fffffff)) : order(T.MSG_DO_WEAPON_AT_LOCATION, who, int(slot as number), at(spot(x, y)), int(0x7fffffff))),
     drop: (who, x, y) => (y === undefined ? order(T.MSG_COMBATDROP_AT_OBJECT, who, id(thing(x!))) : order(T.MSG_COMBATDROP_AT_LOCATION, who, at(spot(x!, y)))),
     power: usePower,
     overcharge: who => order(T.MSG_TOGGLE_OVERCHARGE, who),
@@ -294,6 +299,11 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
         if (isDark && was.owner === 2) {
           const seen = o.getShroudedStatus(players[1].getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
           if (seen !== was.isSeen) say('seen', number, (was.isSeen = seen) ? 'yes' : 'no')
+        }
+        const mind = minds.has(number) ? (o.getAI()?.getCurrentStateID() ?? -1) : -1
+        if (mind >= 0 && mind !== minds.get(number)) {
+          minds.set(number, mind)
+          say('mind', number, mind)
         }
         if (watched.has(number)) {
           const { x, y, z } = o.getPosition()!, ai: AIUpdateInterface | null = o.getAIUpdateInterface(), angle = { value: 0 }, pitch = { value: 0 }

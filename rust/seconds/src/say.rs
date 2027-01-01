@@ -166,7 +166,7 @@ fn state(w: &World, it: Obj) -> String {
 
 /// After a step
 pub fn changes(scene: &mut Scene) {
-    let Scene { w, things, numbers, said, watched, gone: left, chance, isDark, rules, players: scene_players, .. } = scene;
+    let Scene { w, things, numbers, said, watched, gone: left, minds, chance, isDark, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
         if let Seen::Shot { who, weapon, slot, victim, pos, .. } = seen {
@@ -273,6 +273,13 @@ pub fn changes(scene: &mut Scene) {
             said.say(format_args!("dead {number}"))
         }
         said.ones.insert(number, one);
+        if let (Some(mind), Some(ai)) = (minds.get_mut(&number), w[it].m_ai)
+            && *mind != Some(w[ai].getCurrentStateID())
+        {
+            let state = w[ai].getCurrentStateID();
+            *mind = Some(state);
+            said.say(format_args!("mind {number} {state}"))
+        }
         if watched.contains(&number) {
             let (weapons, was) = (w[it].m_weaponSet.m_weapons, said.ones[&number].ammo);
             for (slot, weapon) in weapons.iter().enumerate() {

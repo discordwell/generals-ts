@@ -233,6 +233,10 @@ pub fn fill() {
         if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
             return Some(way);
         }
+        // Who cannot get there, or into what has stood there for less than ten seconds and has no zones yet, looks for the closest way: that one leads into it.
+        if !w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ignore) {
+            return None;
+        }
         let path = w.timed("findPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to)));
         // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
         if path.is_none() && w.isOptimized() { object::Large_findPath(w, set, from, to, 0.0).flatten() } else { path }

@@ -70,11 +70,8 @@ impl Search<'_, '_> {
         result
     }
 
-    /// Find a short, valid path between given locations. Uses A* algorithm.
+    /// Find a short, valid path between given locations. Uses A* algorithm. Who calls it has asked quickDoesPathExist.
     pub fn findPath(&mut self, from: &Coord3D, rawTo: &Coord3D) -> Option<Path> {
-        if !self.s.pf.quickDoesPathExist(self.s.w, self.s.who.surfaces, from, rawTo, self.s.ignore) {
-            return None;
-        }
         self.clearPassableFlags();
         if !self.findHierarchicalPath(from, rawTo, false, false) {
             self.setAllPassable()

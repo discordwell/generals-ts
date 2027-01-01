@@ -21,6 +21,7 @@
  *   0 chance                          from here on each step in which a random number was drawn says so
  *   0 watch 5                         from here on its place is told in each step
  *   0 follow 5                        and that of whatever it makes
+ *   0 mind 5                          from here on what its AI is at, and that of whatever it makes
  *   0 bonus 5 NAME                    a condition of WeaponBonusConditionType
  *   1 kill 5                          it dies
  *   0 remove 5                        it is gone, without dying
@@ -31,7 +32,7 @@
  *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | guard 5 X Y | stop 5 | weapon 5 SLOT
  *   1 then 5 X Y (behind the way that it has) | scatter 5 | form 5 (a formation, or none any more)
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
- *   1 enter 5 6 | leave 6 (all go out) | drop 5 6, drop 5 X Y (down the ropes, into a building or to the ground) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
+ *   1 enter 5 6 | leave 6 (all go out) | out 5 6 (only he leaves) | fire 5 SLOT [6 | X Y] (the button of a weapon) | drop 5 6, drop 5 X Y (down the ropes, into a building or to the ground) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
  *
  * The answer stands behind a line `scene NAME SEED`, up to a line `end`, so that many can be asked at once. Behind all of them an engine may say `missing WORDS` for what it knows that it lacks, and of a scene in which it stops, `T stopped WORDS`.
  * It has a line for each thing that happens, its second first. In a step that begins at second T orders of T are carried out, and all that comes of the step is said with T.
@@ -47,6 +48,7 @@
  *   T place 5 X Y Z ANGLE             T turret 5 ANGLE PITCH            T ammo 5 SLOT COUNT, when it has changed
  *   T has 1 UPGRADE                   the player has this upgrade now, or the thing: has 5 UPGRADE
  *   T seen 5 yes | no                 in the dark: whether player 1 sees this thing of player 2
+ *   T mind 5 0                        its AI is in this state now, a number of AIStateType
  *   T chance 123456                   the state of the random numbers behind this step, its first word, when it has changed
  *   T rank 5 1 | owner 5 2 | in 5 6 (0 for nobody) | built 5 0.5 | money 1 5000 | energy 1 MADE USED | power 5 POWER ready | waiting
  */

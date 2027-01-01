@@ -67,6 +67,8 @@ pub struct Scene<'a> {
     /// The random numbers' state, if the scene wants to hear of it
     pub chance: Option<u32>,
     followed: BTreeSet<u32>,
+    /// What the AI of each was at, for those of whom the scene wants to hear it
+    pub minds: BTreeMap<u32, Option<u32>>,
     /// Player 1 sees only what his things see.
     pub isDark: bool,
     pub players: [Idx<Player>; 3],
@@ -114,6 +116,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         gone: BTreeSet::new(),
         chance: None,
         followed: BTreeSet::new(),
+        minds: BTreeMap::new(),
         isDark: false,
         players,
         missing,
@@ -278,6 +281,7 @@ impl Scene<'_> {
             }
             ["watch", who] => drop(self.watched.insert(who.parse().unwrap())),
             ["follow", who] => drop(self.followed.insert(who.parse().unwrap())),
+            ["mind", who] => drop(self.minds.insert(who.parse().unwrap(), None)),
             // Nothing stands there that the scene has not put there.
             ["clear"] => {}
             ["remove", who] => {
@@ -317,6 +321,15 @@ impl Scene<'_> {
             ["drop", who, target] => self.order(Type::MSG_COMBATDROP_AT_OBJECT, who, &[id(self, target)?]),
             ["drop", who, x, y] => self.order(Type::MSG_COMBATDROP_AT_LOCATION, who, &[at(self, x, y)]),
             ["leave", who] => self.order(Type::MSG_EVACUATE, who, &[]),
+            ["out", who, from] => self.order(Type::MSG_EXIT, from, &[id(self, who)?]),
+            ["fire", who, slot, ref target @ ..] => {
+                let (slot, shots) = (int(slot.parse().unwrap()), int(i32::MAX));
+                match *target {
+                    [] => self.order(Type::MSG_DO_WEAPON, who, &[slot, shots]),
+                    [target] => self.order(Type::MSG_DO_WEAPON_AT_OBJECT, who, &[slot, id(self, target)?, shots]),
+                    [x, y, ..] => self.order(Type::MSG_DO_WEAPON_AT_LOCATION, who, &[slot, at(self, x, y), shots]),
+                }
+            }
             ["overcharge", who] => self.order(Type::MSG_TOGGLE_OVERCHARGE, who, &[]),
             ["hackmoney", who] => self.order(Type::MSG_INTERNET_HACK, who, &[]),
             ["energy", player, amount] => {
@@ -420,6 +433,9 @@ impl Scene<'_> {
             let number = NEW + own;
             if self.followed.contains(&maker) {
                 self.watched.insert(number);
+            }
+            if self.minds.contains_key(&maker) {
+                self.minds.insert(number, None);
             }
             self.said.born(&self.w, number, it, maker);
             self.enter(number, it)
