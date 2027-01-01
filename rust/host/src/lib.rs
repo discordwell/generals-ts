@@ -32,6 +32,7 @@ compile_error!("A fault in the letters of one guest would end the match of all. 
 mod along;
 mod battle;
 mod bytes;
+mod curve;
 mod disk;
 mod faults;
 mod flow;
@@ -111,12 +112,13 @@ pub fn run() {
         "lays" => lays(&words),
         "hours" => hours::hours(&words),
         "battle" => battle::battle(&words),
+        "curve" => curve::curve(&words),
         "opens" => hours::opens(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|again|pace|lays|hours|battle|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|pace|lays|hours|battle|curve|opens|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");

@@ -64,7 +64,7 @@ fn threads() -> BTreeMap<u64, (String, [f64; 2])> {
     .collect()
 }
 /// Of all processors of this machine since it began: what was wanted and somebody else has had, on a rented machine that shares them with others, and all of it
-fn taken() -> [f64; 2] {
+pub fn taken() -> [f64; 2] {
     let all = std::fs::read_to_string("/proc/stat").unwrap_or_default();
     let words: Vec<f64> = all.lines().next().unwrap_or("").split_whitespace().skip(1).take(8).map(|word| word.parse().unwrap_or(0.0)).collect();
     [words.get(7).copied().unwrap_or(0.0), words.iter().sum()]
@@ -83,8 +83,9 @@ pub struct Watch {
     beatsBefore: u32,
     now: Second,
     last: Second,
-    /// Those of this minute
+    /// Those of this minute, or of so many seconds as MINUTE in the environment says, for whoever measures something that lasts a minute
     seconds: Vec<Second>,
+    each: usize,
     traffic: (usize, usize),
     /// How large the last state was that was kept, and for how long the clock waited for it, in milliseconds
     state: (usize, f64),
@@ -109,6 +110,7 @@ impl Watch {
             now: Second::default(),
             last: Second { steps, ..Default::default() },
             seconds: Vec::new(),
+            each: std::env::var("MINUTE").ok().and_then(|it| it.parse().ok()).unwrap_or(60),
             state: (0, 0.0),
             traffic: (net.up.load(Relaxed), net.down.load(Relaxed)),
             processor: usage().0,
@@ -166,7 +168,7 @@ impl Watch {
         self.last = std::mem::take(&mut self.now);
         self.seconds.push(self.last);
         self.secondAt = Instant::now();
-        if self.seconds.len() == 60 {
+        if self.seconds.len() == self.each {
             self.say(&self.minute());
             self.say(&self.whatWaits());
             let works = self.whoWorks();
@@ -213,8 +215,10 @@ impl Watch {
         let count = last.len().max(1) as f64;
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
+        let tens = last.windows(last.len().clamp(1, 10)).map(|ten| ten.iter().map(|it| it.steps).sum::<u32>() as f64 / ten.len() as f64);
+        let worstTen = tens.fold(f64::MAX, |least, it| if it < least { it } else { least });
         format!(
-            "the clock at {:.0} % of its speed, in the worst second {:.0}, with {} steps a second; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} to read the engine; beside it {:.0} ms for letters ({:.0}); the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
+            "the clock at {:.0} % of its speed, in the worst second {:.0}, with {} steps a second; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} to read the engine; beside it {:.0} ms for letters ({:.0}); the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms; in the worst ten seconds the clock at {:.0} %",
             mean(|it| f64::from(it.steps)) * 100.0 / f64::from(self.steps),
             f64::from(last.iter().map(|it| it.steps).min().unwrap_or(0)) * 100.0 / f64::from(self.steps),
             self.rate,
@@ -234,6 +238,7 @@ impl Watch {
             mean(|it| it.up as f64) * 8e-6,
             self.state.0 as f64 / 1e6,
             self.state.1,
+            worstTen * 100.0 / f64::from(self.steps),
         )
     }
 }

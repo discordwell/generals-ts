@@ -145,12 +145,14 @@ Nothing else gives way: with fewer than thirty steps fights end otherwise. When 
 **The machine needs processors of its own.** Many rented ones share theirs with others, and then the system says that they were "stolen": the eighth number of the first line of `/proc/stat`. A step waits for the slowest of its threads, so that counts many times over: the same twenty seconds of a match of sixty-four took 0.6 to 0.7 s of each second for the rules while 3 percent were taken away, and 1.0 to 1.4 s while it was 17.
 Look at it while all processors are at work, before the evening: `sh -c 'for i in $(seq $(nproc)); do timeout 9 yes > /dev/null & done; a=$(head -1 /proc/stat); sleep 8; echo $a; head -1 /proc/stat'`. More than one percent, and it is the wrong machine.
 
-**What the program says each minute:** how fast its clock went, in the worst second too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
+**What the program says each minute:** how fast its clock went, in the worst second and the worst ten too, and with how many steps; for what the clock has waited in a step, in the middle and in the worst hundred of the minute; how many processors the threads of each name have had and waited for, and how much of the machine was taken away.
 
 `rust/x run host pace` says what a stretch of a match costs on so many threads, with sixty steps and with thirty, also from a state that `host hours` has kept; and `host lays` makes of such a state a match that `host stand` goes on with, for guests and all.
 
 **How much fits** is measured with a battle as large as one likes: `rust/x run host battle total=10000 people=2 after=0,10 save=FOLDER` gives each side as many units, of every kind that its army can train and for as much money of each, lays them opposite each other in eight rows and lets them fight.
 With `computers=64` instead of `people=2` each goes for its nearest neighbour, and with `from=FILE` a kept state of a real war is filled up so. Every ten seconds it says how many live, attack and have shot, and what a step has taken, and the seconds of `after=` are kept as states for `host pace` and `host lays`.
+`rust/x run host curve totals=5000,10000,20000 on=1,2,4,8` measures such battles on a machine that nobody knows yet, with one command: which machine it is, what the same ten seconds of each battle take on so many threads, how much of it one thread does alone, and how much of the processors a rented machine's owner has given to others meanwhile. With more than two percent it is no figure.
+With `MINUTE=10` in the environment the program that plays says its lines every ten seconds, for whoever tries such a battle with guests.
 
 ## Who watches
 

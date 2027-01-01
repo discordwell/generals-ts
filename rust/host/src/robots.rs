@@ -203,6 +203,8 @@ struct Guest {
     /// What he makes of the letters. None: he only counts them.
     eyes: Option<seen::Guest>,
     isBlind: bool,
+    /// So many of his go with one order.
+    many: usize,
     dice: u32,
     lostAt: Option<Instant>,
     told: Told,
@@ -271,7 +273,7 @@ impl Guest {
             return self.give(Order::new(GameMessage_Type::MSG_DO_STOP));
         }
         let first = self.chance(army.len() as u32) as usize;
-        let chosen = &army[first..army.len().min(first + 12)];
+        let chosen = &army[first..army.len().min(first + self.many)];
         let mut choose = Order::new(GameMessage_Type::MSG_CREATE_SELECTED_GROUP);
         choose.arguments(b'b', 1).int(1);
         choose.arguments(b'o', chosen.len());
@@ -442,7 +444,7 @@ fn middle(all: &mut [f64], share: f64) -> f64 {
     all.sort_by(f64::total_cmp);
     all.get((all.len() as f64 * share) as usize).copied().unwrap_or(0.0)
 }
-/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`. `last=8`: the last one comes so many seconds late; `pause=20`: the first one asks for a pause then. `rests=10`: so many milliseconds each of them sleeps between two looks at his lines, for
+/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`. `last=8`: the last one comes so many seconds late; `pause=20`: the first one asks for a pause then. `orders=300 many=12`: each that often sends so many of his somewhere. `rests=10`: so many milliseconds each of them sleeps between two looks at his lines, for
 /// many of them on the machine that is measured
 pub fn guests(words: &Words) -> Result<(), String> {
     let addresses: Vec<String> = words.text("at").unwrap_or("127.0.0.1:8100").split(',').map(Into::into).collect();
@@ -456,7 +458,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     let tickets: Vec<Ticket> = text.lines().filter_map(ticketOf).take(words.number("count", 1000)? as usize).collect();
     let (isOver, all) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
     let rests = Duration::from_millis(u64::from(words.number("rests", 2)?));
-    let isBlind = words.text("blind").is_some();
+    let (isBlind, many) = (words.text("blind").is_some(), words.number("many", 12)? as usize);
     let away = Duration::from_secs(u64::from(words.number("away", 0)?));
     let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
     let (late, pauses) = (Duration::from_secs(u64::from(words.number("last", 0)?)), Duration::from_secs(u64::from(words.number("pause", 0)?)));
@@ -487,6 +489,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
                     of: Match::default(),
                     eyes: None,
                     isBlind,
+                    many,
                     dice: life,
                     again: 0,
                     lostAt: None,

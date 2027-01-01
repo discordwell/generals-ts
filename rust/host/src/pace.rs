@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 use threads::Threads;
 
 /// Steps from one look of the door to the next, as in a match of many
-const BEAT: u32 = 4;
+pub const BEAT: u32 = 4;
 /// Behind a state much has to be worked out once that is no part of it, so these steps do not count.
-const WARM: u32 = 20;
+pub const WARM: u32 = 20;
 /// So large a letter may be.
 const ROOM: usize = 2400;
 /// So many of the steps of a stretch are its worst ones.
@@ -62,13 +62,13 @@ impl Guests {
 
 /// Of each step what its stages took, and how much of it was done by one thread alone, in milliseconds
 #[derive(Default)]
-struct Stages {
+pub struct Stages {
     names: Vec<&'static str>,
     before: Vec<[f64; 2]>,
     steps: Vec<Vec<[f64; 2]>>,
 }
 impl Stages {
-    fn note(&mut self, world: &world::World) {
+    pub fn note(&mut self, world: &world::World) {
         let Some(watch) = &world.watch else { return };
         let milliseconds = |time: Duration| time.as_secs_f64() * 1000.0;
         // What was between two steps is not of them.
@@ -78,6 +78,12 @@ impl Stages {
         self.before.resize(now.len(), [0.0; 2]);
         self.steps.push(now.iter().zip(&self.before).map(|(now, before)| [0, 1].map(|i| now[i] - before[i])).collect());
         self.before = now
+    }
+    /// Of each stage the time of a step, and what of it was done by one thread alone
+    pub fn ofAStep(&self) -> Vec<(&'static str, [f64; 2])> {
+        let mean =
+            |stage: usize| [0, 1].map(|i| self.steps.iter().filter_map(|it| it.get(stage)).map(|it| it[i]).sum::<f64>() / self.steps.len().max(1) as f64);
+        self.names.iter().enumerate().map(|(stage, name)| (*name, mean(stage))).collect()
     }
     fn say(mut self, rate: f64) {
         let whole = |it: &Vec<[f64; 2]>| it.iter().map(|it| it[0]).sum::<f64>();
