@@ -59,6 +59,8 @@ fields! {
         m_ignoreObstacleID: ObjectID, state;
         /// In the exact order, while GameLogic::processDestroyList takes away the first one of its list. Never between two steps.
         m_classifyFenceZeroInit: bool, derived;
+        /// In the exact order, while somebody walks along his way in `moveAllies`. Never between two steps.
+        m_blocks: Option<crate::blocks::Blocks>, derived;
     }
 }
 impl One for Pathfinder {

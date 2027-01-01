@@ -297,6 +297,8 @@ calls! {
     fn Large_takeCellsExamined() -> u32 = 0;
     /// Whoever stands on his way is told to let him pass. `depth`: 1 for one who wants to go somewhere, and one more than what he was told (AICommandParms::m_intValue) for one who makes way himself.
     fn Pathfinder_moveAllies(w: &mut W, depth: i32);
+    /// In the exact order, before his way is given back, or `new` takes its place: somebody may be walking along it.
+    fn Pathfinder_wayChanges(w: &mut W, new: Option<&Path>);
     fn Pathfinder_moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D);
     /// To the nearest place that is free, so that nobody stands on somebody else
     /// `groupDest`: where his whole group goes, so that he looks on the side of that.

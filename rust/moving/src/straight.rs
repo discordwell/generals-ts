@@ -42,6 +42,7 @@ pub fn fill() {
     slots::Pathfinder_getAircraftPath.fill(|w, to| straight(w, to));
     slots::Pathfinder_getMoveAwayFromPath.fill(|_, _, _, _, _| None);
     slots::Pathfinder_moveAllies.fill(|_, _| {});
+    slots::Pathfinder_wayChanges.fill(|_, _| {});
     slots::Pathfinder_moveAlliesAwayFromDestination.fill(|_, _| {});
     slots::Pathfinder_adjustDestination.fill(|_, _, _, _| true);
     slots::Pathfinder_adjustToPossibleDestination.fill(|_, _, _| true);

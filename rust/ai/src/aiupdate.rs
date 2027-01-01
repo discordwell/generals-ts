@@ -341,6 +341,12 @@ impl AIUpdateInterface {
     }
     /// Destroy the current path, and set it to null
     pub fn destroyPath(w: &mut W, this: Ai) {
+        if w.isExact() && w[this].m_hasPath {
+            Pathfinder_wayChanges(w, None)
+        }
+        Self::dropPath(w, this)
+    }
+    fn dropPath(w: &mut W, this: Ai) {
         if let Some(path) = Self::getPath(w, this) {
             w[path].reset()
         }
@@ -350,7 +356,10 @@ impl AIUpdateInterface {
     }
     /// This is used by the jetai to set a specific path.
     pub fn friend_setPath(w: &mut W, this: Ai, path: Option<Path>) {
-        Self::destroyPath(w, this);
+        if w.isExact() {
+            Pathfinder_wayChanges(w, path.as_ref())
+        }
+        Self::dropPath(w, this);
         if let Some(path) = path {
             let row = Self::pathRow(w, this);
             w[row] = path;

@@ -23,6 +23,7 @@
 //! - **For whom:** `Who` has what a search asks of its unit, and whose eyes it has: a search that is told a player shall one day show nothing that he does not know (docs/seen-only.md).
 
 mod aircraft;
+mod blocks;
 mod cells;
 mod field;
 mod find;
@@ -348,6 +349,7 @@ pub fn fill() {
     Pathfinder_updateLayer.fill(goals::updateLayer);
     Object_setLayer.fill(goals::setLayer);
     Pathfinder_moveAllies.fill(goals::moveAllies);
+    Pathfinder_wayChanges.fill(goals::wayChanges);
     Pathfinder_moveAlliesAwayFromDestination.fill(goals::moveAlliesAwayFromDestination);
 
     // ---- the map, and what stands on it

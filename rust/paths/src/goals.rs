@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of AIPathfind.cpp who stands in which cells and who is on his way to them, and whom he asks to let him pass.
 
+use crate::blocks::Blocks;
 use crate::cells::*;
 use crate::layer::{WallPiece, isPointOnWall};
 use crate::seeker::*;
@@ -399,21 +400,44 @@ pub fn moveAllies(w: &mut W, depth: i32) {
     if !isReady(w) || depth > 2 || !blockedByAlly && !is(KindOfType::KINDOF_DOZER) && !is(KindOfType::KINDOF_HARVESTER) {
         return;
     }
-    let (room, isInfantry) = (roomOf(w), is(KindOfType::KINDOF_INFANTRY));
-    let nodes: Vec<_> = w[path].m_nodes.iter().skip(1).rev().map(|node| (w.the::<Pathfinder>().worldToCell(&node.m_pos).0, node.m_layer)).collect();
-    let mut asked = Vec::new();
-    for (cell, layer) in nodes {
-        for (i, j) in room.around(cell) {
-            let Some(other) = allyAt(w, w.the::<Pathfinder>().getCell(layer, i, j), &asked, false) else { continue };
+    let (room, isInfantry, way, unit) = (roomOf(w), is(KindOfType::KINDOF_INFANTRY), w[path].clone(), w.getID(me.idx()).0 as u32);
+    let isFirst = w.the::<Pathfinder>().m_blocks.is_none();
+    let mut walk = blocks(w).get_or_insert_default().walk(unit, &way);
+    // He may get another way meanwhile, and goes on along that one then: src/blocks.rs.
+    while let Some((pos, layer)) = walk.here(known(w)) {
+        for (i, j) in room.around(w.the::<Pathfinder>().worldToCell(&pos).0) {
+            let Some(other) = allyAt(w, w.the::<Pathfinder>().getCell(layer, i, j), &[], false) else { continue };
             // Infantry can walk through other infantry, so just let them, and if this is a general clear operation, don't let infantry push vehicles.
-            if !isInfantry || blockedByAlly && !Object::isKindOf(w, other, KindOfType::KINDOF_INFANTRY) {
-                // One order each. The original says it anew at each cell, and the second time ends what the first has begun.
-                if !w.isExact() {
-                    asked.push(other)
-                }
+            if !isInfantry || walk.isBlockedByAlly(known(w)) && !Object::isKindOf(w, other, KindOfType::KINDOF_INFANTRY) {
+                // The original says it anew at each cell, and the second time ends what the first has begun.
                 askToMoveAway(w, other, depth)
             }
         }
+        walk.goOn(known(w))
+    }
+    if isFirst {
+        *blocks(w) = None
+    }
+}
+fn blocks<'a>(w: &'a mut W<'_>) -> &'a mut Option<Blocks> {
+    &mut w.asDeed().expect("only in the exact order").the_mut::<Pathfinder>().m_blocks
+}
+fn known<'a>(w: &'a W<'_>) -> &'a Blocks {
+    w.the::<Pathfinder>().m_blocks.as_ref().expect("as long as somebody walks")
+}
+/// Before the unit gives its way back, or gets `new` in its place
+pub fn wayChanges(w: &mut W, new: Option<&Path>) {
+    if w.the::<Pathfinder>().m_blocks.is_none() {
+        return;
+    }
+    let me = w.me();
+    let old = w[me].m_ai.filter(|ai| w[*ai].m_hasPath).and_then(|ai| w[ai].m_path).map(|path| w[w.mine(path)].clone());
+    let unit = w.getID(me.idx()).0 as u32;
+    let Some(blocks) = blocks(w) else { return };
+    match (new, old) {
+        (Some(new), old) => blocks.replace(unit, old.as_ref(), new),
+        (None, Some(old)) => blocks.giveBack(unit, &old),
+        (None, None) => {}
     }
 }
 pub fn moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D) {
