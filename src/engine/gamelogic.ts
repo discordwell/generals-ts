@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles,
+  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles,
 } from './all.ts'
 
 const fround = Math.fround
@@ -63,7 +63,7 @@ const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA 
 const LOAD_PROGRESS_END = 100
 
 /** Milliseconds from one picture of the loading screen to the next */
-const LOAD_SCREEN_EVERY = 60
+const LOAD_SCREEN_EVERY = 100
 /** How much of the time has gone when a step is done, of a hundred, as measured on maps of all sizes */
 const SHARES: readonly (readonly [progress: number, share: number])[] = [
   [LOAD_PROGRESS_START, 2], [LOAD_PROGRESS_POST_PARTICLE_INI_LOAD, 5], [LOAD_PROGRESS_POST_LOAD_MAP, 27], [LOAD_PROGRESS_POST_SIDE_LIST_INIT, 31], [LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET, 38],
@@ -686,6 +686,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           if (this.m_loadScreen) {
             TheGlobalData.m_loadScreenRender = true // mark it so only a few select things are rendered during load
             this.m_loadScreen.init(null)
+            if (!TheGlobalData.m_headless) chooseMap(TheGlobalData.m_mapName, null)
           }
         }
 

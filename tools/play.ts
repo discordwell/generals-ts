@@ -100,6 +100,9 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   onMessage?: (text: string) => void
 }
 
+/** The worker that draws, by its address */
+const SCREEN = /\/picture\b/
+
 /** By which way Chromium comes to the card, by the name of the system. */
 const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=metal'], win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] }
 
@@ -139,8 +142,8 @@ export interface Game {
   times(): Promise<string>
   /** Megabytes behind a garbage collection: objects of the worker, the buffers of its typed arrays, and both of the page. Chromium alone. */
   memory(): Promise<{ objects: number; buffers: number; page: number } | null>
-  /** Of the worker, for so many seconds or as long as this work takes. Only from Chromium. */
-  profile(time: number | (() => Promise<unknown>)): Promise<Profile | null>
+  /** Of the worker, or of the one that draws, for so many seconds or as long as this work takes. Only from Chromium. */
+  profile(time: number | (() => Promise<unknown>), isScreen?: boolean): Promise<Profile | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
@@ -378,10 +381,10 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     return (await Promise.race([answer, isStopped])) as T
   }
   /** Asks Chromium's debugger about the worker, which is a target of its own that Playwright's session reaches only by letters. */
-  const debug = async <T>(work: (letter: (method: string, params?: object) => Promise<any>, session: CDPSession) => Promise<T>): Promise<T | null> => {
+  const debug = async <T>(work: (letter: (method: string, params?: object) => Promise<any>, session: CDPSession) => Promise<T>, isScreen = false): Promise<T | null> => {
     if (browser !== 'chromium') return null
     const session = await context.newCDPSession(page)
-    const attached = new Promise<string>(resolve => session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => targetInfo.type === 'worker' && resolve(sessionId)))
+    const attached = new Promise<string>(resolve => session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => targetInfo.type === 'worker' && SCREEN.test(targetInfo.url) === isScreen && resolve(sessionId)))
     await session.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: false })
     const sessionId = await attached
     const waiting = new Map<number, (result: unknown) => void>()
@@ -405,20 +408,20 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
     return { objects: megabytes(usedSize), buffers: megabytes(backingStorageSize), page: megabytes(own.usedSize + (own.backingStorageSize ?? 0)) }
   })
-  const profile = (time: number | (() => Promise<unknown>)): Promise<Profile | null> => debug(async letter => {
+  const profile = (time: number | (() => Promise<unknown>), isScreen = false): Promise<Profile | null> => debug(async letter => {
     await letter('Profiler.enable')
     await letter('Profiler.setSamplingInterval', { interval: 200 })
     await letter('Profiler.start')
     await (typeof time === 'number' ? sleep(time * 1000) : time())
     return (await letter('Profiler.stop')).profile
-  })
+  }, isScreen)
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
     ratio, page, worker, evaluate, frame, check, ask, memory, profile,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
-    screen: () => page.workers().find(one => /\/picture\b/.test(one.url())) ?? null,
+    screen: () => page.workers().find(one => SCREEN.test(one.url())) ?? null,
     state: () => ask(describe),
     windows: () => ask(listWindows),
     times: () => ask(describeTimes),

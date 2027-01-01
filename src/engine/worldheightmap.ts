@@ -26,7 +26,7 @@ import {
   K_BLEND_TILE_VERSION_5, K_BLEND_TILE_VERSION_6, K_BLEND_TILE_VERSION_7, K_HEIGHT_MAP_VERSION_1, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_LIGHTING_VERSION_2,
   K_LIGHTING_VERSION_3, K_OBJECTS_VERSION_2, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MapObject, PolygonTrigger, REAL_TO_INT_FLOOR, type RGBColor, type Ref,
   RefCountClass, SidesList, TBlendTileInfo, TERRAIN_TGA_DIR_PATH, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_OFFSET, TILE_PIXEL_EXTENT, TerrainTextureClass,
-  TheKey_lightHeightAboveTerrain, TheKey_scorchType, TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, ref, terrainDrawSize,
+  TheKey_lightHeightAboveTerrain, TheKey_scorchType, TheKey_waypointID, TheKey_weather, TileData, TimeOfDay, type Weather, type WorldHeightMapInterfaceClass, expectFiles, ref, terrainDrawSize,
 } from './all.ts'
 
 const fround = Math.fround
@@ -75,11 +75,12 @@ export class TXTextureClass {
 }
 
 /** The beginning of readTexClass in the C++. */
-export function openTexClass(texClass: TXTextureClass): File | null {
+export function openTexClass(texClass: TXTextureClass): File | null { return G.TheFileSystem!.openFile(pathOfTexClass(texClass), File_access.READ | File_access.BINARY) }
+function pathOfTexClass(texClass: TXTextureClass): string {
   // get the file from the description in TheTerrainTypes
   const terrain = G.TheTerrainTypes!.findTerrain(texClass.name)
   // The first is LOAD_TEST_ASSETS, which Electronic Arts left in the release.
-  return G.TheFileSystem!.openFile(terrain === null ? texClass.name : `${TERRAIN_TGA_DIR_PATH}${terrain.getTexture()}`, File_access.READ | File_access.BINARY)
+  return terrain === null ? texClass.name : `${TERRAIN_TGA_DIR_PATH}${terrain.getTexture()}`
 }
 
 export class TCliffInfo {
@@ -816,7 +817,6 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
       file.readInt()
 
       texClass.name = file.readAsciiString()
-      this.readTexClass(texClass, this.m_sourceTiles)
     }
     this.m_numEdgeTextureClasses = 0
     this.m_numEdgeTiles = 0
@@ -830,9 +830,13 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
         texClass.numTiles = file.readInt()
         texClass.width = file.readInt()
         texClass.name = file.readAsciiString()
-        this.readTexClass(texClass, this.m_edgeTiles)
       }
     }
+    // The C++ reads each where its name stands. Here the files come together.
+    const classes = this.m_textureClasses.slice(0, this.m_numTextureClasses), edges = this.m_edgeTextureClasses.slice(0, this.m_numEdgeTextureClasses)
+    expectFiles([...classes, ...edges].map(pathOfTexClass))
+    for (const texClass of classes) this.readTexClass(texClass, this.m_sourceTiles)
+    for (const texClass of edges) this.readTexClass(texClass, this.m_edgeTiles)
     for (let i = 1; i < this.m_numBlendedTiles; i++) {
       const blend = (this.m_blendedTiles[i] = new TBlendTileInfo())
       blend.blendNdx = file.readInt()

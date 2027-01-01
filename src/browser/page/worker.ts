@@ -3,7 +3,7 @@
 import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
-  WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, enterRoom, mountFolder, playGenerals, readAhead,
+  WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   setStringInRegistry, setUnsignedIntInRegistry,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
@@ -40,7 +40,7 @@ import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { changeSize } from './size.ts'
-import { startSkirmish, type Skirmish } from './skirmish.ts'
+import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 
 export interface Start {
   /** The first game and not Zero Hour. */
@@ -106,7 +106,7 @@ declare const RUST: Built | null
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
-if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay, startSkirmish })
+if (DEVELOPMENT) Object.assign(self, { Engine, times, Replay, chooseSkirmish, startSkirmish })
 
 /** Behind it the engine is started, runs, or has stopped with an error. */
 let engine: Win32GameEngine | null = null
@@ -392,6 +392,7 @@ let rulesNow: RulesNow | null = null
 function showRules(): void {
   const menu = G.TheShell!.isShellActive() ? G.TheShell!.top()?.m_update : null
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
+  if (game) chooseMap(game.getMap(), game)
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (now?.rules === rulesNow?.rules && now?.proRules === rulesNow?.proRules && now?.isMine === rulesNow?.isMine && now?.isFixed === rulesNow?.isFixed) return
   rulesNow = now

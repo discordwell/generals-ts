@@ -20,7 +20,8 @@ export interface Skirmish {
   proRules?: string
 }
 
-export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORIGINAL, proRules = '' }: Skirmish): void {
+/** What the menu has when all is chosen in it. */
+export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL, proRules = '' }: Skirmish): SkirmishGameInfo {
   const game = (G.TheSkirmishGameInfo ??= new SkirmishGameInfo())
   game.init()
   game.clearSlotList()
@@ -38,7 +39,11 @@ export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORI
   game.setRules(rules)
   game.setProRules(proRules)
   game.setRepairs(null)
+  return game
+}
 
+export function startSkirmish(skirmish: Skirmish): void {
+  const game = chooseSkirmish(skirmish)
   G.TheWritableGlobalData!.m_mapName = game.getMap()
   game.startGame(0)
   InitGameLogicRandom(game.getSeed())
@@ -47,5 +52,5 @@ export function startSkirmish({ map, seed, slots, cash, speed, rules = RULES_ORI
   msg.appendIntegerArgument(GAME_SKIRMISH)
   msg.appendIntegerArgument(GameDifficulty.DIFFICULTY_NORMAL)
   msg.appendIntegerArgument(0)
-  msg.appendIntegerArgument(speed)
+  msg.appendIntegerArgument(skirmish.speed)
 }

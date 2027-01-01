@@ -8,11 +8,13 @@
 //   --slots LIST            as for tools/play.ts. Four players if nothing is said
 //   --again                 each one twice, as when a player begins the same game once more
 //   --wait SECONDS          so long the player looks at the menu before he clicks. 1 if nothing is said
+//   --chosen SECONDS        so long the map and the players stand chosen in the menu before that, as a player has it: the game begins with its models then
 //   --shell                 with the battle behind the menu, as a player has it
 //   --draw old, --settings best, --large, --generals    as for tools/play.ts
 //   --card                  with this machine's graphics card. Without it the processor draws, which takes its time in another worker
 //   --idle                  the card draws nothing: only what our own code costs, with --draw old
 //   --profile               also the functions that take the most time, by themselves and with all that they call. --inside NAME: only what this one calls
+//   --screen                with --profile: of the worker that draws
 //   --json                  one line for a program
 //
 // Times are of the wall. `busy` is the time in which the processor worked for the engine's worker, which counts on a machine that others use as well.
@@ -20,12 +22,13 @@
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
-import type { startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
+import type { chooseSkirmish as ChooseSkirmish, startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import { openGame, type Profile } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const startSkirmish: typeof StartSkirmish
+declare const chooseSkirmish: typeof ChooseSkirmish
 
 /** What GameLogic.startNewGame has done when it says this number. */
 const STEPS: [number, string][] = [
@@ -128,9 +131,9 @@ const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTi
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string' }, mission: { type: 'string' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, wait: { type: 'string', default: '1' },
+    map: { type: 'string' }, mission: { type: 'string' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, wait: { type: 'string', default: '1' }, chosen: { type: 'string' },
     shell: { type: 'boolean', default: false }, draw: { type: 'string' }, settings: { type: 'string', default: '{}' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
-    card: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, inside: { type: 'string' }, json: { type: 'boolean', default: false }, lines: { type: 'string', default: '45' }, out: { type: 'string' },
+    card: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, screen: { type: 'boolean', default: false }, inside: { type: 'string' }, json: { type: 'boolean', default: false }, lines: { type: 'string', default: '45' }, out: { type: 'string' },
   },
 })
 const [games] = positionals
@@ -150,8 +153,20 @@ try {
   await game.screen()?.evaluate(watchScreen)
   for (const { name, ...what } of once) for (let time = 0; time < (values.again ? 2 : 1); time++) {
     let loaded!: Loaded
-    const work = async (): Promise<void> => void (loaded = await game.ask(load, what))
-    const profile = values.profile ? await game.profile(work) : (await work(), null)
+    if (values.chosen && 'skirmish' in what) await game.ask(async ({ skirmish, seconds }) => {
+      const logic = Engine.G.TheGameLogic!
+      if (logic.isInGame() && !logic.isInShellGame()) logic.clearGameData(false)
+      for (const until = performance.now() + 1000 * seconds; performance.now() < until;) {
+        const info = chooseSkirmish(skirmish)
+        Engine.chooseMap(info.getMap(), info)
+        await new Promise(done => setTimeout(done, 30))
+      }
+    }, { skirmish: what.skirmish, seconds: Number(values.chosen) })
+    const work = async (): Promise<void> => {
+      loaded = await game.ask(load, what)
+      if (values.screen) await sleep(2000)
+    }
+    const profile = values.profile ? await game.profile(work, values.screen) : (await work(), null)
     const { marks, end, endedAt, pictures, longest, sum } = loaded
     let shown = ''
     if (game.screen()) {

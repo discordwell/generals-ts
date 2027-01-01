@@ -3,7 +3,7 @@
 // that is left over, in the colours of the players. No result can tell when a file was read.
 
 import {
-  Coord3D, Crate, type Drawable, G, type GameInfo, Large, MAX_COMMANDS_PER_SET, MAX_MP_STARTING_UNITS, MAX_SLOTS, MapObject, ModelConditionFlags, ModelConditionFlagType, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type TextureClass, ThingTemplate, TimeOfDay, W3DDisplay, W3DModelDraw, W3DPropDrawModuleData, W3DTreeDrawModuleData, WeaponTemplate,
+  CachedFileInputStream, Clock, Coord3D, Crate, DataChunkInput, type Drawable, G, type GameInfo, Large, MAX_COMMANDS_PER_SET, MAX_MP_STARTING_UNITS, MAX_SLOTS, MapObject, ModelConditionFlags, ModelConditionFlagType, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type TextureClass, ThingTemplate, TimeOfDay, W3DDisplay, W3DModelDraw, type W3DModelDrawModuleData, W3DPropDrawModuleData, W3DTreeDrawModuleData, WeaponTemplate,
   WeaponTemplateSet, Weather, endReading, expectFiles, largeMap, pathOfArt, pathOfTexture, toLower,
 } from './all.ts'
 
@@ -28,9 +28,9 @@ export function startReadingAhead(): void {
 
 /** Reads one model or texture, or works out some ways. False when all is there, or the game is over. */
 export function readAhead(): boolean {
+  if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || G.TheGameLogic!.m_startNewGame) return readChosen()
   if (!isLoaded) endReading()
   isLoaded = true
-  if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame()) files = ways = null
   isWaysTurn = ways !== null && (files === null || !isWaysTurn)
   if (isWaysTurn) {
     if (ways!.next().done) ways = null
@@ -39,17 +39,19 @@ export function readAhead(): boolean {
 }
 
 const isThere = (model: string): boolean => W3DDisplay.m_assetManager!.Render_Obj_Exists(model)
-/** The files of the models of such a thing that are not there yet, as it looks when it is new: at this time of day and in this weather, and as any is made first. */
-function* modelFiles(thing: ThingTemplate): Generator<string> {
+function newStates(model: W3DModelDrawModuleData): ModelConditionInfo[] {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const first = new ModelConditionFlags(), then = new ModelConditionFlags()
   if (m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT) then.set(ModelConditionFlagType.MODELCONDITION_NIGHT, true)
   if (m_weather === Weather.WEATHER_SNOWY) then.set(ModelConditionFlagType.MODELCONDITION_SNOW, true)
+  return [...new Set([model.findBestInfo(first), model.findBestInfo(then)])].filter(state => state !== null)
+}
+/** The files of the models of such a thing that are not there yet, as it looks when it is new: at this time of day and in this weather, and as any is made first. */
+function* modelFiles(thing: ThingTemplate): Generator<string> {
   const info = thing.getDrawModuleInfo()
   for (let i = 0; i < info.getCount(); i++) {
     const data = info.getNthData(i)!, model = data.getAsW3DModelDrawModuleData()
-    for (const state of model ? new Set([model.findBestInfo(first), model.findBestInfo(then)]) : []) {
-      if (!state) continue
+    for (const state of model ? newStates(model) : []) {
       if (state.m_modelName !== '' && !isThere(state.m_modelName)) yield `${state.m_modelName}.w3d`
       const animation = state.m_animations[0]?.getName() ?? ''
       if (animation.includes('.')) yield `${animation.slice(animation.indexOf('.') + 1)}.w3d`
@@ -61,11 +63,22 @@ function* modelFiles(thing: ThingTemplate): Generator<string> {
 
 /** Before the first object of a map is made */
 export function readModelsOfMap(game: GameInfo | null): void {
-  const things = new Set<ThingTemplate>()
+  chosen = null
+  const things = firstOfPlayers(game)
   for (let obj = MapObject.getFirstMapObject(); obj; obj = obj.getNext()) {
     const thing = obj.getThingTemplate()
     if (thing) things.add(thing)
   }
+  expectModels(things)
+}
+function expectModels(things: Iterable<ThingTemplate>): void {
+  const names = new Set<string>()
+  for (const thing of things) for (const name of modelFiles(thing)) names.add(toLower(name))
+  expectArt(names, pathOfArt)
+}
+/** With what the players begin */
+function firstOfPlayers(game: GameInfo | null): Set<ThingTemplate> {
+  const things = new Set<ThingTemplate>()
   for (let i = 0; game && i < MAX_SLOTS; i++) {
     const slot = game.getSlot(i)!, side = slot.isOccupied() ? G.ThePlayerTemplateStore!.getNthPlayerTemplate(slot.getPlayerTemplate()) : null
     for (const name of side ? [side.getStartingBuilding(), ...Array.from({ length: MAX_MP_STARTING_UNITS }, (_, unit) => side.getStartingUnit(unit))] : []) {
@@ -73,9 +86,7 @@ export function readModelsOfMap(game: GameInfo | null): void {
       if (thing) things.add(thing)
     }
   }
-  const names = new Set<string>()
-  for (const thing of things) for (const name of modelFiles(thing)) names.add(toLower(name))
-  expectArt(names, pathOfArt)
+  return things
 }
 function expectArt(names: Iterable<string>, pathOf: (name: string) => string | null): void {
   const paths: string[] = []
@@ -84,6 +95,53 @@ function expectArt(names: Iterable<string>, pathOf: (name: string) => string | n
     if (path !== null) paths.push(path)
   }
   expectFiles(paths)
+}
+
+/** The map that the player has chosen in a menu, or that comes behind the film of its mission: the work on it, and when that begins. */
+let chosen: { key: string; work: Generator<void>; from: number } | null = null
+/** So long somebody has to stay with one while he goes through the list. */
+const STAYS = 400
+/** In each round of a menu. Its models are read while he still thinks. */
+export function chooseMap(map: string, game: GameInfo | null): void {
+  const key = `${map} ${game ? Array.from({ length: MAX_SLOTS }, (_, i) => game.getSlot(i)!).map(slot => (slot.isOccupied() ? slot.getPlayerTemplate() : '')).join() : ''}`
+  if (chosen?.key !== key) chosen = { key, work: readBefore(map, game), from: Clock.timeGetTime() + STAYS }
+}
+function readChosen(): boolean {
+  files = ways = null
+  return chosen !== null && Clock.timeGetTime() >= chosen.from && !chosen.work.next().done
+}
+function* readBefore(map: string, game: GameInfo | null): Generator<void> {
+  const stream = new CachedFileInputStream()
+  if (map === '' || !stream.open(map)) return
+  yield
+  const things = firstOfPlayers(game), players = [...things]
+  const file = new DataChunkInput(stream)
+  file.registerParser('ObjectsList', '', (file, info) => {
+    file.registerParser('Object', info.label, file => {
+      for (let i = 0; i < 5; i++) file.readInt() // where it stands, its angle and flags
+      const thing = G.TheThingFactory!.findTemplate(file.readAsciiString(), false)
+      if (thing) things.add(thing)
+      return true
+    })
+    return file.parse()
+  })
+  file.parse()
+  yield
+  expectModels(things)
+  yield
+  for (const thing of things) yield* readStates(thing, true)
+  const known = new Set<string>(), learnt = new Set<string>()
+  for (const thing of players) {
+    yield* readModels(thing, null, known, learnt)
+    for (const other of builtBy(thing)) yield* readModels(other, null, known, learnt)
+  }
+}
+function* builtBy(thing: ThingTemplate): Generator<ThingTemplate> {
+  const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
+  for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) {
+    const other = commandSet.getCommandButton(i)?.getThingTemplate()
+    if (other) yield other
+  }
 }
 
 /** In units of the world around the middle of the picture */
@@ -169,12 +227,13 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
   }
 }
 
-/** The files of all states of a thing, without their textures */
-function* readStates(thing: ThingTemplate): Generator<void> {
+/** The files of all states of a thing, or of those in which it is new, without their textures */
+function* readStates(thing: ThingTemplate, isNew = false): Generator<void> {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const info = thing.getDrawModuleInfo()
   for (let i = 0; i < info.getCount(); i++) {
-    for (const state of info.getNthData(i)!.getAsW3DModelDrawModuleData()?.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) ?? []) {
+    const data = info.getNthData(i)!.getAsW3DModelDrawModuleData()
+    for (const state of data ? isNew ? newStates(data) : data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) : []) {
       if (state.m_modelName === '' || isThere(state.m_modelName)) continue
       state.readFiles(thing.getAssetScale())
       yield
@@ -239,8 +298,7 @@ function* readFiles(): Generator<void> {
     for (; at < things.length; at++) {
       const { thing, color } = things[at]!
       yield* readModels(thing, color, known, learnt)
-      const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
-      for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
+      for (const other of builtBy(thing)) add(other, color)
     }
   }
   yield* readThings()
