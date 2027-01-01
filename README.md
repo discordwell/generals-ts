@@ -6,8 +6,8 @@
 </picture>
 
 <h1><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/name.svg">
-  <img src="docs/pictures/name-light.svg" width="430" alt="Generals Unlimited">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/name-generals.svg">
+  <img src="docs/pictures/name-generals-light.svg" width="430" alt="Generals Unlimited">
 </picture></h1>
 
 for Command & Conquer Generals and Zero Hour, with your own copy<br>

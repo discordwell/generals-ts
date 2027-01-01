@@ -84,7 +84,7 @@ const shared = (): string => `${(JSON.parse(readFileSync(join(root, 'package.jso
 /** The page with the logo in it, as it moves, its lettering, and the icon of the tab. */
 const html = (art: readonly string[], script = 'page.js', { source } = origin()): string => {
   return readFileSync(join(page, 'index.html'), 'utf8').replace('%LOGO%', () => picture('logo.svg').replace('<svg ', '<svg id="logo" ')).replace('%ICON%', () => asAddress(picture('icon.svg')))
-    .replace('%LETTERS%', () => picture('name.svg').replace('<svg ', '<svg aria-hidden="true" ')).replaceAll('%NAME%', NAME).replaceAll('%FOR%', MADE_FOR).replace('%SHARED%', shared())
+    .replace('%LETTERS%', () => picture('name-generals.svg').replace('<svg ', '<svg aria-hidden="true" ').replace(/<title>.*<\/title>\n/, '')).replaceAll('%NAME%', NAME).replaceAll('%FOR%', MADE_FOR).replace('%SHARED%', shared())
     .replaceAll('%SOURCE%', source).replaceAll('%HOME%', home()).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
