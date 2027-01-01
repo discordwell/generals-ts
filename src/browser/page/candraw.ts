@@ -22,7 +22,8 @@ export async function drawsHere(): Promise<boolean> {
  * a point by one or two.
  */
 export function readsBack(): boolean {
-  const context = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true })!, [red, green, blue] = [32, 64, 96]
+  const context = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true }), [red, green, blue] = [32, 64, 96]
+  if (!context) return true // Who cannot draw at all hears it from drawsHere, as the worker in Node does, where the download is tried.
   context.fillStyle = `rgb(${red}, ${green}, ${blue})`
   context.fillRect(0, 0, 8, 8)
   return context.getImageData(0, 0, 8, 8).data.every((part, i) => Math.abs(part - [red, green, blue, 255][i % 4]!) < 16)
