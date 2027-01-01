@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { property, readMap } from '../src/formats/map.ts'
 import { asked } from '../tools/maps/asked.ts'
 import { nearestTo } from '../tools/maps/check.ts'
 import type { MapFile, MapThing } from '../tools/maps/mapfile.ts'
@@ -49,4 +51,18 @@ test('what lies nearer to one start than to all others is counted, and a well mo
   assert.deepEqual(of([]), AT.map(() => ({ wells: 1, sources: 2 })))
   const heaps = [[0, 0], [40, 0], [0, 40], [40, 40]].map(([x, y]) => thing('SupplyPileSmall', 1700 + x!, 1500 + y!))
   assert.deepEqual(of([thing('TechOilDerrick', 1800, 1200), ...heaps]), [{ wells: 2, sources: 3 }, ...AT.slice(1).map(() => ({ wells: 1, sources: 2 }))])
+})
+
+// Sixty-four strangers play one match on Meridian. Until 2 January 2027 half of its starts had a well less near them, and 16 had a third enemy at half the distance.
+test('on Meridian no start has more near it than another one, nor nearer', () => {
+  const { things } = readMap(readFileSync(new URL('../maps/Meridian/Meridian.map', import.meta.url))), places = (name: RegExp): Point[] => things.filter(it => name.test(it.name)).map(({ x, y }) => [x, y])
+  const starts = things.filter(it => /^Player_\d+_Start$/.test(String(property(it.properties, 'waypointName')))).map(({ x, y }, n) => ({ number: n + 1, at: [x, y] as Point, front: [0, 0] as Point }))
+  const file = { starts, things: things.map(({ name, x, y }) => thing(name, x, y)) }, docks = places(/^SupplyDock$/), wells = places(/^TechOilDerrick$/)
+  const far = (at: Point, places: Point[], n: number): number => places.map(p => distance(p, at)).sort((a, b) => a - b)[n]!
+  assert.equal(starts.length, 64)
+  for (const { number, at } of starts) {
+    assert.deepEqual(nearestTo(at, file), { wells: 2, sources: 4 }, `start ${number}`)
+    for (const [what, is, usual] of [['first dock', far(at, docks, 0), 450], ['second dock', far(at, docks, 1), 652], ['first well', far(at, wells, 0), 577], ['nearest enemy', far(at, starts.map(it => it.at), 1), 1324]] as const) assert.ok(Math.abs(is - usual) < 10, `${what} of start ${number}: ${is}`)
+    assert.ok(far(at, starts.map(it => it.at), 3) > 2400, `a third enemy is near start ${number}`)
+  }
 })

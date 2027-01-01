@@ -144,6 +144,10 @@ function starts(games: Game[]): void {
   const error = (all: number[]): number => Math.sqrt(sum(all.map(it => (it - mean(all)) ** 2)) / Math.max(1, all.length - 1) / Math.max(1, all.length))
   console.log(`\n== who wins from where, ${games.length} games\n${table([['start', 'wins', 'place', 'earned, % off the mean', '+-', 'supply centers', 'derricks', 'hunted by'], ...[...rows].map(([place, it]) =>
     [place, it.wins, mean(it.order).toFixed(1), mean(it.earned).toFixed(1), error(it.earned).toFixed(1), mean(it.centers).toFixed(1), mean(it.derricks).toFixed(1), mean(it.hunters).toFixed(1)])])}`)
+  // How much of that is the starts' own: what the means differ more than the matches of one start let expect, and each mean drawn to the middle by as much as is chance (Morris, Parametric empirical Bayes)
+  const all = [...rows.values()].map(it => it.earned), count = sum(all.map(it => it.length)), each = count / all.length, chance = sum(all.map(it => error(it) ** 2 * it.length * (it.length - 1))) / (count - all.length)
+  const between = Math.max(0, sum(all.map(it => it.length * mean(it) ** 2)) / (all.length - 1) - chance) / each, own = all.map(it => mean(it) * between / (between + chance / it.length))
+  console.log(`without chance: starts differ by ${Math.sqrt(between).toFixed(1)} % (one standard deviation), the poorest is at ${Math.min(...own).toFixed(1)} %, the richest at ${Math.max(...own).toFixed(1)} %`)
 }
 
 /** The land of each level: of the squares of 400 by 400 in which somebody has a building, those in which it has more of them than anybody else */

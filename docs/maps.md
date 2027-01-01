@@ -31,7 +31,7 @@ says how it is painted and lit. `maps/plans/whitehorn.ts` is a good one to begin
 1. **Where one can go** (`land.ts`): `make.floor(line, { width, level })` for basins, valleys and passes, `make.ridge(line, width)` for what parts them, `land.field(...)` for a whole plain. Then `land.raise(edge, rise)` lets everything else rise, as mountains, table
    lands or wooded heaps (`rises.ts`), and `land.wear(...)` lets rain run over it. So it is always clear where somebody can go.
 2. **Water**: `land.flood(line, width, level)` for rivers, `land.sea(shore, level)` for lakes and the sea, `land.ford(...)` for a bar of gravel. `make.waters` gets an outline that lies outside of all shores.
-3. **What counts**: `make.start(place, ways)`, `make.base(...)` with its supplies, `make.dock`, `piles`, `derrick`, `tech`. They stand in a loop over the turns of the map, so each start gets the same.
+3. **What counts**: `make.start(place, ways)`, `make.base(...)` with its supplies, `make.dock`, `piles`, `derrick`, `tech`. They stand in a loop over the turns of the map, so each start gets the same. `make.base(..., { isBehind: true, dock: 450 })` lays the first supplies behind a base and not on the same side of all by the compass.
 4. **Roads**: `make.road(kind, line, { width })` cuts itself into the slopes and gets a bridge where it crosses water. It ends on the bank when its line ends in water, and at supplies and tech buildings. Ends snap to the road that they meet.
 5. **What only looks**: `make.houses(street, kinds)`, `build`, `plant`, `row`, and `dress.ts` with cars, fields, yards and sounds. They ask what is free.
 6. **Paint** (`paint.ts`): a palette for each kind of country says which textures lie on open ground, at the foot of rocks, on cliffs, at the shore.
@@ -49,7 +49,7 @@ one, which nobody is after, wins every second match. Even then four armies (Chin
 
 | Map | Players | What it is |
 |---|---|---|
-| Meridian | 64 | Eight countries from snow to sand around an inland sea. Eight bases fight around the middle of each before the gates lead them to the others |
+| Meridian | 64 | Eight countries from snow to sand around an inland sea. Eight bases fight around the middle of each before the gates lead them to the others. All 64 starts are worth the same |
 | Lantern City | 64 | A capital at night on both banks of a river, with towers, quarters and parks, and sixteen boroughs in the fields around it |
 | Reedwater | 32 | A lake that leaves for the sea by eight arms: green flat lands, towns on islands, forty bridges |
 | The Long Thirst | 32 | Two countries of canyons face each other over a dry river bed full of oil, with a railway and an oil town |
@@ -79,17 +79,44 @@ The answer for these files: not quite. 200 matches on each map, eight hard compu
 | Ring of Rivers | start 4, 44 | start 1, 16 | -3.3 to +3.4 % | less than 1 of 1,000 |
 | The Long Thirst | start 4, 46 | start 3, 8 | -7.0 to +4.0 % | less than 1 of 1,000 |
 | Whitehorn | start 2, 48 | start 1, 7 | -3.9 to +4.0 % | less than 1 of 1,000 |
-| Meridian | start 5, 46 | start 4, 8 | -9.7 to +10.6 % | less than 1 of 1,000 |
+| Meridian | start 7, 34 | start 1, 13 | -3.7 to +6.6 % | 2 of 100 times |
 
-On Lantern City and Cinder Lake that holds for the wins alone: by their mean place at the end and by what they earn, starts differ there too, only by little. Why Meridian and the others are so is not known. Of the original's own six maps for eight, 24 matches each in the same way, the most even one lies between -6 and +4 %, and on the most uneven one a start earns 33 % more and was ahead in all 24. Few matches say little: after 20 to 36 on each map ours looked even. The engine changed a little while the 200 were played, the files of the maps did not. Computers of one army say nothing about people, or about
+On Lantern City and Cinder Lake that holds for the wins alone: by their mean place at the end and by what they earn, starts differ there too, only by little. Why Reedwater, Ring of Rivers, The Long Thirst and Whitehorn are so is not known. Meridian was the worst of all until 2 January 2027, with -9.7 to +10.6 % and 46 against 8; what had made it so is said below. Of the original's own six maps for eight, 24 matches each in the same way, the most even one lies between -6 and +4 %, and on the most uneven one a start earns 33 % more and was ahead in all 24. Few matches say little: after 20 to 36 on each map ours looked even. The engine changed a little while the 200 were played, the files of the maps did not. Computers of one army say nothing about people, or about
 games with more than eight.
+
+### All sixty-four on Meridian
+
+Sixty-four play one match and have no second one, so there every start has to be worth the same when all are taken. Until 2 January 2027 it was not so. Measured with 64 hard computers of one army, the twelve armies in turn, places dealt out, twelve minutes of the whole game at 30 steps without a page:
+
+| | As it was, 29 wars | As it is, 64 wars |
+|---|---|---|
+| Earned after ten minutes at the gates to the sea, to the edge, between two countries, against the mean | +5.3, +2.7, -4.2 % | +0.3, +0.3, -0.3 % |
+| How far starts lie apart in that when chance is taken out (one standard deviation) | 6.5 % | 2.1 % |
+| The poorest and the richest start, estimated in the same way, against the middle one | -14.6, +12.4 % | -3.9, +4.6 % |
+| Of those who fell first, up to ten in a war, how many stood at the gates between countries, where half of all starts are | 72 of 99 | 73 of 142 |
+| Hit by more than three others within one of the first ten minutes | 13 of 100, one start 34 | 12 of 100, one start 25 |
+
+What had made them unequal, and what the plan does now:
+
+- **Goods before the gates.** Two wells, a dock and four heaps lay before each gate to the sea, heaps before the one to the edge, and nothing before those between countries. Now nothing lies before any gate, and each start has the same nearest to itself: two docks, two groups of heaps, two wells.
+- **A third enemy.** 16 starts had one right across the border, 1,454 away, where all others had none nearer than 2,447. They earned 6 % less after twelve minutes, when nothing else was unequal any more 13 %, and with 2,142 in between still 4 %. So the countries lie farther out now, and everybody has two enemies at 1,324 and the next two at 2,447.
+- **The bend.** It had moved goods by up to a fifth of their way. What counts is no longer bent, only the land between.
+- **The compass.** Supplies that lie in the way of their buildings made computers 8 % richer in the north-east of a country and 5 % poorer in the south-west: see below.
+
+What stays unequal: single starts still differ a little more than chance alone would give, both in what they earn and in who falls first (as uneven as that in 2 of 100 times) or is hit by more than three at once (7 of 1,000). It goes with nothing that can be measured on the map: no way, no room, no kind of tech building. By the compass computers in the west of their country fall seldom, 6 of 142 where 18 would be even, since several armies go for their neighbour in the east. Ways by land differ by up to a tenth, since ridges differ. Each country has its own weather and ground, which change nothing but the look. People have not been counted yet. With fewer than 64 nobody gets a better start by being a person: there are none to give.
+
+    node judge/melee.ts <Zero Hour> --starts --map Meridian --count 64 --seeds 1-64 --minutes 12 --to FOLDER -- steps=30
 
 Three things make computer players rich or poor that nobody sees from above:
 
-- They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`).
+- They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`). On Meridian they lie behind each base, which is fairer among people, and that costs computers nothing under two conditions. Docks stand at a slant like all their buildings (`slantsDocks`): from a dock straight north of the base a supply center keeps 175 away, from one that fits to it 125, and the GLA earns 5 % more by that. And docks and heaps lie 450 from the start: within 400 computers build, and heaps 390 in front of each base were in their way at one start and not at another.
 - Their first soldiers take the tech building that is nearest as the crow flies, from where they stand beside the barracks and not from the middle of the base. So each base has one oil well some 600 units away, and everything else that
   one can capture is at least 400 further. Of two that are about as near they take both at once, and that start earns a quarter more. What stands on a rock with a long way up is a trap: put supplies there, and nothing to capture.
 - Who shall take tech buildings goes to the nearest one in the area `CombatZone`. Where that holds none the original sends him to the corner of the map, and he never takes any: after seven minutes such a computer has earned two thirds of what the others have. So the one of each base holds the well that lies nearest to it.
+
+## When a map gets another file
+
+`node tools/maps.ts NAME --keep` puts the file that was there before into `old-maps`, under the name of the map, the hour and its sum. Recordings say by that sum on which file they were made, and are played on it (`fileOfGame` in `src/engine/maputil.ts`): the page fetches it only then, and no menu shows it. Recordings of matches that a machine had played before 2 January 2027 have no sum and no time, and are taken for such of the first file. A saved game has its map in itself.
 
 ## What the game needs of a map
 

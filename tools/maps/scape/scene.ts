@@ -74,9 +74,16 @@ export class Scene extends Making {
 
   // ----------------------------------------------------------- goods
 
+  /**
+   * Docks stand at a slant by the compass, as all that a computer player builds: then his supply center fits close to one on every side. From a dock that faces a base straight north of it it has to keep two fifths farther away than from
+   * one at a slant, and the GLA earned 5 % less there and 5 % more here.
+   */
+  slantsDocks = false
   /** `front`: where trucks come from. */
   dock(place: Place, front: Place): void {
-    const angle = Math.atan2(front[1] - place[1], front[0] - place[0])
+    const facing = Math.atan2(front[1] - place[1], front[0] - place[0]), quarter = Math.PI / 2
+    // Of two slants that are as near it is always the same one, whatever the last bit says.
+    const angle = this.slantsDocks ? quarter * (Math.round((facing + 0.05) / quarter - 0.5) + 0.5) : facing
     this.land.flat(place, 85, 40)
     this.claim(this.under(place, angle, 75, 75), Taken.goods)
     this.spread(place, 95, 'yard')
@@ -84,10 +91,10 @@ export class Scene extends Making {
   }
   /** On which side of every base its first supplies lie, by the compass: one where all of them have room. The heaps lie a third of the way around from there. */
   suppliesSide = -45
-  supplies([x, y]: Place, front: number, far = 410): void {
-    const side = supplySide(front, (this.suppliesSide * Math.PI) / 180), heaps = side + (2 * Math.PI) / 3
+  supplies([x, y]: Place, front: number, far = 410, isBehind = false): void {
+    const side = isBehind ? front + Math.PI : supplySide(front, (this.suppliesSide * Math.PI) / 180), [heaps, to] = isBehind ? [side + 0.66, far] : [side + (2 * Math.PI) / 3, far - 20]
     this.dock([x + far * Math.cos(side), y + far * Math.sin(side)], [x, y])
-    this.piles([x + (far - 20) * Math.cos(heaps), y + (far - 20) * Math.sin(heaps)])
+    this.piles([x + to * Math.cos(heaps), y + to * Math.sin(heaps)])
   }
   /** Where water or other goods are in the way they lie a little beside the place. */
   piles([x, y]: Place, count = 4): void {
@@ -112,12 +119,14 @@ export class Scene extends Making {
 
   /**
    * What each base has: a flat place, and beside it supplies and small heaps, on the same side of each (supplySide says why). `front` is where its enemies come from, and `side`, 1 or -1, says which copy is mirrored.
+   * `isBehind`: its first supplies and the heaps lie behind it, side by side. Where bases stand in rings that is fair among people, since nobody's supplies lie nearer to an enemy than another one's, and then `dock` should be 450 or more:
+   * computer players build within 400, the same by the compass at every start, and what lies in their way there made them 5 % richer in the east of a ring than in the west.
    * Gives a function for places seen from the base, so far ahead and so far to its left.
    */
-  base(start: Place, front: Place, side: number, { room = 470, dock = 410 }: { room?: number; dock?: number } = {}): (ahead: number, left: number) => Place {
+  base(start: Place, front: Place, side: number, { room = 470, dock = 410, isBehind = false }: { room?: number; dock?: number; isBehind?: boolean } = {}): (ahead: number, left: number) => Place {
     const [x, y] = this.place(start), [fx, fy] = this.place(front), a = Math.atan2(fy - y, fx - x), c = Math.cos(a), s = Math.sin(a)
     const at = (ahead: number, left: number): Place => [x + ahead * c - left * side * s, y + ahead * s + left * side * c]
-    this.supplies([x, y], a, dock)
+    this.supplies([x, y], a, dock, isBehind)
     this.claim(this.near([at(0, 0)], room), Taken.base)
     this.spread(at(0, 0), 150, 'worn', 0.8)
     return at
