@@ -572,8 +572,8 @@ pub mod internalMoveTo {
         use ModelConditionFlagType as Condition;
         let mut setConditionFlag = Condition::MODELCONDITION_MOVING;
         // Totally hacky set of conditions to make col. burton not slide down the cliffs backwards. jba. 31DEC2002
-        let (layer, pos) = (w[me].m_layer, cellBelow(w, me.idx()));
-        if Pathfinder_getCellType(w, layer, &pos) == Some(PathfindCell_CellType::CELL_CLIFF) && !Pathfinder_isPinched(w, layer, &pos) {
+        let (layer, pos, below) = (w[me].m_layer, *w[me].getPosition(), cellBelow(w, me.idx()));
+        if Pathfinder_getCellType(w, layer, &below) == Some(PathfindCell_CellType::CELL_CLIFF) && !Pathfinder_isPinched(w, layer, &below) {
             if AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)) {
                 setConditionFlag = Condition::MODELCONDITION_RAPPELLING;
                 setModelCondition(w, Condition::MODELCONDITION_CLIMBING, false)

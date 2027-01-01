@@ -412,7 +412,10 @@ fn who_is_made_is_as_his_team_and_his_side_want_him() {
     });
     let [other, one] = [0, 1].map(|side| s.thing(soldier, side, 0.0, 0.0, 0.0));
     let how = |it: Obj| (s.w[s.w[it].m_ai.unwrap()].m_attitude, s.w[it].m_experienceTracker.m_currentLevel);
-    assert_eq!([how(other), how(one)], [(AttitudeType::AI_NORMAL, VeterancyLevel::LEVEL_REGULAR), (AttitudeType::AI_AGGRESSIVE, VeterancyLevel::LEVEL_ELITE)])
+    assert_eq!([how(other), how(one)], [(AttitudeType::AI_NORMAL, VeterancyLevel::LEVEL_REGULAR), (AttitudeType::AI_AGGRESSIVE, VeterancyLevel::LEVEL_ELITE)]);
+    // It can be seen from the first moment on.
+    let looksElite = |it: Obj| s.w[it].m_modelCondition.test(ModelConditionFlagType::MODELCONDITION_WEAPONSET_ELITE);
+    assert_eq!([looksElite(other), looksElite(one)], [false, true])
 }
 
 /// Two equal sides that shoot at each other win equally often in the fast order, although one of them was made first. How long each waits between two shots goes by chance, so no game is like the other.

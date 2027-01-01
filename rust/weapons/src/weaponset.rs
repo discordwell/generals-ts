@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: WeaponSet.cpp, and of Object.cpp what an object does with its weapons: which it has, which of them is best for a victim, whether it can harm him at all, and what is seen of its weapons.
 
 use crate::*;
-use bitflags::{DamageTypeFlags, ModelConditionFlags};
+use bitflags::{DamageTypeFlags, ModelConditionFlags, WeaponSetFlags};
 use enums::*;
 use math::basetype::RTS;
 use members::members;
@@ -66,6 +66,12 @@ fn modelConditionOf(wst: WeaponSetType) -> Option<Flag> {
         T::WEAPONSET_RIDER8 => Flag::MODELCONDITION_RIDER8,
         _ => return None,
     })
+}
+
+/// What is seen of all sets that somebody has: a veteran looks like one from his birth on.
+pub fn looksOf(sets: &WeaponSetFlags) -> ModelConditionFlags {
+    let all = (0..WeaponSetType::WEAPONSET_COUNT.0).map(WeaponSetType).filter(|set| sets.test(*set));
+    ModelConditionFlags::of(all.filter_map(modelConditionOf))
 }
 
 /// What a weapon has to be made for to hit this one
