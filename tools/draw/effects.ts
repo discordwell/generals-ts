@@ -12,8 +12,8 @@ export interface EffectsOrder extends Place {
   wasm: ArrayBuffer
   /** Which templates, by their place in the list of all; all of them if there are none */
   only: number[]
-  /** In place of single systems the lists of effects that the game starts for a shot, a hit or a death */
-  hasLists: boolean
+  /** Single particle systems, the lists of effects that the game starts for a shot, a hit or a death, or lasers and other beams from one point to another */
+  kind: 'systems' | 'lists' | 'beams'
   /** After so many frames each is drawn */
   frames: number[]
   /** Draws them above the ground, which hot air needs to be seen */
@@ -92,19 +92,33 @@ async function compare(data: EffectsOrder): Promise<void> {
   const terrain = G.TheTerrainRenderObject as unknown as { Render?: unknown }
   const display = G.TheDisplay as unknown as { DRAW?: () => void }
   const templates = [...manager.m_templateMap.values()], lists = [...G.TheFXListStore!.m_fxmap.values()]
-  const only = data.only.length > 0 ? data.only : (data.hasLists ? lists : templates).map((_, i) => i)
+  const beams: Engine.ThingTemplate[] = []
+  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) if (hasModule(thing.getClientUpdateModuleInfo(), 'LaserUpdate')) beams.push(thing)
+  const only = data.only.length > 0 ? data.only : { systems: templates, lists, beams }[data.kind].map((_, i) => i)
   for (const number of only) {
     for (const system of [...manager.getAllParticleSystems()]) system.destroy()
-    if (data.hasLists) Engine.FXList.doFXPos(lists[number]!, middle, new Engine.Matrix3D(true), 600, middle)
+    const beam = data.kind === 'beams' ? G.TheThingFactory!.newDrawable(beams[number]!)! : null
+    if (beam) {
+      const [from, to] = [-60, 60].map(way => new Engine.Coord3D(middle.x + way, middle.y + way / 3, middle.z + 5 + way / 6)) as [Engine.Coord3D, Engine.Coord3D]
+      beam.setPosition(from)
+      ;(beam.findClientUpdateModule(Engine.NAMEKEY('LaserUpdate')) as Engine.LaserUpdate).initLaser(null, null, from, to, '', 0)
+    } else if (data.kind === 'lists') Engine.FXList.doFXPos(lists[number]!, middle, new Engine.Matrix3D(true), 600, middle)
     else manager.createParticleSystem(templates[number]!)?.setPosition(middle)
-    display.DRAW = () => manager.update() // Only the last round of each is wanted.
+    if (!beam) display.DRAW = () => manager.update() // Only the last round of each is wanted.
     for (let frame = 1; frame <= Math.max(...data.frames); frame++) {
       round()
       rows.begin()
       rows.particles(manager.getAllParticleSystems(), everywhere)
+      const lines = new Set<Engine.RenderObjClass>()
+      if (beam) {
+        for (const module of beam.getDrawModules()) {
+          for (const line of (module as Engine.W3DLaserDraw).m_line3D ?? []) if (line && !line.Is_Hidden()) lines.add(line)
+        }
+        for (const line of lines) if (!rows.line(line as Engine.SegmentedLineClass)) console.log(`${number} is not for the crate`)
+      }
       drawing.takeEffects(...rows.end())
       if (!data.frames.includes(frame)) continue
-      const particles = manager.getParticleCount()
+      const particles = manager.getParticleCount() + lines.size
       if (particles === 0) continue
       // The crate has moved them since they were born, and now the engine does it for itself.
       for (const system of manager.getAllParticleSystems()) system.takeBack()
@@ -112,7 +126,7 @@ async function compare(data: EffectsOrder): Promise<void> {
       // Nothing but the particles, as they are now
       const hidden = new Set<Engine.RenderObjClass>()
       const it = new Engine.RefRenderObjListIterator((scene as unknown as { RenderList: Engine.RefRenderObjListClass }).RenderList)
-      for (it.First(); !it.Is_Done(); it.Next()) if (!it.Peek_Obj().Is_Hidden() && it.Peek_Obj() !== (terrain as unknown)) hidden.add(it.Peek_Obj())
+      for (it.First(); !it.Is_Done(); it.Next()) if (!it.Peek_Obj().Is_Hidden() && !lines.has(it.Peek_Obj()) && it.Peek_Obj() !== (terrain as unknown)) hidden.add(it.Peek_Obj())
       for (const robj of hidden) robj.Set_Hidden(true)
       manager.queueParticleRender()
       WW3D.Begin_Render(true, true, new Vector3(...BACKGROUND))
@@ -144,8 +158,11 @@ async function compare(data: EffectsOrder): Promise<void> {
       self.postMessage(answer)
     }
     Reflect.deleteProperty(display, 'DRAW')
+    if (beam) G.TheGameClient!.destroyDrawable(beam)
   }
 }
+
+const hasModule = (info: Engine.ModuleInfo, name: string): boolean => Array.from({ length: info.getCount() }, (_, i) => info.getNthName(i)).includes(name)
 
 function copyOf(gl: WebGL2RenderingContext, { internal, width, height, levels }: NonNullable<ReturnType<KeptTextures['of']>>): WebGLTexture {
   const texture = gl.createTexture()

@@ -109,9 +109,8 @@ try {
   // The new one runs a frame before it draws, the usual one behind that, and it moves the camera between two frames. And until both have begun: one may have done a frame more by now.
   await both('Object.assign(Engine.FramePacer.prototype, { isLogicFirst: () => false, movesCamera: () => false })')
   await both('for (let i = 0; i < 200 && Engine.G.TheGameLogic.getFrame() < 20; i++) { passes(); Engine.G.TheGameEngine.update() } Engine.W3DDisplayFile.syncTime = 5000')
-  // So that both have the same particles and ask chance alike: the game leaves smoke out when pictures come slowly, and does it with each page for itself; where there are too many, the oldest go, and who is older depends on the
-  // order in which others die; and with ?draw=new those beside the picture raise no dust.
-  await both(`{ const { G } = Engine; G.TheWritableGlobalData.m_enableDynamicLOD = false; G.TheGameLODManager.setDynamicLODLevel(Engine.DynamicGameLODLevel.DYNAMIC_GAME_LOD_VERY_HIGH); G.TheWritableGlobalData.m_maxParticleCount = 1e6
+  // So that both have the same particles and ask chance alike: where there are too many, the oldest go, and who is older depends on the order in which others die; and with ?draw=new those beside the picture raise no dust.
+  await both(`{ const { G } = Engine; G.TheWritableGlobalData.m_maxParticleCount = 1e6
     Engine.Outside.prototype.has = () => false; for (const system of G.TheParticleSystemManager.getAllParticleSystems()) system.destroy() }`)
   if (values.hour) await both(`{ const hour = ${1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour)}; Engine.G.TheWritableGlobalData.setTimeOfDay(hour); Engine.G.TheGameClient.setTimeOfDay(hour) }`)
   await both(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: '${values.scene}', count: ${values.units}, kinds: [] }, (${kindsOf})(Engine)); ${values.town ? `(${placeTown})()` : ''}

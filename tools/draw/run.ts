@@ -10,8 +10,8 @@
 //        --lights 6          so many lights of explosions among them
 //        --shroud            only what the first player's units see is not dark
 //        --looks             the ways in which a unit can be seen, one after the other: chosen, half seen, by its heat, behind a building
-//   node tools/draw/run.ts effects FOLDER [--map NAME] [--lists] [--only 12,40] [--frames 5,20] [--ground] [--size 512x384] [--out build/rust-draw]
-//        every particle system of the game alone, or with --lists every list of effects that it starts for a shot, a hit or a death, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
+//   node tools/draw/run.ts effects FOLDER [--map NAME] [--of lists] [--only 12,40] [--frames 5,20] [--ground] [--size 512x384] [--out build/rust-draw]
+//        every particle system of the game alone, or --of lists every list of effects that it starts for a shot, a hit or a death, or --of beams its lasers, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
 //        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
 //        --pictures 120      so many for each line of the table; --shadows none only without them
@@ -44,7 +44,7 @@ const here = fileURLToPath(new URL('.', import.meta.url))
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, looks: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, lists: { type: 'boolean', default: false }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
+  options: { units: { type: 'string', default: '1000,4000,8000' }, 'idle-card': { type: 'boolean', default: false }, serve: { type: 'boolean', default: false }, ground: { type: 'boolean', default: false }, looks: { type: 'boolean', default: false }, kinds: { type: 'string', default: 'units' }, hour: { type: 'string' }, lights: { type: 'string', default: '0' }, shroud: { type: 'boolean', default: false }, shadows: { type: 'string' }, pictures: { type: 'string', default: '120' }, map: { type: 'string' }, enhance: { type: 'string', default: '000' }, only: { type: 'string' }, of: { type: 'string', default: 'systems' }, frames: { type: 'string', default: '5,20' }, size: { type: 'string' }, out: { type: 'string', default: 'build/rust-draw' } },
 })
 const [command, folder] = positionals
 if (!folder || (command === 'compare' && !values.map)) throw new Error('usage: node tools/draw/run.ts compare FOLDER --map NAME | field FOLDER')
@@ -174,7 +174,7 @@ async function field(): Promise<void> {
 async function effects(): Promise<void> {
   const { page, games, close } = await open()
   const only = values.only?.split(',').map(Number) ?? []
-  const order: Omit<EffectsOrder, 'wasm'> = { ...(games as unknown as Pick<EffectsOrder, 'zeroHour' | 'generals'>), map: values.map, width, height, only, hasLists: values.lists, frames: values.frames.split(',').map(Number), hasGround: values.ground }
+  const order: Omit<EffectsOrder, 'wasm'> = { ...(games as unknown as Pick<EffectsOrder, 'zeroHour' | 'generals'>), map: values.map, width, height, only, kind: values.of as EffectsOrder['kind'], frames: values.frames.split(',').map(Number), hasGround: values.ground }
   const answers: (Omit<EffectCompared, 'engine' | 'crate'> & { engine?: string; crate?: string })[] = await page.evaluate(async ({ code, order, wasm }) => {
     const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' })
     const compared: EffectCompared[] = []

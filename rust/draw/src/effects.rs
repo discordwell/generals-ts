@@ -164,7 +164,7 @@ struct Quad {
     /// Which place of the picture is at each edge. For hot air how far away it takes what one sees, in points.
     along: [f32; 2],
     colours: [[u8; 4]; 2],
-    /// The layer of its picture, then from bit 16 on the first and the last level that it has, and `COVERS`
+    /// The layer of its picture, then from bit 16 on what `levels_of` says of it, between which there are `COVERS` and `LIES`
     look: u32,
 }
 const COVERS: u32 = 1 << 24;
@@ -221,10 +221,8 @@ impl Pictures {
         if number >= self.layers {
             self.grow((number + 1).next_multiple_of(32));
         }
-        let side = if width > height { width } else { height };
-        let skipped = (side / SIZE).checked_ilog2().unwrap_or(0).min(levels - 1);
-        let first = (SIZE / side.clamp(1, SIZE)).ilog2();
-        let last = (first + levels - 1 - skipped).min(LEVELS - 1);
+        let (skipped, look) = levels_of(width, height, levels);
+        let (first, last) = (look & 15, look >> 4 & 15);
         let (program, spot) = *self.copying.get_or_insert_with(|| {
             let program = gl::program(COPY_VERTEX, COPY_PIXEL);
             (program, gl::uniform(program, "spot"))
@@ -243,8 +241,18 @@ impl Pictures {
         if self.levels.len() <= number as usize {
             self.levels.resize(number as usize + 1, (LEVELS - 1) * 0x11);
         }
-        self.levels[number as usize] = first | last << 4;
+        self.levels[number as usize] = look;
     }
+}
+
+/// How many levels of a picture are left out, and then its first and its last one as in `Quad::look`, from bit 10 on how often it was doubled to be square, and in bit 13 whether upwards.
+fn levels_of(width: u32, height: u32, levels: u32) -> (u32, u32) {
+    let (side, other) = if width > height { (width, height) } else { (height, width) };
+    let skipped = (side / SIZE).checked_ilog2().unwrap_or(0).min(levels - 1);
+    let first = (SIZE / side.clamp(1, SIZE)).ilog2();
+    let last = (first + levels - 1 - skipped).min(LEVELS - 1);
+    let doubled = (side / other.max(1)).checked_ilog2().unwrap_or(0).min(7);
+    (skipped, first | last << 4 | doubled << 10 | ((width > height) as u32) << 13)
 }
 
 const COPY_VERTEX: &str = "#version 300 es
@@ -279,6 +287,7 @@ out vec2 at;
 out vec4 colour;
 flat out vec4 which; // layer, first and last level, does it cover
 flat out vec2 shift;
+flat out vec2 points; // of the picture, each way
 flat out float depth;
 OWN_HEAD
 void main() {
@@ -289,6 +298,8 @@ void main() {
   colour = mix(first, last, end);
   which = vec4(float(look & 65535u), float((look >> 16) & 15u), float((look >> 20) & 15u), float((look >> 24) & 1u));
   shift = along;
+  float doubled = exp2(float((look >> 26) & 7u));
+  points = 256. / (((look >> 29) & 1u) != 0u ? vec2(1., doubled) : vec2(doubled, 1.));
   depth = ((look >> 25) & 1u) != 0u ? 0. : clamp(.6 * length(fromHalf), .5, 8.);
 OWN_LINES
 }
@@ -298,6 +309,7 @@ in vec2 at;
 in vec4 colour;
 flat in vec4 which;
 flat in vec2 shift;
+flat in vec2 points;
 flat in float depth;
 uniform sampler2DArray skin;
 PIXELS
@@ -305,7 +317,7 @@ FAR_AWAY
 OWN_HEAD
 void main() {
   // Magnified or not, it is seen in its own levels.
-  vec2 across = dFdx(at * 256.), down = dFdy(at * 256.);
+  vec2 across = dFdx(at * points), down = dFdy(at * points);
   float level = .5 * log2(max(max(dot(across, across), dot(down, down)), 1e-6));
   vec4 c = textureLod(skin, vec3(at, which.x), clamp(level, which.y, which.z)) * colour;
 OWN_LINES
@@ -344,6 +356,7 @@ out vec2 at;
 out vec4 colour;
 flat out vec4 which;
 flat out vec2 shift;
+flat out vec2 points;
 void main() {
   int flake = gl_VertexID / 6, corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID % 6];
   vec2 cell = block + vec2(flake % FLAKES, flake / FLAKES);
@@ -361,6 +374,7 @@ void main() {
   colour = vec4(1.);
   which = vec4(snow[2].z, snow[3].xy, 1.);
   shift = vec2(0.);
+  points = vec2(256.);
 }
 ";
 
@@ -928,6 +942,17 @@ mod tests {
         // Nothing lies over it: one call for all.
         assert_eq!(draw(&mut effects, 1.0, &[(-50.0, 95.0), (-30.0, 80.0)]), [0, 0]);
         assert_eq!(effects.runs, [3]);
+    }
+
+    #[test]
+    fn a_long_picture_is_seen_by_its_own_points() {
+        // Its rows were doubled twice to make it square. Counted like that it was seen two levels too coarse, and a stream of drops was a grey line.
+        let (skipped, look) = levels_of(128, 32, 8);
+        assert_eq!((skipped, look & 15, look >> 4 & 15, look >> 10 & 7, look >> 13), (0, 1, 8, 2, 1));
+        let (skipped, look) = levels_of(64, 512, 10);
+        assert_eq!((skipped, look & 15, look >> 4 & 15, look >> 10 & 7, look >> 13), (1, 0, 8, 3, 0));
+        // It touches neither of the two bits between.
+        assert_eq!(look << 16 & (COVERS | LIES), 0);
     }
 
     #[test]
