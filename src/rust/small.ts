@@ -1,8 +1,8 @@
 // What the crate small says to the page: money that rises from a crate, who has been found out, what a detector sees, a horde's mark, a disguise. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
 import {
-  type AudioEventRTS, Coord3D, type Drawable, EvaMessage, type GameLogic, GameMessage_Type, G, HordeUpdate, KindOfType, ModelConditionFlagType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin,
-  StealthDetectorUpdate,
+  type AudioEventRTS, Coord3D, type Drawable, EvaMessage, type GameLogic, GameMessage_Type, G, HordeUpdate, KindOfType, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, ParachuteContain,
+  type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
   TerrainDecalType, type ThingTemplate, WeaponBonusConditionType, WorldAnimationOptions,
 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
@@ -11,7 +11,7 @@ import { ofThisGame } from './thisgame.ts'
 export interface Words { readonly int: number; readonly real: number; readonly text: string; coord(): Coord3D }
 
 /** `kind` in twins.rs. */
-const MISC_SOUND = 23, HEALED = 24, DETECTED = 25, PING = 26, ICON = 27, SUB_OBJECTS = 28, GUNS = 29
+const MISC_SOUND = 23, HEALED = 24, DETECTED = 25, PING = 26, ICON = 27, SUB_OBJECTS = 28, GUNS = 29, SWAY = 38
 
 const list = (words: Words): string[] => Array.from({ length: words.int }, () => words.text)
 
@@ -50,6 +50,19 @@ export function seeSmall(kind: number, isMine: boolean, words: Words, logic: Gam
       draw?.updateSubObjects()
       return true
     }
+    case SWAY: {
+      const parachute = logic.findObjectByID(words.int), pitch = words.real, roll = words.real, contain = parachute?.getContain()
+      if (!parachute || !(contain instanceof ParachuteContain)) return true
+      contain.m_pitch = pitch
+      contain.m_roll = roll
+      contain.updateBonePositions()
+      contain.updateOffsetsFromBones()
+      contain.calcSwayMtx(contain.m_paraSwayOffset, leaning)
+      parachute.getDrawable()?.setInstanceMatrix(leaning)
+      contain.calcSwayMtx(contain.m_riderSwayOffset, leaning)
+      contain.getContainedItemsList()?.[0]?.getDrawable()?.setInstanceMatrix(leaning)
+      return true
+    }
     case GUNS: {
       const house = logic.findObjectByID(words.int), old = house && windows.get(house), now = new Map<number, Drawable>()
       for (let left = words.int; left > 0; left--) {
@@ -71,6 +84,8 @@ export function seeSmall(kind: number, isMine: boolean, words: Words, logic: Gam
     default: return false
   }
 }
+
+const leaning = new Matrix3D()
 
 /** The guns at the windows of each house, by the numbers of its garrison points */
 const windows = new WeakMap<Thing, Map<number, Drawable>>()

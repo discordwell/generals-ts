@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: MobNexusContain.cpp: the middle of an angry mob, which carries nobody but begins with its people.
 
 use crate::opencontain::{of, owner};
-use crate::soon::*;
+use crate::others::*;
 use crate::*;
 use enums::*;
 use fields::fields;

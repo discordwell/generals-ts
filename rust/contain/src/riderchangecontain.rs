@@ -21,7 +21,7 @@
 //! Open: who was selected on foot is selected on the bike, and the other way round: that is the player's view, which has to ask for it.
 
 use crate::opencontain::{of, order, owner};
-use crate::soon::*;
+use crate::others::*;
 use crate::*;
 use ai::*;
 use damage::*;

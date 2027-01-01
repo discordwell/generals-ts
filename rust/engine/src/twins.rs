@@ -701,6 +701,7 @@ enum Says {
     DEBRIS = 36,
     FADE = 37,
     GUNS = 29,
+    SWAY = 38,
     HIDDEN = 50,
     ONCE = 51,
 }
@@ -944,6 +945,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
                 to.push(names.len() as u32);
                 names.iter().for_each(|name| text(to, name))
             }
+        }
+        Seen::Sway { who, pitch, roll } => {
+            begin(to, Says::SWAY);
+            to.extend([who.0 as u32, pitch.to_bits(), roll.to_bits()])
         }
         Seen::Guns { who, guns } => {
             begin(to, Says::GUNS);

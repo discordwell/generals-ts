@@ -13,7 +13,7 @@
 //!         trace=OUT        what scripts were asked and have done in each frame, for judge/rustscripts.ts
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     ... play .. watch=1                  and where the time of a frame goes
-//!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
+//!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? With any number of threads the sum is the same. For judge/rustmaps.ts
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT] [victory=yes]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 mod battle;
@@ -224,7 +224,8 @@ fn play(files: &[String], words: &[String]) {
                 println!("  microseconds of a frame, and what of them is on one thread:");
                 stages.iter().filter(|it| it.1 >= 1.0).for_each(|(name, all, alone)| println!("    {name}\t{all:.0}\t{alone:.0}"))
             }
-            Ok(format!("{began} things, then {}; {}", w.all::<object::Object>().count(), whoHasWhat(&mut w)))
+            let sum = w.sums().iter().fold(0u64, |all, (_, sum)| all.rotate_left(5) ^ sum);
+            Ok(format!("{began} things, then {}; {}; all sums {sum:016x}", w.all::<object::Object>().count(), whoHasWhat(&mut w)))
         }));
         let end = match result {
             Ok(Ok(end)) => end,

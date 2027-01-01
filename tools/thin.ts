@@ -327,15 +327,57 @@ const steps: Record<string, () => Promise<void>> = {
       await shot(`of-${what}`)
       await click(button.x, button.y)
       for (let round = 0; round < 40 && (await insideOf(holder)).length > 0; round++) await wait(10)
-      await wait(40)
+      await wait(what === 'house' ? 150 : 40) // They go as one at first, since all begin in its middle.
       const places = await Promise.all(put.soldiers.map(async id => (await look(id))!)), one = places[0]!
       check((await insideOf(holder)).length === 0, `its button lets all out of the ${what}: ${(await insideOf(holder)).length} are left, and they stand ${places.map(it => Math.hypot(it.x - one.x, it.y - one.y).toFixed()).join(', ')} from each other`)
+      check(places.every((it, at) => places.slice(at + 1).every(other => Math.hypot(it.x - other.x, it.y - other.y) > 3)), `each of them stands in a place of his own beside the ${what}`)
       await shot(`out-${what}`)
     }
     await into(put.transport, 'transport')
     await outOf(put.transport, 'transport')
     await into(put.house, 'house')
+    await game.ask(putTarget, put.house)
+    const guns = { most: 0, flashing: 0 }
+    for (let round = 0; round < 60 && guns.flashing === 0; round++) {
+      await wait(1)
+      const { all, flashing } = await game.ask(gunsOf)
+      guns.most = Math.max(guns.most, all)
+      if (flashing > 0) guns.flashing = flashing
+    }
+    check(guns.most > 0 && guns.flashing > 0, `with an enemy before it ${guns.most} guns look out of its windows, and ${guns.flashing} flash at once`)
+    await shot('guns-house')
     await outOf(put.house, 'house')
+    check((await game.ask(gunsOf)).all === 0, 'no gun is left at the windows when all are out')
+
+    const ride = await game.ask(putBike, { x: at.x - 60, y: at.y - 260 })
+    if (!ride) return check(false, 'there is a bike, and somebody else who can ride it')
+    await wait(4)
+    await lookAt(at.x - 60, at.y - 260)
+    await wait(5)
+    for (const id of [ride.rider, ride.bike]) {
+      const { screenX, screenY } = (await look(id))!
+      await click(screenX, screenY)
+      await wait(3)
+    }
+    for (let round = 0; round < 40 && !(await insideOf(ride.bike)).includes(ride.rider); round++) await wait(10)
+    await wait(5)
+    const riders = await insideOf(ride.bike), chosen = await game.ask(() => Engine.G.TheInGameUI!.getAllSelectedDrawables()!.map(it => it!.getObject()?.getID()))
+    check(riders.length === 1 && riders[0] === ride.rider, `a click puts another rider on a bike, and the first one off: ${riders.join()} of ${ride.rider}`)
+    check(chosen.length === 1 && chosen[0] === ride.bike, `who rides on is chosen with his bike: ${chosen.join()} is, the bike is ${ride.bike}`)
+    await shot('on-bike')
+
+    const fall = await game.ask(putParachute, { x: at.x - 60, y: at.y - 160 })
+    if (!fall) return check(false, 'there is a parachute')
+    let most = 0
+    for (let round = 0; round < 90 && (await insideOf(fall.parachute)).length > 0; round++) {
+      await wait(4)
+      const now = await game.ask(leanOf, fall.man)
+      if (now > most) most = now
+      if (round === 12) await shot('parachute')
+    }
+    await wait(5)
+    const standing = await game.ask(leanOf, fall.man)
+    check(most > 0.01 && standing === 0, `who hangs on a parachute sways, by ${(most * 57.3).toFixed(1)} degrees at most, and stands upright when he is down: ${standing}`)
   },
   /** What lies about and who slips in: a crate of money, a thief of tanks, somebody who hides and somebody who finds him. All of them are chosen by what they can do. */
   async small() {
@@ -852,6 +894,69 @@ function putRiders({ count, x, y }: { count: number; x: number; y: number }): { 
   const found = { soldiers: Array.from({ length: count }, (_, i) => put(soldier!, me, i * 22 - 40, 40)), transport: put(transport, me, -40, -40), house: put(house, neutral, 90, -60) }
   rust.again()
   return found
+}
+
+/** A bike with its rider, and beside it somebody of another kind who can ride it. Runs in the worker. */
+function putBike({ x, y }: { x: number; y: number }): { bike: number; rider: number } | null {
+  const { Coord3D, G, RiderChangeContainModuleData } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const data = it.getBehaviorModuleInfo().m_info.map(({ second }) => second).find(data => data instanceof RiderChangeContainModuleData)
+    const first = data?.m_initialPayload.name, other = data?.m_riders.map(({ m_templateName }) => m_templateName).find(name => name !== '' && name !== first), rider = other && G.TheThingFactory!.findTemplate(other)
+    if (!first || !rider) continue
+    const [bike, man] = [it, rider].map((template, i) => {
+      const thing = G.TheThingFactory!.newObject(template, me.getDefaultTeam())!, at = [x + 70 * i, y] as const
+      thing.setPosition(new Coord3D(...at, G.TheTerrainLogic!.getGroundHeight(...at)))
+      return thing.getID()
+    })
+    rust.again()
+    return { bike: bike!, rider: man! }
+  }
+  return null
+}
+/** Somebody of the player's, high above the ground on a parachute. Runs in the worker. */
+function putParachute({ x, y }: { x: number; y: number }): { parachute: number; man: number } | null {
+  const { BuildableStatus, Coord3D, G, KindOfType, ParachuteContainModuleData } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  let parachute = null, man = null
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    if (it.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof ParachuteContainModuleData)) parachute ??= it
+    if (it.isKindOf(KindOfType.KINDOF_INFANTRY) && it.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && it.isBuildableItem() && it.getBuildable() === BuildableStatus.BSTATUS_YES && it.getDefaultOwningSide() === me.getSide()) man ??= it
+  }
+  if (!parachute || !man) return null
+  const [chute, soldier] = [parachute, man].map(template => {
+    const thing = G.TheThingFactory!.newObject(template, me.getDefaultTeam())!
+    thing.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y) + 250))
+    return thing
+  })
+  chute!.getContain()!.addToContain(soldier!)
+  rust.again()
+  return { parachute: chute!.getID(), man: soldier!.getID() }
+}
+/** How far his picture leans, as the sine of the angle. Runs in the worker. */
+function leanOf(id: number): number {
+  const row = Engine.G.TheGameLogic!.findObjectByID(id)?.getDrawable()?.getInstanceMatrix().Row
+  return row ? Math.hypot(row[2]!, row[6]!) : 0
+}
+/** Somebody of the enemy's, before the house. Runs in the worker. */
+function putTarget(house: number): void {
+  const { Coord3D, G, KindOfType } = Engine
+  const me = G.ThePlayerList!.getLocalPlayer()!, at = G.TheGameLogic!.findObjectByID(house)!.getPosition()!
+  const foe = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).find(player => player !== me && player.isPlayableSide())!
+  let tank = null
+  for (let it = G.TheThingFactory!.firstTemplate(); it && !tank; it = it.friend_getNextTemplate()) if (it.isKindOf(KindOfType.KINDOF_VEHICLE) && it.isKindOf(KindOfType.KINDOF_DOZER)) tank = it
+  const it = G.TheThingFactory!.newObject(tank!, foe.getDefaultTeam())!
+  it.setPosition(new Coord3D(at.x, at.y - 100, G.TheTerrainLogic!.getGroundHeight(at.x, at.y - 100)))
+  rust.again()
+}
+/** The guns that look out of windows now. Runs in the worker. */
+function gunsOf(): { all: number; flashing: number } {
+  const { G, ModelConditionFlagType } = Engine, gun = G.TheThingFactory!.findTemplate('GarrisonGun')
+  let all = 0, flashing = 0
+  for (let draw = G.TheGameClient!.firstDrawable(); draw; draw = draw.getNextDrawable()) {
+    if (draw.getTemplate() !== gun) continue
+    all++
+    if (draw.getModelConditionFlags().test(ModelConditionFlagType.MODELCONDITION_FIRING_A)) flashing++
+  }
+  return { all, flashing }
 }
 
 /** Of the player here: somebody who collects crates, a thief of vehicles. Of the enemy: a tank, and somebody who hides. And a crate of money. Runs in the worker. */

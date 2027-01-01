@@ -115,6 +115,8 @@ pub enum Seen {
     Icon { name: AsciiString, pos: Coord3D, seconds: Real, risePerSecond: Real },
     /// Parts of the model of a thing that are seen from now on, and others that are not, whatever its animations say
     SubObjects { who: ObjectID, show: Vec<AsciiString>, hide: Vec<AsciiString> },
+    /// A parachute leans so far now, and whom it carries with it.
+    Sway { who: ObjectID, pitch: Real, roll: Real },
     /// The guns that look out of the windows of a house: all that it has from now on
     Guns { who: ObjectID, guns: Vec<GunSeen> },
     /// An action of a script that only the page can do, or that it does too: camera, films, sounds, texts. Which one, by its place among all scripts of the game

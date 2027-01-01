@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: AutoFindHealingUpdate.cpp: wounded idle infantry of the computer's players finds a heal unit or structure.
 
-use crate::soon::*;
+use crate::others::*;
 use enums::*;
 use fields::fields;
 use object::*;

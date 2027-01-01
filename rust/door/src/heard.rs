@@ -320,6 +320,7 @@ impl Door {
                 lasts = Some((who, (KIND::SUB_OBJECTS, which), false));
                 sure(event(KIND::SUB_OBJECTS, 0, &[who], &words))
             }
+            Seen::Sway { who, pitch, roll } => event(KIND::SWAY, 0, &[who], &[part(pitch), part(roll)]),
             Seen::Guns { who, guns } => {
                 lasts = Some((who, (KIND::GUNS, 0), guns.is_empty()));
                 let house = w.ask(|w| w.findObjectByID(who).map_or(math::basetype::Coord3D::default(), |it| *w[it].getPosition()));

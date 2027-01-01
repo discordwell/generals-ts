@@ -17,11 +17,9 @@
 */
 
 //! Translated to Rust and changed: ParachuteContain.cpp: a parachute with somebody on it, from the plane to the ground.
-//!
-//! Open: how it sways is the picture's: m_pitch and m_roll are kept, and nobody draws them yet.
 
 use crate::opencontain::{order, owner};
-use crate::soon::*;
+use crate::others::*;
 use crate::*;
 use ai::*;
 use enums::*;
@@ -35,6 +33,8 @@ use ContainModuleInterface as Contain;
 
 /// Where it was when it began to fall: not yet known
 const NO_START_Z: Real = 1e10;
+/// Slower than this in a step nobody sees it move.
+const SEEN_TO_SWAY: Real = 0.0005;
 /// So near to the ground it sways less, to land upright.
 const ALTITUDE_DAMP_START: Real = 20.0;
 
@@ -270,7 +270,12 @@ impl ParachuteContain {
             };
             let it = &mut w[this];
             swing(&mut it.m_pitch, &mut it.m_pitchRate, pitch);
-            swing(&mut it.m_roll, &mut it.m_rollRate, roll)
+            swing(&mut it.m_roll, &mut it.m_rollRate, roll);
+            let (pitch, roll) = (it.m_pitch, it.m_roll);
+            if it.m_pitchRate.abs() + it.m_rollRate.abs() > SEEN_TO_SWAY {
+                let who = w.getID(parachute);
+                show(&mut w.be(parachute), Audience::Thing, Seen::Sway { who, pitch, roll })
+            }
         }
         Self::updateBonePositions(w, this);
         Self::updateOffsetsFromBones(w, this);

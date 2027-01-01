@@ -1,4 +1,4 @@
-//! What others write at this hour and this crate calls already. Each goes as soon as theirs is there.
+//! Small things of other classes that nobody but this crate asks for.
 
 use crate::opencontain::order;
 use ai::*;

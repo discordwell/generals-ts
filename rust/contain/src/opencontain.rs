@@ -21,7 +21,7 @@
 //!
 //! What is called with `ContainModuleInterface::` asks the class that it really is, what is called with the name of a class is the function of that one.
 
-use crate::soon::*;
+use crate::others::*;
 use ai::*;
 use damage::isDieApplicable;
 use enums::*;
