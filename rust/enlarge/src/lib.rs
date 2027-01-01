@@ -8,3 +8,4 @@ mod line;
 pub mod make;
 pub mod net;
 pub mod plain;
+mod quick;

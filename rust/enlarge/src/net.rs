@@ -5,9 +5,10 @@
 //! on there, or the edge once more. So a tile fits to itself behind each layer.
 
 use crate::lane::{self, WIDTH};
+use crate::quick::Quick;
 
 /// Outputs that are worked out at once, two registers full of them, and points
-const OUTPUTS: usize = 2 * WIDTH;
+pub(crate) const OUTPUTS: usize = 2 * WIDTH;
 const POINTS: usize = 4;
 
 /// Whether a picture goes on beyond its edges with its other side: across, down
@@ -49,9 +50,13 @@ impl Sheet {
         self.numbers.copy_within(above..above + pitch, 0);
         self.numbers.copy_within(below..below + pitch, (height + 1) * pitch);
     }
-    /// The rows without the rim, in as many parts as there are threads
+    /// So many points of a row from `x` on, both counted from the rim on
+    pub(crate) fn row_with_rim(&self, y: usize, x: usize, count: usize) -> &[f32] {
+        &self.numbers[y * self.pitch() + x * self.depth..][..count * self.depth]
+    }
+    /// The rows without the rim, in as many parts as there are threads, each but the last with a multiple of four
     fn parts(&mut self, threads: usize) -> impl Iterator<Item = (usize, &mut [f32])> {
-        let (pitch, rows) = (self.pitch(), self.height.div_ceil(threads));
+        let (pitch, rows) = (self.pitch(), self.height.div_ceil(threads).next_multiple_of(4));
         self.numbers[pitch..(self.height + 1) * pitch].chunks_mut(rows * pitch).enumerate().map(move |(i, part)| (i * rows, part))
     }
 }
@@ -78,6 +83,8 @@ struct Layer {
     /// For OUTPUTS of them: for each point, for each input, one for each output
     weights: Vec<[f32; OUTPUTS]>,
     more: Vec<[f32; OUTPUTS]>,
+    /// The same with fewer products, for pictures that fall into squares of 4 by 4 points
+    quick: Option<Quick>,
 }
 
 impl Layer {
@@ -95,13 +102,18 @@ impl Layer {
             side,
             weights: (0..blocks).flat_map(|b| (0..side * side).flat_map(move |k| (0..inputs).map(move |i| (b, k, i)))).map(|(b, k, i)| one(b, k, i)).collect(),
             more: (0..blocks).map(|b| std::array::from_fn(|o| more.get(b * OUTPUTS + o).copied().unwrap_or(0.0))).collect(),
+            quick: (side == 3).then(|| Quick::new(weights, inputs, outputs)),
         })
     }
 
     fn run(&self, from: &Sheet, threads: usize) -> Sheet {
         let mut to = Sheet::new(from.width, from.height, self.outputs);
         let pitch = to.pitch();
+        let quick = self.quick.as_ref().filter(|_| from.width.is_multiple_of(4) && from.height.is_multiple_of(4));
         each(to.parts(threads), |first, part| {
+            if let Some(quick) = quick {
+                return part.chunks_exact_mut(4 * pitch).enumerate().for_each(|(four, to)| quick.four_rows(from, first + 4 * four, &self.more, to));
+            }
             for (row, to) in part.chunks_exact_mut(pitch).enumerate() {
                 let mut x = 0;
                 while x + POINTS <= from.width {
@@ -119,26 +131,45 @@ impl Layer {
         let Layer { inputs, outputs, side, .. } = *self;
         let corner = from.at(x, y) - (side / 2) * (from.pitch() + inputs);
         for (block, (weights, more)) in self.weights.chunks_exact(side * side * inputs).zip(&self.more).enumerate() {
-            let two = |from: &[f32; OUTPUTS]| [lane::load(from[..WIDTH].try_into().unwrap()), lane::load(from[WIDTH..].try_into().unwrap())];
-            let mut sums = [two(more); N];
-            for (row, weights) in weights.chunks_exact(side * inputs).enumerate() {
-                let from = &from.numbers[corner + row * from.pitch()..][..(side + N - 1) * inputs];
-                let points: [&[f32]; N] = std::array::from_fn(|n| &from[n * inputs..][..side * inputs]);
-                for (i, weights) in weights.iter().enumerate() {
-                    let [low, high] = two(weights);
-                    sums = std::array::from_fn(|n| {
-                        let number = lane::all(points[n][i]);
-                        [lane::add_product(sums[n][0], number, low), lane::add_product(sums[n][1], number, high)]
-                    });
-                }
-            }
+            let sums: [_; N] = sums_of(
+                more,
+                weights.chunks_exact(side * inputs).enumerate().map(|(row, weights)| {
+                    let from = &from.numbers[corner + row * from.pitch()..][..(side + N - 1) * inputs];
+                    (weights, std::array::from_fn(|n| &from[n * inputs..][..side * inputs]))
+                }),
+            );
             let at = block * OUTPUTS;
-            for (n, sums) in sums.into_iter().enumerate() {
+            for (n, sums) in sums.iter().enumerate() {
                 let to = &mut to[(x + n + 1) * outputs + at..][..OUTPUTS.min(outputs - at)];
-                to.copy_from_slice(&sums.map(lane::store).as_flattened()[..to.len()]);
+                to.copy_from_slice(&sums[..to.len()]);
             }
         }
     }
+}
+
+/// For each of N points: `more`, and all its numbers times their weights.
+#[inline(always)]
+pub(crate) fn sums_of<'a, const N: usize>(
+    more: &[f32; OUTPUTS],
+    rows: impl IntoIterator<Item = (&'a [[f32; OUTPUTS]], [&'a [f32]; N])>,
+) -> [[f32; OUTPUTS]; N] {
+    let two = |from: &[f32; OUTPUTS]| [lane::load(from[..WIDTH].try_into().unwrap()), lane::load(from[WIDTH..].try_into().unwrap())];
+    let mut sums = [two(more); N];
+    for (weights, points) in rows {
+        let points: [&[f32]; N] = points.map(|point| &point[..weights.len()]);
+        for (i, weights) in weights.iter().enumerate() {
+            let [low, high] = two(weights);
+            sums = std::array::from_fn(|n| {
+                let number = lane::all(points[n][i]);
+                [lane::add_product(sums[n][0], number, low), lane::add_product(sums[n][1], number, high)]
+            });
+        }
+    }
+    sums.map(|two| {
+        let mut all = [0.0; OUTPUTS];
+        all.as_chunks_mut::<WIDTH>().0.iter_mut().zip(two).for_each(|(to, lane)| *to = lane::store(lane));
+        all
+    })
 }
 
 fn from_half(half: u16) -> f32 {
@@ -303,6 +334,32 @@ mod tests {
         for x in -100..100 {
             let x = x as f32 / 8.0;
             assert!((sigmoid(x) - 1.0 / (1.0 + (-x).exp())).abs() < 2e-4, "{x} {}", sigmoid(x));
+        }
+    }
+
+    #[test]
+    fn with_fewer_products_it_is_the_same() {
+        let mut seed = 1u32;
+        let mut some = |count: usize| -> Vec<f32> {
+            let one = |_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 8) as f32 / 8_388_608.0 - 1.0
+            };
+            (0..count).map(one).collect()
+        };
+        for (width, height, inputs, outputs) in [(72, 12, 3, 48), (20, 8, 48, 21)] {
+            let numbers = some(outputs * (inputs * 9 + 1));
+            let mut layer = Layer::read(&mut &numbers[..], inputs, outputs, 3).unwrap();
+            let mut from = Sheet { width, height, depth: inputs, numbers: some((width + 2) * (height + 2) * inputs) };
+            from.fill_rim([true, false]);
+            let quick = layer.run(&from, 2);
+            layer.quick = None;
+            let plain = layer.run(&from, 1);
+            for i in 0..width * height {
+                for (a, b) in quick.point(i % width, i / width).iter().zip(plain.point(i % width, i / width)) {
+                    assert!((a - b).abs() < 1e-3, "{a} {b}");
+                }
+            }
         }
     }
 
