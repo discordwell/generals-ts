@@ -374,6 +374,7 @@ export class Device implements IDirect3DDevice8 {
   private pointsNow = false
   private rhwNow = false
   private anisotropy: EXT_texture_filter_anisotropic | null = null
+  private masks: OES_draw_buffers_indexed | null = null
   private hasDepth = false
   private hasStencil = false
 
@@ -427,6 +428,7 @@ export class Device implements IDirect3DDevice8 {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.pixelStorei(gl.PACK_ALIGNMENT, 1)
     this.anisotropy = gl.getExtension('EXT_texture_filter_anisotropic')
+    this.masks = gl.getExtension('OES_draw_buffers_indexed')
     // Flat shading takes the colour of the first corner.
     const provoking = gl.getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null
     provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL)
@@ -724,7 +726,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   get instead(): WebGLFramebuffer | null { return this.other }
   set instead(frame: WebGLFramebuffer | null) {
     this.other = frame
-    this.dirty |= DIRTY_TARGET | DIRTY_KEY
+    this.dirty |= DIRTY_TARGET | DIRTY_KEY | DIRTY_BLEND
   }
   private other: WebGLFramebuffer | null = null
   /** Whether what is drawn now goes there. */
@@ -1350,6 +1352,8 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     const write = rs[D3DRS_COLORWRITEENABLE]!
     // A format without alpha reads as 1, which Clear has written.
     gl.colorMask((write & 1) !== 0, (write & 2) !== 0, (write & 4) !== 0, (write & 8) !== 0 && this.target.info.channels![3][1] > 0)
+    // There is a second picture in that framebuffer, and only the crate has something for it.
+    if (this.isInstead) this.masks?.colorMaskiOES(1, false, false, false, false)
   }
   private factor(blend: number): number {
     const { gl } = this

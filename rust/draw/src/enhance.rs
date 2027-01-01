@@ -10,12 +10,39 @@ pub struct Enhance {
     pub light: u32,
     /// How much of the highest step of the light is there, from 0 to 1: it goes and comes slowly.
     pub strength: f32,
+    /// What is left out of the light: the bits of `Without`. No player has any of them.
+    pub without: u32,
+}
+
+/// Parts of the light that can be left out one by one, for whoever looks where its time goes: tools/draw/light.ts
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(u32)]
+pub enum Without {
+    /// The light for each point of the ground
+    Ground = 1,
+    /// The same for units
+    Units = 2,
+    // 4 is for what the crate does not do: textures that stay sharp where they lie flat to the eye.
+    /// More than one sample for a point
+    Samples = 8,
+    /// Shadows that are soft, and all that needs to know how far away things are
+    Soft = 16,
+    Glare = 32,
+    /// The shade where things touch
+    Around = 64,
+    Glow = 128,
+    /// The light of explosions on each point of a unit
+    Lamps = 256,
 }
 
 impl Enhance {
-    /// The number has a hexadecimal digit for each part, in their order: src/rust/enhance.ts.
+    /// The number has a hexadecimal digit for each part, in their order, and above them what is left out: src/rust/enhance.ts.
     pub fn of(number: u32, strength: f32) -> Enhance {
-        Enhance { pictures: number >> 8 & 15, shapes: number >> 4 & 15, light: number & 15, strength }
+        Enhance { pictures: number >> 8 & 15, shapes: number >> 4 & 15, light: number & 15, strength, without: number >> 12 }
+    }
+    /// Whether the light has this step, and this part of it.
+    pub fn has(&self, step: u32, part: Without) -> bool {
+        self.light >= step && self.without & part as u32 == 0
     }
 }
 impl Default for Enhance {

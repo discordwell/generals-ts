@@ -699,7 +699,7 @@ impl Effects {
                 Way::Multiply => (&programs[rich], [gl::ZERO, gl::SRC_COLOR]),
                 // The last of all, behind the last run and its glass
                 Way::Heat => {
-                    light.end_glow();
+                    light.shed(0);
                     light.read(|| keep_behind(&mut self.behind, &mut self.behind_size, view));
                     (&programs[4], [gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA])
                 }

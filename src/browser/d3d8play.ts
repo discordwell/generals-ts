@@ -12,6 +12,7 @@ import { makeLayers, type Texture } from './d3d8resources.ts'
 import type { Cut } from './cuts.ts'
 import { Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
+import { WITHOUT } from '../rust/enhance.ts'
 import { Places } from './places.ts'
 
 /** `View` of rust/draw/src/scene.rs */
@@ -528,7 +529,7 @@ export class Player {
     /** The better light has darkened this world, and leaves out the draw that would do it. */
     let isDarkened = false, isLeftOut = false
     const { crate, enhance } = this, card = device as Device | null
-    if (card) card.isFine = (enhance & 15) > 0
+    if (card) card.isFine = (enhance & 15) > 0 && !(enhance & WITHOUT.sharp)
     if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
     const beforeDraw = (): boolean => {
       if (isUnseen && isScreen) return false

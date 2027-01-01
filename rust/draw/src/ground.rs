@@ -25,7 +25,7 @@
 
 use std::ops::Range;
 
-use crate::enhance::Enhance;
+use crate::enhance::{Enhance, Without};
 use crate::enhance_ground::{self, Own};
 use crate::enhance_light::{self, FINE};
 use crate::format::{Light, Plain, words};
@@ -599,7 +599,7 @@ impl Ground {
         }
         self.bind_tables();
         let thrown = turn.count.min(2);
-        let is_fine = enhance.light >= FINE && part != Part::Bare;
+        let is_fine = enhance.has(FINE, Without::Ground) && part != Part::Bare;
         let is_own = part != Part::Bare && self.own.is_on(enhance);
         if is_own {
             self.own.bind();

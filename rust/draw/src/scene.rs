@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::effects::Effects;
-use crate::enhance::Enhance;
+use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
@@ -527,6 +527,7 @@ impl Scene {
         gl::enable(gl::DEPTH_TEST);
         gl::depth_func(gl::LEQUAL);
         gl::enable(gl::BLEND);
+        self.light.shed(0);
         self.bind_tables();
         match part {
             Part::Ground => self.draw_ground(),
@@ -539,6 +540,7 @@ impl Scene {
                 if self.casters.iter().any(|runs| runs.all().count > 0) {
                     let cover = self.cover.take().unwrap_or_else(shadow::cover);
                     shadow::count_volumes(kept | marks, &cover, || self.draw_casters());
+                    self.light.shed(0);
                     self.cover = Some(cover);
                 } else if marks != 0 {
                     // What is left is the number of shadows.
@@ -556,7 +558,7 @@ impl Scene {
                     self.draw_sorted(0);
                 }
                 self.is_glowing = false;
-                self.light.end_glow();
+                self.light.shed(0);
             }
             Part::Effects => {
                 let runs = self.effects.begin(&self.view, &self.planes);
@@ -566,7 +568,7 @@ impl Scene {
                     self.draw_sorted(run as u32);
                 }
                 self.is_glowing = false;
-                self.light.end_glow();
+                self.light.shed(0);
             }
         }
         gl::depth_mask(1);
@@ -743,7 +745,7 @@ impl Scene {
         }
         self.runs = runs;
         if std::mem::take(&mut self.is_glaring) {
-            self.light.end_glare();
+            self.light.shed(0);
         }
     }
 
@@ -1027,7 +1029,7 @@ impl Scene {
             place: view.place,
             eye: four(view.eye, view.phase),
             right: four(view.right, view.time * 0.001 % 100.0),
-            up: four(view.up, if self.light.step >= enhance_light::TOUCH { self.frames.lights.len().min(LIGHTS) as f32 } else { 0.0 }),
+            up: four(view.up, if self.light.has(enhance_light::TOUCH, Without::Lamps) { self.frames.lights.len().min(LIGHTS) as f32 } else { 0.0 }),
             suns,
             houses,
             lights: [[0.0; 4]; 3 * LIGHTS],
@@ -1072,7 +1074,7 @@ impl Scene {
             (self.models[model].is_controlled, CONTROLLED),
             (is_veiled && !look.adds, VEILED),
             (is_round && self.shapes.is_soft(model), SOFT),
-            (self.light.step >= enhance_light::FINE, FINE),
+            (self.light.has(enhance_light::FINE, Without::Units), FINE),
             (is_sampled, SAMPLED),
             (self.is_glowing, GLOWS),
             (self.is_glaring, GLARES),

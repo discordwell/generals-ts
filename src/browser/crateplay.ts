@@ -4,6 +4,7 @@ import { Stage } from '../engine/crate.ts'
 import { Drawing } from '../rust/drawing.ts'
 import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
+import { picturesOf } from './larger.ts'
 import { OwnModels, type OwnWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
@@ -61,7 +62,7 @@ export class CratePlayer implements CrateHere {
     if (name !== TOLD[TELL.RESTART]) {
       return void this.with(drawing => {
         drawing.tell(name, number, bytes)
-        if (what === TELL.GROUND && this.enhance >> 8 >= 2) this.own.look(drawing) // While the map loads there is time to draw them.
+        if (what === TELL.GROUND && picturesOf(this.enhance) >= 2) this.own.look(drawing) // While the map loads there is time to draw them.
       })
     }
     this.models.restart()
@@ -72,7 +73,7 @@ export class CratePlayer implements CrateHere {
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void {
     this.with(drawing => {
       drawing.setEnhance(enhance, strength)
-      if (enhance >> 8 >= 2) this.own.look(drawing)
+      if (picturesOf(enhance) >= 2) this.own.look(drawing)
       drawing.drawGround(part, turn, numbers, phase)
     })
   }
@@ -88,7 +89,7 @@ export class CratePlayer implements CrateHere {
         drawing.setEnhance(this.enhance = enhance, this.strength = strength)
         this.visible = drawing.begin(view)
       }
-      if (stage === Stage.EFFECTS && enhance >> 8 >= 1) this.puffs.look(drawing)
+      if (stage === Stage.EFFECTS && picturesOf(enhance) >= 1) this.puffs.look(drawing)
     drawing.drawPart(stage, kept)
     })
   }

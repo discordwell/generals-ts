@@ -80,6 +80,11 @@ pub const DECR_WRAP: u32 = 0x8508;
 /// For `color_mask`. The fourth part of the picture's own colours belongs to whoever draws the water: there stands how clear it is.
 pub const COLOUR: u32 = 7;
 pub const ALPHA: u32 = 8;
+/// For `invalidate`: what nobody needs any more of what is attached to the framebuffer that is bound. Before something is drawn that covers all of it, or as soon as it has been read: a card that draws in tiles loads and stores the rest.
+pub const FIRST: u32 = 1;
+pub const SECOND: u32 = 2;
+pub const DEPTH: u32 = 4;
+pub const STENCIL: u32 = 8;
 pub const COLOR_BUFFER_BIT: u32 = 0x4000;
 pub const DEPTH_BUFFER_BIT: u32 = 0x100;
 pub const STENCIL_BUFFER_BIT: u32 = 0x400;
@@ -153,7 +158,10 @@ functions! {
     framebuffer_renderbuffer(target: u32, attachment: u32, renderbuffer: u32);
     delete_renderbuffer(renderbuffer: u32);
     blit_framebuffer(width: i32, height: i32, bits: u32);
+    has_color_masks() -> u32;
     draw_buffers(count: u32);
+    mask_second(parts: u32);
+    invalidate(parts: u32);
     read_buffer(attachment: u32);
     clear_color_buffer(index: i32);
     generate_mipmap(target: u32);
