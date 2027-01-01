@@ -26,3 +26,31 @@ its counterpart does, and the hips move as the game's do, by the ratio of their 
 bones of ours find their way from the shoulder to the hand and from the hip to the foot.
 
 Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
+
+## How they move
+
+All movements are ours, made by programs out of poses, arcs and numbers. Nothing of them is recorded from a person, and nothing is taken out of the game's.
+
+- **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
+  follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
+- **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
+  once, and there is one of each for the rifle and for the tube.
+- **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
+  close. Whether it looks like a man only an eye can say.
+
+Both need Python with numpy, which Blender brings along: `blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb`.
+
+**The file** is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
+man's own file. `load` and `other` also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
+far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
+
+| | |
+|---|---|
+| `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
+| `walk`, `run` | rounds of two steps |
+| `aim`, `fire`, `burst` | `aim` is a round. The shot leaves in the first picture of the others, and they end in `aim`. `burst` is three shots, a tenth of a second between them |
+| `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
+| `hurt` | a blow that does not fell him |
+| `die_back`, `die_front`, `die_spin` | shot |
+| `blown_up`, `flail`, `crash` | thrown into the air, a round up there, and down again |
+| `free_fall`, `chute_opens`, `hang`, `touch_down` | with the parachute, one after the other |

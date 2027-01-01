@@ -1,0 +1,53 @@
+# write.py: all movements into one file, models/men.glb: the skeleton, and each movement as an animation of glTF 2.0.
+#   blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb        or any Python with numpy: python3 tools/models/men/write.py OUT.glb
+# A turn is what the bone does against its parent, a place where it lies on it. What a movement does not name lies as at rest. Of each row only the points are kept that one cannot guess from their neighbours.
+import json, os, struct, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np
+from rig import *
+from moves import MOVES
+
+KINDS = {np.dtype('<f4'): 5126, np.dtype('<i2'): 5122}
+def thin(y, most, far):
+    """The points of a row without which straight lines between the rest would be off by more than `most`."""
+    keep = {0, len(y) - 1}; todo = [(0, len(y) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2: continue
+        e = far(y, a, b); i = int(e.argmax())
+        if e[i] > most: i += a + 1; keep.add(i); todo += [(a, i), (i, b)]
+    k = sorted(keep); return [0] if len(k) == 2 and far(y[[0, 0, -1]], 0, 2).max() <= most and np.abs(y[0] - y[-1]).max() < 1e-3 else k
+def off_places(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); return np.linalg.norm(y[a] + (y[b] - y[a]) * t - y[a + 1:b], axis=1)
+def off_turns(y, a, b): t = (np.arange(a + 1, b) - a)[:, None] / (b - a); q = unit(y[a] + (y[b] - y[a]) * t); return np.degrees(2 * np.arccos(np.clip(np.abs((q * y[a + 1:b]).sum(1)), 0, 1)))
+
+def write(path, moves):
+    K = SKELETON; out = bytearray(); views, acc, anims = [], [], []; times = {}
+    lay = lambda p: np.stack([p[..., 0], p[..., 2], -p[..., 1]], -1); laid = lambda q: np.stack([q[..., 0], q[..., 2], -q[..., 1], q[..., 3]], -1)                 # glTF has Y up
+    def put(a, kind, **more): a = np.ascontiguousarray(a); d = a.tobytes(); views.append(dict(buffer=0, byteOffset=len(out), byteLength=len(d))); out.extend(d); out.extend(bytes(-len(out) % 4)); acc.append(dict(bufferView=len(views) - 1, componentType=KINDS[a.dtype], count=len(a), type=kind, **more)); return len(acc) - 1
+    def at(k):
+        k = tuple(k)
+        if k not in times: t = np.array(k, '<f4') / RATE; times[k] = put(t, 'SCALAR', min=[float(t.min())], max=[float(t.max())])
+        return times[k]
+    rest = {b: (K.place[b] - K.place[K.parent[b]] if K.parent[b] else K.place[b], back(K.turn[K.parent[b]]) @ K.turn[b] if K.parent[b] else K.turn[b]) for b in K.names}
+    rest = {b: (back(K.turn[K.parent[b]]) @ p if K.parent[b] else p, R) for b, (p, R) in rest.items()}; nodes = [dict(name='men', children=[1])]
+    for b in K.names: nodes.append(dict(name=b, translation=[round(float(x), 5) for x in lay(rest[b][0])], rotation=[round(float(x), 6) for x in laid(quat(rest[b][1]))]))
+    for b in K.names:
+        if K.parent[b]: nodes[1 + K.names.index(K.parent[b])].setdefault('children', []).append(1 + K.names.index(b))
+    for name, make in moves.items():
+        m = make()
+        if not hasattr(m, 'W'): m.solve()
+        ch, sa = [], []
+        def channel(b, path, k, y, kind, **more): sa.append(dict(input=at(k), output=put(y, kind, **more), interpolation='LINEAR')); ch.append(dict(sampler=len(sa) - 1, target=dict(node=1 + K.names.index(b), path=path)))
+        sizes = {b: m.of(b + '.size') for b in ('load', 'other')}; drawn = sizes['other'].max() > 0
+        for b in K.names:
+            if b == 'muzzle' or b == 'other' and not drawn: continue
+            p, R = m.local[b]; q = quat(R); p0, R0 = rest[b]
+            if b in ('root', 'hips', 'weapon', 'load', 'other') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .008, off_places); channel(b, 'translation', k, lay(p[k]).astype('<f4'), 'VEC3')
+            if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > .2 and not (b == 'load' and 'load' not in m.holds): k = thin(q, .15, off_turns); channel(b, 'rotation', k, np.round(laid(q[k]) * 32767).astype('<i2'), 'VEC4', normalized=True)
+            if b in sizes and np.ptp(sizes[b]) > 0: k = sorted({0, m.n - 1} | {i for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]} | {i - 1 for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]}); channel(b, 'scale', k, np.repeat(sizes[b][k][:, None], 3, 1).astype('<f4'), 'VEC3')
+        more = dict(seconds=round(m.seconds, 4), round=m.loop)
+        if 'way' in m.about: more |= dict(way=m.about['way'], steps=[round(x, 3) for x in m.about['steps']])
+        anims.append(dict(name=name, channels=ch, samplers=sa, extras=more))
+    J = dict(asset=dict(version='2.0', generator='tools/models/men/write.py'), scene=0, scenes=[dict(name='men', nodes=[0])], nodes=nodes, skins=[dict(joints=list(range(1, 1 + len(K.names))), skeleton=1)], animations=anims, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))])
+    j = json.dumps(J, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, len(j) + len(out) + 28) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out)); return len(j) + len(out) + 28
+if __name__ == '__main__': n = write(sys.argv[-1], MOVES); print(len(MOVES), 'movements,', n, 'bytes')
