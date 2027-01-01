@@ -2,13 +2,14 @@
 //   node tools/maps.ts tools/maps/packs/snow-hill.ts --to packs/hill/maps
 
 import { type Look, MEADOWS, type Role } from '../looks.ts'
+import { day } from '../scape/lights.ts'
 import type { MapPlan } from '../maker.ts'
 import { GROUNDS, type GroundName } from '../scape/grounds.ts'
 import { STONES, TREES } from '../scape/kinds.ts'
 import type { Point } from '../shape.ts'
 
-const snow: readonly [Role, GroundName][] = [['bed', 'iceBlue'], ['shore', 'ice'], ['ground', 'snow'], ['lush', 'snowRough'], ['dry', 'snowStones'], ['worn', 'snowDirt'], ['yard', 'ice'], ['stones', 'snowRocks'], ['cliff', 'snowCliff'], ['top', 'snowPeak']]
-const WINTER: Look = { ...MEADOWS, layers: snow.map(([role, name]) => ({ role, ...GROUNDS[name] })), trees: TREES.snow, rocks: STONES.snow, houses: [], landmarks: [], timeOfDay: 1, isSnowing: true }
+const snow: readonly [Role, GroundName][] = [['bed', 'iceBlue'], ['shore', 'ice'], ['ground', 'snow'], ['lush', 'snowRough'], ['dry', 'snowRough'], ['worn', 'snowDirt'], ['yard', 'ice'], ['stones', 'snowRough'], ['cliff', 'snowCliff'], ['top', 'snowPeak']]
+const WINTER: Look = { ...MEADOWS, layers: snow.map(([role, name]) => ({ role, ...GROUNDS[name] })), trees: TREES.snow, rocks: STONES.snow, houses: [], landmarks: [], timeOfDay: 2, isSnowing: true, lights: day([1, 0.96, 0.88], [0.5, 0.53, 0.62], [-0.72, 0.4, -0.6], [0.24, 0.28, 0.36]) }
 
 export const plan: MapPlan = {
   name: 'Snow Hill', players: 8, hasComputers: false, size: 76, seed: 24, symmetry: 'mirror8', look: WINTER, ground: 48,

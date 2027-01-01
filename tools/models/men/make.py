@@ -1,4 +1,5 @@
 # Makes one of our soldiers: blender -b --factory-startup -P tools/models/men/make.py -- NAME OUT.glb [--look FOLDER] [--close] [--grey] [--shade FILE.npz] [--moves movements.glb]
+#   --portrait FILE.png paints him from the chest up, 240 by 192, for his button and for the place below where one sees who is chosen (docs/packs.md).
 #   NAME is a file beside this one (defender). Without Blender any Python with numpy does it in some seconds, without the traced shade: docs/men.md.
 import sys, os
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,13 @@ if not grey:
         if p.like: continue
         c = Canvas(p, p.rect[2], p.rect[3]); p.paint(c); cs.append(c)
     C, T, R = finish(cs, pose); write_glb(out, {f'{k} {who.CHOICES[k[0]][0]}' if ':' in k else k: m for k, m in meshes.items()}, np.dstack([C, T]), R, name, dict(replaces=who.REPLACES, carries=who.CARRIES, **({'without': who.WITHOUT} if hasattr(who, 'WITHOUT') else {}))); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start), 's')
+
+portrait = value('--portrait')
+if portrait:
+    P = pose; top = np.concatenate([m.posed(P)[0] for k, m in meshes.items() if ':' not in k or k.endswith(':1')]); head = P['head'][:3, 3]; tall = top[:, 2].max() - head[2] + 5.2          # with his hat, and down to his chest
+    act = [(co, m.tri, m.uv, n, mix(C, C * V(.30, .52, 1), T)) for k, m in meshes.items() if ':' not in k or k.endswith(':1') for co, n in [m.posed(P)]]; W, H = 240, 192
+    a = stage.quick(act, (head[0], head[1], top[:, 2].max() + .35 - tall / 2), 28, tall / 2 / math.tan(math.radians(21)) * max(W, H) / H, 6, (W, H), floor=-50, ground=(.05, .07, .10)); y, x = np.mgrid[0:H, 0:W]; sky = np.array([a[0, 0]] * 1)[0]; empty = np.abs(a - sky).sum(-1) < .004
+    glow = np.exp(-(((x - W / 2) / (W * .55)) ** 2 + ((y - H * .55) / (H * .6)) ** 2))[..., None]; a = np.where(empty[..., None], V(.13, .17, .24) + glow * V(.20, .24, .28), a); open(portrait, 'wb').write(png(a)); print('portrait', portrait)
 
 look = value('--look')
 if look:

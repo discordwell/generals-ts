@@ -38,7 +38,7 @@ Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 | China's tank hunter | `tankhunter.py` | `nimsst_skn.glb` | a round steel helmet, a launcher with a pointed rocket, the points of more rockets above his back, trousers in the army's colour |
 | The GLA's rebel | `rebel.py` | `uirgrd_skn.glb` | all in black, cloth round head and neck and round his feet, a belt of cartridges |
 
-The example packs have men of their own, who stand in nobody's place: three wizards (`wizard.py`, `redwizard.py`, `whitewizard.py`), a ghost and the king of the ghosts (`ghost.py`, `ghostking.py`) and a snowman (`snowman.py`). They show that a man needs neither trousers nor feet to have all movements. What they wear is in `magic_parts.py`, and their files lie in `packs/NAME/assets/`.
+The example packs have men of their own, who stand in nobody's place: three wizards (`wizard.py`, `redwizard.py`, `whitewizard.py`), a ghost and the king of the ghosts (`ghost.py`, `ghostking.py`), a snowman (`snowman.py`), and a radish, a carrot and a pumpkin (`radish.py`, `carrot.py`, `pumpkin.py`). They show that somebody needs neither trousers nor feet nor a neck to have all movements. What they wear is in `magic_parts.py` and `vegetables_parts.py`, and their files lie in `packs/NAME/assets/`. `make.py ... --portrait FILE.png` paints them for their buttons, `title.py` makes the title pictures and the logos of those packs out of them, and `tools/packs/sounds.py` their voices and their music.
 
 America is tidy and full of gear, China wears a uniform with caps and tunics, with the GLA nothing matches. Whoever has no model of ours yet is the game's own.
 
