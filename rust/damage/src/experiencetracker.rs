@@ -70,7 +70,8 @@ impl ExperienceTracker {
     /// Set Level to AT LEAST this... if we are already >= this level, do nothing.
     pub fn setMinVeterancyLevel(w: &mut Now, this: Obj, newLevel: VeterancyLevel) {
         if w[this].m_experienceTracker.m_currentLevel < newLevel {
-            Self::setVeterancyLevel(w, this, newLevel)
+            // Nobody is in his place yet, and born with a rank he is not promoted.
+            Self::setVeterancyLevelUnseen(w, this, newLevel)
         }
     }
     /// return true if we can gain levels, even if we can't gain ALL the levels requested

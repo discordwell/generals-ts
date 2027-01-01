@@ -4,7 +4,7 @@
 
 mod field;
 use ai::AIUpdateInterfaceMembers;
-use damage::ObjectDamage;
+use damage::{ExperienceTrackerMembers, ObjectDamage};
 use enums::*;
 use field::*;
 use object::*;
@@ -122,6 +122,21 @@ Object Soldier
   GeometryMajorRadius = 3
   GeometryHeight = 10
 End
+Object Guard
+  KindOf = INFANTRY SELECTABLE
+  IsTrainable = Yes
+  ExperienceRequired = 0 10 20 30
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = VeterancyGainCreate Tag_2
+    StartingLevel = VETERAN
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 10
+End
 Object Gunner
   KindOf = INFANTRY SELECTABLE CAN_ATTACK
   WeaponSet
@@ -230,5 +245,17 @@ fn a_house_creaks_when_it_is_hurt_and_leaves_pieces_that_look_like_something() {
         let looks: Vec<_> = all.iter().filter_map(|it| if let Seen::Debris { look, .. } = it { Some(look) } else { None }).collect();
         assert_eq!(looks.len(), 3);
         assert!(looks.iter().all(|it| it.model[..] == *b"Chunk" && it.animations[2][..] == *b"Lies"))
+    }
+}
+
+#[test]
+fn whoever_is_born_with_a_rank_is_not_promoted() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let guard = f.put(b"Guard", 1, 1000.0, 1000.0);
+        let stars = |all: &[Seen]| all.iter().filter(|it| matches!(it, Seen::Done { what: Done::Veteran, .. })).count();
+        assert_eq!((f.w[guard].m_experienceTracker.m_currentLevel, stars(&said(&mut f, 1))), (VeterancyLevel::LEVEL_VETERAN, 0));
+        f.w.now(guard, |w| ExperienceTracker::setVeterancyLevel(w, guard, VeterancyLevel::LEVEL_ELITE));
+        assert_eq!(stars(&said(&mut f, 1)), 1)
     }
 }

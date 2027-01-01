@@ -100,8 +100,10 @@ impl ConvertToHijackedVehicleCrateCollide {
         ScriptEngine_transferObjectName(w, me, other);
         let [jacker, target] = [me, other].map(|it| w[it].m_experienceTracker.m_currentLevel);
         let highestLevel = if target.0 > jacker.0 { target } else { jacker };
-        ExperienceTracker::setVeterancyLevel(w, me, highestLevel);
-        ExperienceTracker::setVeterancyLevel(w, other, highestLevel);
+        // Only Generals shows it and plays the sound.
+        let set = if RTS::GENERALS() { ExperienceTracker::setVeterancyLevel } else { ExperienceTracker::setVeterancyLevelUnseen };
+        set(w, me, highestLevel);
+        set(w, other, highestLevel);
 
         let targetCanEject = w[other].m_behaviors.iter().any(|module| module.down::<EjectPilotDie>().is_some());
         if !targetCanEject {
