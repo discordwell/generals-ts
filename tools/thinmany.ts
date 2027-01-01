@@ -5,6 +5,7 @@ import type { Hands } from './thinpowers.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const eyes: Eyes
+declare const rust: import('../src/rust/logic.ts').RustLogic
 
 export interface MoreHands extends Hands {
   things(kind: string, isMine: boolean): Promise<number[]>
@@ -101,7 +102,7 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const heard = await game.ask(() => eyes.sounds(), null)
     check(heard.length > 0, `and it is heard: ${[...new Set(heard)].slice(0, 6).join(', ')}`)
     const goal = { x: home.x + 2500, y: home.y + 2500 }, on = await game.ask(({ x, y }) => eyes.onRadar(x, y), goal)
-    if (!on) return check(false, 'there is a radar')
+    if (!on) return check(!(await game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.hasRadar(), null)), 'he has no radar yet')
     await mouse.click(400, 200, { button: 'right' }) // Whoever is chosen would be sent there.
     await wait(6)
     await mouse.move(on.x, on.y)
@@ -112,6 +113,39 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     check(Math.hypot(view.x - goal.x, view.y - goal.y) < 600, `a click on the radar goes there: ${Math.hypot(view.x - goal.x, view.y - goal.y).toFixed()} from it`)
     await shot('many-radar')
     await lookAt(home.x, home.y)
+  },
+  /** Into the one end of a tunnel and out of the other, for whoever has some (--army GLA) */
+  async tunnels({ game, things, look, lookAt, lookAround, selectIt, click, wait, check, shot }) {
+    const [center] = await things('KINDOF_COMMANDCENTER', true), home = (await look(center!))!
+    const put = await game.ask(putTunnels, { x: home.x, y: home.y })
+    if (!put) return check(true, 'his army digs no tunnels: try --army GLA')
+    await wait(10)
+    const { keyboard } = (game as unknown as { page: Page }).page, [here, there] = put.tunnels as [number, number]
+    for (const [index, id] of put.soldiers.entries()) {
+      if (index === 0) await selectIt(id)
+      else {
+        const { screenX, screenY } = (await look(id))!
+        await keyboard.down('Shift')
+        await click(screenX, screenY)
+        await keyboard.up('Shift')
+      }
+    }
+    const mouth = (await look(here))!
+    await click(mouth.screenX, mouth.screenY)
+    const inside = (): Promise<number> => game.ask(ids => ids.filter(id => Engine.G.TheGameLogic!.findObjectByID(id as 0)?.getContainedBy()).length, put.soldiers)
+    for (let left = 60; left > 0 && (await inside()) < put.soldiers.length; left--) await wait(10)
+    check((await inside()) === put.soldiers.length, `a click sends ${put.soldiers.length} soldiers into a tunnel: ${await inside()} are in there`)
+    await selectIt(there)
+    await shot('many-tunnel')
+    const out = (await lookAround()).buttons.find(it => it.command === 'EVACUATE')
+    if (!out?.isEnabled) return check(false, 'the other end has a button to let them out')
+    await click(out.x, out.y)
+    for (let left = 60; left > 0 && (await inside()) > 0; left--) await wait(10)
+    await wait(30)
+    const end = (await look(there))!, away = (await Promise.all(put.soldiers.map(look))).map(it => (it ? Math.hypot(it.x - end.x, it.y - end.y) : NaN))
+    await lookAt(end.x, end.y)
+    await shot('many-tunnel-out')
+    check(away.every(far => far < 150), `they come out of the other end, ${Math.hypot(end.x - mouth.x, end.y - mouth.y).toFixed()} away: ${away.map(far => far.toFixed()).join(', ')} beside it`)
   },
   /** The list beside the picture (src/rust/match/list.ts) says who lives, and of the others no more. */
   async list({ game, check, shot, count }) {
@@ -148,7 +182,7 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     await wait(20)
   },
   /** He gives up: the numbers at the end, of all of them */
-  async surrender({ game, wait, check, shot, seat }) {
+  async surrender({ game, wait, check, shot }) {
     const { page } = game as unknown as { page: Page }, { mouse, keyboard } = page
     const window = (name: string): Promise<{ x: number; y: number; text: string } | null> => game.ask(name => eyes.window(name), name)
     const press = async (name: string): Promise<void> => {
@@ -159,23 +193,24 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
       await mouse.click(at.x, at.y)
     }
     await wait(2)
+    const own = await game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getPlayerDisplayName(), null)
     await keyboard.press('Escape', { delay: 60 })
     await press('QuitMenu.wnd:ButtonExit')
     await press('QuitMessageBox.wnd:ButtonYes')
     for (let left = 120; left > 0 && !(await window('ScoreScreen.wnd:ButtonOk')); left--) await new Promise(done => setTimeout(done, 500))
     await new Promise(done => setTimeout(done, 4000))
     const rows = async (): Promise<string[]> => (await Promise.all(Array.from({ length: ROWS }, (_, at) => window(`ScoreScreen.wnd:StaticTextPlayer${at}`)))).map(it => it?.text ?? '')
-    const first = await rows(), own = await game.ask(seat => Engine.G.ThePlayerList!.findPlayerWithNameKey(Engine.NAMEKEY(`player${seat - 1}`))?.getPlayerDisplayName() ?? '', seat)
+    const first = await rows()
     await shot('many-score')
     check(first.includes(own), `the numbers at the end have himself, ${own}: ${first.join(', ')}`)
     const middle = (await window('ScoreScreen.wnd:StaticTextPlayer3'))
     if (!middle) return
     await mouse.move(middle.x, middle.y)
-    for (let turns = 64; turns > 0; turns--) await mouse.wheel(0, 100)
+    for (let turns = 64; turns > 0; turns--) await mouse.wheel(0, -100)
     await new Promise(done => setTimeout(done, 1000))
-    const last = await rows()
-    await shot('many-score-end')
-    check(last.every(name => name !== '') && last.join() !== first.join(), `the wheel goes on to the last ones: ${last.join(', ')}`)
+    const best = await rows()
+    await shot('many-score-best')
+    check(best.every(name => name !== '') && best.join() !== first.join(), `the wheel goes up to the best ones: ${best.join(', ')}`)
     // The page has room for many, and the windows of the menu have rows for eight: a usual game behind the match.
     await press('ScoreScreen.wnd:ButtonOk')
     for (let left = 60; left > 0 && !(await window('MainMenu.wnd:ButtonSinglePlayer')) && !(await window('SkirmishGameOptionsMenu.wnd:ButtonStart')); left--) {
@@ -195,4 +230,35 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     check((await isPlaying()) >= 90 && players < 9, `a usual game goes on behind it, frame ${await isPlaying()} with ${players} players`)
     await shot('many-again')
   },
+}
+
+/** Both ends of a tunnel of the player's army, and soldiers beside the first. Runs in the worker. */
+function putTunnels({ x, y }: { x: number; y: number }): { tunnels: number[]; soldiers: number[] } | null {
+  const { BuildableStatus, Coord3D, G, KindOfType, TunnelContainModuleData } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  let worker = null, soldier = null
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me && it.isKindOf(KindOfType.KINDOF_DOZER)) worker = it
+  const set = worker && G.TheControlBar!.findCommandSet(worker.getCommandSetString()), buildings = Array.from({ length: 18 }, (_, i) => set?.getCommandButton(i)?.getThingTemplate() ?? null)
+  const tunnel = buildings.find(it => it?.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof TunnelContainModuleData))
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const template = it.getFinalOverride(), isHis = template.isBuildableItem() && template.getBuildable() === BuildableStatus.BSTATUS_YES && template.getDefaultOwningSide() === me.getSide()
+    if (!soldier && isHis && template.isKindOf(KindOfType.KINDOF_INFANTRY) && template.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !template.isKindOf(KindOfType.KINDOF_HERO)) soldier = template
+  }
+  if (!tunnel || !soldier) return null
+  const put = (template: NonNullable<typeof soldier>, atX: number, atY: number): number => {
+    const it = G.TheThingFactory!.newObject(template, me.getDefaultTeam())!
+    it.setPosition(new Coord3D(atX, atY, G.TheTerrainLogic!.getGroundHeight(atX, atY)))
+    if (it.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+      G.TheAI!.pathfinder()!.addObjectToPathfindMap(it)
+      for (const module of it.getBehaviorModules()) module.getCreate()?.onBuildComplete()
+    }
+    return it.getID()
+  }
+  const tunnels = [[x - 180, y - 180], [x + 260, y + 220]].map(([atX, atY]) => {
+    const site = eyes.site(worker!.getID(), tunnel.getName(), atX!, atY!) ?? { x: atX!, y: atY! }
+    return put(tunnel, site.x, site.y)
+  })
+  const mouth = G.TheGameLogic!.findObjectByID(tunnels[0] as 0)!.getPosition()!
+  const soldiers = [-30, 0, 30].map(aside => put(soldier, mouth.x - 70, mouth.y + aside))
+  rust.again()
+  return { tunnels, soldiers }
 }
