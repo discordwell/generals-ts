@@ -55,7 +55,7 @@ const values = new Map([['map', 'maps\\meridian\\meridian.map'], ['cash', '10000
 const begun = machines.begin({
   name: NAME, number: 1, settings: settingsOf({ seats, values }, 77), steps: 60, patience: 20, strength: 1, watchDelay: LATE, gathering: 60, host: tickets[0]!, map: new Uint8Array(0),
   seats: tickets.map((ticket, i) => ({ ticket, slot: slotOf(i), name: `N${i}` })),
-})
+}, { isBeside: false, isMany: true, isLent: true })
 has(begun, 'a machine begins')
 writeFileSync(file, tickets.map((ticket, i) => `ticket ${slotOf(i)} ${Buffer.from(ticket).toString('hex')}\n`).join(''))
 // The tenth player is the last of those who have a ticket in this file, and the one who watches comes by himself.

@@ -366,6 +366,10 @@ impl Game {
         self.history.words.retain(|(step, _)| *step <= self.step);
         Ok(())
     }
+    /// How many steps of the line it has had
+    pub fn steps(&self) -> u32 {
+        self.history.steps
+    }
     /// How many frames the page has to be farther than at the start.
     pub fn went(&self) -> u32 {
         self.went

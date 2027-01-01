@@ -39,6 +39,8 @@ export interface RoomOfMatch {
   late(): number
   /** This player has gone out of the match. */
   leave(): void
+  /** What ran here until now ends in this moment, and the match begins. */
+  begins(): void
 }
 
 export class GuestMatch {
@@ -61,6 +63,8 @@ export class GuestMatch {
   private me = -1
   /** Who has the frames of other games on this page. */
   before: { UPDATE(): void } | null = null
+  /** The match begins here in the next moment, and until then what this page has worked out itself went on (src/net/goesover.ts). */
+  onStart: () => void = () => {}
   /** Of a room: this page is out of the match. */
   onEnd: () => void = () => {}
   private players: readonly HostedPlayer[] = []
@@ -93,8 +97,8 @@ export class GuestMatch {
     if (this.line) this.line.step(now)
     else this.hosted.step(now)
     this.look(now)
-    // Behind the menu runs a battle too.
-    const isIn = G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
+    // Behind the menu runs a battle too, and before the match has begun here a game that this page works out itself.
+    const isIn = this.begun !== -1 && G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
     if (letters?.backTo != null) {
       this.say(`Back to ${timeOfFrame(letters.backTo)}`)
       letters.backTo = null
@@ -154,6 +158,8 @@ export class GuestMatch {
         if (template && isComputer) this.onRename(slot, template.getDisplayName())
       }
     }
+    this.room?.begins()
+    this.onStart()
     G.TheGameLogic!.m_onlyShows = true
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)

@@ -111,6 +111,6 @@ impl Follower {
         self.stands.values().copied().collect()
     }
     pub fn before(&self) -> Before {
-        Before { step: self.step, stands: self.stands(), absent: None }
+        Before { step: self.step, stands: self.stands(), absent: None, isAlong: false }
     }
 }

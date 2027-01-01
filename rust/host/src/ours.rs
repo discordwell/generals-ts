@@ -1,9 +1,10 @@
 //! Lines of our own: the second machine, which follows the match, and the relay, which says what shall be played. Both have to say the key before anything else.
 
+use crate::along::{Came, There};
 use crate::bytes::*;
 use crate::form::Ticket;
 use crate::net::{Event, Link, Net, Number};
-use crate::setup::Setup;
+use crate::setup::{MOST_TEXT, Setup};
 use crate::{SPARE, STEER};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -24,6 +25,8 @@ pub struct Next {
     pub absent: Vec<u8>,
     /// That one, as `log::forAnotherDay` has made it, or nothing
     pub saved: Vec<u8>,
+    /// This machine has played it along, and leads it from here on.
+    pub there: Option<Box<There>>,
 }
 /// What the relay wants: src/net/machines.ts has the same forms.
 #[derive(Debug, PartialEq)]
@@ -90,7 +93,28 @@ pub enum Wish {
         of: String,
         wantsGround: bool,
     },
+    /// The pages of a room work this match out. This machine shall play it along, from the state that has come in pieces before.
+    Along {
+        of: String,
+        settings: String,
+        state: Vec<u8>,
+    },
+    /// What the room has in its next frames: along.rs
+    Frames {
+        of: String,
+        bytes: Vec<u8>,
+    },
+    /// It leads it, from behind the last of these.
+    Leads(Setup),
+    /// An order that somebody gave when his page did not know it yet
+    Order {
+        of: String,
+        slot: u8,
+        bytes: Vec<u8>,
+    },
 }
+/// So much may come at once of the frames of a room, and so large is an order at most.
+const MOST_FRAMES: u32 = 1 << 22;
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
         let from = &mut bytes;
@@ -98,7 +122,7 @@ impl Wish {
             0 => {
                 let (setup, count) = (Setup::read(from)?, upTo(from, 64)?);
                 let absent = (0..count).map(|_| Ok(upTo(from, 63)? as u8)).collect::<Read<_>>()?;
-                Wish::Begin(Next { setup, absent, saved: Vec::new() })
+                Wish::Begin(Next { setup, absent, ..Default::default() })
             }
             1 => Wish::Seat { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
             2 => Wish::End { of: text(from, 40)? },
@@ -112,6 +136,10 @@ impl Wish {
             10 => Wish::Save { of: text(from, 40)? },
             11 => Wish::Saved { of: text(from, 40)?, at: uint(from)? as usize, bytes: blob(from, PIECE as u32)?.to_vec() },
             12 => Wish::Stream { of: text(from, 40)?, wantsGround: upTo(from, 1)? == 1 },
+            13 => Wish::Along { of: text(from, 40)?, settings: text(from, MOST_TEXT)?, state: Vec::new() },
+            14 => Wish::Frames { of: text(from, 40)?, bytes: blob(from, MOST_FRAMES)?.to_vec() },
+            15 => Wish::Leads(Setup::read(from)?),
+            16 => Wish::Order { of: text(from, 40)?, slot: upTo(from, 63)? as u8, bytes: blob(from, MOST_FRAMES)?.to_vec() },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -180,6 +208,19 @@ fn second(of: &str, names: &[(u8, String)], bytes: &[u8]) -> Vec<u8> {
         to.text(name)
     }
     to.blob(bytes);
+    std::mem::take(&mut to.0)
+}
+
+fn cameTo(of: &str, Came { frame, words }: &Came) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(6);
+    to.text(of);
+    to.uint(*frame);
+    to.uint(words.len() as u32);
+    for (frame, word) in words {
+        to.uint(*frame);
+        to.word(*word)
+    }
     std::mem::take(&mut to.0)
 }
 
@@ -267,6 +308,10 @@ impl Ours {
                         let (of, saved) = std::mem::take(&mut self.saved);
                         Heard::Wish(Wish::Begin(Next { saved: if of == next.setup.name { saved } else { Vec::new() }, ..next }))
                     }
+                    Ok(Wish::Along { of, settings, .. }) => {
+                        let (whose, state) = std::mem::take(&mut self.saved);
+                        Heard::Wish(Wish::Along { state: if whose == of { state } else { Vec::new() }, of, settings })
+                    }
                     Ok(wish) => Heard::Wish(wish),
                     Err(_) => {
                         net.close(link);
@@ -330,6 +375,10 @@ impl Ours {
     pub fn second(&self, net: &Net, of: &str, names: &[(u8, String)], bytes: &[u8]) {
         net.send(self.known(Kind::Relay).map(|link| (link, second(of, names, bytes))))
     }
+    /// How far this machine has played it along
+    pub fn came(&self, net: &Net, of: &str, came: &Came) {
+        net.send(self.known(Kind::Relay).map(|link| (link, cameTo(of, came))))
+    }
     pub fn cannot(&self, net: &Net, of: &str) {
         net.send(self.known(Kind::Relay).map(|link| (link, cannot(of))))
     }
@@ -370,7 +419,7 @@ mod tests {
             map: vec![80, 75, 5, 6],
         };
         let all = [
-            Wish::Begin(Next { setup, absent: vec![3], saved: Vec::new() }),
+            Wish::Begin(Next { setup: setup.clone(), absent: vec![3], ..Default::default() }),
             Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() },
             Wish::End { of: "abc-2".into() },
         ];
@@ -400,6 +449,14 @@ mod tests {
         assert_eq!(Wish::read(&line(16)), Ok(Wish::Stream { of: of(), wantsGround: true }));
         assert_eq!(ground("abc-2", &[1, 2, 3]), line(17));
         assert_eq!(second("abc-2", &[(7, "Zoë".into())], &[4, 5]), line(18));
+        let along = [
+            Wish::Along { of: of(), settings: "S=HP1:;".into(), state: Vec::new() },
+            Wish::Frames { of: of(), bytes: vec![2, 0, 0, 0, 1, 4] },
+            Wish::Leads(setup),
+            Wish::Order { of: of(), slot: 3, bytes: vec![9] },
+        ];
+        along.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(19 + i)).as_ref(), Ok(wish)));
+        assert_eq!(cameTo("abc-2", &Came { frame: 300, words: vec![(280, 0xfedc_ba98), (300, 1)] }), line(23));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

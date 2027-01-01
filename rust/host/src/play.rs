@@ -231,6 +231,8 @@ pub struct Before {
     pub stands: Vec<Stand>,
     /// It was saved, and begins on another day: these slots are of people who have not come, and all others are waited for as at the beginning of any match.
     pub absent: Option<Vec<u8>>,
+    /// Its people are on the way from their own engines: the clock waits for more than half of them and no longer.
+    pub isAlong: bool,
 }
 
 impl Play {
@@ -256,7 +258,7 @@ impl Play {
         }
         let mut told = vec![None; seats.len()];
         let isNew = before.is_none();
-        let (step, gathers) = before.as_ref().map_or((0, true), |it| (it.step, it.absent.is_some()));
+        let (step, gathers) = before.as_ref().map_or((0, true), |it| (it.step, it.absent.is_some() && !it.isAlong));
         for stand in before.into_iter().flat_map(|it| it.stands) {
             let who = usize::from(stand.who);
             let (Some(person), Some(seat)) = (people.all.get_mut(who), seats.get_mut(who)) else { continue };
@@ -526,6 +528,10 @@ impl Play {
             }
             // Who still looks at the end of this one is told that it is over, and comes to the next.
             Wish::Begin(next) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(next)),
+            Wish::Order { of, slot, bytes } if of == self.setup.name => {
+                let order = self.game.players.get(usize::from(slot)).copied().flatten().and_then(|player| orders::fromBytes(&self.game.rules, player, &bytes));
+                self.orders.extend(order)
+            }
             Wish::Save { of } if of == self.setup.name && self.phase == Phase::Playing => {
                 let bytes = crate::log::forAnotherDay(&self.setup, self.step, self.game.rate(), self.game.state());
                 self.ours.give(&of, self.step / self.setup.steps, bytes)
@@ -983,7 +989,7 @@ impl Play {
         self.ours.sendAway(&self.net);
         (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
         self.watch.say(&format!("goes back to second {}", step / self.setup.steps));
-        Ok(Some(Before { step, stands, absent: None }))
+        Ok(Some(Before { step, stands, absent: None, isAlong: false }))
     }
     /// Of whom something has changed since the log has heard of him last
     fn changed(&mut self) -> Vec<Stand> {

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Company, type CompanyOptions } from '../judge/company.ts'
 import { Countdown, GATHERS, NEXT } from '../src/net/beside.ts'
 import type { Client } from '../src/net/client.ts'
-import type { Match } from '../src/net/machines.ts'
+import type { Match, Purpose } from '../src/net/machines.ts'
 import { GAME, type Room, SLOTS, slotsIn, STARTS } from '../src/net/protocol.ts'
 
 /** A match in which some are out, with pages that go to the room beside it as those of players do. */
@@ -255,7 +255,8 @@ test('whoever is out of a match beside the first one plays the next one there, a
 function withMachine(evening: Evening): { begun: [match: Match, isBeside: boolean][]; canPlayBeside: boolean; isOver: boolean } {
   const machines = {
     begun: [] as [Match, boolean][], canPlayBeside: true, areThere: true, isOver: false,
-    begin(match: Match, isBeside = false) { return machines.canPlayBeside && (machines.begun.push([match, isBeside]), true) },
+    freeFor: (): 'server' | null => (machines.canPlayBeside ? 'server' : null), along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {},
+    begin(match: Match, { isBeside }: Purpose) { return machines.canPlayBeside && (machines.begun.push([match, isBeside]), true) },
     stateOf: () => ({ seconds: 1, isOver: machines.isOver, back: 0 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {}, save() {}, savedOf: () => null,
   }
   evening.service.relay!.machines = machines

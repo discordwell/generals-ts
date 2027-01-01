@@ -3,6 +3,8 @@
 This is ours and not translated. The original's network (`GameNetwork`) sends the orders of all players to all others, each some frames ahead, and nobody runs a frame before the orders of everybody have come: all
 wait for the slowest. Here a relay stands in the middle.
 
+**Who runs the game:** among two to eight players every computer does, and all come to the same; with more than eight it is one computer, and the room says which ("Runs on Fred's computer", "Runs on the server"). **When he goes** whose computer it is another one goes on with it where there is one ([hosted.md](hosted.md#two-machines)), and when somebody of two to eight goes the others just play on.
+
 ## The relay sets the pace
 
 - The relay has a clock with 30 frames a second. An order that reaches it goes into the frame that is open at that moment. When the frame closes, its orders go to everybody, in the order in which they came. A frame with an order in it is closed at once, but only
@@ -84,6 +86,20 @@ original does not hold everything. Each page says in `hello` whether its engine 
 - **For a program that joins in:** pack the state as small as it goes before you give it. What belongs to one player's screen is not in it. 32 MB at most.
 
 `node judge/net.ts --parts 1000` plays with engines that have a stand-in for a state: a bit of one of them is changed again and again, pages are loaded anew, lines are bad and narrow, and at the end all have the same.
+
+## Going over to one machine
+
+What heals once may not heal for ever: a computer whose memory turns bits does it again. So the second time that somebody is out of step in a match, or when he has not come right after ten seconds, or when the computer of somebody stays behind for eight seconds though all have 30 steps a second for his sake (`GOES_OVER`), the match goes over to one machine while it runs, if there is one ([hosted.md](hosted.md)). Nobody leaves it and nobody presses anything. It is switched off until `ONE_RUNS` in `src/net/runs.ts` is on.
+
+1. **The machine plays along.** The relay gives it the last state of a page that it has kept (`src/net/saves.ts`), which more than half have called right, and every frame since then (`src/net/goesover.ts`). It works them out faster than the clock (`rust/host/src/along.rs`) and says its words like a page. Until it is as far as the clock, and has said the same as the players, all go on as before. One that says something else than they do never leads, and neither does one that does not get there in two minutes.
+2. **The relay closes the last frame of its own,** with whatever orders have come so far, and gives each of them a ticket. The machine leads from that frame on.
+3. **Each page** opens its line to the machine while it still shows what it has worked out itself, and then begins the map anew with what the machine tells it (`GuestMatch.onStart`). Who was out of step has the right game by that alone.
+4. **An order that was on its way** comes to the relay and not into any of its frames. It hands these on to the machine, for five seconds. So none is lost, and none counts twice.
+5. **What somebody has seen before** and does not see now he keeps in mind as it stands at that moment, since no page says to others how it was when he saw it last (`PartitionManager::beginsToRemember`).
+
+It stays as it was by the rules Original, where somebody who is gone loses (Tournament), with a mod or a map of the host's own, where a page among those who play has not the engine in Rust, and where no machine is free. After the match the room is one like any other, and each page works the next one out.
+
+`node tools/hostedroom.ts FOLDER --over` does it with two real pages, and says for how long each had nothing new to show.
 
 ## Going back
 

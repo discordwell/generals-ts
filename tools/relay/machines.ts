@@ -8,7 +8,7 @@ import { connect as connectSecurely } from 'node:tls'
 import { gunzip, gzip } from 'node:zlib'
 import { fromBytes, toBytes } from '../../src/net/bytes.ts'
 import type { Army } from '../../src/net/protocol.ts'
-import { type FromMachine, fromMachine, type Machines, type Match, PIECE, type ToMachine, toMachine } from '../../src/net/machines.ts'
+import { type Free, type FromMachine, fromMachine, type Machines, type Match, PIECE, type Purpose, type ToMachine, toMachine } from '../../src/net/machines.ts'
 import type { Names, Streams } from '../../src/net/streaming.ts'
 import { Called, type Hears, type Way } from './called.ts'
 import { PageMatch, type Pages } from './pages.ts'
@@ -101,6 +101,8 @@ class Machine {
   refuses = ''
   /** What the computers of the match have that it leads */
   armies: Extract<FromMachine, { kind: 'armies' }> | null = null
+  /** How far it has played a match along, and what it has come to since somebody has asked. Null: it does not, or no more. */
+  came: { match: string; frame: number; words: { frame: number; sum: number }[] } | null = null
   /** What comes of a match for another day, and what has come, packed. */
   private coming: { match: string; have: number; pieces: Uint8Array[] } | null = null
   saved: { match: string; seconds: number; bytes: Uint8Array } | null = null
@@ -118,6 +120,13 @@ class Machine {
     if (said.kind === 'armies') return void (this.armies = said)
     if (said.kind === 'saved') return this.take(said)
     if (said.kind === 'ground' || said.kind === 'second') return this.streamed(said)
+    if (said.kind === 'along') {
+      if (this.came?.match !== said.match) return
+      this.came.frame = said.frame
+      this.came.words.push(...said.words)
+      return
+    }
+    if (said.kind === 'cannot' && this.came?.match === said.match) return void (this.came = null)
     if (said.kind === 'cannot') this.refuses = said.match
     this.last = said.kind === 'state' ? { said, at: performance.now() } : null
     if (said.kind === 'state' && said.match !== '') [this.led, this.ledAt] = [said.match, performance.now()]
@@ -131,6 +140,11 @@ class Machine {
     if (coming.have < size) return
     this.coming = null
     gzip(Buffer.concat(coming.pieces), { level: 5 }, (error, bytes) => { if (!error) this.saved = { match, seconds, bytes } })
+  }
+  along(match: string, settings: string, state: Uint8Array | null): void {
+    this.came = { match, frame: 0, words: [] }
+    for (let at = 0; state && at < state.length; at += PIECE) this.tell({ kind: 'saved', match, at, bytes: state.subarray(at, at + PIECE) })
+    this.tell({ kind: 'along', match, settings })
   }
   /** What a machine has given of a match goes there before it begins. */
   begin(setup: Match, { bytes, absent }: { bytes: Uint8Array; absent: number[] }): void {
@@ -153,7 +167,8 @@ class Machine {
   }
 }
 
-const BESIDE = 'beside='
+/** What may stand before the addresses of a pair: for matches beside a large one alone, and for rooms of more than eight alone. */
+const BESIDE = 'beside=', LARGE = 'large='
 
 /** Machines that stand by for each other. */
 class Pair {
@@ -164,14 +179,24 @@ class Pair {
 
   /** For matches beside a large one alone: it has what another machine, which plays or stands by, has left over. */
   readonly isBeside: boolean
+  /** No room of eight gets it, or the large one of an evening would find it taken. */
+  readonly isLarge: boolean
 
-  constructor(addresses: readonly (string | MakesWay)[], key: string, isBeside: boolean, streamed: (said: Streamed) => void) {
+  /** As they are named: ws://A+ws://B, and one of the two words may stand before it. */
+  static named(named: string, key: string, streamed: (said: Streamed) => void): Pair {
+    return new Pair(named.replace(BESIDE, '').replace(LARGE, '').split('+'), key, streamed, { isBeside: named.startsWith(BESIDE), isLarge: named.startsWith(LARGE) })
+  }
+  constructor(addresses: readonly (string | MakesWay)[], key: string, streamed: (said: Streamed) => void, { isBeside = false, isLarge = false } = {}) {
     this.isBeside = isBeside
+    this.isLarge = isLarge
     this.machines = addresses.map(address => new Machine(address, key, streamed))
   }
+  isFor({ isBeside, isMany, isLent }: Purpose): boolean { return isLent && this.isBeside === isBeside && (isMany || !this.isLarge) }
+  /** On this computer. */
+  get isHere(): boolean { return this.machines.some(({ way }) => way.isHere) }
   get isFree(): boolean {
     const states = this.machines.map(({ state }) => state)
-    return states.some(state => state) && states.every(state => !state || state.match === '' || state.isOver)
+    return states.some(state => state) && states.every(state => !state || state.match === '' || state.isOver) && !this.machines.some(({ came, state }) => came && state)
   }
   /** When both say so the one with the people is right: the other one has had no line, and has not heard yet that they have gone on without it. */
   leads(match: string): Machine | undefined {
@@ -199,16 +224,16 @@ export class PlayingMachines implements Machines, Streams {
 
   readonly takesPass: Machines['takesPass']
 
-  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`: see Pair.isBeside. `pass`: the word for which a room has one, and '' where each has. */
+  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`, `large=ws://A+ws://B`: see Pair. `pass`: the word for which a room has one, and '' where each has. */
   constructor(addresses: string, key: string, pass = '') {
     const sumOf = (word: string): Buffer => createHash('sha256').update(word).digest()
     if (pass) this.takesPass = word => timingSafeEqual(sumOf(word), sumOf(pass))
-    this.pairs = addresses.split(',').filter(Boolean).map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE), said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
+    this.pairs = addresses.split(',').filter(Boolean).map(pair => Pair.named(pair, key, said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
   }
   /** What a machine says of a match for the window of a stream */
   onStreamed: ((match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }) => void) | null = null
   /** One of them is this computer. */
-  get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ way }) => way.isHere)) }
+  get isHere(): boolean { return this.pairs.some(pair => pair.isHere) }
   close(): void {
     for (const { machines } of [...this.pairs, ...this.own.values()]) for (const { way } of machines) way.close()
     this.pages?.close()
@@ -219,8 +244,17 @@ export class PlayingMachines implements Machines, Streams {
   }
   get canPlayBeside(): boolean { return this.pairs.some(pair => pair.isBeside && pair.isFree) }
   get areThere(): boolean { return this.pairs.some(pair => !pair.isBeside && pair.machines.some(({ state }) => state)) }
-  begin(match: Match, isBeside = false, saved?: { bytes: Uint8Array; absent: number[] }): boolean {
-    const pair = this.pairs.find(pair => pair.isBeside === isBeside && pair.isFree) ?? this.ownFor(match)
+  /** One that is kept for large rooms before the others, so that these stay free. */
+  private pairFor(purpose: Purpose): Pair | undefined {
+    const free = this.pairs.filter(pair => pair.isFor(purpose) && pair.isFree)
+    return free.find(({ isLarge }) => isLarge) ?? free[0]
+  }
+  freeFor(room: string, purpose: Purpose): Free | null {
+    const pair = this.pairFor(purpose), token = pair ? null : this.pages?.freeFor(room) ?? null
+    return pair ? (pair.isHere ? 'here' : 'server') : token === null ? null : { token }
+  }
+  begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean {
+    const pair = this.pairFor(purpose) ?? this.ownFor(match.name)
     // The one that still shows the end of the match before plays the next one too.
     const machine = pair?.machines.find(({ state }) => state?.isOver) ?? pair?.machines.find(({ state, way }) => state || way instanceof PageMatch)
     if (!pair || !machine) return false
@@ -230,12 +264,35 @@ export class PlayingMachines implements Machines, Streams {
     machine.begins(match.name)
     return true
   }
-  private ownFor({ name }: Match): Pair | undefined {
+  private ownFor(name: string): Pair | undefined {
     const { pages } = this, code = name.slice(0, name.lastIndexOf('-'))
     if (!pages || pages.freeFor(code) === null) return undefined
-    const own = new Pair([hears => pages.match(code, hears)], '', false, () => {})
+    const own = new Pair([hears => pages.match(code, hears)], '', () => {})
     this.own.set(name, own)
     return own
+  }
+  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean {
+    const machine = this.pairFor(purpose)?.machines.find(({ state }) => state)
+    machine?.along(match, settings, state)
+    return machine !== undefined
+  }
+  private playsAlong(match: string): Machine | undefined { return this.pairs.flatMap(({ machines }) => machines).find(({ came }) => came?.match === match) }
+  frames(match: string, bytes: Uint8Array): void { this.playsAlong(match)?.tell({ kind: 'frames', match, bytes }) }
+  cameOf(match: string): { frame: number; words: { frame: number; sum: number }[] } | null {
+    const machine = this.playsAlong(match), came = machine?.state ? machine.came : null
+    return came && { frame: came.frame, words: came.words.splice(0) }
+  }
+  leads(setup: Match): void {
+    const machine = this.playsAlong(setup.name), pair = this.pairs.find(({ machines }) => machine && machines.includes(machine))
+    if (!machine || !pair) return
+    machine.tell({ kind: 'leads', setup })
+    machine.came = null
+    machine.begins(setup.name)
+    pair.match = setup.name
+  }
+  order(match: string, slot: number, bytes: Uint8Array): void {
+    const pair = this.pairOf(match)
+    ;(pair?.leads(match) ?? pair?.machines[0])?.tell({ kind: 'order', match, slot, bytes })
   }
   private pairOf(match: string): Pair | undefined {
     return this.own.get(match) ?? this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
@@ -261,7 +318,9 @@ export class PlayingMachines implements Machines, Streams {
   }
   stream(match: string, wantsGround: boolean): void { this.tell(match, { kind: 'stream', match, wantsGround }) }
   end(match: string): void {
-    const pair = this.pairOf(match)
+    const pair = this.pairOf(match), along = this.playsAlong(match)
+    along?.tell({ kind: 'end', match })
+    if (along) along.came = null
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })
     if (pair) pair.match = ''
     this.own.delete(match)

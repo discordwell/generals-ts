@@ -134,7 +134,7 @@ test('where a machine plays the match it hears of his new ticket, more than once
   const evening = new Evening(3), begun: Match[] = [], moved: string[] = []
   let state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false, back: 0 }
   const machines: Machines = {
-    areThere: true, canPlayBeside: false, begin: match => begun.push(match) > 0, stateOf: () => state, armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, save() {}, savedOf: () => null,
+    areThere: true, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: match => begun.push(match) > 0, stateOf: () => state, armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, save() {}, savedOf: () => null,
     again: (match, was, ticket) => void moved.push(`${match} ${hex(was)} ${hex(ticket)}`),
   }
   evening.relay.machines = machines

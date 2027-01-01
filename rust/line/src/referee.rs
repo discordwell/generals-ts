@@ -1,9 +1,7 @@
 //! One more machine in a room, which nobody owns and nobody sees: it plays along, and what it comes to is right. The relay has a connection to it for each game (tools/relay/referee.ts), says what is in each frame, and hears what has come of it. Each
 //! message has its length before it, four bytes as everywhere, and then its kind. Only programs on the same machine reach it.
 
-use enums::GameMessage_Type;
-use line::{Decided, Game, Seat, Start, pack};
-use orders::{Argument, Message};
+use line::{Along, Decided};
 use std::io::{BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -16,102 +14,21 @@ const END: u8 = 3;
 /// The sum of all of it as it is now: behind some frames the players say that and not their word.
 const SUM: u8 = 4;
 
-/// What the relay writes into the frames beside orders, as CHANGES in src/net/line.ts has it. The engine makes the same orders of it as src/engine/network.ts.
-const CHANGES: [Option<(GameMessage_Type, Option<u32>)>; 8] = [
-    Some((GameMessage_Type::MSG_SELF_DESTRUCT, Some(0))),
-    Some((GameMessage_Type::MSG_SELF_DESTRUCT, Some(0))),
-    Some((GameMessage_Type::MSG_SELF_DESTRUCT, Some(1))),
-    // A computer of middle strength
-    Some((scripts::MSG_TAKE_OVER, Some(1))),
-    None,
-    Some((scripts::MSG_HAND_BACK, None)),
-    Some((line::MSG_STEPS, Some(30))),
-    Some((line::MSG_STEPS, Some(60))),
-];
-/// Of these: his army stands still, and he is back.
-const STANDS: u8 = 5;
-const BACK: u8 = 6;
-
-struct Bytes<'a>(&'a [u8]);
-impl<'a> Bytes<'a> {
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
-        let (taken, rest) = self.0.split_at_checked(count)?;
-        self.0 = rest;
-        Some(taken)
-    }
-    fn byte(&mut self) -> Option<u8> {
-        self.take(1).map(|it| it[0])
-    }
-    fn word(&mut self) -> Option<u32> {
-        self.take(4).map(|it| u32::from_le_bytes(it.try_into().unwrap()))
-    }
-}
-
 struct Referee {
-    game: Game,
-    seats: Vec<Seat>,
-    /// Whose orders count, and whose army stands still: by slot
-    counts: u128,
-    stands: u128,
+    along: Along,
     decided: Decided,
 }
 impl Referee {
-    fn new(game: Game) -> Referee {
-        let seats = game.seats();
-        let counts = seats.iter().enumerate().filter(|(_, seat)| seat.isHuman).fold(0, |all, (slot, _)| all | 1 << slot);
-        Referee { game, seats, counts, stands: 0, decided: Decided::default() }
-    }
-    fn playerOf(&self, slot: u8) -> Option<u8> {
-        self.seats.get(usize::from(slot))?.number
-    }
-    /// What a page writes before its state: what only the frames say of the players (Together.behind in src/rust/line.ts)
-    fn standing(&self) -> Vec<u8> {
-        let of = |slot: usize| (self.counts >> slot & 1) as u8 + 2 * (self.stands >> slot & 1) as u8;
-        std::iter::once(self.seats.len() as u8).chain((0..self.seats.len()).map(of)).collect()
-    }
-    /// An entry of a frame, or nothing where the pages drop it
-    fn entry(&mut self, from: &mut Bytes) -> Option<Option<Message>> {
-        let (slot, what) = (from.byte()?, from.byte()?);
-        let bit = 1 << (slot & 127);
-        // Where a computer has played so far somebody has come late.
-        if what == BACK && self.playerOf(slot).is_some() {
-            self.counts |= bit
-        }
-        let player = self.playerOf(slot).filter(|_| self.counts & bit != 0);
-        if what == 0 {
-            let count = from.word()? as usize;
-            let order = from.take(count)?;
-            return Some(player.filter(|_| self.stands & bit == 0).and_then(|player| orders::fromBytes(&self.game.rules, player, order)));
-        }
-        let change = CHANGES.get(what as usize - 1)?;
-        let arguments = change.iter().filter_map(|(_, argument)| *argument).map(|it| Argument([it, 0, 0, 0])).collect();
-        if let Some((line::MSG_STEPS, _)) = change {
-            return Some(Some(Message { kind: line::MSG_STEPS, player: 0, arguments }));
-        }
-        let Some(player) = player else { return Some(None) };
-        self.stands = if what == STANDS { self.stands | bit } else { self.stands & !bit };
-        Some(change.map(|(kind, _)| {
-            if kind == GameMessage_Type::MSG_SELF_DESTRUCT {
-                self.counts &= !bit
-            }
-            Message { kind, player, arguments }
-        }))
-    }
-    fn frame(&mut self, from: &mut Bytes) -> Option<Vec<u8>> {
-        let mut orders = Vec::new();
-        while !from.0.is_empty() {
-            if let Some(order) = self.entry(from)? {
-                orders.extend(line::bytesOf(&order))
-            }
-        }
-        self.game.frame(&orders);
-        self.decided.look(&self.game.world, |slot| self.seats.get(usize::from(slot))?.number);
-        Some(self.game.said().into_iter().flat_map(|(step, word)| [step, word]).flat_map(u32::to_le_bytes).collect())
+    fn frame(&mut self, entries: &[u8]) -> Option<Vec<u8>> {
+        let said = self.along.frame(entries)?;
+        let Referee { along, decided } = self;
+        decided.look(&along.game.world, |slot| along.playerOf(slot));
+        Some(said.into_iter().flat_map(|(step, word)| [step, word]).flat_map(u32::to_le_bytes).collect())
     }
     /// The slots of those who have won, and the game
     fn end(&self) -> Vec<u8> {
         let winners = self.decided.winners();
-        [&[winners.len() as u8][..], winners, &self.game.history()].concat()
+        [&[winners.len() as u8][..], winners, &self.along.game.history()].concat()
     }
 }
 
@@ -145,15 +62,15 @@ fn game(line: TcpStream, folders: &[Arc<dyn files::Disk>; 2], threads: usize) ->
         let Some((&kind, rest)) = message.split_first() else { return Ok(()) };
         let answer = match (kind, &mut referee) {
             (BEGIN, _) => {
-                let began = Game::begin(folders, Start::Room(String::from_utf8_lossy(rest).into()), threads);
+                let began = Along::begin(folders, String::from_utf8_lossy(rest).into(), threads);
                 let answer = began.as_ref().err().cloned().unwrap_or_default().into_bytes();
-                referee = began.ok().map(Referee::new);
+                referee = began.ok().map(|along| Referee { along, decided: Decided::default() });
                 Some(answer)
             }
-            (FRAME, Some(referee)) => referee.frame(&mut Bytes(rest)),
-            (STATE, Some(referee)) => Some([&referee.game.sum().to_le_bytes()[..], &referee.standing(), &pack(&referee.game.state())].concat()),
+            (FRAME, Some(referee)) => referee.frame(rest),
+            (STATE, Some(referee)) => Some([&referee.along.game.sum().to_le_bytes()[..], &referee.along.state()].concat()),
             (END, Some(referee)) => Some(referee.end()),
-            (SUM, Some(referee)) => Some(referee.game.sum().to_le_bytes().to_vec()),
+            (SUM, Some(referee)) => Some(referee.along.game.sum().to_le_bytes().to_vec()),
             _ => None,
         };
         let Some(answer) = answer else { return Ok(()) };

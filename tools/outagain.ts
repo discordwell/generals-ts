@@ -207,7 +207,8 @@ async function makeRoom(browser: Browser, players: number, draws: boolean): Prom
     const [map] = [...Engine.G.TheMapCache!].filter(([, it]) => it.m_isMultiplayer && it.m_isOfficial && it.m_numStarts >= people).sort((a, b) => a[1].m_numStarts - b[1].m_numStarts)[0]!
     Engine.G.TheLAN!.RequestMap(map, 8)
   }, players)
-  if (values.program || process.env.MACHINES) await host.clicks('.shield input')
+  // For more than eight there may be nothing to choose: src/net/runs.ts.
+  if ((values.program || process.env.MACHINES) && !(await host.ask(() => Engine.G.TheLAN!.isHosted()))) await host.clicks('.shield input')
   if (values.watching) await host.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), Number(values.watching))
   await sleep(1500)
   return host

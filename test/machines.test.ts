@@ -5,7 +5,7 @@ import { Company } from '../judge/company.ts'
 import { line, Robot, runRelay, World } from '../judge/lines.ts'
 import { toBytes } from '../src/net/bytes.ts'
 import { Client, type Transport } from '../src/net/client.ts'
-import { fromMachine, type Machines, type Match, settingsOf, toMachine } from '../src/net/machines.ts'
+import { fromMachine, type Machines, type Match, type Purpose, settingsOf, toMachine } from '../src/net/machines.ts'
 import { type Army, GAME, LATECOMERS, type Seat, SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { readZip, writeZip } from '../src/formats/zip.ts'
@@ -29,6 +29,8 @@ test('the relay and a machine that plays mean the same', () => {
     toBytes(toMachine, { kind: 'again', match: 'abc-2', was: new Uint8Array(16).fill(7), ticket: new Uint8Array(16).fill(8) }),
     toBytes(toMachine, { kind: 'save', match: 'abc-2' }), toBytes(toMachine, { kind: 'saved', match: 'abc-2', at: 300, bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'saved', match: 'abc-2', seconds: 7200, size: 3, at: 0, bytes: Uint8Array.of(1, 2, 3) }),
     toBytes(toMachine, { kind: 'stream', match: 'abc-2', wantsGround: true }), toBytes(fromMachine, { kind: 'ground', match: 'abc-2', bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'second', match: 'abc-2', names: [{ slot: 7, name: 'Zoë' }], bytes: Uint8Array.of(4, 5) }),
+    toBytes(toMachine, { kind: 'along', match: 'abc-2', settings: 'S=HP1:;' }), toBytes(toMachine, { kind: 'frames', match: 'abc-2', bytes: Uint8Array.of(2, 0, 0, 0, 1, 4) }), toBytes(toMachine, { kind: 'leads', setup }),
+    toBytes(toMachine, { kind: 'order', match: 'abc-2', slot: 3, bytes: Uint8Array.of(9) }), toBytes(fromMachine, { kind: 'along', match: 'abc-2', frame: 300, words: [{ frame: 280, sum: 0xfedcba98 }, { frame: 300, sum: 1 }] }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -59,6 +61,12 @@ class Trial implements Machines {
   state: ReturnType<Machines['stateOf']> = { seconds: 1, isOver: false, back: 0 }
   areThere = true
   readonly canPlayBeside = false
+  freeFor(_: string, { isLent }: Purpose): 'server' | null { return this.areThere && isLent ? 'server' : null }
+  along(): boolean { return false }
+  frames(): void {}
+  cameOf(): null { return null }
+  leads(): void {}
+  order(): void {}
   begin(match: Match): boolean {
     if (this.areThere) this.begun.push(match)
     return this.areThere

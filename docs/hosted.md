@@ -42,7 +42,27 @@ node tools/relay.ts 8080 --machines=call:CHECKSUM+call:CHECKSUM      # as `up` s
 
 A small program beside it (`tools/machine/calls.mjs`) keeps a line to each process of the relay. When a guest comes it is told so there, and opens one more line outwards for him. The relay knows of each machine only the checksum of its secret, and needs no key: nothing lies on it with which one could be a machine or steer one. Two relays that stand by for each other are both called. The program itself listens only to what runs on its own machine, so the second machine comes to it over a tunnel that ends there, such as `ssh -L` or `ssh -R`, and `--other` names that end.
 
-The room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
+## Which rooms have it
+
+**More than eight players: always,** with nothing to choose, as soon as `ONE_RUNS` in `src/net/runs.ts` is on. It is off until everybody has had the engine in Rust for a day, and `ONE_RUNS=1` in the environment of a relay turns it on for a trial. The relay decides it (`RelayRoom.runner`), from moment to moment while the room gathers, and all read it there: "Runs on the server", "Runs on Fred's computer" where the program runs on the computer of somebody who sits in the room, or, where no machine is free, "Runs on every player's computer". Then each page works the match out, as among two to eight. So it is with the first of the two games too, with the rules of a mod, and with a map that the machine has refused. A machine that comes or goes meanwhile takes back nobody's word that he is ready.
+
+| How more than eight begin | While `ONE_RUNS` is off | When it is on |
+|---|---|---|
+| At a relay that has machines | each page works it out, unless the host has chosen Anti-maphack | the machine |
+| and all of them play already | with Anti-maphack it does not begin: "No machine is free to play the match." | each page, and the room says so before |
+| At a relay without one, such as a public page | each page | each page, and the room says so |
+| From the download | each page. With `MACHINES` in the environment as at a relay that has them | the same: no program that plays is in the download yet |
+| Beside a large match | the machine after `beside=`, else each page | the same, and the room says it |
+| A battle that was saved | as it was played then | the same. One of a machine waits until one is free, and the room says that |
+| With a list of rules, a pack or a map of the host's own | his page gives the machine what it lacks | the same |
+| The rules Original | there are none beyond eight: the room is put to Optimized | the same |
+| The first of the two games | it has no rooms for more than eight | the same |
+| With a mod | each page. With Anti-maphack the machine would play without the mod | each page |
+| The host's browser has no engine in Rust | he has eight places until he has chosen Anti-maphack | the same |
+
+One pair of machines plays one match at a time. A relay that has a large evening before it keeps its pair for rooms of more than eight by `--machines=large=ws://A:8100+ws://B:8100`, so that no room of two has taken it first.
+
+**Two to eight:** the room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
 
 ## Who is who
 

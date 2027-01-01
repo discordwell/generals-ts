@@ -211,7 +211,11 @@ export async function serve(port: number, games: string | null = null, maps?: st
     }
     response.writeHead(404).end()
   }
-  const server = createServer((request, response) => void answer(request, response).catch(() => response.headersSent ? response.destroy() : response.writeHead(400).end()))
+  const server = createServer((request, response) => void answer(request, response).catch(error => {
+    console.error(error) // The page would only say that it does not come.
+    if (response.headersSent) response.destroy()
+    else response.writeHead(400).end()
+  }))
   const rooms = new Rooms(), machines = namedMachines(), doPagesPlay = process.env.ONE_RUNS === '1'
   if (machines) rooms.letPlay(machines)
   if (doPagesPlay) rooms.letPagesPlay()

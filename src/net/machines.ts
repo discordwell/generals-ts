@@ -2,7 +2,7 @@
 //
 // The relay knows nothing of the game. It hands on what the room has agreed on as the line of settings that stands in the head of a recording too, and gives each who sits there a ticket.
 
-import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
+import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 import { type Deal, dealt, numberIn as number } from './dealt.ts'
 import { type Army, army, MOST, type Room, type Seat, SLOTS } from './protocol.ts'
 import { LARGEST_PIECE, names } from './streaming.ts'
@@ -35,6 +35,9 @@ export type Match = ValueOf<typeof setup>
 /** Bytes of a match that go at once. */
 export const PIECE = 1 << 16
 
+/** So many bytes of frames at once */
+export const MOST_FRAMES = 1 << 22
+
 /** From the relay to a machine. The first thing is the key that both have. */
 export const toMachine = message({
   /** Nothing else is played there. */
@@ -63,6 +66,14 @@ export const toMachine = message({
   saved: { match: text(40), at: uint, bytes: blob(PIECE) },
   /** For ten seconds from now on it says each second of the match as rust/warmap writes it, for the window of a stream. `wantsGround`: with the ground before it. */
   stream: { match: text(40), wantsGround: flag },
+  /** The pages of a room work this match out, and the machine shall play it along (goesover.ts): from the state of one of them, which has come as `saved` before, or from its first frame. */
+  along: { match: text(40), settings: text(MOST_SETTINGS) },
+  /** What is in the next frames: of each the length of its entries, four bytes, and these (entries.ts). */
+  frames: { match: text(40), bytes: blob(MOST_FRAMES) },
+  /** It leads the match from behind the last of them. */
+  leads: { setup },
+  /** Somebody has given this order when his page did not know yet that a machine leads. */
+  order: { match: text(40), slot: upTo(SLOTS - 1), bytes: blob(MOST_FRAMES) },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -77,6 +88,8 @@ export const fromMachine = message({
   /** The ground and who takes part, and then each second. All of it is of this moment, and tells everything: how late somebody may see it the relay knows. */
   ground: { match: text(40), bytes: blob(LARGEST_PIECE) },
   second: { match: text(40), names, bytes: blob(LARGEST_PIECE) },
+  /** So many frames it has played along, and the words that it has come to behind some of them, as a page says them. */
+  along: { match: text(40), frame: uint, words: list(record({ frame: uint, sum: word }), 1000) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
@@ -105,12 +118,33 @@ export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, se
   return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')}${SET.test(set) ? `${set}:` : ''};`
 }
 
+/** What a machine has to be there for. */
+export interface Purpose {
+  /** The match is one beside a large one: only a machine that is there for such ones plays it. */
+  isBeside: boolean
+  /** More than eight can play. Some machines are kept for these. */
+  isMany: boolean
+  /** The relay lends this room one of its own, and not only that of somebody who sits there. */
+  isLent: boolean
+}
+/** Where a match would be played for all: on a server, here on the computer of the relay, or by the page of the person of this room with this token. */
+export type Free = 'server' | 'here' | { token: string }
 /** Whoever can play matches for the rooms of this relay. */
 export interface Machines {
   /** Is it there, then a room has a machine only when its host has said this word, which whoever runs the relay has given him: a relay for everybody lends none to strangers. */
   readonly takesPass?: ((word: string) => boolean) | undefined
-  /** A match of this name begins. False: no machine is free. `isBeside`: it is one beside a large match, and only a machine that is there for such ones plays it. `saved`: it goes on with what a machine has given of it, and the people of these slots have not come. */
-  begin(match: Match, isBeside?: boolean, saved?: { bytes: Uint8Array; absent: number[] }): boolean
+  /** For the next match of this room. Null: no machine is free. */
+  freeFor(room: string, purpose: Purpose): Free | null
+  /** A match of this name begins. False: no machine is free. `saved`: it goes on with what a machine has given of it, and the people of these slots have not come. */
+  begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean
+  /** It plays a match along that the pages of its room work out, to lead it soon. `state`: as a page has given it, or null from the first frame on. False: no machine is free. */
+  along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean
+  frames(match: string, bytes: Uint8Array): void
+  /** What it has come to since the last call. Null: it cannot play it along, or is gone. */
+  cameOf(match: string): { frame: number; words: readonly { frame: number; sum: number }[] } | null
+  /** It leads what it has played along, from behind the last frame that it was given. */
+  leads(match: Match): void
+  order(match: string, slot: number, bytes: Uint8Array): void
   /** The match as it is, for another day: it comes into `savedOf`. */
   save(match: string): void
   /** Null: it has not come yet. Asked for once it is gone. */

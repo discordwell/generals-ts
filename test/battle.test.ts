@@ -185,7 +185,7 @@ test('where a machine plays the match that one gives it, and another one goes on
   const begun: [Match, { bytes: Uint8Array; absent: number[] } | undefined][] = [], asked: string[] = []
   let saved: { seconds: number; bytes: Uint8Array } | null = null
   const machines: Machines = {
-    areThere: true, canPlayBeside: false, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver: false, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
+    areThere: true, canPlayBeside: false, freeFor: () => 'server', along: () => false, frames() {}, cameOf: () => null, leads() {}, order() {}, begin: (match, _, saved) => begun.push([match, saved]) > 0, stateOf: () => ({ seconds: 9000, isOver: false, back: 8940 }), armiesOf: () => [], seat() {}, unseat() {}, end() {}, over() {}, back() {}, host() {}, name() {}, again() {},
     save: match => void asked.push(match), savedOf: () => [saved, saved = null][0],
   }
   const day = (players: number): Days => {

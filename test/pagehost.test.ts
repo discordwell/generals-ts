@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
-import { fromMachine, toMachine } from '../src/net/machines.ts'
+import { fromMachine, type Purpose, toMachine } from '../src/net/machines.ts'
 import { type FromPage, fromPage, LANES, PAGE_HOST, PIECE, type ToPage, toPage } from '../src/net/pagehost.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
 import { Pages, type PageMatch } from '../tools/relay/pages.ts'
 import type { WebSocketLine } from '../tools/relay/websocket.ts'
+
+const ROOM: Purpose = { isBeside: false, isMany: false, isLent: true }
 
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes), bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const token = (number: number): Uint8Array => new Uint8Array(16).fill(number)
@@ -161,11 +163,11 @@ test('a page that is too slow gives the match to one that has played it along, a
 })
 test('a relay without machines has the page of a room play its match, and believes it nothing about the match of another one', () => {
   const pages = new Pages({ codeOf: code => code, isIn: () => true, hostOf: () => '' }, () => clock), machines = new PlayingMachines('', '')
-  assert.equal(machines.begin(setupOf('room-1')), false)
+  assert.equal(machines.begin(setupOf('room-1'), ROOM), false)
   machines.pages = pages
-  assert.equal(machines.begin(setupOf('room-1')), false, 'no page has come')
+  assert.equal(machines.begin(setupOf('room-1'), ROOM), false, 'no page has come')
   const own = new FakePage(pages, 1), other = new FakePage(pages, 2, 2, 'two')
-  assert.equal(machines.begin(setupOf('room-1')) && machines.begin(setupOf('two-1')), true)
+  assert.equal(machines.begin(setupOf('room-1'), ROOM) && machines.begin(setupOf('two-1'), ROOM), true)
   assert.equal(own.kinds + other.kinds, 'begins starts saidbegins starts said')
   const leads = (match: string, seconds: number): FromPage => ({ kind: 'said', bytes: toBytes(fromMachine, { kind: 'state', match, seconds, here: 1, isOver: false, back: 0 }) })
   own.say(leads('room-1', 5))

@@ -18,6 +18,7 @@ door = { path = "../door" }
 enums = { path = "../enums" }
 files = { path = "../files" }
 formats = { path = "../formats" }
+line = { path = "../line" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

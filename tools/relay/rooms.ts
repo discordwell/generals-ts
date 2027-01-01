@@ -86,7 +86,8 @@ export class Rooms {
   private readonly now = awakeClock()
 
   constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, pages = [], tell = null }: RoomsOptions = {}) {
-    const relay = this.relay = new Relay(randomBytes, {}, sign)
+    const relay = this.relay = new Relay(randomBytes, {}, sign), { ONE_RUNS } = process.env
+    if (ONE_RUNS) relay.oneRuns = ONE_RUNS === '1'
     this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf

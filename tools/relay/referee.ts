@@ -4,9 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
-import { blocksOf } from '../../src/net/game.ts'
-import { CHANGES, type FrameEntry } from '../../src/net/line.ts'
-import { giverIn, isAnew, Pack } from '../../src/net/pack.ts'
+import { Reader } from '../../src/net/entries.ts'
 import { type Referee, REFEREE, type Referees } from '../../src/net/referee.ts'
 import type { Store } from '../../src/net/streams.ts'
 
@@ -20,24 +18,17 @@ const LAST_WORDS = 20_000
 const MOST = Math.ceil(availableParallelism() / 4)
 
 const word = (number: number): Uint8Array => new Uint8Array(new Uint32Array([number]).buffer)
-function entryBytes(entry: FrameEntry): Uint8Array {
-  return 'change' in entry ? Uint8Array.of(entry.slot, CHANGES.indexOf(entry.change) + 1) : Buffer.concat([Uint8Array.of(entry.slot, 0), word(entry.bytes.length), entry.bytes])
-}
 
 class Playing implements Referee {
   private readonly line: Socket
   /** With the code of the room in it, so it stands in no log. */
   private readonly name: string
-  private readonly slots: number
   /** Where the games are kept, or null. */
   private readonly folder: string | null
   private readonly tell: (line: string) => void
-  private pack: Pack
-  /** So much of the stream it has, and so many frames. */
-  private at = 0
+  private readonly reader: Reader
+  /** So many frames it has. */
   private frame = 0
-  /** Behind the next frame everybody says the sum of all of his state, and this is who gives the state itself. */
-  private giver: number | null = null
   private said: { frame: number; sum: number }[] = []
   /** The frames whose states or sums are on their way, behind which it does not say its word, and the states that are there. */
   private readonly asked: number[] = []
@@ -49,9 +40,8 @@ class Playing implements Referee {
   constructor(port: number, name: string, settings: string, slots: number, folder: string | null, tell: (line: string) => void) {
     this.name = name
     this.tell = tell
-    this.slots = slots
     this.folder = folder
-    this.pack = new Pack(slots)
+    this.reader = new Reader(slots)
     this.line = connect(port, '127.0.0.1').setNoDelay(true).on('error', () => {}).on('close', () => this.leave('its line has ended')).on('data', bytes => this.hear(bytes))
     this.line.unref()
     this.say(BEGIN, new TextEncoder().encode(settings))
@@ -68,23 +58,14 @@ class Playing implements Referee {
     if (this.line.writableLength > WAITS) this.leave('it is too slow')
   }
   follow(stream: Store): void {
-    if (this.isGone || this.at === stream.length) return
-    const isFirst = this.at === 0
-    for (const { at, block } of blocksOf(stream.read(this.at, stream.length))) {
-      if (isFirst && at === 0) continue // The room
-      if (isAnew(block)) {
-        this.pack = new Pack(this.slots)
-        this.giver = giverIn(block)
-        continue
-      }
-      this.say(FRAME, Buffer.concat(this.pack.read(block).map(entryBytes)))
+    if (this.isGone) return
+    for (const { entries, giver } of this.reader.read(stream)) {
+      this.say(FRAME, entries)
       this.frame++
-      if (this.giver === null) continue
+      if (giver === null) continue
       this.asked.push(this.frame)
-      this.say(this.giver === REFEREE ? STATE : SUM, new Uint8Array())
-      this.giver = null
+      this.say(giver === REFEREE ? STATE : SUM, new Uint8Array())
     }
-    this.at = stream.length
   }
   private hear(bytes: Buffer): void {
     this.heard.push(bytes)

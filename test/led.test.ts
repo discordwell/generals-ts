@@ -10,10 +10,12 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import { downHosted, hostedLine, upHosted } from '../src/net/hosted.ts'
-import { fromMachine, type Match, toMachine } from '../src/net/machines.ts'
+import { fromMachine, type Match, type Purpose, toMachine } from '../src/net/machines.ts'
 import { PlayingMachines } from '../tools/relay/machines.ts'
 import { Rooms } from '../tools/relay/rooms.ts'
 import { WebSocketLine } from '../tools/relay/websocket.ts'
+
+const ROOM: Purpose = { isBeside: false, isMany: false, isLent: true }
 
 const KEY = '0123456789abcdef0123456789abcdef'
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
@@ -81,10 +83,10 @@ test('the lines of guests are led on to the machine that plays, and to the other
     await until(() => machines.areThere, 'no machine is there')
     assert.ok(machines.isHere, 'who plays on this computer could see everything')
     await sleep(200)
-    assert.ok(machines.begin(match))
+    assert.ok(machines.begin(match, ROOM))
     await until(() => a.match === 'abcd-1', 'the first one has heard nothing')
     assert.deepEqual([a.heard, b.heard], [['begin'], []])
-    assert.equal(machines.begin({ ...match, name: 'other' }), false, 'they stand by for each other, so neither is free')
+    assert.equal(machines.begin({ ...match, name: 'other' }, ROOM), false, 'they stand by for each other, so neither is free')
     await until(() => line.letters().length > 0, 'no letter')
     assert.deepEqual([...a.from], ['127.0.0.1'])
     a.die()
@@ -115,7 +117,7 @@ test('when the machine that plays is gone without a word its guests knock at the
   try {
     await until(() => machines.areThere, 'no machine is there')
     await sleep(200)
-    machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) })
+    machines.begin({ name: 'abcd-1', number: 1, settings: '', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 0, seats: [], host: new Uint8Array(16), map: new Uint8Array(0) }, ROOM)
     await until(() => line.letters().length > 0, 'no letter')
     // Its lines stay open, as when its network is gone, and nothing comes over them.
     isGone = true
@@ -185,7 +187,7 @@ test('a machine that nobody can call calls the relay: with its secret, for every
     callers.push(call('secret'))
     await until(() => machines.areThere, 'the machine has not called')
     assert.equal(machines.isHere, false)
-    assert.ok(machines.begin(match))
+    assert.ok(machines.begin(match, ROOM))
     await until(() => a.match === 'abcd-1', 'it has heard nothing')
     await until(() => line.letters().length > 0, 'no letter')
     assert.deepEqual([...a.from], ['127.0.0.1'])

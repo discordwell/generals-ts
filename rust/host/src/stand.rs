@@ -5,6 +5,7 @@
 //! were there have knocked. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
 
 use crate::SPARE;
+use crate::along::{Along, There};
 use crate::faults;
 use crate::form::Is;
 use crate::game::Game;
@@ -16,7 +17,8 @@ use crate::play::{Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
-use files::FileSystem;
+use door::Door;
+use files::{Disk, FileSystem};
 use orders::{Argument, Message};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -35,6 +37,8 @@ const LONG: Duration = Duration::from_secs(20);
 
 pub struct Stand {
     pub files: Arc<FileSystem>,
+    /// The same, for a game as a page has it
+    pub folders: [Arc<dyn Disk>; 2],
     pub threads: Arc<Threads>,
     /// Where the other machine is, when there is one
     pub other: Option<String>,
@@ -216,19 +220,21 @@ impl Stand {
     /// Whatever comes: follows the other machine when that one leads, goes on with what lies on the disk, or plays `first`. With `isOnce` it ends with the match.
     pub fn run(&self, mut net: Net, mut first: Option<Next>, isOnce: bool) -> Result<(), String> {
         let mut ours = Ours::new(&self.key);
+        let mut along = None;
         loop {
             net.leads(false);
             ours.sendAway(&net);
-            let line = self.connect();
+            // Whoever plays along is wanted here, and nobody else leads.
+            let line = if along.is_none() { self.connect() } else { None };
             // In a page the match lies here in any case, as far as the relay has it.
-            let found = if (line.is_none() || cfg!(target_family = "wasm")) && first.is_none() {
+            let found = if (line.is_none() || cfg!(target_family = "wasm")) && first.is_none() && along.is_none() {
                 Log::again(&self.save).map_err(|error| error.to_string())?
             } else {
                 None
             };
             let leads = match (line, found, first.take()) {
                 (None, None, None) => {
-                    first = self.wait(&net, &mut ours);
+                    first = self.wait(&net, &mut ours, &mut along);
                     continue;
                 }
                 (None, None, Some(next)) => {
@@ -270,8 +276,12 @@ impl Stand {
         }
     }
     /// A match from its first frame, or one that was saved from where it was: then the rules, the map and the places are those of then, and only who sits there and who may come is new.
-    fn begin(&self, Next { setup, absent, saved }: Next) -> Result<(Setup, Game, Option<Before>, Log), String> {
+    fn begin(&self, Next { setup, absent, saved, there }: Next) -> Result<(Setup, Game, Option<Before>, Log), String> {
         let begin = |setup: &Setup| Log::begin(&self.save, setup).map_err(|error| error.to_string());
+        if let Some(There { frame, rate, world }) = there.map(|it| *it) {
+            let step = frame * (setup.steps / 30);
+            return self.goOnWith(setup, step, rate, world, Vec::new(), true);
+        }
         if saved.is_empty() {
             let game = Game::begin(&self.files, &setup, self.threads.clone())?;
             let log = begin(&setup)?;
@@ -279,14 +289,29 @@ impl Stand {
         }
         let (then, step, rate, bytes) = crate::log::ofAnotherDay(&saved).ok_or("what was saved of it is damaged")?;
         let setup = Setup { settings: then.settings, steps: then.steps, map: then.map, ..setup };
+        self.goOnWith(setup, step, rate, bytes, absent, false)
+    }
+    /// From the state before this step
+    fn goOnWith(
+        &self,
+        setup: Setup,
+        step: u32,
+        rate: u32,
+        bytes: Vec<u8>,
+        absent: Vec<u8>,
+        isAlong: bool,
+    ) -> Result<(Setup, Game, Option<Before>, Log), String> {
         let mut game = Game::begin(&self.files, &setup, self.threads.clone())?;
         // As in Play::new
         game.step(&[]);
         game.take(&bytes, rate)?;
+        if isAlong {
+            Door::keepMemoriesFromNowOn(&mut game.world)
+        }
         // Without the state on the disk nobody could go on with it after a fault: these orders alone are not the whole match.
-        let mut log = begin(&setup)?;
+        let mut log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
         log.keep(step, &Entry::State { step, rate, stands: Vec::new(), bytes }.write()).map_err(|error| error.to_string())?;
-        Ok((setup, game, Some(Before { step, stands: Vec::new(), absent: Some(absent) }), log))
+        Ok((setup, game, Some(Before { step, stands: Vec::new(), absent: Some(absent), isAlong }), log))
     }
     fn place(&self) -> Place<'_> {
         Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
@@ -307,12 +332,41 @@ impl Stand {
         false
     }
     /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants.
-    fn wait(&self, net: &Net, ours: &mut Ours) -> Option<Next> {
+    fn wait(&self, net: &Net, ours: &mut Ours, along: &mut Option<Along>) -> Option<Next> {
         ours.tell(net, Stands::default());
-        let until = Instant::now() + Duration::from_millis(300);
+        if let Some(it) = along {
+            match it.came() {
+                Some(came) if came.frame > 0 => ours.came(net, &it.of, &came),
+                Some(_) => {}
+                None => {
+                    ours.cannot(net, &it.of);
+                    *along = None
+                }
+            }
+        }
+        let until = Instant::now() + if along.is_some() { Duration::from_millis(10) } else { Duration::from_millis(300) };
         while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match ours.hear(net, event) {
                 Heard::Wish(Wish::Begin(next)) => return Some(next),
+                Heard::Wish(Wish::Along { of, settings, state }) => {
+                    println!("plays match {of} along, {} KB of it were there", state.len() >> 10);
+                    *along = Some(Along::begin(of, self.folders.clone(), self.threads.count(), settings, state))
+                }
+                Heard::Wish(Wish::Frames { of, bytes }) => {
+                    if let Some(it) = along.as_ref().filter(|it| it.of == of) {
+                        it.frames(bytes)
+                    }
+                }
+                Heard::Wish(Wish::End { of }) => {
+                    along.take_if(|it| it.of == of);
+                }
+                Heard::Wish(Wish::Leads(setup)) => match along.take_if(|it| it.of == setup.name).and_then(Along::turn) {
+                    Some(there) => {
+                        println!("leads match {} from frame {}", setup.name, there.frame);
+                        return Some(Next { setup, there: Some(Box::new(there)), ..Default::default() });
+                    }
+                    None => ours.cannot(net, &setup.name),
+                },
                 Heard::Friend(_) => ours.sendAway(net),
                 Heard::Other(Event::Message { link, .. }) => net.close(link),
                 _ => {}

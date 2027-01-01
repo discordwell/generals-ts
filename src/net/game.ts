@@ -372,6 +372,24 @@ export class Game {
     this.isHalved = !this.isHalved
     this.add({ slot: (slow ?? this.players[0]!).seat.place, change: slow ? 'steps30' : 'steps60' })
   }
+  /** The computer of somebody is too slow for this battle: he was with the others once, has been behind for so many milliseconds, and sees it, though all have 30 steps a second for his sake. */
+  isTooSlow(now: number, long: number): boolean {
+    const isSlow = ({ connection, wasThere, slowSince, takesUpUntil, isWaitedFor, ran }: Member): boolean => connection !== null && wasThere && !isWaitedFor && now > takesUpUntil && now - slowSince > long && this.closed - ran > FELT
+    return this.phase === 'playing' && this.isHalved && this.players.some(isSlow)
+  }
+  /** Somebody is out of step, and has not come right yet. */
+  get isApart(): boolean { return this.differsAt < Infinity || this.players.some(({ isParted, connection }) => isParted && connection) }
+  /** Whether this is what the players have come to behind a frame. Null: nobody knows it. Where no more than half of them agree it is enough that one of them has the same. */
+  isRight(frame: number, sum: number): boolean | null {
+    const sums = [...this.sums.get(frame) ?? []].map(([slot, sum]) => ({ isParted: this.players.find(({ seat }) => seat.place === slot)?.isParted ?? false, sum })), right = usual(sums)
+    return right !== null ? right === sum : sums.some(said => said.sum === sum) ? true : sums.length > 0 && sums.length === this.players.length ? false : null
+  }
+  /** It goes over to a machine: whatever has come so far is in its last frame. */
+  finish(now: number): void {
+    do this.close(now, now)
+    while (this.open.length > 0)
+    this.end()
+  }
   /** Nobody plays it any more. */
   end(): void {
     this.phase = 'over'

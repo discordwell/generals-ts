@@ -288,7 +288,7 @@ function bytesOf(number: number, size: number): Uint8Array {
   return bytes
 }
 /** 0 when something of them is another one. */
-function numberIn(bytes: Uint8Array): number {
+export function numberIn(bytes: Uint8Array): number {
   const number = new DataView(bytes.buffer).getUint32(0), wanted = bytesOf(number, bytes.length)
   return bytes.every((byte, i) => byte === wanted[i]) ? number : 0
 }
@@ -297,7 +297,7 @@ function numberIn(bytes: Uint8Array): number {
 export const wordOf = (state: number): number => ~state >>> 0
 
 /** The state of a game behind an entry of a frame */
-const mixed = (state: number, entry: FrameEntry): number => Math.imul(Math.imul(state ^ entry.slot, 0x01000193) ^ ('bytes' in entry ? sumOf(entry.bytes) : CHANGES.indexOf(entry.change)), 0x01000193)
+export const mixed = (state: number, entry: FrameEntry): number => Math.imul(Math.imul(state ^ entry.slot, 0x01000193) ^ ('bytes' in entry ? sumOf(entry.bytes) : CHANGES.indexOf(entry.change)), 0x01000193)
 
 /** A referee as the relay sees him, who reckons as the robots do. */
 export class Seeing implements Referee {

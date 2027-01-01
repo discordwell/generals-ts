@@ -83,6 +83,8 @@ export class Member {
   address: string = ''
   /** The room is his. */
   isOwner = false
+  /** He sits at the computer on which the relay runs. */
+  isAtRelay = false
   goneAt: number
   /** Which page of the player it is that holds the other ends of the streams. Null: none, since the relay has started again. */
   life: number | null

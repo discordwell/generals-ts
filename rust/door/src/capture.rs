@@ -182,6 +182,10 @@ impl Door {
     pub fn keepMemories(w: &mut World) {
         w.the_mut::<PartitionManager>().sight.asksWhoSees = true
     }
+    /// The same in the middle of a game, before its next step.
+    pub fn keepMemoriesFromNowOn(w: &mut World) {
+        PartitionManager::beginsToRemember(w)
+    }
     /// What this player remembers and does not see: for `Viewer::remember`, when his viewer begins later than the game. Behind a `look`
     pub fn memories(&self, w: &World, player: u8) -> seen::World {
         let (rules, partition, ground) = (w.rules::<Rules>(), w.the::<PartitionManager>(), w.the::<ground::TerrainLogic>());

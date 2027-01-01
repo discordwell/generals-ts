@@ -30,6 +30,7 @@ import { abreast } from '../../net/abreast.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
 import { reached } from '../../net/reach.ts'
 import { Looker } from '../../net/looker.ts'
+import { runnerOf } from '../../net/runs.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { Partings } from '../../rust/line.ts'
@@ -363,7 +364,8 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   const names = [...new Set([...mods, ...ofFirst].map(nameOfMod))]
   LANRoomFile.note = isPlainRoom ? `Without your mod, since not everybody here has it: ${inShort(names)}.` : ''
   // 2027-01-01: asked for: in a room a mod stands only when all have the same.
-  if (withMods && names.length > 0) {
+  LANRoomFile.hasMod = withMods && names.length > 0
+  if (LANRoomFile.hasMod) {
     LANRoomFile.onOtherFiles = code => {
       LANRoomFile.onOtherFiles = null
       void settled().then(() => link.send('without mods', code))
@@ -514,7 +516,9 @@ function openLines(rooms: Rooms): void {
     const own = guest = GuestMatch.at(waysTo(G.TheLAN!.m_lobby.room!.code).map(way => way.replace(/line$/, `play/${match}`)), ticket, runDue, room, aside)
     own.before = usual
     besideMatch(own)
-    running.m_logicElsewhere = own.logic
+    const begins = (): void => void (running.m_logicElsewhere = own.logic)
+    if (G.TheNetwork?.isInGame()) own.onStart = begins
+    else begins()
     own.onEnd = () => {
       if (guest !== own) return
       guest = null
@@ -553,6 +557,7 @@ function tellRoom(): void {
     code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, hasPlace: room != null && room.me < SLOTS, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines && (!asksPass || room.values.get(PASS) === '1') || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
+    runs: room ? runnerOf(room) : null,
     isMany: G.TheLAN?.isMany() ?? false, isCrew: G.TheLAN?.isCrew() ?? false, canHaveMany: room != null && !isBeside && !G.TheLAN!.isCrew() && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, isSlow: isPlaying && room !== null && room !== undefined && G.TheLAN!.isSlow(), without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,

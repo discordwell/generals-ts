@@ -796,6 +796,23 @@ impl PartitionManager {
             }
         })
     }
+    /// Who sees each thing is asked from now on, in a game in which nobody has asked it so far. What is fixed and somebody has seen where it stands counts as seen a step ago: so whoever does not see it now keeps it in mind as it is now, since nobody knows
+    /// any more how it was when he saw it last.
+    pub fn beginsToRemember(w: &mut World) {
+        let things: Vec<Obj> = w.all().collect();
+        w.with(|p: &mut PartitionManager, w| {
+            let seen = |it: &Obj| if p.isFixed(*it) { p.sight.everSeen.get(it.place()).copied().unwrap_or(Players::NONE) } else { Players::NONE };
+            let mut all: Vec<[AtomicU64; 2]> = Vec::new();
+            all.resize_with(things.iter().map(|it| it.place() + 1).max().unwrap_or(0), Default::default);
+            for it in &things {
+                let Players(players) = seen(it);
+                all[it.place()] = [players as u64, (players >> 64) as u64].map(AtomicU64::new)
+            }
+            p.sight.newest = things.iter().map(|it| w.number(*it)).max().unwrap_or(0);
+            p.sight.seenBy[0] = all;
+            p.sight.asksWhoSees = true
+        })
+    }
     /// Who sees a thing now. The first line that fits counts, as docs/seen-only.md has it.
     pub fn whoSees(&self, w: &World, it: Obj) -> Players {
         let me = &w[it];

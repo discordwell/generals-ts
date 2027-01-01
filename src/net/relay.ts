@@ -4,6 +4,7 @@ import { fromBytes, Malformed, toBytes, toHex } from './bytes.ts'
 import { MOST_BESIDE, MOST_TOGETHER, type Neighbours } from './beside.ts'
 import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
+import { ONE_RUNS } from './runs.ts'
 import type { Referees } from './referee.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
@@ -99,6 +100,8 @@ export class Relay {
   beside: Beside | null = null
   /** Who plays matches for rooms with Anti-maphack. Null: nobody, and no room can have it. */
   machines: Machines | null = null
+  /** One of them plays every match of more than eight, and nobody has to choose it. */
+  oneRuns = ONE_RUNS
   /** Who plays games along that are worked out on each machine. Null: nobody. */
   referees: Referees | null = null
   private readonly rooms = new Map<string, Kept>()
@@ -151,7 +154,7 @@ export class Relay {
       const { kept, stream, size } = entries
       const { code } = kept.room
       if (this.rooms.has(code) || !code.startsWith(this.sign) || (isOld && kept.room.phase === 'room')) return null
-      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, referees: this.referees, neighbours: this.neighbours })
+      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, oneRuns: this.oneRuns, referees: this.referees, neighbours: this.neighbours })
       if (kept.isStanding) this.standing.set(code, room.games)
       for (const code of room.before) this.before.set(code, room)
       this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now, mendedAt: -Infinity })
@@ -319,7 +322,7 @@ export class Relay {
     const isStanding = this.standing.has(hello.code)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? this.byOldCode(hello.code, token) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
-    const member = kept.room.join(connection, token, hello, peer.address, now, hello.code === '' || (isStanding && peer.isOwner))
+    const member = kept.room.join(connection, token, hello, peer.address, now, hello.code === '' || (isStanding && peer.isOwner), peer.isOwner)
     if (typeof member === 'string') return this.close(connection, member, now)
     peer.room = kept.room
     peer.member = member
@@ -358,7 +361,7 @@ export class Relay {
   /** `main`: beside that one. */
   private add(code: string, address: string, maker: string, now: number, main: RelayRoom | null = null): Kept {
     const games = this.standing.get(code)
-    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees, neighbours: this.neighbours, main }), address, maker, madeAt: now, usedAt: now, mendedAt: -Infinity }
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, oneRuns: this.oneRuns, referees: this.referees, neighbours: this.neighbours, main }), address, maker, madeAt: now, usedAt: now, mendedAt: -Infinity }
     this.rooms.set(code, kept)
     return kept
   }

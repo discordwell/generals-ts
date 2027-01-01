@@ -33,9 +33,10 @@ import { dealt } from '../net/dealt.ts'
 import { startsIn } from '../net/beside.ts'
 import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
+import { runnerOf } from '../net/runs.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Army, type Closed, CREW, FILM, isSameWaiting, PARTS, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import { type Army, type Closed, CREW, FILM, isSameWaiting, PARTS, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, OTHER_GAME, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
@@ -103,7 +104,7 @@ export const LANRoomFile = {
     get(list: string): Promise<boolean>
   },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void; begins(): void }) => void) | null,
   /** Gets a battle that the host has saved, and how many seconds of it have been played. */
   onBattle: null as ((bytes: Uint8Array, seconds: number) => void) | null,
   /** It is not played after all. */
@@ -124,6 +125,8 @@ export const LANRoomFile = {
   hasRoomForMany: false,
   /** The relay makes no more rooms. The page says how one hosts oneself, with a link, which no window of the game can have. */
   onFull: null as (() => void) | null,
+  /** This player's rules are those of a mod, which no machine has that plays for all. */
+  hasMod: false,
   /** A game begins whose frames this page works out itself. */
   onBegin: null as ((game: LANGameInfo) => void) | null,
   /** What this player alone has to know when he comes in. */
@@ -438,12 +441,12 @@ export class LANRoom {
       this.OnGameStart(setup)
     }
     const { played } = this.m_lobby
-    if (played && played !== this.m_played && (played.game === 0 || (played.game === room.game && LANGameOptionsMenuFile.parentLanGameOptions && this.m_hasMap))) {
+    if (played && played !== this.m_played && (played.game === 0 || (played.game === room.game && (LANGameOptionsMenuFile.parentLanGameOptions || this.worksOut(room)) && this.m_hasMap))) {
       // It is said again whenever the line to the relay is a new one.
       const isAnother = played.match !== this.m_played?.match || played.ticket.some((byte, i) => byte !== this.m_played!.ticket[i])
       this.m_played = played
       if (played.game === 0) {
-        this.say(`${played.match === '' ? 'No machine is free to play the match.' : 'The machine cannot play this map.'}${!this.AmIHost() ? '' : played.match === '' ? ' Without Anti-maphack you can begin.' : ' Choose another one.'}`)
+        this.say(`${played.match === '' ? 'No machine is free to play the match.' : 'The machine cannot play this map.'}${!this.AmIHost() ? '' : runnerOf(room) ? ' Begin again, and every computer runs it for itself.' : played.match === '' ? ' Without Anti-maphack you can begin.' : ' Choose another one.'}`)
         LANRoomFile.endMatch?.()
       } else if (isAnother) this.OnMatch(room, played)
     }
@@ -1172,6 +1175,8 @@ export class LANRoom {
     this.m_shown = shown
     this.fillGame(this.m_room!)
     if (this.AmIHost() && phase === 'room' && this.isMany()) this.dealOut()
+    const other = RTS.GENERALS ? 'generals' : LANRoomFile.hasMod ? 'mod' : ''
+    if (this.AmIHost() && other !== (values.get(OTHER_GAME) ?? '')) this.tellFact(GAME, OTHER_GAME, other)
 
     // The places on another map are others.
     if (old?.values.has('map') && old.values.get('map') !== values.get('map') && me < SLOTS && this.mySeat()!.values.get('start')) this.RequestSole(me, 'start', -1)
@@ -1328,14 +1333,18 @@ export class LANRoom {
     return this.m_setup!.back !== null || phase === 'playing' || here.every(wants) || here.some(seat => seat.place === host && wants(seat))
   }
 
+  /** This page has worked out the match that runs in this room now, until a machine leads it (src/net/goesover.ts). */
+  private worksOut({ game }: Room): boolean { return this.m_setup?.game === game && (G.TheNetwork?.isInGame() ?? false) }
   /** A machine plays the match for all, and this page only shows what its player sees. */
   private OnMatch(room: Room, played: NonNullable<Lobby['played']>): void {
-    G.TheNetwork?.detach() // He may have watched this match so far, and has the army of a computer now.
+    const goesOver = this.worksOut(room), detach = (): void => G.TheNetwork?.detach()
+    if (!goesOver) detach() // He may have watched this match so far, and has the army of a computer now.
+    this.m_setup = null
     this.fillGame(room)
     this.writePreferences()
     this.m_without = null
     LANRoomFile.showMatch?.(played, {
-      game: this.m_currentGame, leave: () => this.m_lobby.leave(), lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), begins: detach, lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
       // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })

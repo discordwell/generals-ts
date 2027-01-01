@@ -2,6 +2,7 @@
 
 import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, USUAL_SLOTS, usualWaiting, type Waiting } from '../../net/protocol.ts'
+import type { Runner } from '../../net/runs.ts'
 import { codeIn } from '../../net/words.ts'
 import type { More } from './more.ts'
 import type { Asking } from '../../net/claims.ts'
@@ -205,6 +206,8 @@ export interface InRoom {
   isListed: boolean | null
   /** Whether a machine works the game out and tells each what he can see. Null: it does not, and there is none that could. */
   isHosted: boolean | null
+  /** Who works the match out, when it is one machine for all, or when they are more than eight: then there is nothing to choose. */
+  runs: Runner | null
   /** More than eight can play. */
   isMany: boolean
   /** All lead one army through a mission (crewroom.ts): how long they wait for whoever is gone is settled. */
@@ -244,6 +247,10 @@ export interface Room {
 const OFF = 'off'
 /** The name and its two lines are the owner's, word for word (2026-12-31): the second one where the host plays on the computer that plays the match for all. */
 const ANTI_MAPHACK_WORDS = ['Anti-maphack', 'The host runs the game and sends you only what you can see.', 'The host plays too and could see everything.'] as const
+/** Around his name. "Runs on Fred's computer" and "Runs on the server" are the owner's, word for word (2027-01-01). */
+const RUNS_ON: Readonly<Record<Runner['on'], readonly [before: string, behind: string]>> = {
+  person: ['Runs on ', "'s computer"], server: ['Runs on the server', ''], all: ["Runs on every player's computer", ''], nobody: ['This battle goes on when a server is free', ''],
+}
 /** Seconds by which those who watch a tournament see it later, so that nobody can tell a player anything of use. */
 const LATE = 180
 /** The ready set that fits most games. Whoever has chosen another one keeps it. */
@@ -433,15 +440,15 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('online', box.checked)
     canvas.focus()
   })
-  const shield = document.createElement('input')
+  const shield = document.createElement('input'), isOwnMachine = document.querySelector<HTMLMetaElement>('meta[name=machines]')?.content === 'own'
   shield.type = 'checkbox'
   const hosted = document.createElement('div')
   hosted.className = 'shield'
   const name = document.createElement('label')
   name.append(shield, ANTI_MAPHACK_WORDS[0])
   const line = document.createElement('small')
-  line.textContent = ANTI_MAPHACK_WORDS[document.querySelector<HTMLMetaElement>('meta[name=machines]')?.content === 'own' ? 2 : 1]
-  hosted.append(name, line)
+  const runs = Object.assign(document.createElement('span'), { innerHTML: '<span></span><bdi></bdi><span></span>' })
+  hosted.append(name, runs, line)
   shield.addEventListener('change', () => {
     link.send('anti-maphack', shield.checked)
     canvas.focus()
@@ -574,7 +581,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, isCrew: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, isMany: false, isCrew: false, canHaveMany: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     wait.element.hidden ||= now.isCrew
     tournament.hidden = wait.element.hidden || rules.now === null
@@ -617,8 +624,15 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     lookingOn.hidden = !now.canLookOn
     late.value = String(now.isLate)
     online.hidden = copy.hidden || now.isListed === null
-    hosted.hidden = copy.hidden || now.isHosted === null
-    line.hidden = !now.isHosted
+    hosted.hidden = copy.hidden || (now.isHosted === null && !now.runs)
+    name.hidden = now.runs !== null && now.isMany
+    runs.hidden = now.runs === null
+    if (now.runs) {
+      const [before, behind] = RUNS_ON[now.runs.on]
+      for (const [i, text] of [before, now.runs.name, behind].entries()) runs.children[i]!.textContent = text
+    }
+    line.hidden = now.runs ? !now.runs.plays : !now.isHosted
+    line.textContent = ANTI_MAPHACK_WORDS[now.runs || isOwnMachine ? 2 : 1]
     shield.checked = now.isHosted === true
     shield.disabled = !now.isHost
     box.checked = now.isListed === true

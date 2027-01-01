@@ -27,6 +27,7 @@
 #[cfg(all(panic = "abort", not(target_family = "wasm")))]
 compile_error!("A fault in the letters of one guest would end the match of all. rust/x builds this program so that it does not: `unwinds` in Cargo.toml");
 
+mod along;
 mod bytes;
 mod disk;
 mod faults;
@@ -202,6 +203,7 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
     let first = if isFirst && tries == 0 { Some(made(words)?) } else { None };
     let stand = stand::Stand {
         files: game::files(words.text("maps").map(Path::new)),
+        folders: folders(words.text("maps")),
         threads: Arc::new(Threads::from_environment()),
         other: words.text("other").map(Into::into),
         key: key(words)?,
@@ -216,6 +218,12 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket as &Ticket))
     }
     stand.run(net, first.map(|setup| ours::Next { setup, ..Default::default() }), isFirst)
+}
+
+/// As `line::Along` reads them: the maps lie among those of the game.
+pub(crate) fn folders(maps: Option<&str>) -> [Arc<dyn files::Disk>; 2] {
+    let [zeroHour, generals] = page::folders();
+    [maps.map_or(zeroHour.clone(), |maps| files::withMaps(zeroHour, files::Folder::new(maps))), generals]
 }
 
 fn again(words: &Words) -> Result<(), String> {
@@ -233,7 +241,7 @@ fn again(words: &Words) -> Result<(), String> {
         Some(log::Entry::State { step, rate, bytes, .. }) => {
             game.step(&[]);
             game.take(&bytes, rate)?;
-            Some(play::Before { step, stands: Vec::new(), absent: None })
+            Some(play::Before { step, stands: Vec::new(), absent: None, isAlong: false })
         }
         _ => None,
     };

@@ -39,6 +39,7 @@ pub fn start(Begins { threads, tries, follows }: Begins) {
     let run = move || {
         let stand = Stand {
             files: game::files(None),
+            folders: crate::folders(None),
             threads: Arc::new(Threads::new(threads)),
             other: None,
             key,

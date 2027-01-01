@@ -68,8 +68,10 @@ export const PARTS = 'parts'
 export const FILM = 'film'
 /** In a room beside another one, where nobody presses a button to begin: so many the host's map has room for. */
 export const ROOM_ON_MAP = 'places'
+/** What the host's page says of its game when no machine has it: 'generals', the first of the two games, or 'mod', one with rules of its own. Else ''. */
+export const OTHER_GAME = 'other'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
-export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS, LATECOMERS, PARTS, FILM])
+export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online', COLORS, STARTS, LATECOMERS, PARTS, FILM, OTHER_GAME])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
 /** The game's value that is '1' when the host works the game out and tells each player only what he can see. */
