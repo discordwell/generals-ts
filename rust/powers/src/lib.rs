@@ -129,6 +129,7 @@ pub fn fill() {
     });
     slots::OverchargeBehavior_isOverchargeActive
         .fill(|w, object| Object::findModule::<OverchargeBehavior>(w, object).is_some_and(|it| w[it].m_overchargeActive));
+    slots::RadiusDecalUpdate_createRadiusDecal.fill(RadiusDecalUpdate::createRadiusDecal);
     slots::StickyBombUpdate_transferBombs.fill(StickyBombUpdate::transferBombs);
     slots::Player_joinBattlePlans.fill(joinBattlePlans);
     slots::AIGroup_groupHackInternet.fill(|w, group, source| {

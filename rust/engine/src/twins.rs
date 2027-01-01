@@ -447,6 +447,7 @@ mod kind {
     pub const SCRIPT: u32 = 16;
     pub const NAMED: u32 = 20;
     pub const UPLINK: u32 = 17;
+    pub const GRID: u32 = 20;
     pub const RADAR: u32 = 18;
     // src/rust/dying.ts
     pub const SMOKE: u32 = 30;
@@ -589,6 +590,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Flash { who, by } => {
             begin(to, kind::FLASH);
             to.extend([who.0 as u32, by.0 as u32])
+        }
+        Seen::Grid { who, isOn, range, whole, frames } => {
+            begin(to, kind::GRID);
+            to.extend([who.0 as u32, *isOn as u32, range.to_bits(), whole.to_bits(), *frames])
         }
         Seen::Uplink { who, status, laser, at, scorch } => {
             begin(to, kind::UPLINK);

@@ -1,12 +1,13 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, SpecialPowerType, StaticNameKey,
+  AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, SpecialPowerType, StaticNameKey,
 } from '../engine/all.ts'
 
 /** What logic.ts reads the words with */
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18, STREAM = 19, HIDDEN = 50, ONCE = 51
+const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, GRID = 20, RADAR = 18, STREAM = 19, HIDDEN = 50, ONCE = 51
+const key_DynamicShroudClearingRangeUpdate = new StaticNameKey('DynamicShroudClearingRangeUpdate')
 const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate'), key_ProjectileStreamUpdate = new StaticNameKey('ProjectileStreamUpdate')
 const NOT_SHARED = 0xffffffff
 
@@ -122,6 +123,19 @@ export function readMore(kind: number, audience: number, player: number, words: 
     case ONCE: {
       const who = words.int, name = words.text, key = `${who} ${name}`
       if (!G.TheAudio!.isCurrentlyPlaying(loops.get(key) ?? 0)) loops.set(key, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      return true
+    }
+    case GRID: {
+      const thing = logic.findObjectByID(words.int), isOn = words.int !== 0, range = words.real, whole = words.real, frames = words.int
+      const module = thing?.findUpdateModule(key_DynamicShroudClearingRangeUpdate.key()) as DynamicShroudClearingRangeUpdate | null | undefined
+      if (!module) return true
+      if (!isOn) module.killGridDecals()
+      else {
+        if (!module.m_decalsCreated) module.createGridDecals(module.getDynamicShroudClearingRangeUpdateModuleData().m_gridDecalTemplate, 100, thing!.getPosition()!)
+        module.m_decalsCreated = true
+        Object.assign(module, { m_currentClearingRange: range, m_nativeClearingRange: whole, m_totalFrames: frames, m_stateCountDown: 0 })
+        module.animateGridDecals()
+      }
       return true
     }
     case RADAR: {

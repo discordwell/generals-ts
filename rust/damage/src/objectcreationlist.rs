@@ -97,6 +97,9 @@ fn create(w: &mut Now, ocl: ObjectCreationListRef, at: &At, to: Option<Coord3D>)
                     let order = AICommandParms::new(AICommandType::AICMD_ATTACK_POSITION, CommandSourceType::CMD_FROM_AI);
                     AIInterface::aiDoCommand(&mut him, ai, &AICommandParms { m_pos: to, m_intValue: d.m_numberOfShots, ..order })
                 }
+                if let Some(to) = to {
+                    RadiusDecalUpdate_createRadiusDecal(w, source, &d.m_deliveryDecalTemplate, d.m_deliveryDecalRadius, &to)
+                }
                 None
             }
             (ObjectCreationNugget::DeliverPayload(d), Some(source)) => to.and_then(|to| DeliverPayloadNugget_create(w, d, source, &at.pos, &to, true)),

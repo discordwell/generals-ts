@@ -12,6 +12,7 @@ import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { MOST } from '../src/rust/enhance.ts'
 import { openGame } from './play.ts'
+import { powers } from './thinpowers.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
@@ -489,6 +490,11 @@ const extra: typeof steps = {
     await wait(30)
     check((await state()) === 3, `${guns.length} guns fire at the ground beside its tower, and it breaks: its state is ${await state()} of 3`)
     await shot('broken')
+  },
+  /** Special powers by their buttons: a building taken, a particle cannon, a missile, battle plans. */
+  async powers() {
+    const [dozer] = await things('KINDOF_DOZER', true), { x, y } = (await look(dozer!))!
+    await powers({ game, look, lookAt, lookAround, onScreen, selectIt, click, wait, check, shot, said }, { x, y: y - 260 })
   },
   /** Over a bridge, and back to its middle: --map NAME --only bridge */
   async bridge() {

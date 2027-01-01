@@ -65,6 +65,8 @@ calls! {
     fn Object_isUsingAbility(w: &W, this: Obj, ability: SpecialPowerType) -> bool = false;
     // air
     /// DeliverPayloadNugget::create: planes that fly from the first place to the second with all that the nugget says. Without `createOwner` the object itself does.
+    /// RadiusDecalUpdate::createRadiusDecal and killWhenNoLongerAttacking, of an object that has one: a circle on the ground as long as it shoots there.
+    fn RadiusDecalUpdate_createRadiusDecal(w: &mut Now, obj: Obj, template: &RadiusDecalTemplate, radius: Real, pos: &Coord3D);
     fn DeliverPayloadNugget_create(w: &mut Now, nugget: &::rules::DeliverPayloadNugget, primaryObj: Obj, primary: &Coord3D, secondary: &Coord3D, createOwner: bool) -> Option<Obj> = None;
     /// If it is a plane that delivers: there, as its own module says. False if it is none.
     fn DeliverPayloadAIUpdate_deliverPayloadViaModuleData(w: &mut W, pos: &Coord3D) -> bool = false;

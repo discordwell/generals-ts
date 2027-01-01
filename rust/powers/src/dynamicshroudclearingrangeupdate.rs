@@ -23,8 +23,6 @@ use enums::*;
 use fields::fields;
 use object::*;
 
-pub const GRID_FX_DECAL_COUNT: usize = 30;
-
 fields! {
     #[derive(Clone)]
     pub struct DynamicShroudClearingRangeUpdate : UpdateModule, version 1 {
@@ -43,7 +41,8 @@ fields! {
         m_nativeClearingRange: Real, save;
         m_currentClearingRange: Real, save;
         m_state: DynamicShroudClearingRangeUpdate_DSCRU_STATE, state;
-        m_gridDecal: [RadiusDecal; GRID_FX_DECAL_COUNT], state;
+        /// The players see its grid, m_gridDecal.
+        m_hasGrid: bool, state;
     }
 }
 class!(DynamicShroudClearingRangeUpdate = classes::DYNAMIC_SHROUD_CLEARING_RANGE_UPDATE, private, is UpdateModule BehaviorModule);
@@ -64,6 +63,12 @@ impl DynamicShroudClearingRangeUpdate {
             it.m_nativeClearingRange = range
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
+        onDelete: Some(|w, this| {
+            let (who, isOn) = (w.getID(w.me().idx()), false);
+            if w[own::<Self>(this)].m_hasGrid {
+                show(w, Audience::Thing, Seen::Grid { who, isOn, range: 0.0, whole: 0.0, frames: 0 })
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 
@@ -74,7 +79,10 @@ impl DynamicShroudClearingRangeUpdate {
         let data = data::<DynamicShroudClearingRangeUpdateModuleData>(w, this.idx());
         let it = &mut w[this];
         if it.m_state == S::DSCRU_SLEEPING {
-            return UPDATE_SLEEP_FOREVER;
+            return if w.isExact() { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER };
+        }
+        if !it.m_decalsCreated {
+            (it.m_decalsCreated, it.m_hasGrid) = (true, !data.m_gridDecalTemplate.m_name.is_empty())
         }
         // The deadlines are unsigned: one that would lie before 0 is a very large number.
         let left = it.m_stateCountDown as u32;
@@ -87,6 +95,15 @@ impl DynamicShroudClearingRangeUpdate {
         } else if left <= it.m_growStartDeadline {
             it.m_state = S::DSCRU_GROWING
         }
+        // animateGridDecals, or killGridDecals
+        let isSeen = matches!(it.m_state, S::DSCRU_NOT_STARTED_YET | S::DSCRU_GROWING);
+        let (range, whole, steps) = (it.m_currentClearingRange, it.m_nativeClearingRange, it.m_totalFrames - it.m_stateCountDown);
+        if it.m_hasGrid && (isSeen || it.m_state != S::DSCRU_SHRINKING) {
+            it.m_hasGrid = isSeen;
+            let (who, frames) = (w.getID(me.idx()), (steps as Real / stepsPerFrame(w)) as u32);
+            show(w, Audience::Thing, Seen::Grid { who, isOn: isSeen, range, whole, frames })
+        }
+        let it = &mut w[this];
         let native = it.m_nativeClearingRange;
         match it.m_state {
             S::DSCRU_GROWING => {

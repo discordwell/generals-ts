@@ -82,6 +82,8 @@ pub enum Seen {
     Hidden { who: ObjectID, isHidden: bool },
     /// A sound by its name from a thing, if it does not still hear itself saying the same
     Once { name: AsciiString, who: ObjectID },
+    /// What looks around over a place lays a grid of light on the ground while it begins (DynamicShroudClearingRangeUpdate): so far of the whole it sees, and for so many of the original's frames it is at it.
+    Grid { who: ObjectID, isOn: bool, range: Real, whole: Real, frames: u32 },
     /// Something at a place that a player should look at: RadarEventType
     Radar { event: i32, who: ObjectID, pos: Coord3D },
     /// In the base of a player something is done: words, voices, floating numbers and marks on the radar are the page's (src/rust/base.ts). What `who`, `by` and `number` are says each kind.
