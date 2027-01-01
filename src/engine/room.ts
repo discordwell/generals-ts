@@ -87,7 +87,7 @@ export const LANRoomFile = {
 }
 
 /** For what the game has no text. */
-const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.' }
+const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', version: 'This page is older than the program of the host. Load it again.' }
 
 /** Once. */
 export function sayWhyClosed(): void {
@@ -615,7 +615,7 @@ export class LANRoom {
   OnClosed(reason = ''): void {
     const { closed } = this.m_lobby
     const wasShown = this.m_isShown
-    LANRoomFile.reason = reason || (closed && OWN_REASONS[closed]) || (closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'version' ? 'LAN:ErrorCRCMismatch' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone')
+    LANRoomFile.reason = reason || (closed && OWN_REASONS[closed]) || (closed === 'full' ? 'LAN:ErrorGameFull' : closed === 'busy' ? 'LAN:ErrorBusy' : 'LAN:ErrorGameGone')
     if (this.m_currentGame.isGameInProgress()) {
       // Behind the game comes its score, and then the menu, which sees that the room is gone.
       if (!this.m_isOver && G.TheNetwork) this.QuitGame()

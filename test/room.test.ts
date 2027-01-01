@@ -215,3 +215,12 @@ test('how far out the camera goes is what the host of the room has said, and nev
   }
   assert.deepEqual([reachWith(), reachWith('150'), reachWith('100'), reachWith('100000'), reachWith('')], [100, 150, 100, 150, 100])
 })
+
+test('whoever still has the page of an older program is told to load it again, and not that his game is another one', () => {
+  const { room } = roomOf(0, player(0, 'A'))
+  Object.assign(room, { m_currentGame: { isGameInProgress: () => true }, m_isOver: true })
+  Object.assign(room.m_lobby, { closed: 'version' })
+  room.OnClosed()
+  assert.match(LANRoomFile.reason, /Load it again/)
+  LANRoomFile.reason = ''
+})
