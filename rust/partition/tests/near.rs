@@ -372,3 +372,34 @@ fn for_a_weapon_that_touches_it_does_not_count_which_way_one_looks() {
         assert!(touches(&mut f, std::f32::consts::FRAC_PI_2), "{order:?}")
     }
 }
+
+/// The original looks for what such a weapon touches in the cells around it, and something large stands in fewer cells than it covers: so it may be found only when one is a good deal inside of it. In the fast order it is found where the two begin to touch.
+#[test]
+fn something_large_is_touched_as_late_as_the_original_finds_it() {
+    let found = [Order::Exact, FAST].map(|order| {
+        let mut f = Field::new(order, 1);
+        // As the field of all tests has them
+        let cell = 50.0;
+        let (a, b) = (f.all[0], f.all[1]);
+        for (it, radius) in [(a, 0.5 * cell), (b, 0.9 * cell)] {
+            f.w.now_nobody(|w| {
+                PartitionManager_unRegisterObject(w, it);
+                w[it].m_geometryInfo = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, false, 1.0, radius, radius);
+                PartitionManager_registerObject(w, it)
+            })
+        }
+        // Wherever in its cell the large one stands: how far apart are their middles when they touch first?
+        [0.0, 0.25, 0.5, 0.75].map(|part| {
+            let x = -900.0 + part * cell;
+            f.put(b, &Coord3D { x, y: -900.0, z: 0.0 }, 0.0);
+            let isTouched = |far: &i32| {
+                f.put(a, &Coord3D { x: x - *far as f32 / 100.0 * cell, y: -900.0, z: 0.0 }, 0.0);
+                partition::update(&mut f.w);
+                f.w.ask(|w| PartitionManager_doesCollide(w, a, b))
+            };
+            (0..150).rev().find(isTouched).unwrap()
+        })
+    });
+    assert!(found[1].iter().all(|far| (138..=140).contains(far)), "{found:?}");
+    assert!(found[0].iter().all(|far| *far <= 140) && found[0].iter().any(|far| *far < 130), "{found:?}")
+}
