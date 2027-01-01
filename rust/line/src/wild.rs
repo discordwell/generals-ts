@@ -534,12 +534,13 @@ fn maps() -> Vec<(String, usize)> {
 /// A game that follows from the number
 fn settingsOf(seed: u32, maps: &[(String, usize)], words: &Words) -> (String, Vec<u8>) {
     let dice = &mut Dice(math::unitrandom::mix(seed) as u64);
-    let total = [2, 2, 3, 4, 4, 6, 8][dice.next(7)];
-    let people = total - dice.next(3).min(total - 1);
+    let total = words.get("many").map_or_else(|| [2, 2, 3, 4, 4, 6, 8][dice.next(7)], |_| words.number("many", 0) as usize);
+    // Among many most are computers, and some people are there to go and to come back.
+    let people = if total > FEW_PLAYERS { total / 3 } else { total - dice.next(3).min(total - 1) };
     let fitting: Vec<&(String, usize)> = maps.iter().filter(|(_, count)| *count >= total).collect();
     let map = words.get("map").map_or_else(|| fitting[dice.next(fitting.len())].0.clone(), str::to_string);
     let teams = dice.chance(40) && total > 2;
-    let slots = (0..8).map(|at| {
+    let slots = (0..total.max(8)).map(|at| {
         let team = if teams { (at % 2) as i32 } else { -1 };
         if at < people {
             format!("Hrobot{at},0,0,TT,-1,-1,-1,{team},1")
@@ -551,7 +552,9 @@ fn settingsOf(seed: u32, maps: &[(String, usize)], words: &Words) -> (String, Ve
     });
     let slots = slots.collect::<Vec<_>>().join(":");
     let cash = [10000, 50000, 200000][dice.next(3)];
-    (format!("US=1;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;SR=0;SC={cash};O=N;S={slots}:;"), (0..people as u8).collect())
+    let pro = words.get("pro").map_or(String::new(), |rules| format!(":P{rules}"));
+    let text = format!("US=1;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;SR=0;SC={cash};O=N;S={slots}{pro}:;");
+    (start::withBalance(&text, words.get("balance")).unwrap_or_else(|error| panic!("{error}")), (0..people as u8).collect())
 }
 
 /// Each game is played by three machines: one thread, several from the end of every batch, and one that again and again goes on from the state of the first.
