@@ -3,6 +3,11 @@ if wants types; then
   npx tsc --noEmit -p . > "$out/tsc.txt" 2>&1 || bad types "$(grep -m3 error "$out/tsc.txt" || tail -3 "$out/tsc.txt")"
   took types
 fi
+# The folder that whoever hosts a game downloads. A page that waited for a build of the engine would wait here for minutes (tools/rust/built.ts), and what is in it does not count here.
+if wants download; then
+  NODE_TEST_CONTEXT=none timeout 300 node tools/host.ts build --unchecked > "$out/host.txt" 2>&1 || bad download "$(grep -m3 Error "$out/host.txt" || tail -3 "$out/host.txt")"
+  took download
+fi
 if wants ts:; then
   files=()
   while read -r file; do [ ! -e "$file" ] || files+=("$file"); done < <(tr ' ' '\n' <<< "$1" | sed -n 's/^ts:\([^:]*\):.*/\1/p' | sort -u)

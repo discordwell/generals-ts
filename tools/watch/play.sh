@@ -38,4 +38,9 @@ if wants room; then
   timeout 400 node tools/netrobot.ts "$Z" --lines 50/0,50/0 --in node --rust 1 --seconds 40 > "$out/room.txt" 2>&1 || bad room "$(grep -m2 -E 'Error' "$out/room.txt"; grep DIFFERENT "$out/room.txt" || tail -3 "$out/room.txt")"
   took room
 fi
+# Somebody who has nothing but the letters of a host, without a page
+if wants guest; then
+  timeout 500 node judge/guest.ts "$Z" > "$out/guest.txt" 2>&1 || bad guest "$(grep -m3 -E 'Error|error' "$out/guest.txt" || tail -3 "$out/guest.txt")"
+  took guest
+fi
 echo @done

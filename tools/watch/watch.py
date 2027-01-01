@@ -23,11 +23,11 @@ HERE = Path(__file__).resolve()
 TREE = Path(f"/tmp/mainwatch-{JOB[0]}-{os.getpid()}")
 #       part: (what its checks are called, and the folders on which they depend)
 PARTS = {
-    "ts": (("types", "ts:"), ("src", "test", "tools", "judge", "maps", "models", "package.json", "pnpm-lock.yaml", "tsconfig.json", "NOTICES.md", "docs", "rust")),
+    "ts": (("types", "download", "ts:"), ("src", "test", "tools", "judge", "maps", "models", "package.json", "pnpm-lock.yaml", "tsconfig.json", "NOTICES.md", "docs", "rust")),
     "rust": (("lint:", "rust:"), ("rust", "src", "tools", "models")),
     "wasm": (("wasm:",), ("rust", "src/rust", "tools", "judge")),
     "states": (("same", "states"), ("rust", "src/rust", "tools", "judge")),
-    "play": (("build", "thin:", "robot", "room"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),
+    "play": (("build", "thin:", "robot", "room", "guest"), ("rust", "src", "tools", "judge", "maps", "models", "package.json")),
 }
 # What takes long and seldom breaks has its turn no more often than so, in minutes.
 EVERY = {"states": 15}
