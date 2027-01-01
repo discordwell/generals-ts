@@ -18,6 +18,7 @@
 //   --empty             before it what this browser takes for an empty page
 //   --slow              two slow processors: each thread gets so much of one of this machine's as makes it one of a laptop's, by how fast this one is now (laptop/speed.ts, laptop/slowcores.ts; Linux, with sudo). Without it one
 //                       sees only what each thread needs
+//   --of 0.18           with --slow: one of its processors is so much of a quiet one of ours. Without it 0.36, as of a laptop of 2018 (docs/hosting.md, How old may a computer be)
 //   --takes 10          so many milliseconds the card takes for a picture: with 10 the better light neither goes nor comes, and the page keeps what it guesses for such a card
 //   --makers            also who has made what the card holds, and what the crate that draws keeps, and with --match which functions take the time, until it stands and then
 //   --out FILE          all numbers, for a program
@@ -43,7 +44,7 @@ import { Snapshot } from './laptop/heap.ts'
 import { mapsOf, partsOf, treeOf } from './laptop/inside.ts'
 import { below, megabytesOf, Peak, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { partOfLaptop, speedNow, UHD } from './laptop/speed.ts'
+import { LAPTOP, partOfLaptop, speedNow, UHD } from './laptop/speed.ts'
 import { describeProfile, matchOf, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
@@ -57,7 +58,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
-    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, dump: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false }, slow: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' }, before: { type: 'string' },
+    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, dump: { type: 'boolean', default: false }, empty: { type: 'boolean', default: false }, slow: { type: 'boolean', default: false }, of: { type: 'string', default: String(LAPTOP) }, profile: { type: 'boolean', default: false }, limit: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' }, before: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/laptop.ts FOLDER [options], see the head of this file')
@@ -65,7 +66,7 @@ const [width, height] = values.size.split('x').map(Number)
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
 
 const CORES = 2
-const part = values.slow ? partOfLaptop() : 1
+const part = values.slow ? partOfLaptop(Number(values.of)) : 1
 // An object, since a variable that only the function below fills is null for ever by the compiler's reckoning.
 const machine: { slow: SlowCores | null } = { slow: null }
 const sum = (list: { megabytes: number }[]): string => list.reduce((sum, { megabytes }) => sum + megabytes, 0).toFixed(0)

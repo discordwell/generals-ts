@@ -82,8 +82,8 @@ import type { News, Stream } from '../judge/pagerobot.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { USUAL } from '../src/browser/page/which.ts'
 import { Network, type Line } from './netns.ts'
-import { describeCourse, LAPTOP_PAGE, type Look, watchPage } from './laptop/inroom.ts'
-import { below, megabytesOf } from './laptop/processes.ts'
+import { describeCourse, LAPTOP_PAGE, type Look, type Weight, watchPage } from './laptop/inroom.ts'
+import { below, megabytesOf, threadsOf } from './laptop/processes.ts'
 import { type Beat, tellClock } from './laptop/relayclock.ts'
 import { SlowCores } from './laptop/slowcores.ts'
 import { LAPTOP, partOfLaptop } from './laptop/speed.ts'
@@ -556,7 +556,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     return child
   }
   mkdirSync(work, { recursive: true })
-  const pids = new Map<number, number>(), laptop = places.indexOf(LAPTOP_PLACE), beats: Beat[] = [], looks: Look[] = [], megabytes: { at: number; megabytes: number; speed: number }[] = []
+  const pids = new Map<number, number>(), laptop = places.indexOf(LAPTOP_PLACE), beats: Beat[] = [], looks: Look[] = [], weights: Weight[] = []
   let slow: SlowCores | null = null
   /** The programs of the players. One that ends by itself has failed. */
   const programs = new Map<number, ChildProcess>()
@@ -728,12 +728,18 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       lookedAt = now
     }, 50)
     const loads: number[] = [], began = Date.now()
+    /** How long each of his threads has worked by then. */
+    let worked = { at: 0, of: new Map<number, number>() }
     const weigh = laptop < 0 ? undefined : setInterval(() => {
       // A program of its own, or nobody here would hear anything meanwhile.
       spawn(process.execPath, [join(root, 'tools/laptop/speed.ts')], { stdio: ['ignore', 'pipe', 'inherit'] }).stdout.on('data', (text: Buffer) => {
-        const speed = parseFloat(String(text))
-        slow?.set(partOfLaptop(laptopOf().of, speed))
-        if (pids.has(laptop)) megabytes.push({ at: Date.now(), megabytes: below(pids.get(laptop)!).reduce((sum, { id }) => sum + megabytesOf(id), 0), speed })
+        const speed = parseFloat(String(text)), may = partOfLaptop(laptopOf().of, speed), at = Date.now()
+        slow?.set(may)
+        if (!pids.has(laptop)) return
+        const all = below(pids.get(laptop)!), now = new Map(all.flatMap(({ id }) => [...threadsOf(id)].map(([thread, { milliseconds }]) => [thread, milliseconds] as const)))
+        const spent = [...now].map(([thread, milliseconds]) => (milliseconds - (worked.of.get(thread) ?? milliseconds)) / (at - worked.at))
+        if (worked.at > 0) weights.push({ at, megabytes: all.reduce((sum, { id }) => sum + megabytesOf(id), 0), speed, may, busiest: Math.max(...spent), all: sum(spent) })
+        worked = { at, of: now }
       })
     }, 20_000)
     const watch = setInterval(() => {
@@ -795,7 +801,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     for (const i of values.hosted ? MACHINES.keys() : []) if (existsSync(join(work, `machine-${i}-past`))) cpSync(join(work, `machine-${i}-past`), join(kept, `machine-${i}-past`), { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
     if (different.length > 0 || values.keep || values.profile) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && file.name !== 'key' && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
-    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, ...(values.war && { course: describeCourse({ beats, looks, laptop, began, megabytes }), beats, looks }), relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest },
+    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, ...(values.war && { course: describeCourse({ beats, looks, laptop, began, weights }), beats, looks }), relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest },
       apart, otherOrders: scene.back ? [] : whoHasOthers(orders), tookStates: statesTaken, heardDiffers, closedLines, happened, engines: [...engines], ...(values.hosted && { machineSaid, anew, sent, scores: [...scores] }) }
   } finally {
     programs.clear()
