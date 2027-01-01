@@ -137,6 +137,10 @@ test('a mistake in an event says its line and what was meant', () => {
   for (const [events, what] of wrong) assert.match(mistakesOf(events).join('\n'), what, events)
 })
 
+test('a place or a player called like something of the language that this is written in is a mistake as any other', () => {
+  for (const word of ['constructor', 'toString', '__proto__']) for (const events of [`"A": { at: 1, for: "each player", reveal: "${word}" }`, `"A": { at: 1, for: "${word}", say: "x" }`, `"A": { at: 1, ${word}: 1, say: "x" }`, `"A": { when: { ${word}: 1 }, say: "x" }`]) assert.equal(mistakesOf(events).length, 1, events)
+})
+
 test('a list from somebody who means ill does no more than events can', () => {
   const list = (...lines: string[][]): string => writeChanges({ name: 'x', version: '1', text: '', all: [['army', 'A', 'ffffff'], ...lines].map(([does, ...words]) => ({ does, words })) as never })
   const script = (...lines: string[][]): string => list(['script', 'Pack.a', '', 'again'], ...lines)
@@ -149,4 +153,22 @@ test('a list from somebody who means ill does no more than events can', () => {
   ]
   for (const text of ill) assert.match(whyNot(text) ?? 'IT IS TAKEN', /^no set says this/, text)
   assert.match(whyNot('B1*x*1|do')!, /no set that this program knows/)
+
+  // Who makes somebody asks how many of these there are. Whoever is called calls nobody. And no line stands for each player three times over.
+  const team = ['team', 'Pack.t', '', 'PackArmy', 'Ghost', '0', '', '', ''], make = ['do', 'CREATE_REINFORCEMENT_TEAM', 'Pack.t', 'Pack.p 1'], room = (thing: string, most = '50', side = 'PackArmy'): string[] => ['if', 'PLAYER_HAS_OBJECT_COMPARISON', side, '0', most, thing]
+  const named = (name: string, how: string, ...lines: string[][]): string[][] => [['script', name, '', how], ['if', 'CONDITION_TRUE'], ...lines], calls = (name: string): string[] => ['do', 'CALL_SUBROUTINE', name]
+  const fine = [
+    list(team, ...named('Pack.a', 'again', room('Ghost'), make)), list(team, ...named('Pack.l', 'once', ['do', 'OBJECTLIST_ADDOBJECTTYPE', 'Pack.list1', 'Ghost']), ...named('Pack.a', 'again', room('Pack.list1'), make)),
+    list(...named('Pack.a', 'again', calls('Pack.b'), calls('Pack.b')), ...named('Pack.b', 'called', ['do', 'VICTORY'])), list(team, ...named('Pack.a', 'again', room('Ghost'), ['or'], room('Ghost'), make)),
+  ]
+  for (const text of fine) assert.equal(whyNot(text), null, text)
+  const endless = [
+    list(team, ...named('Pack.a', 'again', room('Ghost'), ['or'], ['if', 'CONDITION_TRUE'], make)), list(team, ...named('Pack.a', 'again', room('Hut'), make)), list(team, ...named('Pack.a', 'again', room('Ghost', '50', 'player<player>'), make)), list(team, ...named('Pack.a', 'again', room('Pack.list1'), make)), list(...named('Pack.a', 'again', room('Ghost'), make)),
+    list([...team.slice(0, 6), 'Pack.b', '', ''], ...named('Pack.b', 'called', room('Ghost'), make)), list(...named('Pack.a', 'called', calls('Pack.a'))), list(...named('Pack.a', 'called', calls('Pack.b')), ...named('Pack.b', 'called', calls('Pack.a'))),
+    list(...named('Pack.a', 'again', calls('Pack.b')), ...named('Pack.b', 'called', calls('Pack.c')), ...named('Pack.c', 'called', ['do', 'VICTORY'])), list(...named('Pack.a', 'again', calls('Pack.nobody'))), list(...named('Pack.a', 'again'), ...named('Pack.a', 'called')),
+    script(['if', 'CONDITION_TRUE'], ['do', 'DISPLAY_TEXT', 'PACK:x a=<enemy> b=<ally>']), script(['do', 'OBJECTLIST_ADDOBJECTTYPE', 'Hut', 'Ghost']), list(['script', 'Pack.a', 'player', 'again'], ...Array.from({ length: 600 }, () => ['do', 'PLAYER_GIVE_MONEY', 'player<enemy>', '5'])),
+    list(...Array.from({ length: 1100 }, (_, i) => ['place', `Pack.p${i}`, 'map:50:50', '100', '0,0', '1,1'])), list(...Array.from({ length: 2100 }, (_, i) => ['area', `Pack.p${i}`, 'map:50:50', '100'])),
+    list(...Array.from({ length: 50 }, (_, i) => [[...team.slice(0, 1), `Pack.t${i}`, ...team.slice(2, 4), `T${i}`, ...team.slice(5)], ...named(`Pack.a${i}`, 'again', room(`T${i}`, '500'), ['do', 'CREATE_REINFORCEMENT_TEAM', `Pack.t${i}`, 'Pack.p 1'])]).flat()),
+  ]
+  for (const text of endless) assert.match(whyNot(text) ?? 'IT IS TAKEN', /^no set says this/, text.slice(0, 300))
 })

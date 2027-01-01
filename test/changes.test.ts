@@ -46,7 +46,7 @@ test('a thing is changed also for whoever does not ask for its last override', (
 
 test('a new thing is a copy of its own, and is gone afterwards', () => {
   const before = counts()
-  applyChanges("B1*a*1|'*PACK:Mage*M%C3%A4ge|+*Object*Mage*Soldier|=*Object*Mage**DisplayName*PACK:Mage|=*Object*Mage**BuildCost*900|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut")
+  applyChanges("B1*a*1|'*PACK%3AMage*M%C3%A4ge|+*Object*Mage*Soldier|=*Object*Mage**DisplayName*PACK%3AMage|=*Object*Mage**BuildCost*900|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut")
   assert.deepEqual([look('Mage'), look('Soldier'), thing('Mage').getDisplayName(), thing('Mage').m_prereqInfo.length], [{ ...AS_MADE, cost: 900 }, AS_MADE, 'Mäge', 2])
   assert.notEqual(thing('Mage').getTemplateID(), thing('Soldier').getTemplateID())
   applyChanges('')
@@ -126,8 +126,8 @@ test('a list from somebody who means ill is refused with a word, whatever it cal
 test('a list made by hand cannot say what those who are asked to play with it would not hear of', () => {
   const hidden: [string, string][] = [
     ['a button is gone', '=*CommandSet*Bar**1*Nothing'], ['a button trains somebody else', '=*CommandButton*Train**Object*Archer'], ['a new button for somebody who is there', '+*CommandButton*B*Train|=*CommandButton*B**Object*Archer|=*CommandSet*Bar**2*B'],
-    ['somebody has the name of another', '=*Object*Soldier**DisplayName*OBJECT:Archer'], ['he is small', '=*Object*Soldier**Scale*0.2'], ['he has other buttons', '=*Object*Soldier**CommandSet*Bar'], ['he has no weapon', '=*Object*Soldier**WeaponSet*Conditions = None'],
-    ['all with this weapon', '=*Weapon*Gun**PrimaryDamage*99'], ['the weapon of another', '>*Weapon*Soldier*Gun*Bow'], ['a word of the game', "'*OBJECT:Soldier*Archer"], ['a magazine of none', '+*Weapon*Gun_1b*Gun|=*Weapon*Gun_1b**ClipSize*0.99'],
+    ['somebody has the name of another', '=*Object*Soldier**DisplayName*OBJECT%3AArcher'], ['he is small', '=*Object*Soldier**Scale*0.2'], ['he has other buttons', '=*Object*Soldier**CommandSet*Bar'], ['he has no weapon', '=*Object*Soldier**WeaponSet*Conditions = None'],
+    ['all with this weapon', '=*Weapon*Gun**PrimaryDamage*99'], ['the weapon of another', '>*Weapon*Soldier*Gun*Bow'], ['a word of the game', "'*OBJECT%3ASoldier*Archer"], ['a magazine of none', '+*Weapon*Gun_1b*Gun|=*Weapon*Gun_1b**ClipSize*0.99'],
   ]
   for (const [what, line] of hidden) assert.match(whyNot(`B1*a*1|${line}`) ?? 'taken', /^no set says this/, what)
 })

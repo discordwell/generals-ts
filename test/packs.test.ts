@@ -63,7 +63,7 @@ test('a list stands in the settings of a game, and comes out of them as it was',
 
 test('a list that is none is refused', () => {
   const list = writeChanges(CHANGES)
-  for (const wrong of ['', 'B1', 'B2*a*1', 'B1*a*1|', 'B1*a*1|=*Object*x', 'B1*a*1|+*Wings*a*b', "B1*a*1|'*a*%G0", "B1*a*1|'*a*%ff%ff", "B1*a*1|'*a*%2", 'B1*a*1|<*-1*a', 'B1*a*1|<*2', 'B1*a*1|constructor*a', `B1*a*1|@*a*1*${'0'.repeat(64)}`, `B1*a*1|@*a/b*1*${'0'.repeat(63)}`, `B1*a*1|@*a/../b*1*${'0'.repeat(64)}`, 'B1*a*1|^*Wings*a*model*b.glb', `B1*${'a'.repeat(61)}*1`, `B1*a*1${'|-*Object*a'.repeat(MOST.changes + 2)}`, `${list}|x`]) {
+  for (const wrong of ['', 'B1', 'B2*a*1', 'B1*a*1|', 'B1*a*1|=*Object*x', 'B1*a*1|+*Wings*a*b', "B1*a*1|'*a*%G0", "B1*a*1|'*a*%ff%ff", "B1*a*1|'*a*%2", "B1*a*1|'*a*b:c", "B1*a*1|'*a*b;c", 'B1*a*1|<*-1*a', 'B1*a*1|<*2', 'B1*a*1|constructor*a', `B1*a*1|@*a*1*${'0'.repeat(64)}`, `B1*a*1|@*a/b*1*${'0'.repeat(63)}`, `B1*a*1|@*a/../b*1*${'0'.repeat(64)}`, 'B1*a*1|^*Wings*a*model*b.glb', `B1*${'a'.repeat(61)}*1`, `B1*a*1${'|-*Object*a'.repeat(MOST.changes + 2)}`, `${list}|x`]) {
     assert.equal(readChanges(wrong), null, wrong.slice(0, 60))
   }
   for (let at = 0; at < list.length; at++) readChanges(list.slice(0, at)) // and none of them throws

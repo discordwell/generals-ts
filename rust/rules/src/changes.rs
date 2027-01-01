@@ -96,7 +96,8 @@ fn plain(part: &[u8]) -> Result<Vec<u8>> {
                 out.push((high * 16 + low) as u8);
                 &after[2..]
             }
-            (b'%', ..) => return error("INI_INVALID_DATA", "a list of changes that is broken"),
+            // A list that somebody reads as a whole would end here in the settings of a game.
+            (b'%' | b':' | b';', ..) => return error("INI_INVALID_DATA", "a list of changes that is broken"),
             _ => {
                 out.push(c);
                 after

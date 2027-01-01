@@ -36,7 +36,7 @@ pub(crate) const ACTIONS: &[(&str, &[Place])] = &[
     ("SET_TIMER", &[Place::Counter, Place::Number(0, 108000)]),
     ("STOP_TIMER", &[Place::Counter]),
     ("CALL_SUBROUTINE", &[Place::Script]),
-    ("OBJECTLIST_ADDOBJECTTYPE", &[Place::Name, Place::Thing]),
+    ("OBJECTLIST_ADDOBJECTTYPE", &[Place::List, Place::Thing]),
     ("CREATE_REINFORCEMENT_TEAM", &[Place::Team, Place::Way]),
     ("TEAM_FOLLOW_WAYPOINTS", &[Place::Team, Place::Path, Place::Number(0, 1)]),
     ("MOVE_TEAM_TO", &[Place::Team, Place::Way]),

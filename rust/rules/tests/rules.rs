@@ -150,7 +150,7 @@ fn a_list_makes_new_things_out_of_those_that_are_there() {
     let list = "B1*A test %2A %7C*2|@*somebody/wizards*1.2*0123|~*what its author has written|+*Object*Mage*Soldier|^*Object*Mage*model*mage.glb|+*Weapon*Gun.1*Gun|=*Weapon*Gun.1**PrimaryDamage*25|>*Weapon*Mage*Gun*Gun.1|+*Armor*Skin.1*Skin|\
         =*Armor*Skin.1**Armor*FLAME 10%25|>*Armor*Mage*Skin*Skin.1|+*Locomotor*Feet.1*Feet|=*Locomotor*Feet.1**Speed*60|>*Locomotor*Mage*Feet*Feet.1|#*Mage*AutoHealBehavior*Heals|\
         =*Object*Mage*Heals*HealingAmount*5|=*Object*Mage**Prerequisites*Object = Hut,Object = Soldier Hut|+*CommandButton*Button_2*Button_1|=*CommandButton*Button_2**Object*Mage|\
-        =*CommandSet*Buttons**2*Button_2|'*Name:Mage*M%C3%A4ge|-*Object*Hut|<*2*Mage*Soldier";
+        =*CommandSet*Buttons**2*Button_2|'*Name%3AMage*M%C3%A4ge|-*Object*Hut|<*2*Mage*Soldier";
     let changes = Changes::read(list.as_bytes()).unwrap();
     assert_eq!((&changes.name[..], &changes.version[..], changes.all.len()), ("A test * |", "2", 19));
     rules.change(&changes.all).unwrap();
@@ -170,6 +170,16 @@ fn a_list_makes_new_things_out_of_those_that_are_there() {
     assert_ne!(rules.thing(mage).m_templateID, rules.thing(soldier).m_templateID);
     assert_eq!(rules.TheGameText.find(b"Name:Mage"), None, "there are no texts at all in this test");
     assert!(rules.TheBans.things == [hut] && rules.TheBans.limits == [(2, vec![mage, soldier])]);
+}
+
+/// What test/spoil.test.ts has written down, made by chance: whoever plays for a room refuses what the pages of the others refuse.
+#[test]
+fn both_engines_take_the_same_lists_of_events() {
+    for row in include_str!("eventlists.txt").lines() {
+        let (is, list) = row.split_once(' ').unwrap();
+        let taken = Changes::read(list.as_bytes()).and_then(|changes| Rules::default().change(&changes.all));
+        assert_eq!(taken.is_ok(), is == "yes", "{:?}: {list}", taken.err().map(|error| error.to_string()))
+    }
 }
 
 #[test]
@@ -197,6 +207,8 @@ fn a_list_that_is_broken_is_refused_and_stops_nothing() {
         "B1*a*1|+*Wings*a*b",
         "B1*a*1|'*a*%G",
         "B1*a*1|'*a*%2",
+        // The settings of a game would end here.
+        "B1*a*1|'*a*b:c",
         "B1*a*1|<*many*a",
         "B1*a*1|^*Wings*a*model*b.glb",
         "P1",

@@ -133,6 +133,10 @@ const groupIn = (node: Node, what: string): readonly Entry[] => (node.is === 'gr
 const eachOf = (node: Node): readonly Node[] => (node.is === 'list' ? node.all : [node])
 const plainName = (text: string): string => text.toLowerCase().replace(/^the /, '').trim()
 
+/** Places of each map */
+const KNOWN = new Map([['middle', 'map:50:50'], ['center', 'map:50:50'], ['middle of the map', 'map:50:50'], ['north', 'map:50:94'], ['south', 'map:50:6'], ['west', 'map:6:50'], ['east', 'map:94:50']])
+const FOR_WHOM = new Map([['each player', 'player'], ['everybody', 'player'], ['each human', 'human'], ['each computer', 'computer'], ['the game', '']])
+
 class Compiler {
   private readonly find: (line: number, name: string) => readonly Found[]
   private readonly tell: (mistake: Mistake) => void
@@ -314,7 +318,7 @@ class Compiler {
     if (/^(?:his|its|their) (?:start|base)$/.test(word)) return his('way')
     if (/^(?:in front of|before) (?:his|its|their) base$/.test(word)) return his('front:220')
     if (/^edge (?:near|behind|of) (?:his|its|their) (?:start|base)$/.test(word)) return his('edge')
-    return { middle: 'map:50:50', center: 'map:50:50', 'middle of the map': 'map:50:50', north: 'map:50:94', south: 'map:50:6', west: 'map:6:50', east: 'map:94:50' }[word] ?? null
+    return KNOWN.get(word) ?? null
   }
   /** Where that is, with the distance of its edge from the middle */
   private placeOf(node: Node, me: Whom): { where: string; half: number; isHis: boolean } {
@@ -472,7 +476,7 @@ class Compiler {
     }), times = of('times') && numberIn(of('times')!, [1, 10000], 'times', true)
     if (when === undefined && at === undefined && every === undefined) wrong(line, `"${name}" has to say at which second, every how many seconds or when it happens`)
     const isOfTeam = when?.is === 'group' && when.all.some(one => one.name === 'enters' || one.name === 'dies')
-    const said = of('for'), whose = !said ? (when && !isOfTeam && this.isAboutPlayers(when) ? 'player' : '') : ({ 'each player': 'player', everybody: 'player', 'each human': 'human', 'each computer': 'computer', 'the game': '' } as Record<string, string>)[textIn(said, 'for')] ?? wrong(said.line, 'for is "each player", "each human", "each computer" or "the game"')
+    const said = of('for'), whose = !said ? (when && !isOfTeam && this.isAboutPlayers(when) ? 'player' : '') : FOR_WHOM.get(textIn(said, 'for')) ?? wrong(said.line, 'for is "each player", "each human", "each computer" or "the game"')
     const me: Whom = whose === '' ? null : 'me', event: Event = { name, id, whose, me, isOfTeam, isDeath: isOfTeam && eachOf(when!).some(one => one.is === 'group' && one.all.some(({ name }) => name === 'dies')), isLater: after !== undefined, scripts: 0 }, own = me === 'me' ? '.<me>' : '', go = `${id}.go${own}`, clock = `${id}.clock${own}`
     this.events.push(event)
     const goes: Words = ['FLAG', go, 1], starts: Words[] = [['SET_FLAG', go, 1], ['SET_FLAG', `${id}.done${own}`, 1]]

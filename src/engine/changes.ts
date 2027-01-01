@@ -49,7 +49,8 @@ const utf8 = new TextEncoder()
 /** Stands in the settings of a game behind its slots, so nothing of it means something there or here. */
 const plain = (part: string): string => [...utf8.encode(part)].map(c => (/[\w .+/=,()<>&!?-]/.test(String.fromCharCode(c)) && c < 0x80 ? String.fromCharCode(c) : `%${c.toString(16).toUpperCase().padStart(2, '0')}`)).join('')
 function again(part: string): string | null {
-  if (/%(?![\dA-F]{2})|[^\x20-\x7e]/.test(part)) return null
+  // In the settings of a game : and ; would be the end of it, so what is read here would not be what is played: writeChanges writes them in the other form.
+  if (/%(?![\dA-F]{2})|[^\x20-\x7e]|[:;]/.test(part)) return null
   try {
     return decodeURIComponent(part)
   } catch {
