@@ -34,7 +34,7 @@ struct Blocks {
     atPeak: Owners,
 }
 fn markOf(at: usize) -> &'static AtomicU8 {
-    &MARKS[(at >> 4).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 48]
+    &MARKS[((at as u64 >> 4).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 48) as usize]
 }
 fn byOwner(live: &BTreeMap<usize, (usize, Backtrace)>) -> Owners {
     let mut all = Owners::new();
