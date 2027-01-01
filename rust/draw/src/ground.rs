@@ -27,10 +27,13 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
+use crate::enhance_desert;
 use crate::enhance_green::{self, Land};
 use crate::enhance_ground::{self, Dust, Own};
 use crate::enhance_holes::{self, Hole, Holes};
+use crate::enhance_lain::Lying;
 use crate::enhance_light::{self, FINE};
+use crate::enhance_roads::Roads;
 use crate::enhance_shore;
 use crate::enhance_snow::{self, Winter};
 use crate::enhance_tracks::Pressed;
@@ -65,6 +68,7 @@ const SUN: u32 = 1; // a Sun and the lamps of the map, Lights
 const CELLS: u32 = 2; // the first column and row, how many of them; the heights of all their corners, a byte each, filled up to whole words; the cells
 const STRETCHED: u32 = 3; // the first one, how many; four places in the texture for each
 const THIRDS: u32 = 4; // how many; a Third for each, by rows. The old ones are gone.
+const ROADS: u32 = 8; // how many; for each cell of the map with road on it what enhance_roads.rs says
 const BURNT: u32 = 7; // how many, and whether they have just happened; a Hole of enhance_holes.rs for each
 const OWN: u32 = 5; // how many tiles the map has; a Class of enhance_ground.rs for each. Before the cells
 const WET: u32 = 6; // for each corner a byte, filled up to whole words: how high the water above it stands, in steps, or 0
@@ -137,6 +141,7 @@ struct Third {
 }
 impl Plain for Third {}
 impl Plain for [u32; 4] {}
+impl Plain for [u32; 2] {}
 
 /// Which of the ground
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,7 +176,7 @@ impl Plain for Turn {}
 struct Program {
     number: u32,
     /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, of `lively` in enhance_ground.rs, and of the ways to the tracks in enhance_tracks.rs and to the holes in enhance_holes.rs
-    places: [i32; 10],
+    places: [i32; 11],
 }
 
 /// What a program is told: `said` in the shader
@@ -201,6 +206,13 @@ fn add(all: &mut Vec<Rect>, new: Rect) {
         let whole = all.iter().fold(new, |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
         *all = vec![whole];
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Loose {
+    No,
+    Snow,
+    Sand,
 }
 
 pub struct Ground {
@@ -250,7 +262,10 @@ pub struct Ground {
     programs: [[[[[Option<Program>; 2]; 2]; 3]; 3]; 3],
     pub own: Own,
     pub winter: Winter,
+    /// The colour of this map's sand, if it has any
+    pub sand: Option<Vector>,
     pub holes: Holes,
+    pub roads: Roads,
     /// The picture of those in sight
     pub hollow: Pressed,
     /// What the trees in this picture throw onto the ground: enhance_green.rs
@@ -292,6 +307,10 @@ impl Ground {
                         }
                     }
                 }
+                ROADS => {
+                    let count = from.word()? as usize;
+                    ground.roads.tell(from.rows::<[u32; 2]>(count)?);
+                }
                 WET => {
                     ground.wet = from.words(ground.heights.len().div_ceil(4))?.iter().flat_map(|word| word.to_le_bytes()).collect();
                     gl::delete_texture(ground.shore);
@@ -323,17 +342,17 @@ impl Ground {
         let (corners, cells) = (texture(gl::RGBA8, columns, rows), texture(gl::RGBA32UI, columns - 1, rows - 1));
         let mut stretched = Table::new(STRETCHED_A_ROW as u32 * 2, gl::RGBA32F);
         stretched.grow(1);
-        let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes) = match old {
+        let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes, roads) = match old {
             Some(mut old) => {
                 old.holes.clear();
                 for texture in [old.corners, old.cells, old.stretched.texture, old.shore] {
                     gl::delete_texture(texture);
                 }
-                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next(), old.winter, old.holes)
+                (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next(), old.winter, old.holes, old.roads.next())
             }
             None => {
                 let (arrays, buffers) = arrays();
-                (arrays, buffers, Default::default(), Own::default(), Winter::default(), Holes::default())
+                (arrays, buffers, Default::default(), Own::default(), Winter::default(), Holes::default(), Roads::default())
             }
         };
 
@@ -368,7 +387,9 @@ impl Ground {
             programs,
             own,
             winter,
+            sand: None,
             holes,
+            roads,
             hollow: Pressed::default(),
             grown: Pressed::default(),
             land: Land::default(),
@@ -516,11 +537,17 @@ impl Ground {
         }
     }
 
-    /// How much snow lies on this map, and where
-    fn look_for_snow(&mut self) {
+    /// How much snow and how much sand lies on this map, and where
+    fn look_at_kinds(&mut self) {
         if std::mem::take(&mut self.is_unknown) {
-            let snow = self.own_cells.iter().filter(|cell| self.own.is_snow(cell[3] >> 8 & 255)).count();
-            self.winter.begin(&self.head, &self.heights, snow as f32 / self.own_cells.len() as f32);
+            let mut counts = [0; 256];
+            self.own_cells.iter().for_each(|cell| counts[(cell[3] >> 8 & 255) as usize] += 1);
+            let part = |is: fn(&Own, u32) -> bool| {
+                (0..256).filter(|&class| is(&self.own, class)).map(|class| counts[class as usize]).sum::<usize>() as f32 / self.own_cells.len() as f32
+            };
+            self.winter.begin(&self.head, &self.heights, part(Own::is_snow), part(Own::is_dry));
+            self.sand = self.own.sand(|class| counts[class as usize]);
+            self.roads.look_again();
         }
     }
 
@@ -533,17 +560,48 @@ impl Ground {
         (between(row) * (1.0 - up) + between(row + 1) * up) * step
     }
 
-    /// Whether there is snow at this place of the map
-    pub fn has_snow(&self, [x, y]: [f32; 2]) -> bool {
+    /// What hangs in the air for a while where somebody drives or shoots: None if nothing does, and in it None for snow, or the colour of dust and how much there is of it
+    pub fn hangs(&self, place: Vector) -> Option<Option<(Vector, f32)>> {
+        match self.dust_at(place)? {
+            Dust { much: None, .. } => Some(None),
+            Dust { colour, hangs, .. } => (hangs > 0.0).then_some(Some((colour, hangs))),
+        }
+    }
+
+    /// What lies so loose at this place of the map that the wind moves it
+    pub fn loose(&self, place: [f32; 2]) -> Loose {
+        let class = self.class_here(place);
+        if self.own.is_snow(class) {
+            Loose::Snow
+        } else if self.own.is_sand(class) {
+            Loose::Sand
+        } else {
+            Loose::No
+        }
+    }
+
+    /// The class of what one sees at this place of the map, 0 if there is none
+    fn class_here(&self, [x, y]: [f32; 2]) -> u32 {
         let Head { columns, rows, border, cell, .. } = self.head;
         let [x, y] = [x, y].map(|k| k / cell + border as f32);
         if !(x >= 0.0 && y >= 0.0 && x < (columns - 1) as f32 && y < (rows - 1) as f32) {
-            return false;
+            return 0;
         }
         let [_, _, covers, last] = self.own_cells[(y as u32 * (columns - 1) + x as u32) as usize];
         // What covers more than half of it
         let is_second = (0..4).map(|corner| covers >> (8 * corner) & 255).sum::<u32>() > 510;
-        self.own.is_snow(last >> if is_second { 16 } else { 8 } & 255)
+        last >> if is_second { 16 } else { 8 } & 255
+    }
+
+    /// What lies on things here
+    pub fn lying(&self) -> Lying {
+        if self.winter.is_cold() {
+            Lying::Snow
+        } else if self.winter.is_sandy() && self.sand.is_some() {
+            Lying::Sand
+        } else {
+            Lying::Nothing
+        }
     }
 
     /// The light on level ground
@@ -642,7 +700,7 @@ impl Ground {
             return None;
         }
         if self.wet.get((row as u32 * columns + column as u32) as usize).is_some_and(|&wet| wet != 0) {
-            return Some(Dust { colour: SPRAY, much: Some(1.0), lumps: 1.0 });
+            return Some(Dust { colour: SPRAY, much: Some(1.0), lumps: 1.0, hangs: 0.0 });
         }
         let [_, _, covers, last] = self.own_cells[(row as u32 * (columns - 1) + column as u32) as usize];
         let first = self.own.dust(last >> 8 & 255);
@@ -817,7 +875,7 @@ impl Ground {
         let is_own = part != Part::Bare && self.own.is_on(enhance);
         if is_own {
             self.join_kinds();
-            self.look_for_snow();
+            self.look_at_kinds();
         }
         let winter = if is_own {
             let snow = self.own.snow_layer().filter(|_| enhance.has(0, Without::Snow));
@@ -901,6 +959,9 @@ impl Ground {
                 let [across, up, [x, y, z, _]] = self.grown.way;
                 let [a, b, c] = self.land.said(&self.heights, step, &self.own, enhance.lively, self.sun.level(), self.sun.towards()[2]);
                 gl::uniform4fv(program.places[9], &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], a, b, c]);
+            }
+            if program.places[10] >= 0 {
+                gl::uniform4fv(program.places[10], &[enhance_desert::say(self.sand, enhance.lively)]);
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
@@ -1059,7 +1120,8 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     }
     Program {
         number,
-        places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay", "holesWay", "green"].map(|name| gl::uniform(number, name)),
+        places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay", "holesWay", "green", "desert"]
+            .map(|name| gl::uniform(number, name)),
     }
 }
 

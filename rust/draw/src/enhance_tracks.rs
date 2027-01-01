@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::enhance_light::Sheet;
 use crate::format::Plain;
 use crate::gl;
-use crate::ground::{Ground, sides, touches};
+use crate::ground::{Ground, Loose, sides, touches};
 use crate::model::Words;
 use crate::pose::Vector;
 use crate::scene::View;
@@ -35,9 +35,10 @@ fn trodden(newer: usize) -> f32 {
         _ => 0.4 * (MOST - newer) as f32 / 300.0,
     }
 }
-/// In snow the wind fills them up: first quickly, and never more than what a track has lost by its age.
-fn blown(age: f32) -> f32 {
-    let [fresh, half, pale] = [20_000.0, 90_000.0, 300_000.0];
+/// Loose ground fills them up with the wind: until when one is as it was, when half of it is left and when a fifth, in milliseconds. In sand it takes longer than in snow.
+const FILLS: [[f32; 3]; 2] = [[20_000.0, 90_000.0, 300_000.0], [45_000.0, 200_000.0, 600_000.0]];
+/// How much is left of one: never more than what a track has lost by its age.
+fn blown(age: f32, [fresh, half, pale]: [f32; 3]) -> f32 {
     if age < fresh {
         1.0
     } else if age < half {
@@ -46,7 +47,7 @@ fn blown(age: f32) -> f32 {
         (0.5 - 0.3 * (age - half) / (pale - half)).max(0.2)
     }
 }
-/// And where many have driven over the same place there, in so many of them each way of a square, the older ones have no edges any more: it is one trodden place, and not ten lines.
+/// And where many have driven over the same place in snow, in so many of them each way of a square, the older ones have no edges any more: it is one trodden place, and not ten lines.
 const LANES: usize = 8;
 /// How much is left of its edges, in 8 bits, beside how much of it is there
 const EDGES: u32 = 24;
@@ -230,7 +231,7 @@ impl Tracks {
     }
 
     /// Which are in sight, and how much of each is there by now
-    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, is_snow: impl Fn([f32; 2]) -> bool) {
+    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, loose: impl Fn([f32; 2]) -> Loose) {
         self.seen.clear();
         self.laid.clear();
         let planes = sides(camera);
@@ -247,12 +248,18 @@ impl Tracks {
                 let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
                 let mut left = ((GONE - age) / (GONE - FRESH)).min(trodden(rank)).min((1.0 - old) * 8.0);
                 let mut edges = 1.0;
-                if is_snow([row.from[0], row.from[1]]) {
+                let loose = loose([row.from[0], row.from[1]]);
+                if loose == Loose::Sand {
+                    left = left.min(blown(age, FILLS[1]));
+                    // Its walls slide first.
+                    edges = blown(age, FILLS[0]).max(0.3);
+                }
+                if loose == Loose::Snow {
                     let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
                     let crossed = &mut newer[line * LANES + column];
                     edges = 1.0 - ((*crossed as f32 - 2.0) / 6.0).clamp(0.0, 1.0);
                     *crossed += 1;
-                    left = left.min(blown(age));
+                    left = left.min(blown(age, FILLS[0]));
                 }
                 if left <= 0.0 {
                     continue;
@@ -282,7 +289,7 @@ impl Tracks {
         let way = flattened(view, ground);
         if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > 500.0 || was_loud != is_loud) {
             self.drawn = Some((view.camera, now, is_loud));
-            self.look(&view.camera, now, |place| !is_loud && ground.has_snow(place));
+            self.look(&view.camera, now, |place| if is_loud { Loose::No } else { ground.loose(place) });
             self.send();
             self.times += 1;
             if !self.seen.is_empty() {
@@ -662,32 +669,32 @@ mod tests {
         // One that goes on is the same one.
         tracks.take(0, at(10.0, 0));
         tracks.take(0, at(10.0, 1000));
-        tracks.look(&camera, 1000.0, |_| false);
+        tracks.look(&camera, 1000.0, |_| Loose::No);
         assert_eq!(tracks.seen, [[0, 65535 | 255 << EDGES]]);
         // By its age
-        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0, |_| false);
+        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0, |_| Loose::No);
         assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
-        tracks.look(&camera, 2000.0 + GONE, |_| false);
+        tracks.look(&camera, 2000.0 + GONE, |_| Loose::No);
         assert!(tracks.seen.is_empty());
         // In snow sooner, and who drives where others have driven leaves no ten lines
-        tracks.look(&camera, 91_000.0, |_| true);
+        tracks.look(&camera, 91_000.0, |_| Loose::Snow);
         assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
         (1..10).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| true);
+        tracks.look(&camera, 1000.0, |_| Loose::Snow);
         assert!(tracks.seen.iter().map(|seen| seen[1] >> EDGES).is_sorted() && tracks.seen[0][1] >> EDGES == 0 && tracks.seen[9][1] >> EDGES == 255);
         // Where many drive
         (1..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
         tracks.take(2000, at(-900.0, 1000));
-        tracks.look(&camera, 1000.0, |_| false);
+        tracks.look(&camera, 1000.0, |_| Loose::No);
         assert_eq!(tracks.seen.len(), MOST + 1);
         let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1] & 65535).collect();
         assert!(left[0] < 1000 && left.is_sorted() && left[MOST / 2] < 40000 && left[MOST - 50] == 65535);
         // And when all places are taken: the one that stands alone is the last of its time.
         (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| false);
+        tracks.look(&camera, 1000.0, |_| Loose::No);
         assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] & 65535 < 1000));
         (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0, |_| false);
+        tracks.look(&camera, 1000.0, |_| Loose::No);
         assert!(tracks.seen.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
     }
 }

@@ -1,5 +1,5 @@
 //! "Upscaled", pictures from step 2 on: what a blast leaves in the ground. In the original it is a dark picture laid upon it (BaseHeightMapRenderObjClass::addScorch, at most 500); here, where snow lies, a hole that it has melted down
-//! to the black earth, with a rim that it has thrown up and rays of soot and of snow.
+//! to the black earth, with a rim that it has thrown up and rays of soot and of snow; and in sand and bare earth a hollow with a rim, on which the original's dark picture lies.
 //!
 //! For each picture those in sight are drawn into one of their own, as enhance_tracks.rs does it with the tracks: how high the ground lies there, how much of it is melted, how much soot lies on it. The pixel of the ground reads it.
 
@@ -158,17 +158,20 @@ vec4 holeAt(vec2 place) {
   vec3 o = vec3(place, 1.);
   return texture(holes, .5 + .5 * vec2(dot(o, holesWay[0].xyz), dot(o, holesWay[1].xyz)) / dot(o, holesWay[2].xyz));
 }
-void burn(inout Soil soil) {
+/// `loose`: how much of the ground is sand or earth
+void burn(inout Soil soil, float loose) {
   vec4 here = holeAt(world.xy);
   if (here.a < .01) return;
   const float STEP = .7;
   vec4 right2 = holeAt(world.xy + vec2(STEP, 0.)), up2 = holeAt(world.xy + vec2(0., STEP));
   float high = here.r - .5 * here.a;
-  soil.lean.xy -= 4.8 / STEP * vec2(right2.r - .5 * right2.a - high, up2.r - .5 * up2.a - high) * soil.snow;
+  soil.lean.xy -= 4.8 / STEP * vec2(right2.r - .5 * right2.a - high, up2.r - .5 * up2.a - high) * max(soil.snow, .8 * loose);
   float was = soil.snow, grain = .55 + .9 * fract(soil.height * 3.) + 1.4 * ragged;
   // Wet earth, and less soot on it than on the snow around
   soil.colour = mix(soil.colour, vec3(.24, .20, .17) * grain, here.g * was);
-  soil.colour *= 1. - here.b * mix(.4, mix(.8, .55, here.g), was);
+  // Damp sand from below, and dry one on the rim
+  soil.colour *= 1. - loose * (.16 * here.g - .1 * clamp(2. * high, 0., 1.));
+  soil.colour *= 1. - here.b * mix(mix(.4, .15, loose), mix(.8, .55, here.g), was);
   soil.snow = was * (1. - .9 * here.g) * (1. - .5 * here.b);
 }
 ";

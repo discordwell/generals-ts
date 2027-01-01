@@ -30,9 +30,9 @@ const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/s
 const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], dunes: [1, 0, -1], litter: [1, 0.4, -0.6] }
 /**
  * How much stays of the player's own picture of it, which the crate lays in patches, so that no tile is seen in it (rust/draw/src/enhance_tiles.rs). Bare ground looks the way its map wants it only with that. A meadow is all ours,
- * unless something else is in it than grass.
+ * unless something else is in it than grass, and dunes are, since waves that run another way would cross ours.
  */
-const KEPT: Partial<Record<Kind, number>> = { litter: 0.35, sand: 0.85, dunes: 0.7, earth: 1, gravel: 1, concrete: 1, asphalt: 1 }
+const KEPT: Partial<Record<Kind, number>> = { litter: 0.35, sand: 0.85, earth: 1, gravel: 1, concrete: 1, asphalt: 1 }
 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
@@ -137,6 +137,35 @@ function rowsOf(map: WorldHeightMap, { firstTile, width }: TXTextureClass): numb
   return best > 0.5 ? found.findLastIndex(k => k > best - 0.05) + 2 : 0
 }
 
+/** What is called sand and has cracks is earth that was wet once. They are dark, long and thin: so much of a tile lies in dark places that reach at least so far, in points, and are on the whole no wider than that. What grows or lies on sand is wider. */
+const CRACKED = 0.012, CRACK_REACH = 18, CRACK_WIDE = 3.6, CRACK_DARK = 0.84
+function isCracked(map: WorldHeightMap, { firstTile, width }: TXTextureClass): boolean {
+  const size = TILE_PIXEL_EXTENT, count = size * width, points = new Float32Array(count * count)
+  for (let tile = 0; tile < width * width; tile++) {
+    const bytes = map.getSourceTile(firstTile + tile)?.getRGBDataForWidth(size), from = Math.floor(tile / width) * size * count + tile % width * size
+    for (let at = 0; bytes && at < size * size; at++) points[from + Math.floor(at / size) * count + at % size] = bright(bytes[4 * at + 2]!, bytes[4 * at + 1]!, bytes[4 * at]!)
+  }
+  const limit = CRACK_DARK * points.reduce((sum, k) => sum + k, 0) / points.length
+  let cracked = 0, reaches = 0
+  for (let start = 0; start < points.length; start++) {
+    if (points[start]! > limit) continue
+    const open = [start]
+    let many = 0, left = count, right = 0, low = count, high = 0
+    points[start] = Infinity
+    for (let at = open.pop(); at !== undefined; at = open.pop()) {
+      const x = at % count, y = Math.floor(at / count)
+      many++
+      left = Math.min(left, x), right = Math.max(right, x), low = Math.min(low, y), high = Math.max(high, y)
+      for (let v = Math.max(0, y - 1); v <= Math.min(count - 1, y + 1); v++) {
+        for (let u = Math.max(0, x - 1); u <= Math.min(count - 1, x + 1); u++) if (points[v * count + u]! <= limit) points[v * count + u] = Infinity, open.push(v * count + u)
+      }
+    }
+    const reach = Math.max(right - left, high - low)
+    if (reach >= CRACK_REACH) cracked += many, reaches += reach
+  }
+  return cracked > CRACKED * points.length && cracked < CRACK_WIDE * reaches
+}
+
 /**
  * What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, in its second eight bits how much of the player's own picture stays, of 255, and in the third ones how many rows stand on it.
  */
@@ -149,6 +178,7 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
       words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, (kind | (rowsOf(map, tile) || (kind === LAID ? PATCHED : 0)) << 16) >>> 0], at)
       return
     }
+    if (KINDS[kind] === 'sand' && isCracked(map, tile)) kind = KINDS.indexOf('earth')
     if (kind === THEIRS && isSnowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))) kind = SNOWED
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return
@@ -173,14 +203,16 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
     words[at + 3] = kind | Math.round(255 * kept) << 8
     const most = 0.12 * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
     numbers.set(middle, at + 4)
-    numbers[at + 7] = Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
+    // What goes up and down in dunes are their waves, and ours have their own.
+    const isWavy = KINDS[kind] === 'dunes'
+    numbers[at + 7] = isWavy ? 0.07 : Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
     // Dry grass has less of a green one and of a dry one in it: with more it would turn orange.
     const fresh = isGrass ? Math.min(1, Math.max(0.3, 1 + 5 * (middle[1]! - middle[0]!) / middle[1]!)) : 1
-    numbers.set(tone.map(k => Math.min(1, most) * fresh * k), at + 8)
-    numbers[at + 11] = Math.min(0.25, Math.max(0.03, broad))
+    numbers.set(tone.map(k => Math.min(1, most) * fresh * (isWavy ? 0.3 : 1) * k), at + 8)
+    numbers[at + 11] = isWavy ? 0.03 : Math.min(0.25, Math.max(0.03, broad))
   })
   return words
 }
 
-/** Whether there is snow among them */
-export const hasSnow = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || KINDS[kind & 255] === 'snow'))
+/** Whether there is snow, sand or bare earth among them */
+export const isLoose = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || /snow|sand|dunes|earth/.test(KINDS[kind & 255] ?? '')))

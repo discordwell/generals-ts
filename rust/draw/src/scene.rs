@@ -7,9 +7,10 @@ use paint::puff::Kind;
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
+use crate::enhance_desert;
 use crate::enhance_green::{Green, Home, Hour};
 use crate::enhance_holes::Hole;
-use crate::enhance_lain;
+use crate::enhance_lain::{self, Lying};
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
 use crate::enhance_men::{LEFT_SLOT, Men, Plays};
@@ -524,7 +525,7 @@ impl Scene {
             frame.units = &settled;
         }
         let clock = frame.head.clock;
-        self.frames.lain.is_winter = self.enhance.has(0, Without::Snow) && self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold());
+        self.frames.lain.what = self.ground.as_ref().filter(|_| self.enhance.has(0, Without::Snow)).map_or(Lying::Nothing, Ground::lying);
         let left = self.plays.left(self.men.as_ref());
         self.frames.take(&frame, &left, &self.models, &self.weather.suns);
         self.play(clock);
@@ -579,7 +580,7 @@ impl Scene {
         gl::programs_to_come()
     }
 
-    /// What those who drive and shoot throw up where snow lies: enhance_powder.rs
+    /// What those who drive and shoot throw up where snow or dust lies: enhance_powder.rs
     fn throw_powder(&mut self, frame: &Frame) {
         let Some(ground) = self.ground.as_mut().filter(|ground| self.enhance.pictures >= 1 && self.enhance.has(0, Without::Snow) && ground.winter.is_there())
         else {
@@ -605,16 +606,13 @@ impl Scene {
                 let (unit, [was, is]) = (self.frames.unit(at), self.frames.spheres[at]);
                 let step: Vector = std::array::from_fn(|k| is[k] - was[k]);
                 let place = unit.place;
-                if step == [0.0; 3]
-                    || unit.opacity < u16::MAX
-                    || place[2] - ground.height_at(place[0], place[1]) > 3.0
-                    || !ground.has_snow([place[0], place[1]])
-                {
+                if step == [0.0; 3] || unit.opacity < u16::MAX || place[2] - ground.height_at(place[0], place[1]) > 3.0 {
                     continue;
                 }
+                let Some(dust) = ground.hangs(place) else { continue };
                 let Some([left, low, right, top, high, _]) = ground.winter.foot(unit.look, model, &self.geometry) else { continue };
                 let [long, wide, high] = [0.5 * (right - left), 0.5 * (top - low), high].map(|k| k * unit.scale);
-                movers.push(Mover { name: self.frames.name(at), place, step, long, wide, high, snow: enhance_lain::much(unit.controls) });
+                movers.push(Mover { name: self.frames.name(at), place, step, long, wide, high, snow: enhance_lain::much(unit.controls), dust });
             }
         }
         let mut shots = Vec::new();
@@ -623,9 +621,10 @@ impl Scene {
             let controls = &controls[..controls.len().min((unit.controls & 255) as usize)];
             // The barrel goes back along its own length.
             let back = controls.iter().filter(|control| control.kind == MOVE).fold(0.0f32, |most, control| most.max(-control.amount));
-            if !ground.winter.fires((unit.slot, unit.id), back) || !ground.has_snow([unit.place[0], unit.place[1]]) {
+            if !ground.winter.fires((unit.slot, unit.id), back) {
                 continue;
             }
+            let Some(dust) = ground.hangs(unit.place) else { continue };
             let Some([left, _, right, .., tube]) = self.models.get(unit.look as usize).and_then(|model| ground.winter.foot(unit.look, model, &self.geometry))
             else {
                 continue;
@@ -634,11 +633,13 @@ impl Scene {
             let turned: f32 = controls.iter().filter(|control| control.kind == TURN + 2).map(|control| control.amount).sum();
             let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [turned.cos(), turned.sin(), 0.0]);
             let [x, y] = [0, 1].map(|k| unit.place[k] + way[k] * (tube * unit.scale).max(size * 1.35));
-            shots.push(Shot { place: [x, y, ground.height_at(x, y)], way: [way[0], way[1]], size });
+            shots.push(Shot { place: [x, y, ground.height_at(x, y)], way: [way[0], way[1]], size, dust });
         }
         for Hole { place, size } in std::mem::take(&mut ground.blasts) {
-            if ground.has_snow([place[0], place[1]]) {
-                self.effects.powder.burst(place, size);
+            match ground.hangs(place) {
+                Some(None) => self.effects.powder.burst(place, size),
+                Some(Some(dust)) => self.effects.powder.whirl(place, size, dust),
+                None => {}
             }
             if let Some(trees) = self.trees.as_mut().filter(|_| ground.winter.is_cold()) {
                 trees.shake(place, 2.5 * size + 12.0).into_iter().for_each(|crown| self.effects.powder.fall(crown));
@@ -798,6 +799,9 @@ impl Scene {
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
+            let is_hot = ground.own.is_on(self.enhance) && ground.lying() == Lying::Sand && !ground.winter.is_night;
+            let heat = if is_hot { enhance_desert::heat(ground.towards_sun()[2], self.enhance.lively) } else { 0.0 };
+            self.light.heat = [heat * view.viewport[3] as f32 / 1080.0, view.time * 0.001 % 1000.0];
         }
         self.view = *view;
         self.planes = planes(&view.camera);
@@ -904,8 +908,14 @@ impl Scene {
 
     /// And what they leave on roads and bridges, which are drawn already. False if the ground is the game's own: then its tracks are too.
     pub fn draw_tracks(&mut self, view: &View) -> bool {
-        let Some(ground) = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance)) else { return false };
+        let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return false };
         self.light.shed(0);
+        if let Some(sand) = ground.sand {
+            let mut roads = std::mem::take(&mut ground.roads);
+            let much = enhance_desert::say(Some(sand), self.enhance.lively)[3];
+            roads.lay(view, ground, [sand, ground.light()], much, (self.skins[&SHROUD].texture, self.weather.shroud));
+            ground.roads = roads;
+        }
         self.tracks.lay_dust(view, ground);
         true
     }
@@ -1454,6 +1464,7 @@ impl Scene {
             sun_place: self.sun_place(),
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
+            lying: enhance_lain::colour(self.frames.lain.what, self.ground.as_ref().and_then(|ground| ground.sand)),
         };
         for (light, to) in self.frames.lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment

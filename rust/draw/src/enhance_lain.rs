@@ -1,13 +1,24 @@
-//! "Upscaled", light from step 1 on: the snow that lies on whoever has stood for long. It grows on what faces the sky, falls off when he starts or is hit or shoots, and is worked out here from what the rows say of him from one
-//! frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood all winter. On soldiers, mines and crates with money nothing stays lying: one has to find them.
+//! "Upscaled", light from step 1 on: the snow that lies on whoever has stood for long, and in the desert a thin film of sand. It grows on what faces the sky, falls off when he starts or is hit or shoots, and is worked out here from
+//! what the rows say of him from one frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood there for ever. On soldiers, mines and crates with money nothing stays lying: one has to find them.
 
 use std::collections::BTreeMap;
 
 use crate::format::{CLEAN, STANDS, Unit};
 
-/// Seconds until the first snow lies, and until it is all there
+/// What lies on things on this map
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Lying {
+    #[default]
+    Nothing,
+    Snow,
+    Sand,
+}
+
+/// Seconds until the first of it lies, and until it is all there
 const BEGINS: f32 = 14.0;
 const GROWS: f32 = 80.0;
+/// Sand takes so many times as long.
+const SLOWER: f32 = 2.0;
 /// Seconds in which it falls off
 const FALLS: f32 = 1.3;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
@@ -29,8 +40,7 @@ struct Absent {
 
 #[derive(Default)]
 pub struct Lain {
-    /// There is snow on this map.
-    pub is_winter: bool,
+    pub what: Lying,
     /// Beside the rows of this frame, and of the one before
     now: Vec<Stood>,
     old: Vec<Stood>,
@@ -44,20 +54,29 @@ pub fn much(controls: u32) -> f32 {
     (controls & 0xffff) as f32 / WHOLE
 }
 
+/// For the shader: the colour of snow, or that of this map's sand, a little paler than on the ground
+pub fn colour(what: Lying, sand: Option<[f32; 3]>) -> [f32; 4] {
+    match (what, sand) {
+        (Lying::Sand, Some([r, g, b])) => [1.05 * r, 1.05 * g, 1.05 * b, 1.0],
+        _ => [0.99, 1.02, 1.06, 0.0],
+    }
+}
+
 type Names<'a> = &'a [(u32, u32)];
 
 impl Lain {
     /// `before` has for each row the one that it had in the frame before, or none.
     pub fn go_on(&mut self, clock: u32, (units, names): (&mut [Unit], Names), (old_units, old_names): (&[Unit], Names), before: &[u32]) {
-        if !self.is_winter || clock < self.clock {
+        if self.what == Lying::Nothing || clock < self.clock {
             self.absent.clear();
             self.begun = clock;
         }
         std::mem::swap(&mut self.now, &mut self.old);
         self.now.clear();
+        let slower = if self.what == Lying::Sand { SLOWER } else { 1.0 };
         let seconds = (clock.saturating_sub(self.clock) as f32 * 0.001).min(30.0);
         self.clock = clock;
-        if !self.is_winter {
+        if self.what == Lying::Nothing {
             // So nobody has an old one when it begins, and all are looked at as at the start of the game.
             units.iter_mut().for_each(|unit| unit.controls = 0);
             return;
@@ -75,11 +94,11 @@ impl Lain {
                     } else if is_hit {
                         stood.min(BEGINS + 0.35 * GROWS)
                     } else {
-                        stood + seconds
+                        stood + seconds / slower
                     }
                 }
                 _ => match self.absent.remove(name).filter(|absent| is_same(absent.place)) {
-                    Some(absent) => absent.stood.0 + clock.saturating_sub(absent.clock) as f32 * 0.001,
+                    Some(absent) => absent.stood.0 + clock.saturating_sub(absent.clock) as f32 * 0.001 / slower,
                     // A house that nobody has seen being built was there before, and so was what belongs to nobody.
                     None if unit.marks & STANDS != 0 || (is_begin && unit.house == 0) => BEGINS + GROWS,
                     None if clock - self.begun > 90_000 => BEGINS + 0.6 * GROWS,
@@ -134,19 +153,22 @@ float wildAt(vec2 p) {
   part *= part * (3. - 2. * part);
   return mix(mix(chanceAt(whole), chanceAt(whole + vec2(1., 0.)), part.x), mix(chanceAt(whole + vec2(0., 1.)), chanceAt(whole + 1.), part.x), part.y);
 }
-vec3 snow = vec3(.99, 1.02, 1.06);
+vec3 snow; // or sand: `lying` in shader.rs, where the fourth number is 1 for sand
 /// In this light it is as bright as on the ground (enhance_snow.rs), and where it is brightest it keeps its form.
 vec3 snowIn(vec3 light) {
   vec3 c = snow * light;
   return mix(c, .8 + .12 * (1. - exp((.8 - c) / .12)), step(.8, c));
 }
 float coverAt(vec3 n, float his) {
+  snow = lying.rgb;
   if (lain == 0. || n.z < .25) return 0.;
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
+  snow *= .9 + .2 * wide + .08 * wild;
+  // Sand is a film that lets one see what is below, a little thicker here than there.
+  if (lying.w > 0.) return abs(lain) * .62 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * mix(1., .35, lain < 0. ? 1. : his);
   // It lies thick where it lies, and its edge is soft.
   // From what is flat the wind takes some of it again.
   float cover = smoothstep(.0, .2, 1.15 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .3 * abs(lain) * smoothstep(.93, .99, n.z) - .95 * wild - .06);
-  snow *= .9 + .2 * wide + .08 * wild;
   return cover * (.8 + .2 * wildAt(lainAt * 5.3)) * mix(1., .3, lain < 0. ? 1. : his);
 }
 ";
@@ -157,7 +179,7 @@ mod tests {
 
     #[test]
     fn snow_grows_on_who_stands_and_falls_off_when_he_goes() {
-        let mut lain = Lain { is_winter: true, ..Lain::default() };
+        let mut lain = Lain { what: Lying::Snow, ..Lain::default() };
         let tank = Unit { house: 3, place: [5.0, 5.0, 0.0], turn: [0, 0, 0, 32767], ..Unit::default() };
         let mut before = tank;
         let mut much = |clock: u32, place: [f32; 3], is_new: bool| {
@@ -175,7 +197,7 @@ mod tests {
 
     #[test]
     fn none_stays_on_a_soldier_however_long_he_stands() {
-        let mut lain = Lain { is_winter: true, ..Lain::default() };
+        let mut lain = Lain { what: Lying::Snow, ..Lain::default() };
         let man = Unit { house: 3, marks: CLEAN, turn: [0, 0, 0, 32767], ..Unit::default() };
         for second in 0..200 {
             let mut units = [man];

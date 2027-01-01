@@ -5,9 +5,10 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { hasSnow, ownGrounds } from './owngrounds.ts'
+import { isLoose, ownGrounds } from './owngrounds.ts'
+import { Roads } from './roads.ts'
 
-const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, BURNT = 7, WET = 6
+const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, WET = 6, BURNT = 7, ROADS = 8
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
 /** On a side of a square of cells that is looked at for itself when heights change */
@@ -123,11 +124,11 @@ export class GroundTeller {
 
   constructor(send: (block: Uint32Array) => void) { this.send = send }
 
-  /** Some of it is snow. */
-  hasSnow = false
+  /** Some of it is snow, sand or bare earth, which fly up and have holes. */
+  isLoose = false
 
-  /** So many pictures until the water is told: when the first one of a map is drawn not all of it has been read yet. */
-  private untilWater = 0
+  /** So many pictures until water and roads are told: when the first one of a map is drawn not all of it has been read yet. */
+  private untilMade = 0
 
   /** The crate begins anew. */
   forget(): void { this.map = null }
@@ -139,15 +140,23 @@ export class GroundTeller {
     if (this.map !== map || this.height !== map.m_terrainTexHeight || this.heights.length !== map.getXExtent() * map.getYExtent()) {
       this.tellAll(map)
       this.burn(terrain.m_scorches, false)
-      this.untilWater = 3
+      this.untilMade = 3
     } else this.tellHeights(map)
-    if (this.untilWater > 0 && --this.untilWater === 0) this.send(new WetGround(map).words)
     this.tellSun(terrain)
+  }
+
+  /** With each picture: the ground itself is told only when it changes. */
+  tellMade({ m_roadBuffer }: BaseHeightMapRenderObjClass): void {
+    const { map } = this
+    if (!map || this.untilMade === 0 || --this.untilMade > 0) return
+    this.send(new WetGround(map).words)
+    const roads = m_roadBuffer ? new Roads(m_roadBuffer).cells() : []
+    if (roads.length > 0) this.send(Uint32Array.of(ROADS, roads.length / 2, ...roads))
   }
 
   /** `isNew`: it happens now, and has not been there when the crate heard of this map. */
   burn(marks: readonly { location: Vector3; radius: number }[], isNew: boolean): void {
-    if (!this.map || !this.hasSnow || !marks.length) return
+    if (!this.map || !this.isLoose || !marks.length) return
     const words = new Words()
     words.words([BURNT, marks.length, isNew ? 1 : 0])
     for (const { location, radius } of marks) words.numbers([location.X, location.Y, location.Z, radius])
@@ -172,7 +181,7 @@ export class GroundTeller {
     head.words([NEW, columns, rows, map.getBorderSizeInline()])
     head.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE, 1 / TEXTURE_WIDTH, 1 / map.m_terrainTexHeight])
     const own = ownGrounds(map)
-    this.hasSnow = hasSnow(own)
+    this.isLoose = isLoose(own)
     head.words([OWN, own.length / 12])
     head.words(own)
     this.send(head.take())
@@ -335,10 +344,11 @@ const NO_LIGHTS = new Float32Array(0)
 export class CrateGround implements GroundRows {
   private readonly teller: GroundTeller
   constructor(tape: Recorder) { this.teller = new GroundTeller(block => tape.tellCrate(TELL.GROUND, 0, block)) }
-  get hasSnow(): boolean { return this.teller.hasSnow }
+  get isLoose(): boolean { return this.teller.isLoose }
   burn(location: Vector3, radius: number): void { this.teller.burn([{ location, radius }], true) }
   tell(terrain: BaseHeightMapRenderObjClass): void { this.teller.tell(terrain) }
   draw(part: GroundPart, thrown: number): void {
+    if (part === GroundPart.CELLS) this.teller.tellMade(G.TheTerrainRenderObject!)
     DX8Wrapper.Apply_Render_State_Changes()
     const own = part === GroundPart.CELLS ? 2 : part === GroundPart.THIRDS ? 1 : 0
     ;(DX8Wrapper._Get_D3D_Device8() as unknown as RecordingDevice).drawGround(part, own, thrown, ShaderClass.Is_Backface_Culling_Inverted(), part === GroundPart.CELLS ? groundLights(W3DDisplay.m_3DScene!) : NO_LIGHTS)

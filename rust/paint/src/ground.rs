@@ -111,37 +111,37 @@ const SPOT: f32 = 0.35;
 /// Where the wind blows to that grass lies with: two to the right, one up
 const WIND: f32 = 0.4636;
 
-struct Brush {
-    size: usize,
+pub(crate) struct Brush {
+    pub size: usize,
     /// Points in a unit of the map
-    unit: f32,
+    pub unit: f32,
 }
 
 /// Stones thrown over a sheet, the small ones first
-struct Stones {
-    count: usize,
+pub(crate) struct Stones {
+    pub count: usize,
     /// In units, and how steep it goes from many small ones to few large ones
-    sizes: [f32; 2],
-    steep: f32,
-    round: f32,
-    value: [f32; 2],
-    tone: [f32; 2],
-    seed: u32,
+    pub sizes: [f32; 2],
+    pub steep: f32,
+    pub round: f32,
+    pub value: [f32; 2],
+    pub tone: [f32; 2],
+    pub seed: u32,
 }
 
 impl Brush {
-    fn clouds(&self, across: usize, layers: u32, gain: f32, seed: u32) -> Field {
+    pub fn clouds(&self, across: usize, layers: u32, gain: f32, seed: u32) -> Field {
         Field::clouds(self.size, across, layers, gain, seed)
     }
     /// Another number for each point
-    fn grain(&self, seed: u32) -> Field {
+    pub fn grain(&self, seed: u32) -> Field {
         Field::of(self.size, |x, y| hash(x as u32, y as u32, seed) - 0.5)
     }
-    fn points(&self, units: f32) -> f32 {
+    pub fn points(&self, units: f32) -> f32 {
         units * self.unit
     }
 
-    fn scatter(&self, sheet: &mut Sheet, stones: Stones, likes: impl Fn(usize) -> f32) {
+    pub fn scatter(&self, sheet: &mut Sheet, stones: Stones, likes: impl Fn(usize) -> f32) {
         let mut dice = Dice::new(stones.seed);
         let mut all: Vec<Stone> = Vec::with_capacity(stones.count);
         for _ in 0..stones.count {
@@ -159,33 +159,8 @@ impl Brush {
         }
     }
 
-    /// Fine sand, a little wavy where the wind has gone over it, with small stones that lie together in the flats. `wind` is how high the waves are.
-    fn sand(&self, wind: f32) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(3, 4, 0.5, 11);
-        let [push_x, push_y] = [12, 13].map(|seed| self.clouds(4, 3, 0.45, seed));
-        let where_waves = self.clouds(3, 3, 0.5, 14).map(|k| smooth(-0.1, 0.8, k));
-        let waves = self.waves(17.0, [&push_x, &push_y], 1.2);
-        let (grain, dust) = (self.grain(16), self.clouds(26, 4, 0.6, 17));
-        for at in 0..self.size * self.size {
-            let wave = wind * where_waves.points[at] * waves.points[at];
-            sheet.height.points[at] = 0.6 * wide.points[at] + 0.025 * dust.points[at] + 0.19 * wave;
-            sheet.value.points[at] = 0.14 * grain.points[at] + 0.09 * dust.points[at] + 0.10 * wide.points[at] + 0.16 * wave;
-            sheet.tone.points[at] = 0.3 * dust.points[at] - 0.3 * wide.points[at];
-        }
-        let flats = self.clouds(5, 4, 0.6, 18);
-        self.scatter(&mut sheet, Stones { count: 2600, sizes: [0.18, 0.8], steep: 2.2, round: 0.4, value: [-0.5, 0.35], tone: [0.2, 1.3], seed: 19 }, |at| {
-            0.05 + 0.9 * smooth(0.0, 0.55, flats.points[at])
-        });
-        self.scatter(&mut sheet, Stones { count: 60, sizes: [0.6, 1.5], steep: 2.0, round: 0.15, value: [-0.35, 0.25], tone: [0.3, 1.2], seed: 20 }, |at| {
-            smooth(-0.1, 0.5, flats.points[at])
-        });
-        sheet.shade(self.points(0.6) as usize, 0.08);
-        sheet
-    }
-
     /// Ridges that the wind has made, steep on the side away from it
-    fn waves(&self, across: f32, [push_x, push_y]: [&Field; 2], wild: f32) -> Field {
+    pub fn waves(&self, across: f32, [push_x, push_y]: [&Field; 2], wild: f32) -> Field {
         let size = self.size as f32;
         Field::of(self.size, |x, y| {
             let at = y * self.size + x;
@@ -195,50 +170,6 @@ impl Brush {
             if k < 0.68 { smooth(0.0, 0.68, k) } else { 1.0 - smooth(0.68, 1.0, k) }
         })
         .map(|k| k - 0.5)
-    }
-
-    fn dunes(&self) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(2, 4, 0.5, 31);
-        let [push_x, push_y] = [32, 33].map(|seed| self.clouds(3, 4, 0.45, seed));
-        let (large, small) = (self.waves(15.0, [&push_x, &push_y], 1.5), self.waves(52.0, [&push_y, &push_x], 0.9));
-        let (strong, grain) = (self.clouds(4, 3, 0.5, 34), self.grain(35));
-        for at in 0..self.size * self.size {
-            let strong = smooth(-0.9, 0.5, strong.points[at]);
-            let ridge = large.points[at] * (0.35 + 0.65 * strong);
-            sheet.height.points[at] = 0.5 * wide.points[at] + 0.60 * ridge + 0.05 * small.points[at];
-            sheet.value.points[at] = 0.12 * grain.points[at] + 0.28 * ridge + 0.07 * small.points[at] + 0.08 * wide.points[at];
-            sheet.tone.points[at] = 0.5 * ridge + 0.4 * wide.points[at];
-        }
-        self.scatter(&mut sheet, Stones { count: 260, sizes: [0.18, 0.7], steep: 2.4, round: 0.4, value: [-0.5, 0.1], tone: [-0.5, 1.0], seed: 36 }, |at| {
-            smooth(0.1, -0.35, large.points[at])
-        });
-        sheet
-    }
-
-    /// Dry earth, trodden hard and level: fine cracks where it was wet, crumbs that lie together where it is loose, few stones
-    fn earth(&self) -> Sheet {
-        let mut sheet = Sheet::new(self.size);
-        let (wide, dust, grain) = (self.clouds(3, 4, 0.5, 41), self.clouds(24, 4, 0.55, 42), self.grain(48));
-        let loose = self.clouds(5, 4, 0.55, 47).map(|k| smooth(-0.3, 0.7, k));
-        let [push_x, push_y] = [43, 44].map(|seed| self.clouds(7, 4, 0.5, seed));
-        let plates = Field::cells(self.size, 13, 13, 0.95, 45, Some((&push_x, &push_y, 0.4)));
-        for at in 0..self.size * self.size {
-            let hard = 1.0 - loose.points[at];
-            let crack = (1.0 - smooth(0.0, 0.045, plates.next.points[at] - plates.near.points[at])) * hard * smooth(0.25, 0.7, plates.whose.points[at]);
-            let plate = (plates.whose.points[at] - 0.5) * hard;
-            sheet.height.points[at] = 0.5 * wide.points[at] + 0.035 * dust.points[at] + 0.03 * plate - 0.09 * crack;
-            sheet.value.points[at] = 0.10 * grain.points[at] + 0.12 * dust.points[at] + 0.16 * wide.points[at] + 0.08 * plate - 0.3 * crack;
-            sheet.tone.points[at] = 0.5 * wide.points[at] + 0.3 * dust.points[at] - 0.4 * loose.points[at];
-        }
-        self.scatter(&mut sheet, Stones { count: 15000, sizes: [0.13, 0.6], steep: 2.3, round: 0.5, value: [-0.2, 0.16], tone: [-0.3, 0.2], seed: 49 }, |at| {
-            loose.points[at] * loose.points[at]
-        });
-        self.scatter(&mut sheet, Stones { count: 420, sizes: [0.5, 1.5], steep: 2.4, round: 0.3, value: [-0.25, 0.16], tone: [-0.1, 0.5], seed: 50 }, |at| {
-            0.1 + 0.8 * loose.points[at]
-        });
-        sheet.shade(self.points(0.6) as usize, 0.08);
-        sheet
     }
 
     /// Broken stones of all sizes on sand, close together in places

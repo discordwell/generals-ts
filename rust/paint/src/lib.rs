@@ -2,6 +2,7 @@
 //! They are drawn on the player's machine, once. To see them: rust/x run paint FOLDER [KIND...]
 #![allow(clippy::disallowed_methods)] // A picture may have other last bits on another machine.
 
+pub mod dry;
 pub mod field;
 pub mod ground;
 pub mod puff;

@@ -110,6 +110,17 @@ All of it is for the eye: nobody sees more or less of the enemy by it. It comes 
 
 `?enhance=800324` is without what it does to form, things and air, for whoever measures. `CLEAR`, `BRIGHT`, `BLUE` and `VEIL` in `enhance_snow.rs` say how far each goes.
 
+## Dry ground
+
+Sand, dunes and bare earth, for the eye alone as well, with step 2 of the pictures.
+
+- **The pictures** (`rust/paint/src/dry.rs`). Ripples of sand are the sum of many small packets of waves, each of which nearly knows what the others do (`ripples`): so crests run beside each other for a while, bend, fork and end. Dunes have larger ones, everywhere. Earth is plates with cracks between them, large ones and in these small ones, and crumbs where it is loose. What the game calls sand and has cracks in its picture is earth (`isCracked` in `owngrounds.ts`). The colour of sand and earth stays that of the player's own tile.
+- **The form** (`rust/draw/src/enhance_desert.rs`). Swells of sand, some 85 units from crest to crest, lie over the whole map, and sand lies in drifts behind houses: the map `lies` of the snow has both. How much of it one sees follows from how high the sun stands (`shown`): under a high sun the forms are steeper for the light, or there would be none. Where sand meets something else it runs out in tongues with the wind. One number for each of three ways says how strong all of it is (`WAYS`); `?enhance=200324`, `400324` and `600324` show them, and the second one is what players have.
+- **On roads** (`enhance_roads.rs`). `src/browser/roads.ts` tells which cells of the map have road on them. Where sand lies beside it, some of it lies on the road, most at the edge and hardly any in the middle.
+- **In the air** (`enhance_powder.rs`). Who drives over dry ground has a thin haze behind him in the colour of the ground, beside the dust of the game; it hangs for some seconds and goes with the wind. A large gun blows dust off the ground before its mouth, and a blast throws up a low ring of it. There are at most so many puffs as of powder on snow, and in a crowd each throws up fewer. At noon the air trembles a little where the ground is far away (`heat`), by half a point of a picture that is 1,080 high.
+- **On things** (`enhance_lain.rs`). Where more than 15 of 100 cells are dry, a thin film of sand lies on roofs, and on whoever has stood for some minutes, a third as thick over the colour of his army.
+- **Tracks** in sand lose their edges first and then half of their depth in three minutes. Blasts leave a hollow with a rim, below the dark picture of the original.
+
 ## Rounder shapes
 
 **What was meant to be round is round** (`rust/draw/src/enhance_curves.rs`). The files give each corner of a model a direction, by which light falls on it. Where two sides have the same one at their common edge, the makers wanted a curve there and had no faces to spare. The edge is bent to that curve and both sides are cut into 4, once, twice or three times, until nothing is off by more than a fiftieth of a step of the world (curved PN triangles). A program, `rust/shapes`, does it with all models of a player's files, says what changes, and paints each one plain and rounded beside each other.

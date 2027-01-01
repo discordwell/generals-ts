@@ -159,7 +159,7 @@ export class CrateRows implements Rows {
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
     if (stage === Stage.EFFECTS) {
       const { isEmpty } = this.effects
-      if (isEmpty && !this.hasEffects && !(Crate.ground as CrateGround | null)?.hasSnow) return // Once it is told that none are left. What is thrown up out of snow only the crate knows.
+      if (isEmpty && !this.hasEffects && !(Crate.ground as CrateGround | null)?.isLoose) return // Once it is told that none are left. What is thrown up out of snow and sand only the crate knows.
       if (!isMirror() && (!isEmpty || this.hasEffects)) {
         this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
         this.hasEffects = !isEmpty

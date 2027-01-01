@@ -114,6 +114,8 @@ pub struct Picture {
     pub shroud: [f32; 4],
     /// Of the ground: its border in cells, how large a cell, how high a step
     pub ground: [f32; 4],
+    /// The colour of what lies on things, and 1 if that is sand: enhance_lain.rs
+    pub lying: [f32; 4],
 }
 
 macro_rules! block {
@@ -121,7 +123,7 @@ macro_rules! block {
         "layout(std140) uniform Picture {
   vec4 camera[4]; vec4 screen; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[96]; vec4 lights[192];
-  vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
+  vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground; vec4 lying;
 };
 // The same steps in the same order as in src/browser/d3d8shaders.ts, so that what lies on something that this one has drawn has the same depth.
 vec4 seen(vec3 spot) {

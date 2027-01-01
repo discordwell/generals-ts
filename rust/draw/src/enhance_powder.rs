@@ -1,11 +1,12 @@
-//! "Upscaled", pictures: what is thrown up where snow lies. Who drives draws a cloud of powder behind him, a large gun blows it off the ground before its mouth, and a blast throws up more of it, and lumps, and leaves steam over the
-//! hole that it has melted. The logic knows nothing of it: a frame tells who has moved and who has fired, and the rest happens here.
+//! "Upscaled", pictures: what is thrown up where snow or dust lies. Who drives draws a cloud of powder behind him, a large gun blows it off the ground before its mouth, and a blast throws up more of it, and lumps, and leaves steam over the
+//! hole that it has melted. Dust is thinner than powder, has the colour of the ground, hangs in the air for some seconds and goes with the wind. The logic knows nothing of it: a frame tells who has moved and who has fired, and the rest happens here.
 
 use std::collections::BTreeMap;
 
 use paint::field::Dice;
 
 use crate::effects::{ALPHA, Puff};
+use crate::enhance_snow::WIND;
 use crate::pose::{Vector, add, dot};
 
 /// The number of our own picture of powder among those of effects.rs, far behind the game's
@@ -14,6 +15,10 @@ pub const PICTURE: u16 = 126;
 const MOST: usize = 1400;
 /// Steps of the world in a frame of the logic, 30 a second: below that one throws up nothing, and above the other one it is all there is.
 const SPEEDS: [f32; 2] = [0.25, 1.6];
+/// Of dust there are so many puffs beside those of powder, each lasts so many times as long, and the wind carries it so far in a frame.
+const LESS: f32 = 0.5;
+const HANGS: f32 = 3.2;
+const BLOWS: f32 = 0.07;
 /// So many frames of the logic steam comes out of a hole.
 const STEAMS: u32 = 540;
 
@@ -34,6 +39,8 @@ struct Grain {
     drag: f32,
     weight: f32,
     number: u32,
+    /// Dust has the colour of its ground, and powder that of snow.
+    dust: Option<Vector>,
 }
 
 /// Who throws something up, as far as it counts here
@@ -49,6 +56,8 @@ pub struct Mover {
     pub high: f32,
     /// How much of the snow that lay on him still does, from 0 to 1
     pub snow: f32,
+    /// The colour of the dust that he throws up, and how much there is of it, as a part of what sand gives. None: it is snow.
+    pub dust: Option<(Vector, f32)>,
 }
 
 /// A gun has fired: where its mouth is, which way it points, how long its tube is.
@@ -57,6 +66,8 @@ pub struct Shot {
     pub place: Vector,
     pub way: [f32; 2],
     pub size: f32,
+    /// As for a `Mover`
+    pub dust: Option<(Vector, f32)>,
 }
 
 /// The mouth of a soldier near by, and which way he looks
@@ -117,10 +128,11 @@ impl Powder {
             velocity: [0.55 * mover.step[0] - 0.14 * way[1] * side, 0.55 * mover.step[1] + 0.14 * way[0] * side, 0.02],
             size: 1.5 * big,
             growth: 0.13,
-            alpha: 0.6,
+            alpha: if mover.dust.is_some() { 0.3 } else { 0.6 },
             life,
             drag: 0.96,
             weight: 0.022,
+            dust: mover.dust.map(|(colour, _)| colour),
             ..Grain::default()
         });
     }
@@ -134,7 +146,7 @@ impl Powder {
             return;
         }
         let owes = self.owes.entry(mover.name).or_insert(0.5);
-        *owes += (0.16 + 0.5 * much) * (mover.wide / 7.0).clamp(0.5, 1.6) * crowd;
+        *owes += (0.16 + 0.5 * much) * (mover.wide / 7.0).clamp(0.5, 1.6) * crowd * mover.dust.map_or(1.0, |(_, dusty)| LESS * dusty);
         let count = *owes as u32;
         *owes -= count as f32;
         let way = mover.step.map(|k| k / speed);
@@ -144,6 +156,20 @@ impl Powder {
             let place = [mover.place[0] + way[0] * back - way[1] * side, mover.place[1] + way[1] * back + way[0] * side, mover.place[2] + 0.8];
             let (wild, big, life) = (self.around(0.10), self.dice.between(0.7, 1.3), self.dice.between(16.0, 30.0));
             let velocity = [mover.step[0] * 0.28 + wild[0], mover.step[1] * 0.28 + wild[1], 0.04 + 0.08 * much + 0.6 * wild[2].abs()];
+            if let Some((colour, _)) = mover.dust {
+                self.throw(Grain {
+                    place,
+                    velocity,
+                    size: 2.6 * big,
+                    growth: 0.20 + 0.12 * much,
+                    alpha: 0.13 + 0.10 * much,
+                    life: HANGS * life,
+                    drag: 0.94,
+                    dust: Some(colour),
+                    ..Grain::default()
+                });
+                continue;
+            }
             self.throw(Grain {
                 place,
                 velocity,
@@ -192,10 +218,11 @@ impl Powder {
                 velocity: [way[0] * fast, way[1] * fast, up],
                 size: 2.8 * big,
                 growth: 0.34,
-                alpha: 0.42,
-                life,
+                alpha: shot.dust.map_or(0.42, |(_, much)| 0.24 * much),
+                life: shot.dust.map_or(life, |_| 1.7 * life),
                 drag: 0.90,
-                weight: 0.004,
+                weight: if shot.dust.is_some() { 0.0 } else { 0.004 },
+                dust: shot.dust.map(|(colour, _)| colour),
                 ..Grain::default()
             });
         }
@@ -214,6 +241,26 @@ impl Powder {
                 life,
                 drag: 0.97,
                 weight: 0.014,
+                ..Grain::default()
+            });
+        }
+    }
+
+    /// A blast of this radius on dry ground throws up a low ring of dust, which hangs there. The cloud above it is the game's.
+    pub fn whirl(&mut self, place: Vector, size: f32, (colour, much): (Vector, f32)) {
+        let large = (size / 14.0).clamp(0.4, 3.0);
+        for _ in 0..(11.0 * large.min(2.0) * much) as u32 {
+            let (turn, out) = (self.dice.between(0.0, std::f32::consts::TAU), self.dice.between(0.35, 0.9) * large);
+            let (big, life) = (self.dice.between(0.7, 1.3) * large.sqrt(), self.dice.between(60.0, 110.0));
+            self.throw(Grain {
+                place: [place[0] + turn.cos() * 0.4 * size, place[1] + turn.sin() * 0.4 * size, place[2] + 1.0],
+                velocity: [turn.cos() * out, turn.sin() * out, 0.1],
+                size: 3.4 * big,
+                growth: 0.34 * large.sqrt(),
+                alpha: 0.2,
+                life,
+                drag: 0.93,
+                dust: Some(colour),
                 ..Grain::default()
             });
         }
@@ -295,6 +342,9 @@ impl Powder {
         for grain in &mut self.grains {
             grain.velocity = [grain.velocity[0] * grain.drag, grain.velocity[1] * grain.drag, grain.velocity[2] * grain.drag - grain.weight];
             grain.place = add(grain.place, grain.velocity);
+            if grain.dust.is_some() {
+                grain.place = add(grain.place, [BLOWS * WIND[0], BLOWS * WIND[1], 0.008]);
+            }
             grain.size += grain.growth;
             grain.growth *= 0.965;
             grain.turn += grain.spin;
@@ -321,6 +371,7 @@ impl Powder {
         self.puffs.extend(self.grains.iter().map(|grain| {
             let young = (grain.age / 3.0).min(1.0);
             let old = 1.0 - grain.age / grain.life;
+            let colour = grain.dust.map_or(colour, |dust| std::array::from_fn(|k| (dust[k] * light[k] * 1.06 * 255.0).min(255.0) as u8));
             Puff {
                 place: grain.place,
                 size: grain.size,
@@ -345,7 +396,7 @@ mod tests {
     #[test]
     fn who_stands_throws_nothing_up_and_a_crowd_has_an_end() {
         let mut powder = Powder::default();
-        let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0, high: 9.0, snow: 0.0 };
+        let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0, high: 9.0, snow: 0.0, dust: None };
         let mut go_on = |logic: u32, movers: Vec<Mover>| {
             powder.go_on(logic, movers, &[], &[], [1.0; 3]);
             powder.puffs.len()

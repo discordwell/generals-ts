@@ -234,6 +234,8 @@ pub struct Light {
     enhance: Enhance,
     /// How much of what `TOUCH` adds is there
     strength: f32,
+    /// How far the air trembles over hot ground, in points of a picture that is 1,080 high, and seconds: enhance_desert.rs
+    pub heat: [f32; 2],
     plate: Option<Plate>,
     passes: Option<Passes>,
     array: u32,
@@ -340,7 +342,7 @@ impl Light {
             gl::active_texture(gl::TEXTURE0 + 2);
             gl::bind_texture(gl::TEXTURE_2D, plate.glows[1][0].texture);
         }
-        run(if has_glow { &passes.show_glow } else { &passes.show }, [self.strength, 0.0, 0.0, 0.0], [0.0; 4]);
+        run(if has_glow { &passes.show_glow } else { &passes.show }, [self.strength, 0.0, 0.0, self.heat[0]], [self.heat[1], 0.0, 0.0, 0.0]);
         end();
     }
 
@@ -620,7 +622,15 @@ vec2 apart(float distance) { float k = clamp(distance / FAR, 0., .99998) * 256.;
 
 const MARK: &str = "layout(location=1) out vec4 shed; void main() { pixel = shed = numbers; }";
 
-const SHOW: &str = "void main() { pixel = vec4(texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }";
+/// The picture of the world; over hot ground the air trembles where it is far away, by `numbers.w` points at most
+const SHOWN: &str = "vec3 shown() {
+  if (numbers.w == 0.) return texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec2 size = vec2(textureSize(first, 0)), at = gl_FragCoord.xy / size.y;
+  float time = more.x, wave = at.y * 70. - 5. * time + 2. * sin(at.x * 11. + 1.3 * time) + 1.5 * sin(at.x * 29. - 2.1 * time);
+  return texture(first, (gl_FragCoord.xy + numbers.w * smoothstep(.45, 1., at.y) * vec2(sin(wave), .6 * sin(1.7 * wave + 1.))) / size).rgb;
+}
+";
+const SHOW: &str = "void main() { pixel = vec4(shown(), 1.); }";
 
 /// A larger picture in fewer points. What shines only faintly has no glow.
 const GATHER: &str = "void main() {
@@ -646,7 +656,7 @@ const SPREAD: &str = "void main() {
 
 /// The glow around what shines, and its light on what is near: that lights up what there is and lays no veil over it.
 const SHOW_GLOW: &str = "void main() {
-  vec3 c = texelFetch(first, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec3 c = shown();
   vec2 at = gl_FragCoord.xy / vec2(textureSize(first, 0));
   vec3 near = texture(second, at).rgb, wide = texture(third, at).rgb;
   // Where much shines at once it adds less, so that nobody is hidden in it.
@@ -884,10 +894,10 @@ fn passes() -> Passes {
         soften: pass(&[SOFTENED, SOFTEN]),
         darken: pass(&[SOFTENED, WHOLE_SHADOW, DARKEN]),
         dull: pass(&[WHOLE_SHADOW, DULL]),
-        show: pass(&[SHOW]),
+        show: pass(&[SHOWN, SHOW]),
         gather: pass(&[GATHER]),
         spread: pass(&[SPREAD]),
-        show_glow: pass(&[SHOW_GLOW]),
+        show_glow: pass(&[SHOWN, SHOW_GLOW]),
     }
 }
 

@@ -1,13 +1,14 @@
 // What vehicles press into the ground with "Graphics: Upscaled" (trail.ts): with which treads, and on what. All of it follows from where a vehicle stands and which way it looks, so it is the same whichever engine has the logic.
 
 import {
-  AABoxClass, G, MAP_XY_FACTOR, Matrix3D, PathfindLayerEnum, type RenderObjClass, type TrackRows, Vector3, type W3DModelDraw, type W3DRoadBuffer, WW3D,
+  AABoxClass, G, MAP_XY_FACTOR, Matrix3D, PathfindLayerEnum, type RenderObjClass, type TrackRows, Vector3, type W3DModelDraw, WW3D,
 } from '../engine/all.ts'
 import type { OwnTread } from '../formats/ownmodel.ts'
 import type { OwnAddress } from './cratemodels.ts'
 import type { Recorder } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { WetGround } from './ground.ts'
+import { Roads } from './roads.ts'
 import { Lies, Trail, Trails, type Tread, WORDS } from './trail.ts'
 
 /** By its picture in the game */
@@ -33,41 +34,6 @@ function treadsOf(model: RenderObjClass | null, picture: string, own: readonly O
   if (own.length > 0) return own.map(({ width, apart, link, pattern }) => ({ aside: apart / 2, wide: width / 2, long: Math.min(30, 0.9 * long), pitch: link, pattern }))
   // Both wheels of a bike run in one line.
   return [{ aside: aside < 0.6 * wide ? 0 : aside, wide: Math.min(4, Math.max(0.5, wide)), long: Math.min(30, 0.9 * long), pitch: pattern === 'bars' ? 1.5 : pattern === 'large tyre' ? 2.6 : 1.3, pattern }]
-}
-
-/** Which squares of the map have a road on them */
-class Roads {
-  private static readonly SQUARE = 5
-  private readonly left: number
-  private readonly below: number
-  private readonly columns: number
-  private readonly kinds: Uint8Array
-  constructor(roads: W3DRoadBuffer) {
-    const { SQUARE } = Roads, map = G.TheTerrainRenderObject!.getMap()!, border = map.getBorderSizeInline() * MAP_XY_FACTOR
-    this.left = this.below = -border
-    this.columns = Math.ceil((map.getXExtent() * MAP_XY_FACTOR) / SQUARE)
-    this.kinds = new Uint8Array(this.columns * Math.ceil((map.getYExtent() * MAP_XY_FACTOR) / SQUARE))
-    for (const { m_vb, m_ib, m_numVertex, m_uniqueID } of roads.m_roads?.slice(0, roads.m_numRoads) ?? []) {
-      if (!m_vb || !m_ib) continue
-      const path = roads.m_roadTypes.find(road => road.getUniqueID() === m_uniqueID)?.getPath() ?? '', kind = /dirt|mud|sand|snow|gravel|path|trail/i.test(path) ? Lies.DIRT_ROAD : Lies.ROAD, step = m_vb.f32.length / m_numVertex
-      for (let i = 0; i < m_ib.length; i += 3) this.fill([0, 1, 2].map(k => [m_vb.f32[m_ib[i + k]! * step]!, m_vb.f32[m_ib[i + k]! * step + 1]!] as const), kind)
-    }
-  }
-  /** All squares whose middle lies in this triangle */
-  private fill(corners: (readonly [number, number])[], kind: number): void {
-    const { SQUARE } = Roads, [[ax, ay], [bx, by], [cx, cy]] = corners as [readonly [number, number], readonly [number, number], readonly [number, number]]
-    const first = (k: 0 | 1, from: number): number => Math.max(0, Math.ceil((Math.min(...corners.map(corner => corner[k])) - from) / SQUARE - 0.5))
-    const last = (k: 0 | 1, from: number): number => Math.floor((Math.max(...corners.map(corner => corner[k])) - from) / SQUARE - 0.5)
-    for (let row = first(1, this.below); row <= last(1, this.below); row++) for (let column = first(0, this.left); column <= Math.min(this.columns - 1, last(0, this.left)); column++) {
-      const x = this.left + (column + 0.5) * SQUARE, y = this.below + (row + 0.5) * SQUARE
-      const sides = [(bx - ax) * (y - ay) - (by - ay) * (x - ax), (cx - bx) * (y - by) - (cy - by) * (x - bx), (ax - cx) * (y - cy) - (ay - cy) * (x - cx)]
-      if (sides.every(side => side >= -0.01) || sides.every(side => side <= 0.01)) this.kinds[row * this.columns + column] = kind
-    }
-  }
-  at(x: number, y: number): number {
-    const column = Math.floor((x - this.left) / Roads.SQUARE), row = Math.floor((y - this.below) / Roads.SQUARE)
-    return column >= 0 && column < this.columns ? this.kinds[row * this.columns + column] ?? Lies.GROUND : Lies.GROUND
-  }
 }
 
 export class CrateTracks implements TrackRows {

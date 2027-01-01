@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use paint::field::{Field, smooth};
 
+use crate::enhance_desert;
 use crate::enhance_holes;
 use crate::enhance_wind;
 use crate::gl;
@@ -37,12 +38,12 @@ pub const LIES: u32 = 13;
 /// How much of the ground the powder hides that the wind carries over it, where it is thickest
 const VEIL: f32 = 0.34;
 /// Towards where the wind blows: so the drifts behind houses lie where the usual camera sees them.
-const WIND: [f32; 2] = enhance_wind::OVER_SAND;
+pub const WIND: [f32; 2] = enhance_wind::OVER_SAND;
 /// A tile of the map of what lies, in texels: that much is worked out at once.
 const TILE: usize = 64;
 const TILES_A_PICTURE: usize = 24;
 /// The slope that the largest byte stands for
-const STEEPEST: f32 = 0.6;
+pub const STEEPEST: f32 = 0.6;
 
 /// Rows of the table of enhance_ground.rs for a kind with snow. `is_on`: the snow lies on a picture of the game's that stays.
 pub fn row(layer: u32, number: usize, white: Vector, is_on: bool) -> [[f32; 4]; 4] {
@@ -104,15 +105,22 @@ struct Lies {
     fine: usize,
     /// For each cell how far it lies above what is around it, in units
     above: Vec<f32>,
-    hills: [Field; 2],
+    form: Form,
     /// Tiles that have to be worked out
     wanted: Vec<[usize; 2]>,
 }
 
+/// What the wind has made of it over a whole map: soft hills of snow, or of sand what enhance_desert.rs says
+enum Form {
+    Snow([Field; 2]),
+    Sand(Field),
+}
+
 #[derive(Default)]
 pub struct Winter {
-    /// How much of the map has snow
+    /// How much of the map has snow, and how much is sand or bare earth
     pub much: f32,
+    dry: f32,
     /// It is night on the map.
     pub is_night: bool,
     lies: Option<Lies>,
@@ -129,16 +137,16 @@ pub struct Winter {
 }
 
 impl Winter {
-    /// Another map, or other heights. `snow` says of each cell whether there is snow.
-    pub fn begin(&mut self, head: &Head, heights: &[u8], much: f32) {
-        self.much = much;
+    /// Another map, or other heights. So much of it has snow, and so much is dry.
+    pub fn begin(&mut self, head: &Head, heights: &[u8], much: f32, dry: f32) {
+        (self.much, self.dry) = (much, dry);
         self.feet.clear();
         self.recoils.clear();
         if let Some(old) = self.lies.take() {
             gl::delete_texture(old.texture);
         }
-        if much > 0.0 {
-            self.lies = Some(Lies::new(head, heights));
+        if much > 0.0 || dry > 0.0 {
+            self.lies = Some(Lies::new(head, heights, dry > much));
         }
     }
 
@@ -149,6 +157,11 @@ impl Winter {
     /// So much snow that it lies on things too
     pub fn is_cold(&self) -> bool {
         self.much > LEAST
+    }
+
+    /// So much dry ground that the wind carries sand everywhere
+    pub fn is_sandy(&self) -> bool {
+        self.dry > LEAST
     }
 
     /// The light of the map is as in clear air.
@@ -260,7 +273,7 @@ fn eye_of(camera: &[[f32; 4]; 4]) -> Vector {
 }
 
 impl Lies {
-    fn new(head: &Head, heights: &[u8]) -> Lies {
+    fn new(head: &Head, heights: &[u8], is_sand: bool) -> Lies {
         let cells = [head.columns as usize - 1, head.rows as usize - 1];
         let fine = match cells[0].max(cells[1]) {
             0..=680 => 3,
@@ -284,8 +297,12 @@ impl Lies {
         // The middle of the map comes last, and is taken first.
         let mut wanted: Vec<[usize; 2]> = (0..tiles[0] * tiles[1]).map(|at| [at % tiles[0], at / tiles[0]]).collect();
         wanted.sort_by_key(|&[x, y]| std::cmp::Reverse((2 * x).abs_diff(tiles[0]) + (2 * y).abs_diff(tiles[1])));
-        let hills = [(301, 4), (302, 9)].map(|(seed, across)| Field::clouds(256, across, 2, 0.35, seed).levelled());
-        Lies { texture, size, fine, above: above(head, heights, cells), hills, wanted }
+        let form = if is_sand {
+            Form::Sand(enhance_desert::form())
+        } else {
+            Form::Snow([(301, 4), (302, 9)].map(|(seed, across)| Field::clouds(256, across, 2, 0.35, seed).levelled()))
+        };
+        Lies { texture, size, fine, above: above(head, heights, cells), form, wanted }
     }
 
     /// The tiles in which a house changes something
@@ -344,9 +361,16 @@ impl Lies {
             let y = place(below, row as isize - 1);
             for column in 0..columns {
                 let x = place(left, column as isize - 1);
-                let hill = |k: usize, size: f32, turn: [f32; 2]| self.hills[k].sample((x * turn[0] + y * turn[1]) / size, (y * turn[0] - x * turn[1]) / size);
-                let small = hill(1, 0.9, [0.8, 0.6]);
-                deep.push((0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, drift(&near, [x, y], small)));
+                let (high, wild) = match &self.form {
+                    Form::Sand(form) => enhance_desert::high(form, [x, y]),
+                    Form::Snow(hills) => {
+                        let hill =
+                            |k: usize, size: f32, turn: [f32; 2]| hills[k].sample((x * turn[0] + y * turn[1]) / size, (y * turn[0] - x * turn[1]) / size);
+                        let small = hill(1, 0.9, [0.8, 0.6]);
+                        (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small)
+                    }
+                };
+                deep.push((high, drift(&near, [x, y], wild)));
             }
         }
         let mut texels = Vec::with_capacity(wide * high);

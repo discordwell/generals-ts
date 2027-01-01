@@ -7,6 +7,7 @@ use paint::field::Field;
 use paint::ground::{KINDS, Kind};
 
 use crate::enhance::Enhance;
+use crate::enhance_desert;
 use crate::enhance_grass;
 use crate::enhance_green;
 use crate::enhance_shore;
@@ -43,13 +44,14 @@ fn grain(kind: Kind) -> f32 {
 }
 
 /// How lively the grounds are that the eye stays on. A row for each of three ways, the first one nearly as calm as the game's own: how far a point goes from the middle in brightness and in colour, how bright the whole is, and how steep.
-const LIVELY: [(Kind, [[f32; 4]; 3]); 6] = [
+const LIVELY: [(Kind, [[f32; 4]; 3]); 7] = [
     (Kind::Grass, [[0.38, 0.6, 0.97, 0.28], [0.6, 1.0, 1.02, 0.45], [0.95, 1.5, 1.07, 0.7]]),
     (Kind::Gravel, [[0.1, 0.3, 1.0, 0.1], [0.3, 0.55, 1.0, 0.35], [1.0, 1.0, 1.0, 1.0]]),
     (Kind::Earth, [[0.55, 0.25, 1.0, 0.45], [0.75, 0.45, 1.0, 0.65], [1.0, 0.9, 1.0, 1.0]]),
     (Kind::Sand, [[0.6, 0.25, 1.0, 0.6], [0.8, 0.45, 1.0, 0.8], [1.0, 0.9, 1.0, 1.0]]),
     (Kind::Concrete, [[0.5, 0.4, 1.0, 0.5], [0.75, 0.6, 1.0, 0.8], [1.0, 1.0, 1.0, 1.0]]),
     (Kind::Asphalt, [[0.5, 0.4, 1.0, 0.5], [0.75, 0.6, 1.0, 0.8], [1.0, 1.0, 1.0, 1.0]]),
+    (Kind::Dunes, [[0.6, 0.25, 1.0, 0.7], [0.8, 0.45, 1.0, 1.0], [1.0, 0.9, 1.0, 1.4]]),
 ];
 /// Which of them players get: 1, 2 or 3
 const USUAL: usize = 2;
@@ -68,7 +70,7 @@ pub fn lively(asked: u32) -> [[f32; 4]; MOODS] {
         mood => LIVELY[mood - 1].1[way],
     })
 }
-fn mood(kind: Kind) -> usize {
+pub fn mood(kind: Kind) -> usize {
     LIVELY.iter().position(|own| own.0 == kind).map_or(0, |at| at + 1)
 }
 
@@ -82,6 +84,8 @@ pub struct Dust {
     pub colour: Vector,
     pub much: Option<f32>,
     pub lumps: f32,
+    /// How much of it hangs behind who drives there, and goes with the wind (enhance_powder.rs)
+    pub hangs: f32,
 }
 
 /// What a vehicle does to it: what is left of its colour where it is pressed down, and how deep that goes.
@@ -306,9 +310,33 @@ impl Own {
         })
     }
 
+    /// Soft fields for a whole map: `wide`
+    pub fn wide(&self) -> u32 {
+        self.textures[2]
+    }
+
     /// Whether the class has snow on it
     pub fn is_snow(&self, number: u32) -> bool {
         self.class(number).is_some_and(|class| class.is(SNOWED) || class.kind() == Some(Kind::Snow))
+    }
+
+    /// Sand or bare earth, which the wind carries away and heaps up
+    pub fn is_dry(&self, number: u32) -> bool {
+        self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes | Kind::Earth)))
+    }
+
+    pub fn is_sand(&self, number: u32) -> bool {
+        self.class(number).is_some_and(|class| matches!(class.kind(), Some(Kind::Sand | Kind::Dunes)))
+    }
+
+    /// The colour of the sand of this map, if there is any: of each class as much as `count` says. What is bluer than red lies below water.
+    pub fn sand(&self, count: impl Fn(u32) -> usize) -> Option<[f32; 3]> {
+        let all = (1..=self.classes.len() as u32).filter(|&number| self.is_sand(number)).filter_map(|number| {
+            let middle = self.class(number)?.middle;
+            (middle[0] > middle[2]).then(|| (middle, count(number) as f32))
+        });
+        let [r, g, b, much] = all.fold([0.0; 4], |sum, ([r, g, b], much)| [sum[0] + much * r, sum[1] + much * g, sum[2] + much * b, sum[3] + much]);
+        (much > 0.0).then(|| [r / much, g / much, b / much])
     }
 
     /// Where the snow lies in the pictures
@@ -366,16 +394,7 @@ impl Own {
                     [layer as f32, 1.0 / kind.extent(), number as f32, grain(kind) * class.fine],
                     [r, g, b, class.broad],
                     [u, v, w, back],
-                    [
-                        mood(kind) as f32,
-                        uneven(class.fine),
-                        (class.kind >> 8 & 255) as f32 / 255.0,
-                        match kind {
-                            Kind::Gravel => 1.0,
-                            Kind::Sand | Kind::Dunes => 2.0,
-                            _ => 0.0,
-                        },
-                    ],
+                    [mood(kind) as f32, uneven(class.fine), (class.kind >> 8 & 255) as f32 / 255.0, (kind == Kind::Gravel) as u32 as f32],
                     pressed(Some(kind), false),
                     place,
                     likes(Some(kind), class.kind),
@@ -390,15 +409,15 @@ impl Own {
     /// None: nobody knows what flies up from this class.
     pub fn dust(&self, number: u32) -> Option<Dust> {
         let class = self.class(number)?;
-        let (much, lumps, pale) = match class.kind()? {
-            Kind::Sand | Kind::Dunes => (1.0, 0.8, 0.3),
-            Kind::Earth => (0.75, 1.0, 0.2),
-            Kind::Gravel => (0.55, 0.6, 0.3),
-            Kind::Grass | Kind::Litter => (0.35, 0.6, 0.15),
-            Kind::Concrete | Kind::Asphalt => (0.45, 0.25, 0.4),
-            Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9 }),
+        let (much, lumps, pale, hangs) = match class.kind()? {
+            Kind::Sand | Kind::Dunes => (1.0, 0.8, 0.3, 1.0),
+            Kind::Earth => (0.75, 1.0, 0.2, 0.75),
+            Kind::Gravel => (0.55, 0.6, 0.3, 0.4),
+            Kind::Grass | Kind::Litter => (0.35, 0.6, 0.15, 0.0),
+            Kind::Concrete | Kind::Asphalt => (0.45, 0.25, 0.4, 0.0),
+            Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9, hangs: 0.0 }),
         };
-        Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps })
+        Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps, hangs })
     }
 
     pub fn is_on(&self, enhance: Enhance) -> bool {
@@ -474,7 +493,7 @@ pub const VERTEX: &str = "
 
 /// A class is seven texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
 /// enhance_grass.rs says; its place in `lively`, `uneven`, how much of the player's own picture stays, and whether that is
-/// uneven itself and single stones of ours lie on it, 1, or the wind carries it, 2; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it; `likes`.
+/// uneven itself and single stones of ours lie on it; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it; `likes`.
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
@@ -508,6 +527,7 @@ GRASS
 
 SNOW
 GREEN
+DESERT
 Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   vec4 look, other; vec2 slope, turn;
   float scale = kind[0].y;
@@ -526,11 +546,11 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
   tone = (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
   vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
-  soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y, 0.), look.z, 0.);
+  soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y * (dryOf(kind).x > 0. ? shown() : 1.), 0.), look.z, 0.);
   }
   if (kept > 0.) {
     // Its colours and spots are in the player's picture already. Ours has what that is too coarse for, and on gravel its single stones lie on it.
-    float stone = kind[3].w == 1. ? smoothstep(.74, .8, look.z) : 0.;
+    float stone = kind[3].w * smoothstep(.74, .8, look.z);
     soil.colour = mix(soil.colour, kind[1].rgb * clamp(1. + 1.5 * (look.x * 2. - 1.) * kind[0].w, .8, 1.12), stone);
     kept *= 1. - .75 * stone;
     vec3 colour = theirs.colour * max(.15, 1. + 1.7 * live.x * kind[0].w * (look.x * 2. - 1.)) * live.z;
@@ -538,11 +558,6 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
     soil.lean = soil.lean * (1. + stone) + kept * theirs.lean;
   }
   if (layer == winter[0].x) snowOf(soil, look.y);
-  if (kind[3].w == 2.) {
-    float veil = .5 * lively[MOODS - 1].y * veilAt(2.5);
-    soil.colour += veil * .16 * (soil.colour + .1);
-    soil.lean *= 1. - .6 * veil;
-  }
   return soil;
 }
 TILES
@@ -589,6 +604,7 @@ void lookAround() {
   wideFar = texture(wide, world.xy * .0011);
   wideNear = texture(wide, world.yx * vec2(.0043, -.0043) + .31);
   ragged = texture(wide, world.xy * .043).w - .5;
+  if (desert.w > 0.) ragged = streaked(ragged);
 }
 #endif
 ";
@@ -600,6 +616,7 @@ pub fn pixel() -> String {
         .replace("TILES", &enhance_tiles::pixel())
         .replace("SHORE", enhance_shore::PIXEL)
         .replace("WIND\n", &enhance_wind::pixel())
+        .replace("DESERT", &enhance_desert::pixel())
         .replace("MOODS", &MOODS.to_string())
 }
 
@@ -616,6 +633,7 @@ pub const PIXEL_COLOUR: &str = "
   if (track.a > 0.) press(soil, track, firstClass[0].z);
   float share = 1.;
   vec4 likes = likesOf(firstClass[0].z);
+  vec3 dry = dryOf(firstClass);
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
@@ -626,11 +644,14 @@ pub const PIXEL_COLOUR: &str = "
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
     likes = mix(likes, likesOf(secondClass[0].z), k);
+    dry = mix(dry, dryOf(secondClass), k);
   }
 #else
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
-  if (holesWay[2].w > 0.) burn(soil);
+  dry *= 1. - min(1.4 * wet, 1.);
+  if (desert.w > 0.) windOn(soil, dry);
+  if (holesWay[2].w > 0.) burn(soil, (dry.x + dry.y) * (1. - soil.snow));
   bloom(soil, likes, over, track.a);
   float pool = green[3].z > 0. ? rainOn(soil, likes, clamp(-track.z, 0., 1.), over.a) : 0.;
 #ifdef FINE
