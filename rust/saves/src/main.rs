@@ -2,7 +2,7 @@
 //!
 //!     saves again FILE...                  each is loaded and written again: is it the same byte for byte?
 //!     saves things                         every thing of the game is made once, and there are ten frames: does one of them stop the engine?
-//!     saves battle FILE beside=FILE [last=54000] [every=1800] [order=exact] [steps=60] [threads=4] [long=yes] [scripts=WORD]    computer players fight to the end, and a line for each minute says how they stand
+//!     saves battle FILE beside=FILE [last=54000] [every=1800] [order=exact] [steps=60] [threads=4] [long=yes] [facts=yes] [scripts=WORD] [seed=WORDS] [number=7]    computer players fight to the end, and a line for each minute says how they stand
 //!         The frames are the original's, 30 a second. In the fast order the files are repaired, as in Optimized.
 //!     saves frames FILE [NAME=VALUE...]    loads it and runs it on, in the original's order, as judge/port.ts --start "load FILE" does. The words are its options:
 //!         last=6030        up to this frame
@@ -17,6 +17,7 @@
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT] [victory=yes] [trace=OUT]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 mod battle;
+mod facts;
 
 use enums::VictoryType;
 use files::FileSystem;
@@ -59,12 +60,16 @@ fn theRules(game: Option<&str>, isOptimized: bool) -> Rules {
     rules
 }
 fn load(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
+    loadAs(file, beside, rules, order, 0, threads)
+}
+/// `seed`: of the random numbers in the fast order
+fn loadAs(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, seed: u32, threads: usize) -> xfer::Result<World> {
     let read = |file: &str| std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
     let mut bytes = read(file);
     if let Some(beside) = beside {
         bytes = SavedGame::read(&bytes)?.beside(SavedGame::read(&read(beside))?).write()?
     }
-    saves::load(&bytes, rules.clone(), order, 0, Arc::new(Threads::new(threads)))
+    saves::load(&bytes, rules.clone(), order, seed, Arc::new(Threads::new(threads)))
 }
 
 fn again(files: &[String]) {
@@ -280,8 +285,14 @@ fn main() {
             let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
             let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
             let rules = Arc::new(theRules(Some(file), order != Order::Exact).finish(number("steps", 30)));
-            match load(file, word("beside"), &rules, order, number("threads", 1) as usize) {
-                Ok(w) => battle::battle(w, number("last", 54000), number("every", 1800), word("long").is_some(), word("scripts")),
+            match loadAs(file, word("beside"), &rules, order, number("number", 0), number("threads", 1) as usize) {
+                Ok(mut w) => {
+                    if let (Order::Exact, Some(words)) = (order, word("seed")) {
+                        saves::startFrom(&mut w, words)
+                    }
+                    let facts = word("facts").map(|_| facts::Facts::default());
+                    battle::battle(w, number("last", 54000), number("every", 1800), word("long").is_some(), word("scripts"), facts)
+                }
                 Err(error) => {
                     eprintln!("{}", error.0);
                     std::process::exit(1)

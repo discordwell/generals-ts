@@ -1,5 +1,6 @@
 //! `saves battle`: a saved game of computer players runs on to its end, and a line for each minute says how they stand.
 
+use crate::facts::Facts;
 use economy::workOf;
 use enums::*;
 use object::*;
@@ -138,7 +139,7 @@ fn scripts(w: &mut World, player: Idx<Player>, word: &str) -> String {
 }
 
 /// Until `last`, or until one is left who has not lost. Frames are the original's.
-pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&str>) {
+pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&str>, mut facts: Option<Facts>) {
     let all: Vec<Idx<Player>> = w.the::<PlayerList>().m_players.iter().copied().filter(|it| w[*it].m_isSkirmishAI).collect();
     let mut who = Players::NONE;
     all.iter().for_each(|it| who.set(w[*it].m_playerIndex, true));
@@ -149,6 +150,18 @@ pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&s
     let inFrame = w.steps() / 30;
     while w.frame < last * inFrame {
         logic::update(&mut w);
+        let (now, isOver) = (w.frame / inFrame, w.the::<VictoryConditions>().m_singleAllianceRemaining);
+        if let Some(facts) = &mut facts
+            && w.frame.is_multiple_of(w.steps())
+        {
+            facts.look(&w, &all, now);
+            println!("x {now} {}", w.random.draws)
+        }
+        if let Some(facts) = &facts
+            && (isOver || w.frame.is_multiple_of(every * inFrame))
+        {
+            println!("{}", facts.say(&mut w, &all, now))
+        }
         if w.frame.is_multiple_of(every * inFrame) {
             for &player in &all {
                 println!("{}", stands(&mut w, player));
@@ -160,11 +173,15 @@ pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&s
                 }
             }
         }
-        if w.the::<VictoryConditions>().m_singleAllianceRemaining {
+        if isOver {
             break;
         }
     }
     let alive = all.iter().filter(|it| !w[**it].m_isPlayerDead).map(|it| text::shown(&w[*it].m_side).to_string()).collect::<Vec<_>>();
+    if facts.is_some() {
+        let alive: Vec<u8> = all.iter().filter(|it| !w[**it].m_isPlayerDead).map(|it| w[*it].m_playerIndex).collect();
+        println!("over {{\"frame\":{},\"alive\":{alive:?}}}", w.frame / inFrame)
+    }
     let took = start.elapsed().as_secs_f64();
     println!(
         "frame {}: left {}. {:.2} ms a step. Not there yet: {}",

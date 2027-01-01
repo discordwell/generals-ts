@@ -6,17 +6,23 @@
  *   node judge/rustbattle.ts <folder of Zero Hour> --many 1-40 [--jobs 4] [--levels EE] [--last 54000] [--only rust] [--exact] [--steps 60] [--balance FILE]      so many battles on the maps for two, and what both engines have in the middle: who wins, after how long, and
  *                                                                                                                         what stands after 5, 10, 20 minutes and at the end
  *
+ *   node judge/rustbattle.ts <folder of Zero Hour> --many 0-399 --among 2,3,4,7,8,11 --maps 4,11,50 --levels HH --exact --keep DIR      every one of these sides against every other on these maps, and all that each of them has done in each minute.
+ *                                                                                                                         DIR keeps how each battle begins and what each engine has made of it: what lies there is not played again. judge/hardtable.ts reads it
+ *
+ * --optimized: both play by the rules Optimized, each in its own order. Without it the battle is one by the rules of the original, which Rust plays with --exact.
+ * --exact: Rust plays in the original's order, with the same random numbers: then it is the same battle in both until one of the two makes a mistake.
  * --balance: a balance set (docs/balance.md), as somebody writes it, in both engines.
  * A map is its number in the order of the names. Sides are those of the rules, 2 to 13: USA, China, GLA and their generals.
  */
 import { execFile, execFileSync } from 'node:child_process'
 import { parseArgs, promisify } from 'node:util'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { G, GlobalDataFile, DozerTask, KindOfType, type Object as Thing, type Player, SaveCode, SaveFileType, Version, XferDisk } from '../src/engine/all.ts'
+import { G, GlobalDataFile, DozerTask, KindOfType, type Object as Thing, type Player, RandomValue, SaveCode, SaveFileType, Version, XferDisk } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { listOfFile } from './balances.ts'
+import { Facts } from './battlefacts.ts'
 import { rulesOf } from './battles-rules.ts'
 import { WATCHER } from './recording.ts'
 import { start as begin } from './start.ts'
@@ -25,6 +31,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   map: { type: 'string', default: '1' }, levels: { type: 'string', default: 'EE' }, sides: { type: 'string', default: '2,3' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' },
   last: { type: 'string', default: '54000' }, every: { type: 'string', default: '1800' }, long: { type: 'boolean', default: false }, exact: { type: 'boolean', default: false }, only: { type: 'string' },
   many: { type: 'string' }, jobs: { type: 'string', default: '4' }, steps: { type: 'string', default: '30' }, scripts: { type: 'string' }, balance: { type: 'string' },
+  among: { type: 'string' }, maps: { type: 'string' }, keep: { type: 'string' }, facts: { type: 'boolean', default: false }, optimized: { type: 'boolean', default: false }, as: { type: 'string', default: 'rust' }, begin: { type: 'string' }, program: { type: 'string' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rustbattle.ts <folder of Zero Hour> --map 3') })())
 const last = Number(values.last), every = Number(values.every)
@@ -54,44 +61,67 @@ function has(player: Player): string {
   return lines.join('\n')
 }
 
-/** The battle in TypeScript. What the Rust engine begins from it leaves in `folder`. */
-function play(start: string, folder: string, goesOn: boolean): string[] {
+/** Begins a battle and leaves its second frame in `folder`, from where both engines go on. */
+function beginIn(folder: string, start: string): void {
   begin(start)
-  G.TheMessageStream!.propagateMessages()
-  const lines: string[] = [], logic = G.TheGameLogic!
-  let computers: Player[] = []
+  for (const logic = G.TheGameLogic!; logic.getFrame() < 2;) {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    logic.UPDATE()
+  }
+  if (G.TheGameState!.saveGame('begin.sav', 'begin', SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error('this battle cannot be saved')
+  writeFileSync(join(folder, 'begin.sav'), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory('begin.sav'))!)
+}
+/** What a saved game does not say: what the engine in TypeScript knows when it has loaded it, and with which random numbers it goes on */
+function loadIn(folder: string): void {
+  begin(`load ${join(folder, 'begin.sav')}`)
+  writeFileSync(join(folder, 'beside'), written(BESIDE))
+  writeFileSync(join(folder, 'seed'), [RandomValue.TheJudgeLogicDraws, ...Array.from(RandomValue.theGameLogicSeed, word => word.toString(16))].join(' '))
+}
+/** The battle in TypeScript, from where `folder` has it */
+function play(folder: string): string[] {
+  loadIn(folder)
+  const lines: string[] = [], logic = G.TheGameLogic!, facts = values.facts ? new Facts() : null
+  const computers = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).filter(player => player.isSkirmishAIPlayer())
   for (;;) {
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
     logic.UPDATE()
-    const frame = logic.getFrame()
-    if (frame === 2) {
-      if (G.TheGameState!.saveGame('begin.sav', 'begin', SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error('this battle cannot be saved')
-      writeFileSync(join(folder, 'begin.sav'), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory('begin.sav'))!)
-      writeFileSync(join(folder, 'beside'), written(BESIDE))
-      if (!goesOn) return lines
-      computers = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => G.ThePlayerList!.getNthPlayer(i)!).filter(player => player.isSkirmishAIPlayer())
+    const frame = logic.getFrame(), alive = computers.filter(player => !G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player)), isOver = alive.length < 2
+    if (facts && frame % 30 === 0) {
+      facts.look(computers)
+      lines.push(`x ${frame} ${RandomValue.TheJudgeLogicDraws}`)
     }
-    const alive = computers.filter(player => player.hasAnyObjects())
-    const isOver = frame > 2 && alive.length < 2
+    if (facts && (frame % every === 0 || isOver)) lines.push(facts.say(computers))
     if (frame % every === 0 || isOver || frame >= last) for (const player of computers) lines.push(stands(player), ...values.long ? [has(player)] : [])
-    if (isOver || frame >= last) return [...lines, `frame ${frame}: left ${alive.map(player => player.getSide()).join(' ')}.`]
+    if (isOver || frame >= last) return [...lines, `over ${JSON.stringify({ frame, alive: alive.map(player => player.getPlayerIndex()) })}`, `frame ${frame}: left ${alive.map(player => player.getSide()).join(' ')}.`]
   }
 }
-function rust(folder: string): string[] {
-  const words = ['run', 'saves', 'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `last=${last}`, `every=${every}`, ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : [], `steps=${values.steps}`, ...values.scripts ? [`scripts=${values.scripts}`] : []]
-  const text = execFileSync(join(import.meta.dirname, '../rust/x'), words, { env: { ...process.env, ZEROHOUR: game, GENERALS: join(game, 'ZH_Generals') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
-  return text.trimEnd().split('\n')
+const env = { ...process.env, ZEROHOUR: game, GENERALS: join(game, 'ZH_Generals') }
+/** Where the Rust engine's program lies. It is built once for all battles. */
+let program = values.program
+const theProgram = (): string => {
+  const ask = (): string => execFileSync(join(import.meta.dirname, '../rust/x'), ['run', 'saves', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
+  return program ??= (ask(), ask())
 }
+const wordsFor = (folder: string, seed: string): string[] => [
+  'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `seed=${readFileSync(join(folder, 'seed'), 'utf8')}`, `number=${seed}`, `last=${last}`, `every=${every}`, `steps=${values.steps}`,
+  ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : [], ...values.facts ? ['facts=yes'] : [], ...values.scripts ? [`scripts=${values.scripts}`] : [],
+]
+const rust = (folder: string): string[] =>
+  execFileSync(theProgram(), wordsFor(folder, values.seed), { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 }).trimEnd().split('\n')
 
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
 G.TheVersion = new Version()
 G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
-const { maps } = rulesOf(game, false)
+/** Not read where nobody asks for them: that takes longer than a battle in Rust */
+let maps: ReturnType<typeof rulesOf>['maps'] = []
+const loads = (): void => { maps = rulesOf(game, false).maps }
 /** Behind the slots, as in the settings of every game */
-const behind = values.balance === undefined ? '' : listOfFile(values.balance)
+const behind = (values.optimized ? 'R1:' : '') + (values.balance === undefined ? '' : listOfFile(values.balance))
 
 const startOf = (map: number, sides: string[], levels: string, seed: number): string => {
+  loads()
   const slots = [WATCHER, ...sides.map((side, i) => `C${levels[i % levels.length]},-1,${side},-1,-1`)]
   return `skirmish US=1;SR=0;SC=${values.cash};O=N;M=07maps/${maps[map]!.name};MC=0;MS=0;SD=${seed};C=100;S=${Array.from({ length: 8 }, (_, i) => slots[i] ?? 'X').join(':')}:${behind};`
 }
@@ -125,6 +155,8 @@ const average = (numbers: number[]): number => numbers.reduce((sum, n) => sum + 
 /** Each battle is a process of its own. */
 async function playMany(): Promise<void> {
   const [from, to = from] = values.many!.split('-').map(Number) as [number, number?]
+  if (values.keep) return keepMany(from, to)
+  loads()
   const small = maps.map((map, i) => ({ ...map, i })).filter(map => map.players === 2)
   const waiting = Array.from({ length: to! - from + 1 }, (_, i) => from + i), done: Record<string, Battle[]> = { TypeScript: [], Rust: [] }
   const one = async (number: number): Promise<void> => {
@@ -165,13 +197,56 @@ async function playMany(): Promise<void> {
   }
 }
 
-const folder = mkdtempSync(join(tmpdir(), 'rustbattle-'))
+/** Which map and which sides a battle has: in K * K battles every side meets every other one and itself once from both places, and on another map in the next K * K. */
+function dealt(number: number): { map: string, sides: string } {
+  const among = (values.among ?? '2,3,4').split(','), on = (values.maps ?? values.map).split(','), [k, a, round] = [among.length, number % among.length, Math.floor(number / among.length)]
+  return { map: on[(number + round + Math.floor(round / k)) % on.length]!, sides: `${among[a]},${among[(a + 1 + round) % k]}` }
+}
+/** All battles with what each has done, in files. Each is a process of its own. */
+async function keepMany(from: number, to: number): Promise<void> {
+  const keep = resolve(values.keep!), names = { ts: 'ts', rust: values.as }, engines = (['ts', 'rust'] as const).filter(it => !values.only || values.only === it)
+  for (const name of ['begin', ...engines.map(it => names[it])]) mkdirSync(join(keep, name), { recursive: true })
+  if (engines.includes('rust')) theProgram()
+  const waiting = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  const one = async (number: number): Promise<void> => {
+    const { map, sides } = dealt(number), begin = join(keep, 'begin', `${number}`), began = performance.now()
+    const wanted = engines.filter(it => !existsSync(join(keep, names[it], `${number}.txt`)))
+    const write = (engine: 'ts' | 'rust', text: string): void => {
+      const path = join(keep, names[engine], `${number}.txt`)
+      writeFileSync(`${path}.new`, `# ${number}: map ${map}, sides ${sides}, levels ${values.levels}\n${text}`)
+      renameSync(`${path}.new`, path)
+      console.log(`${number}: ${engine}, map ${map}, sides ${sides}: ${/^frame .*?\./m.exec(text)?.[0]} ${((performance.now() - began) / 1000).toFixed(0)} s`)
+    }
+    if (!wanted.length) return
+    const again = async (...more: string[]): Promise<string> => {
+      const words = [import.meta.filename, game, '--map', map, '--sides', sides, '--levels', values.levels, '--seed', `${number}`, '--cash', values.cash, '--last', `${last}`, '--every', `${every}`, '--facts', '--begin', begin, ...values.optimized ? ['--optimized'] : [], ...values.balance ? ['--balance', values.balance] : [], ...more]
+      return (await promisify(execFile)(process.execPath, words, { maxBuffer: 1 << 28 })).stdout
+    }
+    if (!existsSync(join(begin, 'seed'))) {
+      mkdirSync(begin, { recursive: true })
+      await again('--only', 'begin')
+      await again('--only', 'load')
+    }
+    if (wanted.includes('ts')) write('ts', await again('--only', 'ts'))
+    if (wanted.includes('rust')) write('rust', (await promisify(execFile)(theProgram(), [...wordsFor(begin, `${number}`), 'facts=yes'], { env, maxBuffer: 1 << 28 })).stdout)
+  }
+  const safe = (number: number): Promise<void> => one(number).catch((error: { stderr?: string, message: string }) => { console.log(`${number}: STOPPED ${(error.stderr || error.message).slice(0, 800)}`) })
+  await Promise.all(Array.from({ length: Number(values.jobs) }, async () => { for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) await safe(next) }))
+}
+
+const folder = values.begin ?? mkdtempSync(join(tmpdir(), 'rustbattle-'))
 try {
   if (values.many) await playMany()
-  else {
-    const lines = play(startOf(Number(values.map), values.sides.split(','), values.levels, Number(values.seed)), folder, values.only !== 'rust')
-    for (const [name, all] of [['TypeScript', lines], ['Rust', values.only === 'ts' ? [] : rust(folder)]] as const) console.log(`== ${name}\n${all.join('\n')}`)
+  else if (values.begin) {
+    if (values.only !== 'begin') loads()
+    if (values.only === 'begin') beginIn(folder, startOf(Number(values.map), values.sides.split(','), values.levels, Number(values.seed)))
+    else if (values.only === 'load') loadIn(folder)
+    else console.log(play(folder).join('\n'))
+  } else {
+    beginIn(folder, startOf(Number(values.map), values.sides.split(','), values.levels, Number(values.seed)))
+    const ts = execFileSync(process.execPath, [import.meta.filename, ...process.argv.slice(2), '--begin', folder, '--only', values.only === 'rust' ? 'load' : 'ts'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
+    console.log(`== TypeScript\n${ts}== Rust\n${values.only === 'ts' ? '' : rust(folder).join('\n')}`)
   }
 } finally {
-  rmSync(folder, { recursive: true })
+  if (!values.begin) rmSync(folder, { recursive: true })
 }
