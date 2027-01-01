@@ -103,6 +103,8 @@ async function look(what: string): Promise<void> {
 try {
   for (const game of games) while (!(await game.evaluate('times.ready > 0'))) await sleep(300)
   await both('{ const G = Engine.G; let time = Math.ceil(performance.now()); Engine.Clock.QueryPerformanceCounter = () => (time += 0.01); globalThis.passes = () => { time += 33.3 } }')
+  // A held page shows few pictures, and the game would leave out smoke and dirt for that.
+  await both('Engine.G.TheWritableGlobalData.m_enableDynamicLOD = false; Engine.G.TheGameLODManager.setDynamicLODLevel(3)')
   // The new one runs a frame before it draws, the usual one behind that, and it moves the camera between two frames. And until both have begun: one may have done a frame more by now.
   await both('Object.assign(Engine.FramePacer.prototype, { isLogicFirst: () => false, movesCamera: () => false })')
   await both('for (let i = 0; i < 200 && Engine.G.TheGameLogic.getFrame() < 20; i++) { passes(); Engine.G.TheGameEngine.update() } Engine.W3DDisplayFile.syncTime = 5000')
