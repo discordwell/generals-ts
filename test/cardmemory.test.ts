@@ -58,6 +58,19 @@ test('whoever goes back to the original’s picture has the room of the better g
   assert.ok(once > 0.9 * better)
 })
 
+// This limit was lost when two changes of the same lines came together: everybody on the map was made round, and eight armies kept a gigabyte after twenty minutes.
+test('what nobody has looked at takes only so much of the card for its rounder shapes', { skip }, () => {
+  const kept = (isStill: boolean): number => {
+    const card = new CardCount(new IdleCard(true).gl), battle = new Battle(card.gl, new WebAssembly.Module(program![0]!), { armies: 8, cells: 700, things: 90, width: 1440, height: 900, enhance: MOST, kinds: 700, isStill })
+    for (let picture = 0; picture < 1500; picture++) battle.step()
+    const { bytes } = card.look().kinds.buffers
+    battle.end()
+    return bytes
+  }
+  const [still, flies] = [kept(true), kept(false)]
+  assert.ok(still < flies - 30 * MB, `${still / MB} MB with one army in the picture, ${flies / MB} with all of them`)
+})
+
 test('a picture that somebody makes in each tenth picture and never gives back is found', { skip }, () => {
   const leak = (gl: WebGL2RenderingContext, picture: number): void => {
     if (picture % 10 !== 0) return

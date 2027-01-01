@@ -19,8 +19,9 @@ pub const OFF: [f32; 2] = [0.8, 0.5];
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.
 const AT_ONCE: u32 = 600;
-/// Bytes on the card, two thirds of them for shadows. An evening with all armies knows some thousand models, and each takes half a megabyte. When they are full the rest stays as the file has it.
+/// Bytes on the card, two thirds of them for shadows. So many are filled with models that somebody has whom nobody has looked at yet, and then only what comes into the picture. An evening with all armies knows some thousand models, and each takes half a megabyte. When they are full the rest stays as the file has it.
 const MOST: usize = 256 << 20;
+const AHEAD: usize = 96 << 20;
 
 struct Known {
     errors: [f32; 1 + FINE.len()],
@@ -126,12 +127,15 @@ impl Shapes {
         self.known.get(model)?.as_ref()?.as_ref()
     }
 
-    /// Makes some of those round that the last pictures wanted, or if they wanted none, some of `there`: those that somebody on the map has, whether he is in the picture or not. What the page has only read, whatever may be built in this game and each state of it, mostly nobody ever sees.
+    /// Makes some of those round that the last pictures wanted, or if they wanted none, some of `there`: those that somebody on the map has, whether he is in the picture or not, until AHEAD is full. What the page has only read, whatever may be built in this game and each state of it, mostly nobody ever sees.
     pub fn work(&mut self, models: &[Model], geometry: &Geometry, mut there: impl Iterator<Item = usize>, lay: impl FnOnce(&Shapes)) {
         self.known.resize_with(models.len(), || None);
         let mut done = 0;
         while done < AT_ONCE {
             let next = if self.wanted.is_empty() {
+                if self.bytes() > AHEAD {
+                    break;
+                }
                 there.find(|model| self.known.get(*model).is_some_and(|known| known.is_none()))
             } else {
                 Some(self.wanted.remove(0))

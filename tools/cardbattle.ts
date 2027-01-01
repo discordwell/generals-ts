@@ -15,6 +15,10 @@ export interface Size {
   height: number
   /** src/rust/enhance.ts */
   enhance: number
+  /** Kinds of things, 48 if it is not said */
+  kinds?: number
+  /** The camera looks at the first army and never at another. */
+  isStill?: boolean
 }
 const KINDS = 48, CELL = 10, SKIN = 256
 
@@ -149,7 +153,7 @@ export class Battle {
   /** A picture of the battle, and all that came since the last one. */
   step(): void {
     const { drawing, size, hills, frame } = this, { armies, things, width, height } = size
-    if (this.known < KINDS && frame % 2 === 0) {
+    if (this.known < (size.kinds ?? KINDS) && frame % 2 === 0) {
       const number = 1 + this.known, points = new Uint8Array(SKIN * SKIN * 4).fill(40 + number)
       drawing.addSkin(number, { width: SKIN, height: SKIN, levels: 1, layers: 1, internal: 0x8058, format: 0x1908, type: 0x1401, minFilter: 0x2601, magFilter: 0x2601, wrapU: 0x2901, wrapV: 0x2901, bytes: points })
       drawing.addModel(thing(this.known++))
@@ -161,7 +165,7 @@ export class Battle {
     }
     this.tellGround()
     drawing.takeFrame(this.rows(armies, things))
-    const [x, y] = this.placeOf(Math.floor(frame / 15) % armies), { gl } = drawing
+    const [x, y] = this.placeOf(size.isStill ? 0 : Math.floor(frame / 15) % armies), { gl } = drawing
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
     drawing.draw(viewAt(CELL * x, CELL * y, 500, width, height, 33 * frame))
     this.frame++
