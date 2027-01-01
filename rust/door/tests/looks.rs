@@ -256,6 +256,25 @@ fn who_pretends_is_told_as_a_true_one() {
     }
 }
 
+/// A bomb may also look like a tank of its own side. Its player hears once of each thing what its buttons ask: a letter that said it twice could not be read by his page.
+#[test]
+fn who_pretends_to_be_one_of_his_own_is_told_once() {
+    let (mut w, all) = game(Order::Fast(1), &["Truck", "Tank"]);
+    w.now_nobody(|w| {
+        PartitionManager_revealMapForPlayerPermanently(w, 1);
+        StealthUpdate_disguiseAsObject(w, all[0], all[1])
+    });
+    let mut door = Door::new(&mut w);
+    (0..10).for_each(|_| logic::update(&mut w));
+    door.look(&mut w);
+    assert!(w[w[all[0]].m_stealth.unwrap()].m_disguised);
+    let kinds: Vec<u8> = told(&door, &w, all[0], 1).1.into_iter().map(|(kind, _)| kind).collect();
+    let mut once = kinds.clone();
+    once.sort();
+    once.dedup();
+    assert!(once.contains(&seen::NOTE::STATE) && once.len() == kinds.len(), "{kinds:?}")
+}
+
 /// The same for somebody who is on neither side, and for a house that is only a front.
 #[test]
 fn a_third_one_cannot_tell_them_apart_either() {

@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use threads::Threads;
 use world::{Idx, World};
 
@@ -397,6 +397,9 @@ impl Guest {
         }
         let Some(page) = &mut self.page else { return false };
         let isRead = page.read(&letter).is_ok();
+        if !isRead {
+            println!("    {}: a letter of {} bytes cannot be read, behind {}, it goes on from {} before", self.player, letter.len(), page.newest, letter[2])
+        }
         let (newest, before) = page.confirmation();
         self.viewer.confirm(newest, before);
         if !isRead {
@@ -480,6 +483,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
         let player = game.world.the::<PlayerList>().getNthPlayer(player);
         give(&mut game.world, player, 1)
     }
+    let began = Instant::now();
     let (names, dice) = (Names::new(&game.rules), &mut Dice(seed.into()));
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
@@ -493,7 +497,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
             page: None,
             last: vec![0],
             given: 0,
-            hand: Hand::new(Instant::now()),
+            hand: Hand::new(began),
         })
         .collect();
     // Somebody who sees everything reads too, and orders nothing.
@@ -503,12 +507,14 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
         page: None,
         last: vec![0],
         given: 0,
-        hand: Hand::new(Instant::now()),
+        hand: Hand::new(began),
     };
     let (mut slowest, mut times, mut unread, mut carried) = (Vec::<(f64, u32, String)>::new(), Vec::new(), 0, 0);
     let first = game.state().len();
     for step in 0..seconds * setup.steps {
         let mut orders = Vec::new();
+        // By the clock of the match, and so the same each time
+        let clock = began + Duration::from_secs_f64(f64::from(step) / f64::from(setup.steps));
         if step % (20 * setup.steps) == 0 {
             makeReady(&mut game.world, &people)
         }
@@ -517,15 +523,15 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
                 guest.gives(dice, &names, &door, &game.rules)
             }
             let his = guest.viewer.due(&door).into_iter().filter(|it| it.player == guest.player && it.kind.0 < MSG_TAKE_OVER.0);
-            orders.extend(guest.hand.gives(his, game.chosen(guest.player), Instant::now()))
+            orders.extend(guest.hand.gives(his, game.chosen(guest.player), clock))
         }
         carried += orders.len();
-        let began = Instant::now();
+        let from = Instant::now();
         if catch_unwind(AssertUnwindSafe(|| game.step(&orders))).is_err() {
             println!("{seed}: STOPPED in step {step}, with these orders in it or before: {orders:?}");
             return Ok(false);
         }
-        let took = began.elapsed().as_secs_f64() * 1000.0;
+        let took = from.elapsed().as_secs_f64() * 1000.0;
         times.push(took);
         if slowest.len() < 5 || slowest.last().is_some_and(|(least, ..)| took > *least) {
             slowest.push((took, step, kindsOf(&orders)));

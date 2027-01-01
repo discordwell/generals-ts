@@ -642,6 +642,7 @@ impl Viewer {
             }
         }
         his.sort_by_key(|it| it.0);
+        debug_assert!(his.windows(2).all(|it| it[0].0 != it[1].0), "two notes of one kind about the same: no page could tell them apart");
         for (key, note) in his {
             let first = note.words.len() + note.things.len();
             let things = note.things.iter().map(nameOf);

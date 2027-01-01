@@ -149,6 +149,10 @@ fn asTrueOnes(door: &Door, objects: &[Obj], notes: &mut Vec<Note>) {
             continue;
         }
         let me = &door.world.things[row as usize];
+        // Its own side may be whom it seems to belong to, and knows what it is.
+        if me.owner == me.seemsOwner {
+            continue;
+        }
         let isLike = |other: &Thing| other.look == me.seemsLook && other.owner == me.seemsOwner && other.marks & M::DEAD == 0;
         let Some(like) = door.world.things.iter().position(isLike) else { continue };
         let (about, to) = (About::Thing(like as u32), For::One(me.seemsOwner));
