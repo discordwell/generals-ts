@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, type ScriptActions, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferMode,
 } from '../engine/all.ts'
 import { seeDone } from './base.ts'
@@ -17,6 +17,7 @@ import { handedOver } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
+import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
 import { beTwin, readPlayer, readThing, seeDefeat } from './twins.ts'
@@ -37,7 +38,7 @@ interface Exports {
 }
 
 /** `kind` there. */
-const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, DONE = 40
+const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, DONE = 40
 
 /** Those that change nothing in the world, or only what the windows of this client ask for. They count here too. */
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
@@ -69,6 +70,7 @@ export class RustLogic {
   private readonly exports: Exports
   /** The frame that comes next, as Rust has left it. */
   private frame = -1
+  private scripts = new PageOfScripts()
   /** As Rust numbers them. */
   private templates: ThingTemplate[] = []
   private weapons: (WeaponTemplate | null)[] = []
@@ -161,7 +163,7 @@ export class RustLogic {
     this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
     this.frame = logic.getFrame()
     seeThroughRust(true)
-    this.isDecided = false
+    this.scripts = new PageOfScripts()
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
     this.tellMissing([])
@@ -185,15 +187,25 @@ export class RustLogic {
       for (let at = 0; at < msg.getArgumentCount(); at++) orders.int(...msg.getArgument(at).ints)
     }
     if (logic.isInGame() && !logic.m_startNewGame) {
+      for (const [kind, words] of this.scripts.answers()) {
+        orders.int(kind, G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), words.length / 4)
+        orders.int(...words)
+      }
       this.put(orders.done())
-      this.read(this.call(() => this.exports.play_frame()), logic)
+      const words = this.call(() => this.exports.play_frame()), standsStill = words.int !== 0
+      this.read(words, logic)
+      if (standsStill) {
+        G.TheCommandList!.reset()
+        logic.m_isInUpdate = false
+        return
+      }
 
       shimmer(logic.getFrame())
       this.lookAround()
       // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
       logic.processDestroyList()
-      this.decide()
+      G.TheVictoryConditions!.UPDATE()
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
       logic.m_frame++
@@ -209,18 +221,6 @@ export class RustLogic {
     if (scripts.m_closeWindowTimer > 0 && --scripts.m_closeWindowTimer < 1) G.TheScriptActions!.closeWindows(false)
     if (scripts.m_endGameTimer > 0 && --scripts.m_endGameTimer < 1) G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA)
     if (scripts.m_fade !== ScriptEngine_TFade.FADE_NONE) scripts.updateFades()
-  }
-
-  private isDecided = false
-  /** What the scripts of every skirmish do when it is decided: the words on the screen, and a little later the score. */
-  private decide(): void {
-    const victory = G.TheVictoryConditions!
-    victory.UPDATE()
-    if (this.isDecided) return
-    if (victory.isLocalAlliedVictory()) (G.TheScriptActions as ScriptActions).doVictory()
-    else if (victory.isLocalAlliedDefeat()) (G.TheScriptActions as ScriptActions).doDefeat()
-    else return
-    this.isDecided = true
   }
 
   /** PartitionManager::update without what those do to each other who touch, and without the fog: here it is for the pointer. */
@@ -294,6 +294,10 @@ export class RustLogic {
       case DONE: {
         const what = words.int, who = words.int as ObjectID, by = words.int as ObjectID
         seeDone(what, who, by, words.int)
+        break
+      }
+      case SCRIPT: {
+        this.scripts.do(words.int, words.int !== 0, words.int)
         break
       }
       case MISSING: {

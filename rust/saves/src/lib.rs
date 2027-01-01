@@ -9,6 +9,7 @@ mod gamestate;
 mod judge;
 mod names;
 mod playerlist;
+mod scriptengine;
 mod teamfactory;
 pub use dump::*;
 pub use gamestate::*;

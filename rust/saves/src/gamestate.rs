@@ -20,6 +20,7 @@
 
 use crate::gamelogic::*;
 use crate::playerlist::{PLAYERS, loadPlayers, loadSides, savePlayers};
+use crate::scriptengine::{findNamedObjects, loadScripts, saveScripts};
 use crate::teamfactory::{TEAM_FACTORY, loadTeams, saveTeams};
 use crate::*;
 use ground::TerrainLogic;
@@ -180,7 +181,9 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     loadSides(&mut w, &names.rules.clone(), &game)?;
     loadTeams(&mut w, &mut names, &game)?;
     loadPlayers(&mut w, &mut names, &game)?;
+    let namedObjects = loadScripts(&mut w, &mut names, &game)?;
     let areas = loadGameLogic(&mut w, &mut names, &game, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;
+    findNamedObjects(&mut w, namedObjects)?;
     if let Some(client) = game.block(b"CHUNK_GameClient") {
         gameclient::loadConditions(&mut w, client)?
     }
@@ -217,5 +220,6 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
         partition::xferPartition(w, &mut sight)?;
         game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, PARTITION)).for_each(|(_, data)| *data = sight.data.clone())
     }
+    saveScripts(w, &mut names, &mut game)?;
     game.write()
 }

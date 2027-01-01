@@ -4,6 +4,7 @@
 
 use bitflags::KindOfMaskType;
 use enums::*;
+use ground::{TerrainLogic, Waypoint, Waypoints};
 use ini::INI;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
@@ -218,11 +219,14 @@ fn a_team_attacks_a_team() {
 /// Together along the waypoints of the map: nobody leaves the others, all are there at the end, and with an order to attack whoever stands near the way is shot.
 #[test]
 fn a_team_follows_its_way() {
-    slots::TerrainLogic_getWaypoint.fill(|_, id| {
-        let place = [at(200.0, 0.0), at(400.0, 200.0), at(800.0, 200.0)];
-        let pos = *place.get(usize::try_from(id).ok()?.checked_sub(1)?)?;
-        Some((pos, if id < 3 { vec![id + 1] } else { vec![] }))
-    });
+    let places = [at(200.0, 0.0), at(400.0, 200.0), at(800.0, 200.0)];
+    let way = |(i, m_location): (usize, &Coord3D)| Waypoint {
+        m_id: i as i32 + 1,
+        m_location: *m_location,
+        m_links: if i < 2 { vec![i as u32 + 1] } else { vec![] },
+        ..Default::default()
+    };
+    let ways = Waypoints(places.iter().enumerate().map(way).collect());
     for order in [Order::Exact, FAST] {
         for (cmd, fights) in [
             (AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM, false),
@@ -234,6 +238,7 @@ fn a_team_follows_its_way() {
             (AICommandType::AICMD_PANIC, false),
         ] {
             let mut f = field(order);
+            f.w.the_mut::<TerrainLogic>().m_waypoints = ways.clone();
             let tanks = [-30.0, 0.0, 30.0].map(|y| f.put(f.tank, 1, 0.0, y));
             let victim = f.put(f.truck, 2, 600.0, 300.0);
             let victim = f.w.number(victim);

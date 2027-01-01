@@ -125,6 +125,8 @@ pub fn allObjects<'w>(w: &'w W) -> impl Iterator<Item = Obj> + 'w {
 /// planes, etc. jba.
 pub fn tellScripts(w: &mut Now, it: Obj) {
     if !Object::isKindOf(w, it, KindOfType::KINDOF_PROJECTILE) && !Object::isKindOf(w, it, KindOfType::KINDOF_INERT) {
+        let now = w.getFrame();
+        w.the_mut::<GameLogic>().m_frameObjectsChangedTriggerAreas = now;
         ScriptEngine_notifyOfObjectCreationOrDestruction(w)
     }
 }

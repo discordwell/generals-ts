@@ -11,6 +11,7 @@ workspace = true
 air = { path = "../air" }
 economy = { path = "../economy" }
 powers = { path = "../powers" }
+scripts = { path = "../scripts" }
 small = { path = "../small" }
 thing = { path = "../thing" }
 ai = { path = "../ai" }

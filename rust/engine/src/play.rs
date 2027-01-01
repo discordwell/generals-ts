@@ -62,8 +62,11 @@ impl Play {
             orders::dispatch(&mut self.world, &Message { kind: GameMessage_Type(*kind as i32), player: *player as u8, arguments });
             rest = next
         }
+        let before = self.world.frame;
         logic::update(&mut self.world);
         self.rows.clear();
+        // Whether time stands still: then the page's frame is the same once more.
+        self.rows.push((self.world.frame == before) as u32);
         self.twins.write(&mut self.world, &mut self.rows)
     }
 

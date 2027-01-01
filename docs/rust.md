@@ -39,7 +39,7 @@ world                                                            rows, turns, de
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
 players                                                          whose somebody is, money, power, sciences, upgrades, who has lost
 thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
-computer                                                         who plays when nobody sits there
+computer scripts                                                 who plays when nobody sits there; what the map and its maker want
 paths                                                            above ai: the ways of AIPathfind.cpp
 ground partition                                                 heights, water, bridges, areas; who is where, who is near, who touches whom
 logic                                                            knows them all: the list of module classes, who comes and goes, the frame
@@ -185,13 +185,14 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **Special powers:** open: what an object creation list makes for one (bombers, paradrops, scans: `ObjectCreationList_create`), missiles out of their silos, disguise, the circles on the ground that show where something will come down or how far it reaches (RadiusDecal), what tournaments forbid, and the advice that the original's academy counts for.
 - **What flies:** open: carriers, deliveries, the gunship, the wave, and the picture of the ropes on which soldiers come down. Who has lost his airfield looks for the nearest one that has a place. The original asks several of them, and keeps a place in each that it has asked.
 - **Computer players:** what one remembers is a row (`AIPlayer`, in a skirmish `AISkirmishPlayer`, in `object/src/aiplayer.rs`), what it wants to build stands in `Player::m_pBuildList`. Its turn is in PLAYERS, and everything is a deed: a computer gives the same orders as a player, and pays. Scripts call it by the names of `Player.cpp`. Faults of the original that only make it play worse stay, and say so where they are. Open: the pro rules (`computer/src/forbidden.rs`). A scout drone flies to where its master has asked for a way and not to the last point of it, which only the master knows.
+- **Scripts:** all 103 conditions and 343 actions are there. Open: a bomb that a script sticks to somebody and a delivery of a vehicle by air (`StickyBombUpdate.initStickyBomb`, `DeliverPayloadAIUpdate.deliverPayloadViaModuleData`), the nearest group of the enemy's that is worth so much money (`PartitionManager_getNearestGroupWithValue`), another border of the map (`TerrainLogic_setActiveBoundary`), what is selected, and that a piece of music is over. The page knows by name only who had his name when the map began: a camera that follows somebody whom a script has made does not find him. In a game against others nobody answers for films and the camera, and "the one who sits here has won" is another one on each machine.
 - **Ways:** found and made shorter as in the original. Open: in Optimized, two who choose the same place to go to (not to shoot from) at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; the path finder that the reference repairs for itself (`s_useFixedPathfinding`) is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
 - **Contacts:** nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Being inside:** the barrel and the flash at a window, and how a parachute sways, are seen by nobody yet. A bike does not take over the selection of whoever gets on it.
 - **What is small:** the static variable by which the original lets the first `UpgradedBoost` that is ever looked at decide for all others is left out, in Original too. What an academy advises after a game is not counted. The bones of a detector, the shimmer of who hides and the mark below a horde are the page's (`src/rust/small.ts`); a bomb truck does not show a new disguise by the crate that draws.
-- **Saved games:** the blocks of the scripts and of what each player has seen go on as they were read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
+- **Saved games:** the block of what each player has seen goes on as it was read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
   before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
 - **Bridges** break as in the original. Nobody can order one to be repaired there either (`ActionManager::canRepairObject` refuses every bridge, in both games), so the scaffolds for it are left out. Different: a loaded game knows at once which bridges are broken, in the original it learns that when the next one breaks, and until then units drive over them.
 - **Trains** have their turn as a whole, in one deed, since each car moves the next one. Left out: how loud a joint of the track and an impact are, which goes by speed and mass.
@@ -338,6 +339,15 @@ The logic asks models for places: windows from which one shoots, doors, docks, r
 - `Drawable_getProjectileLaunchOffset` and `Drawable_getBarrelCount`: the muzzles of a weapon.
 - `node judge/rustbones.ts <Zero Hour>` holds all 137,000 bones and muzzles that the logic can ask for against those of the engine in TypeScript.
 
+### Scripts
+
+`rust/scripts/src/templates.rs` is one table: each condition and each action with its name, the types of its arguments and its function, `NAMED_MOVE_TO(UNIT, WAYPOINT) => Here(doNamedMoveToWaypoint)`. Whoever adds one adds a line there. `Here` is done by the rules, `Page` by whoever shows the game, `Both` by both.
+
+- **A script does not change in a game.** Scripts lie behind an `Arc` in the order of their sides, and what changes of them (active or not, when it is looked at next, counters, names) lies in `ScriptEngine`, a One. They are looked at 30 times a second, also at 60 steps, so timers and delays are seconds.
+- **With the page** they speak in rows and orders. An action of the page goes out as `Seen::Script`, by its place among all scripts, and `PageOfScripts` in `src/rust/scripts.ts` gives it to the engine in TypeScript. That the camera has come to its end, a film is over or a button was pressed comes back as an order.
+- **Time that a script has stopped** stands still for all but the scripts: `logic::update` returns behind them, and the frame is not counted on.
+- **Against the original:** `node judge/rustscripts.ts <Zero Hour> FILE.sav --last 1200` lets both engines go on from a saved game and compares, line by line, each script that was asked, what it said, and each action that was done. With `--parts scripts --turns RadarUpdate` nothing moves but the scripts. Then battles of three computer players and 15 missions are the same for their first frames; with the whole engine they part when somebody arrives or a building is finished a frame earlier.
+
 ### Written by a tool, then by hand
 
 `node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`. What came out for `PhysicsBehavior.update` and all that it calls, 400 lines, has the TypeScript's states bit by bit; 36 places were put right by hand, all of them such that the compiler named, or a name that `rust/` has in another form.
@@ -381,6 +391,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `small` | What many have and is small: who hides and who finds him, healing, buildings that repair themselves, oil, speaker towers, upgrades and what each changes, crates of all kinds with saboteurs, hijackers and pilots, what happens when something is made, bridges and trains |
 | `teams` | Teams of scripts and computer players: the kinds that a map has, how one is made, filled, sent off and ended, and the scripts that hang on it |
 | `computer` | Computer players: where the base lies, what comes next, which dozer builds it, teams and whom they recruit, supplies and trucks, sciences and upgrades, whom they hate, what defends the base, where a superweapon goes |
+| `scripts` | Scripts of maps, missions and computer players: the engine (counters, timers, flags, groups, subroutines, sequential scripts, who has which name), and one table of all conditions and actions (`templates.rs`) |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |

@@ -296,6 +296,8 @@ impl Player {
         for obj in all {
             SpecialPowerModule_onScience(w, obj, science)
         }
+        let index = w[this].m_playerIndex;
+        ScriptEngine_notifyOfAcquiredScience(w, index, science);
         true
     }
     pub fn grantScience(w: &mut Now, this: Idx<Player>, science: ScienceType) -> bool {

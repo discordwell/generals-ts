@@ -53,6 +53,8 @@ pub struct Names {
     pub isLargeBattle: bool,
     /// Class and field that come next, for whoever asks why it failed
     at: (&'static str, &'static str),
+    /// m_attackPriorityInfo of the script engine: an AI points to one of them.
+    pub attackInfos: Vec<AsciiString>,
 }
 impl Names {
     pub fn new(rules: Arc<Rules>) -> Self {
@@ -64,6 +66,7 @@ impl Names {
             unknown: Unknown::default(),
             isLargeBattle: false,
             at: ("", ""),
+            attackInfos: Vec::new(),
         }
     }
     pub fn addObject(&mut self, object: Obj, id: ObjectID) {
@@ -94,6 +97,7 @@ impl Names {
             Pointed::ParticleSystemTemplate => rules.TheParticleSystemManager[Ref::new(i)].m_name.clone(),
             Pointed::CommandButton => rules.TheControlBar.m_commandButtons[Ref::new(i)].m_name.clone(),
             Pointed::PolygonTrigger => self.areas.get(i).cloned().ok_or(Error("XFER_POINTER"))?,
+            Pointed::AttackPriorityInfo => self.attackInfos.get(i).cloned().unwrap_or_default(),
             _ => return Err(Error("XFER_POINTER")),
         })
     }
@@ -110,6 +114,8 @@ impl Names {
             Pointed::ParticleSystemTemplate => at(&self.rules.TheParticleSystemManager, key),
             Pointed::CommandButton => at(&self.rules.TheControlBar.m_commandButtons, key),
             Pointed::PolygonTrigger if self.areas.contains(&name) => self.areas.iter().position(|it| *it == name),
+            // The default one for a name that there is not
+            Pointed::AttackPriorityInfo if !self.attackInfos.is_empty() => Some(self.attackInfos.iter().position(|it| *it == name).unwrap_or(0)),
             _ => {
                 let known = self.unknown.0.iter().position(|it| *it == name);
                 let place = known.unwrap_or_else(|| {

@@ -53,6 +53,10 @@ pub fn fill() {
         let way = &all.0[all.getWaypointByID(id)?];
         Some((way.m_location, way.m_links.iter().map(|link| all.0[*link as usize].m_id).collect()))
     });
+    slots::TerrainLogic_getClosestWaypointOnPath.fill(|w, pos, label| {
+        let all = &ground(w).m_waypoints;
+        all.getClosestWaypointOnPath(pos, label).map(|way| all.0[way].m_location)
+    });
     slots::TerrainLogic_flattenTerrain.fill(|w, building| {
         let (pos, angle, geom) = shapeOf(w, building);
         w.the_mut::<TerrainLogic>().flattenTerrain(&pos, angle, &geom)

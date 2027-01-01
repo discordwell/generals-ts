@@ -354,6 +354,7 @@ mod kind {
     pub const LOOP: u32 = 13;
     pub const ANIMATION: u32 = 14;
     pub const FLASH: u32 = 15;
+    pub const SCRIPT: u32 = 16;
     pub const UPLINK: u32 = 17;
     pub const RADAR: u32 = 18;
     // src/rust/dying.ts
@@ -545,6 +546,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
                 to.push(names.len() as u32);
                 names.iter().for_each(|name| text(to, name))
             }
+        }
+        Seen::Script { script, isFalse, place } => {
+            begin(to, kind::SCRIPT);
+            to.extend([*script, *isFalse as u32, *place as u32])
         }
     }
 }

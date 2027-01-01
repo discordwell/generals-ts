@@ -71,6 +71,9 @@ fn initObject(w: &mut Now, me: Obj) {
     if let Some(player) = Object::getControllingPlayer(w, me).filter(|player| w[*player].getNumBattlePlansActive() > 0) {
         Player_joinBattlePlans(w, player, me, true)
     }
+    if Object::getControllingPlayer(w, me).is_some() && ScriptEngine_getObjectsShouldReceiveDifficultyBonus(w) {
+        scripts::setReceivingDifficultyBonus(w, me, true)
+    }
     // For each special power module that we have, add it's type to the specialpower bits. This is for optimal access later.
     for power in powers::specialPowers(w, me) {
         if let Some(power) = SpecialPowerModule::getSpecialPowerTemplate(w, power) {

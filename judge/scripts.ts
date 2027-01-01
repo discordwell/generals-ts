@@ -1,5 +1,25 @@
 /** Runs all scripts of a map one after the other, whatever their conditions say, so that what a player would set going late or never is compared, too. The judge has the same with GENERALS_JUDGE_SCRIPTS. */
-import { G, GameLogicRandomValue, type Script, ScriptAction_ScriptActionType as T } from '../src/engine/all.ts'
+import { G, GameLogicRandomValue, type Script, ScriptEngine, ScriptAction_ScriptActionType as T } from '../src/engine/all.ts'
+
+const names = new Map(Object.entries(T).map(([name, number]) => [number as number, name]))
+/** A line for each script that is asked from here on, with what it says, and for each action that is done: rust/saves/src/main.rs writes the same. */
+export function traceScripts(out: (line: string) => void): void {
+  const engine = ScriptEngine.prototype, { evaluateConditions, executeActions } = engine
+  engine.evaluateConditions = function (script, team, player) {
+    const holds = evaluateConditions.call(this, script, team, player)
+    out(`${G.TheGameLogic!.getFrame()} ${script!.getName()} ${holds ? 1 : 0}`)
+    return holds
+  }
+  engine.executeActions = function (head) {
+    for (let action = head; action; action = action.getNext()) {
+      out(`${G.TheGameLogic!.getFrame()}   ${names.get(action.getActionType())}`)
+      const next = action.getNext()
+      action.setNextAction(null)
+      executeActions.call(this, action)
+      action.setNextAction(next)
+    }
+  }
+}
 
 let said = '', lastFrame = -1, still = 0
 /** How far it has come: a map whose game ends early is played again from there. */

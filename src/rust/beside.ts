@@ -1,3 +1,4 @@
+import { writeScripts } from './scripts.ts'
 import { AISkirmishPlayer, G, ref, refTo, Snapshot, SnapshotType, SaveFileType, StoredFiles, type TeamPrototype, type TeamTemplateInfo, type Xfer, XferDisk, XferSave } from '../engine/all.ts'
 
 /** A class that is only written: the engine in Rust reads it. */
@@ -85,14 +86,29 @@ class TeamKinds extends ForRust {
   }
 }
 
+/** The scripts of all sides: src/rust/scripts.ts. */
+class Scripts extends ForRust {
+  private readonly hasPage: boolean
+  constructor(hasPage: boolean) {
+    super()
+    this.hasPage = hasPage
+  }
+  override xfer(xfer: Xfer): void {
+    const bytes = writeScripts(this.hasPage)
+    xfer.xferUser(bytes, bytes.length)
+  }
+}
+
 /**
  * What no saved game says, since the original loads the map again before it reads one: blocks of our own beside those of a saved game, for the engine in Rust. The page puts them into the game that it hands over, and
- * judge/port.ts writes them into a file of their own, --beside.
+ * judge/port.ts writes them into a file of their own, --beside. `hasPage`: somebody shows what the scripts do, and answers them.
  */
-export const BESIDE: readonly { blockName: string, snapshot: Snapshot }[] = [
+export const beside = (hasPage: boolean): readonly { blockName: string, snapshot: Snapshot }[] => [
   { blockName: 'CHUNK_Sides', snapshot: new Sides() },
   { blockName: 'CHUNK_Teams', snapshot: new TeamKinds() },
+  { blockName: 'CHUNK_Scripts', snapshot: new Scripts(hasPage) },
 ]
+export const BESIDE = beside(false)
 
 /** Some blocks in the form of a saved game, as GameState::xferSaveData writes it into a file, but kept nowhere. */
 export function written(blocks: readonly { blockName: string, snapshot: Snapshot }[]): Uint8Array {

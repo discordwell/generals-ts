@@ -291,6 +291,10 @@ impl<'a> DataChunkInput<'a> {
         let keyAndType = self.readInt();
         (self.getName((keyAndType >> 8) as u32), keyAndType as u8)
     }
+    /// The name itself, where the C++ compares its number.
+    pub fn readName(&mut self) -> &'a [u8] {
+        self.readKeyAndType().0
+    }
     pub fn readNameKey(&mut self, names: &mut NameKeyGenerator) -> NameKeyType {
         names.nameToKey(self.readKeyAndType().0)
     }

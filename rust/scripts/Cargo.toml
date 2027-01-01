@@ -1,0 +1,33 @@
+[package]
+name = "scripts"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+air = { path = "../air" }
+bitflags = { path = "../bitflags" }
+computer = { path = "../computer" }
+contain = { path = "../contain" }
+damage = { path = "../damage" }
+economy = { path = "../economy" }
+enums = { path = "../enums" }
+fields = { path = "../fields" }
+formats = { path = "../formats" }
+ground = { path = "../ground" }
+math = { path = "../math" }
+members = { path = "../members" }
+object = { path = "../object" }
+players = { path = "../players" }
+powers = { path = "../powers" }
+rules = { path = "../rules" }
+small = { path = "../small" }
+teams = { path = "../teams" }
+text = { path = "../text" }
+weapons = { path = "../weapons" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

@@ -49,6 +49,7 @@ fn fill() {
         thing::fill();
         players::fill();
         teams::fill();
+        scripts::fill();
         slots::PlayerList_update.fill(updatePlayers);
         slots::BuildAssistant_update.fill(BuildAssistant::update);
         slots::VictoryConditions_update.fill(VictoryConditions::update);
@@ -87,6 +88,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(VictoryConditions::default());
     w.put(BuildAssistant::default());
     w.put(ai::TheAI::default());
+    w.put(scripts::ScriptEngine::new(Default::default()));
     w.put(Shown::default());
     w.put(TerrainLogic::field(FIELD));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
@@ -183,7 +185,12 @@ pub fn update(w: &mut World) {
     w.mark("between frames");
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
-    head.into_iter().for_each(|part| run(w, part));
+    for part in head {
+        run(w, part);
+        if part.0 == Part::scripts && w.ask(ScriptEngine_isTimeFrozen) {
+            return;
+        }
+    }
     Large_beginFrame(w);
     w.mark("who is seen");
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
@@ -226,6 +233,7 @@ fn goForGood(w: &mut World, object: Obj) {
     w.now(object, |w| {
         Pathfinder_removeObjectFromPathfindMap(w, object);
         tellScripts(w, object);
+        ScriptEngine_notifyOfObjectDestruction(w, object);
         Object_setTeam(w, object, None)
     });
     w.leaveModules(object, &modules);

@@ -520,6 +520,8 @@ impl ProductionUpdate {
         if let Some(player) = Object::getControllingPlayer(w, building) {
             // we finished an upgrade, lets add that money spent on it to the scorekeeper
             ScoreKeeper::addMoneySpent(w, player, template.m_cost);
+            let (index, id) = (w[player].m_playerIndex, w.getID(building));
+            ScriptEngine_notifyOfCompletedUpgrade(w, index, &template.m_name, id);
             // update the upgrade status in the player or give the upgrade to the object
             if template.m_type == UpgradeType::UPGRADE_TYPE_PLAYER {
                 Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE)

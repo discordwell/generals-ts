@@ -1,0 +1,124 @@
+import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, isNetworkGame } from '../engine/all.ts'
+import { Bytes } from './words.ts'
+
+/** What hangs on a chain of the C++ */
+function chain<T>(first: T | null, next: (it: T) => T | null): T[] {
+  const all: T[] = []
+  for (let it = first; it; it = next(it)) all.push(it)
+  return all
+}
+const scriptsOf = (of: ScriptList | ScriptGroup): Script[] => chain(of.getScript(), it => it.getNext())
+
+/** All scripts of the game as they stand now, each side's with the names of its player: `Begin` in rust/scripts/src/engine.rs. Which script is which the engine in Rust says by its place in `allScripts`. */
+export function writeScripts(hasPage: boolean): Uint8Array {
+  const out = new Bytes()
+  const parameter = (it: Parameter): void => {
+    out.int(it.getParameterType())
+    out.int(it.getInt())
+    out.real(it.getReal())
+    out.ascii(it.getString())
+    for (const axis of [it.m_coord.x, it.m_coord.y, it.m_coord.z]) out.real(axis)
+  }
+  const parameters = (it: Condition | ScriptAction): void => out.list(Array.from({ length: it.getNumParameters() }, (_, i) => it.getParameter(i)!), parameter)
+  const action = (it: ScriptAction): void => {
+    out.int(it.getActionType())
+    parameters(it)
+  }
+  const actions = (first: ScriptAction | null): void => out.list(chain(first, it => it.getNext()), action)
+  const script = (it: Script): void => {
+    out.ascii(it.getName())
+    for (const is of [it.isActive(), it.isOneShot(), it.isSubroutine(), it.isEasy(), it.isNormal(), it.isHard()]) out.boolean(is)
+    out.int(it.getDelayEvalSeconds())
+    out.list(chain(it.getOrCondition(), or => or.getNextOrCondition()), or => out.list(chain(or.getFirstAndCondition(), and => and.getNext()), condition => {
+      out.int(condition.getConditionType())
+      parameters(condition)
+    }))
+    actions(it.getAction())
+    actions(it.getFalseAction())
+    out.int(it.getFrameToEvaluate())
+    out.ascii(it.getConditionTeamName())
+  }
+  const sides = Array.from({ length: G.TheSidesList!.getNumSides() }, (_, i) => G.TheSidesList!.getSideInfo(i)!)
+  out.list(sides.map(side => side.getScriptList()), list => {
+    out.boolean(list !== null)
+    if (!list) return
+    out.list(scriptsOf(list), script)
+    out.list(chain(list.getScriptGroup(), it => it.getNext()), group => {
+      out.ascii(group.getName())
+      out.boolean(group.isActive())
+      out.boolean(group.isSubroutine())
+      out.list(scriptsOf(group), script)
+    })
+  })
+  out.list(sides.map(side => side.getDict()!.getAsciiString(TheKey_playerName.key())), name => out.ascii(name))
+  out.boolean(G.TheCampaignManager!.getCurrentCampaign()?.m_isChallengeCampaign ?? false)
+  out.boolean(G.TheGameLogic!.isInSinglePlayerGame())
+  // Who sits here
+  out.boolean(true)
+  out.bytes(Uint8Array.of(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
+  const waited = new Set<string>()
+  for (const it of allScripts()) {
+    for (const or of chain(it.getOrCondition(), or => or.getNextOrCondition())) {
+      for (const condition of chain(or.getFirstAndCondition(), and => and.getNext())) {
+        const type = condition.getConditionType()
+        if (type === Condition_ConditionType.HAS_FINISHED_SPEECH || type === Condition_ConditionType.HAS_FINISHED_AUDIO) waited.add(condition.getParameter(0)!.getString())
+      }
+    }
+  }
+  out.list([...waited].sort(), name => {
+    out.ascii(name)
+    out.real(isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(new AudioEventRTS(name)))
+  })
+  // Whether somebody shows what the scripts do, and says when a film or the camera has come to its end
+  out.boolean(hasPage)
+  return out.done()
+}
+
+/** In the order of `Scripts` in rust/scripts/src/scripts.rs: those of a side, then those of its groups, then those of the next side */
+export function allScripts(): Script[] {
+  return Array.from({ length: G.TheSidesList!.getNumSides() }, (_, i) => G.TheSidesList!.getSideInfo(i)!.getScriptList()).flatMap(list =>
+    list ? [...scriptsOf(list), ...chain(list.getScriptGroup(), it => it.getNext()).flatMap(scriptsOf)] : [])
+}
+
+/** What the engine in Rust hears from the page is an order with a number of its own: `answerOf` in rust/orders/src/lib.rs. */
+const CAMERA_FINISHED = 3000, VIDEO_COMPLETED = 3001, UI_INTERACT = 3002
+
+/** The page's half of the scripts: it does what only a page can (camera, films, sounds, texts), and says what they wait for. */
+export class PageOfScripts {
+  private all: Script[] | null = null
+  /** An action has sent the camera somewhere, and nobody has been told yet that it is there. */
+  private isCameraOnItsWay = false
+
+  /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script. */
+  do(number: number, isFalse: boolean, place: number): void {
+    const script = (this.all ??= allScripts())[number]!
+    const action = chain(isFalse ? script.getFalseAction() : script.getAction(), it => it.getNext())[place]!, next = action.getNext()
+    action.setNextAction(null)
+    G.TheScriptEngine!.executeActions(action)
+    action.setNextAction(next)
+    this.isCameraOnItsWay ||= CAMERA.has(action.getActionType())
+  }
+
+  /** Each with its number and its words, four for an argument. */
+  answers(): [kind: number, words: number[]][] {
+    const scripts = G.TheScriptEngine!, all: [number, number[]][] = []
+    if (this.isCameraOnItsWay && G.TheTacticalView!.isCameraMovementFinished()) {
+      this.isCameraOnItsWay = false
+      all.push([CAMERA_FINISHED, []])
+    }
+    for (const name of scripts.m_completedVideo.splice(0)) all.push([VIDEO_COMPLETED, wordsOf(name)])
+    for (const name of scripts.m_uiInteractions.splice(0)) all.push([UI_INTERACT, wordsOf(name)])
+    return all
+  }
+}
+/** `movesCamera` in rust/scripts/src/page.rs */
+const CAMERA: ReadonlySet<ScriptAction_ScriptActionType> = new Set([
+  ScriptAction_ScriptActionType.MOVE_CAMERA_TO, ScriptAction_ScriptActionType.ZOOM_CAMERA, ScriptAction_ScriptActionType.PITCH_CAMERA, ScriptAction_ScriptActionType.SETUP_CAMERA,
+  ScriptAction_ScriptActionType.MOVE_CAMERA_ALONG_WAYPOINT_PATH, ScriptAction_ScriptActionType.ROTATE_CAMERA, ScriptAction_ScriptActionType.RESET_CAMERA,
+  ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_OBJECT, ScriptAction_ScriptActionType.CAMERA_LOOK_TOWARD_WAYPOINT,
+])
+function wordsOf(name: string): number[] {
+  const words = new Array<number>(Math.ceil((name.length + 1) / 16) * 4).fill(0)
+  for (let at = 0; at < name.length; at++) words[at >> 2]! |= name.charCodeAt(at) << ((at & 3) * 8)
+  return words
+}

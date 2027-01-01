@@ -85,6 +85,8 @@ pub enum Seen {
     Icon { name: AsciiString, pos: Coord3D, seconds: Real, risePerSecond: Real },
     /// Parts of the model of a thing that are seen from now on, and others that are not, whatever its animations say
     SubObjects { who: ObjectID, show: Vec<AsciiString>, hide: Vec<AsciiString> },
+    /// An action of a script that only the page can do, or that it does too: camera, films, sounds, texts. Which one, by its place among all scripts of the game
+    Script { script: u32, isFalse: bool, place: u16 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

@@ -101,6 +101,10 @@ impl<'a> W<'a> {
     pub fn down<T: Class, H: Class + Is<T>>(&self, it: Idx<T>) -> Option<Idx<H>> {
         self.world().down(it)
     }
+    /// Nobody has given this row back: for whoever keeps a reference over a deed that may have ended him.
+    pub fn isThere<T: Class>(&self, it: Idx<T>) -> bool {
+        self.world().isThere(it)
+    }
     /// GameLogic::findObjectByID
     #[inline(always)]
     pub fn find<T: Class>(&self, number: u32) -> Option<Idx<T>> {

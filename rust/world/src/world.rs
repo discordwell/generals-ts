@@ -264,6 +264,9 @@ impl World {
         if self.ones.len() <= T::NUMBER {
             self.ones.resize_with(T::NUMBER + 1, || None)
         }
+        // Two branches that are merged may have taken the same number.
+        let isFree = self.ones[T::NUMBER].as_ref().is_none_or(|entry| entry.kind == TypeId::of::<T>());
+        assert!(isFree, "{} has the number {} of something else", std::any::type_name::<T>(), T::NUMBER);
         self.give(Box::new(one))
     }
     #[inline(always)]

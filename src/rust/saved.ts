@@ -1,15 +1,15 @@
 // A game as the original saves it: what Rust begins with, and what it gives back when the player saves.
 
 import {
-  G, GameState_SnapshotBlock, SaveFileType, type Snapshot, SnapshotType, StoredFiles, type Xfer, XferDisk, XferSave,
+  G, GameState_SnapshotBlock, isNetworkGame, SaveFileType, type Snapshot, SnapshotType, StoredFiles, type Xfer, XferDisk, XferSave,
 } from '../engine/all.ts'
-import { BESIDE } from './beside.ts'
+import { beside } from './beside.ts'
 
 /** What Rust reads of a saved game. The others are the picture and the windows. */
 const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
 
 /** Those that Rust writes anew. TODO: the players, as soon as the crate saves has them: until then the twins' money and sciences are right, and what no window asks for is old. */
-const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_GameLogic'])
+const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList'])
 /** The blocks of a saved game by their names */
 function blocksOf(bytes: Uint8Array): Map<string, Uint8Array> {
   const blocks = new Map<string, Uint8Array>(), view = new DataView(bytes.buffer, bytes.byteOffset)
@@ -39,7 +39,7 @@ export function savedGame(): Uint8Array {
   const file = new XferSave()
   try {
     XferDisk.files = new NowhereFiles(files)
-    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = [...BESIDE, ...blocks.filter(({ blockName }) => BLOCKS.has(blockName))]
+    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = [...beside(!isNetworkGame()), ...blocks.filter(({ blockName }) => BLOCKS.has(blockName))]
     file.open('handed over')
     state.getSaveGameInfo().saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
     state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD)

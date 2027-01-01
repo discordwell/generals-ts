@@ -12,6 +12,7 @@ bitflags = { path = "../bitflags" }
 enums = { path = "../enums" }
 math = { path = "../math" }
 object = { path = "../object" }
+scripts = { path = "../scripts" }
 text = { path = "../text" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }

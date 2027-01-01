@@ -119,6 +119,7 @@ pub mod ones {
     pub const VICTORY_CONDITIONS: usize = 20;
     pub const BUILD_ASSISTANT: usize = 21;
     pub const TEAM_FACTORY: usize = 23;
+    pub const SCRIPT_ENGINE: usize = 24;
     pub const LARGE: usize = 30;
     pub const THE_AI: usize = 31;
     pub const PRO_RULES: usize = 40;

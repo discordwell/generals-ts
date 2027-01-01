@@ -14,6 +14,7 @@ use object::{GameLogic, Team, slots};
 
 /// Puts the functions of this crate into the slots of those who lie below it.
 pub fn fill() {
+    slots::Team_setActive.fill(Team::setActive);
     slots::Team_getTeamTargetObject.fill(Team::getTeamTargetObject);
     slots::Team_setTeamTargetObject.fill(Team::setTeamTargetObject);
     slots::Team_notifyTeamOfObjectDeath.fill(Team::notifyTeamOfObjectDeath);

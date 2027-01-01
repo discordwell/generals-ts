@@ -8,6 +8,7 @@
 //!         turns= parts= holes= deeds=OUT    frames with holes: object/src/holes.rs
 //!         beside=FILE      what the saved game does not say of the map: judge/port.ts --beside writes it
 //!         save=OUT         the game as it stands then
+//!         trace=OUT        what scripts were asked and have done in each frame, for judge/rustscripts.ts
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
@@ -96,6 +97,7 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
         None => u32::MAX..=u32::MAX,
     };
     let (mut dump, mut deeds) = (String::new(), String::new());
+    w.the_mut::<scripts::ScriptEngine>().m_trace = word("trace").map(|_| Vec::new());
     while w.frame < last {
         logic::update(&mut w);
         let is_detail = detail.contains(&w.frame);
@@ -107,6 +109,9 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
         if let Some(out) = word(name) {
             std::fs::write(out, text).map_err(|error| error.to_string())?
         }
+    }
+    if let (Some(out), Some(trace)) = (word("trace"), w.the_mut::<scripts::ScriptEngine>().m_trace.take()) {
+        std::fs::write(out, trace.join("\n")).map_err(|error| error.to_string())?
     }
     if let Some(out) = word("save") {
         let bytes = saves::save(&mut w, rules).map_err(|error| error.0.to_string())?;

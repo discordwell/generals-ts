@@ -64,8 +64,6 @@ calls! {
     /// findSpecialAbilityUpdate( type ) and isActive: it is at work with this ability just now
     fn Object_isUsingAbility(w: &W, this: Obj, ability: SpecialPowerType) -> bool = false;
     // scripts
-    /// A map can say into which direction a thing of this name falls.
-    fn ScriptEngine_adjustToppleDirection(w: &Now, object: Obj, direction: &mut Coord3D);
     // logic
     /// ThingFactory::newObject
     fn TheThingFactory_newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>) -> Obj;
@@ -112,8 +110,6 @@ calls! {
     fn Player_getAiBaseCenter(w: &W, whose: Obj) -> Option<Coord3D> = None;
     // scripts
     // scripts
-    /// A player sees the whole map once.
-    fn PartitionManager_revealMapForPlayer(w: &mut Now, player: u8);
     /// What was healed by rank begins anew.
     fn AutoHealBehavior_undoUpgrade(w: &mut Now, this: Obj);
     // what a frame does beside the turns of the modules
@@ -166,7 +162,6 @@ calls! {
     /// Whoever attacks the one attacks the other from now on.
     fn AIUpdateInterface_transferAttack(w: &mut Now, from: Obj, to: Obj);
     fn SlavedUpdate_onEnslave(w: &mut Now, this: Obj, slaver: Obj);
-    fn ScriptEngine_transferObjectName(w: &mut Now, from: Obj, to: Obj);
     fn OpenContain_addToContain(w: &mut Now, container: Idx<OpenContain>, rider: Obj);
     /// Nobody has it selected any more.
     fn GameLogic_deselectObject(w: &mut Now, this: Obj);
@@ -304,10 +299,10 @@ calls! {
     fn Pathfinder_forceMapRecalculation(w: &mut Now);
     /// What one can see of whether a way leads there: buildings do not count.
     fn Pathfinder_clientSafeQuickDoesPathExistForUI(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
-    /// The bridge that has to be repaired so that a way leads there
-    fn Pathfinder_findBrokenBridge(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> Option<ObjectID> = None;
     /// Whether somebody goes there, or stands there and does not move: of PathfindCell::getFlags
     fn Pathfinder_getCellFlags(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellFlags = PathfindCell_CellFlags::NO_UNITS;
+    /// The bridge that has to be repaired so that a way leads there
+    fn Pathfinder_findBrokenBridge(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> Option<ObjectID> = None;
     // What stands on the map. A building, a fence, or one that has just died is told to the path finder when it comes and when it goes.
     fn Pathfinder_newMap(w: &mut World);
     fn Pathfinder_addObjectToPathfindMap(w: &mut Now, obj: Obj);
@@ -444,8 +439,6 @@ calls! {
     fn ScriptEngine_evaluateConditions(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>, player: Option<Idx<Player>>) -> bool = false;
     /// friend_executeAction with the script's actions
     fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
-    /// A script has said that computer players choose their victims as normal ones do, however hard they are.
-    fn ScriptEngine_getChooseVictimAlwaysUsesNormal(w: &W) -> bool = false;
     fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
     // computer players, and what they ask of others
     /// maySpawnSelfTaskAI: whether one more of his slaves may do what he likes, when so large a part of them may
@@ -465,19 +458,45 @@ calls! {
     fn AIPlayer_onStructureProduced(w: &mut Now, player: Idx<Player>, building: Obj);
     /// He goes where the others of his team are and does what they do.
     fn AIUpdateInterface_joinTeam(w: &mut Now, unit: Obj);
-    /// Conditions that count things have to count them anew.
-    fn ScriptEngine_notifyOfObjectCreationOrDestruction(w: &mut Now);
-    /// findScriptByName, and it has an action.
+    fn ScriptEngine_removeAllSequentialScripts_Team(w: &mut Now, team: Idx<Team>);
+    /// Whether there is such a script, and it does something
     fn ScriptEngine_hasAction(w: &W, scriptName: &AsciiString) -> bool = false;
-    fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, obj: Option<Obj>);
-    /// Scripts can find it by its name now.
-    fn ScriptEngine_addObjectToCache(w: &mut Now, obj: Obj);
+    fn ScriptEngine_runObjectScript(w: &mut Now, scriptName: &AsciiString, object: Option<Obj>);
     fn ScriptEngine_clearTeamFlags(w: &mut Now);
     fn ScriptEngine_getGlobalDifficulty(w: &W) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
-    /// The enemy of the computer player whose scripts run now, who thinks again about it when it is time, or else the first human player
+    /// Whom the player fights against whose scripts run now: a computer player looks for him.
     fn ScriptEngine_getSkirmishEnemyPlayer(w: &mut Now) -> Option<Idx<Player>> = None;
-    /// The nearest waypoint of a path with this label
-    fn TerrainLogic_getClosestWaypointOnPath(w: &W, pos: &Coord3D, label: &[u8]) -> Option<Coord3D> = None;
+    /// Scripts can call this thing by its name from now on.
+    fn ScriptEngine_addObjectToCache(w: &mut Now, object: Obj);
+    /// It goes for good.
+    fn ScriptEngine_notifyOfObjectDestruction(w: &mut Now, object: Obj);
+    /// Somebody has come, died or changed sides: what scripts count may be another number now.
+    fn ScriptEngine_notifyOfObjectCreationOrDestruction(w: &mut Now);
+    /// Who has become something else keeps his name for the scripts: those that speak of the first mean the second from now on.
+    fn ScriptEngine_transferObjectName(w: &mut Now, from: Obj, to: Obj);
+    fn ScriptEngine_removeAllSequentialScripts(w: &mut Now, object: Obj);
+    fn ScriptEngine_notifyOfCompletedUpgrade(w: &mut Now, player: u8, upgrade: &AsciiString, sourceObj: ObjectID);
+    fn ScriptEngine_notifyOfAcquiredScience(w: &mut Now, player: u8, science: ScienceType);
+    /// A computer's units are stronger or weaker by its difficulty, unless a script says no.
+    fn ScriptEngine_getObjectsShouldReceiveDifficultyBonus(w: &W) -> bool = true;
+    fn ScriptEngine_getChooseVictimAlwaysUsesNormal(w: &W) -> bool = false;
+    /// The list of this name that says at whom one likes to shoot
+    fn ScriptEngine_getAttackInfo(w: &W, name: &AsciiString) -> AttackPriorityInfoRef = AttackPriorityInfoRef::NONE;
+    /// How much somebody with this list likes to shoot at such a thing. 1 without a list
+    fn ScriptEngine_getAttackPriority(w: &W, info: AttackPriorityInfoRef, thing: ThingTemplateRef) -> i32 = 1;
+    /// A script may have said where a thing falls.
+    fn ScriptEngine_adjustToppleDirection(w: &Now, object: Obj, direction: &mut Coord3D);
+    /// A script has stopped time, or the camera is on a way for which it stands still.
+    fn ScriptEngine_isTimeFrozen(w: &W) -> bool = false;
+    fn ScriptEngine_isGameEnding(w: &W) -> bool = false;
+    // special powers, each of the one thing that has it. `power` is the last override.
+    // the map and sight, as scripts change them
+    fn PartitionManager_revealMapForPlayer(w: &mut Now, player: u8);
+    /// Whether this player has it selected
+    fn InGameUI_isSelected(w: &W, player: u8, object: Obj) -> bool = false;
+    /// The middle of the nearest cell where the enemies of this player have things for so much money
+    fn PartitionManager_getNearestGroupWithValue(w: &W, player: u8, from: &Coord3D, valueRequired: i32) -> Option<Coord3D> = None;
+    fn TerrainLogic_setActiveBoundary(w: &mut Now, newActiveBoundary: i32);
     // players
     /// The object belongs to somebody else from now on: his power, his counts. Without a team when it goes for good.
     fn Object_setTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
@@ -554,6 +573,8 @@ calls! {
     fn Object_handlePartitionCellMaintenance(w: &mut Now, this: Obj);
     /// The ground below a building becomes flat.
     fn TerrainLogic_flattenTerrain(w: &mut Now, building: Obj);
+    /// The nearest waypoint of a path with this label
+    fn TerrainLogic_getClosestWaypointOnPath(w: &W, pos: &Coord3D, label: &[u8]) -> Option<Coord3D> = None;
     fn PartitionManager_findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOptions) -> Option<Coord3D> = None;
     /// clientSafeQuickDoesPathExist, or isQuickPathAvailable, for anybody: whether he could get from here to there at all
     fn Pathfinder_canReach(w: &W, who: Obj, from: &Coord3D, to: &Coord3D) -> bool = true;

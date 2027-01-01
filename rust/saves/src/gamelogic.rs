@@ -286,6 +286,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     names.areas = areasOf(w);
     w.the::<GameLogic>().objects.iter().for_each(|object| names.addObject(*object, ObjectID(w.number(*object) as i32)));
     w.all::<Team>().for_each(|team| names.addTeam(team, w[team].m_id));
+    names.attackInfos = crate::scriptengine::attackInfos(w);
     names
 }
 /// The objects as the original has them in its list: who came last is the first.

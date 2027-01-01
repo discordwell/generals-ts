@@ -90,11 +90,28 @@ pub fn fill() {
     })
 }
 
+/// What scripts wait for and only a page knows comes as an order too, with a number behind all of GameMessage::Type: src/rust/scripts.ts has the same. A name lies in the bytes of the arguments, with zeros behind it.
+fn answerOf(msg: &Message) -> Option<scripts::Answer> {
+    let name = || -> text::AsciiString {
+        let bytes: Vec<u8> = msg.arguments.iter().flat_map(|it| it.0).flat_map(u32::to_le_bytes).take_while(|byte| *byte != 0).collect();
+        bytes[..].into()
+    };
+    match msg.kind.0 {
+        3000 => Some(scripts::Answer::CameraMovementFinished),
+        3001 => Some(scripts::Answer::VideoCompleted(name())),
+        3002 => Some(scripts::Answer::UIInteract(name())),
+        _ => None,
+    }
+}
+
 fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
     w[object].m_team.map(|team| w[team].m_player)
 }
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
+    if let Some(answer) = answerOf(msg) {
+        return w.now_nobody(|w| scripts::ScriptEngine::hear(w, answer));
+    }
     let player = msg.player;
     if player as usize >= w.the::<Selections>().0.len() {
         return;
