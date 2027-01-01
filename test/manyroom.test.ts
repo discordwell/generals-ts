@@ -7,6 +7,7 @@ import { EnableSlotListUpdates, G, type GameInfo, NameKeyGenerator, SlotState, t
 import { dealt } from '../src/net/dealt.ts'
 import { settingsOf } from '../src/net/machines.ts'
 import { COLORS, GAME, SLOTS, TEAMS, WATCHING } from '../src/net/protocol.ts'
+import { givenTo, LEVELS } from '../src/browser/page/levels.ts'
 
 const kinds = (company: Company): string => company.room.seats.filter(({ place }) => place < SLOTS).map(({ kind }) => ({ player: 'P', computer: 'C', open: '.', closed: 'x' })[kind]).join('')
 
@@ -195,4 +196,10 @@ test('the list of the seats goes through all of them, though the menu has boxes 
     EnableSlotListUpdates(false)
     G.TheMapCache = TheMapCache
   }
+})
+
+test('each level of the computers says what it is given beside what it earns, and only Brutal nothing', () => {
+  assert.deepEqual(LEVELS.map(({ level }) => level), ['easy', 'medium', 'hard', 'brutal'])
+  assert.deepEqual(LEVELS.map(({ given }) => given.startsWith('Is given nothing')), [false, false, false, true])
+  assert.equal(givenTo(''), '')
 })

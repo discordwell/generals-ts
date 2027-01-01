@@ -1,11 +1,11 @@
 // The list of a room for more than eight. The game's window has eight rows, so from nine on this lies over them: everybody with his number, color, name and army and whether he is ready, in as many columns as make it easiest to read, as on a
 // stream. Each has the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons below it are the game's own. Names are written by strangers: they are only ever text here.
 
-import { BRUTAL } from '../../engine/large.ts'
 import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
 import { textOn } from '../../warmap/lineview.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import { givenTo, LEVELS, optionOf } from './levels.ts'
 import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'
 import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
 import { askClock, relayNow } from './relayclock.ts'
@@ -50,7 +50,6 @@ export const COUNTS = [USUAL_SLOTS, 12, 16, 24, 32, 48, SLOTS] as const
 /** What there is to choose, and how a team is called */
 const TEAMS = [0, 2, 4, 8, 16] as const
 const LETTERS = 'ABCDEFGHIJKLMNOP'
-const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['brutal', BRUTAL]] as const
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
 const choice = (title: string, options: readonly (readonly [value: string, text: string])[]): HTMLSelectElement => {
@@ -78,7 +77,8 @@ class Line {
   constructor(place: number, send: (wish: Wish) => void) {
     this.number.textContent = String(place + 1)
     this.name.dir = 'auto'
-    this.select = choice(`Seat ${place + 1}`, [['open', 'Open'], ['closed', 'Closed'], ...LEVELS.map(([level, text]) => [level, `Computer, ${text}`] as const)])
+    this.select = choice(`Seat ${place + 1}`, [['open', 'Open'], ['closed', 'Closed']])
+    this.select.append(...LEVELS.map(({ level, name }) => optionOf(level, `Computer, ${name}`)))
     this.select.addEventListener('change', () => send({ kind: 'slot', place, becomes: this.select.value as 'open' }))
     this.sit = button('Open', () => send({ kind: 'sit', place }))
     this.element.append(this.number, this.team, this.name, this.army, this.select, this.sit, this.mark)
@@ -96,9 +96,9 @@ class Line {
     this.sit.hidden = kind !== 'open' || amHost || !isOpen
     this.name.hidden = this.army.hidden = isChosen || !this.sit.hidden
     write(this.name, isPerson ? name : kind === 'computer' ? 'Computer' : kind === 'open' ? 'Open' : 'Closed')
-    write(this.army, isPerson && isBeside ? 'In a side match' : isPerson ? armies.get(army) ?? '' : kind === 'computer' ? LEVELS.find(([it]) => it === level)?.[1] ?? '' : '')
+    write(this.army, isPerson && isBeside ? 'In a side match' : isPerson ? armies.get(army) ?? '' : kind === 'computer' ? LEVELS.find(it => it.level === level)?.name ?? '' : '')
     this.name.title = isPerson ? name : ''
-    this.army.title = this.army.textContent ?? ''
+    this.army.title = kind === 'computer' ? givenTo(level ?? '') : this.army.textContent ?? ''
     write(this.mark, isPerson && (isReady || isHost) ? '✓' : '')
     this.mark.title = isHost ? 'Host' : isReady ? 'Ready' : ''
   }
@@ -147,7 +147,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   const teams = choice('Teams', TEAMS.map(it => [String(it), it === 0 ? 'None' : String(it)] as const))
   count.addEventListener('change', () => send({ kind: 'count', count: Number(count.value) }))
   teams.addEventListener('change', () => send({ kind: 'teams', teams: Number(teams.value) }))
-  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Starts in'), startsIn, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
+  host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Starts in'), startsIn, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(({ level, name, given }) => Object.assign(button(name, () => send({ kind: 'fill', level })), { title: given })), button('None', () => send({ kind: 'fill', level: null })))
   // What the game's window has between its rows and the chat. All see it, and the host changes it.
   const goods = make('div'), cash = choice('Starting cash', []), limits = make('label'), limit = make('input')
   limit.type = 'checkbox'

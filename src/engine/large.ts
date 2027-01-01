@@ -29,7 +29,7 @@ export const isSameEngine = (a: string, b: string): boolean => a.split('.')[0] =
 export const Large = { on: false }
 
 /**
- * The fourth level of computer players, above Hard (docs/brutal.md). The engine in Rust has it, by the rules Optimized; anywhere else it plays like Hard, and whoever chooses it reads so.
+ * The fourth level of computer players, above Hard (docs/levels.md). The engine in Rust has it, by the rules Optimized; anywhere else it plays like Hard, and whoever chooses it reads so.
  * The name was asked for on 2027-01-01, and so was its place behind Hard.
  */
 export const BRUTAL = 'Brutal'

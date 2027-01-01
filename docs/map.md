@@ -124,7 +124,7 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 - [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it. [two-engines.md](two-engines.md): which engine plays, and what goes from the one to the other.
 - [players.md](players.md): how somebody writes a player, a program that sees what a person would see and plays whole matches without a picture.
 - [macro.md](macro.md): whole wars of computers in seconds, to hold plans against each other: what is simpler there, how well it agrees with full matches, and what it does not know.
-- [brutal.md](brutal.md): the fourth level of computer players, what it may, how it plays and how strong it is.
+- [levels.md](levels.md): the levels of computer players, what each is given beside what it earns and what it sees, and how Brutal, which is ours, plays and how strong it is.
 - [many-players.md](many-players.md): what Beyond All Reason does for very many players, and what of it we take.
 - [sixty-four.md](sixty-four.md): what a step of the game costs with 2 to 64 players.
 - [together.md](together.md): several people lead one army through a mission, for players and for whoever works on it. [own-armies.md](own-armies.md): each with an army of his own.

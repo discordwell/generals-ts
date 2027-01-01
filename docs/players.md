@@ -7,7 +7,7 @@ export ZEROHOUR=<folder of Zero Hour> GENERALS=<folder of Generals>
 FAST=1 rust/x run door play map=NAME players=example,easy matches=8
 ```
 
-plays eight matches side by side and says of each who won, when and why, and what it took. `rust/door/src/main.rs` lists all words: armies (`sides=2,3`), the four levels of computers that one can play against (`easy`, `medium`, `hard`, [`brutal`](brutal.md)), a seed, minutes, 30 or 60 steps a second, the rules Optimized or Original, a limit, recordings (`keep=FOLDER`, which `rust/x run line again FILE` plays).
+plays eight matches side by side and says of each who won, when and why, and what it took. `rust/door/src/main.rs` lists all words: armies (`sides=2,3`), the four levels of computers that one can play against (`easy`, `medium`, `hard`, [`brutal`](levels.md)), a seed, minutes, 30 or 60 steps a second, the rules Optimized or Original, a limit, recordings (`keep=FOLDER`, which `rust/x run line again FILE` plays).
 
 ## The door
 

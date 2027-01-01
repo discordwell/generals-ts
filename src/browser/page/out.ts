@@ -1,10 +1,10 @@
 // What somebody reads who is out of a large match: when it was, what his army has done, and two buttons. He plays another match beside this one, with the others who are out, or watches. In such a room beside the first one: when it begins,
 // and when the first one is over (docs/multiplayer.md, "Beside a large match").
 
-import { BRUTAL } from '../../engine/large.ts'
 import type { Beside, Offer, Out, Spare } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import { givenTo, LEVELS, optionOf } from './levels.ts'
 import { askClock, secondsUntil } from './relayclock.ts'
 import { firstWords, nextWords, offerWords, playWords, scoreLine, sideWords, titleOf } from './outwords.ts'
 
@@ -71,14 +71,14 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   }))
   panel.append(title, score, buttons)
   const again = button('', play)
-  const side = make('div', 'aside'), words = make('span'), spare = make('label'), computers = make('select'), home = button('Go back', returns)
-  for (const [value, text] of [['', 'None'], ['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['brutal', BRUTAL]] as const) computers.append(new Option(text, value))
+  const side = make('div', 'aside'), words = make('span'), spare = make('label'), computers = make('select'), home = button('Go back', returns), given = make('small')
+  computers.append(new Option('None', ''), ...LEVELS.map(({ level, name }) => optionOf(level, name)))
   computers.addEventListener('change', () => {
     link.send('spare', computers.value as Spare)
     back()
   })
   spare.append('Computers in free places', computers)
-  side.append(words, spare, home)
+  side.append(words, spare, given, home)
   const first = make('div', 'first'), firstSays = make('span')
   first.append(firstSays, button('Go back', returns))
   first.role = 'status'
@@ -138,6 +138,7 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
     write(words, sideWords(beside))
     write(firstSays, firstWords(beside))
     computers.value = beside.computers
+    given.textContent = givenTo(beside.computers)
     computers.disabled = !beside.isHost
     // Whoever only waits there has nothing to lose.
     if (beside.isPlaying || beside.main.isPlaying) overSince = 0
