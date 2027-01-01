@@ -144,7 +144,7 @@ Whoever saves a game, or looks at it between two steps, goes on like all the oth
 
 **A running game can change how many steps a second it has,** 60 or 30 (`World::goOnWith`, `rust/line/src/rate.rs`): a room does it when one machine is too slow. The rules are read anew for the other number, and whatever in the state counts steps, or is so much in a step, is turned over in place. Which fields that are says one table,
 `rust/xfer/src/rate.rs`, by class and name: whoever gives a class such a field writes it in there. `test/rates.test.ts` names fields that look like one and stand nowhere, and `line late` plays a battle whose frames begin with a high number and finds whatever still has such a number after the change.
-`node judge/seconds.ts <Zero Hour> --engine "<the program seconds> --flips 1" --rate 60 --rules optimized --to FILE` plays its small games so that the number changes every second, and `--compare` holds them against those with 60 steps all the way: 5,875 of 5,966 numbers of a fortieth of all are the same, and of the rest none was off by more than chance or a frame.
+`node judge/seconds.ts <Zero Hour> --engine "<the program seconds> --flips 1" --rate 60 --rules optimized --to FILE` plays its small games so that the number changes every second, and `--compare` holds them against those with 60 steps all the way: 5,875 of 5,966 numbers of a fortieth of all are the same, and of the rest none was off by more than chance or two frames.
 
 ### Sixty-four players
 
