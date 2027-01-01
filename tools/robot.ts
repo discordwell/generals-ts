@@ -96,6 +96,12 @@ const oneOf = <T>(list: readonly T[]): T | undefined => list[Math.floor(dice() *
 const who = ({ name, id, x, y, isIdle, isInside }: Thing): string => `${name} ${id} at ${Math.round(x)},${Math.round(y)}${isIdle ? ' idle' : ''}${isInside ? ' inside' : ''}`
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y)
 
+/** Nobody saves in a room, nor what another machine plays. */
+const MENU = options.room || options.match ? 'QuitNoSave.wnd' : 'QuitMenu.wnd'
+
+/** Frames until an order is seen to be carried out: to another machine and back it takes its time. */
+const ANSWER = options.match ? 20 : 4
+
 class OutOfTime extends Error {}
 
 /** What he needs of the page that he plays in. */
@@ -1144,7 +1150,7 @@ export class Robot {
       await this.game.page.keyboard.press('Escape', { delay: 60 })
       await this.wait(20)
       // Nobody saves in a room.
-      await this.press(options.room ? 'QuitNoSave.wnd:ButtonExit' : 'QuitMenu.wnd:ButtonExit', 20)
+      await this.press(`${MENU}:ButtonExit`, 20)
       if (await this.ask(() => eyes.window('QuitMessageBox.wnd:ButtonYes'), null)) await this.press('QuitMessageBox.wnd:ButtonYes', 20)
     }
     for (let tries = 0; !(await this.ask(() => eyes.window('ScoreScreen.wnd:ButtonOk'), null)); tries++) {
@@ -1255,7 +1261,7 @@ export class Robot {
     })
     await step('a double click selects all of a kind', async () => {
       const all = await units()
-      const one = all.find(({ name }) => all.filter(other => other.name === name).length > 1)
+      const one = all.find(({ name, isIdle }) => isIdle && all.filter(other => other.name === name).length > 1)
       if (!one) return
       await this.bring(one.x, one.y)
       const at = await pixel(one)
@@ -1347,11 +1353,11 @@ export class Robot {
       const at = await this.ask(from => eyes.ground(from), one)
       const order = async (what: string, act: () => Promise<void>): Promise<void> => {
         await act()
-        await this.wait(4)
+        await this.wait(ANSWER)
         const now = (await this.look()).mine.find(({ id }) => id === one.id)
         expect(!now || !now.isIdle, `${what} does nothing`)
         await this.key('MSG_META_STOP')
-        await this.wait(6)
+        await this.wait(ANSWER + 2)
         const stopped = (await this.look()).mine.find(({ id }) => id === one.id)
         expect(!stopped || stopped.isIdle, `${what}: the key to stop does not stop him`)
       }
@@ -1390,10 +1396,10 @@ export class Robot {
     await step('the other way to use the mouse', async () => {
       const set = async (): Promise<void> => {
         await this.openMenu()
-        await this.press('QuitMenu.wnd:ButtonOptions', 20)
+        await this.press(`${MENU}:ButtonOptions`, 20)
         await this.press('OptionsMenu.wnd:CheckAlternateMouse', 10)
         await this.press('OptionsMenu.wnd:ButtonAccept', 20)
-        await this.press('QuitMenu.wnd:ButtonReturn', 30)
+        await this.press(`${MENU}:ButtonReturn`, 30)
       }
       await set()
       const one = (await units())[0]!
@@ -1547,7 +1553,7 @@ export class Robot {
     await this.sellAll({ ...(await this.look()), mine: (await this.look()).mine.filter(({ role }) => role === 'defense' || role === 'power' || role === 'barracks') })
     this.say(`${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
     await this.openMenu()
-    await this.press('QuitMenu.wnd:ButtonExit', 10)
+    await this.press(`${MENU}:ButtonExit`, 10)
     await this.press('QuitMessageBox.wnd:ButtonYes', 10)
     await this.leave('left')
   }

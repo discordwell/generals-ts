@@ -89,6 +89,8 @@ export class Memory {
   readonly notes = new Map<number, Version[]>()
   readonly guesses = new Map<number, Uint32Array>()
   readonly frames = new Map<number, number>()
+  /** Of each name 1 + what `stateOf` says, when that stays so until another row is sent: the only one that he has is older than the window. Or 0 */
+  private quiet = new Uint8Array(0)
   /** Of each letter what it has said, and whether it has been confirmed by now. */
   private readonly written = new Map<number, { names: number[]; notes: number[]; isSettled: boolean }>()
 
@@ -101,6 +103,23 @@ export class Memory {
       return found
     }
     return null
+  }
+  /** What he has of this name: 0 nothing, 1 somebody who stands, 2 somebody who moves. Every letter asks for all names. */
+  stateOf(name: number, letter: Letter, isConfirmed: (letter: number) => boolean): number {
+    const quiet = this.quiet[name]!
+    if (quiet > 0 && letter.base >= 0) return quiet - 1
+    const versions = this.versions[name], last = Memory.confirmed(versions, letter.number, isConfirmed)
+    if (!last) return 0
+    const state = last.row === null ? 0 : last.row[F.SPEED] === 0 ? 1 : 2
+    if (versions!.length === 1 && letter.base - last.letter > WINDOW) this.quiet[name] = 1 + state
+    return state
+  }
+  /** So many names are asked for. */
+  holds(names: number): void {
+    if (this.quiet.length >= names) return
+    const { quiet } = this
+    this.quiet = new Uint8Array(2 * names)
+    this.quiet.set(quiet)
   }
   /** Who reads and who writes may hold different letters for lost. So what a letter has said that was not confirmed while this could still be said goes on both sides, and what is older than the window was confirmed. */
   settle({ base, confirmed }: Letter): void {
@@ -118,7 +137,10 @@ export class Memory {
   }
   keep(letter: Letter, guesses: Uint32Array): void {
     const { number, frame } = letter
-    for (const { name, row } of letter.listed) put(this.versions[name] ??= [], { letter: number, frame, row })
+    for (const { name, row } of letter.listed) {
+      if (name < this.quiet.length) this.quiet[name] = 0
+      put(this.versions[name] ??= [], { letter: number, frame, row })
+    }
     put(this.facts, { letter: number, frame, row: letter.facts })
     for (const note of letter.notes) {
       const key = keyOf(note), versions = this.notes.get(key)
@@ -166,12 +188,12 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
   letter.frame = baseFrame + whole(c, G.FRAME, letter.frame - baseFrame)
   letter.names = upTo(c, G.NAMES, letter.names, MOST.names)
 
+  memory.holds(letter.names)
   let next = 0
   for (let name = 0; name < letter.names; name++) {
-    const last = Memory.confirmed(memory.versions[name], letter.number, isConfirmed), was = last?.row ?? null
-    const state = was === null ? 0 : was[F.SPEED] === 0 ? 1 : 2
-    const isListed = letter.listed[next]?.name === name
+    const state = memory.stateOf(name, letter, isConfirmed), isListed = letter.listed[next]?.name === name
     if (!c.bit(LISTED + state, isListed ? 1 : 0)) continue
+    const last = Memory.confirmed(memory.versions[name], letter.number, isConfirmed), was = last?.row ?? null
     const listed = isListed ? letter.listed[next]! : letter.listed[next] = { name, kind: 0, row: new Int32Array(FIELDS) }
     next++
     const isGone = c.bit(KIND + state, listed.kind === GONE ? 1 : 0)
