@@ -36,6 +36,8 @@
   header:has(+ #area.empty) h1 { font-size: 2.4rem }
   header:has(+ #area.empty) h1 svg { margin: auto }
   header:has(+ #area.empty) #madeFor { margin-top: .7rem; text-align: center }
+  header:not(:has(+ #area.empty)) #gives { display: none }
+  #gives { margin: .9rem 0 0; text-align: center; text-wrap: balance }
   header:has(+ #area.empty) #logo { height: min(12rem, 30vh - 2.2rem) }
   #area { border-radius: .6rem }
   #area.empty { display: grid; place-items: center; min-height: 11rem; outline: max(2px, .1rem) dashed var(--edge) }
@@ -174,6 +176,7 @@
       <div>
         <h1 translate="no" aria-label="%NAME%">%LETTERS%</h1>
         <p id="madeFor">%FOR%</p>
+        <p id="gives">%GIVES%</p>
       </div>
     </header>
     <div id="area">

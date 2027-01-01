@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { findGames, type Game, missingArchives, NO_GAME } from '../../src/browser/page/folders.ts'
-import { MADE_FOR, NAME, OURS } from '../../src/name.ts'
+import { GIVES, MADE_FOR, NAME, OURS } from '../../src/name.ts'
 import { writeBig } from '../../tools/guests/big.ts'
 import { shareFiles } from '../../tools/host/files.ts'
 import { startOrSkip } from './start.ts'
@@ -85,6 +85,7 @@ test('each copy that is not whole, in each way in which the page can come to it'
   equal(await fresh.title(), NAME)
   equal(await fresh.getByRole('heading', { name: NAME, exact: true }).isVisible(), true)
   equal(await fresh.locator('#madeFor').innerText(), MADE_FOR)
+  equal(await fresh.locator('#gives').innerText(), GIVES)
   equal((await fresh.locator('#start').innerText()).startsWith('EA has not endorsed and does not support this product.'), true)
   equal((await (await fetch(new URL('app.webmanifest', address))).json() as { name: string }).name, NAME)
 
