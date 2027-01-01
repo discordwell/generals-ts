@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { columnsFor, some, untilStart, waitedFor } from '../src/browser/page/manywords.ts'
-import { G, NameKeyGenerator, teamsOfMap } from '../src/engine/all.ts'
+import { EnableSlotListUpdates, G, type GameInfo, NameKeyGenerator, SlotState, teamsOfMap, UpdateSlotList } from '../src/engine/all.ts'
 import { dealt } from '../src/net/dealt.ts'
 import { settingsOf } from '../src/net/machines.ts'
 import { COLORS, GAME, SLOTS, TEAMS, WATCHING } from '../src/net/protocol.ts'
@@ -181,4 +181,18 @@ test('who belongs together is said by the map: those who stand beside each other
   }
   assert.notDeepEqual(teamsOfMap('cinder', 2), Array.from({ length: 16 }, (_, i) => Math.floor(i / 8)))
   assert.deepEqual(teamsOfMap('bare', 4), [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3])
+})
+
+test('the list of the seats goes through all of them, though the menu has boxes for eight alone', () => {
+  const { TheMapCache } = G
+  G.TheMapCache = { findMap: () => ({ m_isOfficial: true }) } as unknown as typeof TheMapCache
+  const open = { isAI: () => false, isHuman: () => false, getState: () => SlotState.SLOT_OPEN, getColor: () => -1, getTeamNumber: () => -1, getPlayerTemplate: () => -1 }
+  const game = { getMap: () => '', amIHost: () => false, getLocalSlotNum: () => -1, getSlot: () => open } as unknown as GameInfo
+  EnableSlotListUpdates(true)
+  try {
+    assert.doesNotThrow(() => UpdateSlotList(game, [], [], [], [], null, null, []))
+  } finally {
+    EnableSlotListUpdates(false)
+    G.TheMapCache = TheMapCache
+  }
 })
