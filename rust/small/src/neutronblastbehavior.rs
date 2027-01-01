@@ -31,7 +31,7 @@ class!(NeutronBlastBehavior = classes::NEUTRON_BLAST_BEHAVIOR, private, is Updat
 
 impl NeutronBlastBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("NeutronBlastBehavior.NeutronBlastBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("NeutronBlastBehavior.update")),
         onDie: Some(|_, _, _| notYet("NeutronBlastBehavior.onDie")),
         ..ModuleClass::of::<Self>()

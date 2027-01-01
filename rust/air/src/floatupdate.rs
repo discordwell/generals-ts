@@ -31,7 +31,11 @@ class!(FloatUpdate = classes::FLOAT_UPDATE, private, is UpdateModule BehaviorMod
 
 impl FloatUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FloatUpdate.FloatUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<FloatUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_enabled = data.m_enabled
+        }),
         update: Some(|_, _| later("FloatUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

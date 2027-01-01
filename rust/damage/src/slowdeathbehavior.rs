@@ -43,7 +43,7 @@ impl SlowDeathBehavior {
         notYet("SlowDeathBehavior.beginSlowDeath")
     }
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SlowDeathBehavior.SlowDeathBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SlowDeathBehavior.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         onDie: Some(|_, _, _| notYet("SlowDeathBehavior.onDie")),

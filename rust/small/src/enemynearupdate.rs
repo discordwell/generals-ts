@@ -32,7 +32,11 @@ class!(EnemyNearUpdate = classes::ENEMY_NEAR_UPDATE, private, is UpdateModule Be
 
 impl EnemyNearUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("EnemyNearUpdate.EnemyNearUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<EnemyNearUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_enemyScanDelay = w.int(0, data.m_enemyScanDelayTime as i32) as u32
+        }),
         update: Some(|_, _| later("EnemyNearUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

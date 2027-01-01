@@ -26,7 +26,19 @@ use object::*;
 #[members]
 impl StealthUpdate {
     const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("StealthUpdate.StealthUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<StealthUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let now = w.getFrame();
+            let stealth = &mut w[me];
+            stealth.m_stealthAllowedFrame = now.wrapping_add(data.m_stealthDelay);
+            stealth.m_enabled = !data.m_teamDisguised;
+            if data.m_innateStealth {
+                let object = w.me();
+                w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH, true)
+            }
+            constructAsleep(w, this, if data.m_grantedBySpecialPower { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE })
+        }),
         update: Some(|_, _| later("StealthUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
         loadPostProcess: Some(|_, _| notYet("StealthUpdate.loadPostProcess")),

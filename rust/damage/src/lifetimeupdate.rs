@@ -31,7 +31,13 @@ class!(LifetimeUpdate = classes::LIFETIME_UPDATE, private, is UpdateModule Behav
 
 impl LifetimeUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("LifetimeUpdate.LifetimeUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<LifetimeUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let delay = w.int(data.m_minFrames as i32, data.m_maxFrames as i32).max(1) as u32;
+            w[me].m_dieFrame = w.getFrame() + delay;
+            constructAsleep(w, this, delay)
+        }),
         update: Some(|_, _| later("LifetimeUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

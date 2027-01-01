@@ -33,7 +33,12 @@ class!(GrantStealthBehavior = classes::GRANT_STEALTH_BEHAVIOR, private, is Updat
 
 impl GrantStealthBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("GrantStealthBehavior.GrantStealthBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<GrantStealthBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_currentScanRadius = data.m_startRadius;
+            constructAsleep(w, this, UPDATE_SLEEP_NONE)
+        }),
         update: Some(|_, _| later("GrantStealthBehavior.update")),
         ..ModuleClass::of::<Self>()
     };

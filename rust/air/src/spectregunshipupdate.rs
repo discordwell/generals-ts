@@ -45,7 +45,6 @@ class!(SpectreGunshipUpdate = classes::SPECTRE_GUNSHIP_UPDATE, private, is Speci
 
 impl SpectreGunshipUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SpectreGunshipUpdate.SpectreGunshipUpdate")),
         update: Some(|_, _| later("SpectreGunshipUpdate.update")),
         disabledTypesToProcess: Some(|_, _| {
             DisabledMaskType::of([

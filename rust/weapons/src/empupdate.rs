@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: of EMPUpdate.cpp and EMPUpdate.h what a module has and what the original saves of it.
 
 use fields::fields;
+use math::basetype::PI;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
@@ -40,8 +41,24 @@ fields! {
 class!(EMPUpdate = classes::EMP_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl EMPUpdate {
-    pub const MODULE: ModuleClass =
-        ModuleClass { constructor: Some(|_, _| notYet("EMPUpdate.EMPUpdate")), update: Some(|_, _| later("EMPUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            let data = data::<EMPUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let now = w.getFrame();
+            let (scale, angle) = (w.real(data.m_targetScaleMin, data.m_targetScaleMax), w.real(-PI, PI));
+            let it = &mut w[me];
+            it.m_currentScale = data.m_startScale;
+            it.m_dieFrame = now.wrapping_add(data.m_lifeFrames);
+            it.m_tintEnvPlayFrame = now.wrapping_add(data.m_startFadeFrame);
+            it.m_tintEnvFadeFrames = it.m_dieFrame - it.m_tintEnvPlayFrame;
+            it.m_targetScale = scale;
+            let _ = angle;
+            notYet("Object.setOrientation")
+        }),
+        update: Some(|_, _| later("EMPUpdate.update")),
+        ..ModuleClass::of::<Self>()
+    };
 }
 
 fields! {
@@ -63,7 +80,11 @@ class!(LeafletDropBehavior = classes::LEAFLET_DROP_BEHAVIOR, private, is UpdateM
 
 impl LeafletDropBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("LeafletDropBehavior.LeafletDropBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<LeafletDropBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_startFrame = w.getFrame().wrapping_add(data.m_delayFrames)
+        }),
         update: Some(|_, _| later("LeafletDropBehavior.update")),
         onDie: Some(|_, _, _| notYet("LeafletDropBehavior.onDie")),
         ..ModuleClass::of::<Self>()

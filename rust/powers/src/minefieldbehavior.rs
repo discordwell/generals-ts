@@ -78,7 +78,14 @@ class!(MinefieldBehavior = classes::MINEFIELD_BEHAVIOR, private, is UpdateModule
 
 impl MinefieldBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("MinefieldBehavior.MinefieldBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<MinefieldBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            (w[me].m_regenerates, w[me].m_virtualMinesRemaining) = (data.m_regenerates, data.m_numVirtualMines);
+            let object = w.me();
+            w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_NO_ATTACK_FROM_AI, true);
+            constructAsleep(w, this, UPDATE_SLEEP_NONE)
+        }),
         update: Some(|_, _| later("MinefieldBehavior.update")),
         onDie: Some(|_, _, _| notYet("MinefieldBehavior.onDie")),
         onDamage: Some(|_, _, _| notYet("MinefieldBehavior.onDamage")),

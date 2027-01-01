@@ -123,7 +123,7 @@ class!(FlightDeckBehavior = classes::FLIGHT_DECK_BEHAVIOR, shared, is AIUpdateIn
 
 impl FlightDeckBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FlightDeckBehavior.FlightDeckBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("FlightDeckBehavior.update")),
         onDie: Some(|_, _, _| notYet("FlightDeckBehavior.onDie")),
         loadPostProcess: Some(|_, _| notYet("FlightDeckBehavior.loadPostProcess")),

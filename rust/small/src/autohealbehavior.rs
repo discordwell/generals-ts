@@ -37,7 +37,18 @@ class!(AutoHealBehavior = classes::AUTO_HEAL_BEHAVIOR, private, is UpdateModule 
 
 impl AutoHealBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("AutoHealBehavior.AutoHealBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<AutoHealBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            if !data.m_initiallyActive {
+                return constructAsleep(w, this, UPDATE_SLEEP_FOREVER);
+            }
+            giveSelfUpgrade(w, this);
+            w[me].m_upgradeMux.m_upgradeExecuted = true;
+            // start these guys with random phasings so that we don't have all of 'em check on the same frame.
+            let delay = w.int(1, data.m_healingDelay as i32);
+            constructAsleep(w, this, delay as u32)
+        }),
         update: Some(|_, _| later("AutoHealBehavior.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
         onDamage: Some(|_, _, _| notYet("AutoHealBehavior.onDamage")),

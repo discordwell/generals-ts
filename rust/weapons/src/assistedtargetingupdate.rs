@@ -32,7 +32,6 @@ class!(AssistedTargetingUpdate = classes::ASSISTED_TARGETING_UPDATE, private, is
 
 impl AssistedTargetingUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("AssistedTargetingUpdate.AssistedTargetingUpdate")),
         update: Some(|_, _| later("AssistedTargetingUpdate.update")),
         loadPostProcess: Some(|_, _| notYet("AssistedTargetingUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()

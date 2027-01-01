@@ -38,7 +38,12 @@ class!(FlammableUpdate = classes::FLAMMABLE_UPDATE, private, is UpdateModule Beh
 
 impl FlammableUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FlammableUpdate.FlammableUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<FlammableUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_flameDamageLimit = data.m_flameDamageLimitData;
+            constructAsleep(w, this, UPDATE_SLEEP_FOREVER)
+        }),
         update: Some(|_, _| later("FlammableUpdate.update")),
         onDamage: Some(|_, _, _| notYet("FlammableUpdate.onDamage")),
         ..ModuleClass::of::<Self>()

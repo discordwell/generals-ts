@@ -49,7 +49,12 @@ class!(CountermeasuresBehavior = classes::COUNTERMEASURES_BEHAVIOR, private, is 
 
 impl CountermeasuresBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("CountermeasuresBehavior.CountermeasuresBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<CountermeasuresBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_availableCountermeasures = data.m_numberOfVolleys.wrapping_mul(data.m_volleySize);
+            constructAsleep(w, this, UPDATE_SLEEP_NONE)
+        }),
         update: Some(|_, _| later("CountermeasuresBehavior.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
         upgradeImplementation: Some(|_, _| notYet("CountermeasuresBehavior.upgradeImplementation")),

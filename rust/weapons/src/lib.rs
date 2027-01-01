@@ -43,5 +43,6 @@ pub fn fill() {
     slots::Object_setWeaponSetFlag.fill(Object::setWeaponSetFlag);
     slots::Object_setWeaponBonusCondition.fill(Object::setWeaponBonusCondition);
     slots::Object_adjustModelConditionForWeaponStatus.fill(Object::adjustModelConditionForWeaponStatus);
+    slots::TheWeaponStore_newLoadedWeapon.fill(newLoadedWeapon);
     slots::TheWeaponStore_createAndFireTempWeapon.fill(createAndFireTempWeapon)
 }

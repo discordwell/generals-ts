@@ -33,7 +33,13 @@ class!(StealthDetectorUpdate = classes::STEALTH_DETECTOR_UPDATE, private, is Upd
 
 impl StealthDetectorUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("StealthDetectorUpdate.StealthDetectorUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<StealthDetectorUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_enabled = !data.m_initiallyDisabled;
+            let sleep = if data.m_initiallyDisabled { UPDATE_SLEEP_FOREVER } else { w.int(1, data.m_updateRate as i32) as u32 };
+            constructAsleep(w, this, sleep)
+        }),
         update: Some(|_, _| later("StealthDetectorUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
         ..ModuleClass::of::<Self>()

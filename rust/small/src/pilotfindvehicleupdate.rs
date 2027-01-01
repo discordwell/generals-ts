@@ -31,7 +31,7 @@ class!(PilotFindVehicleUpdate = classes::PILOT_FIND_VEHICLE_UPDATE, private, is 
 
 impl PilotFindVehicleUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("PilotFindVehicleUpdate.PilotFindVehicleUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("PilotFindVehicleUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

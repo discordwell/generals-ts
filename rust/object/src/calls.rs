@@ -90,6 +90,8 @@ calls! {
     fn Object_getAbleToAttackSpecificObject(w: &W, this: Obj, t: AbleToAttackType, target: Option<Obj>, commandSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
     fn Object_setWeaponSetFlag(w: &mut Now, this: Obj, wst: WeaponSetType, set: bool);
     fn Object_setWeaponBonusCondition(w: &mut Now, this: Obj, wst: WeaponBonusConditionType, set: bool);
+    /// WeaponStore::allocateNewWeapon and loadAmmoNow: a weapon that a module has for itself
+    fn TheWeaponStore_newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> Option<Idx<Weapon>> = None;
     /// WeaponStore::createAndFireTempWeapon
     fn TheWeaponStore_createAndFireTempWeapon(w: &mut Now, weapon: WeaponTemplateRef, source: Option<Obj>, pos: &Coord3D);
     /// Of whose turn it is, in every frame: what is seen of its weapons

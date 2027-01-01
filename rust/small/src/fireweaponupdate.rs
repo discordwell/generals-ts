@@ -43,7 +43,13 @@ class!(FireWeaponUpdate = classes::FIRE_WEAPON_UPDATE, private, is UpdateModule 
 
 impl FireWeaponUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireWeaponUpdate.FireWeaponUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<FireWeaponUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let owner = w.me().idx();
+            w[me].m_weapon = TheWeaponStore_newLoadedWeapon(w, data.m_weaponTemplate, owner);
+            w[me].m_initialDelayFrame = w.getFrame().wrapping_add(data.m_initialDelayFrames)
+        }),
         update: Some(|_, _| later("FireWeaponUpdate.update")),
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);

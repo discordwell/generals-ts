@@ -43,7 +43,12 @@ class!(FireWeaponCollide = classes::FIRE_WEAPON_COLLIDE, private, is CollideModu
 
 impl FireWeaponCollide {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireWeaponCollide.FireWeaponCollide")),
+        constructor: Some(|w, this| {
+            let data = data::<FireWeaponCollideModuleData>(w, this);
+            let me = own::<Self>(this);
+            let owner = w.me().idx();
+            w[me].m_collideWeapon = TheWeaponStore_newLoadedWeapon(w, data.m_collideWeaponTemplate, owner)
+        }),
         onCollide: Some(|_, _, _, _, _| notYet("FireWeaponCollide.onCollide")),
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);

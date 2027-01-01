@@ -96,7 +96,7 @@ class!(ParkingPlaceBehavior = classes::PARKING_PLACE_BEHAVIOR, private, is Updat
 
 impl ParkingPlaceBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("ParkingPlaceBehavior.ParkingPlaceBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("ParkingPlaceBehavior.update")),
         onDie: Some(|_, _, _| notYet("ParkingPlaceBehavior.onDie")),
         loadPostProcess: Some(|_, _| notYet("ParkingPlaceBehavior.loadPostProcess")),

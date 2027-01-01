@@ -43,7 +43,14 @@ class!(MobMemberSlavedUpdate = classes::MOB_MEMBER_SLAVED_UPDATE, private, is Up
 
 impl MobMemberSlavedUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("MobMemberSlavedUpdate.MobMemberSlavedUpdate")),
+        constructor: Some(|w, this| {
+            let me = own::<Self>(this);
+            let wait = w.int(0, 20);
+            let mut shade = || w.real(0.2, 0.4);
+            let (red, green, blue) = (shade(), shade(), shade());
+            w[me].m_framesToWait = frames(w, wait) as i32;
+            w[me].m_personalColor = RGBColor { red, green, blue }
+        }),
         update: Some(|_, _| later("MobMemberSlavedUpdate.update")),
         onObjectCreated: Some(|_, _| notYet("MobMemberSlavedUpdate.onObjectCreated")),
         ..ModuleClass::of::<Self>()

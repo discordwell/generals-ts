@@ -31,7 +31,7 @@ class!(FireSpreadUpdate = classes::FIRE_SPREAD_UPDATE, private, is UpdateModule 
 
 impl FireSpreadUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireSpreadUpdate.FireSpreadUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("FireSpreadUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

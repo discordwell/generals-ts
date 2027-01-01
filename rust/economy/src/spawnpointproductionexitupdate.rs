@@ -42,7 +42,7 @@ class!(SpawnPointProductionExitUpdate = classes::SPAWN_POINT_PRODUCTION_EXIT_UPD
 
 impl SpawnPointProductionExitUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SpawnPointProductionExitUpdate.SpawnPointProductionExitUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SpawnPointProductionExitUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

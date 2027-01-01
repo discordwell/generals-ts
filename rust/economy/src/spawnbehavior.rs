@@ -78,7 +78,17 @@ class!(SpawnBehavior = classes::SPAWN_BEHAVIOR, shared, is UpdateModule Behavior
 
 impl SpawnBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SpawnBehavior.SpawnBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<SpawnBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            let names = &rules(w).TheNameKeyGenerator;
+            let key = data.m_spawnTemplateNameData.first().and_then(|name| names.findKey(name));
+            let spawn = &mut w[me];
+            spawn.m_oneShotCountdown = if data.m_isOneShotData { data.m_spawnNumberData } else { -1 };
+            spawn.m_initialBurstCountdown = data.m_initialBurst as u32;
+            spawn.m_aggregateHealth = data.m_aggregateHealth;
+            w[me].m_spawnTemplate = key.map_or(ThingTemplateRef::NONE, |key| rules(w).TheThingFactory.find(key))
+        }),
         update: Some(|_, _| later("SpawnBehavior.update")),
         onDelete: Some(|_, _| notYet("SpawnBehavior.onDelete")),
         onDie: Some(|_, _, _| notYet("SpawnBehavior.onDie")),

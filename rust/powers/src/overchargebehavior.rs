@@ -32,7 +32,7 @@ class!(OverchargeBehavior = classes::OVERCHARGE_BEHAVIOR, private, is UpdateModu
 
 impl OverchargeBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("OverchargeBehavior.OverchargeBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("OverchargeBehavior.update")),
         onDelete: Some(|_, _| notYet("OverchargeBehavior.onDelete")),
         onCapture: Some(|_, _, _, _| notYet("OverchargeBehavior.onCapture")),

@@ -36,7 +36,7 @@ class!(SpyVisionUpdate = classes::SPY_VISION_UPDATE, private, is UpdateModule Be
 
 impl SpyVisionUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SpyVisionUpdate.SpyVisionUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SpyVisionUpdate.update")),
         onDelete: Some(|_, _| notYet("SpyVisionUpdate.onDelete")),
         upgradeImplementation: Some(|_, _| notYet("SpyVisionUpdate.upgradeImplementation")),

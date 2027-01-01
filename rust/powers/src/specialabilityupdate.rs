@@ -51,7 +51,7 @@ class!(SpecialAbilityUpdate = classes::SPECIAL_ABILITY_UPDATE, private, is Speci
 
 impl SpecialAbilityUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SpecialAbilityUpdate.SpecialAbilityUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SpecialAbilityUpdate.update")),
         loadPostProcess: Some(|_, _| notYet("SpecialAbilityUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()

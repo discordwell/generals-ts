@@ -33,7 +33,10 @@ class!(BaseRegenerateUpdate = classes::BASE_REGENERATE_UPDATE, private, is Updat
 
 impl BaseRegenerateUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("BaseRegenerateUpdate.BaseRegenerateUpdate")),
+        constructor: Some(|w, this| {
+            let isOff = rules(w).TheGlobalData.m_baseRegenHealthPercentPerSecond == 0.0;
+            constructAsleep(w, this, if isOff { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE })
+        }),
         update: Some(|_, _| later("BaseRegenerateUpdate.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::bit(DisabledType::DISABLED_UNDERPOWERED.0)),
         onDamage: Some(|_, _, _| notYet("BaseRegenerateUpdate.onDamage")),

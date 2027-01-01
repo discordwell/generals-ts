@@ -35,7 +35,6 @@ class!(MissileLauncherBuildingUpdate = classes::MISSILE_LAUNCHER_BUILDING_UPDATE
 
 impl MissileLauncherBuildingUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("MissileLauncherBuildingUpdate.MissileLauncherBuildingUpdate")),
         update: Some(|_, _| later("MissileLauncherBuildingUpdate.update")),
         loadPostProcess: Some(|_, _| notYet("MissileLauncherBuildingUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()

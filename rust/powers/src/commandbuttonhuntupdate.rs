@@ -42,7 +42,7 @@ class!(CommandButtonHuntUpdate = classes::COMMAND_BUTTON_HUNT_UPDATE, private, i
 
 impl CommandButtonHuntUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("CommandButtonHuntUpdate.CommandButtonHuntUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("CommandButtonHuntUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

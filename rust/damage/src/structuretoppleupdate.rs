@@ -45,7 +45,11 @@ class!(StructureToppleUpdate = classes::STRUCTURE_TOPPLE_UPDATE, private, is Upd
 
 impl StructureToppleUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("StructureToppleUpdate.StructureToppleUpdate")),
+        constructor: Some(|w, this| {
+            let me = own::<Self>(this);
+            w[me].m_buildingHeight = w[w.me()].m_geometryInfo.getMaxHeightAbovePosition();
+            constructAsleep(w, this, UPDATE_SLEEP_FOREVER)
+        }),
         update: Some(|_, _| later("StructureToppleUpdate.update")),
         onDie: Some(|_, _, _| notYet("StructureToppleUpdate.onDie")),
         ..ModuleClass::of::<Self>()

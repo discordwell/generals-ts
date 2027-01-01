@@ -63,7 +63,13 @@ class!(BattlePlanUpdate = classes::BATTLE_PLAN_UPDATE, private, is SpecialPowerU
 
 impl BattlePlanUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("BattlePlanUpdate.BattlePlanUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<BattlePlanUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let bonuses = &mut w[me].m_bonuses;
+            (bonuses.m_armorScalar, bonuses.m_sightRangeScalar) = (1.0, 1.0);
+            (bonuses.m_validKindOf, bonuses.m_invalidKindOf) = (data.m_validMemberKindOf, data.m_invalidMemberKindOf)
+        }),
         update: Some(|_, _| later("BattlePlanUpdate.update")),
         onObjectCreated: Some(|_, _| notYet("BattlePlanUpdate.onObjectCreated")),
         onDelete: Some(|_, _| notYet("BattlePlanUpdate.onDelete")),

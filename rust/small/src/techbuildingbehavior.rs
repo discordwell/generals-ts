@@ -31,7 +31,7 @@ class!(TechBuildingBehavior = classes::TECH_BUILDING_BEHAVIOR, private, is Updat
 
 impl TechBuildingBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("TechBuildingBehavior.TechBuildingBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("TechBuildingBehavior.update")),
         onDie: Some(|_, _, _| notYet("TechBuildingBehavior.onDie")),
         onCapture: Some(|_, _, _, _| notYet("TechBuildingBehavior.onCapture")),

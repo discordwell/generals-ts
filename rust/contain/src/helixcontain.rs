@@ -43,7 +43,6 @@ class!(HelixContain = classes::HELIX_CONTAIN, shared, is TransportContain OpenCo
 
 impl HelixContain {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("HelixContain.HelixContain")),
         update: Some(|_, _| later("HelixContain.update")),
         onObjectCreated: Some(|_, _| notYet("HelixContain.onObjectCreated")),
         onDelete: Some(|_, _| notYet("HelixContain.onDelete")),

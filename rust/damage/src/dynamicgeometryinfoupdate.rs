@@ -47,7 +47,19 @@ class!(DynamicGeometryInfoUpdate = classes::DYNAMIC_GEOMETRY_INFO_UPDATE, privat
 
 impl DynamicGeometryInfoUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("DynamicGeometryInfoUpdate.DynamicGeometryInfoUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<DynamicGeometryInfoUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let it = &mut w[me];
+            it.m_startingDelayCountdown = data.m_initialDelay.max(1);
+            it.m_reverseAtTransitionTime = data.m_reverseAtTransitionTime;
+            it.m_initialHeight = data.m_initialHeight;
+            it.m_initialMajorRadius = data.m_initialMajorRadius;
+            it.m_initialMinorRadius = data.m_initialMinorRadius;
+            it.m_finalHeight = data.m_finalHeight;
+            it.m_finalMajorRadius = data.m_finalMajorRadius;
+            it.m_finalMinorRadius = data.m_finalMinorRadius
+        }),
         update: Some(|_, _| later("DynamicGeometryInfoUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

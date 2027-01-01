@@ -34,7 +34,7 @@ class!(BunkerBusterBehavior = classes::BUNKER_BUSTER_BEHAVIOR, private, is Updat
 
 impl BunkerBusterBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("BunkerBusterBehavior.BunkerBusterBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("BunkerBusterBehavior.update")),
         onObjectCreated: Some(|_, _| notYet("BunkerBusterBehavior.onObjectCreated")),
         onDie: Some(|_, _, _| notYet("BunkerBusterBehavior.onDie")),

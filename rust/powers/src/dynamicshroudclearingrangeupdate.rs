@@ -49,7 +49,19 @@ class!(DynamicShroudClearingRangeUpdate = classes::DYNAMIC_SHROUD_CLEARING_RANGE
 
 impl DynamicShroudClearingRangeUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("DynamicShroudClearingRangeUpdate.DynamicShroudClearingRangeUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<DynamicShroudClearingRangeUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            let (now, range) = (w.getFrame(), w[w.me()].m_shroudClearingRange);
+            let it = &mut w[me];
+            it.m_stateCountDown = (data.m_shrinkDelay + data.m_shrinkTime) as i32;
+            it.m_totalFrames = it.m_stateCountDown.max(1);
+            it.m_shrinkStartDeadline = it.m_stateCountDown as u32 - data.m_shrinkDelay;
+            it.m_growStartDeadline = (it.m_stateCountDown as u32).wrapping_sub(data.m_growDelay);
+            it.m_sustainDeadline = it.m_growStartDeadline.wrapping_sub(data.m_growTime);
+            it.m_doneForeverFrame = now + it.m_stateCountDown as u32;
+            it.m_nativeClearingRange = range
+        }),
         update: Some(|_, _| later("DynamicShroudClearingRangeUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

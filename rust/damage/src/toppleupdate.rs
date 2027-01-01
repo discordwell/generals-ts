@@ -50,7 +50,7 @@ class!(ToppleUpdate = classes::TOPPLE_UPDATE, private, is UpdateModule BehaviorM
 
 impl ToppleUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("ToppleUpdate.ToppleUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("ToppleUpdate.update")),
         onCollide: Some(|_, _, _, _, _| notYet("ToppleUpdate.onCollide")),
         ..ModuleClass::of::<Self>()

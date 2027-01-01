@@ -32,7 +32,6 @@ class!(OverlordContain = classes::OVERLORD_CONTAIN, shared, is TransportContain 
 
 impl OverlordContain {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("OverlordContain.OverlordContain")),
         onObjectCreated: Some(|_, _| notYet("OverlordContain.onObjectCreated")),
         onDelete: Some(|_, _| notYet("OverlordContain.onDelete")),
         onDie: Some(|_, _, _| notYet("OverlordContain.onDie")),

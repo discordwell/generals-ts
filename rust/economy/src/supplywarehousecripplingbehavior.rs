@@ -32,7 +32,7 @@ class!(SupplyWarehouseCripplingBehavior = classes::SUPPLY_WAREHOUSE_CRIPPLING_BE
 
 impl SupplyWarehouseCripplingBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SupplyWarehouseCripplingBehavior.SupplyWarehouseCripplingBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("SupplyWarehouseCripplingBehavior.update")),
         onDamage: Some(|_, _, _| notYet("SupplyWarehouseCripplingBehavior.onDamage")),
         onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("SupplyWarehouseCripplingBehavior.onBodyDamageStateChange")),

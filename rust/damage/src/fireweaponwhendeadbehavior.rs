@@ -31,7 +31,14 @@ class!(FireWeaponWhenDeadBehavior = classes::FIRE_WEAPON_WHEN_DEAD_BEHAVIOR, pri
 
 impl FireWeaponWhenDeadBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireWeaponWhenDeadBehavior.FireWeaponWhenDeadBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<FireWeaponWhenDeadBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            if data.m_initiallyActive {
+                giveSelfUpgrade(w, this);
+                w[me].m_upgradeMux.m_upgradeExecuted = true
+            }
+        }),
         onDie: Some(|_, _, _| notYet("FireWeaponWhenDeadBehavior.onDie")),
         ..ModuleClass::of::<Self>()
     };

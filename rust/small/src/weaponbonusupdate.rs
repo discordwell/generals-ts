@@ -31,7 +31,7 @@ class!(WeaponBonusUpdate = classes::WEAPON_BONUS_UPDATE, private, is UpdateModul
 
 impl WeaponBonusUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("WeaponBonusUpdate.WeaponBonusUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("WeaponBonusUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

@@ -35,7 +35,7 @@ class!(PointDefenseLaserUpdate = classes::POINT_DEFENSE_LASER_UPDATE, private, i
 
 impl PointDefenseLaserUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("PointDefenseLaserUpdate.PointDefenseLaserUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("PointDefenseLaserUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

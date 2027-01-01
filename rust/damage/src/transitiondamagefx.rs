@@ -33,9 +33,6 @@ fields! {
 class!(TransitionDamageFX = classes::TRANSITION_DAMAGE_FX, private, is DamageModule BehaviorModule);
 
 impl TransitionDamageFX {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("TransitionDamageFX.TransitionDamageFX")),
-        onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("TransitionDamageFX.onBodyDamageStateChange")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass =
+        ModuleClass { onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("TransitionDamageFX.onBodyDamageStateChange")), ..ModuleClass::of::<Self>() };
 }

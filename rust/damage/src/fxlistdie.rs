@@ -30,6 +30,16 @@ fields! {
 class!(FXListDie = classes::FX_LIST_DIE, private, is DieModule BehaviorModule);
 
 impl FXListDie {
-    pub const MODULE: ModuleClass =
-        ModuleClass { constructor: Some(|_, _| notYet("FXListDie.FXListDie")), onDie: Some(|_, _, _| notYet("FXListDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| {
+            let data = data::<FXListDieModuleData>(w, this);
+            let me = own::<Self>(this);
+            if data.m_initiallyActive {
+                giveSelfUpgrade(w, this);
+                w[me].m_upgradeMux.m_upgradeExecuted = true
+            }
+        }),
+        onDie: Some(|_, _, _| notYet("FXListDie.onDie")),
+        ..ModuleClass::of::<Self>()
+    };
 }

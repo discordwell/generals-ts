@@ -32,7 +32,7 @@ class!(RadiusDecalUpdate = classes::RADIUS_DECAL_UPDATE, private, is UpdateModul
 
 impl RadiusDecalUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("RadiusDecalUpdate.RadiusDecalUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("RadiusDecalUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

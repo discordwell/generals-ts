@@ -33,9 +33,5 @@ fields! {
 class!(FireOCLAfterWeaponCooldownUpdate = classes::FIRE_OCL_AFTER_WEAPON_COOLDOWN_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl FireOCLAfterWeaponCooldownUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireOCLAfterWeaponCooldownUpdate.FireOCLAfterWeaponCooldownUpdate")),
-        update: Some(|_, _| later("FireOCLAfterWeaponCooldownUpdate.update")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("FireOCLAfterWeaponCooldownUpdate.update")), ..ModuleClass::of::<Self>() };
 }

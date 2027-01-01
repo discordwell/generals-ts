@@ -36,7 +36,7 @@ class!(StructureCollapseUpdate = classes::STRUCTURE_COLLAPSE_UPDATE, private, is
 
 impl StructureCollapseUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("StructureCollapseUpdate.StructureCollapseUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("StructureCollapseUpdate.update")),
         onDie: Some(|_, _, _| notYet("StructureCollapseUpdate.onDie")),
         ..ModuleClass::of::<Self>()

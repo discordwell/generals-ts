@@ -36,7 +36,7 @@ class!(PoisonedBehavior = classes::POISONED_BEHAVIOR, private, is UpdateModule B
 
 impl PoisonedBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("PoisonedBehavior.PoisonedBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("PoisonedBehavior.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         onDamage: Some(|_, _, _| notYet("PoisonedBehavior.onDamage")),

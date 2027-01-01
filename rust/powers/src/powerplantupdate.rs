@@ -32,7 +32,7 @@ class!(PowerPlantUpdate = classes::POWER_PLANT_UPDATE, private, is UpdateModule 
 
 impl PowerPlantUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("PowerPlantUpdate.PowerPlantUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("PowerPlantUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

@@ -33,7 +33,11 @@ class!(AutoDepositUpdate = classes::AUTO_DEPOSIT_UPDATE, private, is UpdateModul
 
 impl AutoDepositUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("AutoDepositUpdate.AutoDepositUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<AutoDepositUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_depositOnFrame = w.getFrame().wrapping_add(data.m_depositFrame)
+        }),
         update: Some(|_, _| later("AutoDepositUpdate.update")),
         loadPostProcess: Some(|_, _| notYet("AutoDepositUpdate.loadPostProcess")),
         ..ModuleClass::of::<Self>()

@@ -50,7 +50,29 @@ class!(FireWeaponWhenDamagedBehavior = classes::FIRE_WEAPON_WHEN_DAMAGED_BEHAVIO
 
 impl FireWeaponWhenDamagedBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("FireWeaponWhenDamagedBehavior.FireWeaponWhenDamagedBehavior")),
+        constructor: Some(|w, this| {
+            let data = data::<FireWeaponWhenDamagedBehaviorModuleData>(w, this);
+            let me = own::<Self>(this);
+            let templates = [
+                data.m_reactionWeaponPristine,
+                data.m_reactionWeaponDamaged,
+                data.m_reactionWeaponReallyDamaged,
+                data.m_reactionWeaponRubble,
+                data.m_continuousWeaponPristine,
+                data.m_continuousWeaponDamaged,
+                data.m_continuousWeaponReallyDamaged,
+                data.m_continuousWeaponRubble,
+            ];
+            let owner = w.me().idx();
+            let weapons = templates.map(|template| TheWeaponStore_newLoadedWeapon(w, template, owner));
+            w[me].weapons().into_iter().zip(weapons).for_each(|(at, weapon)| *at = weapon);
+            if data.m_initiallyActive {
+                giveSelfUpgrade(w, this);
+                w[me].m_upgradeMux.m_upgradeExecuted = true
+            }
+            let isContinuous = data.m_initiallyActive && templates[4..].iter().any(|template| template.is_some());
+            constructAsleep(w, this, if isContinuous { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER })
+        }),
         update: Some(|_, _| later("FireWeaponWhenDamagedBehavior.update")),
         onDamage: Some(|_, _, _| notYet("FireWeaponWhenDamagedBehavior.onDamage")),
         upgradeImplementation: Some(|_, _| notYet("FireWeaponWhenDamagedBehavior.upgradeImplementation")),

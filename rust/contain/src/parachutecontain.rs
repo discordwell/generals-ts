@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of ParachuteContain.cpp and ParachuteContain.h what a module has and what the original saves of it.
 
+use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
@@ -49,7 +50,14 @@ class!(ParachuteContain = classes::PARACHUTE_CONTAIN, shared, is OpenContain Upd
 
 impl ParachuteContain {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("ParachuteContain.ParachuteContain")),
+        constructor: Some(|w, this| {
+            let data = data::<ParachuteContainModuleData>(w, this);
+            let me = own::<Self>(this);
+            let (pitchRate, rollRate) = (w.real(-data.m_pitchRateMax, data.m_pitchRateMax), w.real(-data.m_rollRateMax, data.m_rollRateMax));
+            (w[me].m_pitchRate, w[me].m_rollRate) = (pitchRate, rollRate);
+            let object = w.me();
+            w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_PARACHUTING, true)
+        }),
         update: Some(|_, _| later("ParachuteContain.update")),
         onDie: Some(|_, _, _| notYet("ParachuteContain.onDie")),
         onCollide: Some(|_, _, _, _, _| notYet("ParachuteContain.onCollide")),

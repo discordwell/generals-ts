@@ -62,9 +62,5 @@ impl Snapshot for AssaultTransportAIUpdate {
 class!(AssaultTransportAIUpdate = classes::ASSAULT_TRANSPORT_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
 impl AssaultTransportAIUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("AssaultTransportAIUpdate.AssaultTransportAIUpdate")),
-        update: Some(|_, _| later("AssaultTransportAIUpdate.update")),
-        ..ModuleClass::of::<Self>()
-    };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("AssaultTransportAIUpdate.update")), ..ModuleClass::of::<Self>() };
 }

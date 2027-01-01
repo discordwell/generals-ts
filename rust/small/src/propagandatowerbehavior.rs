@@ -38,7 +38,7 @@ class!(PropagandaTowerBehavior = classes::PROPAGANDA_TOWER_BEHAVIOR, private, is
 
 impl PropagandaTowerBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("PropagandaTowerBehavior.PropagandaTowerBehavior")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("PropagandaTowerBehavior.update")),
         disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
         onObjectCreated: Some(|_, _| notYet("PropagandaTowerBehavior.onObjectCreated")),

@@ -1,6 +1,7 @@
 //! Saved games in the engine without a picture. The games lie in the folders that ZEROHOUR and GENERALS say.
 //!
 //!     saves again FILE...                  each is loaded and written again: is it the same byte for byte?
+//!     saves things                         every thing of the game is made once, and there are ten frames: does one of them stop the engine?
 //!     saves frames FILE [NAME=VALUE...]    loads it and runs it on, in the original's order, as judge/port.ts --start "load FILE" does. The words are its options:
 //!         last=6030        up to this frame
 //!         dump=OUT         the judge's dump of each frame, in detail=6001-6002 with all fields
@@ -8,7 +9,7 @@
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 
 use files::FileSystem;
-use object::{Holes, ModuleClasses, Rules, swallowed};
+use object::{Holes, ModuleClasses, Obj, Rules, Team, ThingTemplateRef, setTransformMatrix, swallowed};
 use std::fmt::Write;
 use std::sync::Arc;
 use threads::Threads;
@@ -50,6 +51,25 @@ fn again(files: &[String]) {
     println!("{good} of {} the same", 2 * files.len())
 }
 
+fn things() {
+    let rules = theRules();
+    for order in [Order::Exact, Order::Fast(1)] {
+        let mut w = logic::begin(order, 1, rules.clone(), 2, Arc::new(Threads::new(1)));
+        let team = w.now(Obj::default(), |w| w.add_free(Team { m_id: 1, ..Default::default() }));
+        let all: Vec<ThingTemplateRef> = rules.TheThingFactory.iter().map(|(at, _)| at).collect();
+        for (i, template) in all.iter().enumerate() {
+            // Where it stood when it stopped says what it was.
+            eprint!("{}\r", text::shown(&rules.TheThingFactory[*template].m_nameString));
+            w.now(Obj::default(), |w| {
+                let it = logic::newObject(w, *template, Some(team));
+                setTransformMatrix(&mut w.be(it), &logic::at((i % 64) as f32 * 50.0, (i / 64) as f32 * 50.0, 0.0))
+            });
+        }
+        (0..10).for_each(|_| logic::update(&mut w));
+        println!("{order:?}: {} things, {} after ten frames", all.len(), w.the::<logic::GameLogic>().objects.len())
+    }
+}
+
 fn frames(file: &str, words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
@@ -86,12 +106,13 @@ fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     match (words.first().map(String::as_str), &words.get(1..)) {
         (Some("again"), Some(files)) => again(files),
+        (Some("things"), _) => things(),
         (Some("frames"), Some([file, words @ ..])) => {
             if let Err(error) = frames(file, words) {
                 eprintln!("{error}");
                 std::process::exit(1)
             }
         }
-        _ => println!("saves again FILE... | saves frames FILE [NAME=VALUE...]"),
+        _ => println!("saves again FILE... | saves things | saves frames FILE [NAME=VALUE...]"),
     }
 }

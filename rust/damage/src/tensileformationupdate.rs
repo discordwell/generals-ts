@@ -47,7 +47,12 @@ class!(TensileFormationUpdate = classes::TENSILE_FORMATION_UPDATE, private, is U
 
 impl TensileFormationUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("TensileFormationUpdate.TensileFormationUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<TensileFormationUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_enabled = data.m_enabled;
+            notYet("Pathfinder.createAWallFromMyFootprint")
+        }),
         update: Some(|_, _| later("TensileFormationUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

@@ -54,7 +54,11 @@ class!(NeutronMissileUpdate = classes::NEUTRON_MISSILE_UPDATE, private, is Updat
 
 impl NeutronMissileUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("NeutronMissileUpdate.NeutronMissileUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<NeutronMissileUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            (w[me].m_noTurnDistLeft, w[me].m_stateTimestamp) = (data.m_initialDist, w.getFrame())
+        }),
         update: Some(|_, _| later("NeutronMissileUpdate.update")),
         onDie: Some(|_, _, _| notYet("NeutronMissileUpdate.onDie")),
         ..ModuleClass::of::<Self>()

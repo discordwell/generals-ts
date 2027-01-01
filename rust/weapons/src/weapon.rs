@@ -880,3 +880,15 @@ fn disarm(w: &mut Now, source: Obj, victim: Obj) {
 fn processRequestAssistance(_: &mut Now, _: WeaponTemplateRef, _: Obj, _: Obj) {
     notYet("AssistedTargetingUpdate.assistAttack")
 }
+/// WeaponStore::allocateNewWeapon and loadAmmoNow: a weapon that a module of `owner` has for itself
+pub fn newLoadedWeapon(w: &mut Now, template: WeaponTemplateRef, owner: Obj) -> Option<Idx<Weapon>> {
+    if template.is_none() {
+        return None;
+    }
+    let weapon = Weapon::new(w, template, WeaponSlotType::PRIMARY_WEAPON);
+    let weapon = w.add(weapon, owner);
+    let mut w = w.be(owner);
+    let mine = w.mine(weapon);
+    Weapon::loadAmmoNow(&mut w, mine);
+    Some(weapon)
+}

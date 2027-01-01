@@ -33,7 +33,7 @@ class!(SmartBombTargetHomingUpdate = classes::SMART_BOMB_TARGET_HOMING_UPDATE, p
 
 impl SmartBombTargetHomingUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SmartBombTargetHomingUpdate.SmartBombTargetHomingUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|_, _| later("SmartBombTargetHomingUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

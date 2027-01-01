@@ -36,7 +36,13 @@ class!(HordeUpdate = classes::HORDE_UPDATE, shared, is UpdateModule BehaviorModu
 
 impl HordeUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("HordeUpdate.HordeUpdate")),
+        constructor: Some(|w, this| {
+            let data = data::<HordeUpdateModuleData>(w, this);
+            let me = own::<Self>(this);
+            w[me].m_lastHordeRefreshFrame = w.getFrame();
+            let delay = w.int(1, data.m_updateRate as i32);
+            constructAsleep(w, this, delay as u32)
+        }),
         update: Some(|_, _| later("HordeUpdate.update")),
         ..ModuleClass::of::<Self>()
     };

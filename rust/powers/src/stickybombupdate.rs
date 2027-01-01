@@ -34,7 +34,7 @@ class!(StickyBombUpdate = classes::STICKY_BOMB_UPDATE, private, is UpdateModule 
 
 impl StickyBombUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("StickyBombUpdate.StickyBombUpdate")),
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|_, _| later("StickyBombUpdate.update")),
         ..ModuleClass::of::<Self>()
     };
