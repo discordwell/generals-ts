@@ -91,7 +91,7 @@ export class OwnModels {
       ready.pictures = []
     }
     return ready.textures.map((texture, i) => {
-      drawing.addTexture(ready.first + i, texture, true, this.filters)
+      drawing.addTexture(ready.first + i, texture, 0, this.filters)
       return ready.first + i
     })
   }
@@ -101,7 +101,7 @@ export class OwnModels {
   private change(ready: Ready, i: number, packed: WebGLTexture, drawing: Drawing): void {
     const before = ready.textures[i]!
     ready.textures[i] = packed
-    if (ready.first > 0) drawing.addTexture(ready.first + i, packed, true, this.filters)
+    if (ready.first > 0) drawing.addTexture(ready.first + i, packed, 0, this.filters)
     this.gl.deleteTexture(before)
   }
 }

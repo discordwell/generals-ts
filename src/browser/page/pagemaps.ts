@@ -8,9 +8,9 @@ export interface PageMap {
   files: { name: string; size: number; address: string }[]
 }
 
-export async function mountPageMaps(): Promise<void> {
+export async function mountPageMaps(beside: string = import.meta.url): Promise<void> {
   // Without them the game is the same but for these maps.
-  const answer = await fetch(new URL('maps.json', import.meta.url)).catch(() => null)
+  const answer = await fetch(new URL('maps.json', beside)).catch(() => null)
   if (!answer?.ok) return
   const maps = (await answer.json()) as PageMap[]
   for (const { name, files } of maps) {
@@ -21,7 +21,7 @@ export async function mountPageMaps(): Promise<void> {
         let bytes = contents.get(path)
         if (!bytes) {
           const request = new XMLHttpRequest()
-          request.open('GET', new URL(files.find(file => file.name === path)!.address, import.meta.url), false)
+          request.open('GET', new URL(files.find(file => file.name === path)!.address, beside), false)
           request.responseType = 'arraybuffer'
           request.send()
           if (request.status !== 200) throw new Error(`${path}: the server answers ${request.status}`)

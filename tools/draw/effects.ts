@@ -71,7 +71,7 @@ async function compare(data: EffectsOrder): Promise<void> {
   const drawing = new Drawing(other.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!, new WebAssembly.Module(data.wasm))
   const rows = new EffectRows((number, texture) => {
     const { NEAREST, REPEAT } = drawing.gl
-    drawing.addTexture(number, copyOf(drawing.gl, textures!.of((texture.Peek_D3D_Texture() as unknown as { ready(): WebGLTexture }).ready())!), true, [NEAREST, NEAREST, REPEAT, REPEAT])
+    drawing.addTexture(number, copyOf(drawing.gl, textures!.of((texture.Peek_D3D_Texture() as unknown as { ready(): WebGLTexture }).ready())!), 0, [NEAREST, NEAREST, REPEAT, REPEAT])
   })
   // The camera of the game over the middle, and near enough for a system to fill the picture
   const camera = { distance: 180, pitch: 40 }

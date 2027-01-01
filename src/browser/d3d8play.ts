@@ -22,7 +22,7 @@ export interface CrateHere {
   /** What its functions take, from the tape. */
   take(what: number, number: number, bytes: Uint8Array): void
   /** A picture that is on the card, with WebGL's filters and what is beyond its edges. */
-  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void
+  addTexture(number: number, texture: WebGLTexture, layers: number, filters: Iterable<number>): void
   onBound: ((texture: WebGLTexture | null) => void) | null
   /** Packs its own pictures: larger.ts */
   pack: Larger['pack'] | null
@@ -317,7 +317,7 @@ export class Player {
           const isFlat = w[at + 5] === 1, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
           const { larger } = this, own = isFlat ? textures[0]!.ready() : makeLayers(textures), filters = w.subarray(at + 1, at + 5)
           larger?.dropSkin(w[at]!)
-          this.crate?.addTexture(w[at]!, own, isFlat, filters)
+          this.crate?.addTexture(w[at]!, own, isFlat ? 0 : textures.length, filters)
           if (!isFlat && larger && this.crate) {
             this.crate.onBound = larger.onBound
             this.crate.pack = larger.pack

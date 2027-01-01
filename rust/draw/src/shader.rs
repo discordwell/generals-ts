@@ -36,7 +36,10 @@ pub const SILHOUETTE: u32 = 64;
 pub const OWN: u32 = 1 << 21;
 /// A model of our own, `enhance_own::Corner`
 pub const OURS: u32 = 1 << 23;
-const NAMES: [(u32, &str); 15] = [
+/// The picture takes the colour of a player: `store::PAINTED`
+pub const TAKES_COLOUR: u32 = 1 << 24;
+const NAMES: [(u32, &str); 16] = [
+    (TAKES_COLOUR, "TAKES_COLOUR"),
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -55,7 +58,8 @@ const NAMES: [(u32, &str); 15] = [
 ];
 
 pub const LIGHTS: usize = 64;
-pub const HOUSES: usize = 16;
+/// As many colours as there can be players, those of a map's own among them, and the first one for nobody
+pub const HOUSES: usize = 96;
 pub const SETS: usize = 3;
 /// In each set: three directions towards the light, three colours, and what shines from everywhere
 pub const SET_SIZE: usize = 7;
@@ -74,12 +78,12 @@ pub struct Picture {
     pub right: [f32; 4],
     pub up: [f32; 4],
     pub suns: [[f32; 4]; SETS * SET_SIZE],
-    /// Of each player, and in its fourth place how bright it is where he is seen behind a building
+    /// Of each player, and in its fourth place how bright a picture is that takes it. In the original a picture takes only the hue, however dark the colour is: that is 1.
     pub houses: [[f32; 4]; HOUSES],
     pub lights: [[f32; 4]; 3 * LIGHTS],
     /// The colour of a shadow
     pub shade: [f32; 4],
-    /// Where the sun stands that throws the shadows
+    /// Where the sun stands that throws the shadows, and how bright somebody is who is seen behind a building
     pub sun_place: [f32; 4],
     /// The shroud: where its picture begins in the world, and which part of it one step of the world is
     pub shroud: [f32; 4],
@@ -91,7 +95,7 @@ macro_rules! block {
     () => {
         "layout(std140) uniform Picture {
   vec4 camera[4]; vec4 screen; vec4 eye; vec4 right; vec4 up;
-  vec4 suns[21]; vec4 houses[16]; vec4 lights[192];
+  vec4 suns[21]; vec4 houses[96]; vec4 lights[192];
   vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground;
 };
 // The same steps in the same order as in src/browser/d3d8shaders.ts, so that what lies on something that this one has drawn has the same depth.
@@ -244,6 +248,12 @@ void main() {
   colour = clamp(vec4((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine + emissive, base.a), 0., 1.);
 #endif
   layer = float(house);
+#ifdef TAKES_COLOUR
+  vec3 his = houses[house].rgb;
+  float bright = max(max(his.r, his.g), max(his.b, 1. / 255.));
+  hue = vec4(his / bright, bright);
+  dims = houses[house].a;
+#endif
   least = floor(96. * opacity);
   glow = heat(now2.w, light) * float((marks >> 6) & 1u);
   isShrouded = (now2.w >> 25) & 1u;
@@ -285,7 +295,7 @@ void main() {
   uint marks = row(unit.x, 2u).w;
 #ifdef SILHOUETTE
   vec4 house = houses[marks & 255u];
-  colour = vec4(house.rgb * house.a, .5);
+  colour = vec4(house.rgb * sunPlace.w, .5);
 #else
   vec3 light = vec3(0.);
   for (int i = 0; i < 3; i++) light += suns[3 + i].rgb * max(dot(n, suns[i].xyz), 0.);
@@ -352,6 +362,10 @@ flat VARYING float layer;
 flat VARYING float least;
 VARYING vec3 glow;
 flat VARYING uint isShrouded;
+#ifdef TAKES_COLOUR
+flat VARYING vec4 hue; // The colour of the player as bright as it can be, and how bright it is
+flat VARYING float dims;
+#endif
 #ifdef FINE
 VARYING vec3 under;
 VARYING vec3 own;
@@ -371,13 +385,25 @@ const PIXEL: &str = "
 uniform sampler2DArray skin;
 uniform sampler2DArray detail;
 PIXELS
+#ifdef TAKES_COLOUR
+/// `store::PAINTED`
+vec4 painted(vec2 at) {
+  float has = min(layer, 1.);
+  vec4 most = texture(skin, vec3(at, has)), least = texture(skin, vec3(at, 2. * has));
+  return vec4(mix(least.rgb, most.rgb, hue.rgb) * mix(1., mix(dims, hue.a, least.a), most.a * has), has == 0. ? most.a : 1.);
+}
+#endif
 void main() {
 #ifdef OURS
   vec3 mirrored;
   vec4 c = madeOf(mirrored);
   c.a *= colour.a;
 #else
-  vec4 c = texture(skin, vec3(coordinate.xy, layer));
+#ifdef TAKES_COLOUR
+  vec4 c = painted(coordinate.xy);
+#else
+  vec4 c = texture(skin, vec3(coordinate.xy, 0.));
+#endif
 #ifdef FINE
   vec3 mirrored, even = normalize(turned), light = litAt(even, even, mirrored);
   mirrored *= glossOf(c.rgb);
@@ -387,13 +413,13 @@ void main() {
 #endif
 #endif
 #ifdef DETAIL_SCALE
-  c.rgb *= texture(detail, vec3(coordinate.zw, layer)).rgb;
+  c.rgb *= texture(detail, vec3(coordinate.zw, 0.)).rgb;
 #endif
 #ifdef DETAIL_ADD
-  c.rgb = min(c.rgb + texture(detail, vec3(coordinate.zw, layer)).rgb, 1.);
+  c.rgb = min(c.rgb + texture(detail, vec3(coordinate.zw, 0.)).rgb, 1.);
 #endif
 #ifdef DETAIL_ALPHA
-  c.a = texture(detail, vec3(coordinate.zw, layer)).a;
+  c.a = texture(detail, vec3(coordinate.zw, 0.)).a;
 #endif
 #ifdef FINE
   mirrored *= max(1. - c.rgb, 0.);

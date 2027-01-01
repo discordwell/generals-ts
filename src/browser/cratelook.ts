@@ -3,7 +3,8 @@
 import {
   type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
-import type { CrateModels, Known } from './cratemodels.ts'
+import { brightnessOf } from '../engine/manycolours.ts'
+import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
 
 /** `Unit::marks` */
 export const MARK = { CASTS: 1, SHROUDED: 2, LIT: 4, GLOWS_ONLY: 8, HIDES: 16, SHINES_THROUGH: 32 } as const
@@ -178,7 +179,7 @@ export class RowWriter {
 
 /** `Weather` of scene.rs: the lights of the map for all, for soldiers and for what is only remembered, and the colours of the players. */
 export function weather(scene: RTS3DScene, palette: readonly number[]): Float32Array {
-  const words = new Float32Array(4 * (3 * 7 + 16 + 3))
+  const words = new Float32Array(4 * (3 * 7 + HOUSES + 3))
   const inside = scene as unknown as { m_globalLight: (LightClass | null)[]; m_infantryLight: LightClass[]; m_numGlobalLights: number }
   const data = G.TheWritableGlobalData!
   const fogged = data.m_fogAlpha / data.m_clearAlpha
@@ -201,16 +202,16 @@ export function weather(scene: RTS3DScene, palette: readonly number[]): Float32A
     }
     words.set(shine, at + 4 * 6)
   })
-  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, data.m_occludedLuminanceScale], 4 * (21 + i)))
+  palette.forEach((colour, i) => words.set([((colour >> 16) & 255) / 255, ((colour >> 8) & 255) / 255, (colour & 255) / 255, brightnessOf(colour)], 4 * (21 + i)))
   const shade = G.TheW3DShadowManager!.getShadowColor()
-  words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * 37)
+  words.set([((shade >> 16) & 255) / 255, ((shade >> 8) & 255) / 255, (shade & 255) / 255, 1], 4 * (21 + HOUSES))
   const sun = G.TheW3DShadowManager!.getLightPosWorld(0)
-  words.set([sun.X, sun.Y, sun.Z, 0], 4 * 38)
+  words.set([sun.X, sun.Y, sun.Z, data.m_occludedLuminanceScale], 4 * (22 + HOUSES))
   const shroud = G.TheTerrainRenderObject!.getShroud()
   if (shroud) {
     // projectShroud of w3dshadermanager.ts: a point of it has no cell before the first one.
     const [wide, high] = [shroud.getCellWidth(), shroud.getCellHeight()]
-    words.set([shroud.getDrawOriginX() - wide, shroud.getDrawOriginY() - high, 1 / (wide * shroud.getTextureWidth()), 1 / (high * shroud.getTextureHeight())], 4 * 39)
+    words.set([shroud.getDrawOriginX() - wide, shroud.getDrawOriginY() - high, 1 / (wide * shroud.getTextureWidth()), 1 / (high * shroud.getTextureHeight())], 4 * (23 + HOUSES))
   }
   return words
 }

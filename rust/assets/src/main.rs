@@ -51,7 +51,7 @@ fn main() {
             println!("animation {} {:08x}", shown(name), checksum(draw::format::words(&poses).iter().copied()));
         }
     }
-    for (number, picture) in assets.take_skins(&[0, 0x00ff_4020, 0x0020_60ff], false).iter().filter(|_| words.len() == 1) {
+    for (number, picture) in assets.take_skins(false).iter().filter(|_| words.len() == 1) {
         let head = &picture.head;
         let form = [head.width, head.height, head.levels, head.layers, head.internal, head.min_filter, head.mag_filter, head.wrap[0], head.wrap[1]];
         println!("skin {} {:08x} {form:?}", shown(assets.skin_name(*number)), checksum(picture.bytes.iter().map(|&byte| byte as u32)));

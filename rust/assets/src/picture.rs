@@ -25,7 +25,7 @@ use formats::tga::{Targa, TargaOptions};
 use formats::w3d_file::*;
 use text::equalNoCase;
 
-/// As the crate `draw` takes it: all colours of a level, then those of the next one.
+/// As the crate `draw` takes it: all layers of a level, then those of the next one.
 pub struct Picture {
     pub head: SkinHead,
     pub bytes: Vec<u8>,
@@ -37,7 +37,7 @@ type Pixel = [u8; 4];
 
 impl Picture {
     /// `first` says how many smaller pictures there may be, `last` how it is laid on. None if the file is missing or is no picture.
-    pub fn load(name: &[u8], [first, last]: [u32; 2], palette: &[u32], is_trilinear: bool, read: &dyn Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Picture> {
+    pub fn load(name: &[u8], [first, last]: [u32; 2], is_trilinear: bool, read: &dyn Fn(&[u8]) -> Option<Vec<u8>>) -> Option<Picture> {
         let stem = &name[..name.len().checked_sub(3)?];
         let most = match (first & W3DTEXTURE_NO_LOD != 0, first & W3DTEXTURE_MIP_LEVELS_MASK) {
             (true, _) => 1,
@@ -98,10 +98,8 @@ impl Picture {
         if depth == 3 {
             layers[0].iter_mut().flatten().for_each(|pixel| pixel[3] = 255);
         }
-        for &colour in palette.iter().skip(1).filter(|_| takes_colour) {
-            let mut own = plain.clone();
-            remap_alpha(&mut own, colour);
-            layers.push(levels(own, &head, round_mean));
+        if takes_colour {
+            layers.extend(between(&plain).map(|ends| levels(ends, &head, round_mean)));
         }
         head.layers = layers.len() as u32;
         head.levels = (layers[0].len() as u32).min(most);
@@ -139,57 +137,23 @@ fn levels(first: Vec<Pixel>, head: &SkinHead, mean: fn([u8; 4]) -> u8) -> Vec<Ve
     levels
 }
 
-fn unit_colour(colour: u32) -> [f32; 3] {
-    [16, 8, 0].map(|shift| (colour >> shift & 0xff) as f32 / 255.0)
-}
-
-/// Where one could see through, the colour takes the hue of the player's.
-fn remap_alpha(pixels: &mut [Pixel], colour: u32) {
-    let own = to_hsv(unit_colour(colour));
-    for pixel in pixels {
-        let [r, g, b, a] = *pixel;
-        if a != 255 {
-            let [_, s, v] = to_hsv([r, g, b].map(|part| part as f32 / 255.0));
-            let [r, g, b] = to_rgb([own[0], s * own[1], v]).map(|part| (part * 255.0) as u8);
-            *pixel = [r, g, b, 255];
-        }
-    }
-}
-
-/// RGB_To_HSV
-fn to_hsv([r, g, b]: [f32; 3]) -> [f32; 3] {
-    let most = r.max(g).max(b);
-    let delta = most - r.min(g).min(b);
-    let s = if most != 0.0 { delta / most } else { 0.0 };
-    if s == 0.0 {
-        return [-1.0, s, most];
-    }
-    let h = if r == most {
-        (g - b) / delta
-    } else if g == most {
-        2.0 + (b - r) / delta
-    } else {
-        4.0 + (r - g) / delta
-    } * 60.0;
-    [if h < 0.0 { h + 360.0 } else { h }, s, most]
-}
-
-/// HSV_To_RGB
-fn to_rgb([h, s, v]: [f32; 3]) -> [f32; 3] {
-    if s == 0.0 {
-        return [v; 3];
-    }
-    let h = if h == 360.0 { 0.0 } else { h } / 60.0;
-    let f = h - h.floor();
-    let (p, q, t) = (v * (1.0 - s), v * (1.0 - s * f), v * (1.0 - s * (1.0 - f)));
-    match h as i32 {
-        0 => [v, t, p],
-        1 => [q, v, p],
-        2 => [p, v, t],
-        3 => [p, q, v],
-        4 => [t, p, v],
-        _ => [v, p, q],
-    }
+/// The two layers between which all colours of players lie: `draw::store::PAINTED`. In the original (remapAlphaTexture32Bit) a point where one could see through takes the hue of the colour and keeps its brightness, which is
+/// that of its brightest part, and its strength, which is how much darker its darkest part is.
+fn between(plain: &[Pixel]) -> [Vec<Pixel>; 2] {
+    let layer = |end: fn([u8; 3]) -> u8, mark: u8| {
+        plain
+            .iter()
+            .map(|&[r, g, b, a]| {
+                if a == 255 {
+                    [r, g, b, 0]
+                } else {
+                    let same = end([r, g, b]);
+                    [same, same, same, mark]
+                }
+            })
+            .collect()
+    };
+    [layer(|parts| parts.into_iter().max().unwrap(), 255), layer(|parts| parts.into_iter().min().unwrap(), 0)]
 }
 
 #[cfg(test)]
@@ -198,28 +162,21 @@ mod tests {
 
     /// A picture of 4 by 2 points, half of it where the colour of a player goes
     #[test]
-    fn a_picture_for_each_player() {
+    fn a_picture_for_all_players() {
         let mut file = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 2, 0, 32, 8];
         for point in 0..8 {
             file.extend([200, 100, 40, if point % 2 == 0 { 255 } else { 0 }]);
         }
         file.extend([0; 26]); // The original looks for a footer of so many bytes.
         let read = |name: &[u8]| (name == b"zhca_x.tga").then(|| file.clone());
-        let picture = Picture::load(b"zhca_x.tga", [0, 0], &[0, 0x00ff_0000], false, &read).unwrap();
+        let picture = Picture::load(b"zhca_x.tga", [0, 0], false, &read).unwrap();
         let head = &picture.head;
-        assert_eq!((head.width, head.height, head.levels, head.layers), (4, 2, 3, 2));
-        assert_eq!(picture.bytes.len(), 2 * 4 * (8 + 2 + 1));
+        assert_eq!((head.width, head.height, head.levels, head.layers), (4, 2, 3, draw::store::PAINTED));
+        assert_eq!(picture.bytes.len(), 3 * 4 * (8 + 2 + 1));
         assert_eq!(picture.bytes[..8], [40, 100, 200, 255, 40, 100, 200, 0]);
-        // Blue became red where one could see through, and as bright. What is left over is cut off.
-        assert_eq!(picture.bytes[32..40], [40, 100, 200, 255, 200, 39, 39, 255]);
-        assert!(Picture::load(b"other.tga", [0, 0], &[0], false, &read).is_none());
-    }
-
-    #[test]
-    fn a_hue_there_and_back() {
-        for colour in [[0.2, 0.4, 0.6], [1.0, 0.5, 0.0], [0.3, 0.3, 0.3], [0.9, 0.1, 0.7]] {
-            let back = to_rgb(to_hsv(colour));
-            assert!(colour.iter().zip(back).all(|(a, b)| (a - b).abs() < 1e-6), "{colour:?} {back:?}");
-        }
+        // Any hue lies between 200 and 40 where one could see through, and nowhere else.
+        assert_eq!(picture.bytes[32..40], [40, 100, 200, 0, 200, 200, 200, 255]);
+        assert_eq!(picture.bytes[64..72], [40, 100, 200, 0, 40, 40, 40, 0]);
+        assert!(Picture::load(b"other.tga", [0, 0], false, &read).is_none());
     }
 }

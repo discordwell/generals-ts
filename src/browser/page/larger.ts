@@ -2,7 +2,7 @@
 // What it has made it keeps in the browser's storage, so it is made once. src/browser/larger.ts asks.
 
 import type { ArtPicture } from '../artform.ts'
-import { pointsOf, withColour } from '../artpoints.ts'
+import { isLayer, pointsOf, putMark, takeMark, withColour } from '../artpoints.ts'
 import { apart, cutsOf, type Sheet, together } from '../cuts.ts'
 import { type FromLarger, Kind, type Packed, type ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
@@ -107,6 +107,11 @@ async function make({ order, width, height, points }: ToLarger['make']): Promise
   } else if (cuts.length > 0) {
     const { sheet, places } = apart(own, cuts), large = taken(crate, await enlarge(crate, card, sheet, scale, RGBA, order.kind))
     put(crate, together({ width: scale * sheet.width, height: scale * sheet.height, points: large }, places, cuts, scale, width, height).points)
+    words = crate.pack_picture(scale * width, scale * height, form)
+  } else if (isLayer(order.colour)) {
+    const mark = takeMark(own.points), large = taken(crate, await enlarge(crate, card, own, scale, RGBA, order.kind))
+    putMark(large, mark, width, height, scale)
+    put(crate, large)
     words = crate.pack_picture(scale * width, scale * height, form)
   } else words = await enlarge(crate, card, own, scale, form, order.kind)
   if (words === 0) throw new Error(`${width} by ${height}`)

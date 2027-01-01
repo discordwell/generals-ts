@@ -74,10 +74,10 @@ pub extern "C" fn add_skin(number: u32) {
     });
 }
 
-/// A texture that the page has made on the card. A flat one stays the page's.
+/// A texture that the page has made on the card, with so many layers. One with none is flat and stays the page's.
 #[unsafe(no_mangle)]
-pub extern "C" fn add_texture(number: u32, texture: u32, is_flat: bool) {
-    with(|scene, _| scene.add_texture(number, Skin { texture, is_flat }));
+pub extern "C" fn add_texture(number: u32, texture: u32, layers: u32) {
+    with(|scene, _| scene.add_texture(number, Skin::of(texture, layers)));
 }
 
 #[unsafe(no_mangle)]

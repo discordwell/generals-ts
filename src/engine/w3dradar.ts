@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BodyDamageType, CellShroudStatus, ClipLine2D, Coord3D, Cos, DX8Wrapper, G, GameGetColorComponents, GameMakeColor, ICoord2D, INT_TO_REAL, IRegion2D, Image,
   ImageStatus, LOGICFRAMES_PER_SECOND, MIP_LEVELS_1, ObjectShroudStatus, ObjectStatusTypes, PI, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDBYTE, RGBColor,
   Radar, RadarEventType, RadarObject, RadarPriorityType, Radar_MAX_RADAR_EVENTS, Region2D, Relationship, Sin, type SurfaceClass, TerrainLogic, TextureClass,
-  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, toInt, RTS,
+  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, shownColor, toInt, RTS,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -403,7 +403,7 @@ export class W3DRadar extends Radar {
       this.worldToCell(obj.getPosition(), radarPoint)
 
       // get the color we're going to draw in
-      let c = rObj.getColor()
+      let c = shownColor(rObj.getColor())
 
       // adjust the alpha for stealth units so they "fade/blink" on the radar for the controller
       // Now it twinkles for any stealthed object, whether locally controlled or neutral-observier-viewed

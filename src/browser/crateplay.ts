@@ -70,7 +70,7 @@ export class CratePlayer implements CrateHere {
     this.with(drawing => drawing.destroy())
     this.drawing = this.isBroken || this.gl.isContextLost() ? null : new Drawing(this.gl, this.module, texture => this.onBound?.(texture))
   }
-  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, filters: Iterable<number>): void { this.with(drawing => drawing.addTexture(number, texture, isFlat, filters)) }
+  addTexture(number: number, texture: WebGLTexture, layers: number, filters: Iterable<number>): void { this.with(drawing => drawing.addTexture(number, texture, layers, filters)) }
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void {
     this.with(drawing => {
       drawing.setEnhance(enhance, strength)

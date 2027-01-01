@@ -2,7 +2,7 @@
 
 import {
   type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
-  type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, WW3D,
+  type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, WW3D,
   type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
@@ -96,7 +96,7 @@ export class CrateRows implements Rows {
     const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
     for (const light of this.scene!.getDynamicLights()) if ((light as W3DDynamicLight).isEnabled()) shine(light)
-    const now = weather(this.scene!, models.palette)
+    const now = weather(this.scene!, models.palette.map(shownColor))
     if (now.length !== this.said.length || now.some((value, i) => value !== this.said[i])) tape.tellCrate(TELL.WEATHER, 0, (this.said = now))
     const shroud = G.TheTerrainRenderObject?.getShroud()?.getShroudTexture() ?? null, texture = shroud && recordedOf(shroud)
     if (texture && texture !== this.shroud) tape.tellSkin(SHROUD, [LINEAR, LINEAR, CLAMP, CLAMP], true, [(this.shroud = texture) as Recorded])

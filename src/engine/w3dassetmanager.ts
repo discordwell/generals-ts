@@ -109,6 +109,29 @@ function remapAlphaTexture(dx: number, dy: number, pitch: number, data: Pixels, 
   }
 }
 
+/**
+ * Not in the C++: the two pictures between which a picture lies in all colours that a player can have. The graphics card puts the colour in, so there need not be one for each player (PAINTED in rust/draw/src/store.rs). Where the
+ * colour goes, one has the brightest of a point's three parts in all three, and the other one the darkest. These numbers stand where a colour stands.
+ */
+export const COLOUR_MOST = 1 << 24, COLOUR_LEAST = 2 << 24
+/** 32 bits for each point. What can be seen through says in the first picture whether the point takes the colour, and in the second whether the colour's own brightness counts. False if no point takes it. */
+function remapBetween(points: Uint32Array, color: number, hasPalette: boolean): boolean {
+  const isMost = color === COLOUR_MOST
+  let takes = false
+  for (const [i, point] of points.entries()) {
+    const r = (point >>> 16) & 0xff, g = (point >>> 8) & 0xff, b = point & 0xff, ramp = hasPalette ? houseColorScale[i] : undefined
+    let [same, mark] = isMost ? [Math.max(r, g, b), 0xff] : [Math.min(r, g, b), 0]
+    if (ramp !== undefined) [same, mark] = [isMost ? ramp : 0, 0xff]
+    else if (hasPalette || point >>> 24 === 0xff) {
+      points[i] = point & 0xffffff
+      continue
+    }
+    takes = true
+    points[i] = ((mark << 24) | (same * 0x10101)) >>> 0
+  }
+  return takes
+}
+
 export class W3DAssetManager extends WW3DAssetManager {
   override Get_Texture(
     filename: string | null, mip_level_count: number = MIP_LEVELS_ALL, texture_format: WW3DFormat = WW3DFormat.WW3D_FORMAT_UNKNOWN, allow_compression: boolean = true,
@@ -181,7 +204,29 @@ export class W3DAssetManager extends WW3DAssetManager {
     }
     surface.Unlock()
   }
+  /** Not in the C++: this picture, and those of COLOUR_MOST and COLOUR_LEAST, all with 32 bits for each point. It alone if no point of it takes a colour. */
+  Colour_Layers(texture: TextureClass): TextureClass[] {
+    const Format = WW3DFormat.WW3D_FORMAT_A8R8G8B8, hasPalette = toLower(texture.Get_Texture_Name().charAt(3)) === 'd'
+    const copy = (color: number): TextureClass | null => this.Find_Texture(texture.Get_Texture_Name(), color) ?? this.Copy_Texture(texture, color, Format, surface => {
+      const { u32, offset } = surface.Lock(), takes = color === 0 || remapBetween(u32.subarray(offset >> 2, (offset >> 2) + sd.Width * sd.Height), color, hasPalette)
+      surface.Unlock()
+      return takes
+    })
+    const most = copy(COLOUR_MOST), least = most && copy(COLOUR_LEAST)
+    if (!least) return [texture]
+    texture.Get_Level_Description(sd)
+    return [sd.Format === Format ? texture : copy(0)!, most, least]
+  }
   private Recolor_Texture_One_Time(texture: TextureClass, color: number): TextureClass | null {
+    const kind = toLower(texture.Get_Texture_Name().charAt(3))
+    return this.Copy_Texture(texture, color, null, surface => {
+      if (kind === 'd') this.Remap_Palette(surface, color, true) // only recolor the palette which is stored in top row. Model only references these pixels.
+      else if (kind === 'a') this.Remap_Palette(surface, color, false)
+      return true
+    })
+  }
+  /** With the same format if none is said. Null if `remap` finds that it is for nothing. */
+  private Copy_Texture(texture: TextureClass, color: number, format: WW3DFormat | null, remap: (surface: SurfaceClass) => boolean): TextureClass | null {
     const name = texture.Get_Texture_Name()
     // if texture is procedural return NULL
     if (name[0] === '!') return null
@@ -191,13 +236,14 @@ export class W3DAssetManager extends WW3DAssetManager {
     if (!oldsurf) return null
     oldsurf.Get_Description(sd)
     const { Width, Height, Format } = sd
-    const newsurf = new SurfaceClass(Width, Height, Format)
+    const newsurf = new SurfaceClass(Width, Height, format ?? Format)
     newsurf.Copy(0, 0, 0, 0, Width, Height, oldsurf)
 
-    const kind = toLower(name.charAt(3))
-    if (kind === 'd') this.Remap_Palette(newsurf, color, true) // only recolor the palette which is stored in top row. Model only references these pixels.
-    else if (kind === 'a') this.Remap_Palette(newsurf, color, false)
-
+    if (!remap(newsurf)) {
+      oldsurf.Release_Ref()
+      newsurf.Release_Ref()
+      return null
+    }
     const newtex = new TextureClass(newsurf, texture.Get_Mip_Level_Count())
     newtex.Get_Filter().Set_Mag_Filter(texture.Get_Filter().Get_Mag_Filter())
     newtex.Get_Filter().Set_Min_Filter(texture.Get_Filter().Get_Min_Filter())

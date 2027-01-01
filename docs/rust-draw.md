@@ -13,7 +13,7 @@ unit with calls of its own. Here one call draws a kind of texture on all units o
 3. **For each picture** (`scene.rs`) the processor only asks who is in sight, and writes 16 bytes for each of them: its row now, its row before, where its bones are. The vertex shader finds everything else and puts the unit on its way
    between the two frames. A camera that moves, 60 or 120 pictures a second, cost the logic nothing.
 4. **A call for each texture and state of a kind of model** (`model.rs`). When a model is loaded its meshes are taken apart by texture, blending and side, and put together again; each vertex keeps its bone, and what the materials of the file
-   say of light is worked into it. Colours of players are layers of one texture.
+   say of light is worked into it. A picture that takes the colour of a player lies on the card in three layers, and the shader puts any colour in (`PAINTED` of `store.rs`): 64 players cost what two cost.
 
 ## The order of the picture
 
@@ -47,7 +47,7 @@ Another worker draws than the one in which the engine runs, from a tape of what 
 - `src/engine/crate.ts` is where the engine asks: `takes(robj, draw)` for each object of the scene that is in sight or a little beside it. `src/browser/rows.ts` answers. What it takes is written as a row, and nothing else of the engine draws it.
   All else stays on the tape, so nothing is ever missing: of 1,980 models of all 2,115 kinds of things these are five (`whyNot` in `cratemodels.ts`).
 - `src/browser/cratelook.ts` writes the rows: place, turn, animation, hidden parts, held bones, tracks, colour, and what the player's view says of them. `src/browser/cratemodels.ts` gives each model, picture and animation a number when it is met first.
-  While a game loads, and between two frames, `src/engine/readahead.ts` shows it what will be built, so that nothing has to be read when it comes into sight. The colours of the players are layers of one picture, 16 at most.
+  While a game loads, and between two frames, `src/engine/readahead.ts` shows it what will be built, so that nothing has to be read when it comes into sight. There are 95 colours at most.
 - What turns by an animation stands between two of its frames in a picture between two frames of the logic. The original shows whole ones. Rotors, wheels and limbs are the only things that look smoother than there.
 - What the crate has to know goes along on the tape: `CRATE` with a function of `rust/drawpage` and its memory, `SKIN` with a picture that the card has already, and `WORLD` where in the picture the crate has its turn (`Part` of `scene.rs`).
 - It draws the effects (`src/browser/effectrows.ts`). The engine makes the particles and knows in which frame each will die, for the limits of the settings, but moves none of them. Whoever needs to know where one is, such as a saved game,

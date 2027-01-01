@@ -3,7 +3,7 @@
 import {
   AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import type { Theirs } from '../formats/ownmodel.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
@@ -16,8 +16,8 @@ const DETAILS = [0, 2, 4]
 const MAPPERS = [0, 1, 3, 9]
 /** `Unit::hidden` */
 const MESHES_WITH_A_BIT = 32
-/** `HOUSES` of shader.rs */
-const HOUSES = 16
+/** As many colours as the crate has room for: `HOUSES` of shader.rs */
+export const HOUSES = 96
 
 /** WebGL's numbers */
 export const REPEAT = 0x2901, CLAMP = 0x812f, LINEAR = 0x2601
@@ -88,8 +88,6 @@ export interface Sink {
 export class CrateModels {
   private readonly known = new Map<string, Known>()
   private readonly skins = new Map<string, number>()
-  /** Those with a layer for each colour of the palette */
-  private readonly coloured: { number: number; texture: TextureClass; name: string; isBody: boolean }[] = []
   private readonly sink: Sink
   /** The addresses of our own models by the names of the game's: docs/own-models.md */
   private readonly ours: ReadonlyMap<string, string>
@@ -315,7 +313,9 @@ export class CrateModels {
     }
   }
 
-  /** The number of a texture. One that has the colour of a player in it goes to the crate once for each colour. What hangs on several bones is alive, and so is whoever has a dark spot below him in place of a shadow. */
+  /**
+   * The number of a texture. One that takes the colour of a player goes to the crate without any, and the card puts it in. What hangs on several bones is alive, and so is whoever has a dark spot below him in place of a shadow.
+   */
   protected skin(texture: TextureClass | null, filters?: readonly number[], isBody = false): number {
     if (!texture) return 0
     const name = texture.Get_Texture_Name().replace(/^#-?\d+#/, '').toLowerCase()
@@ -323,7 +323,6 @@ export class CrateModels {
     if (known !== undefined) return known
     const plain = texture.Get_Texture_Name() === name ? texture : WW3DAssetManager.Get_Instance()!.Get_Texture(name)!
     const number = this.addSkin(this.layersOf(plain, name), filters ?? this.filtersOf(plain), isBody)
-    if (number > 0 && name.startsWith('zhc')) this.coloured.push({ number, texture: plain, name, isBody })
     this.skins.set(name, number)
     return number
   }
@@ -338,15 +337,11 @@ export class CrateModels {
   }
   private lastSkin = 0
 
-  /** Once for each colour of the palette, if it takes one. */
-  protected layersOf(plain: TextureClass, name: string): TextureClass[] {
-    const manager = WW3DAssetManager.Get_Instance() as unknown as { Recolor_Texture(texture: TextureClass, colour: number): TextureClass | null }
-    return name.startsWith('zhc') ? this.palette.map(colour => (colour && manager.Recolor_Texture(plain, colour)) || plain) : [plain]
-  }
+  /** `PAINTED` of rust/draw/src/store.rs, if it takes a colour */
+  protected layersOf(plain: TextureClass, name: string): TextureClass[] { return name.startsWith('zhc') ? (WW3DAssetManager.Get_Instance() as W3DAssetManager).Colour_Layers(plain) : [plain] }
 
   /**
-   * The place of a colour in the palette. With the first thing that has a new one the colours of all players of this game come too, since each time all pictures that take a colour have to be sent once more. When there is no
-   * room those of the games before go, and what is no player's gets none.
+   * The place of a colour in the palette. With the first thing that has a new one the colours of all players of this game come too. When there is no room those of the games before go, and what is no player's gets none.
    */
   house(colour: number): number {
     colour &= 0xffffff
@@ -362,7 +357,6 @@ export class CrateModels {
       this.palette.length = 0
     }
     for (const one of wanted) if (!this.palette.includes(one)) this.palette.push(one)
-    for (const { number, texture, name, isBody } of this.coloured) this.addSkin(this.layersOf(texture, name), this.filtersOf(texture), isBody, number)
     return Math.max(0, this.palette.indexOf(colour))
   }
 

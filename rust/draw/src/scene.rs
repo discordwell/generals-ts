@@ -16,7 +16,7 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
     self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE,
-    SOFT, Traits, VEILED,
+    SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead, Table, round_up};
@@ -76,7 +76,7 @@ pub struct Weather {
     pub suns: [[f32; 4]; SETS * shader::SET_SIZE],
     pub houses: [[f32; 4]; shader::HOUSES],
     pub shade: [f32; 4],
-    /// Where the sun stands that throws the shadows
+    /// Where the sun stands that throws the shadows, and how bright somebody is who is seen behind a building
     pub sun: [f32; 4],
     pub shroud: [f32; 4],
 }
@@ -87,7 +87,7 @@ impl Default for Weather {
             suns: [[0.0; 4]; SETS * shader::SET_SIZE],
             houses: [[1.0; 4]; shader::HOUSES],
             shade: [1.0; 4],
-            sun: [0.0, 0.0, 10000.0, 0.0],
+            sun: [0.0, 0.0, 10000.0, 1.0],
             shroud: [0.0; 4],
         }
     }
@@ -1081,6 +1081,7 @@ impl Scene {
             (is_round && self.shapes.is_soft(model), SOFT),
             (self.light.has(enhance_light::FINE, Without::Units), FINE),
             (is_sampled, SAMPLED),
+            (self.skins.get(&look.texture).is_some_and(|skin| skin.takes_colour), TAKES_COLOUR),
             (self.is_glowing, GLOWS),
             (self.is_glaring, GLARES),
             (self.is_glowing && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),

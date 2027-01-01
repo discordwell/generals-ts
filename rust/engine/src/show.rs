@@ -67,7 +67,7 @@ impl Parade {
             return;
         }
         self.models.push((loaded.hidden, 0.4 * APART / radius));
-        let _ = self.to.send(Seen::Skins(self.assets.take_skins(&PALETTE, true)));
+        let _ = self.to.send(Seen::Skins(self.assets.take_skins(true)));
         let _ = self.to.send(Seen::Model(Box::new(loaded.parts)));
     }
 
@@ -118,7 +118,8 @@ impl Stage {
         weather.suns[3] = [0.9, 0.85, 0.75, 1.0];
         weather.suns[6] = [0.4, 0.4, 0.45, 0.0];
         for (house, colour) in weather.houses.iter_mut().zip(PALETTE) {
-            *house = [16, 8, 0, 0].map(|shift| (colour >> shift & 255) as f32 / 255.0);
+            let [r, g, b] = [16, 8, 0].map(|shift| (colour >> shift & 255) as f32 / 255.0);
+            *house = [r, g, b, 1.0];
         }
         scene.weather = weather;
         Stage { scene, from, size, came: 0.0 }

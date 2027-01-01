@@ -11,7 +11,7 @@ interface Exports {
   add_animation(model: number): number
   set_own(model: number): number
   add_skin(number: number): void
-  add_texture(number: number, texture: number, is_flat: number): void
+  add_texture(number: number, texture: number, layers: number): void
   set_weather(): number
   set_ground(): number
   set_trees(): number
@@ -136,16 +136,16 @@ export class Drawing {
     this.put(new Uint32Array([width, height, levels, layers, internal, format, type, minFilter, magFilter, wrapU, wrapV]), bytes)
     this.crate.add_skin(number)
   }
-  /** The same for a texture that is on the card already, by its filters for smaller and larger ones and what is beyond its edges. A flat one is no array of layers and stays its owner's: the shroud. */
-  addTexture(number: number, texture: WebGLTexture, isFlat: boolean, [minFilter, magFilter, wrapU, wrapV]: Iterable<number>): void {
-    const { gl } = this, target = isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY
+  /** The same for a texture that is on the card already, by its filters for smaller and larger ones and what is beyond its edges. One without layers is flat and stays its owner's: the shroud. */
+  addTexture(number: number, texture: WebGLTexture, layers: number, [minFilter, magFilter, wrapU, wrapV]: Iterable<number>): void {
+    const { gl } = this, isFlat = layers === 0, target = isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY
     if (isFlat) this.borrowed.add(texture)
     gl.bindTexture(target, texture)
     gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, minFilter!)
     gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, magFilter!)
     gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrapU!)
     gl.texParameteri(target, gl.TEXTURE_WRAP_T, wrapV!)
-    this.crate.add_texture(number, this.numberOf(texture), isFlat ? 1 : 0)
+    this.crate.add_texture(number, this.numberOf(texture), layers)
   }
   /** The crate goes on with the number that it has. */
   swapTexture(from: WebGLTexture, to: WebGLTexture): void {

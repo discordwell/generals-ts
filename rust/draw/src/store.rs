@@ -79,9 +79,17 @@ pub fn round_up<T: Copy + Default>(list: &mut Vec<T>, a_row: usize) {
     list.resize(list.len().next_multiple_of(a_row), T::default());
 }
 
-/// A picture of the game, once for each colour of a player if it has such a colour in it.
+/// So many layers has a picture that takes the colour of a player, and the card puts any colour in. First it is as the file has it. Where the colour goes, W3DAssetManager.Remap_Palette turns the hue and keeps the brightest
+/// of a point's three parts: the part of which the colour has most stays that bright, and the one of which it has nothing becomes as dark as the darkest was. So the second layer has the brightest there, and the third one the
+/// darkest, each in all three parts, and every colour lies between them, also where the card has mixed several points.
+///
+/// How much of a point takes the colour stands in the last part of the second layer. In that of the third stands whether the colour's own brightness counts, as in the other kind of these pictures (ZHCD), whose first row is a ramp.
+pub const PAINTED: u32 = 3;
+
+/// A picture of the game
 pub struct Skin {
     pub texture: u32,
+    pub takes_colour: bool,
     /// Not an array of layers, and not ours: whoever has made it changes it, and lets it go. The shroud is one.
     pub is_flat: bool,
 }
@@ -106,8 +114,13 @@ impl Skin {
         if self.is_flat { gl::TEXTURE_2D } else { gl::TEXTURE_2D_ARRAY }
     }
 
+    /// One with no layers is flat.
+    pub fn of(texture: u32, layers: u32) -> Skin {
+        Skin { texture, is_flat: layers == 0, takes_colour: layers == PAINTED }
+    }
+
     pub fn new(head: &SkinHead, bytes: &[u8], is_flat: bool) -> Skin {
-        let skin = Skin { texture: gl::create_texture(), is_flat };
+        let skin = Skin::of(gl::create_texture(), if is_flat { 0 } else { head.layers });
         let target = skin.target();
         gl::bind_texture(target, skin.texture);
         if is_flat {

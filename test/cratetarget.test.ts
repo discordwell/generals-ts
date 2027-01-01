@@ -11,7 +11,7 @@ test('whoever drew before finds all states of the card as he left them when the 
     BLEND, CULL_FACE, DEPTH_TEST, SCISSOR_TEST, STENCIL_TEST, FRAMEBUFFER, FRAMEBUFFER_BINDING, COLOR_WRITEMASK, VIEWPORT, COLOR_CLEAR_VALUE,
     isEnabled: (state: number) => values.get(state) === true, enable: (state: number) => values.set(state, true), disable: (state: number) => values.set(state, false),
     getParameter: (name: number) => values.get(name), createFramebuffer: () => 'of the crate', bindFramebuffer: (_: number, target: unknown) => values.set(FRAMEBUFFER_BINDING, target),
-    colorMask: (...mask: boolean[]) => values.set(COLOR_WRITEMASK, mask), viewport: (...place: number[]) => values.set(VIEWPORT, place), clearColor: (...colour: number[]) => values.set(COLOR_CLEAR_VALUE, colour),
+    getExtension: () => null, colorMask: (...mask: boolean[]) => values.set(COLOR_WRITEMASK, mask), viewport: (...place: number[]) => values.set(VIEWPORT, place), clearColor: (...colour: number[]) => values.set(COLOR_CLEAR_VALUE, colour),
   }
   gl.enable(BLEND)
   gl.enable(SCISSOR_TEST)

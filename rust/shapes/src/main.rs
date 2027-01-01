@@ -231,7 +231,7 @@ fn main() {
         // Those that change most come first.
         painted.sort_by(|a, b| b.0.total_cmp(&a.0));
         painted.truncate(most_painted);
-        let skins = paint::skins(assets.take_skins(&[0], false));
+        let skins = paint::skins(assets.take_skins(false));
         for (number, sheet) in painted.chunks(paint::ON_A_SHEET).enumerate() {
             let path = format!("{out}-{}.png", number + 1);
             std::fs::write(&path, paint::sheet(sheet, &skins)).unwrap();

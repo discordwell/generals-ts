@@ -266,11 +266,11 @@ impl Assets {
         })
     }
 
-    /// The pictures on the models since the last time, by their numbers. The palette has the colours of the players: a picture that takes their colour comes once for each of them. Its first one stands for none.
-    pub fn take_skins(&mut self, palette: &[u32], is_trilinear: bool) -> Vec<(u32, Picture)> {
+    /// The pictures on the models since the last time, by their numbers
+    pub fn take_skins(&mut self, is_trilinear: bool) -> Vec<(u32, Picture)> {
         let wanted = std::mem::take(&mut self.new_skins);
         let read = |name: &[u8]| self.read("Textures/", name);
-        wanted.iter().filter_map(|(number, name)| Some((*number, Picture::load(name, self.manners[name], palette, is_trilinear, &read)?))).collect()
+        wanted.iter().filter_map(|(number, name)| Some((*number, Picture::load(name, self.manners[name], is_trilinear, &read)?))).collect()
     }
 }
 

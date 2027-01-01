@@ -23,8 +23,8 @@ export type Kind = (typeof Kind)[keyof typeof Kind]
 /** Letters to one of the workers. */
 export interface ToLarger {
   /**
-   * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as
-   * large when it is made here. Once as large it is only packed.
+   * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in, 0 for none, or which layer it is for the card to put it in (isLayer of artpoints.ts),
+   * how large it shall be when it is in the set (artform.ts), and how many times as large when it is made here. Once as large it is only packed.
    * `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
    */
   ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; kind: Kind; cuts?: Cut[] }
@@ -90,7 +90,7 @@ interface Target {
   done(name: WebGLTexture): void
   isGone(): boolean
 }
-/** A picture of the crate's, with a layer for each colour of a player. */
+/** A picture of the crate's, with three layers if it takes the colour of a player. */
 interface Skin { own: WebGLTexture; larger: WebGLTexture | null; isGone: boolean; /** Null when that is done: when it is seen the first time. */ ask: (() => void) | null }
 
 /** Bytes that go to the card between two pictures: so none of them is late. */
