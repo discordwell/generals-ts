@@ -88,7 +88,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
         // The player's colour comes or does not: there is nothing between.
         points.iter_mut().for_each(|point| point[3] = if point[3] < 128 { 0 } else { 255 });
     }
-    if row.cover == "cut" && row.is("model.cut") {
+    if row.cover != "solid" && (row.is("model.cut") || row.is("W3DTree")) {
         keep_share(source, &mut points);
     }
     let large = Picture { width: 4 * source.width, height: 4 * source.height, points };
