@@ -346,3 +346,21 @@ Somebody is gone, or his machine is slow for a while, and the others wait as the
 | 8 in two teams; 1 is gone for 45 s; 2 is gone for 20 s; 3 is gone for 45 s | as usual | 1 computer at 34 s, 1 back at 50 s, 3 computer at 64 s, 3 back at 77 s | 76 | 5999, no difference |
 
 <!-- who was gone to here -->
+
+### Whole games
+
+`node tools/netrobot.ts <folder of the game> --night 17` invents a whole game from the number: one of the two games, one of all maps for eight and others, a set of rules, 20 to 60 minutes, up to eight people and computer players, teams, and for each player a
+line of his own from 25 to 300 ms with up to 5 of 100 packets lost. Lines break off for 5 to 60 seconds, pages are loaded again or closed, somebody leaves, machines are half as fast, all want a pause, and others come to watch, some of them up to three minutes behind.
+The players are engines in Node and in the workers of Chromium and Firefox, and real pages with somebody at their mouse (`--in page`, `judge/pagerobot.ts`): their windows, their pictures and their pace may not reach the logic either. In each frame the
+random numbers are compared, every 100 frames the relay compares the checksums, and at the end each field of the whole state. All players of a game share one machine, with other work beside it, so these machines are slower than one that has a game for itself.
+
+<!-- tools/netrobot.ts --night writes from here -->
+
+<!-- the nights to here -->
+
+Whoever loads his page again plays the whole game from its first frame, as fast as his machine can: after 15 minutes of a game for seven that took about five minutes here. Meanwhile a computer plays for him.
+
+What such games have found, each repaired where it began: a push by a slow train gave a vehicle another speed on the machine that showed it; an order to a group broke off when a unit left the group by it; a game that was won ended a moment earlier for
+whoever was told first, and watchers read "Out of sync" in its last seconds; a map of the first game did not load; and where a battle was too much for all machines, one player after the other lost his army to a computer, and the clock ran away from all but the
+quickest. When players differ, `build/netrobot` keeps the orders of the game, each player's state and who has drawn which random number, and `--again` plays it once more in a page.
+

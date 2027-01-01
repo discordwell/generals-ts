@@ -23,6 +23,7 @@
 //   --leave 1:40      player 1 leaves the game after 40 seconds,
 //   --close 1:40      or his program is killed for good
 //   --pause 40+10     all want a pause of 10 seconds
+//   --crash 40+5      the relay's program is killed, and 5 seconds later it stands again with the rooms that it has on the disk
 //   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
 //   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for
@@ -60,6 +61,7 @@ import { Network, type Line } from './netns.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { Rooms } from './relay/rooms.ts'
+import { Disk } from './relay/shelf.ts'
 import { THEN, type Waiting } from '../src/net/protocol.ts'
 import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
 
@@ -73,7 +75,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
-  cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
+  crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
@@ -212,7 +214,9 @@ if (values.relay) {
   const server = createServer()
   await handOutPage(server)
   server.on('upgrade', request => delete request.headers.origin) // The page comes from another server here.
-  new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }).take(server) // tools/relay/load.ts plays a crowd.
+  const rooms = new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }) // tools/relay/load.ts plays a crowd.
+  if (values.shelf) rooms.keepIn(new Disk(values.shelf))
+  rooms.take(server)
   server.listen(Number(values.relay), '0.0.0.0', () => console.log(process.pid))
 }
 
@@ -238,6 +242,7 @@ interface Scene {
   leave?: string
   close?: string
   pause?: string
+  crash?: string
   behind?: string
   cash?: string
   level?: string
@@ -336,7 +341,7 @@ function night(number: number): Scene & { seconds: number } {
     pause: dice.chance(0.5) ? `${time()}+${dice.one([5, 20, 60])}` : '', patience: dice.one(['5', '20', '600']),
     cash: '100000', level: 'easy', // Else a game among people who only try things is over soon.
     isTeams, wait: dice.one(['', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), tired: dice.chance(0.3) ? `${others[1]}:${time()}+60` : '',
-    watch: dice.one(['', '1', `${time()}`, `${time()},${time()}`]), behind: dice.one(['0', '0', '60', '180']),
+    watch: dice.one(['', '1', `${time()}`, `${time()},${time()}`]), behind: dice.one(['0', '0', '60', '180']), crash: dice.chance(0.3) ? `${time()}+${dice.one([1, 5, 20])}` : '',
   }
 }
 
@@ -375,9 +380,17 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
   /** The programs of the players. One that ends by itself has failed. */
   const programs = new Map<number, ChildProcess>()
   try {
-    const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT)])
-    const relayPid = await new Promise<number>(done => createInterface(relay.stdout!).once('line', line => done(Number(line))))
-    const atRest = costOf(relayPid).memory
+    const startRelay = (): Promise<number> => {
+      const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT), '--shelf', join(work, 'shelf')])
+      return new Promise(done => createInterface(relay.stdout!).once('line', line => done(Number(line))))
+    }
+    let relayPid = await startRelay(), spent = 0
+    /** Of all programs of the relay, one after the other. */
+    const relayCost = (): { processor: number; memory: number } => {
+      const { processor, memory } = costOf(relayPid)
+      return { processor: spent + processor, memory }
+    }
+    const atRest = relayCost().memory
 
     const tokens = lines.map(() => [...randomBytes(16)])
     const reports: (Report | null)[] = lines.map(() => null)
@@ -439,7 +452,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       await until(() => there.has(who)) // One after the other, so that each has the slot of his number.
     }
     await until(() => playsAt > 0)
-    const before = costOf(relayPid).processor, traffic = lines.map((_, i) => network.traffic(i)), counted = performance.now()
+    const before = relayCost().processor, traffic = lines.map((_, i) => network.traffic(i)), counted = performance.now()
     const at = async (second: number): Promise<void> => sleep(Math.max(0, playsAt + second * 1000 - performance.now()))
     let isOver = false
     const events: Promise<void>[] = []
@@ -472,16 +485,24 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         if (!hasClosed.has(player)) start(player)
       })
     }
+    for (const { at, length } of eventsOf(scene.crash)) {
+      plan(at, async () => {
+        spent += costOf(relayPid).processor
+        process.kill(relayPid, 'SIGKILL')
+        await sleep(length * 1000)
+        relayPid = await startRelay()
+      })
+    }
     const minutes: Minute[] = []
     const watch = setInterval(() => {
       try {
-        const now: Minute = { relay: costOf(relayPid), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) }
+        const now: Minute = { relay: relayCost(), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) }
         if (minutes.push(now) % 5 === 0) console.error(`${name}, minute ${minutes.length}: frames ${now.frames.join(' ')}; MB ${now.memory.join(' ')}; the relay ${now.relay.memory} MB, ${now.relay.processor / 1000} s`)
       } catch {} // The game has ended.
     }, 60_000)
     const missing = (): number[] => lines.flatMap((_, i) => (reports[i] || hasClosed.has(i) || died.has(i) || (i >= people && !programs.has(i)) ? [] : [i]))
     await Promise.race([at(seconds), until(() => missing().length === 0)])
-    const after = costOf(relayPid), span = (performance.now() - counted) / 1000
+    const after = relayCost(), span = (performance.now() - counted) / 1000
     const used = lines.map((_, i) => network.traffic(i))
     // Whoever stood still ends later.
     while (missing().length > 0 && missing().some(who => performance.now() - told[who]!.at < STANDS)) await sleep(500)
@@ -501,7 +522,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     if (different.length > 0 || values.keep) {
       const kept = join(out, fileName(name))
       mkdirSync(kept, { recursive: true })
-      for (const file of readdirSync(work)) copyFileSync(join(work, file), join(kept, file))
+      for (const file of readdirSync(work).filter(name => name.endsWith('.txt'))) copyFileSync(join(work, file), join(kept, file))
       writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
     }
     return { name, scene, seconds, took, minutes, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
@@ -640,10 +661,10 @@ function nightTable(all: Result[]): string {
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
-  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, cash, level, leave, close, pause, behind, large: isLarge, generals: isGenerals } = values
+  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, cash, level, leave, close, pause, crash, behind, large: isLarge, generals: isGenerals } = values
   const known = { ...SCENES, ...WAITS }
   const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(known))
-  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, behind, isLarge, isGenerals } as Scene]]
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, crash, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
