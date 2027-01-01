@@ -51,7 +51,10 @@ pub const MEN: u32 = 1 << 25;
 pub const DRIVES: u32 = 1 << 26;
 /// It shines, or one sees through it: no snow stays on it. `Look::is_solid`
 pub const BARE: u32 = 1 << 27;
-const NAMES: [(u32, &str); 20] = [
+/// The shroud does not darken it: `Look::stays_bright`
+pub const BRIGHT: u32 = 1 << 28;
+const NAMES: [(u32, &str); 21] = [
+    (BRIGHT, "BRIGHT"),
     (BARE, "BARE"),
     (DRIVES, "DRIVES"),
     (TAKES_COLOUR, "TAKES_COLOUR"),
@@ -312,7 +315,11 @@ LAIN#endif
 #endif
   least = floor(96. * opacity);
   glow = heat(now2.w, light) * float((marks >> 6) & 1u);
+#ifdef BRIGHT
+  isShrouded = 0u;
+#else
   isShrouded = (now2.w >> 25) & 1u;
+#endif
 
   coordinate = coordinates;
   if (set != 14) coordinate += scroll; // What a player only remembers stands still.

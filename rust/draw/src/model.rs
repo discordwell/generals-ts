@@ -111,6 +111,8 @@ pub struct Look {
     pub adds: bool,
     /// Of its mesh each triangle once, whatever comes on top of it: what a pass of one colour over the unit needs. Those of a level have no part in it.
     pub is_shape: bool,
+    /// It does not get darker under the shroud. That is a pass of its own over what has written its depth until then, and lamps and glass write none, or come later.
+    pub stays_bright: bool,
 }
 
 impl Look {
@@ -601,6 +603,7 @@ impl Model {
             .sum::<u8>();
         let mesh = if number < HIDEABLE { number as u8 } else { NO_MESH };
         let adds = passes.first().is_some_and(|pass| pass.parts.iter().any(|part| part.shader.adds()));
+        let stays_bright = *level != 0 || has(SORT) || !passes.iter().flat_map(|pass| &pass.parts).any(|part| part.shader.writes_depth());
         let own = self.bone(*bone);
         for (pass, PassParts { coordinates, detail, materials, material_of, colours, parts, part_of }) in passes.iter().enumerate() {
             let first = geometry.vertices.len() as u32;
@@ -661,6 +664,7 @@ impl Model {
                         motion,
                         adds,
                         is_shape: pass == 0 && *level == 0,
+                        stays_bright,
                     };
                     heaps.iter().position(|heap| heap.look == look).unwrap_or_else(|| {
                         heaps.push(Heap { look, rank: Rank::default(), indices: Vec::new(), meshes: Some(Hidden::default()), bounds: NOTHING });

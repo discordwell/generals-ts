@@ -64,8 +64,9 @@ export function tenKinds(): Engine.ThingTemplate[] {
   return [...spread(vehicles, 7), ...spread(soldiers, 3)]
 }
 
-/** Buildings and what flies: ten kinds of each, spread over the list. */
-export function otherKinds(what: 'buildings' | 'air'): Engine.ThingTemplate[] {
+/** Buildings and what flies: ten kinds of each, spread over the list. Or those with these names, behind `names:`. */
+export function otherKinds(what: string): Engine.ThingTemplate[] {
+  if (what.startsWith('names:')) return what.slice(6).split(',').map(name => G.TheThingFactory!.findTemplate(name)!)
   const all: Engine.ThingTemplate[] = []
   const kind = what === 'air' ? KindOfType.KINDOF_AIRCRAFT : KindOfType.KINDOF_STRUCTURE
   for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {

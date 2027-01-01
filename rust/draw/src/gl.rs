@@ -69,6 +69,7 @@ pub const EQUAL: u32 = 0x0202;
 pub const FUNC_ADD: u32 = 0x8006;
 pub const FUNC_REVERSE_SUBTRACT: u32 = 0x800b;
 pub const LEQUAL: u32 = 0x0203;
+pub const GREATER: u32 = 0x0204;
 pub const NOTEQUAL: u32 = 0x0205;
 pub const GEQUAL: u32 = 0x0206;
 pub const ALWAYS: u32 = 0x0207;

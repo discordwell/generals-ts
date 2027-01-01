@@ -24,8 +24,8 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, BARE, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS,
-    SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
+    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead, Table, round_up};
@@ -271,8 +271,10 @@ pub struct Scene {
     instances: Vec<Instance>,
     /// Of each group, by how they are seen
     runs: Vec<[Runs; SEEN.len()]>,
-    /// Of each group who may stand behind a building, those first that nobody sees through. Empty if nobody does.
-    behind: Vec<[Runs; 2]>,
+    /// Of each group who may stand behind a building, by how they are seen. Empty if nobody does.
+    behind: Vec<[Runs; SEEN.len()]>,
+    /// There are buildings in the picture, and somebody who would be seen behind one.
+    has_both: bool,
     /// The level of each unit in the picture, beside `Frames::instances`
     levels: Vec<u8>,
     /// How near a building comes in each field of the board
@@ -365,6 +367,7 @@ impl Scene {
             instances: Vec::new(),
             runs: Vec::new(),
             behind: Vec::new(),
+            has_both: false,
             levels: Vec::new(),
             nearest: Vec::new(),
             has_level: [false; ALL],
@@ -823,7 +826,9 @@ impl Scene {
                 self.is_glowing = self.light.begin_glow();
                 self.draw_stages(&[Stage::Levels], |_| true, false);
                 self.draw_veiled();
-                self.draw_glowing();
+                if !self.is_original() {
+                    self.draw_glowing();
+                }
                 if self.effects.is_empty() {
                     self.draw_sorted(0);
                 }
@@ -971,11 +976,27 @@ impl Scene {
         }
     }
 
+    /// Nothing of the better graphics is on.
+    fn is_original(&self) -> bool {
+        self.enhance.pictures == 0 && self.enhance.shapes == 0 && self.enhance.light == 0
+    }
+
     /// What nobody sees through. If somebody may stand behind a building, then the buildings come last, and the stencil buffer knows where they cover him: there his silhouette is laid over them.
+    ///
+    /// Of an enemy who hides and was found only the heat is seen, and that writes no depth. In the original it has its turn here, so that shadows, trees and buildings lie over it, also those behind him.
     fn draw_solid(&mut self) {
         const STAGES: [Stage; 2] = [Stage::Solid, Stage::Edges];
+        let heat_is_first = self.is_original() && self.runs.iter().any(|runs| runs[Seen::Glowing as usize].all().count > 0);
         if self.behind.is_empty() {
-            return self.draw_stages(&STAGES, |_| true, false);
+            let has_both = self.has_both;
+            self.draw_stages(&STAGES, |group| !heat_is_first || !has_both || group.marks & HIDES == 0, false);
+            if heat_is_first {
+                self.draw_glowing();
+                if has_both {
+                    self.draw_stages(&STAGES, |group| group.marks & HIDES != 0, false);
+                }
+            }
+            return;
         }
         gl::enable(gl::STENCIL_TEST);
         gl::stencil_mask(255);
@@ -986,21 +1007,31 @@ impl Scene {
         };
         on_pass(gl::ALWAYS, SOMEBODY, gl::KEEP, gl::REPLACE);
         self.draw_stages(&STAGES, |group| group.marks & HIDES == 0, true);
-        // Whom one sees through is drawn later. The original marks him here, wherever he stands.
+        if heat_is_first {
+            gl::stencil_mask(0);
+            self.draw_glowing();
+        }
         gl::stencil_mask(255);
+        gl::color_mask(0);
+        gl::depth_mask(0);
+        self.draw_shapes(0, |scene, number| scene.behind[number][Seen::Glowing as usize]);
+        gl::color_mask(gl::COLOUR);
+        gl::depth_mask(1);
+        // Whom one sees through is drawn later. The original marks him here, wherever he stands.
         on_pass(gl::NEVER, SOMEBODY, gl::REPLACE, gl::KEEP);
-        self.draw_shapes(0, |scene, number| scene.behind[number][1]);
+        self.draw_shapes(0, |scene, number| scene.behind[number][Seen::Veiled as usize]);
         gl::stencil_mask(BEHIND);
         on_pass(gl::ALWAYS, BEHIND, gl::KEEP, gl::REPLACE);
         self.draw_stages(&STAGES, |group| group.marks & HIDES != 0, false);
         // Each point once, whatever lies over each other there. The marks stay, since no shadow falls on a silhouette.
         gl::stencil_mask(SHOWN);
         on_pass(gl::EQUAL, SOMEBODY | BEHIND, gl::KEEP, gl::INVERT);
-        gl::depth_func(gl::ALWAYS);
         gl::depth_mask(0);
         gl::blend_func(gl::SRC_ALPHA, gl::ONE_MINUS_SRC_ALPHA);
-        for way in [0, 1] {
-            self.draw_shapes(SILHOUETTE, |scene, number| scene.behind[number][way]);
+        for seen in SEEN {
+            // Before a building the heat is seen, unless it is under it.
+            gl::depth_func(if seen == Seen::Glowing && !heat_is_first { gl::GREATER } else { gl::ALWAYS });
+            self.draw_shapes(SILHOUETTE, |scene, number| scene.behind[number][seen as usize]);
         }
         gl::depth_func(gl::LEQUAL);
         gl::stencil_mask(255);
@@ -1289,7 +1320,8 @@ impl Scene {
         self.behind.clear();
         let groups = &self.frames.groups;
         let has = |mark: u8| groups.iter().zip(&self.runs).any(|(group, runs)| group.marks & mark != 0 && runs.iter().any(|runs| runs.all().count > 0));
-        if !has(HIDES) || !has(SHINES_THROUGH) {
+        self.has_both = has(HIDES) && has(SHINES_THROUGH);
+        if !self.has_both {
             return;
         }
         // What it covers of the picture, and how far off its middle is
@@ -1308,12 +1340,14 @@ impl Scene {
         }
         let mut found = false;
         for group in groups {
-            let runs = [Seen::Whole, Seen::Veiled].map(|seen| {
+            let runs = SEEN.map(|seen| {
                 let first = self.instances.len();
                 if group.marks & SHINES_THROUGH != 0 {
                     for at in group.range(seen).filter(|&at| self.frames.unit(at).marks & SHINES_THROUGH != 0) {
                         let (place, depth, radius) = circle(at);
-                        if fields(place).flatten().any(|field| self.nearest[field] < depth + radius) {
+                        // A building covers the heat also where it is farther away: `draw_solid`.
+                        let reach = if seen == Seen::Glowing { f32::MAX } else { depth + radius };
+                        if fields(place).flatten().any(|field| self.nearest[field] < reach) {
                             let level = self.levels[at] as usize;
                             if level == 0 { &mut self.instances } else { &mut self.later[level - 1] }.push(self.frames.instances[at]);
                         }
@@ -1478,6 +1512,7 @@ fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter,
         (look.detail_kind == 2, DETAIL_SCALE),
         (look.detail_kind == 4, DETAIL_ADD),
         (look.detail_alpha, DETAIL_ALPHA),
+        (look.stays_bright, BRIGHT),
         (is_veiled && !look.adds, VEILED),
         (is_fine, FINE),
         (is_fine && !look.is_solid(), BARE),
@@ -1616,6 +1651,7 @@ mod tests {
                 motion: [Motion::None; 2],
                 adds: blend == Blend::Add,
                 is_shape: true,
+                stays_bright: stage == Stage::Sorted,
             };
             let lit = Lit { is_fine: true, has_matter: false, is_sampled: true, glows: false, glares: true };
             traits_of(&look, 0, false, lit).0 & BARE == 0

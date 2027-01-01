@@ -5,13 +5,13 @@
 //        --ground            also the ground below them
 //        --shadows volumes   and their shadows
 //        --enhance 213       what of the better graphics is on in the crate's: src/rust/enhance.ts. For field too
-//        --kinds buildings   ten kinds of these, or of what flies: air
+//        --kinds buildings   ten kinds of these, or of what flies: air. names:A,B has the kinds with these names
 //        --hour night        morning, afternoon, evening or night in place of the map's own
 //        --lights 6          so many lights of explosions among them
-//        --shroud            only what the first player's units see is not dark
-//        --looks             the ways in which a unit can be seen, one after the other: chosen, half seen, by its heat, behind a building
+//        --shroud            only a circle around the middle is not dark
+//        --looks             the ways in which a unit can be seen, one after the other: chosen, half seen, by its heat, behind a building, and behind one by its heat
 //   node tools/draw/run.ts effects FOLDER [--map NAME] [--of lists] [--only 12,40] [--frames 5,20] [--ground] [--size 512x384] [--out build/rust-draw]
-//        every particle system of the game alone, or --of lists every list of effects that it starts for a shot, a hit or a death, or --of beams its lasers, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
+//        every particle system of the game alone, or --of lists every list of effects that it starts for a shot, a hit or a death, or --of beams its lasers and what bullets draw behind them, drawn by both, and how much they differ: the ones that differ most, by their numbers. With --only pictures of these, engine and crate side by side
 //   node tools/draw/run.ts field FOLDER [--map NAME] [--size 1440x900] [--units 1000,4000,8000] [--idle-card] [--out build/rust-draw]
 //        thousands of units of ten kinds that march: how long a frame of the logic takes to be taken in, a picture to be said, and the card to draw it, without shadows and with them. Pictures of it in --out
 //        --pictures 120      so many for each line of the table; --shadows none only without them
@@ -74,7 +74,7 @@ async function open(): Promise<{ page: Page; address: string; games: { zeroHour:
   return { page, address, games: { zeroHour, generals }, close: async () => { await browser.close(); server.close() } }
 }
 
-const LOOKS = ['plain', 'chosen', 'dark', 'hiding', 'found', 'heat', 'clear', 'behind'] as const satisfies CompareOrder['shots'][number]['deed'][]
+const LOOKS = ['plain', 'chosen', 'dark', 'hiding', 'found', 'heat', 'clear', 'behind', 'sought'] as const satisfies CompareOrder['shots'][number]['deed'][]
 
 const wasm = Buffer.from((built('drawpage') ?? process.exit(1))[0]!)
 

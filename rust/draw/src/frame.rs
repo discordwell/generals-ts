@@ -235,13 +235,20 @@ impl Frames {
     /// Which lights fall on which unit: the numbers of the four strongest, a byte for each, 1 to 3 for the suns and from 4 on those of shots. Those of shots also add to what comes from everywhere, for all of the unit
     /// as much as at its middle: `LightEnvironmentClass`.
     fn shine(&mut self, new: usize, models: &[Model], suns: &[[f32; 4]; SETS * SET_SIZE]) {
-        let sets: [&[[f32; 4]]; SETS] = std::array::from_fn(|set| &suns[set * SET_SIZE + 3..set * SET_SIZE + 6]);
-        let of_suns = sets.map(|colours| (0..3).filter(|&sun| colours[sun][3] != 0.0).fold(0, |list, sun| list << 8 | (sun as u32 + 1)));
+        let ways: [&[[f32; 4]]; SETS] = std::array::from_fn(|set| &suns[set * SET_SIZE..]);
+        // A tint comes on top of each sun, also of one that is black without it.
+        let has_sun = |set: usize, sun: usize, tint: Vector| {
+            let ([x, y, z, _], [r, g, b, _]) = (ways[set][sun], ways[set][3 + sun]);
+            [x, y, z] != [0.0; 3] && add([r, g, b], tint).iter().any(|&part| part >= 0.05)
+        };
+        let all_suns = |set: usize, tint: Vector| (0..3).filter(|&sun| has_sun(set, sun, tint)).fold(0, |list, sun| list << 8 | (sun as u32 + 1));
+        let of_suns: [u32; SETS] = std::array::from_fn(|set| all_suns(set, [0.0; 3]));
         // Those that reach a unit, each with how strong it is there
         let mut near: Vec<(f32, u32)> = Vec::new();
         for unit in &mut self.places[new].units {
             let set = (unit.lights as usize).min(SETS - 1);
-            unit.shine = [of_suns[set], 0];
+            let tint: Vector = unit.tint.map(|k| k as f32 / 8192.0);
+            unit.shine = [if unit.tint == [0; 3] { of_suns[set] } else { all_suns(set, tint) }, 0];
             if self.lights.is_empty() || unit.marks & LIT == 0 {
                 continue;
             }
@@ -270,8 +277,8 @@ impl Frames {
             if near.is_empty() {
                 continue;
             }
-            let tint: Vector = unit.tint.map(|k| k as f32 / 8192.0);
-            for (sun, &[r, g, b, _]) in sets[set].iter().enumerate().filter(|(_, colour)| colour[3] != 0.0) {
+            for sun in (0..3).filter(|&sun| has_sun(set, sun, tint)) {
+                let [r, g, b, _] = ways[set][3 + sun];
                 let colour = add([r, g, b], tint);
                 near.push((dot(colour, colour), sun as u32 + 1));
             }

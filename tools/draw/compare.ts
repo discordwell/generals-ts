@@ -15,12 +15,13 @@ export interface CompareOrder extends Place {
   shadows: (typeof SHADOWS)[number]
   /** src/rust/enhance.ts */
   enhance: number
-  kinds: 'units' | 'buildings' | 'air'
+  /** 'units', 'buildings', 'air' or `names:` and the names of some */
+  kinds: string
   /** TimeOfDay, or that of the map */
   hour: Engine.TimeOfDay | null
   /** So many lights of explosions among them */
   lights: number
-  /** Only what the first player's own units see is not dark. */
+  /** Only a circle around the middle is not dark. */
   isShrouded: boolean
   /** How far the camera stands from the ten units */
   shots: Shot[]
@@ -58,7 +59,9 @@ const DEEDS = {
   clear: draw => draw.setDrawableOpacity(0.45),
   /** A building comes between them and the camera. */
   behind: () => {},
-} satisfies Record<string, (draw: Engine.Drawable) => void>
+  /** The same building, and they hide and were found. */
+  sought: draw => draw.isKindOf(KindOfType.KINDOF_STRUCTURE) || draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_DETECTED),
+} satisfies Record<string, (draw: Engine.Drawable) => unknown>
 
 /** The highest building with which one can still win */
 function highest(): Engine.ThingTemplate {
@@ -103,11 +106,13 @@ function compare(data: CompareOrder): Compared[] {
     G.TheGameClient!.setTimeOfDay(data.hour)
   }
   const isUnits = data.kinds === 'units'
-  const objects = put(isUnits ? tenKinds() : otherKinds(data.kinds as 'air'), middle.x, middle.y, isUnits ? 40 : 110, { x: middle.x + 600, y: middle.y + 300 })
+  const objects = put(isUnits ? tenKinds() : otherKinds(data.kinds), middle.x, middle.y, isUnits ? 40 : 110, { x: middle.x + 600, y: middle.y + 300 })
   if (data.isShrouded) {
     // Seen once, then forgotten: what nobody looks at any more lies in the fog.
     round()
-    G.ThePartitionManager!.undoRevealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    const whose = G.ThePlayerList!.getLocalPlayer()!
+    for (let times = 0; times < 2; times++) G.ThePartitionManager!.undoRevealMapForPlayerPermanently(whose.getPlayerIndex()) // Who only watches has seen all of it before.
+    G.ThePartitionManager!.doShroudReveal(middle.x, middle.y, isUnits ? 60 : 160, whose.getPlayerMask())
   }
   const camera = lookFrom()
 

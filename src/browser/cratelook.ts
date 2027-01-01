@@ -250,11 +250,12 @@ export function weather(scene: RTS3DScene, palette: readonly number[], wash = 0)
     for (let i = 0; i < Math.min(3, inside.m_numGlobalLights); i++) {
       const light = lights[i]!
       light.Get_Diffuse(colour)
-      if (Math.max(colour.X, colour.Y, colour.Z) * share < 0.05) continue // LightEnvironmentClass.Add_Light
       light.Get_Transform().Get_Z_Vector(ray)
       ray.Normalize() // The files give it any length.
+      const isBlack = Math.max(colour.X, colour.Y, colour.Z) * share < 0.05 // LightEnvironmentClass.Add_Light leaves it out, but for who has a tint, which comes on top of it (`shine` of frame.rs).
       words.set([-ray.X, -ray.Y, -ray.Z, 0], at + 4 * i)
-      words.set([colour.X * share, colour.Y * share, colour.Z * share, 1], at + 4 * (3 + i))
+      words.set([colour.X * share, colour.Y * share, colour.Z * share, isBlack ? 0 : 1], at + 4 * (3 + i))
+      if (isBlack) continue
       light.Get_Ambient(colour)
       ;[colour.X, colour.Y, colour.Z].forEach((value, k) => (shine[k]! += value * share))
     }

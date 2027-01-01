@@ -1,7 +1,8 @@
 //! A field of units whose models are made here, drawn by a card that only counts: there is none in WebAssembly.
 #![cfg(not(target_family = "wasm"))]
 
-use draw::format::{self, Control, TURN, Unit};
+use draw::enhance::Enhance;
+use draw::format::{self, Control, GLOWS_ONLY, HIDES, SHINES_THROUGH, TURN, Unit};
 use draw::gl;
 use draw::model::{Model, ModelParts, Words};
 use draw::scene::{Scene, View};
@@ -146,6 +147,39 @@ fn glass_comes_last_and_from_the_back() {
     scene.draw(&view(4000.0, 1.0));
     // Two textures of each, and one call for the glass of all of the first, since nothing else has any.
     assert_eq!(gl::counts().draws, 5);
+}
+
+/// Who is chosen gets brighter from all suns of the map, also from one that is black: `LightEnvironmentClass::Add_Light` looks at it with the tint.
+#[test]
+fn a_black_sun_shines_on_who_is_chosen() {
+    let mut scene = Scene::new();
+    scene.add_model(&parts(&tank([1, 1, 2], false)).unwrap());
+    scene.weather.suns[..6].copy_from_slice(&[[0.0, 0.0, 1.0, 0.0], [1.0, 0.0, 0.0, 0.0], [0.0; 4], [0.9, 0.9, 0.8, 1.0], [0.0; 4], [0.0; 4]]);
+    let (mut units, controls) = units(3, 1, 0.0);
+    (units[1].tint, units[2].tint) = ([4096; 3], [-8192; 3]);
+    scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
+    assert_eq!([0, 1, 2].map(|at| scene.frames.unit(at).shine[0]), [1, 1 << 8 | 2, 0]);
+}
+
+/// Of an enemy who hides and was found only the heat is seen. Behind a building he was not seen at all.
+#[test]
+fn who_hides_and_was_found_shines_through_a_building() {
+    let mut scene = Scene::new();
+    for textures in [[1, 1, 2], [3, 3, 4]] {
+        scene.add_model(&parts(&tank(textures, false)).unwrap());
+    }
+    let (mut units, controls) = units(2, 2, 0.0);
+    (units[0].marks, units[1].marks) = (SHINES_THROUGH | GLOWS_ONLY, HIDES);
+    units[1].place = units[0].place;
+    for (enhance, far, draws) in [(0, 0.0, 5), (0, 500.0, 3), (0x200, 0.0, 5), (0x200, 500.0, 3)] {
+        scene.enhance = Enhance::of(enhance, 1.0);
+        units[1].place[0] = units[0].place[0] + far;
+        scene.take_frame(&format::write(1, &units, &controls, &[])).unwrap();
+        gl::counts();
+        scene.draw(&view(4000.0, 1.0));
+        // The building's two textures and the heat, and if he stands behind it, where he is and his silhouette
+        assert_eq!(gl::counts().draws, draws, "{enhance:x} {far}");
+    }
 }
 
 #[test]
