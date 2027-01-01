@@ -4,12 +4,11 @@ use crate::check::{self, Verdict};
 use crate::cuts;
 use crate::game::{Game, Source};
 use crate::list::{self, Row};
-use crate::soft;
 use crate::strip;
 use crate::ways::{self, Way};
-use enlarge::make::Picture;
+use enlarge::make::{Kind, Picture};
 use enlarge::net::Sheet;
-use enlarge::plain;
+use enlarge::{plain, soft};
 use nets::{Net, Small, Weights, larger, looks_sharpened};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -88,7 +87,7 @@ fn four_times(source: &Picture, goes: [bool; 2], row: &Row, way: &Way, nets: &Ne
     let shares: Vec<(&Net, f32)> = way.nets.iter().map(|(name, share)| (&nets.large[name], *share)).collect();
     let mut points = larger(&small, &shares, &nets.large[ways::FOR_COVER]);
     if way.grain > 0.0 {
-        let grain = source.enlarge(&nets.grain, 4, goes, 1);
+        let grain = source.enlarge(&nets.grain, 4, goes, 1, Kind::Pointer);
         for (to, from) in points.iter_mut().zip(&grain.points) {
             to[..3].iter_mut().zip(from).for_each(|(to, from)| *to = (*to as f32 + way.grain * (*from as f32 - *to as f32) + 0.5) as u8);
         }
@@ -109,7 +108,7 @@ fn four_times(source: &Picture, goes: [bool; 2], row: &Row, way: &Way, nets: &Ne
     // Screens and lamps are painted point by point: a net makes pebbles of them, so they stay as they are.
     let is_dotted = looks_sharpened(source.width, &source.points);
     match way.harshness {
-        Some(most) => soft::soften(source, large, goes, if is_dotted { 1.0 } else { most }),
+        Some(most) => soft::softened(source, &large, goes, if is_dotted { 1.0 } else { most }, hides_nothing),
         None => large,
     }
 }

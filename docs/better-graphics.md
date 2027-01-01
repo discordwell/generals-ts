@@ -20,7 +20,7 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 - `node tools/play.ts FOLDER --enhance 213 --map NAME "wait 60" "both NAME"` shows the same moment twice, the original on the left.
 - `node tools/draw/run.ts field FOLDER --enhance 213` is the field of thousands.
 
-**In numbers:** `node tools/draw/outline.ts FOLDER --map NAME` puts every unit that can be built onto the ground of a map, in rows, takes the same moment with both graphics, and says for both how far each unit's outline stands out from its ground, how much of the outline is lost in it, how far each unit looks from the one most like it, and how many points of the picture it covers. No unit may lose by the better graphics, and none may get larger. With clean edges it says less than there is: see "What it does to outlines" below.
+**In numbers:** `node tools/draw/outline.ts FOLDER --map NAME` puts every unit that can be built onto the ground of a map, in rows, takes the same moment with both graphics, and says for both how far each unit's outline stands out from its ground, how much of the outline is lost in it, how far each unit looks from the one most like it, and how many points of the picture it covers. No unit may lose by the better graphics, and none may get larger. With clean edges it says less than there is: see "What it does to outlines" below. `rough` says how far the points of a unit differ from those around them: where that grows by much, something got harsh. With `--near --all` everything that has a model is seen from near by, and the list begins with what got worse the most.
 
 ## Which picture is bound, and what a machine makes itself
 
@@ -30,6 +30,8 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 
 **How one is made** (`rust/enlarge`): a net of 0.43 million numbers that has seen photographs of materials, packed as the games of those years packed them, makes the picture four times as large. It runs on the graphics card by WebGPU, in slices of three milliseconds with pauses three times as long, since the game draws there too. Without WebGPU it runs on up to six processors, a second or less for 256 by 256 points on one of them. Then:
 
+- Units, buildings and trees get sharper, but no harsher: at no place does brightness go up and down by more than 1.15 times as much as in the game's own picture, and no point is brighter or darker than those around it were ([enlarged-pictures.md](enlarged-pictures.md), `rust/enlarge/src/soft.rs`).
+- Whoever lives keeps the game's own picture, softly drawn out, and no net sees it: a soldier has 64 by 64 points of soft paint, and a net makes foil of cloth. Alive is what hangs on several bones, or has a dark spot below it in place of a shadow (`cratemodels.ts`).
 - What a few points have in the mean is made to be as before, so no colour and no brightness shifts, and no point leaves the colours around it by much. Plain areas stay plain.
 - Where a picture has holes, the colours at their edges grow into them before the net sees it, or each leaf would have a rim. The holes themselves are enlarged along their edges. In the holes stays what was there, for whoever draws the picture without looking at them.
 - Smaller levels are the mean of the larger ones, and all of it is packed as BC7, or as ASTC for the cards of phones.

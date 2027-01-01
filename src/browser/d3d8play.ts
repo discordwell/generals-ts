@@ -10,7 +10,7 @@ import { ref } from '../engine/ref.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
 import type { Cut } from './cuts.ts'
-import { Larger, type LargerWorkers, picturesOf } from './larger.ts'
+import { Kind, Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
 import { WITHOUT } from '../rust/enhance.ts'
 import { Places } from './places.ts'
@@ -312,13 +312,13 @@ export class Player {
           break
         }
         case OP.SKIN: {
-          const isFlat = w[at + 5] !== 0, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
+          const isFlat = w[at + 5] === 1, textures = Array.from(w.subarray(at + 7, at + 7 + w[at + 6]!), number => this.pictures[number]!.texture as unknown as Texture)
           const { larger } = this, own = isFlat ? textures[0]!.ready() : makeLayers(textures), filters = w.subarray(at + 1, at + 5)
           larger?.dropSkin(w[at]!)
           this.crate?.addTexture(w[at]!, own, isFlat, filters)
           if (!isFlat && larger && this.crate) {
             this.crate.onBound = larger.onBound
-            larger.addSkin(w[at]!, textures, own, filters)
+            larger.addSkin(w[at]!, textures, own, filters, w[at + 5] === 2 ? Kind.BODY : Kind.THING)
           }
           if (isFlat) this.flat.set(w[at]!, textures[0]!)
           ;(this.device as Device).forgetBindings()

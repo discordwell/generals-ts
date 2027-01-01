@@ -17,14 +17,17 @@ export interface Packed {
   /** From the largest down to a single point */
   levels: Uint8Array[]
 }
+/** What a picture is on: `Kind` of rust/enlarge/src/make.rs. A body is whoever lives. */
+export const Kind = { POINTER: 0, GROUND: 1, THING: 2, BODY: 3, WINDOW: 4 } as const
+export type Kind = (typeof Kind)[keyof typeof Kind]
 /** Letters to one of the workers. */
 export interface ToLarger {
   /**
    * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as
-   * large when it is made here. Once as large it is only packed. `grain` in hundredths: `finish_with` of rust/enlarge/src/make.rs.
-   * `soft` in hundredths: rust/enlarge/src/soft.rs. `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
+   * large when it is made here. Once as large it is only packed.
+   * `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
    */
-  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number; soft?: number; cuts?: Cut[] }
+  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; kind: Kind; cuts?: Cut[] }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
   make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
 }
@@ -101,11 +104,6 @@ const FULL = 3, FINE = 1200
 const WIDE = 1024, HIGH = 2048
 /** Points of the other side around a square: TILE_OFFSET / 2 in terraintex.ts */
 const AROUND = 4
-/** The ground is made of it. */
-const GRAIN = 60
-/** Windows and their small pictures were made for a screen, and sharpened: the net draws rims beside their lines. */
-const SOFT = 65
-
 /** Bytes that the larger ones may have on the card together. */
 const ROOM = 8e8
 /** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
@@ -167,7 +165,7 @@ export class Larger {
       const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
-      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height), isScreen ? SOFT : 0)
+      else source.wanted = this.ask(source, { from: texture.name!, level: 0, x: 0, y: 0, width: texture.width, height: texture.height, target, layer: 0, square: null }, isScreen ? this.isFine ? 4 : 2 : this.scaleFor(texture.width, texture.height), isScreen ? Kind.WINDOW : Kind.THING)
     }
     return texture.name!
   }
@@ -185,18 +183,18 @@ export class Larger {
     target.more = more
     target.missing = pieces.length + levels - 1
     let last: Wanted | null = null
-    for (const { sum, x, y, size } of pieces) last = this.ask({ sum, colour: 0 }, { ...own, level: 0, x, y, width: size, height: size, square: { x: x * scale, y: y * scale, wide: size * scale, level: 0, levels: 1 + more, around: AROUND * scale } }, scale)
-    for (let level = 1; level < levels; level++) last = this.ask({ sum: [0, 0], colour: 0 }, { ...own, level, x: 0, y: 0, width: width >> level, height: height >> level, square: { x: 0, y: 0, wide: width >> level, level: level + more, levels: 1, around: 0 } }, 1)
+    for (const { sum, x, y, size } of pieces) last = this.ask({ sum, colour: 0 }, { ...own, level: 0, x, y, width: size, height: size, square: { x: x * scale, y: y * scale, wide: size * scale, level: 0, levels: 1 + more, around: AROUND * scale } }, scale, Kind.GROUND)
+    for (let level = 1; level < levels; level++) last = this.ask({ sum: [0, 0], colour: 0 }, { ...own, level, x: 0, y: 0, width: width >> level, height: height >> level, square: { x: 0, y: 0, wide: width >> level, level: level + more, levels: 1, around: 0 } }, 1, Kind.GROUND)
     return last
   }
 
   /** The crate has got a picture: `own` with a layer for each of these textures. */
-  addSkin(number: number, textures: readonly Texture[], own: WebGLTexture, filters: Iterable<number>): void {
+  addSkin(number: number, textures: readonly Texture[], own: WebGLTexture, filters: Iterable<number>, kind: Kind): void {
     this.dropSkin(number)
     const [first] = textures, sources = textures.flatMap(({ source }) => source ?? [])
     if (!first || first.width < LEAST || first.height < LEAST || sources.length < textures.length) return
     const { width, height } = first
-    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height))) }
+    const skin: Skin = { own, larger: null, isGone: false, ask: () => sources.forEach((source, layer) => this.ask(source, { from: own, level: 0, x: 0, y: 0, width, height, target, layer, square: null }, this.scaleFor(width, height), kind)) }
     this.skins.set(number, skin)
     this.skinOf.set(own, skin)
     const target: Target = {
@@ -265,10 +263,10 @@ export class Larger {
     if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
     else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
-  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number, soft = 0): Wanted | null {
+  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number, kind: Kind): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
     if (scale < wish && scale < 2 || this.bytes > ROOM) return null
-    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0, ...(soft > 0 && { soft }), ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
+    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
     this.wanted.set(id, wanted)
     this.workers.send('ask', order)
     return wanted

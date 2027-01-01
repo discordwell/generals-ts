@@ -99,7 +99,7 @@ export class Recorder {
     w[at + 4] = this.at
   }
   /** Pictures for the crate: SKIN in d3d8tape.ts. */
-  tellSkin(number: number, [min, mag, wrapU, wrapV]: readonly number[], isFlat: boolean, textures: readonly Texture[]): void {
+  tellSkin(number: number, [min, mag, wrapU, wrapV]: readonly number[], isFlat: boolean, textures: readonly Texture[], isBody = false): void {
     for (const texture of textures) {
       // The layers of an array are made of all bytes, also of those that the other worker has had already.
       if (!isFlat) for (const surface of texture.surfaces) surface.touch(0, 0, surface.width, surface.height)
@@ -107,7 +107,7 @@ export class Recorder {
       texture.device.changed.delete(texture)
     }
     const at = this.op(OP.SKIN, 8 + textures.length), { w } = this
-    ;[number, min!, mag!, wrapU!, wrapV!, isFlat ? 1 : 0, textures.length, ...textures.map(texture => texture.number)].forEach((value, i) => void (w[at + i] = value))
+    ;[number, min!, mag!, wrapU!, wrapV!, isFlat ? 1 : isBody ? 2 : 0, textures.length, ...textures.map(texture => texture.number)].forEach((value, i) => void (w[at + i] = value))
   }
   /** The crate draws here. */
   turn(stage: number, time: number): void {

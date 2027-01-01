@@ -3,6 +3,7 @@
 use crate::bc7;
 use crate::net::{Goes, Net, Sheet};
 use crate::plain;
+use crate::soft;
 
 /// Red, green, blue and how much hides what is behind, from the upper left corner on
 pub struct Picture {
@@ -10,6 +11,32 @@ pub struct Picture {
     pub height: usize,
     pub points: Vec<[u8; 4]>,
 }
+
+/// What a picture is on
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Clean as a drawing: as the net makes it
+    Pointer,
+    /// Its grain is meant, and a net takes it for noise.
+    Ground,
+    /// Units, buildings, trees: soft paint, of which a net makes streaks and rims.
+    Thing,
+    /// Whoever lives: cloth and skin on few points, and a net makes foil of them. None sees them.
+    Body,
+    /// Windows and their small pictures were made for a screen, and sharpened: the net draws rims beside their lines.
+    Window,
+}
+impl Kind {
+    pub fn of(number: u32) -> Kind {
+        [Kind::Pointer, Kind::Ground, Kind::Thing, Kind::Body, Kind::Window].get(number as usize).copied().unwrap_or(Kind::Thing)
+    }
+}
+/// So much of the ground's grain comes back.
+const GRAIN: f32 = 0.6;
+/// So much more than in the player's picture may brightness go up and down on a thing: soft.rs. rust/artset/src/ways.rs has the same for the set.
+const HARSHNESS: f32 = 1.15;
+/// So much of the plain way comes into windows.
+const PLAIN: f32 = 0.65;
 
 /// Below this nobody sees the colour.
 const UNSEEN: u8 = 16;
@@ -83,18 +110,27 @@ impl Picture {
         sheet
     }
 
-    /// The picture `scale` times as large, 2 or 4, out of what the net has made of `sheets`, 4 times as large each.
-    pub fn finish(&self, larger: Vec<Sheet>, scale: usize, goes: Goes) -> Picture {
-        self.finish_with(larger, scale, goes, 0.0)
+    /// The picture `scale` times as large, 2 or 4, out of what the net has made of `sheets`, 4 times as large each. Of a body nobody asks it.
+    pub fn finish(&self, larger: Vec<Sheet>, scale: usize, goes: Goes, kind: Kind) -> Picture {
+        let sheets = self.sheets(goes);
+        if kind == Kind::Body {
+            return self.whole(sheets.iter().map(|small| plain::bicubic(small, scale, goes)), scale, goes);
+        }
+        let larger = larger.into_iter().zip(&sheets).map(|(large, small)| {
+            let large = keep_mean(large, small, goes, if kind == Kind::Ground { GRAIN } else { 0.0 });
+            let large = if large.width > scale * self.width { plain::smaller(&large, large.width / (scale * self.width)) } else { large };
+            match kind {
+                // Screens and lamps are painted point by point: a net makes pebbles of them.
+                Kind::Thing => soft::soften(small, large, goes, if soft::is_dotted(small) { 1.0 } else { HARSHNESS }),
+                Kind::Window => soft::mix(small, large, goes, PLAIN),
+                _ => large,
+            }
+        });
+        self.whole(larger, scale, goes)
     }
 
-    /// `grain`: so much, from 0 to 1, comes back of what the net has taken for noise. The ground wants it, and was never packed.
-    pub fn finish_with(&self, larger: Vec<Sheet>, scale: usize, goes: Goes, grain: f32) -> Picture {
-        let sheets = self.sheets(goes);
-        let mut larger = larger.into_iter().zip(&sheets).map(|(large, small)| {
-            let large = keep_mean(large, small, goes, grain);
-            if large.width > scale * self.width { plain::smaller(&large, large.width / (scale * self.width)) } else { large }
-        });
+    /// Out of the colours, and with holes those without them, each as large as it shall be
+    fn whole(&self, mut larger: impl Iterator<Item = Sheet>, scale: usize, goes: Goes) -> Picture {
         let plain = larger.next().unwrap();
         let filled = larger.next();
         let cover = self.points.iter().any(|point| point[3] != 255).then(|| self.larger_cover(scale, goes));
@@ -187,11 +223,9 @@ impl Picture {
         bytes
     }
 
-    pub fn enlarge(&self, net: &Net, scale: usize, goes: Goes, threads: usize) -> Picture {
-        self.enlarge_with(net, scale, goes, threads, 0.0)
-    }
-    pub fn enlarge_with(&self, net: &Net, scale: usize, goes: Goes, threads: usize, grain: f32) -> Picture {
-        self.finish_with(self.sheets(goes).iter().map(|sheet| net.run(sheet, goes, threads)).collect(), scale, goes, grain)
+    pub fn enlarge(&self, net: &Net, scale: usize, goes: Goes, threads: usize, kind: Kind) -> Picture {
+        let sheets = if kind == Kind::Body { Vec::new() } else { self.sheets(goes) };
+        self.finish(sheets.iter().map(|sheet| net.run(sheet, goes, threads)).collect(), scale, goes, kind)
     }
 }
 

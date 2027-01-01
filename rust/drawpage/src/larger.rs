@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use enlarge::make::Picture;
+use enlarge::make::{Kind, Picture};
 use enlarge::net::Net;
 
 use crate::{PAGE, Page};
@@ -34,38 +34,26 @@ pub extern "C" fn net_sees(width: usize, height: usize) -> usize {
 }
 
 /// The block has the picture, and what the net has made of each that it was given by `net_sees`, `by` times as large. Behind it there is the larger one, 2 or 4 times as large as `scale` says, and all smaller ones of
-/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller. `grain`: of `finish_with`, in hundredths
+/// it. How many words that are, or 0. `form`: 0 blocks of BC7, 1 blocks of ASTC, 2 four bytes for each point and nothing smaller. `kind`: the number of a `Kind`
 #[unsafe(no_mangle)]
-pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32, grain: u32) -> usize {
+pub extern "C" fn finish_larger(width: usize, height: usize, scale: usize, by: usize, form: u32, kind: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         let (own, rest) = block.split_at(width * height);
         let larger = rest.chunks_exact(width * height * by * by).map(|words| picture(words, by * width, by * height).colours()).collect();
-        *block = packed(picture(own, width, height).finish_with(larger, scale, GOES, grain as f32 / 100.0), form);
+        *block = packed(picture(own, width, height).finish(larger, scale, GOES, Kind::of(kind)), form);
         block.len()
     })
 }
 
 /// The same without a graphics card: the net runs here.
 #[unsafe(no_mangle)]
-pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32, grain: u32) -> usize {
+pub extern "C" fn make_larger(width: usize, height: usize, scale: usize, form: u32, kind: u32) -> usize {
     PAGE.with_borrow_mut(|Page { block, .. }| {
         NET.with_borrow(|net| {
             let Some(net) = net else { return 0 };
-            *block = packed(picture(block, width, height).enlarge_with(net, scale, GOES, 1, grain as f32 / 100.0), form);
+            *block = packed(picture(block, width, height).enlarge(net, scale, GOES, 1, Kind::of(kind)), form);
             block.len()
         })
-    })
-}
-
-/// The block has the picture and behind it the larger one, `scale` times as large, as `form` 2 has it. It leaves that in the block, softer: enlarge::soft, `share` in hundredths
-#[unsafe(no_mangle)]
-pub extern "C" fn soften_larger(width: usize, height: usize, scale: usize, share: u32) -> usize {
-    PAGE.with_borrow_mut(|Page { block, .. }| {
-        let (own, large) = block.split_at(width * height);
-        let mut large = picture(large, scale * width, scale * height);
-        enlarge::soft::soften(&mut large, &picture(own, width, height), GOES, share as f32 / 100.0);
-        *block = packed(large, 2);
-        block.len()
     })
 }
 

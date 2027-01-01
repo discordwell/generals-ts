@@ -4,7 +4,7 @@
 import type { ArtPicture } from '../artform.ts'
 import { pointsOf, withColour } from '../artpoints.ts'
 import { apart, cutsOf, type Sheet, together } from '../cuts.ts'
-import type { FromLarger, Packed, ToLarger } from '../larger.ts'
+import { type FromLarger, Kind, type Packed, type ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
 import { checksum } from '../checksum.ts'
 import type { FromArt, ToArt } from './art.ts'
@@ -20,14 +20,13 @@ interface Exports {
   room(words: number): number
   set_net(): number
   net_sees(width: number, height: number): number
-  finish_larger(width: number, height: number, scale: number, by: number, form: number, grain: number): number
-  make_larger(width: number, height: number, scale: number, form: number, grain: number): number
+  finish_larger(width: number, height: number, scale: number, by: number, form: number, kind: Kind): number
+  make_larger(width: number, height: number, scale: number, form: number, kind: Kind): number
   pack_picture(width: number, height: number, form: number): number
-  soften_larger(width: number, height: number, scale: number, share: number): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 5
+const WAY = 6
 const ASTC = 0x93b0, RGBA8 = 0x8058
 /** `form` of rust/drawpage/src/larger.rs: four bytes for each point and no smaller ones */
 const RGBA = 2
@@ -57,7 +56,7 @@ link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(le
 
 async function answer(order: ToLarger['ask']): Promise<void> {
   // Without a file its own points say what it is, and they are not here yet.
-  const isKnown = order.scale > 1 && (order.sum[0] !== 0 || order.sum[1] !== 0), picture = isKnown ? await askSet(order) : null
+  const isKnown = order.scale > 1 && (order.sum[0] !== 0 || order.sum[1] !== 0), picture = isKnown && order.kind !== Kind.BODY ? await askSet(order) : null
   const kept = isKnown ? picture && await unpack(picture, order) || await read(order) : null
   if (kept) hand(order.id, kept)
   else send('missing', order.id)
@@ -100,22 +99,16 @@ async function make({ order, width, height, points }: ToLarger['make']): Promise
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null
   if (kept) return hand(order.id, kept)
-  const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale, soft = 0 } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
+  const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
   let words = 0
   if (scale === 1) {
     put(crate, own.points)
     words = crate.pack_picture(width, height, form)
-  } else if (soft || cuts.length > 0) {
-    const laid = cuts.length > 0 ? apart(own, cuts) : null, small = laid?.sheet ?? own
-    let large = taken(crate, await enlarge(crate, card, small, scale, RGBA, order.grain))
-    if (soft) {
-      put(crate, small.points, large)
-      large = taken(crate, crate.soften_larger(small.width, small.height, scale, soft))
-    }
-    if (laid) large = together({ width: scale * small.width, height: scale * small.height, points: large }, laid.places, cuts, scale, width, height).points
-    put(crate, large)
+  } else if (cuts.length > 0) {
+    const { sheet, places } = apart(own, cuts), large = taken(crate, await enlarge(crate, card, sheet, scale, RGBA, order.kind))
+    put(crate, together({ width: scale * sheet.width, height: scale * sheet.height, points: large }, places, cuts, scale, width, height).points)
     words = crate.pack_picture(scale * width, scale * height, form)
-  } else words = await enlarge(crate, card, own, scale, form, order.grain)
+  } else words = await enlarge(crate, card, own, scale, form, order.kind)
   if (words === 0) throw new Error(`${width} by ${height}`)
   const picture = { width: scale * width, height: scale * height, format: order.format, bytes: taken(crate, words) }
   if (scale > 1) await write(order, picture)
@@ -123,17 +116,17 @@ async function make({ order, width, height, points }: ToLarger['make']): Promise
 }
 
 /** Leaves the larger one in the crate's block: how many words, or 0. */
-async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, grain: number): Promise<number> {
+async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, kind: Kind): Promise<number> {
   put(crate, points)
-  if (card && !card.isLost) {
+  if (card && !card.isLost && kind !== Kind.BODY) {
     const size = width * height, all: Uint8Array[] = [points]
     const count = crate.net_sees(width, height), at = crate.room(count * size)
     const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
     for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
     put(crate, ...all)
-    return crate.finish_larger(width, height, scale, card.scale, form, grain)
+    return crate.finish_larger(width, height, scale, card.scale, form, kind)
   }
-  return crate.make_larger(width, height, scale, form, grain)
+  return crate.make_larger(width, height, scale, form, kind)
 }
 
 /** All levels behind each other */

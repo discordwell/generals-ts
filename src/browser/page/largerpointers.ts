@@ -3,7 +3,7 @@
 import type { CursorImage } from '../../formats/ani.ts'
 import { Large } from '../artform.ts'
 import { checksum } from '../checksum.ts'
-import type { FromLarger, ToLarger } from '../larger.ts'
+import { type FromLarger, Kind, type ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
 import type { Tools } from './larger.ts'
 
@@ -27,7 +27,7 @@ export function largerPointers(signal: AbortSignal): ((image: CursorImage) => Pr
   link.on<FromLarger['there']>('there', ({ id, picture: { width, height, levels } }) => asked[id]!.done(new ImageData(new Uint8ClampedArray(levels[0]!), width, height)))
   link.on<number>('failed', id => asked[id]!.done(null))
   return image => new Promise(done => {
-    const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8, grain: 0 }
+    const order = { id: asked.length, sum: checksum(image.rgba), colour: 0, large: Large.HALF, scale: 2, format: RGBA8, kind: Kind.POINTER }
     asked.push({ order, image, done })
     link.send('ask', order satisfies ToLarger['ask'])
   })

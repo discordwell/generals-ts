@@ -50,7 +50,7 @@ export class CrateRows implements Rows {
         tape.tellCrate(TELL.ANIMATION, model, poses)
         return ++this.animations[model]!
       },
-      addSkin: (number, layers, filters) => this.addSkin(number, layers, filters),
+      addSkin: (number, layers, filters, isBody) => this.addSkin(number, layers, filters, isBody),
       addOwn: (model, address, theirs) => tape.tellCrate(TELL.OWN, model, new TextEncoder().encode(JSON.stringify({ address, ...theirs } satisfies OwnWish))),
     }, ours)
     this.writer = new RowWriter(this.models)
@@ -146,7 +146,7 @@ export class CrateRows implements Rows {
   done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */
-  private addSkin(number: number, layers: readonly TextureClass[], filters: readonly number[]): boolean {
+  private addSkin(number: number, layers: readonly TextureClass[], filters: readonly number[], isBody: boolean): boolean {
     const fresh: TextureClass[] = []
     const recorded = layers.map(layer => {
       const own = layer.Is_Initialized() ? recordedOf(layer) : null
@@ -156,7 +156,7 @@ export class CrateRows implements Rows {
       return recordedOf(again)
     })
     const first = recorded[0]!, isOne = recorded.every(one => one && one.hasBytes && one.levels === first.levels && one.surfaces[0]!.format === first.surfaces[0]!.format && one.surfaces[0]!.width === first.surfaces[0]!.width && one.surfaces[0]!.height === first.surfaces[0]!.height)
-    if (isOne) this.tape.tellSkin(number, filters, false, recorded as Recorded[])
+    if (isOne) this.tape.tellSkin(number, filters, false, recorded as Recorded[], isBody)
     for (const texture of fresh) texture.Release_Ref()
     return isOne
   }

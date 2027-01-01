@@ -39,7 +39,7 @@ export const OP = {
   /** What the crate rust/draw gets to know: which of its functions (TOLD), a number for it, bytes, piece, at. */
   CRATE: 60,
   /**
-   * A picture for the crate: its number there, WebGL's filters for smaller and for larger ones, what is beyond its edges to the side and above, is it flat, how many textures, and their numbers. Those are the layers of one, one
+   * A picture for the crate: its number there, WebGL's filters for smaller and for larger ones, what is beyond its edges to the side and above, 1 if it is flat and 2 if whoever lives wears it, how many textures, and their numbers. Those are the layers of one, one
    * for each colour of a player, and all their bytes come right before. A flat one stays the texture that it is, and changes with it.
    */
   SKIN: 62,

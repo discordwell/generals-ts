@@ -1,8 +1,9 @@
 //! Looks at each picture that was made, whether it is still the one that it was.
 
 use crate::list::Row;
-use crate::{soft, ways};
+use crate::ways;
 use enlarge::make::Picture;
+use enlarge::soft;
 
 pub struct Verdict {
     pub numbers: String,

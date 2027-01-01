@@ -79,8 +79,8 @@ export interface Sink {
   /** The numbers are those of the crate: one model after the other, and one animation of a model after the other. */
   addModel(words: Uint32Array): number
   addAnimation(model: number, poses: Float32Array): number
-  /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. */
-  addSkin(number: number, layers: TextureClass[], filters: readonly number[]): boolean
+  /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. `isBody`: whoever lives wears it. */
+  addSkin(number: number, layers: TextureClass[], filters: readonly number[], isBody: boolean): boolean
   /** For this model there is one of our own at this address. */
   addOwn?(model: number, address: string, theirs: Theirs): void
 }
@@ -89,7 +89,7 @@ export class CrateModels {
   private readonly known = new Map<string, Known>()
   private readonly skins = new Map<string, number>()
   /** Those with a layer for each colour of the palette */
-  private readonly coloured: { number: number; texture: TextureClass; name: string }[] = []
+  private readonly coloured: { number: number; texture: TextureClass; name: string; isBody: boolean }[] = []
   private readonly sink: Sink
   /** The addresses of our own models by the names of the game's: docs/own-models.md */
   private readonly ours: ReadonlyMap<string, string>
@@ -231,7 +231,7 @@ export class CrateModels {
     words.words(parts.length)
     parts.forEach((part, number) => {
       if (part.Class_ID() !== RenderObjClass_CLASSID_MESH) return words.words(0, 0, 0, 0, 0, 0) // It has no triangles.
-      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads, (plainParts?.[number] ?? part) as MeshClass)
+      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads, (plainParts?.[number] ?? part) as MeshClass, template?.getShadowType() === ShadowType.SHADOW_DECAL)
     })
     return this.isWhole
   }
@@ -246,7 +246,7 @@ export class CrateModels {
     words.numbers([template.getShadowSizeX() || 2 * box.Extent.X, template.getShadowSizeY() || 2 * box.Extent.Y, template.getShadowOffsetX(), template.getShadowOffsetY()])
   }
 
-  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number], plain: MeshClass): void {
+  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number], plain: MeshClass, isSoldier: boolean): void {
     const model = mesh.Peek_Model(), plainModel = plain.Peek_Model()
     const vertices = model.Get_Vertex_Count()
     const triangles = model.Get_Polygon_Count()
@@ -293,7 +293,7 @@ export class CrateModels {
       const partOf = new Uint32Array(triangles)
       for (let t = 0; t < triangles; t++) {
         const shader = (model.Get_Shader(t, pass) as unknown as { ShaderBits: number }).ShaderBits
-        const [texture, detail] = [model.Peek_Texture(t, pass, 0), model.Peek_Texture(t, pass, 1)].map(texture => this.skin(texture)) as [number, number]
+        const [texture, detail] = [model.Peek_Texture(t, pass, 0), model.Peek_Texture(t, pass, 1)].map(texture => this.skin(texture, undefined, isSkin || isSoldier)) as [number, number]
         let at = parts.findIndex(part => part.shader === shader && part.texture === texture && part.detail === detail)
         if (at < 0) at = parts.push({ shader, texture, detail }) - 1
         partOf[t] = at
@@ -315,21 +315,21 @@ export class CrateModels {
     }
   }
 
-  /** The number of a texture. One that has the colour of a player in it goes to the crate once for each colour. */
-  protected skin(texture: TextureClass | null, filters?: readonly number[]): number {
+  /** The number of a texture. One that has the colour of a player in it goes to the crate once for each colour. What hangs on several bones is alive, and so is whoever has a dark spot below him in place of a shadow. */
+  protected skin(texture: TextureClass | null, filters?: readonly number[], isBody = false): number {
     if (!texture) return 0
     const name = texture.Get_Texture_Name().replace(/^#-?\d+#/, '').toLowerCase()
     const known = this.skins.get(name)
     if (known !== undefined) return known
     const plain = texture.Get_Texture_Name() === name ? texture : WW3DAssetManager.Get_Instance()!.Get_Texture(name)!
-    const number = this.addSkin(this.layersOf(plain, name), filters ?? this.filtersOf(plain))
-    if (number > 0 && name.startsWith('zhc')) this.coloured.push({ number, texture: plain, name })
+    const number = this.addSkin(this.layersOf(plain, name), filters ?? this.filtersOf(plain), isBody)
+    if (number > 0 && name.startsWith('zhc')) this.coloured.push({ number, texture: plain, name, isBody })
     this.skins.set(name, number)
     return number
   }
   /** The number of a texture that has no name, or 0 if the crate cannot have it. */
-  addSkin(layers: TextureClass[], filters: readonly number[], number = this.lastSkin + 1): number {
-    if (!this.sink.addSkin(number, layers, filters)) {
+  addSkin(layers: TextureClass[], filters: readonly number[], isBody = false, number = this.lastSkin + 1): number {
+    if (!this.sink.addSkin(number, layers, filters, isBody)) {
       this.isWhole = false
       return 0
     }
@@ -362,7 +362,7 @@ export class CrateModels {
       this.palette.length = 0
     }
     for (const one of wanted) if (!this.palette.includes(one)) this.palette.push(one)
-    for (const { number, texture, name } of this.coloured) this.addSkin(this.layersOf(texture, name), this.filtersOf(texture), number)
+    for (const { number, texture, name, isBody } of this.coloured) this.addSkin(this.layersOf(texture, name), this.filtersOf(texture), isBody, number)
     return Math.max(0, this.palette.indexOf(colour))
   }
 
