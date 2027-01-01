@@ -624,7 +624,11 @@ export class Robot {
       // Whom the button took may have died since, and who was idle may be at work: neither is the button's fault.
       const { mine } = await this.look(), workers = mine.filter(({ role }) => role === 'dozer')
       if (!workers.some(({ isSelected }) => isSelected) && workers.some(({ isIdle }) => isIdle) && dozers.every(({ id }) => workers.some(it => it.id === id))) {
-        this.fault('the button of the idle worker selects nobody', mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', '))
+        this.fault('the button of the idle worker selects nobody', `${mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', ')}; ${await this.ask(() => {
+          // What the button goes by: whom the client counts as idle, and whom it has chosen and when.
+          const { G } = Engine, ui = G.TheInGameUI!, me = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+          return `idle for the client: ${ui.m_idleWorkers[me]!.map(it => `${it.getID()}${it.isEffectivelyDead() ? ' dead' : ''}${it.getContainedBy() ? ` in ${it.getContainedBy()!.getID()}` : ''}`).join(' ')}; chosen: ${ui.getSelectCount()}, changed at ${ui.m_frameSelectionChanged}, now ${G.TheGameLogic!.getFrame()}`
+        }, null)}`)
       }
     } else if (!(await this.select(dozer))) return false
     const seen = await this.look()
