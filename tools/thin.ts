@@ -146,6 +146,48 @@ const steps: Record<string, () => Promise<void>> = {
     check(after === null, `the one that he clicks on is shot and gone: ${victim.name}, health ${victim.health}, then ${after?.health ?? 'gone'}`)
     await shot('fought')
   },
+  /** Soldiers into a transport by a click, out of it by its button, into a house, and out of that one. */
+  async inside() {
+    const [dozer] = await things('KINDOF_DOZER', true)
+    const at = (await look(dozer!))!
+    const put = await game.ask(putRiders, { count: 4, x: at.x - 60, y: at.y - 160 })
+    if (!put) return check(false, 'there are soldiers, a transport and a house for them')
+    await wait(4)
+    const into = async (holder: number, what: string): Promise<void> => {
+      await lookAt(at.x - 60, at.y - 160)
+      await wait(5)
+      for (const [index, id] of put.soldiers.entries()) {
+        const { screenX, screenY } = (await look(id))!
+        if (index > 0) await game.page.keyboard.down('Shift')
+        await click(screenX, screenY)
+        await game.page.keyboard.up('Shift')
+      }
+      const { screenX, screenY } = (await look(holder))!
+      await click(screenX, screenY)
+      await wait(8)
+      await shot(`into-${what}`)
+      for (let round = 0; round < 40 && (await insideOf(holder)).length < put.soldiers.length; round++) await wait(15)
+      check((await insideOf(holder)).length === put.soldiers.length, `a click sends ${put.soldiers.length} soldiers into the ${what}: ${(await insideOf(holder)).length} are in there`)
+      await shot(`in-${what}`)
+    }
+    const outOf = async (holder: number, what: string): Promise<void> => {
+      await selectIt(holder)
+      await wait(6)
+      const button = (await lookAround()).buttons.find(it => it.command === 'EVACUATE')
+      if (!button?.isEnabled) return check(false, `the ${what} has a button to let them out`)
+      await shot(`of-${what}`)
+      await click(button.x, button.y)
+      for (let round = 0; round < 40 && (await insideOf(holder)).length > 0; round++) await wait(10)
+      await wait(40)
+      const places = await Promise.all(put.soldiers.map(async id => (await look(id))!)), one = places[0]!
+      check((await insideOf(holder)).length === 0, `its button lets all out of the ${what}: ${(await insideOf(holder)).length} are left, and they stand ${places.map(it => Math.hypot(it.x - one.x, it.y - one.y).toFixed()).join(', ')} from each other`)
+      await shot(`out-${what}`)
+    }
+    await into(put.transport, 'transport')
+    await outOf(put.transport, 'transport')
+    await into(put.house, 'house')
+    await outOf(put.house, 'house')
+  },
   async win() {
     for (let left = 5; left > 0; left--) {
       const [building] = await things('KINDOF_STRUCTURE', false)
@@ -195,6 +237,11 @@ const selectIt = async (id: number): Promise<void> => {
   }
   check(false, `a click selects ${(await look(id))?.name}`)
 }
+const insideOf = (holder: number): Promise<number[]> => game.ask(holder => {
+  const { G } = Engine, found: number[] = []
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getContainedBy()?.getID() === holder) found.push(it.getID())
+  return found
+}, holder)
 /** With the dozer that is there, near the command center. */
 async function construct(role: Role, frames: number): Promise<void> {
   const before = await lookAround(), dozer = before.mine.find(it => it.role === 'dozer')!, home = before.mine.find(it => it.role === 'center')!
@@ -231,6 +278,31 @@ async function produce(role: Role, isWanted: (button: { role: Role; cost: number
   await wait(60)
   const after = await lookAround(), unit = after.mine.find(isNew)
   check(unit !== undefined && !unit.isInside, `${maker.name} makes ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, and it comes out to ${unit?.x.toFixed()},${unit?.y.toFixed()}`)
+}
+
+/** Soldiers of the player here, something of his that carries as many, and a house of nobody's that lets them in, chosen by what they are. Runs in the worker. */
+function putRiders({ count, x, y }: { count: number; x: number; y: number }): { soldiers: number[]; transport: number; house: number } | null {
+  const { BuildableStatus, Coord3D, G, GarrisonContainModuleData, KindOfType, TransportContainModuleData } = Engine
+  const me = G.ThePlayerList!.getLocalPlayer()!, neutral = G.ThePlayerList!.getNeutralPlayer()!
+  let soldier = null, transport = null, house = null
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const template = it.getFinalOverride(), modules = template.getBehaviorModuleInfo().m_info.map(({ second }) => second)
+    const isMine = template.isBuildableItem() && template.getBuildable() === BuildableStatus.BSTATUS_YES && template.getDefaultOwningSide() === me.getSide()
+    const carries = modules.find(data => data instanceof TransportContainModuleData), garrison = modules.find(data => data instanceof GarrisonContainModuleData)
+    if (isMine && !soldier && template.isKindOf(KindOfType.KINDOF_INFANTRY) && template.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !template.isKindOf(KindOfType.KINDOF_HERO) && template.getRawTransportSlotCount() === 1) soldier = template
+    if (isMine && !transport && carries && carries.m_slotCapacity >= count && template.isKindOf(KindOfType.KINDOF_VEHICLE) && !template.isKindOf(KindOfType.KINDOF_AIRCRAFT)) transport = template
+    if (!house && garrison && garrison.m_containMax >= count && template.isKindOf(KindOfType.KINDOF_STRUCTURE) && !template.isBuildableItem() && template.getTemplateGeometryInfo().getBoundingCircleRadius() < 60) house = template
+  }
+  if (!soldier || !transport || !house) return null
+  const put = (template: typeof soldier, player: typeof me, dx: number, dy: number): number => {
+    const it = G.TheThingFactory!.newObject(template, player.getDefaultTeam())!, at = [x + dx, y + dy] as const
+    it.setPosition(new Coord3D(...at, G.TheTerrainLogic!.getGroundHeight(...at)))
+    if (it.isKindOf(KindOfType.KINDOF_STRUCTURE)) G.TheAI!.pathfinder()!.addObjectToPathfindMap(it)
+    return it.getID()
+  }
+  const found = { soldiers: Array.from({ length: count }, (_, i) => put(soldier!, me, i * 22 - 40, 40)), transport: put(transport, me, -40, -40), house: put(house, neutral, 90, -60) }
+  rust.again()
+  return found
 }
 
 /** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
