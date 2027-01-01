@@ -6,6 +6,7 @@ use enums::*;
 use object::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use weapons::*;
 use world::World;
 
 /// The names of ObjectStatusTypes by their numbers. What changes in each step of a fight says nothing and is left out.
@@ -86,6 +87,8 @@ struct One {
     isDead: bool,
     upgrades: UpgradeMaskType,
     powers: Vec<bool>,
+    isSeen: bool,
+    ammo: [u32; 3],
 }
 #[derive(Default)]
 pub struct Said {
@@ -157,7 +160,7 @@ fn state(w: &World, it: Obj) -> String {
 
 /// After a step
 pub fn changes(scene: &mut Scene) {
-    let Scene { w, things, numbers, said, watched, gone: left, rules, players: scene_players, .. } = scene;
+    let Scene { w, things, numbers, said, watched, gone: left, isDark, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
         if let Seen::Shot { who, weapon, slot, victim, pos } = seen {
@@ -198,6 +201,7 @@ pub fn changes(scene: &mut Scene) {
     for (number, it) in things.iter().map(|(number, it)| (*number, *it)) {
         let was = said.ones[&number].clone();
         let powers: Vec<bool> = w.now_nobody(|w| Scene::powersOf(w, it).into_iter().map(|power| SpecialPowerModule::isReady(w, power)).collect());
+        let isSeen = *isDark && owner(w, it) == 2 && w.now_nobody(|w| Object_getShroudedStatus(w, it, 1)).0 <= ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR.0;
         let object = &w[it];
         let (now, subdued) = health(w, it);
         let holder = object.m_containedBy.map_or(0, |holder| numberOf(w.number(holder)));
@@ -212,6 +216,8 @@ pub fn changes(scene: &mut Scene) {
             isDead: object.isEffectivelyDead(),
             upgrades: object.m_objectUpgradesCompleted,
             powers,
+            isSeen,
+            ammo: was.ammo,
         };
         if one.health != was.health {
             said.say(format_args!("health {number} {now}"))
@@ -234,6 +240,9 @@ pub fn changes(scene: &mut Scene) {
         if one.built != was.built {
             said.say(format_args!("built {number} {}", if one.built < 0.0 { 1.0 } else { one.built / 100.0 }))
         }
+        if one.isSeen != was.isSeen {
+            said.say(format_args!("seen {number} {}", if one.isSeen { "yes" } else { "no" }))
+        }
         if one.upgrades != was.upgrades {
             said.has(rules, number, was.upgrades, one.upgrades)
         }
@@ -253,6 +262,14 @@ pub fn changes(scene: &mut Scene) {
         }
         said.ones.insert(number, one);
         if watched.contains(&number) {
+            let (weapons, was) = (w[it].m_weaponSet.m_weapons, said.ones[&number].ammo);
+            for (slot, weapon) in weapons.iter().enumerate() {
+                let ammo = weapon.map_or(0, |weapon| w.now_nobody(|w| Weapon::getRemainingAmmo(w, weapon)));
+                if ammo < 1000 && ammo != was[slot] {
+                    said.say(format_args!("ammo {number} {slot} {ammo}"));
+                    said.ones.get_mut(&number).unwrap().ammo[slot] = ammo
+                }
+            }
             let object = &w[it];
             let pos = object.getPosition();
             said.say(format_args!("place {number} {} {} {} {}", pos.x, pos.y, pos.z, object.getOrientation()));

@@ -7,6 +7,7 @@ use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, RTS};
 use object::*;
 use orders::{Argument, Message, Selections};
+use partition::PartitionManager;
 use players::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -51,6 +52,8 @@ pub struct Scene<'a> {
     pub watched: BTreeSet<u32>,
     pub gone: BTreeSet<u32>,
     followed: BTreeSet<u32>,
+    /// Player 1 sees only what his things see.
+    pub isDark: bool,
     pub players: [Idx<Player>; 3],
     missing: &'a Mutex<BTreeSet<String>>,
     pub said: Said,
@@ -80,6 +83,10 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     players::newGame(&mut w, &[0, 1, 2].map(side));
     let players = [0, 1, 2].map(|i| w.the::<PlayerList>().m_players[i]);
     logic::settle(&mut w);
+    // Both see the whole map, until a scene says `dark`.
+    for player in [1, 2] {
+        w.the_mut::<PartitionManager>().revealMapForPlayerPermanently(player)
+    }
 
     let mut scene = Scene {
         w,
@@ -90,6 +97,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         watched: BTreeSet::new(),
         gone: BTreeSet::new(),
         followed: BTreeSet::new(),
+        isDark: false,
         players,
         missing,
         said: Said::default(),
@@ -245,6 +253,10 @@ impl Scene<'_> {
                 let it = self.thing(who)?;
                 let bit = TheWeaponBonusNames.iter().position(|other| *other == name).unwrap_or_else(|| panic!("there is no bonus {name}"));
                 self.w.now(it, |w| Object_setWeaponBonusCondition(w, it, WeaponBonusConditionType(bit as i32), true))
+            }
+            ["dark", player] => {
+                self.w.the_mut::<PartitionManager>().undoRevealMapForPlayerPermanently(player.parse().unwrap());
+                self.isDark = true
             }
             ["watch", who] => drop(self.watched.insert(who.parse().unwrap())),
             ["follow", who] => drop(self.followed.insert(who.parse().unwrap())),

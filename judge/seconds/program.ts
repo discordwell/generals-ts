@@ -12,6 +12,8 @@ export function playInProgram(program: string, scenes: readonly Scene[], how: Ho
     const before = found.size, { answers, missing: lacks, ended } = ask(program, left.map(writeScene).join(''), how)
     for (const [name, lines] of answers) found.set(name, lines)
     for (const what of lacks) missing.add(what)
+    // A program that does not even begin, as one that cannot be built, says why and answers nobody.
+    if (found.size === 0 && !/^it has ended/.test(ended) && left.length > 1) throw new Error(ended)
     if (found.size === before) found.set(key(left[0]!), [[0, 'stopped', ended]])
   }
   return { answers: scenes.map(scene => found.get(key(scene))!), missing: [...missing] }
@@ -31,5 +33,5 @@ export function ask(program: string, text: string, { rate, rules, isGenerals, ga
     else if (line === 'end') answers.set(head, lines)
     else if (line) lines.push(readLine(line))
   }
-  return { answers, missing, ended: status === 0 ? 'it has ended without an answer' : `it ended with ${status}: ${stderr.trim().split('\n').slice(-3).join(' | ')}` }
+  return { answers, missing, ended: status === 0 ? 'it has ended without an answer' : `it ended with ${status}: ${stderr.trim().split('\n').slice(-30).join('\n')}` }
 }
