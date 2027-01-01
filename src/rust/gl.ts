@@ -7,8 +7,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
   const uniforms: WebGLUniformLocation[] = []
   const decoder = new TextDecoder()
   let layers: WebGLFramebuffer | null = null
-  const masks = gl?.getExtension('OES_draw_buffers_indexed') ?? null
-  const attachments = gl ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT, gl.STENCIL_ATTACHMENT] : []
+  let masks: OES_draw_buffers_indexed | null = null
   let putBack = (): void => {}
   const bytes = (from: number, length: number): Uint8Array => new Uint8Array(memory().buffer, from, length)
   const text = (from: number, length: number): string => decoder.decode(bytes(from, length).slice())
@@ -118,10 +117,10 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     blit_framebuffer: (width, height, bits) => gl.blitFramebuffer(0, 0, width!, height!, 0, 0, width!, height!, bits!, gl.NEAREST),
     read_buffer: attachment => gl.readBuffer(attachment!),
     clear_color_buffer: index => gl.clearBufferfv(gl.COLOR, index!, [0, 0, 0, 0]),
-    has_color_masks: () => Number(masks !== null),
+    has_color_masks: () => Number((masks ??= gl.getExtension('OES_draw_buffers_indexed')) !== null),
     /** What is written of the second picture that is drawn into at once: `color_mask` is for both. */
     mask_second: parts => masks!.colorMaskiOES(1, (parts! & 1) !== 0, (parts! & 2) !== 0, (parts! & 4) !== 0, (parts! & 8) !== 0),
-    invalidate: parts => gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, attachments.filter((_, i) => parts! >> i & 1)),
+    invalidate: parts => gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.DEPTH_ATTACHMENT, gl.STENCIL_ATTACHMENT].filter((_, i) => parts! >> i & 1)),
     draw_buffers: count => gl.drawBuffers(Array.from({ length: count! }, (_, i) => gl.COLOR_ATTACHMENT0 + i)),
     generate_mipmap: target => gl.generateMipmap(target!),
     draw_arrays: (mode, first, count) => gl.drawArrays(mode!, first!, count!),
