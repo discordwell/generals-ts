@@ -105,6 +105,27 @@ test('nobody starts before all are ready, and all begin the same game', () => {
   assert.ok(table.frame() > 20)
 })
 
+test('what a page says of its engine and its files counts also when it comes in the middle of a match', () => {
+  const table = new Table(2), [host, guest] = table.robots.map(robot => robot.client)
+  const say = (client: Client): void => { for (const name of ['program', 'files']) client.tell({ kind: 'set', place: client.room!.me, name, value: `${name} of his` }) }
+  say(host!)
+  say(guest!)
+  table.wait(1)
+  table.start()
+  const late = table.join().client
+  // Once, as he comes in (LANRoom.OnGameJoin).
+  say(late)
+  late.tell({ kind: 'set', place: late.room!.me, name: 'side', value: '5' })
+  table.wait(1)
+  assert.equal(table.room().phase, 'playing')
+  for (const client of [host!, guest!, late]) client.leave()
+  table.wait(3)
+  assert.equal(table.room().phase, 'room')
+  late.tell({ kind: 'move', from: late.room!.me, to: 2 })
+  table.wait(1)
+  assert.deepEqual(Object.fromEntries(table.room().seats[2]!.values), { program: 'program of his', files: 'files of his' })
+})
+
 test('nobody is ready for something that he has not seen', () => {
   const table = new Table(2)
   const [host, guest] = table.robots.map(robot => robot.client)

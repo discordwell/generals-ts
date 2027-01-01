@@ -19,6 +19,8 @@ export interface News {
   frame: number
   /** What the relay has closed of this game. */
   closed: number
+  /** Who has the frames of this match: not what was asked for, but what the game says of itself. */
+  engine: Engines
   isHost: boolean
   /** The number of his place. From SLOTS on he watches. Less than 0: in no room. */
   me: number
@@ -36,6 +38,8 @@ export interface News {
   changes: Change[]
   texts: Text[]
 }
+/** `server`: a machine plays for all, with the one in Rust. */
+export type Engines = 'rust' | 'ts' | 'server'
 export type Change = [game: number, frame: number, place: number, change: string]
 
 /** Frames that come later than this stand still for the eye. */
@@ -96,7 +100,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
       lines.add(line)
       const ran = line.ran.bind(line)
       line.ran = (frame, sum) => {
-        if (sum !== null) sums.push([game, frame, sum >>> 0, 'engine'])
+        if (sum !== null && !isServed()) sums.push([matchNow(), frame, sum >>> 0, 'engine']) // Where a machine plays for all each page knows only what its player may see.
         ran(frame, sum)
       }
       const take = line.take.bind(line)
@@ -115,7 +119,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
     game = number
     frame = this.getLastFrame()
     ranAt = now
-    if (frame % 150 === 0 && !elsewhere) sums.push([game, frame, sumOfAll(), 'eyes'])
+    if (frame % 150 === 0 && !elsewhere && !isServed()) sums.push([game, frame, sumOfAll(), 'eyes'])
     if (why.size > 0) why = new Set()
   }
 
@@ -182,7 +186,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
       const inFront = ['MessageBox', 'QuitMessageBox', 'DisconnectScreen', 'ScoreScreen', 'LanGameOptionsMenu', 'MainMenu'].find(name => shown.includes(name)) ?? shown[0] ?? 'nothing'
       const news: News = {
         at: time(), place: /Box$|Disconnect/.test(inFront) ? inFront : logic.isLoadingMap() ? 'loading' : isPlaying && logic.isInGame() ? 'match' : { ScoreScreen: 'score', LanGameOptionsMenu: 'room', MainMenu: 'menu' }[inFront] ?? inFront,
-        code: now?.code ?? '', game: matchNow(), frame: G.TheNetwork?.getLastFrame() ?? 0, closed: (isServed() ? G.TheNetwork?.getLastFrame() : G.TheLAN?.m_lobby.progress.closed) ?? 0, isHost: now !== null && now.me === now.host, me: now?.me ?? -1,
+        code: now?.code ?? '', game: matchNow(), frame: G.TheNetwork?.getLastFrame() ?? 0, closed: (isServed() ? G.TheNetwork?.getLastFrame() : G.TheLAN?.m_lobby.progress.closed) ?? 0, isHost: now !== null && now.me === now.host, engine: isServed() ? 'server' : elsewhere && G.TheLAN?.GetMyGame().getEngine() ? 'rust' : 'ts', me: now?.me ?? -1,
         isReady: mine?.isReady ?? false, there: players.length, ready: players.filter(({ isReady, place }) => isReady || place === now!.host).length, hasMap: now !== null && G.TheLAN!.hasSettings(),
         end: !isPlaying || !logic.isInGame() ? '' : G.TheVictoryConditions?.isLocalAlliedVictory() ? 'won' : G.TheVictoryConditions?.isLocalDefeat() ? 'lost' : '',
         pictures, stands: stands.splice(0), sums, changes: changes.splice(0), texts: texts.splice(0),

@@ -594,7 +594,8 @@ export class RelayRoom {
     this.isChanged = true
   }
   private set(member: Member, { place, name, value }: Extract<UpLetter, { kind: 'set' }>): void {
-    if (this.phase !== 'room') return
+    // What a page says of itself it says once, when it comes, and that may be in the middle of a match: the next one needs it.
+    if (this.phase !== 'room' && !(place === member.seat.place && FACTS.has(name))) return
     const isHost = member.seat.place === this.host
     const seat = place === member.seat.place ? member.seat : this.slots[place]
     if (place === GAME ? !isHost : seat !== member.seat && !(isHost && seat?.kind === 'computer')) return

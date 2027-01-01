@@ -4,6 +4,7 @@
 import type { Saying } from './guest.ts'
 import type { Measured } from './measure.ts'
 import type { Guest } from './plan.ts'
+import type { Engines } from './seen.ts'
 
 export interface Came {
   /** 0 is the host. */
@@ -15,12 +16,14 @@ export interface Came {
 export interface Evening {
   /** Matches that were planned. */
   matches: number
+  /** Who was to have the frames, or '' for the usual one. */
+  engine?: '' | Engines
   all: Came[]
   /** Of each machine, every few seconds: percent of the time in which some work waited for a processor. Which guests were on it. */
   machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
 }
 export interface Fault {
-  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over'
+  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine'
   who: string
   what: string
 }
@@ -80,6 +83,13 @@ export function partings({ all }: Evening): { who: string; game: number; from: n
   }
   const last = (game: number): number => Math.max(...[...said.keys()].map(at => at.split(' ').map(Number)).filter(([of]) => of === game).map(([, frame]) => frame!))
   return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
+}
+
+/** What had the frames of each match, as the games said it themselves. */
+export function enginesOf({ all }: Evening): { match: number; engine: string }[] {
+  const played = new Map<number, Set<string>>()
+  for (const { game, engine } of all.flatMap(came => of(came, 'match'))) (played.get(game) ?? played.set(game, new Set()).get(game)!).add(engine)
+  return [...played].sort(([a], [b]) => a - b).map(([match, engines]) => ({ match, engine: [...engines].join(' and ') }))
 }
 
 export interface TakeOver { who: string; game: number; from: number; until: number | null }
@@ -158,6 +168,8 @@ export function faultsOf(evening: Evening): Fault[] {
     const waits = waitsAt(evening, from, from + ms)
     faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}${waits > OVERFULL ? `. WORK WAITED ${waits} % OF THAT TIME ON THE MACHINE: this may be its fault and not the game's` : ''}` })
   }
+  for (const { match, engine } of enginesOf(evening)) if (evening.engine && engine !== evening.engine) faults.push({ kind: 'other engine', who: 'all', what: `match ${match} was played by ${engine}, and ${evening.engine} was asked for` })
+  for (const { guest: { name } } of all.filter(came => of(came, 'did').some(({ what }) => what.startsWith('has to press')))) faults.push({ kind: 'waited', who: name, what: 'pressed PLAY GAME, and nothing came of it until he pressed once more' })
   const taken = takeOvers(evening)
   for (const { who, game, from } of taken) if (from < FIRST) faults.push({ kind: 'taken over', who, what: `loses his army to a computer at frame ${from} of match ${game}, before he has played for ten seconds` })
   for (const { guest: { name } } of all) for (let game = 1; game <= matches; game++) {

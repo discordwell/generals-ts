@@ -16,7 +16,7 @@ function came(number: number, deeds: Deed[] = []): Came {
     const from = 100 * game - 90
     if (number > 0) say(from, { kind: 'did', what: 'is ready' })
     else say(from + 2, { kind: 'did', what: `starts match ${game} with 3 of 3` })
-    say(from + 5, { kind: 'match', game, place: number })
+    say(from + 5, { kind: 'match', game, place: number, engine: 'ts' })
     say(from + 50, { kind: 'sums', sums: [[game, 100, 7, 'engine'], [game, 200, 8 + game, 'engine'], [game, 200, 9, 'eyes']] })
     say(from + 85, { kind: 'over', game, how: 'watched', frame: 2400 })
   }
@@ -129,6 +129,18 @@ test('a computer that takes an army in the first ten seconds, or again and again
   assert.deepEqual(takeOvers(told([1, 900, 1, 'computer'], [1, 1200, 1, 'back'])), [{ who: 'Guest 1', game: 1, from: 900, until: 1200 }])
   assert.deepEqual(kinds(told([1, 200, 1, 'computer'], [1, 900, 1, 'back'])), ['taken over: Guest 1'])
   assert.deepEqual(kinds(told([1, 900, 2, 'computer'], [1, 960, 2, 'back'], [1, 1500, 2, 'computer'], [1, 1560, 2, 'back'])), ['taken over: Guest 2'])
+})
+test('an evening that was not played by the engine that was asked for has not passed', () => {
+  const all = [came(0), came(1)]
+  assert.deepEqual(faultsOf({ ...evening(...all), engine: 'ts' }), [])
+  assert.deepEqual(kinds({ ...evening(...all), engine: 'rust' }), ['other engine: all', 'other engine: all'])
+  for (const one of all) for (const saying of one.sayings) if (saying.kind === 'match' && saying.game === 1) saying.engine = 'rust'
+  assert.deepEqual(faultsOf({ ...evening(...all), engine: 'rust' }).map(({ what }) => what), ['match 2 was played by ts, and rust was asked for'])
+})
+test('a host who has to press the button twice is told of', () => {
+  const host = came(0)
+  host.sayings.push({ at: 20_000, kind: 'did', what: 'has to press PLAY GAME once more, 00-006.png' })
+  assert.deepEqual(kinds(evening(host, came(1))), ['waited: Host'])
 })
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]

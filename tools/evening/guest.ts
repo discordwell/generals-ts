@@ -11,7 +11,7 @@ import { SLOTS } from '../../src/net/protocol.ts'
 import { makeEyes, type Eyes } from '../eyes.ts'
 import { Robot, type Seat } from '../robot.ts'
 import type { Deed, Guest } from './plan.ts'
-import { type Change, type News, NOTICED, type Stand, type Text, watchEngine, watchPage } from './seen.ts'
+import { type Change, type Engines, type News, NOTICED, type Stand, type Text, watchEngine, watchPage } from './seen.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
 declare const Engine: EngineType
@@ -50,7 +50,7 @@ export interface GuestOptions extends Guest {
 
 export type Saying = { at: number } & (
   | { kind: 'did'; what: string }
-  | { kind: 'match'; game: number; place: number }
+  | { kind: 'match'; game: number; place: number; engine: Engines }
   | { kind: 'over'; game: number; how: 'won' | 'lost' | 'watched'; frame: number }
   | { kind: 'stand'; stand: Stand }
   | { kind: 'sums'; sums: News['sums'] }
@@ -128,6 +128,7 @@ class Visitor {
   private readyAt = 0
   private standing = { from: 0, told: 0 }
   private startedFor = -1
+  private pressedAt = 0
   private readonly deeds: Deed[]
   private taken = 0
   private news: News | null = null
@@ -299,7 +300,7 @@ class Visitor {
     if (place === 'match' && this.match !== game) {
       this.match = game
       this.ended = ''
-      say({ kind: 'match', game, place: me })
+      say({ kind: 'match', game, place: me, engine: news.engine })
     }
     if (place === 'match') {
       this.lastFrame = news.frame
@@ -349,10 +350,15 @@ class Visitor {
       return say({ kind: 'did', what: picture === '' ? 'is ready' : `is ready once more, ${picture}` })
     }
     const wanted = people[next === 1 ? 0 : 1], waited = Date.now() - this.enteredAt > patience * 1000
-    if (this.startedFor === next || news.ready < news.there || (news.there < wanted && !(waited && news.there > 1))) return
+    if (news.ready < news.there || (news.there < wanted && !(waited && news.there > 1))) return
+    // The match begins five seconds after the button. Whoever sees nothing come of it presses once more.
+    const isAgain = this.startedFor === next
+    if (isAgain && Date.now() - this.pressedAt < 12_000) return
     this.startedFor = next
     await this.hands(robot => robot.press('LanGameOptionsMenu.wnd:ButtonStart'))
-    say({ kind: 'did', what: `starts match ${next} with ${news.there} of ${wanted}` })
+    this.pressedAt = Date.now()
+    if (isAgain) say({ kind: 'did', what: `has to press PLAY GAME once more, ${await this.shot() ?? ''}` })
+    else say({ kind: 'did', what: `starts match ${next} with ${news.there} of ${wanted}` })
   }
   /** The host chooses the map and the rules. */
   private async settle(): Promise<void> {

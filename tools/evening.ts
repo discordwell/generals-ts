@@ -34,7 +34,7 @@ import { parseArgs } from 'node:util'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, takeOvers, textsOf } from './evening/judge.ts'
+import { type Came, enginesOf, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
@@ -78,10 +78,10 @@ function judge(): boolean {
   const { matches, plan, commit, plant, engine } = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')) as Kept
   const measured = new Map(readdirSync(out).filter(name => /^lines-\d+\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as [number, Measured][]))
   const all = plan.map((guest, number): Came => ({ number, guest, measured: measured.get(number) ?? null, sayings: readLines<Saying>(fileOf(number)) }))
-  const evening: Evening = { matches, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
+  const evening: Evening = { matches, engine: engine as Evening['engine'] & string, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
   const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null
   const lines = [
-    `${plan.length} players, ${commit}${engine && `, engine ${engine}`}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
+    `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
     ...evening.machines.map(machine => {
       const { middle, worst } = loadOf(evening, machine)
       return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
@@ -136,9 +136,10 @@ async function run(): Promise<void> {
       say('builds the download')
       const { status } = spawnSync(process.execPath, ['tools/host.ts', 'eyes', join(work, 'download')], { cwd: root, stdio: 'inherit' })
       if (status !== 0) throw new Error('the download cannot be built')
+      if (values.engine === 'rust' && !isServer && !readdirSync(join(work, 'download/program/page')).some(name => /^engine-.*\.wasm$/.test(name))) throw new Error('This page has no engine in Rust, since no build fits the source: it would play the one in TypeScript without a word. rust/x wasm web builds it')
       const address = values.way === 'tunnel' ? `https://${NAME}` : ''
       if (isServer) ({ program, link } = await rentedMachine(work, folder, enter, address))
-      else ({ program, hostsLink, link } = await host(work, enter, address))
+      else ({ program, hostsLink, link } = await host(work, folder, enter, address))
     }
     const key = values.way === 'tunnel' ? certificate(work) : ''
     const door = enter('relay', [...script('door.ts'), JSON.stringify({
@@ -198,6 +199,10 @@ async function run(): Promise<void> {
           tell({ link, match: saying.game })
           if (plant === 'stop' && saying.game === 1) setTimeout(() => stop(program!), 50_000)
         } else if (saying.kind === 'over' && saying.game === matches.length) overAt = Date.now() + 30_000
+        else if (saying.kind === 'text' && saying.text.where === 'page, note' && /^Damaged|does not start/.test(saying.text.text)) {
+          say(`THERE IS NO EVENING WITHOUT A HOST: his page says "${saying.text.text}"`)
+          overAt = Date.now() + 5000
+        }
       })
     }
     if (isHost) {
@@ -226,7 +231,7 @@ async function run(): Promise<void> {
     for (const child of children) child.stdin?.write('over\n')
     await sleep(8000)
     writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full } satisfies Evening['machines'][number]))
-    if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: values.engine } satisfies Kept))
+    if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine } satisfies Kept))
   } finally {
     clearInterval(watching)
     endAll()
@@ -235,7 +240,9 @@ async function run(): Promise<void> {
 }
 
 /** Starts the download as a player does and goes into the first room. Gives the address that it opens in his browser for that, and the link for the others. */
-async function host(work: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; hostsLink: string; link: string }> {
+async function host(work: string, folder: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; hostsLink: string; link: string }> {
+  // Where he found the games the last time. A machine on which tests run may have folders with the right names and nothing in them.
+  writeFileSync(join(work, 'download/program/games.json'), JSON.stringify([folder, join(folder, 'ZH_Generals')]))
   const bin = join(work, 'bin'), opened = join(work, 'opened')
   mkdirSync(bin)
   writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> ${opened}\n`)
