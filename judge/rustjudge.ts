@@ -5,6 +5,7 @@
  *        [--turns ..] [--parts ..] [--holes ..]   leave the same parts of both engines out: judge/holes.ts
  *        [--look 146@402,146@403]   also says all that happens to the thing 146 in the frames that end as 402 and 403, in both
  *        [--far 9000]   plays each to this frame, by the sums of each 30th frame and the random numbers of each, and looks closely only where the two part: how far does it go?
+ *        [--trust]      with --far: what the engine in TypeScript has come to once holds also when its sources have changed since
  *
  * `game:FOLDER@FRAME` is a game from its beginning, near one of its frames: FOLDER has `history`, what the Rust engine has kept of it (RustLogic.history, in a page or in Node), and `game.json`, how the other engine plays the same one:
  * {"start": "mission usa mission01 1", "orders": "FILE"}. Of a mission it has the camera too.
@@ -21,13 +22,13 @@ import { execFile, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 
 const run = promisify(execFile)
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   span: { type: 'string', default: '60' }, jobs: { type: 'string', default: '3' }, kinds: { type: 'string', default: '15' }, cuts: { type: 'string', default: join(homedir(), '.cache/judge-cuts') }, keep: { type: 'string' }, json: { type: 'string' },
-  turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, look: { type: 'string', default: '' }, far: { type: 'string' },
+  turns: { type: 'string', default: 'all' }, parts: { type: 'string', default: 'all' }, holes: { type: 'string', default: '' }, look: { type: 'string', default: '' }, far: { type: 'string' }, trust: { type: 'boolean' },
 } })
 const [game, ...whats] = positionals
 if (!game || !whats.length) throw new Error('usage: node judge/rustjudge.ts <folder of Zero Hour> <file.sav | recording | battle:12@300,3000>...')
@@ -298,7 +299,9 @@ async function goFar(cut: Cut, program: string): Promise<void> {
   const isReplay = cut.game?.isReplay === true, folder = resolve(values.cuts, 'replays')
   if (isReplay) mkdirSync(folder, { recursive: true })
   // The same recording in a hurried world is another game.
-  const last = Number(values.far), theirs = `${isReplay ? join(folder, createHash('sha256').update(readFileSync(cut.file)).update(resolve(game!)).digest('hex').slice(0, 12)) : cut.file}.${last}.${engine}`, beside = `${theirs}.beside`, ours = join(mkdtempSync(join(tmpdir(), 'rustfar-')), 'brief')
+  const last = Number(values.far), named = isReplay ? join(folder, createHash('sha256').update(readFileSync(cut.file)).update(resolve(game!)).digest('hex').slice(0, 12)) : cut.file
+  const known = values.trust ? readdirSync(dirname(named)).find(name => new RegExp(`^${basename(named)}\\.${last}\\.\\w+$`).test(name)) : undefined
+  const theirs = known ? join(dirname(named), known) : `${named}.${last}.${engine}`, beside = `${theirs}.beside`, ours = join(mkdtempSync(join(tmpdir(), 'rustfar-')), 'brief')
   if (!existsSync(theirs)) {
     await run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', cut.game?.start ?? `load ${cut.file}`, '--last', `${last}`, '--brief', `${theirs}.new`, '--beside', beside, ...isReplay ? ['--upgrades', `${theirs}.upgrades`] : []], { maxBuffer: 1 << 28 })
     renameSync(`${theirs}.new`, theirs)
@@ -312,6 +315,7 @@ async function goFar(cut: Cut, program: string): Promise<void> {
   try { missing = (await run(program, ['turns', cut.file, `beside=${beside}`, ...isReplay ? [`upgrades=${theirs}.upgrades`] : [`seed=${a[0]!.draws}`], `last=${a.at(-1)!.frame}`, `${isReplay ? 'far' : 'brief'}=${ours}`], { env, maxBuffer: 1 << 28 })).stdout.split('\n').filter(Boolean) } catch (error) {
     broken = `RUST STOPS: ${String((error as { stderr?: string }).stderr).split('\n').filter(line => !line.startsWith('note:')).slice(0, 6).join(' ').slice(0, 600)}`
   }
+  if (!existsSync(ours)) throw new Error(broken)
   const b = briefOf(ours).filter(it => it.frame >= from), at = a.findIndex((it, i) => it.draws !== b[i]?.draws || it.sum !== b[i]?.sum), total = a.at(-1)!.frame
   rmSync(dirname(ours), { recursive: true })
   if (isReplay && at === b.length && !broken) {
