@@ -191,6 +191,8 @@ pub struct Twins {
     /// By the place of the thing's row
     twins: Vec<Twin>,
     still: Vec<Still>,
+    /// How each stood when somebody looked last, and when that was
+    stood: Vec<Option<Box<(u32, Stand)>>>,
     missing: usize,
     /// By number, what the page knows of each player behind his first words
     players: Vec<Vec<u32>>,
@@ -746,12 +748,30 @@ impl Twins {
         }
     }
     /// What the picture has to know of all who may be lent: who is awake
-    pub fn stands(&self, w: &mut World) -> Vec<Stand> {
+    pub fn stands(&mut self, w: &mut World) -> Vec<Stand> {
         let awake = self.twins.iter().filter(|it| it.told.id != 0 && !it.isUnknown && it.told.isAwake);
         let mut all: Vec<(u32, bool, Obj)> = awake.filter_map(|it| Some((it.told.id, it.isLent, w.find::<Object>(it.told.id)?))).collect();
         all.sort_unstable_by_key(|(number, ..)| *number);
         let beat = Beat { steps: stepsInFrame(w), frame: w.frame };
-        w.ask_all(|w| all.into_iter().map(|(number, isLent, who)| Stand::of(w, who, number, isLent, beat)).collect())
+        let (stood, turn, now) = (&mut self.stood, self.turn, w.frame);
+        stood.resize_with(self.twins.len(), || None);
+        // Who stands still was not touched, and stands as he did. The ground below him can be another all the same.
+        let isSame = |place: usize, (since, stand): &(u32, Stand), number| {
+            stand.number == number && stand.stands_still() && !w.touchedSince(place, *since) && number.wrapping_add(turn) % AGAIN != 0
+        };
+        let old: Vec<bool> = all.iter().map(|(number, _, who)| stood[who.place()].as_deref().is_some_and(|it| isSame(who.place(), it, *number))).collect();
+        w.ask_all(|w| {
+            let each = all.into_iter().zip(old).map(|((number, isLent, who), isOld)| {
+                let known = &mut stood[who.place()];
+                if !isOld {
+                    *known = Some(Box::new((now, Stand::of(w, who, number, isLent, beat))))
+                }
+                let mut stand = known.as_ref()?.1.clone();
+                stand.isLent = isLent;
+                Some(stand)
+            });
+            each.flatten().collect()
+        })
     }
 
     /// Of a frame of which the page is not told. Of all things it hears with the next one what has become of them; but who has shot now may be gone by then, or be seen where he is not now.

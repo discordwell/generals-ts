@@ -103,7 +103,10 @@ fn play(words: &[String]) -> Result<(), String> {
         let apart = start::placed::hackers(&mut w, hackers, middle).ok_or("nobody earns by these rules")?;
         start::placed::armies(&mut w, armies, Coord3D { x: middle.x + number("aside", 0)? as f32, ..middle });
         start::placed::guards(&mut w, guards, middle);
-        println!("around {:.0} {:.0}: {hackers} who sit and earn, {apart:.1} apart, {guards} who stand on guard, and {armies} of each side who fight", middle.x, middle.y)
+        println!(
+            "around {:.0} {:.0}: {hackers} who sit and earn, {apart:.1} apart, {guards} who stand on guard, and {armies} of each side who fight",
+            middle.x, middle.y
+        )
     }
     for until in until {
         let mut frames = Vec::new();

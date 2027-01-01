@@ -180,6 +180,10 @@ impl Stand {
         let turrets = it.m_ai.map_or([None; MAX_TURRETS], |ai| w[ai].m_turretAI).map(|it| it.map_or((0.0, 0.0), |it| (w[it].m_angle, w[it].m_pitch)));
         Stand { number, matrix: *it.getTransformMatrix(), isLent, turrets, moves: Moves::of(w, who, beat) }
     }
+    /// It goes nowhere, and no motor pulls that could stop by itself.
+    pub fn stands_still(&self) -> bool {
+        self.moves.as_ref().is_none_or(|it| it.speed == 0.0 && !it.isMotive && it.vel == Coord3D::default())
+    }
     /// So far it goes in a frame of the page.
     pub fn speed(&self) -> f32 {
         self.moves.as_ref().map_or(0.0, |it| it.speed)
