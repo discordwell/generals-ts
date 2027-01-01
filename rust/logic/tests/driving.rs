@@ -64,8 +64,8 @@ fn field(order: Order) -> Field {
     let tank = thing("tank", KindOfType::KINDOF_VEHICLE, locomotor(LocomotorAppearance::LOCO_TREADS, 1.2));
     let truck = thing("truck", KindOfType::KINDOF_VEHICLE, locomotor(LocomotorAppearance::LOCO_WHEELS_FOUR, 2.0));
     let man = thing("man", KindOfType::KINDOF_INFANTRY, locomotor(LocomotorAppearance::LOCO_LEGS_TWO, 0.7));
-    let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
-    let [team, enemies] = [0, 1].map(|m_player| w.now(Obj::default(), |w| w.add_free(Team { m_id: m_player as u32 + 1, m_player, ..Default::default() })));
+    let w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let [team, enemies] = [0, 1].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.unwrap());
     Field { w, tank, truck, man, team, enemies }
 }
 fn at(x: Real, y: Real) -> Coord3D {

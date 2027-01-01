@@ -28,7 +28,7 @@ use math::trig::{Cos, Sin, normalizeAngle};
 use math::vector3::Vector3;
 use std::sync::Arc;
 use text::AsciiString;
-use world::{BehaviorModule, Idx, W};
+use world::{BehaviorModule, Idx, Now, W};
 use xfer::State;
 
 const VALID_DIRVECTOR: i32 = 1;
@@ -344,6 +344,26 @@ impl Object {
     }
     pub fn isMobile(w: &W, this: Obj) -> bool {
         !Self::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE) && !w[this].m_disabledMask.any()
+    }
+    // ---- in which areas of the map's scripts it is
+
+    /// In this frame or in the one before, in which things moved after the scripts had looked.
+    pub fn didEnterOrExit(w: &Now, this: Obj) -> bool {
+        let when = w[this].m_more.map_or(0, |more| w[more].m_enteredOrExitedFrame);
+        !Self::isKindOf(w, this, KindOfType::KINDOF_INERT) && when + frames(w, 1) >= w.getFrame() && when <= w.getFrame()
+    }
+    fn hasArea(w: &Now, this: Obj, pTrigger: PolygonTriggerRef, is: impl Fn(&TTriggerInfo) -> bool) -> bool {
+        let Some(more) = w[this].m_more.map(|more| &w[more]) else { return false };
+        more.m_triggerInfo[..more.m_numTriggerAreasActive as usize].iter().any(|info| info.pTrigger == pTrigger && is(info))
+    }
+    pub fn didEnter(w: &Now, this: Obj, pTrigger: PolygonTriggerRef) -> bool {
+        Self::didEnterOrExit(w, this) && Self::hasArea(w, this, pTrigger, |info| info.entered != 0)
+    }
+    pub fn didExit(w: &Now, this: Obj, pTrigger: PolygonTriggerRef) -> bool {
+        Self::didEnterOrExit(w, this) && Self::hasArea(w, this, pTrigger, |info| info.exited != 0)
+    }
+    pub fn isInside(w: &Now, this: Obj, pTrigger: PolygonTriggerRef) -> bool {
+        Self::hasArea(w, this, pTrigger, |info| info.isInside != 0)
     }
     /// The answer of the ground is a question to a crate above: see calls.rs.
     pub fn getHeightAboveTerrain(w: &W, this: Obj) -> Real {

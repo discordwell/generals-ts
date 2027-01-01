@@ -56,9 +56,6 @@ pub fn newGame(w: &mut World, sides: &[Side]) {
         let index = i as u8;
         let money = [side.money, template.m_money, defaultMoney].into_iter().find(|money| *money != 0).unwrap_or(0);
         let hasColor = |color: i32| if color != 0 { color } else { template.m_preferredColor.getAsInt() | 0xff00_0000_u32 as i32 };
-        let name = [b"team", &side.name[..]].concat();
-        let team = Team { m_id: i as u32 + 1, m_player: index, m_name: name[..].into(), ..Default::default() };
-        let team = w.add_free(team);
         let player = Player {
             m_playerIndex: index,
             m_playerName: side.name.clone(),
@@ -75,8 +72,6 @@ pub fn newGame(w: &mut World, sides: &[Side]) {
             m_nightColor: hasColor(side.nightColor),
             m_money: Money { m_money: if i == 0 { 0 } else { money } },
             m_handicap: side.handicap.clone().unwrap_or(template.m_handicap.clone()),
-            m_defaultTeam: Some(team),
-            m_teams: vec![team],
             m_observer: template.m_observer,
             m_isPlayerDead: template.m_observer, // observers are dead
             ..Default::default()
@@ -85,19 +80,33 @@ pub fn newGame(w: &mut World, sides: &[Side]) {
         list.m_allies.push(Players::of(index));
         let others = Players(((1 << sides.len()) - 1) & !1 & !Players::of(index).0);
         list.m_enemies.push(if i == 0 { Players::NONE } else { others });
+        list.m_neutrals.push(Players::NONE);
         list.m_teamRelations.push(Default::default())
     }
     let players = list.m_players.clone();
     w.put(list);
+    w.put(TeamFactory::default());
     for player in players {
-        w.now(player, |w| Player::resetRank(w, player))
+        w.now(player, |w| {
+            let name = [b"team", &w[player].m_playerName[..]].concat();
+            let team = addTeam(w, None, name[..].into(), w[player].m_playerIndex);
+            w[player].m_defaultTeam = Some(team);
+            Player::resetRank(w, player)
+        })
     }
 }
-/// One more team for a player: a map has them, and a saved game.
-pub fn addTeam(w: &mut Now, id: u32, name: AsciiString, player: u8) -> Idx<Team> {
-    let team = w.add_free(Team { m_id: id, m_player: player, m_name: name, ..Default::default() });
-    let player = getNthPlayer(w, player);
-    w[player].m_teams.push(team);
+/// One more team for a player, the only one of its kind.
+pub fn addTeam(w: &mut Now, id: Option<u32>, name: AsciiString, player: u8) -> Idx<Team> {
+    let kind = TeamPrototype {
+        m_id: w.the::<TeamFactory>().m_uniqueTeamPrototypeID + 1,
+        m_name: name,
+        m_isSingleton: true,
+        m_owningPlayer: player,
+        ..Default::default()
+    };
+    let kind = TeamFactory::addPrototype(w, kind);
+    let team = TeamFactory::addTeam(w, kind, id);
+    (w[team].m_active, w[team].m_created) = (true, true);
     team
 }
 
@@ -106,35 +115,6 @@ pub fn updatePlayers(w: &mut World) {
     for player in w.the::<PlayerList>().m_players.clone() {
         if w[player].m_energy.m_powerSabotagedTillFrame != 0 {
             w.now(player, |w| Energy::checkSabotage(w, player))
-        }
-    }
-}
-
-/// Behind a loaded game, and whenever somebody has said anew to whom the teams belong: who is in which team, which teams are whose, and the power that their buildings give, which no saved game has either.
-pub fn settleTeams(w: &mut World) {
-    let (teams, mut objects): (Vec<Idx<Team>>, Vec<Obj>) = (w.all().collect(), w.all().collect());
-    let players = w.the::<PlayerList>().m_players.clone();
-    for player in &players {
-        w[*player].m_teams.clear();
-        (w[*player].m_energy.m_energyProduction, w[*player].m_energy.m_energyConsumption) = (0, 0)
-    }
-    let mut teams: Vec<(u32, Idx<Team>)> = teams.into_iter().map(|team| (w[team].m_id, team)).collect();
-    teams.sort_by_key(|(id, _)| *id);
-    for (_, team) in teams {
-        w[team].m_members.clear();
-        let player = players[w[team].m_player as usize];
-        w[player].m_teams.push(team)
-    }
-    // Who came first is the first: by their numbers.
-    objects.sort_by_key(|object| w.number(*object));
-    for object in objects {
-        if let Some(team) = w[object].m_team {
-            w[team].m_members.push(object);
-            w.now(object, |w| {
-                if !w[object].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
-                    Object::friend_adjustPowerForPlayer(w, object, true)
-                }
-            })
         }
     }
 }

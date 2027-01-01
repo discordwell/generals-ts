@@ -19,6 +19,8 @@
 //! Translated to Rust and changed: GameState.cpp: the blocks of a saved game.
 
 use crate::gamelogic::*;
+use crate::playerlist::{PLAYERS, loadPlayers, loadSides, savePlayers};
+use crate::teamfactory::{TEAM_FACTORY, loadTeams, saveTeams};
 use crate::*;
 use ground::TerrainLogic;
 use object::ones;
@@ -97,6 +99,11 @@ impl SavedGame {
         }
         Ok(Some(ground))
     }
+    /// With the blocks of another file before its own: what src/rust/beside.ts has written of the same game.
+    pub fn beside(mut self, other: SavedGame) -> SavedGame {
+        self.blocks.splice(0..0, other.blocks);
+        self
+    }
     pub fn block(&self, name: &[u8]) -> Option<&[u8]> {
         self.blocks.iter().find(|(it, _)| equalNoCase(it, name)).map(|(_, data)| &data[..])
     }
@@ -106,8 +113,8 @@ impl SavedGame {
 #[derive(Clone, Default)]
 pub struct Kept {
     pub game: SavedGame,
-    /// Of the block of GameLogic what stands behind the objects
-    pub behindObjects: Vec<u8>,
+    /// Of the block of GameLogic the areas of the map, until the ground has them
+    pub areas: Vec<u8>,
     pub unknown: Unknown,
 }
 impl One for Kept {
@@ -116,12 +123,12 @@ impl One for Kept {
 impl State for Kept {
     fn put(&self, to: &mut Vec<u8>) {
         self.game.blocks.put(to);
-        self.behindObjects.put(to);
+        self.areas.put(to);
         self.unknown.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.game.blocks.take(from)?;
-        self.behindObjects.take(from)?;
+        self.areas.take(from)?;
         self.unknown.take(from)
     }
 }
@@ -142,13 +149,16 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     prepare(&mut w);
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
-    let behindObjects = loadGameLogic(&mut w, &mut names, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;
+    loadSides(&mut w, &names.rules.clone(), &game)?;
+    loadTeams(&mut w, &mut names, &game)?;
+    loadPlayers(&mut w, &mut names, &game)?;
+    let areas = loadGameLogic(&mut w, &mut names, &game, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;
     if let Some(client) = game.block(b"CHUNK_GameClient") {
         gameclient::loadConditions(&mut w, client)?
     }
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());
-    w.put(Kept { game, behindObjects, unknown: names.unknown });
+    w.put(Kept { game, areas, unknown: names.unknown });
     Ok(w)
 }
 /// GameState::saveGame. So far of a game that was loaded, since the other blocks come from there.
@@ -156,7 +166,15 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
     let kept = w.the::<Kept>().clone();
     let mut names = namesOf(w, rules);
     let mut game = kept.game;
-    let logic = saveGameLogic(w, &mut names, &kept.behindObjects)?;
+    let logic = saveGameLogic(w, &mut names, &game, kept.areas)?;
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| *data = logic.clone());
+    if game.block(b"CHUNK_Sides").is_some() {
+        let players = savePlayers(w, &mut names)?;
+        game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, PLAYERS)).for_each(|(_, data)| *data = players.clone())
+    }
+    if game.block(b"CHUNK_Teams").is_some() {
+        let teams = saveTeams(w, &mut names)?;
+        game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, TEAM_FACTORY)).for_each(|(_, data)| *data = teams.clone())
+    }
     game.write()
 }

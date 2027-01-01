@@ -804,11 +804,11 @@ pub(crate) mod fire {
         }
         let victim = T::machine(w, this).getGoalObject(w, this);
         if let (Some(victim), Some(team)) = (victim, w[me].m_team)
-            && Team_attacksCommonTarget(w, team)
+            && Team::getTemplateInfo(w, team).m_attackCommonTarget
         {
             w.then(rank::ORDER, me, move |w| {
-                if w.findObjectByID(w[team].m_teamTargetObject).is_none() {
-                    w[team].m_teamTargetObject = w.getID(victim)
+                if Team_getTeamTargetObject(w, team).is_none() {
+                    Team_setTeamTargetObject(w, team, Some(victim))
                 }
             })
         }
@@ -1037,8 +1037,8 @@ impl AIAttackState {
             if w[victim].m_team != w[this].m_victimTeam && Object::getRelationship(w, me, victim) != Relationship::ENEMIES {
                 forgetGoal(w, ai);
                 let id = w.getID(victim);
-                if let Some(team) = w[me].m_team.filter(|team| w[*team].m_teamTargetObject == id) {
-                    w.then(rank::ORDER, me, move |w| w[team].m_teamTargetObject = ObjectID::INVALID_ID)
+                if let Some(team) = w[me].m_team.filter(|team| w[*team].m_commonAttackTarget == id) {
+                    w.then(rank::ORDER, me, move |w| Team_setTeamTargetObject(w, team, None))
                 }
                 AIInterface::notifyVictimIsDead(w, ai); // well, not "dead", but longer attackable
                 return Failure;

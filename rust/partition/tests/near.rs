@@ -69,7 +69,7 @@ impl Field {
         let mut w = logic::begin(order, 3, Arc::new(rules), PLAYERS as usize, Arc::new(Threads::new(threads)));
         w.put(ModuleClasses::new(&logic::MODULES.iter().copied().chain([FEELS]).collect::<Vec<_>>()));
         w.knows(&[Feels::INFO]);
-        let teams: Vec<_> = (0..PLAYERS as u8).map(|player| w.add_free(Team { m_id: player as u32 + 1, m_player: player, ..Default::default() })).collect();
+        let teams: Vec<_> = (0..PLAYERS as u8).map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.unwrap()).collect();
         let mut f = Field { w, all: Vec::new(), chance: 12345 };
         for (kind, template) in templates.into_iter().enumerate() {
             for i in 0..MANY[kind] {

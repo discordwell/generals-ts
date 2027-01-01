@@ -364,11 +364,12 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
 | `damage`, `weapons` | The areas, each with its first modules: bodies, death and merit; whom a shot hits |
 | `contain` | Being inside of something: houses with their windows, transports, tunnels and caves, healing places, what rides on a tank or a helicopter, bikes, parachutes, mobs; who may go in, and the door |
-| `players` | Players, teams, money, power, score, ranks and sciences, upgrades and who has lost; whose somebody is, and what comes with it when he changes hands. `newGame` begins a game, `settleTeams` comes behind a loaded one |
+| `players` | Players, teams, money, power, score, ranks and sciences, upgrades and who has lost; whose somebody is, and what comes with it when he changes hands. `newGame` begins a game |
 | `economy` | What one may build and where, selling, dozers and workers, production and its doors, docks, trucks and supplies |
 | `air` | What flies: airfields with their hangars and runways, and who takes off and lands there |
 | `thing` | What every object does, so far little more than being disabled |
 | `small` | What many have and is small: who hides and who finds him, healing, buildings that repair themselves, oil, speaker towers, upgrades and what each changes, crates of all kinds with saboteurs, hijackers and pilots, what happens when something is made. Rails and bridges have only their fields |
+| `teams` | Teams of scripts and computer players: the kinds that a map has, how one is made, filled, sent off and ended, and the scripts that hang on it |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |

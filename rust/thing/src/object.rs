@@ -78,7 +78,9 @@ impl Object {
         w[this].m_singleUseCommandUsed.xfer(xfer)?;
         each(&mut w[this].m_disabledTillFrame, xfer)?;
         // OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
-        w[this].m_team = team;
+        if isLoading {
+            Object_restoreTeam(w, this, team)
+        }
         w[this].m_smcUntil.xfer(xfer)?;
         w[this].m_experienceTracker.xfer(xfer)?;
         w[this].m_containedBy.xfer(xfer)?;
@@ -181,8 +183,14 @@ impl Object {
                 weapon = Some(w.add(Weapon::default(), this));
                 w[this].m_weaponSet.m_weapons[slot] = weapon
             }
-            if let Some(weapon) = weapon.filter(|_| hasWeaponInSlot) {
-                Snapshot::xfer(&mut w[weapon], xfer)?
+            match weapon {
+                Some(weapon) if hasWeaponInSlot => Snapshot::xfer(&mut w[weapon], xfer)?,
+                // A fault of the original: a dozer begins with what clears mines, and has it still after loading when he was at work and had put it away.
+                Some(weapon) => {
+                    w[this].m_weaponSet.m_weapons[slot] = None;
+                    w.give_back(weapon)
+                }
+                None => {}
             }
         }
         let set = &mut w[this].m_weaponSet;

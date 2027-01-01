@@ -13,7 +13,7 @@ use xfer::{XferLoad, XferSave};
 fn with(module: &ModuleTemplate, inside: &str, order: Order) -> (World, Obj, Arc<Rules>) {
     let mut rules = Rules::default();
     let word = if module.interfaces() & ModuleInterfaceType::MODULEINTERFACE_BODY.0 != 0 { "Body" } else { "Behavior" };
-    let text = format!("Object Thing\n  {word} = {} ModuleTag_01\n{inside}  End\nEnd\n", module.name);
+    let text = format!("Weapon Gun\nEnd\nObject Thing\n  {word} = {} ModuleTag_01\n{inside}  End\nEnd\n", module.name);
     INI::new(text.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
     let template = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Thing").unwrap());
@@ -67,4 +67,23 @@ fn a_unit_has_the_turrets_that_its_data_name() {
         let ai = w[object].m_ai.unwrap();
         assert_eq!(w[ai].m_turretAI.iter().flatten().count(), count)
     }
+}
+
+/// A dozer begins with what clears mines, and has none while he is at work.
+#[test]
+fn a_weapon_that_the_file_does_not_have_is_gone() {
+    let module = findModuleTemplate(b"ActiveBody", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    let (mut w, object, rules) = with(module, "", Order::Exact);
+    let bytes = saved(&mut w, object, &rules);
+    let gun = rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(b"Gun").unwrap());
+    w.now(object, |w| {
+        let weapon = w.add(Weapon { m_template: gun, ..Default::default() }, object);
+        w[object].m_weaponSet.m_weapons[0] = Some(weapon)
+    });
+    assert!(saved(&mut w, object, &rules) != bytes);
+    let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+    let result = w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names }));
+    assert_eq!((result, from.position()), (Ok(()), bytes.len()));
+    assert!(w[object].m_weaponSet.m_weapons.iter().all(|weapon| weapon.is_none()));
+    assert!(saved(&mut w, object, &rules) == bytes)
 }

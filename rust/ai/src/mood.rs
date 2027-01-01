@@ -145,8 +145,8 @@ impl AIUpdateInterface {
         if calledByAI {
             // Check if team auto targets same victim.
             if let Some(team) = w[me].m_team
-                && Team_attacksCommonTarget(w, team)
-                && let Some(teamVictim) = w.findObjectByID(w[team].m_teamTargetObject)
+                && Team::getTemplateInfo(w, team).m_attackCommonTarget
+                && let Some(teamVictim) = Team_getTeamTargetObject(w, team)
             {
                 // Make sure we can attack the team victim.  Mixed teams can acquire aircraft, and units like toxin tractors shouldn't acquire aircraft.
                 let result =

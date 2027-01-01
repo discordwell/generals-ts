@@ -148,6 +148,13 @@ impl Saved for UnicodeString {
     }
 }
 
+/// One behind the other
+impl<A: Saved, B: Saved> Saved for (A, B) {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {
+        self.0.xfer(xfer)?;
+        self.1.xfer(xfer)
+    }
+}
 /// xferSTLObjectIDVector and its like: a version, a count and the elements.
 impl<T: Saved + Default> Saved for Vec<T> {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> Result<()> {

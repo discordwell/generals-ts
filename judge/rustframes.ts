@@ -46,14 +46,14 @@ function read(path: string): Map<number, Frame> {
 }
 
 try {
-  const [theirs, ours] = [join(out, 'ts.txt'), join(out, 'rust.txt')]
+  const [theirs, ours, beside] = [join(out, 'ts.txt'), join(out, 'rust.txt'), join(out, 'beside')]
   const detail = `${last}-${last}`
-  execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', `load ${resolve(file)}`, '--last', `${last}`, '--detail', detail, '--dump', theirs, '--turns', values.turns, '--parts', values.parts, '--holes', values.holes], { stdio: ['ignore', 'ignore', 'inherit'] })
+  execFileSync(process.execPath, [join(root, 'judge/port.ts'), game, '--start', `load ${resolve(file)}`, '--last', `${last}`, '--detail', detail, '--dump', theirs, '--beside', beside, '--turns', values.turns, '--parts', values.parts, '--holes', values.holes], { stdio: ['ignore', 'ignore', 'inherit'] })
   const a = read(theirs)
   const loaded = [...a.values()][0]!
   const generals = resolve(game, 'ZH_Generals')
   // While it loads, this engine draws random numbers: the other one draws as many.
-  const said = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'frames', resolve(file), `last=${last}`, `detail=${detail}`, `dump=${ours}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${loaded.head.split(' ')[3]}`],
+  const said = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'frames', resolve(file), `beside=${beside}`, `last=${last}`, `detail=${detail}`, `dump=${ours}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, `draws=${loaded.head.split(' ')[3]}`],
     { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   const b = read(ours)
   for (const [number, { head, things }] of b) {

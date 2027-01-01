@@ -35,7 +35,7 @@ impl Object {
         let isFree = team.is_none_or(|team| w[Team::getControllingPlayer(w, team)].isPlayerActive());
         let team = if isFree { team } else { w[getNthPlayer(w, 0)].m_defaultTeam };
         Self::setTemporaryTeam(w, this, team);
-        let name = team.map(|team| w[team].m_name.clone()).unwrap_or_default();
+        let name = team.map(|team| Team::getName(w, team).clone()).unwrap_or_default();
         if let Some(more) = w[this].m_more {
             w[more].m_originalTeamName = name
         }
@@ -62,7 +62,7 @@ impl Object {
             Self::becomingTeamMember(w, this, new, true);
             joinBattlePlans(w, this, new, true, restoring);
             // now, adjust the attitude of the unit to its new team.
-            let attitude = w[new].m_initialTeamAttitude;
+            let attitude = Team::getTemplateInfo(w, new).m_initialTeamAttitude;
             if let Some(ai) = w[this].m_ai {
                 w[ai].m_attitude = attitude
             }

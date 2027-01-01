@@ -22,8 +22,8 @@
 //! comes: so it finds him at once.
 
 use crate::*;
+use economy::BuildAssistant;
 use enums::{KindOfType, ObjectID, ObjectStatusTypes};
-use logic::GameLogic;
 use math::basetype::ICoord2D;
 use object::*;
 use rules::Rules;
@@ -32,7 +32,7 @@ use std::sync::Arc;
 use text::{AsciiString, shown};
 use thing::ObjectMembers;
 use world::World;
-use xfer::{Error, Result, Saved, Xfer, XferLoad, XferSave, xferVersion};
+use xfer::{Error, Result, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, xferVersion};
 
 /// Where an object's block lies, and what has to be known of it before it can be made
 struct Head<'a> {
@@ -74,8 +74,8 @@ fn heads<'a>(bytes: &'a [u8], xfer: &mut XferLoad<'a>) -> Result<Vec<Head<'a>>> 
     Ok(all)
 }
 
-/// The block of GameLogic. What stands behind the objects comes back as it is.
-pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> Result<Vec<u8>> {
+/// The block of GameLogic. The areas of the map come back as they are.
+pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, bytes: &[u8]) -> Result<Vec<u8>> {
     let mut xfer = XferLoad::new(bytes);
     xferVersion(&mut xfer, 10)?;
     let mut frame = 0u32;
@@ -83,11 +83,12 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
     let heads = heads(bytes, &mut xfer)?;
     w.frame = frame;
 
-    // Teams, until the block of TeamFactory brings them
-    let teams: BTreeMap<u32, ()> = heads.iter().map(|head| (head.team, ())).collect();
-    for id in teams.into_keys().filter(|id| *id != 0) {
-        let team = w.now(Obj::default(), |w| w.add_free(Team { m_id: id, ..Default::default() }));
-        names.addTeam(team, id)
+    // Without the block of our own that says which teams there are they are nobody's, each with its number.
+    for id in heads.iter().map(|head| head.team) {
+        if id != 0 && !names.hasTeam(id) {
+            let team = w.now_nobody(|w| players::addTeam(w, Some(id), Default::default(), 0));
+            names.addTeam(team, id)
+        }
     }
     // In the order of their IDs, since the numbers of who comes only go up
     let mut order: Vec<&Head> = heads.iter().collect();
@@ -104,10 +105,14 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
         names.addObject(object, ObjectID(head.id as i32));
         objects.push(object)
     }
+    // In the original each is made, as the neutral player's, just before its block is read: that is the order of who is in a team.
+    let nobodys = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+    w.now_nobody(|w| objects.iter().rev().for_each(|object| Object_restoreTeam(w, *object, None)));
     w.the_mut::<GameLogic>().objects = objects;
 
     for head in &heads {
         let Some(object) = w.find::<Object>(head.id) else { return Err(Error("two objects with one ID")) };
+        w.now(object, |w| Object_restoreTeam(w, object, nobodys));
         let mut from = XferLoad::new(head.block);
         w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names })).map_err(|error| whose(w, object, error))?;
         if from.position() != head.block.len() {
@@ -134,9 +139,10 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
         let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
         w.restoreTurns(&turns)
     });
-    players::settleTeams(w);
     logic::settle(w);
-    Ok(bytes[xfer.position()..].to_vec())
+    let mut areas = Vec::new();
+    xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
+    if xfer.position() == bytes.len() { Ok(areas) } else { Err(Error("a block of GameLogic of which not all was read")) }
 }
 /// The path finder knows what stands on the map, and who is where, before anybody asks it for the cells to which he goes.
 fn layOutMap(w: &mut World, list: &[Obj]) {
@@ -157,6 +163,83 @@ fn layOutMap(w: &mut World, list: &[Obj]) {
         })
     }
 }
+/// CampaignManager has a block of its own, and here it stands once more.
+fn campaign(game: &SavedGame) -> &[u8] {
+    game.block(b"CHUNK_Campaign").unwrap_or_default()
+}
+fn xferBehindObjects(w: &mut World, campaign: &[u8], areas: &mut Vec<u8>, xfer: &mut Linked) -> Result<()> {
+    let isLoading = xfer.getXferMode() == XferMode::XFER_LOAD;
+    let mut again = campaign.to_vec();
+    if !again.is_empty() {
+        xfer.xferImplementation(&mut again)?
+    }
+    if again != campaign {
+        return Err(Error("another campaign than that of its own block"));
+    }
+    // CaveSystem
+    xferVersion(xfer, 1)?;
+    let logic = w.the_mut::<GameLogic>();
+    let mut caves = logic.m_tunnelTrackerVector.len() as u16;
+    caves.xfer(xfer)?;
+    logic.m_tunnelTrackerVector.resize(caves as usize, TunnelTracker::default());
+    logic.m_tunnelTrackerVector.iter_mut().try_for_each(|it| Snapshot::xfer(it, xfer))?;
+    logic.m_isScoringEnabled.xfer(xfer)?;
+    if isLoading {
+        *areas = readAreas(xfer)?
+    } else {
+        xfer.xferImplementation(areas)?
+    }
+    logic.m_rankLevelLimit.xfer(xfer)?;
+    counted::<i32, _>(&mut w.the_mut::<BuildAssistant>().m_sellList, xfer)?;
+    let logic = w.the_mut::<GameLogic>();
+    endedByNoName(&mut logic.m_thingTemplateBuildableOverrides, xfer)?;
+    logic.m_showBehindBuildingMarkers.xfer(xfer)?;
+    logic.m_drawIconUI.xfer(xfer)?;
+    logic.m_showDynamicLOD.xfer(xfer)?;
+    logic.m_scriptHulkMaxLifetimeOverride.xfer(xfer)?;
+    endedByNoName(&mut logic.m_controlBarOverrides, xfer)?;
+    logic.m_rankPointsToAddAtGameStart.xfer(xfer)?;
+    logic.m_superweaponRestriction.xfer(xfer)
+}
+/// Pairs by name, the last one behind an empty name
+fn endedByNoName<T: Saved + Default>(all: &mut BTreeMap<AsciiString, T>, xfer: &mut dyn Xfer) -> Result<()> {
+    if xfer.getXferMode() == XferMode::XFER_LOAD {
+        all.clear();
+        loop {
+            let (mut name, mut value) = (AsciiString::default(), T::default());
+            name.xfer(xfer)?;
+            if name.is_empty() {
+                return Ok(());
+            }
+            value.xfer(xfer)?;
+            all.insert(name, value);
+        }
+    }
+    for (name, value) in all {
+        name.clone().xfer(xfer)?;
+        value.xfer(xfer)?
+    }
+    AsciiString::default().xfer(xfer)
+}
+/// The polygon triggers as they are: how many, and of each its number, its points, where it lies and how far it goes
+fn readAreas(xfer: &mut dyn Xfer) -> Result<Vec<u8>> {
+    let mut all = Vec::new();
+    let mut read = |size: usize| -> Result<u32> {
+        let from = all.len();
+        all.resize(from + size, 0);
+        if size > 0 {
+            xfer.xferImplementation(&mut all[from..])?
+        }
+        Ok(all[from..].iter().take(4).rev().fold(0, |number, byte| number << 8 | *byte as u32))
+    };
+    for _ in 0..read(4)? {
+        read(4 + 1)?;
+        let points = read(4)?;
+        read(points as usize * 12 + 16 + 4 + 1)?;
+    }
+    Ok(all)
+}
+
 /// The words of an Error stay as long as the program, so who it was goes to the console.
 fn whose(w: &mut World, object: Obj, error: Error) -> Error {
     let name = w.now(object, |w| shown(&Object::getTemplate(w, object).m_nameString));
@@ -175,7 +258,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     names
 }
 /// The objects as the original has them in its list: who came last is the first.
-pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, behindObjects: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, mut areas: Vec<u8>) -> Result<Vec<u8>> {
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     let mut xfer = XferSave::default();
     xferVersion(&mut xfer, 10)?;
@@ -206,8 +289,6 @@ pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, behindObjects: &[u
         w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut xfer, names })).map_err(|error| whose(w, object, error))?;
         xfer.endBlock()?
     }
-    if !behindObjects.is_empty() {
-        xfer.xferImplementation(&mut behindObjects.to_vec())?
-    }
+    xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
     Ok(xfer.data)
 }

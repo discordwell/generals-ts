@@ -3,6 +3,7 @@
 mod activebody;
 mod ai;
 mod aipathfind;
+mod aiplayer;
 mod aistatemachine;
 mod aiupdate;
 mod bodymodule;
@@ -18,6 +19,7 @@ mod diemodule;
 mod distance;
 mod dockupdate;
 mod exit;
+mod gamelogic;
 mod holes;
 mod locomotor;
 mod machine;
@@ -36,6 +38,7 @@ mod specialpowermodule;
 mod specialpowerupdatemodule;
 mod statemachine;
 mod stealthupdate;
+mod team;
 mod turretai;
 mod upgrademodule;
 mod weapon;
@@ -43,6 +46,7 @@ mod weaponset;
 pub use activebody::*;
 pub use ai::*;
 pub use aipathfind::*;
+pub use aiplayer::*;
 pub use aistatemachine::*;
 pub use aiupdate::*;
 pub use bodymodule::*;
@@ -58,6 +62,7 @@ pub use diemodule::*;
 pub use distance::*;
 pub use dockupdate::*;
 pub use exit::*;
+pub use gamelogic::*;
 pub use holes::*;
 pub use locomotor::*;
 pub use machine::*;
@@ -76,6 +81,7 @@ pub use specialpowermodule::*;
 pub use specialpowerupdatemodule::*;
 pub use statemachine::*;
 pub use stealthupdate::*;
+pub use team::*;
 pub use turretai::*;
 pub use upgrademodule::*;
 pub use weapon::*;
@@ -107,6 +113,7 @@ pub mod ones {
     pub const VICTORY_CONDITIONS: usize = 20;
     pub const BUILD_ASSISTANT: usize = 21;
     pub const CAVE_SYSTEM: usize = 22;
+    pub const TEAM_FACTORY: usize = 23;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

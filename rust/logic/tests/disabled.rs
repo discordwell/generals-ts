@@ -35,8 +35,8 @@ fn a_power_waits_while_its_thing_is_disabled_and_the_rider_is_disabled_too() {
         let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
         let begin = w.frame;
         let (ship, rider) = w.now(Obj::default(), |w| {
-            let team = w.add_free(Team { m_id: 1, ..Default::default() });
-            let (ship, rider) = (TheThingFactory_newObject(w, ship, Some(team)), TheThingFactory_newObject(w, rider, Some(team)));
+            let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+            let (ship, rider) = (TheThingFactory_newObject(w, ship, team), TheThingFactory_newObject(w, rider, team));
             let inside = w[ship].m_contain.unwrap();
             OpenContain::addToContain(w, inside, rider);
             (ship, rider)

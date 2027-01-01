@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: ScoreKeeper.cpp. While nobody has said that points do not count, they do (GameLogic::isScoringEnabled is a script's).
+//! Translated to Rust and changed: ScoreKeeper.cpp.
 
 use bitflags::KindOfMaskType;
 use enums::{KindOfType, ObjectStatusTypes};
@@ -33,7 +33,7 @@ enum Counts {
 /// `kind`: KINDOF_SCORE_CREATE for what is built, KINDOF_SCORE_DESTROY for what is lost
 fn counts(w: &W, obj: Obj, kind: KindOfType) -> Counts {
     let is = |kinds: &[KindOfType]| Object::getTemplate(w, obj).m_kindof.testForAll(KindOfMaskType::of(kinds.iter().copied()));
-    let counts = is(&[KindOfType::KINDOF_SCORE]) || is(&[kind]);
+    let counts = w.the::<GameLogic>().m_isScoringEnabled && (is(&[KindOfType::KINDOF_SCORE]) || is(&[kind]));
     match counts {
         true if is(&[KindOfType::KINDOF_STRUCTURE]) => Counts::Building,
         true if is(&[KindOfType::KINDOF_INFANTRY]) || is(&[KindOfType::KINDOF_VEHICLE]) => Counts::Unit,

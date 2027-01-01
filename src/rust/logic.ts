@@ -14,6 +14,7 @@ import { forgetSmokes, readDying } from './dying.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
+import { BESIDE } from './beside.ts'
 import { hear, readMore, readPowers, silence } from './seen.ts'
 import { seeBonus, seeDisguise, seeSmall, seeStatus, shimmer } from './small.ts'
 
@@ -245,11 +246,7 @@ export class RustLogic {
     handGround(to)
 
     const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
-    to.list(players, player => handPlayer(to, player, players))
-    const teams = new Set<Team>()
-    for (const player of players) teams.add(player.getDefaultTeam()!)
-    for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) if (thing.getTeam()) teams.add(thing.getTeam()!)
-    to.list([...teams], team => to.int(team.getID(), team.getControllingPlayer()!.getPlayerIndex()))
+    to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
     to.int(G.TheVictoryConditions!.m_victoryConditions)
     return to.done()
   }
@@ -340,7 +337,7 @@ export class RustLogic {
     const id = words.int, mask = words.int
     let thing = logic.findObjectByID(id)
     if (mask & NEW) {
-      const template = this.templates[words.int]!, team = G.TheTeamFactory!.findTeamByID(words.int), maker = words.int
+      const template = this.templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
       logic.setObjectIDCounter(id)
       thing = G.TheThingFactory!.newObject(template, team)
       thing.setProducer(logic.findObjectByID(maker))
@@ -373,7 +370,7 @@ export class RustLogic {
       isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
     }
     if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
-    if (mask & TEAM) thing.setTeam(G.TheTeamFactory!.findTeamByID(words.int))
+    if (mask & TEAM) thing.setTeam(teamOf(words.int, words.int))
     if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
     if (mask & BUILT) {
       thing.setConstructionPercent(words.real)
@@ -543,24 +540,13 @@ function seeDefeat(this: Player): void {
   G.TheControlBar!.setControlBarSchemeByPlayerTemplate(G.ThePlayerTemplateStore!.findPlayerTemplate(G.TheNameKeyGenerator!.nameToKey('FactionObserver')))
 }
 
-/** `HandedPlayer` in handed.rs */
-function handPlayer(to: Bytes, player: Player, all: Player[]): void {
-  const names = (sciences: readonly ScienceType[]): void => to.list(sciences, science => to.ascii(G.TheNameKeyGenerator!.keyToName(science)))
-  to.ascii(G.TheNameKeyGenerator!.keyToName(player.getPlayerNameKey()))
-  to.ascii(player.getPlayerTemplate()?.getName() ?? '')
-  to.int(player.getPlayerType())
-  to.boolean(player.isSkirmishAIPlayer())
-  to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player))
-  to.boolean(player.m_isPlayerDead)
-  to.int(player.getPlayerColor(), player.getPlayerNightColor(), player.getMpStartIndex(), player.getDefaultTeam()!.getID())
-  to.list(all, that => to.int(player.getRelationship(that.getDefaultTeam())))
-  to.int(player.getMoney()!.countMoney())
-  names(player.m_sciences)
-  names(player.m_sciencesDisabled)
-  names(player.m_sciencesHidden)
-  to.int(player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown)
-  to.bits(player.m_upgradesCompleted)
-  to.int(player.m_radarCount, player.m_disableProofRadarCount, player.m_radarDisabled ? 1 : 0)
+/** The twin of a team: Rust makes new ones of the kinds that the map has. */
+function teamOf(id: number, kind: number): Team | null {
+  const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)
+  if (known || !prototype) return known
+  const made = factory.createTeamOnPrototype(prototype)
+  made.setID(id)
+  return made
 }
 
 /** What the game has made of its map: how high each point is, and the bridges */
@@ -586,7 +572,7 @@ function handGround(to: Bytes): void {
 }
 
 /** What Rust reads of a saved game. The others are the picture and the windows. */
-const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
+const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Campaign', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_GameClient', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
 
 /** The game as it stands, as GameState::xferSaveData writes it into a file, but kept nowhere. */
 function savedGame(): Uint8Array {
@@ -594,7 +580,7 @@ function savedGame(): Uint8Array {
   const file = new XferSave()
   try {
     XferDisk.files = new StoredFiles()
-    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = blocks.filter(({ blockName }) => BLOCKS.has(blockName))
+    state.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD] = [...BESIDE, ...blocks.filter(({ blockName }) => BLOCKS.has(blockName))]
     file.open('handed over')
     state.getSaveGameInfo().saveFileType = SaveFileType.SAVE_FILE_TYPE_NORMAL
     state.xferSaveData(file, SnapshotType.SNAPSHOT_SAVELOAD)

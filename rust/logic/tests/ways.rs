@@ -62,7 +62,7 @@ fn field(order: Order, threads: usize) -> Field {
     slots::TerrainLogic_getExtent.fill(extent);
     slots::TerrainLogic_getMaximumPathfindExtent.fill(extent);
     paths::newMap(&mut w);
-    let teams = [0, 1].map(|m_player| w.now(Obj::default(), |w| w.add_free(Team { m_id: m_player as u32 + 1, m_player, ..Default::default() })));
+    let teams = [0, 1].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.unwrap());
     Field { w, tank, man, house, teams }
 }
 impl Field {

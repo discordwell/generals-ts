@@ -185,8 +185,10 @@ impl Object {
                 SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)
             }
         }
-        // cells, the sight that it had, and its team
-        Object_onDeath(w, this)
+        Object_handlePartitionCellMaintenance(w, this);
+        if let Some(team) = w[this].m_team {
+            Team_notifyTeamOfObjectDeath(w, team)
+        }
     }
 
     pub fn scoreTheKill(w: &mut Now, this: Obj, victim: Obj) {

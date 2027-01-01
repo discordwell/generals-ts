@@ -201,6 +201,10 @@ fields! {
         m_nemesisTimestamp: u32, state;
     }
 }
+/// The groups that a player gives a number, and the one that is selected
+pub type Squad = Vec<ObjectID>;
+pub const NUM_HOTKEY_SQUADS: usize = 10;
+
 fields! {
     #[derive(Clone)]
     pub struct BattlePlanBonuses, state {
@@ -244,6 +248,10 @@ fields! {
         m_side: AsciiString, state;
         m_baseSide: AsciiString, state;
         m_playerType: PlayerType = PlayerType::PLAYER_COMPUTER, state;
+        /// Who plays for him, if he is a computer player
+        m_ai: Option<Idx<AIPlayer>>, state;
+        /// What he wants to build, the next one first
+        m_pBuildList: Vec<BuildListInfo>, state;
         /// It is played by an AISkirmishPlayer
         m_isSkirmishAI: bool, state;
         /// Its template says that one can play it: not the civilians, not who watches
@@ -279,8 +287,8 @@ fields! {
         m_skillPointsModifier: Real = 1.0, state;
 
         m_defaultTeam: Option<Idx<Team>>, state;
-        /// All teams that are his: the original has them below their prototypes, in the same order.
-        m_teams: Vec<Idx<Team>>, state;
+        /// The kinds of teams that he can have, in the order of the map's
+        m_playerTeamPrototypes: Vec<Idx<TeamPrototype>>, state;
         m_canBuildUnits: bool = true, state;
         m_canBuildBase: bool = true, state;
         m_observer: bool, state;
@@ -295,14 +303,18 @@ fields! {
         /// ResourceGatheringManager's: all that there are, whosever they are, in the order in which they have come
         m_supplyWarehouses: Vec<ObjectID>, state;
         m_supplyCenters: Vec<ObjectID>, state;
+        m_tunnelSystem: TunnelTracker, state;
         m_specialPowerReadyTimerList: Vec<SpecialPowerReadyTimerType>, state;
         m_battlePlanBonuses: Option<BattlePlanBonuses>, state;
         m_bombardBattlePlans: i32, state;
         m_holdTheLineBattlePlans: i32, state;
         m_searchAndDestroyBattlePlans: i32, state;
+        /// What the original saves of the general, and never shows
+        m_generalName: UnicodeString, state;
+        m_squads: [Squad; NUM_HOTKEY_SQUADS], state;
+        m_currentSelection: Squad, state;
         /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.
         m_foundBuilding: ObjectID, state;
-        m_tunnelSystem: TunnelTracker, state;
     }
 }
 class!(Player = classes::PLAYER, shared);
@@ -349,32 +361,14 @@ impl Player {
         // Nope, no matter how many you have, if I say no, you don't have it
         !(self.m_radarDisabled && self.m_disableProofRadarCount == 0) && self.m_radarCount > 0
     }
-    /// Can only be told apart from others' by who has it: everything that a player has, team by team and in each the newest first.
+    /// All teams that he has: one kind after the other, and of each kind the newest first.
+    pub fn teams<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Idx<Team>> + 'w {
+        w[this].m_playerTeamPrototypes.iter().flat_map(move |proto| w[*proto].m_teamInstances.iter().copied())
+    }
+    /// Everything that he has, team by team.
     pub fn objects<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Obj> + 'w {
-        w[this].m_teams.iter().flat_map(move |team| w[*team].m_members.iter().rev().copied())
+        Player::teams(w, this).flat_map(move |team| Team::members(w, team))
     }
-}
-
-fields! {
-    /// Things that belong together, and to one player. What scripts and computer players know of a team follows with them.
-    #[derive(Clone)]
-    pub struct Team, state {
-        m_id: u32, state;
-        /// Whose it is: the original asks its prototype.
-        m_player: u8, state;
-        m_name: AsciiString, state;
-        /// Who is in it. The newest is the last one here; the original's list begins with him.
-        m_members: Vec<Obj>, state;
-        m_teamTargetObject: ObjectID, state;
-        /// How it sees others, where a script has said that it sees them otherwise than its player does
-        m_teamRelations: BTreeMap<u32, Relationship>, state;
-        m_playerRelations: BTreeMap<u8, Relationship>, state;
-        m_initialTeamAttitude: AttitudeType, state;
-    }
-}
-class!(Team = classes::TEAM, shared);
-impl world::Pointed for Team {
-    const POINTED: xfer::Pointed = xfer::Pointed::Team;
 }
 
 /// ThePlayerList, and who thinks what of whom: sets, so that whoever asks for one among 64 does not go over all of them.
@@ -385,6 +379,8 @@ pub struct PlayerList {
     /// Whom each calls his ally, he himself among them, and whom his enemy. Who is in neither set he has nothing to do with.
     pub m_allies: Vec<Players>,
     pub m_enemies: Vec<Players>,
+    /// Who was said to be neutral. It is the same as nothing said, but a saved game tells them apart.
+    pub m_neutrals: Vec<Players>,
     /// m_teamRelations of each player, by the number of the team: what scripts have said
     pub m_teamRelations: Vec<BTreeMap<u32, Relationship>>,
     /// The first of all that `setTeamRelationship` and a team's own relations have: while there are none, nobody looks for them.
@@ -412,7 +408,8 @@ impl PlayerList {
     }
     pub fn setPlayerRelationship(&mut self, this: u8, that: u8, r: Relationship) {
         self.m_allies[this as usize].set(that, r == Relationship::ALLIES);
-        self.m_enemies[this as usize].set(that, r == Relationship::ENEMIES)
+        self.m_enemies[this as usize].set(that, r == Relationship::ENEMIES);
+        self.m_neutrals[this as usize].set(that, r == Relationship::NEUTRAL)
     }
 }
 impl world::One for PlayerList {
@@ -423,6 +420,7 @@ impl State for PlayerList {
         self.m_players.put(to);
         self.m_allies.put(to);
         self.m_enemies.put(to);
+        self.m_neutrals.put(to);
         self.m_teamRelations.put(to);
         self.m_hasTeamRelations.put(to)
     }
@@ -430,29 +428,12 @@ impl State for PlayerList {
         self.m_players.take(from)?;
         self.m_allies.take(from)?;
         self.m_enemies.take(from)?;
+        self.m_neutrals.take(from)?;
         self.m_teamRelations.take(from)?;
         self.m_hasTeamRelations.take(from)
     }
 }
 
-impl Team {
-    pub fn getControllingPlayer(w: &W, this: Idx<Team>) -> Idx<Player> {
-        w.the::<PlayerList>().getNthPlayer(w[this].m_player)
-    }
-    /// What this team thinks of that one: what a script has said of the two, or else what its player thinks of the other's.
-    #[inline]
-    pub fn getRelationship(w: &W, this: Idx<Team>, that: Idx<Team>) -> Relationship {
-        let list = w.the::<PlayerList>();
-        let (mine, his) = (&w[this], &w[that]);
-        if list.m_hasTeamRelations {
-            let said = mine.m_teamRelations.get(&his.m_id).or(mine.m_playerRelations.get(&his.m_player));
-            if let Some(r) = said.or(list.m_teamRelations[mine.m_player as usize].get(&his.m_id)) {
-                return *r;
-            }
-        }
-        list.getRelationship(mine.m_player, his.m_player)
-    }
-}
 impl Object {
     #[inline]
     pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {

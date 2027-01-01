@@ -53,7 +53,8 @@ struct Told {
     health: [u32; 2],
     status: u128,
     condition: u128,
-    team: u32,
+    /// The number of his team, and of its kind
+    team: (u32, u32),
     level: u32,
     built: [u32; 2],
     disabled: u128,
@@ -183,7 +184,7 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         health: bodyOf(w, object).map_or([0; 2], |body| [w[body].m_currentHealth, w[body].m_maxHealth].map(f32::to_bits)),
         status: it.m_status.0,
         condition: it.m_modelCondition.0,
-        team: it.m_team.map_or(0, |team| w[team].m_id),
+        team: it.m_team.map_or((0, 0), |team| (w[team].m_id, w[w[team].m_proto].m_id)),
         level: it.m_experienceTracker.m_currentLevel.0 as u32,
         built: [it.m_constructionPercent.to_bits(), it.m_builderID.0 as u32],
         disabled: it.m_disabledMask.0,
@@ -267,7 +268,7 @@ impl Twins {
                     to.extend(words)
                 }
             };
-            put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team, w[object].m_producerID.0 as u32]);
+            put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team.0, now.team.1, w[object].m_producerID.0 as u32]);
             put(now.inside != told.inside, has::INSIDE, &[now.inside]);
             put(now.transform != told.transform, has::PLACE, &now.transform);
             put(now.speed != told.speed, has::SPEED, &now.speed);
@@ -276,7 +277,7 @@ impl Twins {
             for (bit, now, told) in [(has::STATUS, now.status, told.status), (has::CONDITION, now.condition, told.condition)] {
                 put(now != told, bit, &[words(told & !now), words(now & !told)].concat())
             }
-            put(!isNew && now.team != told.team, has::TEAM, &[now.team]);
+            put(!isNew && now.team != told.team, has::TEAM, &[now.team.0, now.team.1]);
             put(now.level != told.level, has::LEVEL, &[now.level]);
             put(now.built != told.built, has::BUILT, &now.built);
             put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));

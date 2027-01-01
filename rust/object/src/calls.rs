@@ -23,6 +23,7 @@ use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
+use text::AsciiString;
 use world::{Idx, Mine, Now, W, World, calls};
 
 /// What becomes of somebody who wants out of something
@@ -48,8 +49,6 @@ calls! {
     // objects
     /// Of ActiveBody::setCorrectDamageState, when a building has no health left: as high as its rubble, for the cells and the path finder too.
     fn Object_becomeRubble(w: &mut Now, this: Obj);
-    /// Of onDie what comes behind the modules: handlePartitionCellMaintenance, and the team hears of it.
-    fn Object_onDeath(w: &mut Now, this: Obj);
     /// updateUpgradeModules, and the upgrade that a rank brings
     fn Object_giveVeterancyUpgrade(w: &mut Now, this: Obj, level: VeterancyLevel);
     /// Its driver is dead: nobody's, until somebody else gets in.
@@ -159,8 +158,6 @@ calls! {
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
     /// AttackPriorityInfo of a script: more than 0 if one of this kind may be attacked, the higher the sooner
     fn AttackPriorityInfo_getPriority(w: &W, info: AttackPriorityInfoRef, victim: Obj) -> i32 = 1;
-    /// A team that attacks one goal together
-    fn Team_attacksCommonTarget(w: &W, team: Idx<Team>) -> bool = false;
     fn StealthUpdate_isGrantedBySpecialPower(w: &W, this: Obj) -> bool = false;
     // what a death leaves behind
     /// Whoever attacks the one attacks the other from now on.
@@ -394,9 +391,30 @@ calls! {
     fn AIGroup_groupDoSpecialPowerAtLocation(w: &mut Now, group: &[Obj], specialPowerID: u32, location: &Coord3D, angle: Real, objectInWay: Option<Obj>, commandOptions: u32);
     fn AIGroup_groupDoSpecialPowerAtObject(w: &mut Now, group: &[Obj], specialPowerID: u32, target: Obj, commandOptions: u32);
     fn AIGroup_groupOverrideSpecialPowerDestination(w: &mut Now, group: &[Obj], spType: SpecialPowerType, loc: &Coord3D, cmdSource: CommandSourceType);
+    // teams
+    /// The one whom all of the team shall attack, as long as one can: not when he is hidden, dead, inside of somebody, or flies.
+    fn Team_getTeamTargetObject(w: &W, this: Idx<Team>) -> Option<Obj> = None;
+    /// Only teams of computer players attack together, and not those of an easy one.
+    fn Team_setTeamTargetObject(w: &mut Now, this: Idx<Team>, target: Option<Obj>);
+    /// One of its members has died: its script for that runs.
+    fn Team_notifyTeamOfObjectDeath(w: &mut Now, this: Idx<Team>);
+    // computer players
+    /// Player::getPlayerDifficulty
+    fn Player_getPlayerDifficulty(w: &W, this: Idx<Player>) -> GameDifficulty = GameDifficulty::DIFFICULTY_NORMAL;
+    /// This team is about to go: nobody builds or gathers it any more.
+    fn AIPlayer_aiPreTeamDestroy(w: &mut Now, player: Idx<Player>, team: Idx<Team>);
+    // scripts, each known by its name
+    fn ScriptEngine_getScript(w: &W, scriptName: &AsciiString) -> Option<ScriptHead> = None;
+    fn ScriptEngine_runScript(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
+    fn ScriptEngine_evaluateConditions(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>, player: Option<Idx<Player>>) -> bool = false;
+    /// friend_executeAction with the script's actions
+    fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
+    fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
     // players
     /// The object belongs to somebody else from now on: his power, his counts. Without a team when it goes for good.
     fn Object_setTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
+    /// The same while a saved game is read: what comes of a new team stands in the file.
+    fn Object_restoreTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
     /// Of Object::onDisabledEdge: what is disabled gives its player no power.
     fn Player_onDisabledEdge(w: &mut Now, this: Obj, becomingDisabled: bool);
     /// Something has been built, or its player has a new upgrade: each of its modules looks whether it is its turn to be better.

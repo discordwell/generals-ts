@@ -33,6 +33,7 @@ use object::{Object, Player, slots};
 /// Puts the functions of this crate into the slots of those who lie below it.
 pub fn fill() {
     slots::Object_setTeam.fill(Object::setTeam);
+    slots::Object_restoreTeam.fill(|w, this, team| Object::setOrRestoreTeam(w, this, team, true));
     slots::Player_scoreTheKill.fill(Player::scoreTheKill);
     slots::Player_onDisabledEdge.fill(Object::adjustPowerOnDisabledEdge);
     slots::Object_updateUpgradeModules.fill(Object::updateUpgradeModules);

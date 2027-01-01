@@ -223,3 +223,7 @@ pub const TEMP_WEAPON_BONUS_HELPER: u16 = 238;
 pub const OBJECT_DEFECTION_HELPER: u16 = 239;
 pub const OBJECT_WEAPON_STATUS_HELPER: u16 = 240;
 pub const FIRING_TRACKER: u16 = 241;
+/// No modules: whoever else has rows
+pub const AI_PLAYER: u16 = 242;
+pub const AI_SKIRMISH_PLAYER: u16 = 243;
+pub const TEAM_PROTOTYPE: u16 = 244;

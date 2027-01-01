@@ -22,6 +22,7 @@
 mod modules;
 mod thingfactory;
 pub use modules::MODULES;
+pub use object::GameLogic;
 pub use thingfactory::*;
 
 use economy::BuildAssistant;
@@ -36,8 +37,7 @@ use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
 use weapons::WeaponStoreState;
-use world::{Class, Done, One, Order, Sees, World};
-use xfer::State;
+use world::{Class, Done, Order, Sees, World};
 
 fn fill() {
     static ONCE: Once = Once::new();
@@ -48,6 +48,7 @@ fn fill() {
         weapons::fill();
         thing::fill();
         players::fill();
+        teams::fill();
         slots::PlayerList_update.fill(updatePlayers);
         slots::BuildAssistant_update.fill(BuildAssistant::update);
         slots::VictoryConditions_update.fill(VictoryConditions::update);
@@ -68,23 +69,6 @@ fn fill() {
 /// Whether modules of this class are AIUpdateInterface or derived from it.
 pub fn isAI(class: u16) -> bool {
     class == classes::AI_UPDATE_INTERFACE || MODULES.iter().any(|it| it.class.number == class && it.class.bases.contains(&classes::AI_UPDATE_INTERFACE))
-}
-
-/// All objects by their numbers.
-#[derive(Default)]
-pub struct GameLogic {
-    pub objects: Vec<Obj>,
-}
-impl One for GameLogic {
-    const NUMBER: usize = ones::GAME_LOGIC;
-}
-impl State for GameLogic {
-    fn put(&self, to: &mut Vec<u8>) {
-        self.objects.put(to)
-    }
-    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        self.objects.take(from)
-    }
 }
 
 /// The map of a world that nobody has given one, and the size of the partition manager's cells there
@@ -113,6 +97,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
         ObjectMore::INFO,
         Team::INFO,
         Player::INFO,
+        TeamPrototype::INFO,
         Weapon::INFO,
         AIAttackState::INFO,
         AIStates::INFO,

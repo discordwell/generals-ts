@@ -8,6 +8,8 @@ mod gamelogic;
 mod gamestate;
 mod judge;
 mod names;
+mod playerlist;
+mod teamfactory;
 pub use dump::*;
 pub use gamestate::*;
 pub use judge::*;

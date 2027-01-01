@@ -57,7 +57,7 @@ fn scene(threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
     rules.isLoaded = true;
     let mut w = logic::begin(Order::Fast(1), 1, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
     w.put(Selections::new(2));
-    let teams = [0, 1].map(|m_player| w.add_free(Team { m_player, ..Default::default() }));
+    let teams = [0, 1].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.unwrap());
     let tanks = [(0, 0.0), (0, 20.0), (1, 200.0)].map(|(player, y)| {
         let it = w.now_nobody(|w| TheThingFactory_newObject(w, tank, Some(teams[player])));
         w.now(it, |w| setPosition(w, &Coord3D { x: 0.0, y, z: 0.0 }));

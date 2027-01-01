@@ -1,13 +1,13 @@
 //! A game under the client of the engine in TypeScript: that one starts the map, then this one has every frame, and says behind each what has become of whom (twins.rs).
 
-use crate::handed::{Handed, HandedPlayer};
+use crate::handed::Handed;
 use crate::twins::Twins;
 use enums::*;
 use files::{Disk, FileSystem};
 use ground::TerrainLogic;
 use object::*;
 use orders::{Argument, Message, Selections};
-use players::{Side, VictoryConditions};
+use players::VictoryConditions;
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
@@ -39,12 +39,11 @@ impl Play {
         };
         let mut w = saves::loadOn(&handed.game, Arc::new(rules), Order::Fast(1), handed.seed, threads, prepare)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
-        w.put(Selections::new(handed.players.len()));
-        putPlayers(&mut w, &handed.players, &handed.teams);
-        let isPlaying = |(at, player): (usize, &HandedPlayer)| if player.takesPart { Players::of(at as u8) } else { Players::NONE };
+        w.put(Selections::new(handed.takesPart.len()));
+        let isPlaying = |(at, takesPart): (usize, &bool)| if *takesPart { Players::of(at as u8) } else { Players::NONE };
         let victory = w.the_mut::<VictoryConditions>();
         victory.m_victoryConditions = handed.victoryConditions;
-        victory.m_players = handed.players.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
+        victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
         let mut twins = Twins::default();
         logic::settle(&mut w);
         twins.begin(&w);
@@ -83,58 +82,4 @@ impl Play {
     pub fn sum(&self) -> u64 {
         self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it)
     }
-}
-
-/// The players and teams that `saves::load` has made go, all but the teams in which somebody is.
-fn putPlayers(w: &mut World, all: &[HandedPlayer], teams: &[(u32, u32)]) {
-    for player in w.the::<PlayerList>().m_players.clone() {
-        w[player].m_defaultTeam.into_iter().for_each(|team| w.give_back(team));
-        w.give_back(player)
-    }
-    let loaded: Vec<Idx<Team>> = w.all().collect();
-    let rules = w.rules::<Rules>();
-    let key = |name: &AsciiString| rules.TheNameKeyGenerator.findKey(name);
-    let side = |it: &HandedPlayer| Side {
-        name: it.name.clone(),
-        template: key(&it.template).map_or(PlayerTemplateRef::NONE, |key| rules.ThePlayerTemplateStore.find(key)),
-        playerType: PlayerType(it.playerType),
-        isSkirmishAI: it.isSkirmishAI,
-        color: it.color,
-        nightColor: it.nightColor,
-        mpStartIndex: it.mpStartIndex,
-        ..Default::default()
-    };
-    let sides: Vec<Side> = all.iter().map(side).collect();
-    let sciences = |names: &[AsciiString]| names.iter().filter_map(key).map(|key| ScienceType(key.0)).collect::<Vec<_>>();
-    let sciences: Vec<[Vec<ScienceType>; 3]> =
-        all.iter().map(|it| [&it.sciences, &it.sciencesDisabled, &it.sciencesHidden].map(|names| sciences(names))).collect();
-    players::newGame(w, &sides);
-
-    for (at, (it, sciences)) in all.iter().zip(sciences).enumerate() {
-        for (that, relationship) in it.relationships.iter().enumerate() {
-            w.the_mut::<PlayerList>().setPlayerRelationship(at as u8, that as u8, Relationship(*relationship))
-        }
-        let player = w.the::<PlayerList>().getNthPlayer(at as u8);
-        let own = w[player].m_defaultTeam.expect("newGame gives him one");
-        match loaded.iter().find(|team| w[**team].m_id == it.team) {
-            Some(team) => {
-                w.give_back(own);
-                w[player].m_defaultTeam = Some(*team)
-            }
-            None => w[own].m_id = it.team,
-        }
-        let player = &mut w[player];
-        player.m_money.m_money = it.money;
-        player.m_isPlayerDead = it.isDead;
-        [player.m_sciences, player.m_sciencesDisabled, player.m_sciencesHidden] = sciences;
-        [player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = it.rank;
-        player.m_upgradesCompleted = it.upgradesCompleted;
-        (player.m_radarCount, player.m_disableProofRadarCount, player.m_radarDisabled) = (it.radar[0], it.radar[1], it.radar[2] != 0)
-    }
-    for team in loaded {
-        if let Some((_, player)) = teams.iter().find(|(id, _)| *id == w[team].m_id) {
-            w[team].m_player = *player as u8
-        }
-    }
-    players::settleTeams(w)
 }

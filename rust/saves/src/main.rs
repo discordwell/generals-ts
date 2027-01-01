@@ -6,11 +6,14 @@
 //!         last=6030        up to this frame
 //!         dump=OUT         the judge's dump of each frame, in detail=6001-6002 with all fields
 //!         turns= parts= holes= deeds=OUT    frames with holes: object/src/holes.rs
+//!         beside=FILE      what the saved game does not say of the map: judge/port.ts --beside writes it
+//!         save=OUT         the game as it stands then
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 use files::FileSystem;
-use object::{Holes, ModuleClasses, Obj, Rules, Team, ThingTemplateRef, setTransformMatrix, swallowed};
+use object::{Holes, ModuleClasses, Obj, PlayerList, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
+use saves::SavedGame;
 use std::fmt::Write;
 use std::sync::Arc;
 use threads::Threads;
@@ -25,8 +28,12 @@ fn theRules() -> Arc<Rules> {
     files.init(first);
     Arc::new(Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")))
 }
-fn load(file: &str, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
-    let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+fn load(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
+    let read = |file: &str| std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+    let mut bytes = read(file);
+    if let Some(beside) = beside {
+        bytes = SavedGame::read(&bytes)?.beside(SavedGame::read(&read(beside))?).write()?
+    }
     saves::load(&bytes, rules.clone(), order, 0, Arc::new(Threads::new(threads)))
 }
 
@@ -36,7 +43,7 @@ fn again(files: &[String]) {
     for file in files {
         let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
         for order in [Order::Exact, Order::Fast(1)] {
-            match load(file, &rules, order, 1).and_then(|mut w| saves::save(&mut w, rules.clone())) {
+            match load(file, None, &rules, order, 1).and_then(|mut w| saves::save(&mut w, rules.clone())) {
                 Err(error) => println!("{file} {order:?}: {}", error.0),
                 Ok(again) if again == bytes => good += 1,
                 Ok(again) => {
@@ -56,13 +63,13 @@ fn things() {
     let rules = theRules();
     for order in [Order::Exact, Order::Fast(1)] {
         let mut w = logic::begin(order, 1, rules.clone(), 2, Arc::new(Threads::new(1)));
-        let team = w.now(Obj::default(), |w| w.add_free(Team { m_id: 1, ..Default::default() }));
+        let team = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
         let all: Vec<ThingTemplateRef> = rules.TheThingFactory.iter().map(|(at, _)| at).collect();
         for (i, template) in all.iter().enumerate() {
             // Where it stood when it stopped says what it was.
             eprint!("{}\r", text::shown(&rules.TheThingFactory[*template].m_nameString));
             w.now(Obj::default(), |w| {
-                let it = logic::newObject(w, *template, Some(team));
+                let it = logic::newObject(w, *template, team);
                 setTransformMatrix(&mut w.be(it), &logic::at((i % 64) as f32 * 50.0, (i / 64) as f32 * 50.0, 0.0))
             });
         }
@@ -75,7 +82,7 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
     let rules = theRules();
-    let mut w = load(file, &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
+    let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
     // The constructors here have drawn some of them already.
     for _ in w.random.draws..word("draws").map_or(Ok(0), number)? {
         math::randomvalue::RandomStream::randomValue(&mut w.random);
@@ -100,6 +107,10 @@ fn frames(file: &str, words: &[String]) -> Result<(), String> {
             std::fs::write(out, text).map_err(|error| error.to_string())?
         }
     }
+    if let Some(out) = word("save") {
+        let bytes = saves::save(&mut w, rules).map_err(|error| error.0.to_string())?;
+        std::fs::write(out, bytes).map_err(|error| error.to_string())?
+    }
     println!("the logic stands at frame {}. Not there yet: {}", w.frame, world::missing().join(", "));
     Ok(())
 }
@@ -109,7 +120,7 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
     let read = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string).map_err(|error| error.to_string());
     let rules = theRules();
-    let mut w = load(file, &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
+    let mut w = load(file, word("beside"), &rules, Order::Exact, 1).map_err(|error| error.0.to_string())?;
     let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
     let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);
     let mut out = std::fs::File::create(word("log").ok_or("log= is missing")?).map_err(|error| error.to_string())?;

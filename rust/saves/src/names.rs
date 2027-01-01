@@ -62,6 +62,9 @@ impl Names {
         self.teams.0.insert(team.bits(), id);
         self.teams.1.insert(id, team.bits());
     }
+    pub fn hasTeam(&self, id: u32) -> bool {
+        self.teams.1.contains_key(&id)
+    }
 
     fn key(&self, name: &[u8]) -> Option<NameKeyType> {
         self.rules.TheNameKeyGenerator.findKey(name)

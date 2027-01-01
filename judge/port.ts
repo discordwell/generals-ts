@@ -14,11 +14,13 @@
  * --view gives the game a camera, which its scripts move: judge/view.ts.
  * --maps maps lets a skirmish be played on the maps in that folder too, each in a folder with its name: those of tools/maps.ts.
  * --turns, --parts, --holes and --deeds leave parts of the engine out, to compare one that is not whole yet: judge/holes.ts.
+ * --beside <file> writes what a saved game that is loaded does not say of its map: src/rust/beside.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { G, GAME_REPLAY, GAME_SKIRMISH, GameInfoToAsciiString, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, ParseAsciiStringToGameInfo, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, SkirmishGameInfo, Version, XferDisk } from '../src/engine/all.ts'
+import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { makeHoles } from './holes.ts'
@@ -30,7 +32,7 @@ import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
   start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' } } })
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -98,7 +100,12 @@ const replay = what.startsWith('replay ')
 const playing = (): boolean => replay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff : frames === 0 || G.TheGameLogic!.isInGame()
 try {
   // A saved game begins with the state in which it was loaded.
-  if (what.startsWith('load ')) dump?.frame()
+  if (what.startsWith('load ')) {
+    dump?.frame()
+    if (values.beside) writeFileSync(values.beside, written(BESIDE))
+    const frame = G.TheGameLogic!.getFrame()
+    if (saves.delete(frame)) save(frame)
+  }
   while (playing() && G.TheGameLogic!.getFrame() <= last) {
     speed?.begin()
     G.TheGameClient!.updateHeadless()

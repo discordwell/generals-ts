@@ -110,7 +110,7 @@ impl Player {
     /// Make sure that building another of this unit/structure/object won't exceed MaxSimultaneousOfType()
     pub fn canBuildMoreOfType(w: &W, this: Idx<Player>, whatToBuild: ThingTemplateRef) -> bool {
         let template = &rules(w).TheThingFactory[whatToBuild];
-        let most = template.m_maxSimultaneousOfType as u32;
+        let most = w.the::<GameLogic>().getMaxSimultaneousOfType(template);
         if most == 0 {
             return true;
         }
@@ -133,7 +133,7 @@ impl Player {
             return false;
         }
         let template = &rules(w).TheThingFactory[thing];
-        match template.m_buildable {
+        match w.the::<GameLogic>().getBuildable(template) {
             BuildableStatus::BSTATUS_NO => return false,
             BuildableStatus::BSTATUS_IGNORE_PREREQUISITES => return true,
             BuildableStatus::BSTATUS_ONLY_BY_AI if w[this].m_playerType != PlayerType::PLAYER_COMPUTER => return false,
@@ -254,7 +254,7 @@ impl Player {
     /// returns TRUE if rank level really changed.
     pub fn setRankLevel(w: &mut Now, this: Idx<Player>, newLevel: i32) -> bool {
         let ranks = &rules(w).TheRankInfoStore;
-        let newLevel = newLevel.min(ranks.getRankLevelCount()).max(1);
+        let newLevel = newLevel.min(w.the::<GameLogic>().m_rankLevelLimit).min(ranks.getRankLevelCount()).max(1);
         if newLevel == w[this].m_rankLevel {
             return false;
         }
@@ -321,7 +321,7 @@ impl Player {
     // ---- his end
 
     pub fn killPlayer(w: &mut Now, this: Idx<Player>) {
-        let teams = w[this].m_teams.clone();
+        let teams: Vec<_> = Player::teams(w, this).collect();
         for team in &teams {
             Team::evacuateTeam(w, *team) // force containers on team to dump contents
         }
