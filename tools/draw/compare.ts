@@ -42,14 +42,15 @@ export interface Compared {
   units: number
 }
 
-const { G, KindOfType, RGBColor, StealthLookType, Vector3, W3DDisplay, WW3D } = Engine
+const { G, KindOfType, RGBColor, StealthLookType, TintStatus, Vector3, W3DDisplay, WW3D } = Engine
 const BACKGROUND = [0.3, 0.35, 0.4] as const
 
 /** Ways in which units can be seen */
 const DEEDS = {
   plain: () => {},
   chosen: draw => draw.flashAsSelected(new RGBColor(1, 1, 1)),
-  dark: draw => draw.colorTint(new RGBColor(-0.5, -0.5, -0.5)),
+  /** Without power, or hit by an EMP. It takes a second until they are as dark as they get. */
+  dark: draw => draw.setTintStatus(TintStatus.TINT_STATUS_DISABLED),
   hiding: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_FRIENDLY),
   found: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED),
   heat: draw => draw.setStealthLook(StealthLookType.STEALTHLOOK_VISIBLE_DETECTED),
@@ -136,6 +137,7 @@ function compare(data: CompareOrder): Compared[] {
     for (const draw of draws) {
       draw.setStealthLook(StealthLookType.STEALTHLOOK_NONE)
       draw.setDrawableOpacity(1)
+      draw.clearTintStatus(TintStatus.TINT_STATUS_DISABLED)
       draw.colorTint(null)
       DEEDS[deed](draw)
     }

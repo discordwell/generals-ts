@@ -269,7 +269,8 @@ void main() {
     int which = int(near & 255u) - 1;
     if (which < 0) continue;
     if (which < 3) {
-      light += (suns[set + 3 + which].rgb + tint) * max(dot(n, suns[set + which].xyz), 0.);
+      vec3 hue = suns[set + 3 + which].rgb + tint;
+      if (any(greaterThanEqual(hue, vec3(.05)))) light += hue * max(dot(n, suns[set + which].xyz), 0.); // LightEnvironmentClass::Add_Light takes none that is almost black.
       continue;
     }
     // DX8Wrapper::Set_Light_Environment

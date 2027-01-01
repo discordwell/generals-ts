@@ -952,8 +952,10 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
     if (many > 0) which = i < 3 && suns[set + 3 + i].w != 0. ? i : -1;
     if (which < 0) continue;
     vec3 way = suns[set + min(which, 2)].xyz, hue;
-    if (which < 3) hue = suns[set + 3 + which].rgb + tinted.rgb;
-    else {
+    if (which < 3) {
+      hue = suns[set + 3 + which].rgb + tinted.rgb;
+      if (all(lessThan(hue, vec3(.05)))) continue;
+    } else {
       which = 3 * (which - 3);
       float strength = reach(which, way);
       hue = lights[which + 1].rgb * strength;

@@ -84,7 +84,7 @@ async function compare(): Promise<void> {
   const order: Omit<CompareOrder, 'wasm'> = {
     ...(games as unknown as Pick<CompareOrder, 'zeroHour' | 'generals'>), map: values.map!, width, height, isWhole: values.ground, shadows: (values.shadows ?? 'none') as CompareOrder['shadows'], enhance: enhanceFrom(values.enhance),
     kinds: values.kinds as CompareOrder['kinds'], hour: values.hour ? 1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour) as CompareOrder['hour'] : null, lights: Number(values.lights), isShrouded: values.shroud,
-    shots: values.looks ? LOOKS.map((deed, i) => ({ rounds: i ? 3 : 20, distance: 260 * wide, pitch: 38, angle: 0, deed })) : [{ rounds: 40, distance: 260 * wide, pitch: 38, angle: 0 }, { rounds: 5, distance: 130 * wide, pitch: 30, angle: 60 }, { rounds: 5, distance: 420 * wide, pitch: 60, angle: 200 }],
+    shots: values.looks ? LOOKS.map((deed, i) => ({ rounds: deed === 'dark' ? 40 : i ? 3 : 20, distance: 260 * wide, pitch: 38, angle: 0, deed })) : [{ rounds: 40, distance: 260 * wide, pitch: 38, angle: 0 }, { rounds: 5, distance: 130 * wide, pitch: 30, angle: 60 }, { rounds: 5, distance: 420 * wide, pitch: 60, angle: 200 }],
   }
   const answers = await page.evaluate(async ({ code, order, wasm }) => {
     const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), { type: 'module' })
