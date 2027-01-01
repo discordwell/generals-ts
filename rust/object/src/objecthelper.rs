@@ -30,5 +30,5 @@ fields! {
 class!(ObjectHelper = classes::OBJECT_HELPER, private, open, is UpdateModule BehaviorModule);
 
 impl ObjectHelper {
-    pub const MODULE: ModuleClass = ModuleClass { constructor: Some(|_, _| notYet("ObjectHelper.ObjectHelper")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)), ..ModuleClass::of::<Self>() };
 }

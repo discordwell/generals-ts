@@ -18,7 +18,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
+import { G, GAME_REPLAY, GAME_SKIRMISH, GameInfoToAsciiString, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, ParseAsciiStringToGameInfo, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, SkirmishGameInfo, Version, XferDisk } from '../src/engine/all.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { makeHoles } from './holes.ts'
@@ -78,7 +78,18 @@ function plantFault(): void {
 const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number))
 function save(frame: number): void {
   const name = `${frame}.sav`
-  if (G.TheGameState!.saveGame(name, `frame ${frame}`, SaveFileType.SAVE_FILE_TYPE_NORMAL) !== SaveCode.SC_OK) throw new Error(`frame ${frame} cannot be saved`)
+  // A file of a recording says nothing of who plays, so nobody could load it. It goes on as a skirmish with the same players.
+  const logic = G.TheGameLogic!, mode = logic.getGameMode(), info = G.TheSkirmishGameInfo
+  if (mode === GAME_REPLAY) {
+    G.TheSkirmishGameInfo = new SkirmishGameInfo()
+    G.TheSkirmishGameInfo.init()
+    ParseAsciiStringToGameInfo(G.TheSkirmishGameInfo, GameInfoToAsciiString(G.TheRecorder!.m_gameInfo))
+    logic.setGameMode(GAME_SKIRMISH)
+  }
+  const result = G.TheGameState!.saveGame(name, `frame ${frame}`, SaveFileType.SAVE_FILE_TYPE_NORMAL)
+  logic.setGameMode(mode)
+  G.TheSkirmishGameInfo = info
+  if (result !== SaveCode.SC_OK) throw new Error(`frame ${frame} cannot be saved`)
   mkdirSync(values.to ?? '.', { recursive: true })
   writeFileSync(join(values.to ?? '.', name), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory(name))!)
 }

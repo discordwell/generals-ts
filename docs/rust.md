@@ -349,3 +349,6 @@ node judge/port.ts <Zero Hour> --start "load 6000.sav" --last 6030 --dump a.txt 
 ```
 
 Here only `PhysicsBehavior` has turns, and what it would do to others is written into `a.deeds` and not done. `judge/holes.ts` has the words, `judge/deeds.ts` the list of what units do to each other. `judge/compare.ts` holds the dumps against each other.
+
+`node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is
+`rust/x run saves frames FILE ...`. A recording can be saved for it too (`node judge/port.ts <Zero Hour> <recording.rep> --save 100 --to <folder>`).

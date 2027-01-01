@@ -145,7 +145,8 @@ macro_rules! saved_fields {
     ($($t:ident { $($field:ident)* })*) => {$(
         impl $crate::Saved for $t {
             fn xfer(&mut self, xfer: &mut dyn $crate::Xfer) -> $crate::Result<()> {
-                $($crate::Saved::xfer(&mut self.$field, xfer)?;)*
+                $(xfer.at(stringify!($t), stringify!($field));
+                $crate::Saved::xfer(&mut self.$field, xfer)?;)*
                 Ok(())
             }
         }

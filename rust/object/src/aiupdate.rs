@@ -182,7 +182,7 @@ impl Snapshot for AIUpdateInterface {
     }
 }
 macro_rules! all {
-    ($xfer:ident $me:ident $($field:ident)*) => { $($me.$field.xfer($xfer)?;)* };
+    ($xfer:ident $me:ident $($field:ident)*) => { $($xfer.at("AIUpdateInterface", stringify!($field)); $me.$field.xfer($xfer)?;)* };
 }
 impl AIUpdateInterface {
     fn xferSelf(&mut self, version: u8, rows: &mut AIRows, xfer: &mut dyn Xfer) -> xfer::Result<()> {
