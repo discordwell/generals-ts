@@ -215,6 +215,8 @@ export class Viewer {
       number: this.number, frame, base: this.base, confirmed: Array.from({ length: WINDOW }, (_, i) => this.confirmed.has(this.base - 1 - i)),
       names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(view), notes: [],
     }
+    // Before anybody asks what he has: a row that nobody has confirmed would count as his for this once, as it goes out of the window, and the one that he has would be forgotten for it.
+    this.memory.settle(letter)
     this.list(world, view, letter)
 
     const writer = new Writer(this.base >= 0 ? this.memory.guesses.get(this.base)!.slice() : freshGuesses(GUESSES))

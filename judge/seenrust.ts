@@ -1,7 +1,7 @@
 /**
  * The host of letters in Rust (rust/seen) against the one in TypeScript (src/seen): the same worlds, and every letter has to be the same to the last byte. The worlds are invented (judge/seen/invented.ts); the line loses, overtakes and is late.
  *
- *   node judge/seenrust.ts [--things 150] [--frames 1500] [--seed 1] [--lost 5] [--keep FILE]
+ *   node judge/seenrust.ts [--things 150] [--frames 1500] [--seed 1] [--lost 5] [--late 3] [--keep FILE]
  *   node judge/seenrust.ts --game FILE --seats 2,3
  *
  * --game FILE   worlds and letters of a real game, that `rust/x run door watch ... words=FILE` has written: this host has to write the same letters, and another host the same once more out of a world in which all that a player may not know is
@@ -20,10 +20,10 @@ import { lotOf, SETTINGS, Viewer } from '../src/seen/host.ts'
 import { putWorld, takeWorld } from '../src/seen/words.ts'
 import { World } from '../src/seen/world.ts'
 
-const { values } = parseArgs({ options: { things: { type: 'string', default: '150' }, frames: { type: 'string', default: '1500' }, seed: { type: 'string', default: '1' }, lost: { type: 'string', default: '5' }, keep: { type: 'string' }, game: { type: 'string' }, seats: { type: 'string', default: '2,3' } } })
+const { values } = parseArgs({ options: { things: { type: 'string', default: '150' }, frames: { type: 'string', default: '1500' }, seed: { type: 'string', default: '1' }, lost: { type: 'string', default: '5' }, late: { type: 'string', default: '3' }, keep: { type: 'string' }, game: { type: 'string' }, seats: { type: 'string', default: '2,3' } } })
 const SECRET = 12345
 if (values.game) process.exit(provesGame(values.game) ? 0 : 1)
-const PLAYERS = [0, 2], LATE = 3
+const PLAYERS = [0, 2], LATE = Number(values.late)
 const seed = Number(values.seed), random = dice(seed + 1000), invented = new Invented(seed, Number(values.things)), words: number[] = [], all: Uint8Array[] = []
 const seats = PLAYERS.map(player => ({ viewer: new Viewer(player, { ...SETTINGS, lot: lotOf(SECRET) }), guest: null as Guest | null, coming: [] as { at: number; bytes: Uint8Array }[], said: [-1, []] as [number, boolean[]] }))
 let names = 0

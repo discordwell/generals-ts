@@ -167,6 +167,26 @@ test('What stood in a lost letter never counts as known, however much later', ()
   assert.equal([...guest.shown.values()][0]!.row[F.HEALTH], Math.ceil(0.25 * 255))
 })
 
+test('Letters that overtake many others, or wait for a page that loads its map, still fit to what both sides have', () => {
+  for (const [seed, silent, late, answers] of [[1, 145, 20, 10], [2, 0, 20, 4], [3, 0, 30, 1]] as const) {
+    const invented = new Invented(seed, 60), random = dice(seed + 7), viewer = new Viewer(0)
+    let guest: Guest | null = null, coming: { at: number; bytes: Uint8Array }[] = [], said: { at: number; what: [number, boolean[]] }[] = []
+    for (let n = 0; n < 900; n++) {
+      const world = invented.frame()
+      guest ??= guestOf(world, 0)
+      viewer.look(world)
+      coming.push({ at: Math.max(silent, n + 1 + Math.floor(random() * late)), bytes: viewer.letter(world, VIEW) })
+      for (const { bytes } of coming.filter(({ at }) => at <= n)) {
+        guest.read(bytes)
+        said.push({ at: n + answers, what: guest.confirmation() })
+      }
+      coming = coming.filter(({ at }) => at > n)
+      for (const { what } of said.filter(({ at }) => at <= n)) viewer.confirm(...what)
+      said = said.filter(({ at }) => at > n)
+    }
+  }
+})
+
 test('Spoilt letters end in an error and keep nobody busy', () => {
   const invented = new Invented(5, 100), random = dice(6), viewer = new Viewer(0), world = invented.frame()
   viewer.look(world)

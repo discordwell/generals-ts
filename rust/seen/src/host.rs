@@ -344,6 +344,8 @@ impl Viewer {
             events: self.takeEvents(view),
             ..Letter::default()
         };
+        // Before anybody asks what he has: a row that nobody has confirmed would count as his for this once, as it goes out of the window, and the one that he has would be forgotten for it.
+        self.memory.settle(&Head { number: letter.number, base: letter.base, confirmed: letter.confirmed });
         self.list(world, view, &mut letter);
 
         let guesses = if self.base >= 0 { self.memory.guesses.get(&self.base).cloned() } else { None };

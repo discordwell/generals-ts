@@ -155,7 +155,7 @@ impl<T> Version<T> {
 }
 impl Memory {
     /// Who reads and who writes may hold different letters for lost. So what a letter has said that was not confirmed while this could still be said goes on both sides, and what is older than the window was confirmed.
-    fn settle(&mut self, head: &Head) {
+    pub(crate) fn settle(&mut self, head: &Head) {
         if head.base < 0 {
             return;
         }
