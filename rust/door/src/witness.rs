@@ -15,9 +15,13 @@ pub fn lie(w: &World, door: &Door, i: usize, player: u8, row: &Row) -> Option<&'
     if owner.is_some_and(|owner| owner == player || list.m_allies[player as usize].has(owner)) {
         return None;
     }
-    let look = rules.TheThingFactory.iter().map(|(_, it)| it).find(|it| it.m_templateID as i32 == row[F::LOOK])?;
-    let disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised);
     let template = rules.thing(me.m_template);
+    let look = if row[F::LOOK] == template.m_templateID as i32 {
+        template
+    } else {
+        rules.TheThingFactory.iter().map(|(_, it)| it).find(|it| it.m_templateID as i32 == row[F::LOOK])?
+    };
+    let disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised);
     if let Some(disguise) = disguise {
         // Who takes it off has forgotten what it was, and is seen in it for a moment yet.
         let isTold = disguise.m_disguiseAsTemplate.is_some()

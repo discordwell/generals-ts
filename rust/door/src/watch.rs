@@ -1,14 +1,12 @@
 //! Computers play, and behind the door of each somebody reads his letters. What comes is held against what the engine itself says.
 
 use crate::{Words, begin, files};
-use door::{Door, Limit, Viewer, Who};
-use enums::*;
+use door::{Door, Limit, Viewer, Who, witness};
 use object::*;
-use partition::PartitionManager;
 use seen::{F, FIELDS, Guest, Listed, M, Row, View, has, rowOf};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
-use world::{W, World};
+use world::World;
 
 struct Seat {
     player: u8,
@@ -119,7 +117,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             door.world.put(&mut out, names);
             names = door.world.names.len()
         }
-        let shown = if isProved { shownTo(&mut w, &door, &seats) } else { Vec::new() };
+        let shown = if isProved { seats.iter().map(|seat| witness::shownTo(&mut w, &door, seat.player)).collect() } else { Vec::new() };
         for (i, seat) in seats.iter_mut().enumerate() {
             if isProved {
                 seat.note(&door, &shown[i])
@@ -319,7 +317,7 @@ impl Seat {
                 continue;
             };
             // Two rockets of a salvo fly in the same place, and only one of them is hit: it has to be untrue of each.
-            let lies: Option<Vec<&str>> = twins.iter().map(|i| lie(w, door, *i, self.player, row)).collect();
+            let lies: Option<Vec<&str>> = twins.iter().map(|i| witness::lie(w, door, *i, self.player, row)).collect();
             if let Some(lie) = lies.and_then(|lies| lies.first().copied()) {
                 self.counts.unlike += 1;
                 if self.counts.unlike < 6 {
@@ -331,80 +329,4 @@ impl Seat {
             self.counts.unlike += !twins.iter().any(isSame) as u32
         }
     }
-}
-
-/// Of a row about somebody who is not on his side: does it say more than he sees, or something else? Asked of the engine, and not of the World.
-fn lie(w: &World, door: &Door, i: usize, player: u8, row: &Row) -> Option<&'static str> {
-    let it = w.find::<Object>(door.world.things[i].id)?;
-    let (me, rules, list) = (&w[it], w.rules::<Rules>(), w.the::<PlayerList>());
-    let owner = me.m_team.map(|team| w[team].m_player);
-    if owner.is_some_and(|owner| owner == player || list.m_allies[player as usize].has(owner)) {
-        return None;
-    }
-    let look = rules.TheThingFactory.iter().map(|(_, it)| it).find(|it| it.m_templateID as i32 == row[F::LOOK])?;
-    let disguise = me.m_stealth.map(|stealth| &w[stealth]).filter(|stealth| stealth.m_disguised);
-    let template = rules.thing(me.m_template);
-    if let Some(disguise) = disguise {
-        if rules.thing(disguise.m_disguiseAsTemplate).m_templateID != look.m_templateID || row[F::OWNER] != disguise.m_disguiseAsPlayerIndex {
-            return Some("a disguise is told");
-        }
-    } else if look.m_kindof.test(KindOfType::KINDOF_FS_FAKE) || look.m_displayName != template.m_displayName {
-        return Some("it is not what it seems to be");
-    }
-    if row[F::LEVEL] != me.m_experienceTracker.m_currentLevel.0 {
-        return Some("its rank is another");
-    }
-    let body = me.m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).map(|body| &w[body]).filter(|body| body.m_maxHealth > 0.0);
-    let bar = body.map_or(0, |body| (body.m_currentHealth / body.m_maxHealth * 32.0).ceil() as i32);
-    if (row[F::HEALTH] - bar.clamp(0, 32)).abs() > 1 {
-        return Some("its health is another, or told too exactly");
-    }
-    (F::TASK..FIELDS).any(|field| row[field] != 0).then_some("what it is at is told")
-}
-
-/// What the original's client asks before it draws a thing (W3DView, W3DScene and StealthUpdate), for each of these players in the place of the one at the machine: for each row whether he sees it. It knows nothing of `World::see`.
-fn shownTo(w: &mut World, door: &Door, seats: &[Seat]) -> Vec<Vec<bool>> {
-    let isFirst = door.world.frame <= 0;
-    w.ask(|w| {
-        let objects: Vec<Obj> = door.world.things.iter().filter_map(|it| w.find::<Object>(it.id)).collect();
-        seats
-            .iter()
-            .map(|seat| objects.iter().enumerate().map(|(i, it)| isShown(w, *it, seat.player, isFirst, door.isHidden(door.world.things[i].id))).collect())
-            .collect()
-    })
-}
-fn isShown(w: &W, it: Obj, player: u8, isFirst: bool, isHidden: bool) -> bool {
-    let (me, list) = (&w[it], w.the::<PlayerList>());
-    let owner = Object::getPlayerIndex(w, it);
-    let isAlly = owner.is_some_and(|owner| owner == player || list.getRelationship(player, owner) == Relationship::ALLIES);
-    if isAlly {
-        return true;
-    }
-    if isHidden || rules(w).thing(me.m_template).drawsNothing() {
-        return false;
-    }
-    let holder = me.m_containedBy;
-    if holder.and_then(|holder| w[holder].m_contain).is_some_and(|contain| ContainModuleInterface::isEnclosingContainerFor(w, contain, it)) {
-        return false;
-    }
-    let isDisguised = me.m_stealth.is_some_and(|stealth| w[stealth].m_disguised);
-    let isInvisible = !me.isEffectivelyDead()
-        && me.testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
-        && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
-        && !isDisguised;
-    if isInvisible {
-        return false;
-    }
-    if let Some(holder) = holder {
-        return isShown(w, holder, player, isFirst, false);
-    }
-    // It begins with the whole map beneath the fog, so all see its houses once.
-    let isHouse = isFirst
-        && Object::isKindOf(w, it, KindOfType::KINDOF_IMMOBILE)
-        && owner.is_none_or(|owner| list.getRelationship(player, owner) == Relationship::NEUTRAL);
-    if isHouse {
-        return true;
-    }
-    let status = w.the::<PartitionManager>().getShroudedStatus(w, it, player);
-    matches!(status, ObjectShroudStatus::OBJECTSHROUD_CLEAR | ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR)
 }

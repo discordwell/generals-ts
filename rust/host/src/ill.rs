@@ -2,6 +2,7 @@
 //!
 //!     host ill units=500 [chosen=20]     what each kind of order costs that one of them gives to all his units, or to so many of them, in every step
 //!     host ill map=Meridian maps=maps people=4 computers=2 seeds=1-5 minutes=2 each=40     `each`: in so many of 100 steps each of them gives an order, or several. The last words say what took the longest
+//!         open=yes     everybody has the whole map before him, and is told of all things of all others that are not hidden
 
 use crate::game::{self, Game};
 use crate::hand::Hand;
@@ -570,7 +571,11 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     game.step(&[]);
     for player in game.players.iter().flatten().copied().collect::<Vec<_>>() {
         let player = game.world.the::<PlayerList>().getNthPlayer(player);
-        give(&mut game.world, player, 1)
+        give(&mut game.world, player, 1);
+        if words.text("open").is_some() {
+            let player = game.world[player].m_playerIndex;
+            game.world.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, player))
+        }
     }
     let began = Instant::now();
     let (names, dice) = (Names::new(&game.rules), &mut Dice(seed.into()));
