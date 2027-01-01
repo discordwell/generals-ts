@@ -1,7 +1,7 @@
 // Plays the tapes of d3d8record.ts on the real device, each as often as the screen wants. What moves is drawn on its way from the tape before to the newest one: the camera, and all that has a number.
 
 import {
-  D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DFMT_A8R8G8B8, D3DLOCK_READONLY, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
+  D3DCLEAR_TARGET, D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DFMT_A8R8G8B8, D3DLOCK_READONLY, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
   D3DRS_STENCILMASK, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
   type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
 } from '../engine/d3d8.ts'
@@ -104,6 +104,43 @@ class Reel {
   }
 }
 
+/** Into which textures a tape draws, and which of them it wipes before it draws there or looks at them: so nobody needs what was in them. */
+function targetsOf({ w, tape: { count } }: Reel): { drawn: Set<number>; wiped: Set<number> } {
+  const drawn = new Set<number>(), wiped = new Set<number>(), looked = new Set<number>(), stages = [0, 0, 0, 0, 0, 0, 0, 0]
+  let target = 0, surface = 0
+  for (let next = 0; next < count;) {
+    const word = w[next]!, at = next + 1
+    next += word >>> 8
+    switch (word & 255) {
+      case OP.TARGET:
+        target = w[at]!
+        surface = w[at + 1]!
+        break
+      case OP.SETTEXTURE: stages[w[at]!] = w[at + 1]!; break
+      case OP.COPY:
+        looked.add(w[at]!)
+        drawn.add(w[at + 2]!)
+        break
+      case OP.CLEAR:
+        if (surface === 0 && w[at]! & D3DCLEAR_TARGET && w[at + 4] === 0 && !drawn.has(target) && !looked.has(target)) wiped.add(target)
+        drawn.add(target)
+        break
+      case OP.WORLD: case OP.GROUND: case OP.DRAW: case OP.DRAWINDEXED: case OP.DRAWUP:
+        for (const texture of stages) looked.add(texture)
+        drawn.add(target)
+        break
+    }
+    if (surface !== 0) wiped.delete(target) // Only one side or size of it was.
+  }
+  drawn.delete(0) // the screen
+  return { drawn, wiped }
+}
+/** Is there something in a texture that the next tape needs? */
+function leaves(reel: Reel, next: Reel): boolean {
+  const { wiped } = targetsOf(next)
+  return [...targetsOf(reel).drawn].some(texture => !wiped.has(texture))
+}
+
 type Buffer = IDirect3DVertexBuffer8 & IDirect3DIndexBuffer8
 interface Picture { texture: IDirect3DBaseTexture8; kind: number; levels: number; format: number }
 
@@ -164,7 +201,8 @@ export class Player {
       reel.freed.length = 0
       return this.leave(reel)
     }
-    if (this.now && !this.now.isPlayed) this.play(1, true) // Nobody has seen it, but what it drew into textures stays.
+    // Nobody has seen it. What it drew into textures stays, if this one does not begin with wiping them: as it mostly does, for the world is drawn into one first.
+    if (this.now && !this.now.isPlayed && leaves(this.now, reel)) this.play(1, true)
     const { places } = this
     this.places = this.placesBefore
     this.placesBefore = places
