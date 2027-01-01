@@ -30,6 +30,7 @@ use math::basetype::Coord3D;
 use object::*;
 use std::collections::VecDeque;
 use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use world::{W, World};
 use xfer::{Error, Saved, State, Xfer, XferMode};
 
@@ -121,6 +122,12 @@ pub struct Sight {
     everSeen: Vec<Players>,
     /// Some cell is seen by others than before, since whoever has seen what was noted last.
     hasChanged: bool,
+    /// A bit for each cell that is seen by others than when somebody took these bits. Empty as long as nobody does.
+    changed: Vec<u64>,
+    /// Somebody asks who sees each thing: then it is worked out for all at once, when all have looked.
+    pub asksWhoSees: bool,
+    /// By the places of things, and what it was a frame before
+    seenBy: [Vec<[AtomicU64; 2]>; 2],
 }
 
 impl Sight {
@@ -136,15 +143,51 @@ impl Sight {
         self.touched.resize(count, Vec::new());
         self.everSeen.resize(count, Players::NONE)
     }
+    fn mark(&mut self, cell: usize) {
+        self.hasChanged = true;
+        if let Some(bits) = self.changed.get_mut(cell / 64) {
+            *bits |= 1 << (cell % 64)
+        }
+    }
+    /// For a page: of each cell that has changed since it asked last its number, who looks at it and who knows it. All cells the first time
+    pub fn takeChanged(&mut self, mut to: impl FnMut(usize, Players, Players)) {
+        if self.changed.is_empty() {
+            self.changed = vec![u64::MAX; self.clear.len().div_ceil(64)]
+        }
+        for (at, bits) in self.changed.iter_mut().enumerate().filter(|(_, bits)| **bits != 0) {
+            let mut left = std::mem::take(bits);
+            while left != 0 {
+                let cell = at * 64 + left.trailing_zeros() as usize;
+                left &= left - 1;
+                if cell < self.clear.len() {
+                    to(cell, self.clear[cell], self.explored[cell])
+                }
+            }
+        }
+    }
+    /// Of something fixed: who has seen it where it stands, and remembers it. A saved game says so with what each of them remembers of it (CHUNK_GhostObject).
+    pub fn everSeen(&mut self, it: Obj) -> &mut Players {
+        &mut self.everSeen[it.place()]
+    }
+    /// Looks that go on for a moment although nobody stands there any more
+    pub fn pending(&self) -> &VecDeque<SightingInfo> {
+        &self.m_pendingUndoShroudReveals
+    }
+    /// Who sees a thing, and who saw it a frame before: as it was when all had looked last. Only where `asksWhoSees`
+    pub fn seenBy(&self, it: Obj) -> [Players; 2] {
+        [&self.seenBy[0], &self.seenBy[1]]
+            .map(|all| all.get(it.place()).map_or(Players::NONE, |[low, high]| Players(low.load(Relaxed) as u128 | (high.load(Relaxed) as u128) << 64)))
+    }
 
     fn look(&mut self, players: Players, cells: Range<usize>) {
         let set = self.lookers.setFor(players, self.clear.len());
-        let (clear, explored, hasChanged) = (&mut self.clear, &mut self.explored, &mut self.hasChanged);
-        self.lookers.add(set, cells, |cell| {
-            *hasChanged = true;
-            clear[cell] = clear[cell] | players;
-            explored[cell] = explored[cell] | players
-        })
+        let mut new = Vec::new();
+        self.lookers.add(set, cells, |cell| new.push(cell));
+        for cell in new {
+            self.clear[cell] = self.clear[cell] | players;
+            self.explored[cell] = self.explored[cell] | players;
+            self.mark(cell)
+        }
     }
     fn unlook(&mut self, players: Players, cells: Range<usize>) {
         let set = self.lookers.setFor(players, self.clear.len());
@@ -156,18 +199,21 @@ impl Sight {
             self.clear[cell] = clear;
             // Where somebody shrouds it is dark again at once.
             self.forget(cell, lost & self.shrouders.players(cell));
-            self.hasChanged = true
+            self.mark(cell)
         }
     }
     fn forget(&mut self, cell: usize, players: Players) {
-        self.explored[cell] = Players(self.explored[cell].0 & !players.0)
+        let left = Players(self.explored[cell].0 & !players.0);
+        if left != self.explored[cell] {
+            self.explored[cell] = left;
+            self.mark(cell)
+        }
     }
     fn cover(&mut self, players: Players, cells: Range<usize>) {
         let set = self.shrouders.setFor(players, self.clear.len());
         for cell in cells.clone() {
             self.forget(cell, Players(players.0 & !self.clear[cell].0))
         }
-        self.hasChanged = true;
         self.shrouders.add(set, cells, |_| {})
     }
     fn uncover(&mut self, players: Players, cells: Range<usize>) {
@@ -247,10 +293,10 @@ impl PartitionManager {
     pub fn revealMapForPlayer(&mut self, player: u8) {
         for cell in 0..self.cells.count() {
             if !self.sight.shrouders.players(cell).has(player) {
-                self.sight.explored[cell].set(player, true)
+                self.sight.explored[cell].set(player, true);
+                self.sight.mark(cell)
             }
         }
-        self.sight.hasChanged = true
     }
     /// Reveals the map for the given player, AND permanently disables all Shroud generation (Observer Mode).
     pub fn revealMapForPlayerPermanently(&mut self, player: u8) {
@@ -274,20 +320,19 @@ impl PartitionManager {
         self.processPendingUndoShroudRevealQueue(u32::MAX);
         for cell in 0..self.cells.count() {
             if !self.sight.clear[cell].has(player) {
-                self.sight.explored[cell].set(player, false)
+                self.sight.forget(cell, Players::of(player))
             }
         }
-        self.sight.hasChanged = true
     }
 
     /// Who looks at a place, and who knows it. Nobody off the map.
-    pub fn whoSees(&self, pos: &Coord3D) -> (Players, Players) {
+    pub fn whoKnows(&self, pos: &Coord3D) -> (Players, Players) {
         let cell = self.cells.at(self.cells.worldToCell(pos.x, pos.y));
         cell.map_or((Players::NONE, Players::NONE), |cell| (self.sight.clear[cell as usize], self.sight.explored[cell as usize]))
     }
 
     /// For a thing: who sees all of it, who some of it, who knows its place, and whether it is on the map at all.
-    fn seenOf(&self, w: &W, it: Obj) -> (Players, Players, Players, bool) {
+    fn seenOf(&self, it: Obj, me: &Object) -> (Players, Players, Players, bool) {
         let (mut all, mut some, mut known, mut count) = (Players(u128::MAX), Players::NONE, Players::NONE, 0);
         let mut see = |cell: u32| {
             let (clear, explored) = (self.sight.clear[cell as usize], self.sight.explored[cell as usize]);
@@ -298,13 +343,13 @@ impl PartitionManager {
         if !touched.is_empty() {
             touched.iter().for_each(|cell| see(*cell))
         } else {
-            let (pos, geom) = (w[it].getPosition(), &w[it].m_geometryInfo);
+            let (pos, geom) = (me.getPosition(), &me.m_geometryInfo);
             if geom.m_isSmall {
                 cellsOfSmall(&self.cells, pos, geom.m_majorRadius, |cell| {
                     self.cells.at(cell).into_iter().for_each(&mut see);
                 })
             } else {
-                self.cellsOf(&crate::Shape::of(&w[it]), false, u32::MAX).into_iter().for_each(see)
+                self.cellsOf(&crate::Shape::of(me), false, u32::MAX).into_iter().for_each(see)
             }
         }
         (all, some, known, count > 0)
@@ -315,7 +360,7 @@ impl PartitionManager {
         if !self.isRegistered(it) || Object::isKindOf(w, it, KindOfType::KINDOF_ALWAYS_VISIBLE) {
             return ObjectShroudStatus::OBJECTSHROUD_CLEAR;
         }
-        let (all, some, known, isOnMap) = self.seenOf(w, it);
+        let (all, some, known, isOnMap) = self.seenOf(it, &w[it]);
         if !isOnMap || !known.has(player) {
             ObjectShroudStatus::OBJECTSHROUD_SHROUDED
         } else if all.has(player) {
@@ -328,10 +373,10 @@ impl PartitionManager {
             ObjectShroudStatus::OBJECTSHROUD_SHROUDED
         }
     }
-    /// In the fog: whether he still sees it there, as it was when he saw it last. What moves is not remembered.
+    /// In the fog: whether he still sees it there, as it was when he saw it last
     fn isRemembered(&self, w: &W, it: Obj, player: u8) -> bool {
-        if !self.isFixed(it) {
-            // The original leaves them in the fog, and its picture does not show them there.
+        // What moves, or has nothing to draw, the original does not remember: it is in the fog, and its picture does not show it there.
+        if !self.isFixed(it) || Object::getTemplate(w, it).m_drawModuleInfo.iter().any(|module| module.first == "W3DDefaultDraw") {
             return true;
         }
         let isNeutral = Object::getPlayerIndex(w, it).is_none_or(|his| w.the::<PlayerList>().getRelationship(player, his) == Relationship::NEUTRAL);
@@ -364,6 +409,43 @@ impl PartitionManager {
     }
     pub(crate) fn endLooks(&mut self, now: u32) {
         self.processPendingUndoShroudRevealQueue(now)
+    }
+    /// Who sees each thing, for all players at once and by all threads
+    pub(crate) fn lookAtAll(&mut self, w: &World, things: &[Obj]) {
+        self.sight.seenBy.swap(0, 1);
+        self.sight.seenBy[0].clear();
+        self.sight.seenBy[0].resize_with(things.iter().map(|it| it.place() + 1).max().unwrap_or(0), Default::default);
+        const PIECE: usize = 128;
+        let (me, all) = (&*self, &self.sight.seenBy[0]);
+        w.threads.run(things.len().div_ceil(PIECE), |piece| {
+            for it in &things[piece * PIECE..things.len().min((piece + 1) * PIECE)] {
+                let players = me.whoSees(w, *it);
+                all[it.place()][0].store(players.0 as u64, Relaxed);
+                all[it.place()][1].store((players.0 >> 64) as u64, Relaxed)
+            }
+        })
+    }
+    /// The first line that fits counts, as docs/seen-only.md has it.
+    fn whoSees(&self, w: &World, it: Obj) -> Players {
+        let me = &w[it];
+        // his own side, always
+        let own = me.m_team.map_or(Players::NONE, |team| {
+            let player = w[team].m_player;
+            w.the::<PlayerList>().m_allies[player as usize] | Players::of(player)
+        });
+        let isHidden = me.testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
+            && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
+            && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED);
+        // something that closes around him
+        if isHidden || me.testStatus(ObjectStatusTypes::OBJECT_STATUS_MASKED) {
+            own
+        } else if w.rules::<Rules>().thing(me.m_template).m_kindof.test(KindOfType::KINDOF_ALWAYS_VISIBLE) {
+            Players(u128::MAX)
+        } else if let Some(carrier) = me.m_containedBy {
+            own | self.whoSees(w, carrier)
+        } else {
+            own | self.seenOf(it, me).1
+        }
     }
 }
 
@@ -494,7 +576,8 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
     let p = w.the_mut::<PartitionManager>();
     let (pending, touched, everSeen) =
         (std::mem::take(&mut p.sight.m_pendingUndoShroudReveals), std::mem::take(&mut p.sight.touched), std::mem::take(&mut p.sight.everSeen));
-    p.sight = Sight { touched, everSeen, ..Sight::new(&p.cells) };
+    let changed = vec![u64::MAX; p.sight.changed.len()];
+    p.sight = Sight { touched, everSeen, changed, asksWhoSees: p.sight.asksWhoSees, ..Sight::new(&p.cells) };
     for look in looks.iter().chain(&pending).filter(|it| it.m_howFar != 0.0) {
         p.doShroudReveal(&look.m_where, look.m_howFar, look.m_forWhom)
     }
@@ -576,6 +659,7 @@ impl State for Sight {
         // Where what is fixed stands is worked out again.
         self.touched = vec![Vec::new(); self.everSeen.len()];
         self.hasChanged = true;
+        self.changed.fill(u64::MAX);
         Ok(())
     }
 }

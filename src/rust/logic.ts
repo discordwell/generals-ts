@@ -11,6 +11,7 @@ import {
 } from '../engine/all.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying } from './dying.ts'
+import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
@@ -89,6 +90,7 @@ export class RustLogic {
   UPDATE(): void {
     const logic = G.TheGameLogic!
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
+    seeThroughRust(false)
     logic.UPDATE()
     if (this.frame !== -1) this.tellMissing([])
     this.frame = -1
@@ -158,6 +160,7 @@ export class RustLogic {
     })
     this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
     this.frame = logic.getFrame()
+    seeThroughRust(true)
     this.isDecided = false
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
@@ -220,7 +223,7 @@ export class RustLogic {
     this.isDecided = true
   }
 
-  /** PartitionManager::update without what those do to each other who touch: here it is for the fog, the radar and the pointer. */
+  /** PartitionManager::update without what those do to each other who touch, and without the fog: here it is for the pointer. */
   private lookAround(): void {
     const manager = G.ThePartitionManager!
     for (let dirty = manager.m_dirtyModules; dirty; dirty = manager.m_dirtyModules) {
@@ -230,7 +233,6 @@ export class RustLogic {
       if (isMoved) dirty.friend_updateCellsTouched()
     }
     manager.m_crowd?.settle()
-    manager.processPendingUndoShroudRevealQueue()
   }
 
   private read(words: Words, logic: GameLogic): void {
@@ -246,6 +248,7 @@ export class RustLogic {
     for (let left = words.int; left > 0; left--) readThing(words, logic, this.templates)
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
+    readFog(words)
   }
 
   /** What is for one player alone is for the one who sits here, or not shown. Whether he sees the place or the thing is not asked yet. */

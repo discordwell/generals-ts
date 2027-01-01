@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util'
 import {
   Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region3D, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
+import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder } from './disk.ts'
 import { Dice } from './dice.ts'
 import { start } from './start.ts'
@@ -146,7 +147,7 @@ function ask(): Uint8Array {
     for (let cell = 0; cell < partition.m_totalCellCount; cell++) to.int(...partition.m_shroudLevels.subarray(partition.m_cells[cell]!.levelOf(0), partition.m_cells[cell]!.levelOf(PLAYERS)))
     const there = things.filter(it => !it.isDestroyed())
     to.int(there.length)
-    for (const it of there) to.int(it.getID(), ...Array.from({ length: PLAYERS }, (_, player) => it.getShroudedStatus(player)))
+    for (const it of there) to.int(it.getID(), it.getControllingPlayer()?.getPlayerIndex() ?? -1, it.m_partitionLastLook!.m_forWhom, ...Array.from({ length: PLAYERS }, (_, player) => it.getShroudedStatus(player)))
   }
   Thing.prototype.onCollide = onCollide
   return to.bytes
@@ -173,9 +174,10 @@ try {
   for (const file of files) {
     if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
     start(`load ${resolve(file)}`)
-    const answers = join(out, `${basename(file)}.answers`)
+    const answers = join(out, `${basename(file)}.answers`), beside = join(out, `${basename(file)}.beside`)
+    writeFileSync(beside, written(BESIDE))
     writeFileSync(answers, ask())
-    names.push(resolve(file), answers)
+    names.push(resolve(file), beside, answers)
   }
   const generals = resolve(game, 'ZH_Generals')
   console.log(execFileSync(resolve(import.meta.dirname, '../rust/x'), ['run', 'groundjudge', ...names], { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 }).trim())

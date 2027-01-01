@@ -6,6 +6,7 @@ use enums::{KindOfType, ProductionType};
 use logic::GameLogic;
 use math::basetype::Coord3D;
 use object::*;
+use partition::PartitionManager;
 use world::World;
 
 /// Which of a thing's words follow, in this order.
@@ -324,6 +325,14 @@ impl Twins {
             to.extend([kind::MISSING, 0, 0]);
             text(to, missing.join("\n").as_bytes())
         }
+
+        // The cells that others see than before: their number, who looks at them, and above these 16 bits who knows them.
+        let count = to.len();
+        to.push(0);
+        w.the_mut::<PartitionManager>()
+            .sight
+            .takeChanged(|cell, clear, explored| to.extend([cell as u32, clear.mask() as u32 | (explored.mask() as u32) << 16]));
+        to[count] = (to.len() - count - 1) as u32 / 2
     }
 }
 

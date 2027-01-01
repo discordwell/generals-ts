@@ -56,7 +56,7 @@ pub fn fill() {
     slots::PartitionManager_undoRevealMapForPlayerPermanently.fill(|w, player| manager(w).undoRevealMapForPlayerPermanently(player));
     slots::PartitionManager_shroudMapForPlayer.fill(|w, player| manager(w).shroudMapForPlayer(player));
     slots::PartitionManager_getShroudStatusForPlayer.fill(|w, player, loc| {
-        let (clear, explored) = w.the::<PartitionManager>().whoSees(loc);
+        let (clear, explored) = w.the::<PartitionManager>().whoKnows(loc);
         if clear.has(player) {
             CellShroudStatus::CELLSHROUD_CLEAR
         } else if explored.has(player) {

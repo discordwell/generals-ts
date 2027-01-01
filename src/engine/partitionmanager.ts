@@ -890,6 +890,13 @@ export class PartitionCell extends Snapshot {
     if (oldShroud !== newShroud) this.shroudHasChanged(playerIndex, newShroud)
   }
 
+  /** What a player sees of this cell another engine says: src/rust/fog.ts. */
+  setShroudStatusForPlayer(playerIndex: number, status: CellShroudStatus): void {
+    if (this.getShroudStatusForPlayer(playerIndex) === status) return
+    this.m_shroudLevels[this.levelOf(playerIndex)] = status === CellShroudStatus.CELLSHROUD_CLEAR ? -1 : status === CellShroudStatus.CELLSHROUD_FOGGED ? 0 : 1
+    this.shroudHasChanged(playerIndex, status)
+  }
+
   /** What stands at the end of the three functions above in the C++. */
   private shroudHasChanged(playerIndex: number, newShroud: CellShroudStatus): void {
     // On an edge trigger, tell all objects to think about their shroudedness

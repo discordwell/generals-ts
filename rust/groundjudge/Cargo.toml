@@ -17,5 +17,6 @@ object = { path = "../object" }
 page = { path = "../page" }
 partition = { path = "../partition" }
 saves = { path = "../saves" }
+text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }

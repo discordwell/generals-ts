@@ -329,14 +329,18 @@ fn lookAround(w: &mut World) {
         w.now_nobody(|w| all.into_iter().for_each(|it| handlePartitionCellMaintenance(w, it)))
     }
 }
-/// What was seen a moment ago is not seen any more, and whoever has seen what is fixed is noted.
+/// Whoever has seen what is fixed is noted, and then what was seen a moment ago is not seen any more.
 fn endLooks(w: &mut World) {
     let now = w.frame;
     let p = w.the_mut::<PartitionManager>();
-    p.endLooks(now);
     let fixed: Vec<Obj> =
         if p.exact { p.lists.all.clone() } else { p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect() };
-    p.noteSeen(fixed)
+    p.noteSeen(fixed);
+    p.endLooks(now);
+    if p.sight.asksWhoSees {
+        let things: Vec<Obj> = w.all().collect();
+        w.with(|p: &mut PartitionManager, w| p.lookAtAll(w, &things))
+    }
 }
 /// For a test of the exact order: who touches whom, and nobody hears of it.
 pub fn touched(w: &mut World) -> Vec<(Obj, Obj, Contact)> {

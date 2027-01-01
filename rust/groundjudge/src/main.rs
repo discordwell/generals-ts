@@ -1,4 +1,4 @@
-//! Answers what judge/rustground.ts has asked the engine in TypeScript of the same saved games, and says where the two differ: `groundjudge FILE.sav ANSWERS ...`, with the folders of the games in ZEROHOUR and GENERALS.
+//! Answers what judge/rustground.ts has asked the engine in TypeScript of the same saved games, and says where the two differ: `groundjudge FILE.sav BESIDE ANSWERS ...`, with the folders of the games in ZEROHOUR and GENERALS.
 
 use files::FileSystem;
 use ground::TerrainLogic;
@@ -49,8 +49,9 @@ impl Tally {
 }
 
 /// The ground alone, and the whole game if it can be loaded
-fn load(file: &str, rules: &Arc<Rules>) -> (World, std::result::Result<World, &'static str>) {
-    let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+fn load(file: &str, beside: &str, rules: &Arc<Rules>) -> (World, std::result::Result<World, &'static str>) {
+    let read = |file: &str| std::fs::read(file).map_err(|_| "no such file").and_then(|bytes| saves::SavedGame::read(&bytes).map_err(|error| error.0));
+    let bytes = read(file).and_then(|game| game.beside(read(beside)?).write().map_err(|error| error.0)).unwrap_or_else(|error| panic!("{file}: {error}"));
     let threads = Arc::new(Threads::new(1));
     let mut empty = logic::begin(Order::Exact, 0, rules.clone(), 16, threads.clone());
     let ground = saves::SavedGame::read(&bytes).and_then(|game| game.ground(rules, true)).unwrap_or_else(|error| panic!("{file}: {}", error.0));
@@ -160,10 +161,18 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
             tally.same("who looks at a cell", theirs, ours, || format!("{:?} in round {round}", p.cells.xy(cell as u32)))
         }
         for _ in 0..from.int() {
-            let (it, theirs) = (from.int(), (0..players).map(|_| from.int()).collect::<Vec<_>>());
+            let (it, whose, lastLook) = (from.int(), from.int(), from.int());
+            let theirs = (0..players).map(|_| from.int()).collect::<Vec<_>>();
             let Some(object) = w.find::<Object>(it as u32) else { continue };
             let ours = w.ask(|w| (0..players).map(|player| Object_getShroudedStatus(w, object, player).0).collect());
-            tally.same("who sees a thing", theirs, ours, || format!("{it} in round {round}"))
+            let more = w[object].m_more;
+            let looks = more.map_or(0, |more| w[more].m_partitionLastLook.m_forWhom.mask() as i32);
+            let ours_ = w.ask(|w| (Object::getPlayerIndex(w, object).map_or(-1, i32::from), looks));
+            tally.same("whose it is and for whom it looks", (whose, lastLook), ours_, || format!("{it} in round {round}"));
+            tally.same("who sees a thing", theirs, ours, || {
+                let name = text::shown(&w.rules::<Rules>().TheThingFactory[w[object].m_template].m_nameString);
+                format!("{it}, {name}, of {whose}, in round {round}")
+            })
         }
     }
 }
@@ -171,10 +180,10 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let rules = rules();
-    for [file, answers] in words.as_chunks::<2>().0 {
+    for [file, beside, answers] in words.as_chunks::<3>().0 {
         let data = std::fs::read(answers).unwrap_or_else(|error| panic!("{answers}: {error}"));
         let mut from = Words { data: data.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect(), at: 0 };
-        let ((mut ground, game), mut tally) = (load(file, &rules), Tally::default());
+        let ((mut ground, game), mut tally) = (load(file, beside, &rules), Tally::default());
         println!("{}", file.rsplit('/').next().unwrap_or(file));
         ground.now_nobody(|w| places(w, &mut from, &mut tally));
         match game {
