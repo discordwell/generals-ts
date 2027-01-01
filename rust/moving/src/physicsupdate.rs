@@ -22,7 +22,7 @@ use crate::PhysicsBehaviorContacts;
 use PhysicsBehavior_PhysicsFlagsType as Flag;
 use bitflags::ModelConditionFlags as Conditions;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use math::matrix3d::Matrix3D;
 use math::trig::{Sin, Sqrt};
 use math::wwmath::WWMath;
@@ -224,6 +224,9 @@ impl PhysicsBehavior {
             let yawAngle = mtx.Get_Z_Rotation();
             Self::setAngles(w, yawAngle, 0.0, rollAngle)
         }
+        if RTS::GENERALS() {
+            return true;
+        }
         if bounceForce.z > 0.0 {
             Self::testStunnedUnitForDestruction(w, this);
             true
@@ -372,7 +375,7 @@ impl PhysicsBehavior {
                 }
             }
 
-            if gotBounceForce {
+            if gotBounceForce && !RTS::GENERALS() {
                 // Right the object after the bounce since the pitch and roll may have been affected
                 let yawAngle = w[me].getTransformMatrix().Get_Z_Rotation();
                 Self::setAngles(w, yawAngle, 0.0, 0.0);

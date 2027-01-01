@@ -23,7 +23,7 @@
 use crate::*;
 use bitflags::ModelConditionFlags;
 use enums::*;
-use math::basetype::{Coord2D, Coord3D, sqr};
+use math::basetype::{Coord2D, Coord3D, RTS, sqr};
 use moving::LocomotorMembers;
 use object::{INVALID_STATE_ID, *};
 use world::notYet;
@@ -654,7 +654,17 @@ pub mod moveTo {
         let isIgnored = goalObject.is_some_and(|goal| w.getID(goal) == w[ai].m_ignoreObstacleID);
         let state = (class.memory)(w, ai);
         (state.m_goalPosition, state.m_adjustDestinations) = (goalPosition, !isIgnored);
-        internalMoveTo::onEnter(w, ai, class)
+        let result = internalMoveTo::onEnter(w, ai, class);
+        keepWithGroup(w, ai);
+        result
+    }
+    /// In a formation nobody is faster than the slowest.
+    pub fn keepWithGroup(w: &mut W, ai: Ai) {
+        if let Some(group) = w[ai].m_group
+            && w[w.me()].m_formationID != FormationID::NO_FORMATION_ID
+        {
+            w[ai].m_desiredSpeed = group.m_speed
+        }
     }
 
     pub fn go(w: &mut W, ai: Ai, class: &MoveTo) -> StateReturn {
@@ -731,7 +741,7 @@ mod moveOutOfTheWay {
         w[ai].clearMoveOutOfWay()
     }
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {
-        if w[w.me()].isEffectivelyDead() { Success } else { internalMoveTo::update(w, ai, &CLASS) }
+        if !RTS::GENERALS() && w[w.me()].isEffectivelyDead() { Success } else { internalMoveTo::update(w, ai, &CLASS) }
     }
     /// Just use the existing path.
     fn computePath(w: &mut W, ai: Ai, _: &MoveTo) -> bool {
@@ -826,6 +836,7 @@ pub mod followPath {
         w[states].m_followPath.m_adjustFinal = true;
         w[ai].m_nextGoalPathIndex = 0;
         let result = internalMoveTo::onEnter(w, ai, &CLASS);
+        moveTo::keepWithGroup(w, ai);
         if !lookAhead(w, ai, 0, &pos) {
             memory(w, ai).m_adjustDestinations = true;
             w[ai].m_pathExtraDistance = 0.0;

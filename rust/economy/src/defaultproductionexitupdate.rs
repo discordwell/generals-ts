@@ -35,7 +35,12 @@ fields! {
 class!(DefaultProductionExitUpdate = classes::DEFAULT_PRODUCTION_EXIT_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl DefaultProductionExitUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| UPDATE_SLEEP_FOREVER), exit: Some(&Self::EXIT), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
+        update: Some(|_, _| UPDATE_SLEEP_FOREVER),
+        exit: Some(&Self::EXIT),
+        ..ModuleClass::of::<Self>()
+    };
     const EXIT: ExitInterface = ExitInterface {
         exitObjectViaDoor: |w, this, newObj, _| Self::exitObjectViaDoor(w, own(this), newObj),
         setRallyPoint: |w, this, pos| {

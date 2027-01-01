@@ -117,6 +117,7 @@ pub mod ones {
     pub const CAVE_SYSTEM: usize = 22;
     pub const TEAM_FACTORY: usize = 23;
     pub const LARGE: usize = 30;
+    pub const THE_AI: usize = 31;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

@@ -85,14 +85,6 @@ impl Selections {
 fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
     w[object].m_team.map(|team| w[team].m_player)
 }
-fn isMassSelectable(w: &World, object: Obj) -> bool {
-    let template = &w.rules::<Rules>().TheThingFactory[w[object].m_template];
-    template.m_kindof.test(KindOfType::KINDOF_SELECTABLE)
-        && !w[object].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE)
-        && !w[object].isEffectivelyDead()
-        && !template.m_kindof.test(KindOfType::KINDOF_STRUCTURE)
-}
-
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
     let player = msg.player;
@@ -103,7 +95,8 @@ pub fn dispatch(w: &mut World, msg: &Message) {
     let selected = |w: &World| w.the::<Selections>().0[player as usize].clone();
 
     // We can't issue commands to groups that contain units that don't belong the issuing player.
-    let mut group: Vec<Obj> = selected(w).into_iter().filter_map(|id| w.find(id.0 as u32)).filter(|it| controllingPlayer(w, *it) == Some(player)).collect();
+    let isMine = |w: &mut World, it: Obj| controllingPlayer(w, it) == Some(player) && w.now_nobody(|w| Object::isSelectable(w, it));
+    let mut group: Vec<Obj> = selected(w).into_iter().filter_map(|id| w.find(id.0 as u32).filter(|it| isMine(w, *it))).collect();
     // A closed fault: what is still being built can only be cancelled, and does nothing at any other order.
     if msg.kind != Type::MSG_DOZER_CANCEL_CONSTRUCT {
         let underConstruction = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION]);
@@ -140,7 +133,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             let mut createNewSelection = msg.getArgument(0).boolean();
             for i in 1..msg.arguments.len() {
                 let Some(object) = find(w, i) else { continue };
-                if createNewSelection || isMassSelectable(w, object) {
+                if createNewSelection || w.now_nobody(|w| Object::isMassSelectable(w, object)) {
                     let id = ObjectID(w.number(object) as i32);
                     let selection = &mut w.the_mut::<Selections>().0[player as usize];
                     if createNewSelection {

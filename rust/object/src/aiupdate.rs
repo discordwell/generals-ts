@@ -52,6 +52,12 @@ fields! {
         countedIn: u32, state;
     }
 }
+/// The group that gives an order: how fast its slowest member is, and where its middle lies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GroupOrder {
+    pub m_speed: Real,
+    pub m_center: Coord3D,
+}
 saved_fields! { LargeOrder { x y groupX groupY block width rank lane isWide victim depth } }
 fields! {
     /// `xfer` below writes it, since a way, turrets, locomotors and states stand in its middle.
@@ -144,6 +150,8 @@ fields! {
         m_states: Option<Idx<AIStates>>, state;
         /// Only while it is saved or loaded
         m_rows: Option<Box<AIRows>>, derived;
+        /// Object::m_group of the C++, which lasts as long as an order to all of them: who keeps to his place among them goes no faster than the slowest.
+        m_group: Option<GroupOrder>, derived;
 
         /// What an attack remembers: its row is there always.
         m_attackState: Option<Idx<AIAttackState>>, state;

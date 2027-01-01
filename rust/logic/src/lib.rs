@@ -85,6 +85,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(ModuleClasses::new(MODULES));
     w.put(VictoryConditions::default());
     w.put(BuildAssistant::default());
+    w.put(ai::TheAI::default());
     w.put(Shown::default());
     w.put(TerrainLogic::field(FIELD));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));

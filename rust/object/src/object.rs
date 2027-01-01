@@ -22,7 +22,7 @@ use crate::*;
 use bitflags::*;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord2D, Coord3D, ICoord3D};
+use math::basetype::{Coord2D, Coord3D, ICoord3D, RTS};
 use math::matrix3d::Matrix3D;
 use math::trig::{Cos, Sin, normalizeAngle};
 use math::vector3::Vector3;
@@ -350,6 +350,16 @@ impl Object {
         let isSquishable = || w[other].m_behaviors.iter().any(|module| module.class() == classes::SQUISH_COLLIDE);
         testType != CrushSquishTestType::TEST_CRUSH_ONLY && isSquishable()
             || testType != CrushSquishTestType::TEST_SQUISH_ONLY && crusherLevel > Self::getTemplate(w, other).m_crushableLevel
+    }
+    pub fn isSelectable(w: &W, this: Obj) -> bool {
+        Self::isKindOf(w, this, KindOfType::KINDOF_ALWAYS_SELECTABLE)
+            || !(RTS::GENERALS() && Self::isKindOf(w, this, KindOfType::KINDOF_DRONE))
+                && w[this].m_isSelectable
+                && !w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE)
+                && !w[this].isEffectivelyDead()
+    }
+    pub fn isMassSelectable(w: &W, this: Obj) -> bool {
+        Self::isSelectable(w, this) && !Self::isKindOf(w, this, KindOfType::KINDOF_STRUCTURE)
     }
     pub fn isMobile(w: &W, this: Obj) -> bool {
         !Self::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE) && !w[this].m_disabledMask.any()

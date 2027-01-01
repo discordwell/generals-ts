@@ -233,7 +233,8 @@ impl AIUpdateInterface {
     pub fn rollsOrWalks(w: &W, this: Idx<AIUpdateInterface>) -> bool {
         const AIR: u32 = LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32;
         let Some(it) = w.owner::<_, Object>(this) else { return false };
-        if w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && Object::isKindOf(w, it, KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
+        // an unmanned helicopter gets grounded, eventually.
+        if !RTS::GENERALS() && w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && Object::isKindOf(w, it, KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
             return true;
         }
         // Cur loco is air, so not ground. And we may be held, so not moving on ground.
@@ -358,7 +359,8 @@ impl AIUpdateInterface {
     }
 
     pub fn setQueueForPathTime(w: &mut W, this: Ai, frames: u32) {
-        if frames >= UPDATE_SLEEP_NONE && !w[this].m_isInUpdate {
+        // It wakes him up, and never lets him sleep longer: on his old way he goes on.
+        if frames >= UPDATE_SLEEP_NONE && !w[this].m_isInUpdate && w[this].friend_getNextCallFrame() > w.getFrame() + frames {
             w.awaken(this, w.getFrame() + frames)
         }
         w[this].m_queueForPathFrame = if frames != 0 { w.getFrame() + frames } else { 0 }
@@ -406,7 +408,10 @@ impl AIUpdateInterface {
         if Self::isTooSoon(w, this) {
             let wait = frames(w, 2 * LOGICFRAMES_PER_SECOND);
             Self::setQueueForPathTime(w, this, wait);
-            return w[this].setLocomotorGoalNone();
+            if !RTS::GENERALS() {
+                w[this].setLocomotorGoalNone()
+            }
+            return;
         }
         Pathfinder_queueForPath(w)
     }
@@ -540,7 +545,8 @@ impl AIUpdateInterface {
         };
         let mut closest = *destination;
         if theNewPath.is_none() && !w[this].m_hasPath {
-            theNewPath = Pathfinder_findClosestPath(w, set, &pos, &mut closest, isStuck, 0.0, false, ignore)
+            theNewPath = Pathfinder_findClosestPath(w, set, &pos, &mut closest, isStuck, 0.0, false, ignore);
+            w[this].m_requestedDestination = closest
         }
         if let Some(theNewPath) = theNewPath {
             Self::friend_setPath(w, this, Some(theNewPath));
@@ -1143,7 +1149,7 @@ impl AIUpdateInterface {
         // Dozers have highest priority. Vehicles always have higher priority than infantry.
         let is = |it: Obj, kind: KindOfType| Object::isKindOf(w, it, kind);
         let (mine, his) = (is(this, KindOfType::KINDOF_DOZER), is(other, KindOfType::KINDOF_DOZER));
-        if mine != his {
+        if !RTS::GENERALS() && mine != his {
             return mine;
         }
         if is(this, KindOfType::KINDOF_VEHICLE) && is(other, KindOfType::KINDOF_INFANTRY) {
@@ -1286,6 +1292,9 @@ impl AIUpdateInterface {
         let order = AICommandParms::new(AICommandType::AICMD_FOLLOW_EXITPRODUCTION_PATH, source);
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_coords: path, m_obj: ignoreObject, ..order })
     }
+    pub fn aiTightenToPosition(w: &mut W, this: Ai, pos: &Coord3D, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_pos: *pos, ..AICommandParms::new(AICommandType::AICMD_TIGHTEN_TO_POSITION, source) })
+    }
     pub fn aiFollowPathAppend(w: &mut W, this: Ai, pos: &Coord3D, source: CommandSourceType) {
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_pos: *pos, ..AICommandParms::new(AICommandType::AICMD_FOLLOW_PATH_APPEND, source) })
     }
@@ -1374,7 +1383,7 @@ impl AIUpdateInterface {
         if !Object::isMobile(w, w.me().idx()) {
             return;
         }
-        if !AIInterface::isIdle(w, this.idx()) && cmdSource == CommandSourceType::CMD_FROM_AI {
+        if !RTS::GENERALS() && !AIInterface::isIdle(w, this.idx()) && cmdSource == CommandSourceType::CMD_FROM_AI {
             // Our state could be the source of this command, so move for 20 seconds.
             Self::setGoalPositionClipped(w, this, pos, cmdSource);
             Self::setNotBlocked(w, this);

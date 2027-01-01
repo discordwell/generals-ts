@@ -137,6 +137,25 @@ fn it_drives_there_and_stops() {
     }
 }
 
+/// Two orders one behind the other: for the second way he has to wait a second, and until then he drives on and does not stand still.
+#[test]
+fn he_drives_on_while_he_waits_for_the_next_way() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let it = f.put(f.truck, 0.0, 0.0);
+        f.send(it, 900.0, 0.0);
+        (0..60).for_each(|_| logic::update(&mut f.w));
+        f.send(it, 800.0, 0.0);
+        logic::update(&mut f.w);
+        f.send(it, 900.0, 0.0);
+        for frame in 0..40 {
+            let x = f.pos(it).x;
+            logic::update(&mut f.w);
+            assert!(f.pos(it).x > x + 1.5, "{order:?}: after {frame} frames {x}, {:?}", f.pos(it))
+        }
+    }
+}
+
 /// Whoever is told to stop does so within what his brakes need. A new order on the way counts at once.
 #[test]
 fn it_stops_and_turns_back() {

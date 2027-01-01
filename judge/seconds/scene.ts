@@ -23,10 +23,12 @@
  *   0 bonus 5 NAME                    a condition of WeaponBonusConditionType
  *   1 kill 5                          it dies
  *   0 remove 5                        it is gone, without dying
+ *   0 clear                           so is all that the engine has put there by itself, as the command centers with which a game begins
  *
- * and orders, as a player gives them:
+ * and orders, as a player gives them, to one or to several together, 5+6+7:
  *
  *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | guard 5 X Y | stop 5 | weapon 5 SLOT
+ *   1 then 5 X Y (behind the way that it has) | scatter 5 | form 5 (a formation, or none any more)
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
  *   1 enter 5 6 | leave 6 (all go out) | drop 5 6, drop 5 X Y (down the ropes, into a building or to the ground) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
  *
@@ -52,6 +54,8 @@ export interface Scene { name: string; width: number; factions: readonly [string
 
 const words = (text: string): Word[] => text.split(' ').map(word => (word !== '' && !Number.isNaN(Number(word)) ? Number(word) : word))
 export const writeScene = ({ name, width, factions, seed, end, lines }: Scene): string => [`scene ${name} ${width} ${factions.join(' ')} ${seed}`, ...lines.map(line => line.join(' ')), `end ${end}`, ''].join('\n')
+/** Who gets an order: 5, or 5+6+7. */
+export const several = (who: Word): number[] => String(who).split('+').map(Number)
 export const readLine = (text: string): Line => words(text) as Line
 /** One or several, one after the other. */
 export function readScenes(text: string): Scene[] {

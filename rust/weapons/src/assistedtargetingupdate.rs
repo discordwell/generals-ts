@@ -35,7 +35,11 @@ class!(AssistedTargetingUpdate = classes::ASSISTED_TARGETING_UPDATE, private, is
 
 impl AssistedTargetingUpdate {
     /// The original looks for its lasers here: they are known since the rules were read.
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| UPDATE_SLEEP_FOREVER), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
+        update: Some(|_, _| UPDATE_SLEEP_FOREVER),
+        ..ModuleClass::of::<Self>()
+    };
 
     /// isFreeToAssist, and if so assistAttack
     pub fn assist(w: &mut Now, me: Obj, requestingObject: Obj, victim: Obj) {

@@ -83,6 +83,22 @@ fn who_is_selected_and_is_ones_own_drives_there() {
     assert!(there > 1.0 && there < 99.0 && x(&w, tanks[0]) == there);
 }
 
+/// Civilians and the animals of a map have no KINDOF_SELECTABLE. The first of a selection is taken without being asked, but no order reaches it.
+#[test]
+fn who_cannot_be_chosen_obeys_nobody() {
+    let (mut w, tanks) = scene(1, None);
+    w[tanks[0]].m_isSelectable = false;
+    select(&mut w, 0, &tanks[..1]);
+    order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    assert_eq!(x(&w, tanks[0]), 0.0);
+
+    w[tanks[0]].m_isSelectable = true;
+    order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
+    (0..30).for_each(|_| logic::update(&mut w));
+    assert!(x(&w, tanks[0]) > 1.0);
+}
+
 #[test]
 fn he_comes_near_and_shoots_until_the_other_is_gone_with_any_number_of_threads() {
     // without a turret he turns himself

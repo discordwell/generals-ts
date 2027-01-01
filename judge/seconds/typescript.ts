@@ -8,7 +8,7 @@ import { nodeFolder } from '../disk.ts'
 import { type Argument, messageOf } from '../people.ts'
 import { start } from '../start.ts'
 import { flatName, mountFlat } from './flat.ts'
-import type { Line, Scene, Word } from './scene.ts'
+import { type Line, type Scene, several, type Word } from './scene.ts'
 
 const int = (n: number): Argument => [A.ARGUMENTDATATYPE_INTEGER, n | 0]
 const real = (n: number): Argument => [A.ARGUMENTDATATYPE_REAL, Math.fround(n)]
@@ -91,10 +91,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
   const template = (kind: Word) => G.TheThingFactory!.findTemplate(kind as string)!
   const upgrade = (kind: Word) => G.TheUpgradeCenter!.findUpgrade(kind as string)!
   const order = (type: T, who: Word, ...args: Argument[]): void => {
-    const o = things.get(who as number)
-    if (!o || !G.TheGameLogic!.findObjectByID(o.getID())) return
-    const player = o.getControllingPlayer()!
-    G.TheCommandList!.appendMessage(messageOf(player, T.MSG_CREATE_SELECTED_GROUP, [flag(true), id(o)]))
+    const all = several(who).map(number => things.get(number)).filter(o => o && G.TheGameLogic!.findObjectByID(o.getID())) as Thing[]
+    if (!all.length) return
+    const player = all[0]!.getControllingPlayer()!
+    G.TheCommandList!.appendMessage(messageOf(player, T.MSG_CREATE_SELECTED_GROUP, [flag(true), ...all.map(id)]))
     G.TheCommandList!.appendMessage(messageOf(player, type, args))
   }
   const powersOf = (o: Thing) => o.getBehaviorModules().flatMap(m => {
@@ -191,6 +191,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     follow: who => void followed.add(who as number),
     bonus: (who, name) => thing(who).setWeaponBonusCondition(WeaponBonusConditionType[`WEAPONBONUSCONDITION_${name}` as keyof typeof WeaponBonusConditionType]),
     kill: who => thing(who).kill(),
+    clear: () => {
+      for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) if (![...things.values()].includes(o)) G.TheGameLogic!.destroyObject(o)
+    },
     remove: who => {
       const o = things.get(who as number)
       if (o && G.TheGameLogic!.findObjectByID(o.getID())) G.TheGameLogic!.destroyObject(o)
@@ -200,6 +203,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     force: (who, target) => order(T.MSG_DO_FORCE_ATTACK_OBJECT, who, id(thing(target))),
     ground: (who, x, y) => order(T.MSG_DO_FORCE_ATTACK_GROUND, who, at(spot(x!, y!))),
     move: (who, x, y) => order(T.MSG_DO_MOVETO, who, at(spot(x!, y!))),
+    then: (who, x, y) => order(T.MSG_ADD_WAYPOINT, who, at(spot(x!, y!))),
+    scatter: who => order(T.MSG_DO_SCATTER, who),
+    form: who => order(T.MSG_CREATE_FORMATION, who),
     march: (who, x, y) => order(T.MSG_DO_ATTACKMOVETO, who, at(spot(x!, y!))),
     guard: (who, x, y) => order(T.MSG_DO_GUARD_POSITION, who, at(spot(x!, y!)), int(GuardMode.GUARDMODE_NORMAL)),
     stop: who => order(T.MSG_DO_STOP, who),

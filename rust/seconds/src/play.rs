@@ -160,10 +160,12 @@ impl Scene<'_> {
     }
     /// What a click sends
     fn order(&mut self, kind: Type, who: &str, arguments: &[Argument]) {
-        let Some(it) = self.alive(who) else { return };
-        let player = owner(&self.w, it);
-        let me = Argument([self.w.number(it), 0, 0, 0]);
-        for (kind, arguments) in [(Type::MSG_CREATE_SELECTED_GROUP, vec![flag(true), me]), (kind, arguments.to_vec())] {
+        // One, or several together: 5+6+7
+        let all: Vec<Obj> = who.split('+').filter_map(|who| self.alive(who)).collect();
+        let Some(it) = all.first() else { return };
+        let player = owner(&self.w, *it);
+        let group = std::iter::once(flag(true)).chain(all.iter().map(|it| Argument([self.w.number(*it), 0, 0, 0]))).collect();
+        for (kind, arguments) in [(Type::MSG_CREATE_SELECTED_GROUP, group), (kind, arguments.to_vec())] {
             orders::dispatch(&mut self.w, &Message { kind, player, arguments })
         }
     }
@@ -237,6 +239,8 @@ impl Scene<'_> {
             }
             ["watch", who] => drop(self.watched.insert(who.parse().unwrap())),
             ["follow", who] => drop(self.followed.insert(who.parse().unwrap())),
+            // Nothing stands there that the scene has not put there.
+            ["clear"] => {}
             ["remove", who] => {
                 if let Some(it) = self.alive(who) {
                     self.w.now(it, |w| TheGameLogic_destroyObject(w, it))
@@ -250,6 +254,9 @@ impl Scene<'_> {
             ["force", who, target] => self.order(Type::MSG_DO_FORCE_ATTACK_OBJECT, who, &[id(self, target)?]),
             ["ground", who, x, y] => self.order(Type::MSG_DO_FORCE_ATTACK_GROUND, who, &[at(self, x, y)]),
             ["move", who, x, y] => self.order(Type::MSG_DO_MOVETO, who, &[at(self, x, y)]),
+            ["then", who, x, y] => self.order(Type::MSG_ADD_WAYPOINT, who, &[at(self, x, y)]),
+            ["scatter", who] => self.order(Type::MSG_DO_SCATTER, who, &[]),
+            ["form", who] => self.order(Type::MSG_CREATE_FORMATION, who, &[]),
             ["march", who, x, y] => self.order(Type::MSG_DO_ATTACKMOVETO, who, &[at(self, x, y)]),
             ["guard", who, x, y] => self.order(Type::MSG_DO_GUARD_POSITION, who, &[at(self, x, y), int(0)]),
             ["stop", who] => self.order(Type::MSG_DO_STOP, who, &[]),
