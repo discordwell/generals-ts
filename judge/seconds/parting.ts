@@ -11,13 +11,13 @@ function bySecond(all: readonly Line[]): Map<number, string[]> {
   const comes = new Map(all.filter(([, verb]) => verb === 'born').map(([second, , who]) => [who, second])), short = new Set(all.filter(([second, verb, who]) => verb === 'gone' && comes.get(who!) === second).map(([, , who]) => who))
   const events = all.filter(([, , who]) => !short.has(who))
   const isNew = (word: Word): boolean => typeof word === 'number' && Number.isInteger(word) && word >= NEW && word < 2 * NEW
-  const order = new Map([...new Set(events.flatMap(line => line.filter(isNew)) as number[])].sort((a, b) => a - b).map((number, i) => [number, `new${i + 1}`])), seconds = new Map<number, string[]>()
+  const order = new Map([...new Set(events.flatMap(line => (line[1] === 'chance' ? [] : line.filter(isNew))) as number[])].sort((a, b) => a - b).map((number, i) => [number, `new${i + 1}`])), seconds = new Map<number, string[]>()
   for (const [second, verb, ...all] of events) {
     // Who has made it only an engine knows that has already named the maker: of a plane and what hangs in it, which come in the same step, one names the load first.
     const words = verb === 'born' ? all.slice(0, -1) : all
     // What something has at most when it comes into being, not each engine says of each thing.
     if (verb === 'whole' && isNew(words[0]!)) continue
-    const line = [verb, ...words.map(word => (typeof word !== 'number' ? word : isNew(word) ? order.get(word)! : Math.fround(word)))].join(' ')
+    const line = [verb, ...words.map(word => (typeof word !== 'number' ? word : isNew(word) && verb !== 'chance' ? order.get(word)! : Math.fround(word)))].join(' ')
     ;(seconds.get(second) ?? seconds.set(second, []).get(second)!).push(line)
   }
   return seconds

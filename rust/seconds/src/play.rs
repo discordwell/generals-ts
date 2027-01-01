@@ -105,7 +105,12 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     // 0 is nobody, and nobody's enemy.
     let side = |i: usize| match i {
         0 => Side::default(),
-        _ => Side { name: format!("player{}", i - 1)[..].into(), template: how.faction(head[i + 1]), money: 50000, ..Side::default() },
+        _ => Side {
+            name: format!("player{}", i - 1)[..].into(),
+            template: how.faction(head[i + 1]),
+            money: if RTS::GENERALS() { 10000 } else { 50000 },
+            ..Side::default()
+        },
     };
     players::newGame(&mut w, &[0, 1, 2].map(side));
     let players = [0, 1, 2].map(|i| w.the::<PlayerList>().m_players[i]);
@@ -411,12 +416,11 @@ impl Scene<'_> {
                     ["option", word] => self.order(Type::MSG_DO_SPECIAL_POWER, who, &[power, option(word), me]),
                     [target] => self.order(Type::MSG_DO_SPECIAL_POWER_AT_OBJECT, who, &[power, id(self, target)?, int(0), me]),
                     [x, y, ref rest @ ..] => {
-                        let place = at(self, x, y);
-                        self.order(
-                            Type::MSG_DO_SPECIAL_POWER_AT_LOCATION,
-                            who,
-                            &[power, place, int(0), int(0), rest.first().map_or(int(0), |word| option(word)), me],
-                        )
+                        let (place, option) = (at(self, x, y), rest.first().map_or(int(0), |word| option(word)));
+                        // The first game sends no angle behind the place.
+                        let all = [power, place, int(0), int(0), option, me];
+                        let arguments = if RTS::GENERALS() { [&all[..2], &all[3..]].concat() } else { all.to_vec() };
+                        self.order(Type::MSG_DO_SPECIAL_POWER_AT_LOCATION, who, &arguments)
                     }
                 }
             }
