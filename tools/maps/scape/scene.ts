@@ -14,7 +14,8 @@ export const Taken = { road: 1, house: 2, base: 4, wet: 8, goods: 16, field: 32 
 export interface House { name: string; long: number; deep: number; turn?: number }
 export interface Trees { kinds: readonly string[]; density: Noise; apart?: number }
 
-const POINT1 = 2, POINT2 = 4, ANGLED = 8, BRIDGE1 = 16, BRIDGE2 = 32
+/** `JOIN`: where such an end meets no road of its own kind it fades out, into another road or into the ground. */
+const POINT1 = 2, POINT2 = 4, ANGLED = 8, BRIDGE1 = 16, BRIDGE2 = 32, JOIN = 128
 
 interface Lane { kind: string; points: Place[]; isAngled: boolean }
 
@@ -259,8 +260,8 @@ export class Scene extends Making {
       const more = isAngled ? ANGLED : 0
       for (let k = 1; k < points.length; k++) {
         if (between(points[k - 1]!, points[k]!) < 1) continue
-        this.thing(kind, points[k - 1]!, 0, {}, 'team', POINT1 | more)
-        this.thing(kind, points[k]!, 0, {}, 'team', POINT2 | more)
+        this.thing(kind, points[k - 1]!, 0, {}, 'team', POINT1 | more | (k === 1 ? JOIN : 0))
+        this.thing(kind, points[k]!, 0, {}, 'team', POINT2 | more | (k === points.length - 1 ? JOIN : 0))
       }
     }
     for (const { kind, from, to } of this.bridges) {

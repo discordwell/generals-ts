@@ -148,7 +148,7 @@ const ASHES: Palette = {
 }
 
 export const plan = {
-  name: 'Cinder Lake', players: 16, first: [1, 3, 5, 7, 9, 11, 13, 15], make,
+  name: 'Cinder Lake', players: 16, first: [1, 2, 5, 6, 9, 10, 13, 14], make,
   look: () => ({
     order: ['bedDark', 'ash', 'heath', 'heathGreen', 'ashSand', 'mud', 'cinders', 'lava', 'lavaBlue', 'lavaTop'], palette: () => ASHES,
     time: 3, lights: day([1, 0.72, 0.46], [0.38, 0.33, 0.42], [-0.8, -0.24, -0.55], [0.24, 0.22, 0.34]),

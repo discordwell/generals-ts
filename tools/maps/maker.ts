@@ -9,7 +9,7 @@ import { Chance, type Point, SYMMETRIES, type Symmetry, type Turn, ahead, along,
 /** The game's units in a cell. */
 export const CELL = 10
 
-const FLAG_ROAD_POINT1 = 2, FLAG_ROAD_POINT2 = 4, FLAG_ROAD_CORNER_ANGLED = 8, FLAG_BRIDGE_POINT1 = 16, FLAG_BRIDGE_POINT2 = 32
+const FLAG_ROAD_POINT1 = 2, FLAG_ROAD_POINT2 = 4, FLAG_ROAD_CORNER_ANGLED = 8, FLAG_BRIDGE_POINT1 = 16, FLAG_BRIDGE_POINT2 = 32, FLAG_ROAD_JOIN = 128
 
 export interface MapPlan {
   name: string
@@ -275,8 +275,9 @@ export class Maker {
       if (before.some(other => distance(other, middle) < 0.5)) continue
       before.push(middle)
       for (let i = 1; i < stops.length; i++) {
-        this.putOne(kind, turned(turn, stops[i - 1]!), 0, 'team', FLAG_ROAD_POINT1)
-        this.putOne(kind, turned(turn, stops[i]!), 0, 'team', FLAG_ROAD_POINT2)
+        // Where its end meets no road of its own kind it fades out.
+        this.putOne(kind, turned(turn, stops[i - 1]!), 0, 'team', FLAG_ROAD_POINT1 | (i === 1 ? FLAG_ROAD_JOIN : 0))
+        this.putOne(kind, turned(turn, stops[i]!), 0, 'team', FLAG_ROAD_POINT2 | (i === stops.length - 1 ? FLAG_ROAD_JOIN : 0))
       }
     }
   }

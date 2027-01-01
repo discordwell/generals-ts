@@ -16,7 +16,7 @@ The page has them beside its scripts (`maps.json` and `map-...`), and a map is l
 `tools/maps/maker.ts`: hills, plateaus, mountains, passes and ramps, rivers, lakes and fords, starts with their supplies, oil, tech buildings, roads with their bridges, towns, crops, woods, rocks, burnt ground. Each part comes once for each
 turn. Places are cells from the middle of the map, x to the east and y to the north, heights are the steps of the file.
 
-A game with fewer players takes the lowest numbers, and today's engine has eight slots. So the starts 1 to 8 have to be worth the same when the others stay empty: every second one of a ring, one of each land (`first` in a plan of `tools/maps/scape`).
+A game with fewer players takes the lowest numbers, and today's engine has eight slots. So the starts 1 to 8 have to be worth the same when the others stay empty (`first` in a plan of `tools/maps/scape`).
 Which starts belong together when 2, 4, 8 or more teams play is written in the file of the map as `teams2`, `teams4` and so on, among its own values (`WorldInfo`), which the original passes over: those who stand beside each other.
 
 The order of the calls counts: ground, water, starts, roads and towns, woods. What is flat for a base, a road or a town pulls the ground beside it up or down.
@@ -39,8 +39,9 @@ to the nearest neighbour differs by up to a seventh between single starts and by
 became of it. Look at the map from above (`--picture`) and in the game before you believe it.
 `make.still(places)` takes the bend back around the starts, their first well and their second supplies, which so lie in every copy as the plan says: what a few dozen units decide is the same for all.
 
-Computer players go for the nearest enemy, and one whom somebody else is after already counts as only some forty units farther. So where the first eight lie on a ring, each has to be as far from the one on its left as from the one on its right: with 2,780 on one side and 2,980 on the other the same start is hunted by two in every
-game, another one by nobody, and that one wins every second match. Where they lie in pairs, as on Reedwater and in Lantern City, each pair has to be its own mirror image: what lies between the two is fought over, what lies behind is safe.
+Computer players go for the nearest enemy, and one whom somebody else is after already counts as only some forty units farther. So whom they go for decides who wins from where, more than all supplies. **Where the first eight lie in pairs, each pair its own mirror image and far from the others, everybody is hunted by one:** so it is on all
+maps but Meridian and Ring of Rivers. What lies between the two is fought over, what lies behind is safe, so neither may have more of it. Where they lie on a ring, each has to be as far from the one on its left as from the one on its right: with 2,780 on one side and 2,980 on the other the same start is hunted by two in every game, and another
+one, which nobody is after, wins every second match. Even then four armies (China, its Tank and Infantry Generals, the Laser General) go for the neighbour in the east, since the middle of their base lies 20 to 40 units east of where they start.
 
 ## The six
 
@@ -57,7 +58,7 @@ game, another one by nobody, and that one wins every second match. Where they li
 
 Meridian and Lantern City, as `--picture` draws them: starts are red, supplies yellow, oil and other tech buildings pink. The colours are our own, and nothing in such a picture comes from the game's files.
 
-The first eight starts are every second base of Cinder Lake and Whitehorn, one of each land of Reedwater, two of each canyon country of The Long Thirst, one of every second borough of Lantern City, and one whole country of Meridian. The one to show first is Meridian from above; from a player's place it is Lantern City.
+The first eight starts are four pairs of neighbours on Cinder Lake, Whitehorn, The Long Thirst and, across an arm of the lake, on Reedwater, one of every second borough of Lantern City, and one whole country of Meridian. The one to show first is Meridian from above; from a player's place it is Lantern City.
 
 ## Is it fair?
 

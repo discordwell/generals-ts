@@ -153,7 +153,7 @@ const WINTER: Palette = {
 }
 
 export const plan = {
-  name: 'Whitehorn', players: 16, first: [2, 4, 6, 8, 10, 12, 14, 16], make,
+  name: 'Whitehorn', players: 16, first: [2, 3, 6, 7, 10, 11, 14, 15], make,
   look: () => ({
     order: ['snow', 'snowRough', 'snowGrass', 'snowMeadow', 'snowStones', 'snowDirt', 'ice', 'iceBlue', 'snowRocks', 'snowCliff', 'snowPeak'], palette: () => WINTER,
     time: 1, isSnowing: false, lights: day([1, 0.94, 0.86], [0.42, 0.45, 0.55], [0.72, 0.4, -0.6], [0.2, 0.24, 0.34]),
