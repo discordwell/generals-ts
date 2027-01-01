@@ -161,7 +161,8 @@ pub struct Hung {
 
 /// One of our men as his file has him
 pub struct Man {
-    carries: String,
+    /// What he can do, by its name, in the order of the names: what is made for his way to carry something, and else what all can. Each man asks for a dozen of them in each frame.
+    can: Vec<(String, usize)>,
     size: f32,
     /// At rest, in the model
     pub rest: Vec<Pose>,
@@ -184,8 +185,18 @@ impl Man {
         (rest.len() == men.parents.len() && muzzle < bones).then_some(())?;
         let size = f32::from_bits(size);
         let on_parents = rest.iter().zip(&men.parents).map(|(pose, parent)| parent.map_or(*pose, |parent| rest[parent].back().of(pose))).collect();
+        let mut can = BTreeMap::new();
+        for way in ["all", &carries] {
+            let own = men
+                .known
+                .iter()
+                .enumerate()
+                .filter_map(|(number, known)| known.name.split_once('/').filter(|(own, _)| *own == way).map(|(_, what)| (what.to_string(), number)));
+            // Of two with one name the first one counts.
+            can.extend(own.collect::<Vec<_>>().into_iter().rev());
+        }
         Some(Man {
-            carries,
+            can: can.into_iter().collect(),
             size,
             rest: rest.iter().map(|pose| Pose { place: pose.place.map(|k| k * size), ..*pose }).collect(),
             on_parents,
@@ -196,15 +207,13 @@ impl Man {
     }
 }
 
-/// What a man can do: what is made for his way to carry something, and else what all can
 struct Own<'a> {
     men: &'a Men,
-    carries: &'a str,
+    can: &'a [(String, usize)],
 }
 impl Repertoire for Own<'_> {
     fn find(&self, name: &str) -> Option<usize> {
-        let of = |way: &str| self.men.known.iter().position(|known| known.name.split_once('/').is_some_and(|(own, what)| own == way && what == name));
-        of(self.carries).or_else(|| of("all"))
+        self.can.binary_search_by(|(own, _)| own.as_str().cmp(name)).ok().map(|at| self.can[at].1)
     }
     fn of(&self, movement: usize) -> Movement {
         self.men.known[movement].movement
@@ -236,7 +245,7 @@ impl Plays {
     /// behind the others in `baked`.
     pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, baked: &mut Vec<Pose>) -> bool {
         let Did { states, shots, hit, lasts, number } = unit.did();
-        let all = Own { men, carries: &man.carries };
+        let all = Own { men, can: &man.can };
         let before =
             self.playing.remove(&number).map(|(playing, seen)| (playing, self.clock.wrapping_sub(seen) as f32 / 1000.0)).filter(|&(_, step)| step <= GONE);
         let step = before.as_ref().map_or(0.0, |&(_, step)| step);
