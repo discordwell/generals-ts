@@ -35,13 +35,28 @@ export function keepRules(): void {
   kept.set(G.TheSpecialPowerStore!, { m_nextSpecialPowerID: G.TheSpecialPowerStore!.m_nextSpecialPowerID })
 }
 
-/** At the start of a game over a network */
-export function giveBackRules(): void {
-  for (const [thing, before] of G.TheGameEngine!.m_rulesOfFiles ?? []) {
+function putBack(kept: KeptRules): void {
+  for (const [thing, before] of kept) {
     if (thing instanceof Map) {
       thing.clear()
       for (const [key, value] of before as typeof thing) thing.set(key, value)
     } else if (Array.isArray(thing)) thing.splice(0, thing.length, ...before as unknown[])
     else Object.assign(thing, before)
+  }
+}
+/** At the start of a game over a network */
+export function giveBackRules(): void { putBack(G.TheGameEngine!.m_rulesOfFiles ?? new Map()) }
+
+/** What is worked out from the numbers of the files, as a balance set is, must not depend on which maps somebody has played before. Afterwards all is again as they have left it. */
+export function withRulesOfFiles<T>(act: () => T): T {
+  const files = G.TheGameEngine?.m_rulesOfFiles
+  if (!files) return act()
+  const now: KeptRules = new Map()
+  for (const [thing, before] of files) now.set(thing, thing instanceof Map ? new Map(thing) : Array.isArray(thing) ? thing.slice() : Object.fromEntries(Object.keys(before).map(name => [name, (thing as Record<string, unknown>)[name]])))
+  putBack(files)
+  try {
+    return act()
+  } finally {
+    putBack(now)
   }
 }

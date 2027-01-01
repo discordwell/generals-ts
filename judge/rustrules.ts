@@ -117,6 +117,8 @@ for (const [key, it] of G.TheModuleFactory!.m_moduleTemplateMap) {
   const name = KEYNAME(key), data = it.m_createDataProc!(null)!
   if (name[0] !== '1') put(data.constructor.name.replace(/^ModuleData$/, 'BehaviorModuleData'), `begins ${name.slice(1)}`, structuredCloneOf(data))
 }
+// Before the maps, some of which write over what the files say
+const { list, mistakes } = balance === undefined ? { list: '', mistakes: [] } : compile(readFileSync(balance, 'utf8'))
 if (repaired) repairFiles(REPAIRS)
 putAll('')
 putThings('')
@@ -130,9 +132,8 @@ for (const map of maps) {
 }
 putAll('after all maps ')
 learnNames()
-const list = balance === undefined ? '' : compile(readFileSync(balance, 'utf8')).list
 if (balance !== undefined) {
-  if (list === '') throw new Error(`${balance} changes nothing, or has a mistake: node judge/balance.ts says which`)
+  if (list === '') throw new Error(`${balance} changes nothing. ${mistakes.map(({ line, text }) => `${line}: ${text}`).join('; ')}`)
   applyChanges(list)
   learnNames()
   putAll('with the set ')

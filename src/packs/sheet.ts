@@ -1,6 +1,6 @@
 // A file to begin with: all that one side can have, with the game's own numbers beside each name as comments. It is made on the player's machine out of his own copy and stays there, since these numbers are Electronic Arts'.
 
-import { G, RTS, startsLocked, type ThingTemplate } from '../engine/all.ts'
+import { G, RTS, startsLocked, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
 import type { Cell } from './cells.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
 
@@ -23,7 +23,8 @@ function linesOf(cells: readonly Cell[]): string[] {
 }
 
 /** What a side can build, with what these things buy. `side` as the files call it: AmericaAirForceGeneral */
-export function sheetOf(side: string): string {
+export const sheetOf = (side: string): string => withRulesOfFiles(() => sheetFor(side))
+function sheetFor(side: string): string {
   const names = new Names(), title = names.titleOfSide(side) || side, things = names.all().filter(found => found.kind === 'Object' && found.side === side)
   const seen = new Set<string>(), lines: string[] = []
   const add = ({ title }: Found, cells: readonly Cell[], name: string): void => {

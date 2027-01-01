@@ -1,6 +1,6 @@
 // A list of changes that came from somebody else: whether a set could say each of its lines, with numbers between the same ends. So whoever has made it by hand can do no more with it than whoever writes a set.
 
-import { applyChanges, type Change, type Changes, G, type Kind, KINDS, readChanges } from '../engine/all.ts'
+import { applyChanges, type Change, type Changes, G, type Kind, KINDS, readChanges, withRulesOfFiles } from '../engine/all.ts'
 import { SPELLS } from './births.ts'
 import { blockOfClass } from './cells.ts'
 import { ARMOR, BLOCKS, BODY, type Field, type Place, POWER, SCIENCE, THING, UPGRADE, WAY, WEAPON } from './fields.ts'
@@ -60,7 +60,8 @@ function mayBeLine({ kind, name, module, field, value }: Extract<Change, { does:
 }
 
 /** null when it can be played, and otherwise a word for what it is not. Whoever has the game's rules there can do it: the last look is to do it and to take it back. */
-export function whyNot(list: string): string | null {
+export const whyNot = (list: string): string | null => withRulesOfFiles(() => whyNotNow(list))
+function whyNotNow(list: string): string | null {
   const changes: Changes | null = readChanges(list)
   if (!changes) return 'no set that this program knows'
   // What the list itself makes is not there yet: a new thing has the modules of the one that it is like, and its own.

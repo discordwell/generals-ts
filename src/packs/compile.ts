@@ -1,7 +1,7 @@
 // A balance set as somebody writes it becomes the plain list that both engines understand (src/engine/changes.ts). This happens once, before the game and outside of it, with the numbers and the words of the player's own copy. So
 // names, languages and shares are settled by then. docs/balance.md is the chapter.
 
-import { applyChanges, type Change, type Kind, MOST, readPro, RTS, writeChanges } from '../engine/all.ts'
+import { applyChanges, type Change, type Kind, MOST, readPro, RTS, withRulesOfFiles, writeChanges } from '../engine/all.ts'
 import { Births, isNew, NEW } from './births.ts'
 import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
 import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
@@ -270,7 +270,8 @@ const wordIn = (node: Node, name: string): string => {
 }
 
 /** What is there already in the game that runs is taken from it, and what a set makes anew is made for as long as it is read. */
-export function compile(text: string): Compiled {
+export const compile = (text: string): Compiled => withRulesOfFiles(() => compiled(text))
+function compiled(text: string): Compiled {
   const about: Record<string, string> = {}, done: Compiled = { name: '', version: '1', by: '', list: '', pro: '', mistakes: [], notes: [] }
   if (new TextEncoder().encode(text).length > MOST.text) return { ...done, mistakes: [{ line: 1, text: `a set has ${MOST.text >> 10} KB at most` }] }
   let compiler = new Compiler(new Names())

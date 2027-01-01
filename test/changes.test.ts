@@ -8,6 +8,7 @@ import {
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
+import { differences } from '../src/packs/differences.ts'
 
 const RULES = `Weapon Gun
  PrimaryDamage = 10
@@ -60,6 +61,10 @@ Object Market
 End
 ObjectReskin Guard Soldier
 End
+Upgrade Upgrade_Flag
+ DisplayName = UPGRADE:Flag
+ BuildCost = 1000
+End
 CommandButton Train
  Command = UNIT_BUILD
  Object = Soldier
@@ -68,7 +73,7 @@ CommandSet Bar
  1 = Train
 End
 `
-const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier']].map(([label, text]) => ({ label, text, speech: '' }))
+const TEXTS = [['OBJECT:Archer', 'Archer'], ['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier'], ['UPGRADE:Flag', 'Flag']].map(([label, text]) => ({ label, text, speech: '' }))
 const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
 
 before(() => {
@@ -151,6 +156,17 @@ test('a set says it in shares and new numbers, and the later of two entries coun
   applyChanges(written('"soldier": { price: "+20%", health: 450, damage: "x2", reload: 2, speed: "-50%", armor: { flame: "10%" } }, "Soldier ": { health: 600, price: 500 }'))
   assert.deepEqual([look('Soldier'), look('Guard')], [{ cost: 500, health: 600, damage: 20, pause: 60, flame: 10, speed: 15, modules: 2 }, AS_MADE])
   applyChanges('')
+})
+
+test('a share is one of what the files say, also when a map played before has written over that, and the map has its way again behind it', () => {
+  const upgrade = G.TheUpgradeCenter!.findUpgrade('Upgrade_Flag')!
+  Object.assign(G, { TheGameEngine: { m_rulesOfFiles: new Map([[upgrade, { ...upgrade }]]) } })
+  Object.assign(upgrade, { m_cost: 9000, m_displayNameLabel: 'UPGRADE:OfTheMap' })
+  const list = written('"Flag": { price: "+50%" }')
+  assert.match(list, /BuildCost\*1500/)
+  assert.deepEqual([differences(list).map(({ title, what }) => `${title}: ${what.join()}`), upgrade.m_cost, whyNot(list)], [['Flag: price $1000 → $1500'], 9000, null])
+  Object.assign(upgrade, { m_cost: 1000, m_displayNameLabel: 'UPGRADE:Flag' })
+  Object.assign(G, { TheGameEngine: null })
 })
 
 test('a new thing of a set stands on the bar of its building, and the rest of the set knows it', () => {

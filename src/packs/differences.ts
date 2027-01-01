@@ -1,7 +1,7 @@
 // What a balance set changes, for everybody who is asked to play with it: "Raptor: reload 12 s → 4 s". It is not read from the set: the set is done to the rules, both are looked at, and it is taken back. So nothing in it can
 // stay unsaid, and whoever gets the list from somebody else reads the same as he who wrote it.
 
-import { applyChanges, type Changes, G, readChanges, type ThingTemplate } from '../engine/all.ts'
+import { applyChanges, type Changes, G, readChanges, type ThingTemplate, withRulesOfFiles } from '../engine/all.ts'
 import type { Cell } from './cells.ts'
 import { say } from './compile.ts'
 import { cellsOfFound, type Found, Names } from './names.ts'
@@ -45,7 +45,8 @@ function between(before: Sheet, after: Sheet): string[] {
 }
 
 /** In the order in which the game has its things. An error says that the list cannot be: one from somebody else may be anything. */
-export function differences(list: string): Difference[] {
+export const differences = (list: string): Difference[] => withRulesOfFiles(() => differencesOf(list))
+function differencesOf(list: string): Difference[] {
   const changes = readChanges(list)
   if (!changes) throw new Error('a set that this program does not know')
   const names = new Names(), before = sheets(names)
