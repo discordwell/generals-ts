@@ -27,7 +27,7 @@
 //!     line flip GAME [players=2] [flips=100] [seed=1]
 //!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
 //!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
-//!     line wild 1-40 [rate=30] [rates=701] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [many=12] [pro=RULES] [balance=FILE] [keep=FOLDER]
+//!     line wild 1-40 [rate=30] [rates=701] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [many=12] [rules=original] [pro=RULES] [balance=FILE] [keep=FOLDER]
 //!                                         games of people who press whatever is there, each from its number, on three machines: one thread, four from the end of every batch, and one that every so many steps goes on from
 //!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game, and with all=yes every game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops.
 //!                                         A fourth of them, or all with `rates`, goes on with the other number of frames a second each time after so many steps
