@@ -25,7 +25,7 @@ wait for the slowest. Here a relay stands in the middle.
   Between `computer` or `stands` and `back` no engine follows his orders, whatever comes from him: only that he gives up counts. `stands` gives his army no order, so it ends what it was doing.
 - While the map loads the game begins without whoever is gone for as long, but 20 seconds at least, and without whoever has not loaded it when another one has waited for as long as in the whole game, but two minutes at least. More than half of the others can begin sooner, after a minute.
 - **With the engine in Rust one slow machine costs nobody any time.** A game by the rules Optimized has 60 steps a second, two in each frame of the relay. Whoever's machine needs too much of a frame for them says so (`bears`), before it falls behind, and the relay writes `steps30` into the stream: from that frame on the
-  game has 30 steps for everybody, which costs half, and all lasts as long and is as fast as before ([rust.md](rust.md)). Orders count after the same time. When that machine has run easily for half a minute, or its player is gone, it is `steps60` again. Only a machine for which 30 are too many slows the clock, as the next lines say.
+  game has 30 steps for everybody, which costs half, and all lasts as long and is as fast as before ([rust.md](rust.md)). Orders count after the same time. When that machine has run easily for half a minute, or its player is gone, it is `steps60` again, but never within twenty seconds: each change costs every machine something. Only a machine for which 30 are too many slows the clock, as the next lines say.
 - A machine that has only stumbled catches up by itself. One that stays behind for seconds is too slow for the game: then the clock goes as slow as that machine can, so that the game runs evenly for all, as in the original.
   Such a machine still shows a picture each 66 ms. The relay sees it after about a second, and is back at full speed some six seconds after the machine can do more.
 - Coming back, joining late and watching are the same thing: ask for the stream from the first frame that is missing, run it as fast as it goes, and be there. Whoever is more than three seconds behind sees one picture a second and hears nothing, so that all of the time goes to the frames that are missing. What is left is the logic itself:
@@ -95,12 +95,14 @@ When something has gone wrong with a game all the same, the host lets it go on f
 
 ## What the host can do about somebody
 
-- **Lock the room:** nobody new comes in, whatever link he has. Whoever has a place comes back to it.
-- **Send somebody away,** also out of a running game: there his army is led on as if he had been gone for too long. He may come again once. **Keep him out** is for good, by his token and his address, and not by his name; in a house where others of the room sit the address says nothing.
-- **Another link:** with the old one nobody comes in any more but those who have a place, and their pages learn the new one.
-- What cannot be taken back can be done by the one whose room it is, and by another host only when that one has been gone for two minutes: else whoever becomes the host for the ten seconds of a broken line could send everybody away.
-- **Each for himself** can stop hearing one of the others, or all. The relay does it, so it holds for that person at whatever place and under whatever name.
-- **Lines of a chat:** five at once, and then one in two seconds. What is said faster waits, his own lines only, and what is far too much is lost. His orders do not wait for them. What others have to be ready for anew can be changed twice a second.
+- **Lock the room:** nobody new comes in, whatever link he has. Whoever has a place comes back to it, but not who was sent away.
+- **Send somebody away,** also out of a running game: there his army is led on as if he had been gone for too long. He may come again once. **Keep him out** is for good, by his token and his address, and not by his name. In a house where others of the room sit the address says
+  nothing at first. When three have been kept out of there nobody new comes from it, but who has been in the room does. An address that the host has too is never shut.
+- **Another link:** with the old one nobody comes in any more but those who have a place, and their pages learn the new one. The last twenty are remembered for that.
+- **What cannot be taken back** can be done by the one whose room it is, and by another host only when that one has been gone for two minutes: else whoever becomes the host for the ten seconds of a broken line could send everybody away. So it is with sending away, also those who watch, the lock, the link, going back, rules that are fixed and the list
+  of open rooms. The room stays his who has made it until he leaves it by the button: he is the host again whenever he comes back.
+- **Each for himself** can stop hearing one of the others, or all. The relay does it, so it holds for that person at whatever place and under whatever name, also when he leaves and comes again.
+- **Lines of a chat:** five at once, and then one in two seconds. Those who come from one address have twenty first ones together, so nobody has more of them by leaving and coming again. What is said faster waits, his own lines only, and what is far too much is lost. His orders do not wait for them. What others have to be ready for anew can be changed twice a second.
 - **Names and lines** are cleaned by the relay (`src/net/words.ts`), since a page can be changed: nothing that hides, turns the line around or piles up over it, no halves of letters, and in names nothing that stands between them in a recording.
 
 ## Looking on after a defeat

@@ -31,8 +31,8 @@ const BURST = 256_000
 const RATE = 48_000
 
 /** So many lines of a chat at once, and later one in so many milliseconds. So many more wait, and what is beyond them is lost. */
-const LINES = 5
-const LINE_EACH = 2000
+export const LINES = 5
+export const LINE_EACH = 2000
 const LINES_WAIT = 8
 interface Line {
   to: readonly number[] | null
@@ -41,9 +41,13 @@ interface Line {
 /** What somebody says to the others, as quickly as they can bear it. */
 export class Talk {
   private readonly waiting: Line[] = []
-  private may = LINES
-  private at = 0
+  private may: number
+  private at: number
 
+  constructor(may: number, now: number) {
+    this.may = may
+    this.at = now
+  }
   /** False when he has said far too much already. */
   wants(line: Line): boolean {
     return this.waiting.length < LINES_WAIT && this.waiting.push(line) > 0
@@ -103,8 +107,8 @@ export class Member {
   ran: number = 0
   /** He has lost, and sees the rest so many frames later, so that nobody has anything of what he tells or shows to others. Null: as his place says. */
   late: number | null = null
-  /** He hears nothing of what these say, or of what anybody says. */
-  muted = new Set<Member>()
+  /** He hears nothing of what these say, by their tokens: also when they leave and come again. Or of what anybody says. */
+  readonly muted = new Set<string>()
   hearsNobody = false
   toldMuted = ''
   /** Behind this frame of the game his engine has ended with an error. */
@@ -126,13 +130,14 @@ export class Member {
   slowed = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
-  /** His machine bears 60 steps a second, as far as he has said. */
+  /** His machine bears 60 steps a second, as far as he has said, and when he last said that it does not. */
   bearsFull = true
+  slowAt: number = -Infinity
   /** When the others last went on without him. */
   letGoAt: number = -Infinity
   /** It was for his slow machine, and the others bear with it: until he is back the clock goes a little slower for him, as long as nobody feels it. */
   isHelpedBack = false
-  readonly talk = new Talk()
+  readonly talk: Talk
   owesConfirm = false
   /** What he has asked at `at`, until it is answered. */
   ping: { id: number; at: number } | null = null
@@ -149,8 +154,9 @@ export class Member {
   private budget: number = BURST
   private budgetAt: number
 
-  /** The seat has his number already. */
-  constructor(token: string, life: number | null, seat: Seat, now: number) {
+  /** The seat has his number already. He may say so many lines at once. */
+  constructor(token: string, life: number | null, seat: Seat, now: number, lines = LINES) {
+    this.talk = new Talk(lines, now)
     this.token = token
     this.id = seat.id
     this.life = life

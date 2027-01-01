@@ -65,7 +65,7 @@ export class Company {
     robot.reload(new Client({ connect: () => ({ most: 0, repeats: 0, send() {}, close() {} }), code: '', token: this.tokens[who]!, name: '', now: () => world.now, life: 0 }))
   }
   /** His page is opened, again or for the first time since it was gone. */
-  reload(who: number, more: { code?: string; fell?: { game: number; frame: number } } = {}): void {
+  reload(who: number, more: { code?: string; address?: string; fell?: { game: number; frame: number } } = {}): void {
     const robot = this.robots[who]!
     robot.client['line']?.close()
     robot.reload(this.page(this.tokens[who]!, { name: `P${who}`, ...more }))

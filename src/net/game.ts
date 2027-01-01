@@ -32,6 +32,8 @@ const FAR = 15 * FRAMES_PER_SECOND
 const FAR_GONE = 5000
 /** Whoever was too slow is not waited for again before so many milliseconds have passed, and so is he who has used up all of his time. */
 const LET_GO = 10_000
+/** When a machine has said that 60 steps a second are too many, all have 30 for so long at least: each change costs every machine something. A page that means it asks later (src/rust/steps.ts). */
+const HALVED = 20_000
 /** So long a wish for a pause holds, and so long the others have when the first one wants to go on. */
 const PAUSE = 30_000
 /** Who is more frames behind is waited for. */
@@ -166,7 +168,7 @@ export class Game {
       this.isHalved = past.isHalved
       for (const change of past.pending) this.add(change)
     } else {
-      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, bearsFull: true })
+      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, bearsFull: true, slowAt: -Infinity })
       this.pack = new Pack(this.slots)
       this.stream.block(toBytes(room, setup))
     }
@@ -280,7 +282,7 @@ export class Game {
       return
     }
     if (this.phase !== 'playing') return
-    this.choose()
+    this.choose(now)
     this.hold(passed)
     // For a state one frame comes also while the clock stands still: mostly somebody is waited for who needs it.
     if (!this.held || this.asked !== null) this.close(now, time)
@@ -292,8 +294,8 @@ export class Game {
    * With how many steps a second the game goes on. A machine that is too slow for 60 says so before it falls behind (src/rust/steps.ts): then all have 30, which nobody sees but in how finely things move, and nobody waits for it. An
    * engine that has only 30 never says anything.
    */
-  private choose(): void {
-    const slow = this.players.find(({ bearsFull, seat, connection }) => !bearsFull && (connection !== null || !seat.isLetGo))
+  private choose(now: number): void {
+    const slow = this.players.find(({ bearsFull, slowAt, seat, connection }) => (!bearsFull || now - slowAt < HALVED) && (connection !== null || !seat.isLetGo))
     if ((slow !== undefined) === this.isHalved) return
     this.isHalved = !this.isHalved
     this.add({ slot: (slow ?? this.players[0]!).seat.place, change: slow ? 'steps30' : 'steps60' })

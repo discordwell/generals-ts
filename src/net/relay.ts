@@ -232,6 +232,7 @@ export class Relay {
     this.rooms.delete(old)
     this.rooms.set(code, kept)
     this.before.set(old, room)
+    for (const [code, of] of this.before) if (of === room && !room.before.includes(code)) this.before.delete(code)
     if (this.standing.delete(old)) this.standing.set(code, room.games)
     this.onRenewed?.(old, code)
     return code
