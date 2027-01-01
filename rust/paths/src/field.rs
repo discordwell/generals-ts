@@ -109,7 +109,13 @@ impl Field {
     /// A new search. It knows nothing of the cells.
     pub fn begin(&mut self, cells: &Cells) {
         if self.m_infoOf.len() != cells.len() {
-            *self = Field { m_cumulativeCellsAllocated: self.m_cumulativeCellsAllocated, m_passable: std::mem::take(&mut self.m_passable), ..Field::default() };
+            // What was said of this search before it begins stays. Else the first one of each thread would be another, and on each machine another thread comes first.
+            *self = Field {
+                m_cumulativeCellsAllocated: self.m_cumulativeCellsAllocated,
+                m_passable: std::mem::take(&mut self.m_passable),
+                m_isTunneling: self.m_isTunneling,
+                ..Field::default()
+            };
             self.m_infoOf = vec![0; cells.len()];
             self.m_known = vec![0; cells.len()];
             self.m_onLine = vec![NOT_ON_LINE; cells.len()];
@@ -299,5 +305,24 @@ impl Viewer {
     #[inline(always)]
     pub fn knows(self, _who: ObjectID) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use math::basetype::{ICoord2D, IRegion2D};
+
+    /// A thread gets its memory with its first search, which is like all later ones all the same.
+    #[test]
+    fn the_first_search_of_a_thread_is_like_all_others() {
+        let cells = Cells::new(false, IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 9, y: 9 } });
+        let mut field = Field::default();
+        for _ in 0..2 {
+            field.setAllPassable(1);
+            field.m_isTunneling = true;
+            field.begin(&cells);
+            assert!(field.m_isTunneling && field.m_passable == [true])
+        }
     }
 }
