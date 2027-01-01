@@ -568,3 +568,24 @@ fn among_many_all_turn_on_a_giant() {
         assert_eq!(s.w.now(me, |w| Player::getCurrentEnemy(w, me)), Some(if players == 9 { giant } else { near }), "{players} players")
     }
 }
+
+/// Supplies beside the base of a third player are his: among many a computer passes over them and over those where enemies stand, and looks at the next ones. Among few it takes the nearest, as in the original, and waits for ever if nobody
+/// can build there.
+#[test]
+fn among_many_it_looks_for_supplies_that_are_nobodys() {
+    for order in GAMES {
+        for count in [8, 9] {
+            let mut s = among(order, count);
+            s.put("Center", 2, 0.0, 0.0);
+            s.put("Center", 3, 1000.0, -1500.0);
+            let (his, free) = (s.put("Warehouse", 0, 1000.0, -900.0), s.put("Warehouse", 0, 2400.0, 0.0));
+            let ai = s.w[s.me].m_ai.unwrap();
+            let find = |s: &mut Skirmish| s.w.now(s.me, |w| AIPlayer::findSupplyCenter(w, ai, 4000));
+            let isMany = count == 9 && order.0 == FAST;
+            assert_eq!(find(&mut s), Some(if isMany { free } else { his }), "{order:?}, {count}");
+            s.put("Soldier", 2, 2400.0, 60.0);
+            logic::update(&mut s.w);
+            assert_eq!(find(&mut s), if isMany { None } else { Some(his) }, "{order:?}, {count}: an enemy stands there")
+        }
+    }
+}

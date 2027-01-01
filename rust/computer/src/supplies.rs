@@ -171,7 +171,14 @@ impl AIPlayer {
         let (player, base) = (w[this].m_player, w[this].m_baseCenter);
         let enemyCenter = Self::getAiEnemy(w, this).map(|enemy| middle(&getPlayerStructureBounds(w, enemy)));
         let isWarehouse = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_STRUCTURE) && Object::isKindOf(w, *obj, KindOfType::KINDOF_SUPPLY_SOURCE);
-        let all: Vec<(Obj, i32)> = allObjects(w).filter(isWarehouse).filter_map(|obj| Some((obj, cashIn(w, obj)?))).collect();
+        // Among many the next free one is mostly the second one of a neighbour, where it is never safe, and the original would look at no other. So what lies nearer to the base of anybody who lives is his.
+        let others = if isManyPlayers(w) { Self::basesOfOthers(w, player) } else { Vec::new() };
+        let isFree = |obj: &Obj| {
+            let pos = w[*obj].getPosition();
+            others.iter().all(|other| distSqr(pos, other) >= distSqr(pos, &base))
+                && (others.is_empty() || Self::isLocationSafe(w, this, pos, w[*obj].m_template))
+        };
+        let all: Vec<(Obj, i32)> = allObjects(w).filter(isWarehouse).filter(isFree).filter_map(|obj| Some((obj, cashIn(w, obj)?))).collect();
         loop {
             let mut best = None::<(Obj, Real)>;
             for &(obj, availableCash) in &all {
@@ -199,6 +206,12 @@ impl AIPlayer {
                 return best.map(|(obj, _)| obj);
             }
         }
+    }
+    /// Where all others live who still have something: a computer where it began, a person as the original counts it, in the middle of his buildings.
+    fn basesOfOthers(w: &W, me: Idx<Player>) -> Vec<Coord3D> {
+        let others =
+            w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != me && w[*player].m_isPlayableSide && Player::hasAnyObjects(w, *player));
+        others.map(|player| w[player].m_ai.map_or_else(|| middle(&getPlayerStructureBounds(w, player)), |ai| w[ai].m_baseCenter)).collect()
     }
     /// Build a supply center near a supply source with minimumCash or more resources. Or what defends it, if it makes no money.
     pub fn buildBySupplies(w: &mut Now, this: Idx<AIPlayer>, minimumCash: i32, thingName: &AsciiString) {
