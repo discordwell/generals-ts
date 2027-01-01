@@ -3,6 +3,7 @@
 //
 //   node tools/packgames.ts FOLDER [--packs packs] [--pack towers] [--only alone,room,hosted] [--rust 1] [--skill 1] [--minutes 20] [--every 60] [--size 1280x800] [--out .audit/packgames]        FOLDER as for tools/play.ts
 //
+// --seed N: the dice of the first robot. With the same ones he builds in the same places.
 // --every N: a picture each N seconds of the game. --fast: alone as fast as it goes. --idle-card: nothing is drawn, for a quick look at the rules.
 
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
@@ -20,7 +21,7 @@ declare const robot: import('./packs/robots.ts').Robot
 
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, options: {
-    packs: { type: 'string', default: 'packs' }, pack: { type: 'string', default: 'towers' }, only: { type: 'string', default: 'alone' }, rust: { type: 'string', default: '1' }, skill: { type: 'string', default: '1' }, minutes: { type: 'string', default: '20' },
+    packs: { type: 'string', default: 'packs' }, pack: { type: 'string', default: 'towers' }, only: { type: 'string', default: 'alone' }, rust: { type: 'string', default: '1' }, skill: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '20' },
     every: { type: 'string', default: '60' }, size: { type: 'string', default: '1280x800' }, out: { type: 'string', default: '.audit/packgames' }, fast: { type: 'boolean', default: false }, 'idle-card': { type: 'boolean', default: false }, enhance: { type: 'string' },
   },
 })
@@ -104,16 +105,18 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
   for (const [i, game] of games.entries()) {
     await listen(game)
     await hearEnd(game)
-    await begin(game, i + 1)
+    await begin(game, Number(values.seed) + i)
   }
   // A build that is missing lets the page fall back on the engine in TypeScript, and then a good game proves nothing of the other one. With Anti-maphack the page has none: a machine plays.
   const inRust = await Promise.all(games.map(game => game.ask(() => Boolean((Engine.G.TheGameEngine as unknown as { m_logicElsewhere: unknown }).m_logicElsewhere))))
   if (name !== 'hosted') check(inRust.every(is => is === (values.rust !== '0')), `${name}: played by the engine in ${inRust.map(is => (is ? 'Rust' : 'TypeScript')).join(' and ')}`)
   const last = Number(values.minutes) * 1800, every = Number(values.every) * 30
-  let next = 150, stands: Stand[] = []
+  let next = 150, latest = 0, stands: Stand[] = []
   for (;;) {
     stands = await Promise.all(games.map(look))
     const { frame } = stands[0]!
+    // Fast games are at their score before somebody looks, and have no clock any more.
+    latest = Math.max(latest, ...stands.map(({ frame }) => frame))
     if (frame >= next) {
       next = frame + every
       for (const [i, { text }] of stands.entries()) console.log(`${time(frame)} ${i + 1}: ${text.slice(0, 260)}`)
@@ -122,7 +125,7 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
     if (stands.every(({ said }) => said !== '') || frame > last) break
     await sleep(400 / Math.max(0.2, Number(values.skill)))
   }
-  check(stands.every(({ said }) => said !== ''), `${name}: it ends by itself at ${time(Math.max(...stands.map(({ frame }) => frame)))}: ${stands.map(({ said }, i) => `${i + 1} has ${said || 'heard nothing'}`).join(', ')}`)
+  check(stands.every(({ said }) => said !== ''), `${name}: it ends by itself at ${time(latest)}: ${stands.map(({ said }, i) => `${i + 1} has ${said || 'heard nothing'}`).join(', ')}`)
   for (const [i, game] of games.entries()) console.log(`${i + 1} has heard of the pack: ${await heardBy(game).catch(String)}`)
   await sleep(4000)
   if (!values['idle-card']) for (const [i, game] of games.entries()) await game.page.screenshot({ path: join(values.out, `${name}-${i + 1}-end.png`) })
