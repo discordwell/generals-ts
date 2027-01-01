@@ -3,7 +3,6 @@
 
 use enums::GameMessage_Type;
 use line::{Game, Start, pack};
-use object::*;
 use orders::{Argument, Message};
 use players::VictoryConditions;
 use std::io::{BufReader, Read, Write};
@@ -48,16 +47,15 @@ impl<'a> Bytes<'a> {
 
 struct Referee {
     game: Game,
+    /// Of each slot his number in the engine
+    numbers: Vec<Option<u8>>,
     /// Who is there no more, and whose army stands still: by slot
     hasLeft: u128,
     stands: u128,
 }
 impl Referee {
-    /// The player of a slot, by the name that the engine has for people
     fn playerOf(&self, slot: u8) -> Option<u8> {
-        let w = &self.game.world;
-        let name = format!("player{slot}");
-        w.the::<PlayerList>().m_players.iter().position(|player| w[*player].m_playerName == *name).map(|at| at as u8)
+        self.numbers.get(usize::from(slot)).copied().flatten()
     }
     /// An entry of a frame, or nothing where the pages drop it
     fn entry(&mut self, from: &mut Bytes) -> Option<Option<Message>> {
@@ -136,7 +134,7 @@ fn game(line: TcpStream, folders: &[Arc<dyn files::Disk>; 2], threads: usize) ->
             (BEGIN, _) => {
                 let began = Game::begin(folders, Start::Room(String::from_utf8_lossy(rest).into()), threads);
                 let answer = began.as_ref().err().cloned().unwrap_or_default().into_bytes();
-                referee = began.ok().map(|game| Referee { game, hasLeft: 0, stands: 0 });
+                referee = began.ok().map(|game| Referee { numbers: game.numbers(), game, hasLeft: 0, stands: 0 });
                 Some(answer)
             }
             (FRAME, Some(referee)) => referee.frame(&mut Bytes(rest)),

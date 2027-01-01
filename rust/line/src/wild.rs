@@ -580,15 +580,8 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let played = catch_unwind(AssertUnwindSafe(|| {
         let (mut first, mut second, mut third) = (begin(1), begin(4), begin(1));
         second.world.backwards = true;
-        let named = |slots: std::ops::Range<u8>| -> Vec<u8> {
-            let w = &first.world;
-            let named = |slot: u8| {
-                w.the::<PlayerList>().m_players.iter().position(|it| w[*it].m_playerName.iter().eq(format!("player{slot}").as_bytes())).map(|at| at as u8)
-            };
-            slots.filter_map(named).collect()
-        };
-        let (mut people, mut computers) = (named(0..slots.len() as u8), named(slots.len() as u8..64));
-        assert!(people.len() == slots.len(), "not all are there: {people:?}");
+        let mut people: Vec<u8> = first.numbers().into_iter().flatten().collect();
+        let mut computers = people.split_off(slots.len());
         let (dice, late) = (&mut Dice(seed as u64), &mut Dice(seed as u64 ^ 0x6c61_7465));
         let (mut wrong, mut came, mut away) = (0, 0, Vec::new());
         let (mut known, mut owners) = (std::collections::BTreeSet::new(), crate::whole::Owners::new());

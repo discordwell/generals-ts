@@ -197,6 +197,13 @@ impl Game {
         Ok(Game::of(folders, world, rules, began, first))
     }
 
+    /// Of each slot of its settings his number in the engine. Not by their names: that of a computer is another one than that of a person in his slot.
+    pub fn numbers(&self) -> Vec<Option<u8>> {
+        let (Start::Settings { text, .. } | Start::Room(text)) = &self.history.began else { return Vec::new() };
+        let Some(game) = start::GameInfo::parse(text, &self.rules) else { return Vec::new() };
+        let mut all = self.world.the::<players::VictoryConditions>().m_players.iter();
+        game.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { all.next() } else { None }).collect()
+    }
     /// A step of the game with the orders that came for it: see `eachOf`. Whether time has stood still.
     pub fn frame(&mut self, orders: &[u8]) -> bool {
         let step = self.history.steps;
@@ -449,6 +456,17 @@ mod tests {
                 return said;
             }
         }
+    }
+
+    /// Somebody takes the army of a computer in the middle, and by his name the referee did not find it: from then on he was the only one for whom the computer played on.
+    #[test]
+    fn the_army_of_a_computer_is_found_by_its_slot() {
+        let mut game = game();
+        game.history.began = Start::Room(
+            "US=1;M=07maps/small;MC=0;MS=0;SD=3;C=100;SR=0;SC=0;O=N;S=X:HP,1,0,TT,-1,-1,-1,-1,1:HWatches,2,0,TT,-1,-2,-1,-1,1:O:CE,-1,-1,-1,-1:X:X:X:;".into(),
+        );
+        game.world.the_mut::<players::VictoryConditions>().m_players = Players(0b110);
+        assert_eq!(game.numbers(), [None, Some(1), None, None, Some(2), None, None, None])
     }
 
     #[test]
