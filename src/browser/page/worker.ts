@@ -72,6 +72,7 @@ import { ORIGINAL, type Settings } from './settings.ts'
 import { lackingForRust, leavesOf } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
+import { Still } from './still.ts'
 import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
 import { Stage } from './edit/stage.ts'
 import type { ToStage } from './edit/words.ts'
@@ -928,6 +929,7 @@ const again = new MessageChannel()
 again.port1.onmessage = () => ownRound()
 let nextRound: ReturnType<typeof setTimeout> | undefined
 let atOnce = 0
+const still = new Still()
 /** When another worker draws the engine has a clock of its own: a round begins when it is due, and not with a picture of the screen. */
 function ownRound(): void {
   clearTimeout(nextRound)
@@ -948,7 +950,8 @@ function ownRound(): void {
       mayRead += from - (from = performance.now())
     }
     garbage.look(isReading)
-    const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
+    const stands = still.behind(G.TheGameLogic?.getFrame() ?? -1)
+    const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
     // Rounds that follow each other at once let no timer in: now and then they wait for those.
     if (wait > 1 || ++atOnce % 4 === 0) nextRound = setTimeout(ownRound, Math.max(0, wait))
@@ -981,7 +984,7 @@ if (canStayAwake) letWait(new URL(WAITS, self.location.href))
 neverIdle(() => engine !== null && G.TheGameLogic?.isInGame() === true && quiet * STEP < 20 * UNSEEN, playsNow) // A slow machine shows few pictures, and that is seen too.
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
-const FILLED = asked.get('eyes') === 'blind' ? 45 : 12 // With nobody to look at it a tool's page waits for nothing else.
+const FILLED = 12
 const isHurried = (): boolean => isUnlimited() || (G.TheFramePacer!.isCoupled() && engine!.getFramesPerSecondLimit() > 60)
 
 let hasFocus = false
