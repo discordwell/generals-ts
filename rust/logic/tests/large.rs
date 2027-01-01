@@ -33,6 +33,44 @@ Locomotor Feet
   ZAxisBehavior = NO_Z_MOTIVE_FORCE
   StickToGround = Yes
 End
+Locomotor Wheels
+  Surfaces = GROUND
+  Speed = 60
+  TurnRate = 180
+  Acceleration = 120
+  Braking = 120
+  Appearance = FOUR_WHEELS
+  MinTurnSpeed = 15
+  ZAxisBehavior = NO_Z_MOTIVE_FORCE
+  StickToGround = Yes
+End
+Locomotor WheelsOnCliffs
+  Surfaces = CLIFF
+  Speed = 30
+  TurnRate = 180
+  Acceleration = 120
+  Braking = 120
+  Appearance = FOUR_WHEELS
+  MinTurnSpeed = 15
+  ZAxisBehavior = NO_Z_MOTIVE_FORCE
+  StickToGround = Yes
+End
+Object Bike
+  KindOf = VEHICLE SELECTABLE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 5
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Wheels WheelsOnCliffs
+End
 Weapon Gun
   PrimaryDamage = 1
   AttackRange = 150
@@ -78,6 +116,47 @@ Object Man
     Mass = 5
   End
   Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Crusher
+  KindOf = VEHICLE SELECTABLE
+  CrusherLevel = 2
+  Geometry = BOX
+  GeometryMajorRadius = 12
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Treads
+End
+Object Squishy
+  KindOf = INFANTRY SELECTABLE
+  CrushableLevel = 0
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryMinorRadius = 7
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = SquishCollide ModuleTag_04
+  End
+  Behavior = DestroyDie ModuleTag_05
   End
   Locomotor = SET_NORMAL Feet
 End
@@ -131,6 +210,40 @@ Object Rifleman
   Behavior = AIUpdateInterface ModuleTag_03
   End
   Locomotor = SET_NORMAL Feet
+End
+ObjectCreationList Pieces
+  CreateDebris
+    ModelNames = Chunk
+    Count = 10
+    Mass = 5
+    Disposition = LIKE_EXISTING
+  End
+End
+Object GenericDebris
+  KindOf = INERT
+  Body = InactiveBody ModuleTag_01
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 1
+  GeometryHeight = 1
+End
+Object Bomb
+  KindOf = VEHICLE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 5
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = CreateObjectDie ModuleTag_02
+    CreationList = Pieces
+  End
+  Behavior = DestroyDie ModuleTag_03
+  End
 End
 Object Truck
   KindOf = VEHICLE TRANSPORT SELECTABLE
@@ -186,7 +299,10 @@ const IDLE: u32 = AIStateType::AI_IDLE.0 as u32;
 
 /// A flat field on which the path finder knows its way
 fn battlefield(size: Real, game: (Order, u32, usize)) -> Field {
-    let mut f = fieldOf(size, game, THINGS);
+    battlefieldWith(size, game, if game.0 == FAST { REPAIRS } else { 0 })
+}
+fn battlefieldWith(size: Real, game: (Order, u32, usize), repairs: i32) -> Field {
+    let mut f = fieldWith(size, game, THINGS, repairs);
     paths::newMap(&mut f.w);
     f
 }
@@ -256,7 +372,7 @@ fn many_attack_one_and_all_come_into_range() {
     }
 }
 
-/// Tanks reach farther than rifles, and stop side by side where they reach. The soldiers who come behind them go around them and shoot, too.
+/// Tanks reach farther than rifles, and stop side by side where they reach. The soldiers who come behind them lose no more than a moment there, and shoot, too: 315 at 30 a second, and some seconds more.
 #[test]
 fn soldiers_go_around_their_own_tanks_to_shoot() {
     for game in [(FAST, 30, 1), (FAST, 60, 3)] {
@@ -270,7 +386,7 @@ fn soldiers_go_around_their_own_tanks_to_shoot() {
         f.put(b"Truck", 1, 900.0, 660.0);
         logic::update(&mut f.w);
         order(&mut f, &all, |w, all| AIGroup_groupAttackObject(w, all, derrick, NO_MAX_SHOTS_LIMIT, PLAYER));
-        f.until(40, "all shoot", |w| men.iter().all(|it| (*w[*it].getPosition() - *w[derrick].getPosition()).length() < 105.0))
+        f.until(16, "all shoot", |w| men.iter().all(|it| (*w[*it].getPosition() - *w[derrick].getPosition()).length() < 105.0))
     }
 }
 
@@ -364,5 +480,71 @@ fn who_comes_late_goes_on_as_the_others() {
             let other: Vec<_> = a.iter().zip(&b).filter(|(a, b)| a != b).map(|(a, _)| a.0).collect();
             assert!(other.is_empty(), "frame {frame} after the state was handed over at {frames}: {other:?}")
         }
+    }
+}
+
+/// One tank alone is sent past an enemy's soldier and drives over him, as in the original, and around a soldier of his own or of nobody's. Two together do it anyway.
+#[test]
+fn a_tank_alone_drives_over_a_soldier_in_its_way() {
+    for game in [(FAST, 30, 1), (FAST, 60, 3)] {
+        let isLeft = |repairs: i32, whose: i32| {
+            let mut f = battlefieldWith(2000.0, game, repairs);
+            let (tank, man) = (f.put(b"Crusher", 1, 850.0, 1000.0), f.put(b"Squishy", whose, 1000.0, 1000.0));
+            (0..3).for_each(|_| logic::update(&mut f.w));
+            order(&mut f, &[tank], |w, tank| AIGroup_groupMoveToPosition(w, tank, &at(1060.0, 1000.0), false, PLAYER));
+            f.until(20, "it is there", |w| w[tank].getPosition().x > 1050.0);
+            f.w.isThere(man)
+        };
+        // Of 2, who is an enemy, of nobody, who is neutral, and of his own
+        assert_eq!([2, 0, 1].map(|whose| isLeft(6, whose)), [false, true, true], "{game:?}");
+        assert!(isLeft(5, 2), "{game:?}: a recording from before goes on as it was")
+    }
+}
+
+/// Whoever has a locomotor for cliffs and one for the open goes from one to the other and is not pushed back at the edge, also when he has not looked yet on what he stands.
+#[test]
+fn a_bike_goes_over_cliffs_without_a_halt() {
+    for game in [(FAST, 30, 1), (FAST, 60, 3)] {
+        // Each looks in another step.
+        for others in 0..4 {
+            let mut f = battlefield(2000.0, game);
+            for i in 0..others {
+                f.put(b"Man", 1, 100.0 + 50.0 * i as Real, 100.0);
+            }
+            let pf = f.w.the_mut::<paths::Pathfinder>();
+            for cell in (0..200).flat_map(|x| (60..70).map(move |y| (x, y))).collect::<Vec<_>>() {
+                let cell = pf.getCell(PathfindLayerEnum::LAYER_GROUND, cell.0, cell.1).unwrap();
+                pf.m_cells.setType(cell, paths::CELL_CLIFF)
+            }
+            let bike = f.put(b"Bike", 1, 500.0, 450.0);
+            (0..3).for_each(|_| logic::update(&mut f.w));
+            order(&mut f, &[bike], |w, bike| AIGroup_groupMoveToPosition(w, bike, &at(500.0, 900.0), false, PLAYER));
+            let mut before = f.w[bike].getPosition().y;
+            while before < 850.0 {
+                (0..f.steps / 10).for_each(|_| logic::update(&mut f.w));
+                let now = f.w[bike].getPosition().y;
+                assert!(now > before + if before > 470.0 { 1.0 } else { -1.0 }, "{game:?}, {others}: {now} behind {before}");
+                before = now
+            }
+        }
+    }
+}
+
+/// Sixty tanks that blow up in one moment leave as many pieces as fly at once, and more come later. By Original all of them do.
+#[test]
+fn hundreds_who_die_leave_no_thousands_of_pieces() {
+    for (game, at_once, later) in [((Order::Exact, 30, 1), 600, 10), ((FAST, 30, 3), 200, 10), ((FAST, 60, 1), 200, 10)] {
+        let mut f = battlefield(2000.0, game);
+        let wrecks = block(&mut f, b"Bomb", 61, (600.0, 600.0), 30.0);
+        (0..3).for_each(|_| logic::update(&mut f.w));
+        let pieces = |w: &World| w.all::<Object>().filter(|it| w.rules::<Rules>().TheThingFactory[w[*it].m_template].m_nameString == *"GenericDebris").count();
+        for it in &wrecks[..60] {
+            f.w.now(*it, |w| Object_kill(w, *it))
+        }
+        assert_eq!(pieces(&f.w), at_once, "{game:?}");
+        // What may come in one second more
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        f.w.now(wrecks[60], |w| Object_kill(w, wrecks[60]));
+        assert_eq!(pieces(&f.w), at_once + later, "{game:?}")
     }
 }

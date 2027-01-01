@@ -167,6 +167,13 @@ fn changeSpeedTowards(w: &mut W, physics: Mine<PhysicsBehavior>, speedDelta: Rea
     PhysicsBehavior::applyMotiveForce(w, physics, &Coord3D { x: accelForce * dir.x, y: accelForce * dir.y, z: 0.0 })
 }
 
+/// By the repairs of number 6: he has just come onto other ground, or onto a bridge, and has a locomotor for it, which he takes when he looks next. The original pushes him back, and so whoever climbs stands for ever where a bridge begins between cliffs.
+fn hasAnotherForHere(w: &W) -> bool {
+    let me = &w[w.me()];
+    let set = me.m_ai.and_then(|ai| w[ai].m_locomotorSet).filter(|_| w.repairs() >= 6);
+    set.is_some_and(|set| Pathfinder_chooseBestLocomotorForPosition(w, me.m_layer, w.mine(set), me.getPosition()).is_some())
+}
+
 /// Units check:
 /// - Velocity:      dist/frame
 /// - Acceleration:  dist/(frame*frame)
@@ -322,7 +329,11 @@ impl Locomotor {
         // do not allow for invalid positions that the pathfinder cannot handle ... for airborne
         // objects we don't need the pathfinder so we'll ignore this
         let isAir = self.template(w).m_surfaces & LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32 != 0;
-        if !isAir && !self.getFlag(LocoFlag::ALLOW_INVALID_POSITION) && !Pathfinder_validMovementTerrain(w, w[me].m_layer, self, w[me].getPosition()) {
+        if !isAir
+            && !self.getFlag(LocoFlag::ALLOW_INVALID_POSITION)
+            && !Pathfinder_validMovementTerrain(w, w[me].m_layer, self, w[me].getPosition())
+            && !hasAnotherForHere(w)
+        {
             // Somehow, we have gotten to an invalid location.
             if self.fixInvalidPosition(w, physics) {
                 // the we adjusted us toward a legal position, so just return.

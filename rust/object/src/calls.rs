@@ -288,6 +288,8 @@ calls! {
     fn Crowd_isPlaceFull(w: &W, this: Mine<AIUpdateInterface>, goal: &Coord3D) -> bool = false;
     /// He has come to the end of his way. If he stands in somebody he goes on to the next free place.
     fn Crowd_settleDown(w: &mut W, this: Mine<AIUpdateInterface>);
+    /// For one more piece of what is destroyed. By Original there always is.
+    fn Large_hasRoomForDebris(w: &mut Now) -> bool = true;
     /// Before all think, and before those who wait get their ways: the ground as it is now
     fn Large_beginFrame(w: &mut World);
     fn Large_beforeWays(w: &mut World);

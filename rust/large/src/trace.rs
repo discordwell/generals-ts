@@ -627,8 +627,8 @@ impl<'a> Search<'a> {
     // ---- who stands there
 
     /// Makes the cells around one dear where a unit of this size would touch another one that stands still, for one search. `forgetUnits` takes it back.
-    /// The ways themselves know no units, since those move. But near the start and near the end they are who they are. `leaves`: those who have got an order together all stand while the first of them looks for his way.
-    pub fn noteUnits(&mut self, cells: &Cells, middle: u32, me: ObjectID, leaves: impl Fn(ObjectID) -> bool) {
+    /// The ways themselves know no units, since those move. But near the start and near the end they are who they are. `isNone`: who does not count, as those who have got an order together and all stand while the first of them looks for his way.
+    pub fn noteUnits(&mut self, cells: &Cells, middle: u32, me: ObjectID, isNone: impl Fn(ObjectID) -> bool) {
         let (ground, sheet) = (self.ground, self.shape.sheetOf(middle));
         let (middleX, middleY) = sheet.xy(middle);
         let (half, radius) = (WINDOW >> 1, ground.kind.radius);
@@ -641,7 +641,7 @@ impl<'a> Search<'a> {
                     continue;
                 }
                 let other = cells.getPosUnit(cell);
-                if other == me || leaves(other) {
+                if other == me || isNone(other) {
                     continue;
                 }
                 for i in (x - radius).max(0)..=(x + radius).min(sheet.width - 1) {

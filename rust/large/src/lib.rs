@@ -41,6 +41,8 @@ pub struct Large {
     stamp: u32,
     flows: Vec<Flow>,
     lastFlow: u32,
+    /// Debris that has come lately and not been forgotten yet, in halves of a piece
+    debris: u32,
     /// The grounds that there are, with their versions. They say all that `map` is made of, beside the cells.
     kinds: Vec<(Kind, u32)>,
     // What can be worked out again
@@ -58,6 +60,7 @@ impl One for Large {
 impl State for Large {
     fn put(&self, to: &mut Vec<u8>) {
         (self.stamp, self.lastFlow).put(to);
+        self.debris.put(to);
         self.flows.put(to);
         self.kinds.put(to);
         self.wanted.put(to)
@@ -67,6 +70,7 @@ impl State for Large {
         let mut numbers = (0u32, 0u32);
         numbers.take(from)?;
         (self.stamp, self.lastFlow) = numbers;
+        self.debris.take(from)?;
         self.flows.take(from)?;
         self.kinds.take(from)?;
         self.wanted.take(from)
@@ -168,8 +172,23 @@ fn beginFrame(w: &mut World) {
         large.forgetWaits();
         large.map.forget();
         large.map.prepare(&threads, TILES_PER_FRAME * threads.count());
-        large.crowd.fill(w, &threads)
+        large.crowd.fill(w, &threads);
+        large.debris = if large.crowd.count() > NO_DEBRIS_FROM { 2 * DEBRIS_AT_ONCE } else { large.debris.saturating_sub(2 * DEBRIS_IN_A_SECOND / steps) }
     })
+}
+/// Hundreds can die in a second, and each leaves several pieces that fly and roll. So many may come at once, and so many more in each second.
+const DEBRIS_AT_ONCE: u32 = 200;
+const DEBRIS_IN_A_SECOND: u32 = 90;
+/// Where more units than this are on the ground there is none at all.
+const NO_DEBRIS_FROM: usize = 2000;
+fn hasRoomForDebris(w: &mut Now) -> bool {
+    if w.repairs() < 6 {
+        return true;
+    }
+    let large = w.the_mut::<Large>();
+    let has = large.debris + 2 <= 2 * DEBRIS_AT_ONCE;
+    large.debris += if has { 2 } else { 0 };
+    has
 }
 /// The grounds of all that can be built and moves on the ground are made at the start of a game, so that no order has to wait for them.
 fn kindsOfTemplates(w: &W) -> Vec<Kind> {
@@ -287,6 +306,7 @@ pub fn fill() {
     Large_isWay.fill(way::isLargeWay);
     Large_findAttackPath.fill(findAttackPath);
     Large_pointOnPath.fill(follow::pointOnPath);
+    Large_hasRoomForDebris.fill(hasRoomForDebris);
     Large_groupPlaces.fill(group::groupPlaces);
     Large_placeAttackers.fill(group::placeAttackers);
     Large_takeCellsExamined.fill(|| trace::withDesk(|desk| std::mem::take(&mut desk.work)));

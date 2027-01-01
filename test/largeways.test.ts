@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, ICoord2D, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCellInfo, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, SpecialAbilityUpdate, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
+import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, ICoord2D, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type ObjectID, type LocomotorSet, PathfindCellInfo, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, Pro, Relationship, SpecialAbilityUpdate, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -279,6 +279,31 @@ test('who has come near enough to a building to capture it begins, however near 
     away = 5.5
     assert.equal(capture.isWithinStartAbilityRange(), false)
   } finally { Large.on = false }
+})
+
+test('whoever goes alone does not turn aside for an enemy whom he can drive over, and does for everybody else', () => {
+  Large.on = true
+  try {
+    const { pathfinder, unit, locomotors } = walled(), at = new ICoord2D(50, 50), cell = pathfinder.getCell(PathfindLayerEnum.LAYER_GROUND, at.x, at.y)!, soldier = { getAIUpdateInterface: () => null }
+    cell.setGoalUnit(2 as ObjectID, at)
+    cell.setPosUnit(2 as ObjectID, at)
+    G.TheGameLogic = { ...G.TheGameLogic, findObjectByID: (id: number) => (id === 2 ? soldier : null) } as unknown as typeof G.TheGameLogic
+    /** How far his way leads past the soldier */
+    const aside = (repairs: number, relationship: Relationship, canCrush: boolean): number => {
+      Pro.repairs = repairs
+      const tank = { ...unit, getRelationship: () => relationship, canCrushOrSquish: () => canCrush } as unknown as Object
+      let most = 0
+      for (let node = largeFindPath(pathfinder, tank, locomotors, new Coord3D(355, 505, 0), new Coord3D(605, 505, 0))!.getFirstNode(); node; node = node.getNext()) most = Math.max(most, Math.abs(node.getPosition()!.y - 505))
+      return most
+    }
+    assert.equal(aside(6, Relationship.ENEMIES, true), 0)
+    assert.ok(aside(6, Relationship.ENEMIES, false) > 10, 'another tank')
+    assert.ok(aside(6, Relationship.NEUTRAL, true) > 10 && aside(6, Relationship.ALLIES, true) > 10, 'one of his own, or somebody who plays no part')
+    assert.ok(aside(5, Relationship.ENEMIES, true) > 10, 'an old recording goes on as it was')
+  } finally {
+    Large.on = false
+    Pro.repairs = 0
+  }
 })
 
 test('every bridge of a map can be driven over in a large battle, not only the first thirteen', () => {

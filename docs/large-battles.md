@@ -93,7 +93,7 @@ In the original two that touch each other stop, one asks for a new way or is sen
 - **Where ways meet** several can lock each other for ever, each before the other. As in the original who is stuck goes through others then: whoever has not come nearer for three seconds goes for one and a half through those of his side
   who are on their way too and have farther to go than he (`letsThrough`). So of a knot one is always free, and the others after him. Who waits before what he attacks does not do it.
 - **Before parked cars** (in Rust). The path finder goes by cells, so between two cars that stand there it sees a way where a soldier has no room. Whoever has not come nearer for five seconds, and has looked for a new way meanwhile, goes for three seconds past those who stand, too (`past`), unless they
-  are enemies: with them one shuts a passage. Before that one of some 400 who were sent across a map stood for ever half way.
+  are enemies: with them one shuts a passage. Before that one of some 400 who were sent across a map stood for ever half way. A soldier who goes to attack does so after a second where a vehicle bars him: his own tanks shoot from farther away than he, and stand side by side before him.
 - **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).
@@ -101,7 +101,7 @@ In the original two that touch each other stop, one asks for a new way or is sen
   follow a vehicle once a frame and not with each step of the computation. The threat and value of places, which only computer players ask for, are not kept in a game without one; when one takes somebody's place they are counted at once.
 - **Looking for units** (`LargeCrowd.nearby`): a search asks the arrays for all units of the wanted players in range, nearest first, and touches the objects one by one until its filters allow one. The cells of the partition manager hold only what is
   no unit on the ground: buildings, aircraft, shots, crates, wrecks.
-- **What is destroyed** leaves pieces as in the original, but not more than 200 at once and 3 more in each frame.
+- **What is destroyed** leaves pieces as in the original, but not more than 200 at once and 3 more in each frame. In Rust none where more than 2,000 units are on the ground.
 
 Two things serve both sets of rules, since they change nothing: a search for enemies passes by the squares of the map in which only friends stand (`PartitionFilter.getPlayers`), and the queue of the updates moves numbers instead of objects.
 

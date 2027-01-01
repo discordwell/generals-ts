@@ -1,7 +1,7 @@
 // This is ours and not translated: searches over the ground of src/engine/largeground.ts, from cell to cell. docs/large-battles.md has the whole.
 
 import { FAR, HERE, type LargeGround, SITE, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, TILE } from './largeground.ts'
-import { G, type Object, type ObjectID, PathfindCell_CellFlags } from './all.ts'
+import { CrushSquishTestType, G, type Object, type ObjectID, PathfindCell_CellFlags, Pro, Relationship } from './all.ts'
 
 /** What it costs where no way leads */
 export const ENDLESS = 0x7fffffff
@@ -671,7 +671,7 @@ export function noteUnits(ground: LargeGround, middle: number, obj: Object): voi
     for (let y = Math.max(middleY - half, 0); y <= Math.min(middleY + half, height - 1); y++) {
       if (map.m_flags[x * height + y] !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED) continue
       const other = map.cell(x * height + y).getPosUnit()
-      if (other === id || leaves(other)) continue
+      if (other === id || leaves(other) || isCrushed(obj, other)) continue
       for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
         for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, height - 1); j++) {
           const cell = firstCell + i * height + j
@@ -689,6 +689,11 @@ export function noteUnits(ground: LargeGround, middle: number, obj: Object): voi
 function leaves(id: ObjectID): boolean {
   const ai = G.TheGameLogic!.findObjectByID(id)?.getAIUpdateInterface()
   return ai != null && (ai.isWaitingForPath() || ai.getPath() !== null)
+}
+/** Whom it can drive over is not in its way, as in the original (Pathfinder::checkForMovement), so it does not turn aside for him. Since the repairs of number 6. */
+function isCrushed(obj: Object, id: ObjectID): boolean {
+  const other = Pro.repairs >= 6 ? G.TheGameLogic!.findObjectByID(id) : null
+  return other !== null && obj.getRelationship(other) === Relationship.ENEMIES && obj.canCrushOrSquish(other, CrushSquishTestType.TEST_CRUSH_OR_SQUISH)
 }
 export function forgetUnits(ground: LargeGround): void {
   while (underUnits.length > 0) ground.cells[underUnits.pop()!] = underCosts.pop()!

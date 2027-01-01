@@ -164,7 +164,7 @@ fn reallyCreate(w: &mut Now, d: &GenericObjectCreationNugget, at: &At) -> Option
     for _ in 0..d.m_debrisToGenerate {
         let pick = w.int(0, d.m_names.len() as i32 - 1) as usize;
         let template = d.m_templates.get(pick).copied().unwrap_or_default();
-        if template.is_none() {
+        if template.is_none() || !d.m_nameAreObjects && !Large_hasRoomForDebris(w) {
             continue;
         }
         let debris = make(w, template);

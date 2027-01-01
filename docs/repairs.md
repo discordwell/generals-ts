@@ -4,7 +4,7 @@ In a game by the rules "Optimized", in both games, these faults do not exist. Ev
 
 A game says the number of its repairs at its head: `F3` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
 and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, from now on
-makes it one higher and asks for the new number there (`Pro.repairs >= 6`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4 and 5 stands [at the end](#the-repairs-of-number-4).
+makes it one higher and asks for the new number there (`Pro.repairs >= 7`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4, 5 and 6 stands [at the end](#the-repairs-of-number-4).
 
 The engine in Rust has the same number (`REPAIRS` in `rust/rules/src/filerepairs.rs`): it gets that of the game from the page, and asks `w.repairs() >= 4` where a repair is newer than 3. For all up to 3 it asks `w.isOptimized()`.
 
@@ -290,3 +290,13 @@ One more (2027-01-01), found when computers on maps of ours had no oil. A game t
 
 - **Computers that never take oil.** The scripts of all armies send the soldiers who shall take tech buildings to the nearest one in the area `CombatZone`. On a map whose area holds none, as Whiteout, they are sent to nobody: they walk to the corner of the map where x and y are 0, and nobody is ever free to take anything. **The repair:** who finds none is not sent,
   and goes on with the next line of the script, which takes the nearest one wherever it stands. Only an order with a list of types has this fault. *Place:* `doMoveTeamTowardsNearest` and `doMoveUnitTowardsNearest` in `scriptactions.ts`, `nearestToGoTo` in `rust/scripts/src/actions.rs`.
+
+# What came with number 6
+
+These (2027-01-01) are no faults of the original. They mend what large battles had made worse than it is there, and one way of theirs that stood still. A game that says 5 goes on without them. To take one back: as above, with 6.
+
+- **One tank alone drives over a soldier again.** By the rules Optimized a vehicle that was sent alone drove around an enemy's soldier who stood in its way, where the original's goes over him, and where several together did so here too: near its start and its end a way looks at who stands there, and it did not ask who that is. **Now** whoever can be driven over and is an enemy does not count.
+  One's own, allies and whoever plays no part count as before. *Place:* `noteUnits` in `largetrace.ts` and `trace.rs`.
+- **Soldiers behind their own tanks** (only in Rust: [large-battles.md](large-battles.md)). Tanks shoot from farther away, and stop side by side; soldiers on their way to the same victim lost nine seconds behind them, where in the original they walk through them. **Now** a soldier who goes to attack, and has not come nearer for a second behind a vehicle that stands, goes past it. *Place:* `steerAmong` in `crowd.rs`.
+- **Bikes before a bridge** (only in Rust). Whoever has one locomotor for the open ground and one for cliffs looks now and then on what he stands. Where the two meet he was pushed back in between, and where a bridge begins between cliffs he stood for ever, in the original too. **Now** he is not pushed while he has a locomotor for the ground that he is on. *Place:* `hasAnotherForHere` in `locomotor.rs`.
+- **Pieces of what is destroyed** (only in Rust, as in the TypeScript engine from the start): no more than 200 at once and 90 in each second, and none where more than 2,000 units are on the ground. *Place:* `hasRoomForDebris` in `rust/large`.

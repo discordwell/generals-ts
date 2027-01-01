@@ -167,8 +167,14 @@ impl<'a> Mover<'a> {
     }
     fn noteUnits(&self, search: &mut Search, middle: u32) {
         // Those who have got an order together all stand while the first of them looks for his way.
-        let leaves = |id| self.w.findObjectByID(id).and_then(|it| self.w[it].m_ai).is_some_and(|ai| self.w[ai].m_waitingForPath || self.w[ai].m_hasPath);
-        search.noteUnits(self.cells, middle, self.who.id, leaves)
+        let w = self.w;
+        let leaves = |it: Obj| w[it].m_ai.is_some_and(|ai| w[ai].m_waitingForPath || w[ai].m_hasPath);
+        // Whom he can drive over is not in his way, as in the original (Seeker::checkForMovement), so he does not turn aside for him. Since the repairs of number 6.
+        let isCrushed = |it: Obj| {
+            let Some(me) = self.who.obj.filter(|_| w.repairs() >= 6) else { return false };
+            Object::getRelationship(w, me, it) == Relationship::ENEMIES && Object::canCrushOrSquish(w, me, it, CrushSquishTestType::TEST_CRUSH_OR_SQUISH)
+        };
+        search.noteUnits(self.cells, middle, self.who.id, |id| w.findObjectByID(id).is_some_and(|it| leaves(it) || isCrushed(it)))
     }
 
     /// The trace as a path

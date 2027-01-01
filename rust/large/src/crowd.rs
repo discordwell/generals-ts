@@ -119,6 +119,10 @@ impl Crowd {
         }
     }
 
+    pub fn count(&self) -> usize {
+        self.seen.iter().flatten().filter(|it| it.is & inCrowd::MEMBER as u32 != 0).count()
+    }
+
     /// Calls `each` for the units that stand so close to a place, beside their own size.
     #[inline(always)]
     fn look(&self, p: &PartitionManager, x: Real, y: Real, distance: Real, mut each: impl FnMut(&Seen, &(Real, Real))) {
@@ -402,8 +406,8 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
     // How long each direction stays free
     let side = if lastTurn == 0 { 0 } else { 2 - (lastTurn & 1) };
     let (mut best, mut bestValue, mut bestTime) = (0, -1.0, 0.0);
-    // Whoever bars the straight way stands and has no way to go.
-    let mut isBarred = false;
+    // Whoever bars the straight way stands and has no way to go. And it is a soldier whom a vehicle bars.
+    let (mut isBarred, mut isBehindVehicle) = (false, false);
     for turn in 0..if left < AT_GOAL { 1 } else { TURNS } {
         let (cos, sin) = (TURN_COS[turn], TURN_SIN[turn]);
         let (x1, y1) = (wayX * cos - wayY * sin, wayX * sin + wayY * cos);
@@ -413,7 +417,8 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
         }
         let (time, by) = freeTime(near, me, (x1, y1), left, speed);
         if turn == 0 {
-            isBarred = by.is_some_and(|by| near.who[by].is & ON_WAY == 0)
+            isBarred = by.is_some_and(|by| near.who[by].is & ON_WAY == 0);
+            isBehindVehicle = isInfantry && by.is_some_and(|by| near.who[by].is & (ON_WAY | INFANTRY) == 0)
         }
         let value = time / AHEAD - TURN_COST[turn] + extra;
         if value <= bestValue || turn > 0 && !isOpen(w, this, me, me.x + x1 * (me.long + 12.0), me.y + y1 * (me.long + 12.0)) {
@@ -452,9 +457,13 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
     if bestTime < 20.0 || best > 4 || isBarred && hasNotGotOn {
         askToPass(w, me, near, (wayX, wayY), left, hasNotGotOn)
     }
-    let id = w.number(me.it);
+    let (id, squeezes) = (w.number(me.it), w[this].m_isAttackPath && w.repairs() >= 6);
     let mine = &mut w[me.states].m_inCrowd;
     (mine.turn, mine.isBehind) = (best as u8, isBarred);
+    // In the original soldiers walk through what stands there. Here whoever goes to attack looks for a way around it for a second, and goes past it then: his own tanks shoot from farther away than he.
+    if isBehindVehicle && hasNotGotOn && squeezes {
+        mine.past = now + of(PAST)
+    }
     if best != 0 {
         let (cos, sin) = (TURN_COS[best], TURN_SIN[best]);
         let far = larger(40.0, smaller(distance, 60.0));

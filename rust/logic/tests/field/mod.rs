@@ -21,8 +21,13 @@ pub fn field(game: (Order, u32, usize), things: &str) -> Field {
     fieldOf(2000.0, game, things)
 }
 /// What these things say, for a game of so many steps a second
+#[allow(dead_code)]
 pub fn rulesOf(things: &str, steps: u32) -> Arc<Rules> {
-    let mut rules = Rules::default();
+    rulesWith(things, steps, 0)
+}
+/// And with so many of the repairs in the rules, though not in these things
+fn rulesWith(things: &str, steps: u32, repairs: i32) -> Arc<Rules> {
+    let mut rules = Rules { repairs, ..Default::default() };
     (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox, rules.TheGlobalData.m_partitionCellSize) = (-0.07, 100, 40.0);
     INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
@@ -30,8 +35,12 @@ pub fn rulesOf(things: &str, steps: u32) -> Arc<Rules> {
     ObjectCreationListStore::postProcessLoad(&mut rules);
     Arc::new(rules.finish(steps))
 }
-pub fn fieldOf(size: Real, (order, steps, threads): (Order, u32, usize), things: &str) -> Field {
-    let mut w = logic::begin(order, 7, rulesOf(things, steps), 3, Arc::new(Threads::new(threads)));
+#[allow(dead_code)]
+pub fn fieldOf(size: Real, game: (Order, u32, usize), things: &str) -> Field {
+    fieldWith(size, game, things, 0)
+}
+pub fn fieldWith(size: Real, (order, steps, threads): (Order, u32, usize), things: &str, repairs: i32) -> Field {
+    let mut w = logic::begin(order, 7, rulesWith(things, steps, repairs), 3, Arc::new(Threads::new(threads)));
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: corner(0.0, 0.0), hi: corner(size, 1.0) }));
     let list = w.the_mut::<PlayerList>();
