@@ -192,17 +192,24 @@ async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser
   })
   return { game, robot: outputFiles[0]!.text }
 }
-/** Somebody at the mouse: chooses, sends, looks around, and presses what the control bar has in its middle. */
-async function move({ page: { mouse, keyboard } }: Game, dice: Dice): Promise<void> {
-  const at = (): [number, number] => [dice.between(0.05, 0.95) * width, dice.between(0.05, 0.7) * height], what = dice.real()
-  if (what < 0.35) await mouse.click(...at(), { delay: 40 })
-  else if (what < 0.55) await mouse.click(...at(), { delay: 40, button: 'right' })
+/** Somebody at the mouse: chooses, sends, looks around, and presses what the control bar has in its middle. What the page itself lays over the game he leaves alone: one of its buttons goes to another match. */
+async function move({ page }: Game, dice: Dice): Promise<void> {
+  const { mouse, keyboard } = page, what = dice.real()
+  const at = (): [number, number] => [dice.between(0.05, 0.95) * width, dice.between(0.05, 0.7) * height]
+  const isGame = (point: [number, number]): Promise<boolean> => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', point)
+  const click = async (point: [number, number], button: 'left' | 'right'): Promise<void> => {
+    if (await isGame(point)) await mouse.click(...point, { delay: 40, button })
+  }
+  if (what < 0.35) await click(at(), 'left')
+  else if (what < 0.55) await click(at(), 'right')
   else if (what < 0.75) {
-    await mouse.move(...at())
+    const from = at(), to = at()
+    if (!await isGame(from) || !await isGame(to)) return
+    await mouse.move(...from)
     await mouse.down()
-    await mouse.move(...at(), { steps: 5 })
+    await mouse.move(...to, { steps: 5 })
     await mouse.up()
-  } else if (what < 0.9) await mouse.click(dice.between(0.3, 0.7) * width, dice.between(0.8, 0.97) * height, { delay: 40 })
+  } else if (what < 0.9) await click([dice.between(0.3, 0.7) * width, dice.between(0.8, 0.97) * height], 'left')
   else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
 }
 
