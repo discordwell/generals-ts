@@ -1,0 +1,29 @@
+# rust/x on a Mac: it has to begin and to tidy up there too, where find, stat and flock are others than on Linux. By hand, and when that program changes.
+name: rust/x on a Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [rust/x, rust/tools/cache.rs, .github/workflows/rust-mac.yml]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: A crate checked with an old tidying mark and folders of other branches there, so that it tidies up
+        run: |
+          home=$HOME/.cache/generals-rust
+          mkdir -p "$home/store" "$home/one/target" "$home/two/target"
+          echo x > "$home/store/old"; touch "$home/one.lock" "$home/two.lock"
+          touch -t "$(date -v-1H +%Y%m%d%H%M)" "$home/cleaned"
+          rust/x check math
+          [ -n "$(find "$home/cleaned" -mmin -30)" ] || { echo "it has not tidied up"; exit 1; }
+          rust/x test math
+      - name: What it says when something fails
+        run: |
+          if rust/x check no-such-crate 2> said; then exit 1; fi
+          cat said; grep -q 'rust/x: line' said

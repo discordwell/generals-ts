@@ -13,12 +13,15 @@
 # Copies of this repository on one machine share what is built, by contents (tools/cache.rs), below ENGINE_HOME: ~/.cache/generals-rust. Each branch has a folder there in which it is built, so a copy that
 # was just made does not begin anew.
 set -euo pipefail
+trap 'echo "rust/x: line $LINENO has ended with $?" >&2' ERR
 here=$PWD
 root=$(cd "$(dirname "$0")/.." && pwd)
 export PATH=$PATH:$HOME/.cargo/bin:/usr/local/cargo/bin
 command -v cargo > /dev/null || { echo "There is no cargo here. https://rustup.rs has it, and it gets the version of rust-toolchain.toml by itself." >&2; exit 1; }
 # macOS has neither flock nor the rsync that is meant below: there one job runs at a time, and builds where the sources are.
 command -v flock > /dev/null || { flock() { :; }; ENGINE_IN_PLACE=1; }
+# When each of these files was written, in seconds, its size and its name. The find of macOS has no -printf, and its stat has other words.
+ages() { if stat -c %Y / > /dev/null 2>&1; then xargs -0 stat -c '%Y %s %n'; else xargs -0 stat -f '%m %z %N'; fi 2> /dev/null; }
 home=${ENGINE_HOME:-$HOME/.cache/generals-rust}
 mkdir -p "$home"
 
@@ -48,13 +51,15 @@ export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$source ENGINE_TARGET=$slot/tar
   # Every half an hour: what nobody has used for two days goes, and the oldest of what is too much: more than 8 GB of the store, more than 20 GB of the folders of branches together. Nobody takes a folder away from whoever builds in it.
   if [ -z "$(find "$home/cleaned" -mmin -30 2> /dev/null)" ]; then
     find "$home/store" -type f -mtime +1 -delete 2> /dev/null || true
-    find "$home/store" -type f -printf '%T@ %s %p\n' 2> /dev/null | sort -rn | awk '(sum += $2) > 8e9 { sub(/^[^ ]* [^ ]* /, ""); print }' | tr '\n' '\0' | xargs -0 rm -f || true
+    find "$home/store" -type f -print0 2> /dev/null | ages | sort -rn | awk '(sum += $2) > 8e9 { sub(/^[^ ]* [^ ]* /, ""); print }' | tr '\n' '\0' | xargs -0 rm -f || true
     find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -mtime +1 | while read -r old; do rm -rf "${old%.lock}" "$old"; done
     megabytes=0
-    find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -printf '%T@ %p\n' 2> /dev/null | sort -rn | cut -d' ' -f2- | while read -r each; do
+    find "$home" -maxdepth 1 -name '*.lock' ! -name tool.lock -print0 | ages | sort -rn | cut -d' ' -f3- | while read -r each; do
       megabytes=$((megabytes + $(du -sm "${each%.lock}" 2> /dev/null | cut -f1 || echo 0)))
-      [ $megabytes -le 20000 ] || flock -n "$each" rm -rf "${each%.lock}" || true
-    done
+      [ $megabytes -gt 20000 ] || continue
+      # Without flock one job runs at a time, and this one's folder is the newest.
+      if [ -z "${ENGINE_IN_PLACE:-}" ]; then flock -n "$each" rm -rf "${each%.lock}"; else [ "${each%.lock}" = "$slot" ] || rm -rf "${each%.lock}"; fi || true
+    done || true
     touch "$home/cleaned"
   fi
   [ -x "$tool" ] || { rustc --edition 2024 -O -o "$tool.new" tools/cache.rs && mv "$tool.new" "$tool"; }
