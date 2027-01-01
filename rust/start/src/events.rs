@@ -3,6 +3,7 @@
 
 use crate::gameinfo::{GameInfo, GameSlot};
 use crate::sideslist::{SidesInfo, SidesList, TeamsInfo};
+use bitflags::KindOfMaskType;
 use enums::*;
 use object::*;
 use rules::{EventLine, EventWord, PACK_ARMY, Rules};
@@ -90,6 +91,10 @@ fn filled(words: &[String], of: impl Fn(&str) -> Option<(usize, &'static [Parame
     use Parameter_ParameterType as P;
     let Some((number, kinds)) = of(&words[0]).filter(|(_, kinds)| kinds.len() == words.len() - 1) else { return no(words) };
     let put = |(kind, word): (&P, &String)| {
+        if *kind == P::KIND_OF_PARAM {
+            let Some(bit) = KindOfMaskType::getSingleBitFromName(word.as_bytes()) else { return no(words) };
+            return Ok(Parameter { m_string: word.as_str().into(), ..Parameter::new(*kind, bit) });
+        }
         if ![P::INT, P::REAL, P::BOOLEAN, P::COMPARISON, P::SURFACES_ALLOWED].contains(kind) {
             return Ok(Parameter { m_string: word.as_str().into(), ..Parameter::new(*kind, 0) });
         }

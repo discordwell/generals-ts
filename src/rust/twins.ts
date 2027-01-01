@@ -486,6 +486,8 @@ export function readPlayer(words: Words, player: Player): void {
   player.m_radarCount = words.int
   player.m_disableProofRadarCount = words.int
   player.m_radarDisabled = words.int !== 0
+  // Where events say who has lost, VictoryConditions here go by this.
+  player.m_isPlayerDead = words.int !== 0 || player.m_isPlayerDead
   if (hadRadar !== player.hasRadar() && player.okToPlayRadarEdgeSound()) playMisc(hadRadar ? 'm_radarOfflineSound' : 'm_radarOnlineSound', sound => sound.setPlayerIndex(player.getPlayerIndex()))
   words.bits(player.m_upgradesCompleted)
   words.bits(player.m_upgradesInProgress)

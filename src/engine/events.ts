@@ -3,7 +3,7 @@
 // engine does what it does in a mission, so saved games and recordings know nothing new. rust/rules/src/events.rs and rust/start/src/events.rs do the same in the same order.
 
 import {
-  Condition, Condition_ConditionType, Coord3D, Dict, G, type GameInfo, ICoord3D, Large, MAX_SLOTS, NAMEKEY, OrCondition, type Parameter, Parameter_ParameterType, PLAYERTEMPLATE_OBSERVER, PolygonTrigger, Region3D, Script, ScriptAction, ScriptAction_ScriptActionType,
+  Condition, Condition_ConditionType, Coord3D, Dict, G, type GameInfo, ICoord3D, KindOfType, Large, MAX_SLOTS, NAMEKEY, OrCondition, type Parameter, Parameter_ParameterType, PLAYERTEMPLATE_OBSERVER, PolygonTrigger, Region3D, Script, ScriptAction, ScriptAction_ScriptActionType,
   ScriptList, TheKey_multiplayerIsLocal, TheKey_multiplayerStartIndex, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerName, TheKey_playerNightColor,
   TheKey_teamIsAIRecruitable, TheKey_teamIsSingleton, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamUnitMaxCount1, TheKey_teamUnitMinCount1, TheKey_teamUnitType1, VictoryType, Waypoint, type WaypointID,
 } from './all.ts'
@@ -179,9 +179,10 @@ function* forEach(words: readonly string[], me: Who | null, all: readonly Who[])
   for (const it of all) if (loop === 'player' || (me && LOOPS[loop](me, it))) yield* forEach(words.map(word => named(word, loop, it)), me, all)
 }
 
-const { INT, REAL, BOOLEAN, COMPARISON, SURFACES_ALLOWED } = Parameter_ParameterType
+const { INT, REAL, BOOLEAN, COMPARISON, SURFACES_ALLOWED, KIND_OF_PARAM } = Parameter_ParameterType
 const NUMBERS: ReadonlySet<Parameter_ParameterType> = new Set([INT, REAL, BOOLEAN, COMPARISON, SURFACES_ALLOWED])
 function put(parameter: Parameter, word: string): void {
+  if (parameter.getParameterType() === KIND_OF_PARAM) parameter.friend_setInt(KindOfType[`KINDOF_${word}` as keyof typeof KindOfType] ?? wrong([word]))
   if (!NUMBERS.has(parameter.getParameterType())) return parameter.friend_setString(word)
   const n = word.split('*').reduce((product, part) => product * Number(part), 1)
   parameter.friend_setInt(Math.trunc(n))

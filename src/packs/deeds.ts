@@ -4,7 +4,7 @@
 import type { EventLine } from '../engine/all.ts'
 
 /** A name; or a number with its ends */
-export type Place = 'side' | 'team' | 'counter' | 'flag' | 'script' | 'list' | 'thing' | 'way' | 'path' | 'area' | 'label' | 'name' | readonly [least: number, most: number]
+export type Place = 'side' | 'team' | 'counter' | 'flag' | 'script' | 'list' | 'thing' | 'way' | 'path' | 'area' | 'label' | 'kind' | 'name' | readonly [least: number, most: number]
 const COUNT = [-1000000, 1000000] as const, YES = [0, 1] as const, HOW = [0, 5] as const, TURNS = [0, 108000] as const, MONEY = [-1000000, 1000000] as const
 
 /** HOW: 0 less than, 1 at most, 2 as many, 3 at least, 4 more than, 5 not so many. TURNS: 30 a second */
@@ -25,8 +25,7 @@ export const CONDITIONS = {
   PLAYER_TRIGGERED_SPECIAL_POWER: ['side', 'name'],
   PLAYER_HAS_SCIENCEPURCHASEPOINTS: ['side', [0, 1000]],
   PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA: ['side', HOW, [0, 1000], 'thing', 'area'],
-  SKIRMISH_PLAYER_HAS_UNITS_IN_AREA: ['side', 'area'],
-  SKIRMISH_PLAYER_IS_OUTSIDE_AREA: ['side', 'area'],
+  PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA: ['side', HOW, [0, 1000], 'kind', 'area'],
   SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS: ['side', HOW, [0, 1000]],
   SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED: ['side', HOW, [0, 1000]],
   TEAM_ENTERED_AREA_PARTIALLY: ['team', 'area', [1, 3]],
@@ -80,7 +79,7 @@ const ANYBODY = '<(?:me|enemy|ally|player)>', START = '<(?:(?:me|enemy|ally|play
 const OWN = new RegExp(`^Pack\\.[\\w.]{1,80}(?:\\.${ANYBODY}|\\.${START})?$`)
 const PATTERNS: Record<Extract<Place, string>, RegExp> = {
   side: new RegExp(`^(?:player${ANYBODY}|PackArmy)$`), list: /^Pack\.list\d{1,4}$/, team: new RegExp(`${OWN.source}|^<This Team>$|^<(?:me|enemy|ally|player) team>$`), counter: OWN, flag: OWN, script: OWN, path: OWN, area: OWN,
-  thing: /^[\w.\-]{1,120}$/, name: /^[\w.\-]{1,120}$/, way: new RegExp(`${OWN.source.slice(0, -1)} \\d{1,3}$`), label: /^PACK:\w{1,40}(?: \w{1,40}=[\w.]{1,100}){0,20}$/,
+  kind: /^SELECTABLE$/, thing: /^[\w.\-]{1,120}$/, name: /^[\w.\-]{1,120}$/, way: new RegExp(`${OWN.source.slice(0, -1)} \\d{1,3}$`), label: /^PACK:\w{1,40}(?: \w{1,40}=[\w.]{1,100}){0,20}$/,
 }
 const SCRIPT = /^(?:Pack\.[\w.]{1,80}(?:\.<me>)?)?$/, WHOSE = ['', 'player', 'human', 'computer', 'alone'], WHERE = /^(?:way:[^<>]{1,100}|area:[^<>]{1,100}|at:\d{1,5}:\d{1,5}|map:\d{1,3}:\d{1,3}|(?:way|front:\d{1,4}|edge):(?:Player_<start>_Start|[^<>:]{1,100}))$/
 const isNumber = (word: string, [least, most]: readonly [number, number]): boolean => /^-?\d{1,9}$/.test(word) && Number(word) >= least && Number(word) <= most

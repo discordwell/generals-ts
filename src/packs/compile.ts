@@ -379,7 +379,8 @@ function compiled(text: string, pack: InPack | null): Compiled {
         if (!isFile) all.push(entry)
         else if (entry.value.is !== 'group') compiler.mistakes.push({ line: entry.line, text: 'it stands in { }' })
         else if (/(^|:)events(\/|$)/.test(entry.name)) events.push(entry.value.all)
-        else all.push(...entry.value.all)
+        // Whoever makes a folder of his first text has them in rules/.
+        else for (const one of entry.value.all) one.name === 'events' && one.value.is === 'group' ? events.push(one.value.all) : all.push(one)
       }
       const born = all.filter(isNew)
       if (born.length > 0) {

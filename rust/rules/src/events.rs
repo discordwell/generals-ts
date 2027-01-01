@@ -72,6 +72,7 @@ pub(crate) enum Place {
     Path,
     Area,
     Label,
+    Kind,
     Name,
     Number(i64, i64),
 }
@@ -139,6 +140,8 @@ impl Place {
             Place::Thing | Place::Name => isWord(word, ".-", 120),
             Place::Way => word.rsplit_once(' ').is_some_and(|(name, number)| isOwn(name) && isNumber(number, 0, 999)),
             Place::Label => isLabel(word),
+            // All who can be chosen: units and buildings
+            Place::Kind => word == "SELECTABLE",
             Place::Number(least, most) => isNumber(word.strip_suffix("*<players>").unwrap_or(word), least, most),
         }
     }

@@ -82,7 +82,7 @@ test('an event about a player is there for each of them, and his enemies lose wh
     counters: { points: { each: "player", begins: 0 } }, places: { hill: { at: ["50%", "50%"], wide: 140 } }, show: ["points"],
     "Mine": { every: 1, for: "each player", if: { alone: "hill" }, do: { add: { points: 1 } } },
     "King": { when: { points: 60 }, do: [{ say: "{player} is king" }, { win: "him" }] }`)).join('\n')
-  assert.match(scripts, /if SKIRMISH_PLAYER_HAS_UNITS_IN_AREA player<me> (Pack\.area\d+)\nif SKIRMISH_PLAYER_IS_OUTSIDE_AREA player<enemy> \1\nif SKIRMISH_PLAYER_IS_OUTSIDE_AREA PackArmy \1\n/)
+  assert.match(scripts, /if PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA player<me> 3 1 SELECTABLE (Pack\.area\d+)\nif PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA player<enemy> 2 0 SELECTABLE \1\nif PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA PackArmy 2 0 SELECTABLE \1\n/, 'asked anew each time: whoever has come in between is there')
   assert.match(scripts, /do INCREMENT_COUNTER 1 Pack\.c\.points\.<me>\ndo DISPLAY_COUNTER Pack\.c\.points\.<me> PACK:Event\d+ to=<me> n=Pack\.c\.points\.<me>/)
   assert.match(scripts, /script Pack\.e2\.1\.<me> player once\nif COUNTER Pack\.c\.points\.<me> 3 60\n/)
   assert.match(scripts, /do PLAYER_KILL player<enemy>/)

@@ -137,6 +137,10 @@ const plainName = (text: string): string => text.toLowerCase().replace(/^the /, 
 const KNOWN = new Map([['middle', 'map:50:50'], ['center', 'map:50:50'], ['middle of the map', 'map:50:50'], ['north', 'map:50:94'], ['south', 'map:50:6'], ['west', 'map:6:50'], ['east', 'map:94:50']])
 const FOR_WHOM = new Map([['each player', 'player'], ['everybody', 'player'], ['each human', 'human'], ['each computer', 'computer'], ['the game', '']])
 
+/** Counted anew each time: what asks for units alone keeps its answer for as long as nobody goes in or out in that very turn. */
+const inArea = (side: string, how: number, n: number, area: string): Words => ['PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA', side, how, n, 'SELECTABLE', area]
+const isIn = (side: string, area: string): Words => inArea(side, AT_LEAST, 1, area), isOut = (side: string, area: string): Words => inArea(side, EQUAL, 0, area)
+
 class Compiler {
   private readonly find: (line: number, name: string) => readonly Found[]
   private readonly tell: (mistake: Mistake) => void
@@ -371,13 +375,16 @@ class Compiler {
     const [, how, n] = /^(<=|>=|==|<|>|=)\s*(-?\d{1,7})$/.exec(node.is === 'text' ? node.text.trim() : '') ?? []
     return how !== undefined ? { how: HOW[how]!, n: Number(n) } : wrong(node.line, `${what} is a number, as 5, or "< 5", "<= 5", "= 5", "> 5"`)
   }
-  /** What is true for one turn, or can be asked once, is asked once for all. */
-  private flagFor(kind: 'PLAYER_LOST_OBJECT_TYPE' | 'PLAYER_ACQUIRED_SCIENCE' | 'PLAYER_BUILT_UPGRADE' | 'PLAYER_TRIGGERED_SPECIAL_POWER', name: string, me: Whom): string {
-    const key = `${kind} ${name}`, flag = this.flags.get(key) ?? `Pack.f${this.flags.size + 1}`
+  /**
+   * What is true for one turn, or can be asked once, is asked once for all: a flag says what one script has heard. So is what wants to be asked in each turn: who of a kind is in a place the original looks up anew only
+   * when somebody goes in or out in the turn in which it is asked, and whoever asks now and then would never hear of him. `more`: behind the player.
+   */
+  private flagFor(kind: 'PLAYER_LOST_OBJECT_TYPE' | 'PLAYER_ACQUIRED_SCIENCE' | 'PLAYER_BUILT_UPGRADE' | 'PLAYER_TRIGGERED_SPECIAL_POWER' | 'PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA', more: readonly (string | number)[], me: Whom): string {
+    const mine = more.map(word => String(word).replace(`<${me} start>`, '<me start>')), key = [kind, ...mine].join(' '), flag = this.flags.get(key) ?? `Pack.f${this.flags.size + 1}`
     if (!this.flags.has(key)) {
-      // What he has he keeps. A loss and a shot are news.
-      const isNews = kind === 'PLAYER_LOST_OBJECT_TYPE' || kind === 'PLAYER_TRIGGERED_SPECIAL_POWER'
-      this.script(`${flag}.look.<me>`, 'player', 'again', [[[kind, 'player<me>', name]]], [['SET_FLAG', `${flag}.<me>`, 1]], this.first, isNews ? [['SET_FLAG', `${flag}.<me>`, 0]] : [])
+      // What he has he keeps.
+      const isKept = kind === 'PLAYER_ACQUIRED_SCIENCE' || kind === 'PLAYER_BUILT_UPGRADE'
+      this.script(`${flag}.look.<me>`, 'player', 'again', [[[kind, 'player<me>', ...mine]]], [['SET_FLAG', `${flag}.<me>`, 1]], this.first, isKept ? [] : [['SET_FLAG', `${flag}.<me>`, 0]])
     }
     this.flags.set(key, flag)
     return `${flag}.<${me}>`
@@ -417,7 +424,7 @@ class Compiler {
           return ['PLAYER_HAS_OBJECT_COMPARISON', his, how, Math.max(0, n), this.kindOf(one.line, one.name)]
         })]
       }
-      case 'loses': return [[['FLAG', this.flagFor('PLAYER_LOST_OBJECT_TYPE', this.kindOf(line, textIn(value, 'a unit or a building')), me), 1]]]
+      case 'loses': return [[['FLAG', this.flagFor('PLAYER_LOST_OBJECT_TYPE', [this.kindOf(line, textIn(value, 'a unit or a building'))], me), 1]]]
       case 'money': {
         // The original asks the other way round: so many, compared with what he has.
         const { how, n } = this.compared(value, name)
@@ -430,22 +437,22 @@ class Compiler {
         return [[[name === 'captured' ? 'SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS' : 'SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED', his, how, Math.min(1000, Math.max(0, n))]]]
       }
       case 'points': return [[['PLAYER_HAS_SCIENCEPURCHASEPOINTS', his, numberIn(value, [1, 1000], name, true)]]]
-      case 'in': return [[['SKIRMISH_PLAYER_HAS_UNITS_IN_AREA', his, this.areaOf(value, me)]]]
-      case 'outside': return [[['SKIRMISH_PLAYER_IS_OUTSIDE_AREA', his, this.areaOf(value, me)]]]
+      case 'in': return [[isIn(his, this.areaOf(value, me))]]
+      case 'outside': return [[isOut(his, this.areaOf(value, me))]]
       case 'alone': {
         const area = this.areaOf(value, me)
-        return [[['SKIRMISH_PLAYER_HAS_UNITS_IN_AREA', his, area], ['SKIRMISH_PLAYER_IS_OUTSIDE_AREA', 'player<enemy>', area], ['SKIRMISH_PLAYER_IS_OUTSIDE_AREA', PACK_ARMY, area]]]
+        return [[isIn(his, area), isOut('player<enemy>', area), isOut(PACK_ARMY, area)]]
       }
       case 'brings': {
         const all = groupIn(value, name), to = all.find(one => one.name === 'to')?.value ?? wrong(line, 'brings says what and to: "hill"'), area = this.areaOf(to, me)
         return [all.filter(one => one.name !== 'to').map(one => {
           const { how, n } = this.compared(one.value, one.name)
-          return ['PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA', his, how, Math.min(1000, Math.max(0, n)), this.kindOf(one.line, one.name), area]
+          return ['FLAG', this.flagFor('PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA', [how, Math.min(1000, Math.max(0, n)), this.kindOf(one.line, one.name), area], me), 1]
         })]
       }
-      case 'upgrade': return [[['FLAG', this.flagFor('PLAYER_BUILT_UPGRADE', named('Upgrade'), me), 1]]]
-      case 'science': return [[['FLAG', this.flagFor('PLAYER_ACQUIRED_SCIENCE', named('Science'), me), 1]]]
-      case 'fires': return [[['FLAG', this.flagFor('PLAYER_TRIGGERED_SPECIAL_POWER', named('SpecialPower'), me), 1]]]
+      case 'upgrade': return [[['FLAG', this.flagFor('PLAYER_BUILT_UPGRADE', [named('Upgrade')], me), 1]]]
+      case 'science': return [[['FLAG', this.flagFor('PLAYER_ACQUIRED_SCIENCE', [named('Science')], me), 1]]]
+      case 'fires': return [[['FLAG', this.flagFor('PLAYER_TRIGGERED_SPECIAL_POWER', [named('SpecialPower')], me), 1]]]
       case 'beaten': return isSo(name) ? [[['PLAYER_ALL_DESTROYED', his]]] : wrong(line, 'beaten: true')
       case 'last': return isSo(name) ? [[['PLAYER_ALL_DESTROYED', 'player<enemy>']]] : wrong(line, 'last: true')
       case 'dies': case 'enters': return wrong(line, `${name} stands in the when of an event, and alone or beside what has to hold then`)

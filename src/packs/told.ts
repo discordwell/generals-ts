@@ -29,7 +29,7 @@ class Teller {
   }
   private things(all: string): string { return [...new Set(all.split(' ').flatMap(name => this.lists.get(name) ?? [name]).map(name => this.names.titleOf('Object', name)))].join(' or ') }
   private place(name: string): string { return this.places.get(name.replace(/<\w+ start>/, '<start>').replace(/ \d+$/, '')) ?? name }
-  private counter(name: string): string { return name.replace(/^Pack\.(c\.)?/, '').replace(/\.<\w+>$/, '') }
+  counter(name: string): string { return name.replace(/^Pack\.(c\.)?/, '').replace(/\.<\w+>$/, '') }
 
   /** null: only the scripts of the set know of each other by it. */
   asked([name, ...w]: readonly string[]): string | null {
@@ -50,8 +50,7 @@ class Teller {
       case 'PLAYER_TRIGGERED_SPECIAL_POWER': return `${this.who(a)} uses ${this.names.titleOf('SpecialPower', b)}`
       case 'PLAYER_HAS_SCIENCEPURCHASEPOINTS': return `${this.who(a)} has ${b} points to spend`
       case 'PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA': return `${this.who(a)} has ${HOW[Number(b)]} ${c} ${this.things(d)} at ${this.place(e)}`
-      case 'SKIRMISH_PLAYER_HAS_UNITS_IN_AREA': return `${this.who(a)} is at ${this.place(b)}`
-      case 'SKIRMISH_PLAYER_IS_OUTSIDE_AREA': return `${this.who(a)} is not at ${this.place(b)}`
+      case 'PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA': return `${this.who(a)} is ${b === '2' && c === '0' ? 'not ' : b === '3' && c === '1' ? '' : `with ${HOW[Number(b)]} ${c} units `}at ${this.place(e)}`
       case 'SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS': return `${this.who(a)} has captured ${HOW[Number(b)]} ${c}`
       case 'SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED': return `${this.who(a)} holds ${HOW[Number(b)]} ${c} buildings with soldiers in them`
       case 'TEAM_ENTERED_AREA_PARTIALLY': return `${this.things(this.teams.get(a) ?? a)} comes to ${this.place(b)}`
@@ -96,23 +95,29 @@ function placeTold(where: string): string {
   return kind === 'map' ? `${a}%, ${b}% of the map` : kind === 'at' ? `${a}, ${b}` : kind === 'front' ? `a place before ${name}` : kind === 'edge' ? `the edge near ${name}` : name
 }
 
+/** Whether the same counter is asked for more than two heights in the lines: somebody comes more often the higher it is. */
+function isGrowing(lines: readonly EventLine[], [, counter, how]: readonly string[]): boolean {
+  return new Set(lines.filter(({ does, words }) => does === 'if' && words[0] === 'COUNTER' && words[1] === counter && words[2] === how).map(({ words }) => words[3])).size > 2
+}
 const FOR: Record<string, string> = { '': '', player: 'for each player', human: 'for each person', computer: 'for each computer', alone: '' }
 /** An event in a line, and what belongs to none of them in one of its own. So many of one kind stand as one with a number before it. */
 export function eventsTold(names: Names, changes: readonly Change[]): Difference[] {
   const lines = changes.filter((change): change is EventLine => isEventWord(change.does)), teller = new Teller(names, lines), titles = lines.filter(({ does }) => does === 'event').map(({ words }) => words[0]!)
-  const events = new Map<string, { whose: Set<string>; asks: Set<string>; does: Map<string, number> }>()
-  let its = { whose: new Set<string>(), asks: new Set<string>(), does: new Map<string, number>() }
+  const events = new Map<string, { whose: Set<string>; asks: Set<string>; grows: Set<string>; does: Map<string, number> }>()
+  let its = { whose: new Set<string>(), asks: new Set<string>(), grows: new Set<string>(), does: new Map<string, number>() }
   let isAlone = false
   for (const { does, words } of lines) {
     if (does === 'script') {
       const number = /^Pack\.e(\d+)\./.exec(words[0]!)?.[1], title = (number && titles[Number(number) - 1]) ?? ''
-      its = events.get(title) ?? { whose: new Set(), asks: new Set(), does: new Map() }
+      its = events.get(title) ?? { whose: new Set(), asks: new Set(), grows: new Set(), does: new Map() }
       events.set(title, its)
       isAlone = words[1] === 'alone'
       if (title !== '') its.whose.add(FOR[words[1]!] ?? words[1]!)
     } else if (does === 'if') {
       const asked = teller.asked(words)
-      if (asked !== null) its.asks.add(asked)
+      // Of a number that grows with a counter each step asks for one more.
+      if (asked !== null && words[0] === 'COUNTER' && isGrowing(lines, words)) its.grows.add(teller.counter(words[1]!))
+      else if (asked !== null) its.asks.add(asked)
     } else if (does === 'do' || does === 'else') {
       const done = teller.done(words)
       if (done !== null) its.does.set(`${done}${isAlone ? ' if he has no enemy' : ''}`, (its.does.get(done) ?? 0) + 1)
@@ -120,8 +125,8 @@ export function eventsTold(names: Names, changes: readonly Change[]): Difference
   }
   const beaten = lines.find(({ does }) => does === 'beaten')?.words[0], army = lines.find(({ does }) => does === 'army')?.words[0]
   const rules = { buildings: '', units: 'who has no units left has lost', all: 'who has nothing at all left has lost', events: 'nobody has lost before an event says so' }[beaten ?? 'buildings'] ?? ''
-  const out: Difference[] = [...events].filter(([title, { does }]) => title !== '' && does.size > 0).map(([title, { whose, asks, does }]) => ({
-    title, sides: [], what: [...[...whose].filter(Boolean), ...(asks.size === 0 ? [] : [`when ${[...asks].join(', ')}`]), ...[...does].map(([what, times]) => (times > 1 && !/^(after|words)/.test(what) ? `up to ${times} × ${what}` : what))],
+  const out: Difference[] = [...events].filter(([title, { does }]) => title !== '' && does.size > 0).map(([title, { whose, asks, grows, does }]) => ({
+    title, sides: [], what: [...[...whose].filter(Boolean), ...(asks.size === 0 ? [] : [`when ${[...asks].join(', ')}`]), ...[...grows].map(name => `more with each ${name}`), ...[...does].map(([what, times]) => (times > 1 && !/^(after|words)/.test(what) ? `up to ${times} × ${what}` : what))],
   }))
   const more = events.get('')
   if (army !== undefined && lines.some(({ words }) => words.includes(PACK_ARMY))) out.push({ title: army, sides: [], what: ['everybody\'s enemy, and nobody plays it'] })

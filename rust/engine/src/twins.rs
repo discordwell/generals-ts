@@ -177,14 +177,14 @@ pub struct Twins {
 fn frames(w: &World, frame: u32) -> u32 {
     if frame == u32::MAX { frame } else { frame.div_ceil(stepsInFrame(w)) }
 }
-/// What a player has: first, in every frame, his money, the power that is made and used and until when it is sabotaged. Then how many words follow, none if they are as before: his rank (5), his radars (3), the upgrades that he has and
+/// What a player has: first, in every frame, his money, the power that is made and used and until when it is sabotaged. Then how many words follow, none if they are as before: his rank (5), his radars (3), whether he is beaten, the upgrades that he has and
 /// those that are being made (4 and 4), what stands in the score (9), of each player how many units and buildings of his he has destroyed, and the names of his sciences, in three lists.
 fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
     let it = &w[player];
     let (energy, score) = (&it.m_energy, &it.m_scoreKeeper);
     let first = [it.m_money.m_money, energy.m_energyProduction as u32, energy.m_energyConsumption as u32, frames(w, energy.m_powerSabotagedTillFrame)];
     let mut to: Vec<u32> = [it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints, it.m_levelUp, it.m_levelDown].map(|it| it as u32).into();
-    to.extend([it.m_radarCount as u32, it.m_disableProofRadarCount as u32, it.m_radarDisabled as u32]);
+    to.extend([it.m_radarCount as u32, it.m_disableProofRadarCount as u32, it.m_radarDisabled as u32, it.m_isPlayerDead as u32]);
     to.extend(words(it.m_upgradesCompleted.0));
     to.extend(words(it.m_upgradesInProgress.0));
     to.extend(
