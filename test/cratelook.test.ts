@@ -33,18 +33,20 @@ test('two tanks of one kind have a turret each', () => {
 test('that it is night, and that somebody is armed whose picture in the game shows it, are said in the bits in which the crate reads them', () => {
   const UPGRADED = ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE, models = { animation: () => 0, house: () => 0 } as unknown as CrateModels, known = { look: 0, tree: {}, isMan: true, treads: [-1, -1], parts: 1, others: [] } as unknown as Known
   const flagsOf = (isArmed: boolean): ModelConditionFlags => { const flags = new ModelConditionFlags(); flags.set(UPGRADED, isArmed); return flags }
-  const saysOf = (hour: TimeOfDay, isArmed: boolean, showsIt = true): number => {
+  const rowOf = (hour: TimeOfDay, isArmed: boolean, showsIt = true, movement = 'MAN_SKL.MAN_STA'): Uint32Array => {
     G.TheWritableGlobalData = { m_timeOfDay: hour } as never
     const writer = new RowWriter(models), man = { ...tank(0), CurMotionMode: 0, ModeAnim: { Motion: null } } as unknown as RenderObjClass
-    const module = { getRenderObject: () => man, m_shots: 0, getW3DModelDrawModuleData: () => ({ m_conditionStates: [false, showsIt].map(is => ({ m_conditionsYesVec: [flagsOf(is)] })) }) }
+    const module = { getRenderObject: () => man, m_shots: 0, getW3DModelDrawModuleData: () => ({ m_conditionStates: [false, showsIt].map(is => ({ m_conditionsYesVec: [flagsOf(is)], m_animations: [{ m_name: movement }] })) }) }
     writer.begin()
     writer.add(man, known, 1, { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, { getModelConditionFlags: () => flagsOf(isArmed), getDrawModules: () => [module], m_hits: 0, getID: () => 1, getObject: () => null } as unknown as Drawable)
-    return writer.end(1)[HEAD + 16]!
-  }
+    return writer.end(1).slice(HEAD)
+  }, saysOf = (...how: Parameters<typeof rowOf>): number => rowOf(...how)[16]!
   const { TIME_OF_DAY_AFTERNOON: day, TIME_OF_DAY_NIGHT: night } = TimeOfDay, ARMED = 1 << 29, NIGHT = 1 << 30
   assert.deepEqual([saysOf(day, false), saysOf(day, true), saysOf(night, false), saysOf(night, true)], [0, ARMED, NIGHT, ARMED | NIGHT])
   // A woman of the mob has the upgrade too, and throws bottles as before.
   assert.equal(saysOf(day, true, false), 0)
+  // Who is there for a parade has nothing rare, also while he stands: `Unit::is_plain`.
+  assert.deepEqual(['MAN_SKL.MAN_STA', 'MAN_SKL.MAN_MAR'].map(movement => rowOf(day, false, true, movement)[18]! >>> 22), [0, 1])
 })
 
 test('whom the game lets stand and cheer cheers, who marches in it marches, who gives himself up does so, and nobody else does', () => {

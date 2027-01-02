@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
+  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
   type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
@@ -44,13 +44,20 @@ function statesOf(draw: Drawable): number {
   return bitsOf.reduce((all, bits, state) => (bits.some(bit => flags.test(bit)) ? all | (1 << state) : all), G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT ? NIGHT : 0) >>> 0
 }
 
-const ARMED = 1 << STATES.findIndex(([name]) => name === 'WEAPONSET_PLAYER_UPGRADE'), armed = new WeakMap<W3DModelDrawModuleData, boolean>()
-/** Whether the game's own picture of him is another one behind the upgrade. Some have the upgrade and go on with what they had, though others with the same model do not; and a machine that plays for all tells their enemies nothing of it. */
-function showsArms(data: W3DModelDrawModuleData): boolean {
-  let shows = armed.get(data)
-  if (shows === undefined) armed.set(data, (shows = data.m_conditionStates.some(state => state.m_conditionsYesVec.some(flags => flags.test(ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE)))))
-  return shows
+const ARMED = 1 << STATES.findIndex(([name]) => name === 'WEAPONSET_PLAYER_UPGRADE')
+/** What is so for all things that are drawn by the same data: asked once for each. */
+function ofKind(ask: (state: W3DModelDrawModuleData['m_conditionStates'][number]) => boolean): (data: W3DModelDrawModuleData) => boolean {
+  const known = new WeakMap<W3DModelDrawModuleData, boolean>()
+  return data => {
+    let is = known.get(data)
+    if (is === undefined) known.set(data, (is = data.m_conditionStates.some(ask)))
+    return is
+  }
 }
+/** Whether the game's own picture of him is another one behind the upgrade. Some have the upgrade and go on with what they had, though others with the same model do not; and a machine that plays for all tells their enemies nothing of it. */
+const showsArms = ofKind(state => state.m_conditionsYesVec.some(flags => flags.test(ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE)))
+/** Who is there for a parade wears what all wear, also while he stands. */
+const goesOnParade = ofKind(state => state.m_animations.some(({ m_name }) => MARCH.test(m_name)))
 
 /** What RTS3DScene.renderOneObject and queueForOcclusion ask a drawable for. Without one it is what a player remembers. `isShrouded`: some of the shroud lies on it. */
 export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: boolean): Shown {
@@ -229,6 +236,7 @@ export class RowWriter {
     const states = statesOf(draw), isArmed = (states & ARMED) !== 0 && model !== undefined && showsArms(model.getW3DModelDrawModuleData())
     u32[at + 16] = ((isArmed ? states : states & ~ARMED) | (motion ? toldBy(motion.Get_Name()) : 0)) >>> 0
     u32[at + 17] = draw.getID()
+    if (model && goesOnParade(model.getW3DModelDrawModuleData())) u32[at + 18]! |= PLAIN
   }
 
   private block = NOTHING

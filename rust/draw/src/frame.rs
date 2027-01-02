@@ -88,7 +88,7 @@ impl Dressed {
             let begins = goes != then.goes || unit.animation != old.animation || is_soldier && unit.reach.to_bits() != old.reach.to_bits();
             rank == then.rank || !begins && unit.marks & STANDS == 0 && is_seen(unit.place)
         });
-        stays.map_or_else(|| Dressed { rank, goes, worn: traits.worn(unit.outfit(), rank) }, |(_, then)| Dressed { goes, ..*then })
+        stays.map_or_else(|| Dressed { rank, goes, worn: traits.worn(unit.outfit(), rank, unit.is_plain()) }, |(_, then)| Dressed { goes, ..*then })
     }
 }
 

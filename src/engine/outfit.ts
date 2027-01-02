@@ -21,5 +21,7 @@ export function outfitOf(thing: Object | null): number {
 export const rankSeen = (thing: Object): VeterancyLevel => (thing.getExperienceTracker() === null || thing.isKindOf(KindOfType.KINDOF_IGNORED_IN_GUI) ? VeterancyLevel.LEVEL_REGULAR : thing.getVeterancyLevel())
 /** Both, as a row for the crate has them: `Unit::outfit` and `Unit::rank` of rust/draw/src/format.rs */
 export const looksOf = (thing: Object): number => outfitOf(thing) | (rankSeen(thing) << OUTFIT_BITS)
+/** Above them: whoever has this has nothing rare. `Unit::is_plain` */
+export const PLAIN = 1 << (OUTFIT_BITS + 2)
 /** Those of things that were made one after the other come out as by chance. */
 export const outfitOfNumber = (id: number): number => mixed(id) >>> (32 - OUTFIT_BITS)

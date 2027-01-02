@@ -80,8 +80,8 @@ impl Traits {
         self.all.is_empty()
     }
 
-    /// Those that somebody with this outfit has at this rank, a bit for each: `wornBy` there. What came first stays, and nothing comes that does not go with it.
-    pub fn worn(&self, outfit: u32, rank: u8) -> u64 {
+    /// Those that somebody with this outfit has at this rank, a bit for each: `wornBy` there. What came first stays, and nothing comes that does not go with it. `is_plain`: none of those of which few have one.
+    pub fn worn(&self, outfit: u32, rank: u8, is_plain: bool) -> u64 {
         // Those of its letter, and those that exclude it
         let bars = |worn: u64, at: usize| {
             self.all.iter().enumerate().any(|(other, one)| worn >> other & 1 != 0 && (one.letter == self.all[at].letter || one.excludes >> at & 1 != 0))
@@ -94,7 +94,7 @@ impl Traits {
                 let first = lot(outfit, own[0].letter, 0);
                 let all = || from..from + own.len();
                 let rare = all().find(|&at| (self.all[at].from..self.all[at].ends[now]).contains(&first));
-                let one = rare.filter(may).or_else(|| {
+                let one = rare.filter(|at| !is_plain && may(at)).or_else(|| {
                     let usual = || all().filter(|&at| self.all[at].is_usual).filter(may);
                     usual().nth(((lot(outfit, own[0].letter, 1) as u64 * usual().count() as u64) >> WHOLE) as usize)
                 });
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn each_is_drawn_for_itself_as_in_the_tools() {
         let traits = some();
-        let all: Vec<u64> = (0..1 << 20).map(|outfit| traits.worn(outfit, 0)).collect();
+        let all: Vec<u64> = (0..1 << 20).map(|outfit| traits.worn(outfit, 0, false)).collect();
         let share = |wants: u64| all.iter().filter(|&&worn| worn & wants == wants).count() as f64 / all.len() as f64;
         let (hat, helmet, ace) = (1 << 3, 1 << 4, 1 << 5);
         for (wants, is) in
@@ -157,12 +157,17 @@ mod tests {
         // Who may not have one of the usual ones gets another.
         assert_eq!((share(ace | hat), share(ace | 1 << 8)), (0.0, 0.0));
         assert!(all.iter().all(|worn| (worn >> 6 & 7).count_ones() == 1));
+        // Who is plain has one of each letter of which everybody has one, and nothing else: a, b and d.
+        assert!((0..10_000).all(|outfit| {
+            let worn = traits.worn(outfit, 3, true);
+            worn & !(7 | helmet | 3 << 7) == 0 && worn.count_ones() == 3
+        }));
     }
 
     #[test]
     fn who_rises_keeps_what_he_has_and_something_comes_to_it() {
         let traits = some();
-        let all: Vec<[u64; RANKS]> = (0..10_000).map(|outfit| std::array::from_fn(|rank| traits.worn(outfit, rank as u8))).collect();
+        let all: Vec<[u64; RANKS]> = (0..10_000).map(|outfit| std::array::from_fn(|rank| traits.worn(outfit, rank as u8, false))).collect();
         assert!(all.iter().all(|ranks| ranks.windows(2).all(|two| two[0] & !two[1] == 0)));
         let (scarf, cloak) = (1 << 9, 1 << 10);
         let count = |rank: usize, what: u64| all.iter().filter(|ranks| ranks[rank] & what == what).count();

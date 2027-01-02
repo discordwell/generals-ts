@@ -94,6 +94,10 @@ impl Unit {
     pub fn rank(&self) -> u8 {
         (self.shine[0] >> OUTFIT_BITS & 3) as u8
     }
+    /// It has nothing rare: `PLAIN` there
+    pub fn is_plain(&self) -> bool {
+        self.shine[0] >> (OUTFIT_BITS + 2) & 1 != 0
+    }
 }
 /// What a man does: `Doing` of men_play.rs
 pub struct Did {
