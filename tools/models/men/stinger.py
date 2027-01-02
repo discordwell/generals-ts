@@ -1,4 +1,4 @@
-# The GLA's soldier with the anti-aircraft missile: a wide tube of bright steel that grows into a long square box with two dark mouths, black clothes with steel blue on chest and shins, a brown back, head cloth, gloves and boots in the army's colour, two more missiles in a bag on his back.
+# The GLA's soldier with the anti-aircraft missile: a wide tube of bright steel that grows into a long square box with two dark mouths, black clothes with steel blue on the chest, a brown back, head cloth, gloves and the cloth round his shins in the army's colour, boots of pale suede, two more missiles in a bag on his back.
 from gla_rockets_parts import *
 import gla_finds as gla
 from gla_finds import with_
@@ -11,7 +11,7 @@ def waistcoat(m, colour):
     def cloth(c):
         on = c.rows(7, 15, .004) * (1 - (c.x > 0) * step(-.03, .03, .30 + (c.z - 9.1) * .10 - np.abs(c.y))); before = step(.02, .10, c.x); c.H *= 1 - .3 * on; c.lay(on, mix(np.broadcast_to(m.look['canvas'], c.P.shape), colour * .92, before) * (.94 + .14 * cloud(c.P, .9, 8, 2))[..., None], .85, .05); seam(c, np.where(on > .5, c.x - .06, 9), .04, .02, .16); c.lay(c.rows(5, 7, .003), ARMY, .9, .03, team=True); drape(c, .03, 1.0, (1, 1, .5), 31)
     m.trunk(vest=False, over=cloth)
-def legs(m, cloth): m.trousers(loose=1.04, seed=13, bloused=False); gla.dyed(m, ['trouser'], cloth); wound_shins(m, top=3.3, colour=rgb(112, 150, 210))
+def legs(m, cloth): m.trousers(loose=1.04, seed=13, bloused=False); gla.dyed(m, ['trouser'], cloth); wound_shins(m, top=4.9); gla.repaint(m.leg, lambda c: c.lay(1 - step(1.20, 1.24, c.z), m.look['leather'], .9))          # strips in the army's colour from the knee to the ankle, where his boots begin
 def wound(m, face=False):
     """The cloth of the army's colour wound round his head, low behind, and a dark one round his neck."""
     m.wrap(army=True, low=.42, tail=False); calm(m, 'wrap', .7); tail(m); face or gla.small_scarf(m, m.look['scarf'])
@@ -24,11 +24,11 @@ WEARS = dict([('s', ('waistcoat', [(1, 'a waistcoat of steel blue', with_(waistc
 CHOICES = gla.words(WEARS)
 
 def make():
-    m = Man(cloth=(rgb(28, 28, 36), rgb(38, 38, 48), rgb(22, 22, 29)), web=rgb(82, 66, 49), vest=rgb(104, 126, 162), canvas=rgb(92, 62, 40), leather=rgb(120, 88, 58), lace=rgb(90, 72, 54), sole=rgb(50, 46, 42), skin=rgb(182, 130, 92), hair=rgb(74, 58, 46), iron=rgb(58, 59, 62), glove=ARMY, palm=ARMY * .84, scarf=(rgb(40, 40, 49), rgb(52, 52, 62), rgb(32, 32, 39)), tube=rgb(118, 124, 132))
+    m = Man(cloth=(rgb(28, 28, 36), rgb(38, 38, 48), rgb(22, 22, 29)), web=rgb(82, 66, 49), vest=rgb(104, 126, 162), canvas=rgb(92, 62, 40), leather=rgb(186, 168, 134), lace=rgb(90, 72, 54), sole=rgb(50, 46, 42), skin=rgb(182, 130, 92), hair=rgb(74, 58, 46), iron=rgb(58, 59, 62), glove=ARMY, palm=ARMY * .84, scarf=(rgb(40, 40, 49), rgb(52, 52, 62), rgb(32, 32, 39)), tube=rgb(118, 124, 132))
     L = m.look; dark = L['cloth']
     gla.dress(m, {'s': WEARS['s']}); m.skirt(to=6.9, flare=1.14, hem='army', top=8.58); with_legs(m); m.neck(); m.hands()
     m.boots(length=.98, wide=.98, laced=False)
-    for p in map(m.part, ('shaft', 'foot', 'palm', 'index', 'thumb')):          # boots and gloves in the army's colour, all but soles and straps
+    for p in map(m.part, ('palm', 'index', 'thumb')):          # gloves in the army's colour, all but their straps; none of it on his feet, where it looks like slippers
         def army(c, old=p.paint): keep, L['leather'] = L['leather'], ARMY; old(c); L['leather'] = keep; c.team = step(.45, .60, c.col.mean(-1))
         p.paint = army
     quiver(m, L['canvas'] * .85); m.pouch('side', (-.05, 2, 8.75), .8, .9, .34, colour=L['web'], both=True)
