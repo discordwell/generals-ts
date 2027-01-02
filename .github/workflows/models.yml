@@ -27,6 +27,11 @@ jobs:
       - run: npx --yes pnpm@10 install --frozen-lockfile
       - run: npx playwright install chromium webkit firefox
       - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
+      # The houses of the store come packed, and on a Mac Safari's engine unpacks with Apple's own library. This comes first: the next landing in models/ ends the run.
+      - shell: bash
+        run: |
+          node --test --test-reporter spec test/browser/ownstore.test.ts 2>&1 | tee store
+          grep -E '^(✔|✖|﹣)' store | sort -u | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 } BEGIN { printf "::notice title=store::" } END { print "" }'
       # The answers are notes of the run, which one reads without an account. A note holds four thousand letters, and ten of a step are kept.
       - shell: bash
         run: |
