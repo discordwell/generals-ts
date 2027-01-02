@@ -13,6 +13,7 @@
  * --log           with --unit: also all that happened. --scenes: and what the engine was asked
  * --brief         without upgrades, scrap, and the ranks between none and the highest
  * --first         with --rust 30: where the two engines part. Each small game is played by itself and with the same random numbers, so both say the same to the last digit, and the first line that is different is the fault
+ * --bases         with --first: what the engine has put there by itself stays, so who has his turn first within a step hangs on that too
  * --short         with --compare and --rust: each kind of number that differs once, how often, and where it is worst
  * --at-once 4     so many processes side by side, with --to
  * --engine "PROGRAM WORDS"   another engine than the one in TypeScript, a program that answers scenes (judge/seconds/program.ts), with --rate 60 and --rules optimized
@@ -45,7 +46,7 @@ import { openEngine, playInTypeScript } from './seconds/typescript.ts'
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { generals: { type: 'boolean', default: false }, unit: { type: 'string' }, only: { type: 'string', default: '' }, part: { type: 'string', default: '1/1' }, seeds: { type: 'string' }, to: { type: 'string' }, list: { type: 'boolean' }, log: { type: 'boolean' }, scenes: { type: 'boolean' }, brief: { type: 'boolean' },
-    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, here: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
+    'at-once': { type: 'string', default: '1' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, fault: { type: 'string' }, balance: { type: 'string' }, here: { type: 'string', default: 'original' }, compare: { type: 'string' }, table: { type: 'string' }, from: { type: 'string' }, short: { type: 'boolean', default: false }, rust: { type: 'string' }, first: { type: 'boolean', default: false }, bases: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' } },
 })
 if (values.compare) {
   const [here, there] = values.compare.split(',') as [string, string]
@@ -159,7 +160,7 @@ const measuredNow = (): Measured[] => {
 }
 let engine = values.engine
 if (values.rust && values.first) {
-  const how = { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: game! }, alone = cells.filter((_, i) => i % parts === part - 1).flatMap((cell, i) => pack([cell], sides).map(scene => ({ ...scene, scene: { ...scene.scene, name: `${i}`, seed: seeds[0]!, lines: [[0, 'clear'], [0, 'chance'], ...scene.scene.lines] as Line[] } })))
+  const how = { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: game! }, alone = cells.filter((_, i) => i % parts === part - 1).flatMap((cell, i) => pack([cell], sides).map(scene => ({ ...scene, scene: { ...scene.scene, name: `${i}`, seed: seeds[0]!, lines: [...(values.bases ? [] : [[0, 'clear']]), [0, 'chance'], ...scene.scene.lines] as Line[] } })))
   let same = 0
   for (let from = 0; from < alone.length; from += 40) {
     const some = alone.slice(from, from + 40), { answers, missing } = playInProgram(RUST, some.map(({ scene }) => scene), how)

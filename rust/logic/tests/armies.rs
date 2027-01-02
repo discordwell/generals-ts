@@ -204,7 +204,6 @@ fn an_attack_move_arrives() {
     }
 }
 
-/// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.
 /// He sees farther than he shoots. With 60 steps he crept to his victim: between two decisions of the attack he had no goal.
 #[test]
 fn an_attack_on_the_way_goes_near_at_full_speed() {
@@ -218,6 +217,7 @@ fn an_attack_on_the_way_goes_near_at_full_speed() {
     }
 }
 
+/// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.
 #[test]
 fn who_has_earned_a_crate_fetches_it() {
     for (order, second) in GAMES {
