@@ -28,8 +28,9 @@ use std::time::Duration;
 /// So many looks a thread takes for new work before it sleeps: some 20 microseconds, longer than from one batch of a frame to the next.
 const LOOKS: u32 = 2000;
 
-/// So long a thread sleeps at a time. Safari before 27.3 ends no worker whose thread waits for ever, and keeps the memory of every game that has ended (WebKit 147482360); one that wakes now and then it ends at once.
-pub(crate) const NAP: Duration = Duration::from_secs(1);
+/// So long a thread sleeps at a time, and behind each nap it asks something of the page (`yield_now`). Safari before 27.3 ends no worker that waits for ever, nor one whose loop never leaves WebAssembly, and keeps the memory of
+/// every game that has ended (WebKit 147482360; tried by tools/guests/safari.ts).
+pub const NAP: Duration = Duration::from_secs(1);
 
 type Job<'a> = &'a (dyn Fn(usize) + Sync);
 
@@ -247,6 +248,7 @@ fn serve(shared: &Shared, sleeps: &AtomicBool) {
             sleeps.store(true, SeqCst);
             if shared.job.load(SeqCst) == seen {
                 park_timeout(NAP);
+                yield_now();
             }
             sleeps.store(false, SeqCst);
         }

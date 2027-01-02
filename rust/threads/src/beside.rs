@@ -4,7 +4,7 @@ use std::hint::spin_loop;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
-use std::thread::Builder;
+use std::thread::{Builder, yield_now};
 
 use crate::NAP;
 
@@ -31,7 +31,10 @@ impl<T: 'static> Beside<T> {
                 loop {
                     match told.recv_timeout(NAP) {
                         Ok(order) => order(&mut thing),
-                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Timeout) => {
+                            yield_now();
+                            continue;
+                        }
                         Err(RecvTimeoutError::Disconnected) => break,
                     }
                     still_open.fetch_sub(1, SeqCst);

@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{Builder, JoinHandle, sleep, yield_now};
 use std::time::Duration;
+use threads::NAP;
 
 /// So many milliseconds of the game are made up for at most: LONGEST_CATCH_UP of src/engine/framepacer.ts.
 const LONGEST_CATCH_UP: f64 = 1000.0;
@@ -167,13 +168,11 @@ impl Rules {
 fn serve(orders: Receiver<Order>, table: Table) {
     let mut rules = Rules::default();
     loop {
-        let order = match rules.wait() {
-            Some(wait) => orders.recv_timeout(wait),
-            None => orders.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        match order {
+        let wait = rules.wait();
+        match orders.recv_timeout(wait.unwrap_or(NAP)) {
             Ok(order) => order(&mut rules),
-            Err(RecvTimeoutError::Timeout) => rules.frame(&table),
+            Err(RecvTimeoutError::Timeout) if wait.is_some() => rules.frame(&table),
+            Err(RecvTimeoutError::Timeout) => yield_now(),
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
