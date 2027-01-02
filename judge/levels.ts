@@ -1,25 +1,25 @@
 /**
  * Which level of the computer players is the better one: many battles in the Rust engine, natively, by the rules Optimized, and a table of who has won.
  *
- *   node judge/levels.ts <folder of Zero Hour, with Generals in ZH_Generals> --levels BH [--maps 5] [--sides 2,3,4,5,6,7,8,9,10,11,12,13] [--against the same] [--games 6] [--count 2] [--minutes 60] [--steps 60] [--jobs 8] [--cash 10000] [--seed 1] [--long] [--to FOLDER] [--ways HOLD:5,GUARDS:1]
+ *   node judge/levels.ts <folder of Zero Hour, with Generals in ZH_Generals> --levels BH [--maps 12] [--sides 2,3,4,5,6,7,8,9,10,11,12,13] [--against the same] [--games 6] [--count 2] [--minutes 60] [--steps 60] [--jobs 8] [--cash 10000] [--seed 1] [--long] [--to FOLDER] [--ways HOLD:5,GUARDS:1]
  *
  * The first letter plays against the second one (E, M, H, and B for Brutal). Three more are in no menu and there to be measured by, as LEVELS says: a computer that waits, one that presses, and Hard without the money that its scripts hand it.
  * `--levels brutal,waits` says the same as `--levels BW`. Each army of `--sides` plays so many games on each map, against those of `--against` in turn, which go on from map to map, and every second game both change places. With
  * `--count 16` they take turns on the places of a map for so many, everybody against everybody, and the one who is left at the end has won for his level. Who has not won when the time is over has not won.
- * If nothing else is said all twelve armies play against all twelve: the three plain ones alone say little of the generals. With `--maps 12` and 6 games each pair of armies meets three times, or so.
+ * If nothing else is said all twelve armies play against all twelve: the three plain ones alone say little of the generals. With twelve maps and 6 games each pair of armies meets three times, or so.
  * `--write FOLDER` writes each battle down second by second, in the lines of judge/watch.ts.
  * `--ways` sets numbers of rust/computer/src/ways.rs, by which Brutal plays, for whoever tries others; those who wait and press keep theirs.
- * `--maps 5` are the first five maps for so many players in the order of their names, `--maps 6-10` the next five, or `--maps "NAME,NAME"`. Armies are those of the rules, 2 to 13, as in ARMIES.
+ * `--maps 12` are twelve by lot, which hangs on `--seed`, of those on which one may try and choose; `--maps open` are all of these, `--maps closed` the others, on which one plays once when a setting is finished (mapsOf in duel.ts), and `--maps "NAME,NAME"` these. Armies are those of the rules, 2 to 13, as in ARMIES.
  */
 import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { rulesOf } from './battles-rules.ts'
-import { ARMIES, fightsOf, LEVELS, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
+import { ARMIES, fightsOf, LEVELS, mapsOf, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
-  levels: { type: 'string', default: 'BH' }, maps: { type: 'string', default: '5' }, sides: { type: 'string' }, against: { type: 'string' }, games: { type: 'string', default: '6' }, count: { type: 'string', default: '2' },
+  levels: { type: 'string', default: 'BH' }, maps: { type: 'string', default: '12' }, sides: { type: 'string' }, against: { type: 'string' }, games: { type: 'string', default: '6' }, count: { type: 'string', default: '2' },
   minutes: { type: 'string', default: '60' }, steps: { type: 'string', default: '60' }, jobs: { type: 'string', default: '8' }, cash: { type: 'string', default: '10000' }, seed: { type: 'string', default: '1' }, long: { type: 'boolean', default: false }, to: { type: 'string' }, ways: { type: 'string' }, write: { type: 'string' },
 } })
 if (!game) throw new Error('usage: node judge/levels.ts <folder of Zero Hour> --levels BH')
@@ -27,7 +27,7 @@ const count = Number(values.count), steps = Number(values.steps)
 const [one, other] = values.levels.includes(',') ? values.levels.split(',').map(name => Object.keys(LEVELS).find(letter => LEVELS[letter] === name)) : values.levels
 if (!one || !other || !LEVELS[one] || !LEVELS[other]) throw new Error(`--levels: two of ${Object.entries(LEVELS).map(it => it.join(' ')).join(', ')}`)
 const folder = withOurMaps(game), env = places(folder), ALL = ARMIES.map(([side]) => side).join(',')
-const wanted = /^(?:(\d+)-)?(\d+)$/.exec(values.maps), maps = wanted ? rulesOf(game, false).maps.filter(map => map.players === count).slice(Number(wanted[1] ?? 1) - 1, Number(wanted[2])).map(map => map.name) : values.maps.split(',')
+const maps = mapsOf(rulesOf(game, false).maps, count, values.maps, Number(values.seed))
 if (!maps.length) throw new Error(`the game has no map for ${count}: name some, as --maps Meridian,Whitehorn (maps/ has ours)`)
 const program = programOf(join(import.meta.dirname, '..'), env)
 const sides = count === 2 ? (values.sides ?? ALL).split(',') : ['all'], against = (values.against ?? ALL).split(','), games = Number(values.games)

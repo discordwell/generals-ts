@@ -15,6 +15,9 @@ fields! {
         m_frame: u32, state;
         /// A share of the whole
         m_health: Real, state;
+        /// Its place is in sight and it is not seen: for so many seconds, and whether it may have fallen before somebody looked
+        m_watched: u32, state;
+        m_isDoubtful: bool, state;
     }
 }
 fields! {
@@ -116,6 +119,8 @@ fields! {
         m_unseenPlaces: Vec<Coord3D>, state;
         /// While it knows no building of an enemy: the pieces of the map at which nobody has looked for him yet
         m_unsearched: Vec<Coord3D>, state;
+        /// Somebody has looked at all of them once, and found nobody.
+        m_isSearched: bool, state;
         m_hasBegun: bool, state;
         /// What it has spent on income, on its army and on its base
         m_spent: [Real; 3], state;

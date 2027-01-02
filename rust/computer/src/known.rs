@@ -10,7 +10,7 @@ use members::members;
 const SECONDS_TO_REMEMBER: i32 = 150;
 
 /// Does he see this now? Who hides, or goes in disguise, is seen when he has been detected.
-fn isSeen(w: &W, player: u8, it: Obj) -> bool {
+pub(crate) fn isSeen(w: &W, player: u8, it: Obj) -> bool {
     let status = Object_getShroudedStatus(w, it, player);
     let isHidden = hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_DETECTED);
     !isHidden && (status == ObjectShroudStatus::OBJECTSHROUD_CLEAR || status == ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR)
@@ -45,6 +45,7 @@ impl AISkirmishPlayer {
                 m_pos: *w[it].getPosition(),
                 m_frame: now,
                 m_health: health,
+                ..Default::default()
             }
         };
         let mut known: Vec<Sighting> = seen.map(note).collect();
@@ -53,9 +54,15 @@ impl AISkirmishPlayer {
         let long = seconds(w, SECONDS_TO_REMEMBER) as u32;
         // Where somebody is who is not seen now: a building stands where it stood, until one sees that it does not.
         let mut others: Vec<Sighting> = std::mem::take(&mut w[this].m_brutal.m_known);
-        others.retain(|it| {
+        others.retain_mut(|it| {
             let isBuilding = rules(w).thing(it.m_thing).isKindOf(KindOfType::KINDOF_STRUCTURE);
-            !isSeenNow(it.m_id) && !isInSight(w, me, &it.m_pos) && (isBuilding || it.m_frame + long > now)
+            if isSeenNow(it.m_id) {
+                return false;
+            }
+            if isInSight(w, me, &it.m_pos) {
+                return Self::mayHide(w, it);
+            }
+            isBuilding || it.m_frame + long > now
         });
         known.append(&mut others);
         known.sort_by_key(|it| it.m_id);
@@ -70,7 +77,11 @@ impl AISkirmishPlayer {
             if pieces.is_empty() {
                 pieces = piecesOfMap(w)
             }
-            pieces.retain(|at| !isInSight(w, me, at))
+            // Who looks for somebody who hides has seen nothing by looking at a place from afar.
+            if !Self::isSweeping(w, this) {
+                pieces.retain(|at| !isInSight(w, me, at))
+            }
+            w[this].m_brutal.m_isSearched |= pieces.is_empty()
         }
         // Whose shot has hit one of its buildings just now, and nobody is to be seen near it
         let player = w[this].m_player;

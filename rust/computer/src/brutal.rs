@@ -84,7 +84,6 @@ impl AISkirmishPlayer {
     }
 
     fn spend(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        let player = w[this].m_player;
         let now = w.getFrame();
         w[this].m_brutal.m_vain.retain(|it| it.m_until > now);
         if ways::FADES() > 0.0 {
@@ -93,38 +92,7 @@ impl AISkirmishPlayer {
         // No more than some orders in a second
         let mut failed: Vec<Purse> = Vec::new();
         for _ in 0..8 {
-            let mut wants: Vec<Purse> = PURSES.into_iter().filter(|purse| !failed.contains(purse)).collect();
-            let standing = Self::buildings(w, player);
-            let first = Self::opening(w, this, &standing);
-            let hasBarracks = standing.iter().any(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BARRACKS));
-            let first = first.filter(|_| !hasBarracks || Self::shares(w, this, &standing)[2] > 0.0);
-            let shares = Self::shares(w, this, &standing);
-            let least = |w: &Now, purse: Purse| {
-                if shares[purse as usize] > 0.0 { w[this].m_brutal.m_spent[purse as usize] / shares[purse as usize] } else { Real::MAX }
-            };
-            // The first buildings come before all shares.
-            let isSafe = shares[Purse::Income as usize] > 0.0;
-            let oil = if isSafe && isManyPlayers(w) { Self::wantOfOil(w, this, &standing) } else { None };
-            let next = if let Some(buy) = oil {
-                Some((Purse::Income, buy))
-            } else if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
-                // Each who gathers has brought what he has cost after a minute or two.
-                Some((Purse::Income, Buy::Gatherer))
-            } else if let Some(buy) = first {
-                Some((Purse::Base, buy))
-            } else {
-                wants.sort_by(|a, b| least(w, *a).total_cmp(&least(w, *b)));
-                let mut found = None;
-                while let Some(&purse) = wants.first() {
-                    if let Some(buy) = Self::wantOf(w, this, purse, &standing) {
-                        found = Some((purse, buy));
-                        break;
-                    }
-                    wants.remove(0);
-                }
-                found
-            };
-            let Some((purse, buy)) = next else { return };
+            let Some((purse, buy)) = Self::nextOf(w, this, &failed) else { return };
             let cost = Self::priceOf(w, this, &buy);
             if cost > Self::purse(w, this) {
                 return; // It saves for it.
@@ -138,6 +106,41 @@ impl AISkirmishPlayer {
             } else {
                 failed.push(purse)
             }
+        }
+    }
+    /// What it buys next, and out of which purse. Not out of those in which just now nothing could be had after all
+    pub(crate) fn nextOf(w: &mut Now, this: Idx<AISkirmishPlayer>, failed: &[Purse]) -> Option<(Purse, Buy)> {
+        let player = w[this].m_player;
+        let mut wants: Vec<Purse> = PURSES.into_iter().filter(|purse| !failed.contains(purse)).collect();
+        let standing = Self::buildings(w, player);
+        let first = Self::opening(w, this, &standing);
+        let hasBarracks = standing.iter().any(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_FS_BARRACKS));
+        let first = first.filter(|_| !hasBarracks || Self::shares(w, this, &standing)[2] > 0.0);
+        let shares = Self::shares(w, this, &standing);
+        let least = |w: &Now, purse: Purse| {
+            if shares[purse as usize] > 0.0 { w[this].m_brutal.m_spent[purse as usize] / shares[purse as usize] } else { Real::MAX }
+        };
+        // The first buildings come before all shares.
+        let isSafe = shares[Purse::Income as usize] > 0.0;
+        let oil = if isSafe && isManyPlayers(w) { Self::wantOfOil(w, this, &standing) } else { None };
+        if let Some(buy) = oil {
+            Some((Purse::Income, buy))
+        } else if isSafe && Self::missingGatherers(w, this) > 0 && AIPlayer::findMaker(w, this.up(), KindOfType::KINDOF_HARVESTER, false).is_some() {
+            // Each who gathers has brought what he has cost after a minute or two.
+            Some((Purse::Income, Buy::Gatherer))
+        } else if let Some(buy) = first {
+            Some((Purse::Base, buy))
+        } else {
+            wants.sort_by(|a, b| least(w, *a).total_cmp(&least(w, *b)));
+            let mut found = None;
+            while let Some(&purse) = wants.first() {
+                if let Some(buy) = Self::wantOf(w, this, purse, &standing) {
+                    found = Some((purse, buy));
+                    break;
+                }
+                wants.remove(0);
+            }
+            found
         }
     }
     /// The shares of its money. Who has less at home than an enemy brings there, or than is wise at this time of a game, needs nothing but soldiers and guns: then the others get none.
@@ -257,6 +260,9 @@ impl AISkirmishPlayer {
         let minutes = w.getFrame() as Real / seconds(w, 60) as Real;
         let (guns, soldiers) =
             (standing.iter().filter(|it| Object::isKindOf(w, **it, KindOfType::KINDOF_FS_BASE_DEFENSE)).count(), Self::soldiers(w, player).len());
+        if let Some((factory, thing)) = Self::finderToTrain(w, this, standing) {
+            return Some(Buy::Soldier(factory, thing));
+        }
         let (each, from, most, men) = Self::waysOfGuns(w);
         if (guns as Real) < within(each * (minutes - from), 0.0, most)
             && soldiers as Real >= men * guns as Real
@@ -340,7 +346,7 @@ impl AISkirmishPlayer {
         }
         Some(Buy::Building(thing, kind))
     }
-    fn priceOf(w: &mut Now, this: Idx<AISkirmishPlayer>, buy: &Buy) -> u32 {
+    pub(crate) fn priceOf(w: &mut Now, this: Idx<AISkirmishPlayer>, buy: &Buy) -> u32 {
         let player = w[this].m_player;
         let priceOf = |w: &Now, thing: ThingTemplateRef| ThingTemplate::calcCostToBuild(w, thing, Some(player)) as u32;
         let unit = |w: &mut Now, kind: KindOfType| AIPlayer::findMaker(w, this.up(), kind, true).map_or(0, |(thing, _)| priceOf(w, thing));
@@ -388,7 +394,12 @@ impl AISkirmishPlayer {
         Self::cheapest(w, this, standing, captures)
     }
     /// The cheapest one like this that a factory without work can train, and the factory
-    fn cheapest(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj], isLike: impl Fn(ThingTemplateRef) -> bool) -> Option<(Obj, ThingTemplateRef)> {
+    pub(crate) fn cheapest(
+        w: &Now,
+        this: Idx<AISkirmishPlayer>,
+        standing: &[Obj],
+        isLike: impl Fn(ThingTemplateRef) -> bool,
+    ) -> Option<(Obj, ThingTemplateRef)> {
         let isFree = |it: Obj| {
             ProductionUpdate::of(w, it).is_some_and(|it| w[it].m_productionCount == 0) && !hasStatus(w, it, ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
         };
@@ -516,7 +527,7 @@ impl AISkirmishPlayer {
         all.into_iter().map(|(thing, cost)| (fighter(w, thing), cost)).collect()
     }
     /// Its factories that stand, and whom each of them can train
-    fn trainers(w: &Now, standing: &[Obj]) -> Vec<(Obj, Vec<ThingTemplateRef>)> {
+    pub(crate) fn trainers(w: &Now, standing: &[Obj]) -> Vec<(Obj, Vec<ThingTemplateRef>)> {
         let trains = |factory: Obj| -> Vec<ThingTemplateRef> {
             let things =
                 economy::buttonsOf(w, factory).filter(|button| button.m_command == GUICommandType::GUI_COMMAND_UNIT_BUILD).map(|button| button.m_thingTemplate);

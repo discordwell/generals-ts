@@ -2,7 +2,7 @@
 
 use crate::plans::Plans;
 use crate::{numberIn, played::Played, sumOf, wordIn};
-use computer::{AISkirmishPlayerPlaysBrutal, Manner, PlayerPlayerAI};
+use computer::{AISkirmishPlayerIdles, AISkirmishPlayerPlaysBrutal, Manner, PlayerPlayerAI};
 use enums::{KindOfType, ObjectID};
 use losses::{Count, Losses};
 use object::{AIPlayer, AISkirmishPlayer, Obj, Object, Player, PlayerList, Players, Turn};
@@ -142,6 +142,8 @@ pub struct Watch {
     hasSizes: bool,
     losses: Option<Losses>,
     plans: Option<Plans>,
+    /// Of each player in each minute: for which reason money lay there, for how many seconds, and how much of it
+    idle: Option<BTreeMap<(u8, u32, String), (u32, u64)>>,
     /// From the fourth minute on somebody is beaten each so many seconds, without a fight: for whoever looks for what goes wrong then
     beat: u32,
     saysSums: bool,
@@ -171,6 +173,7 @@ impl Watch {
             hasSizes: wordIn(words, "sizes").is_some(),
             losses: wordIn(words, "losses").map(|how| Losses::new(computers, countBy(how))),
             plans: wordIn(words, "plans").map(|how| Plans::new(w, how == "deep")),
+            idle: wordIn(words, "idle").map(|_| BTreeMap::new()),
             beat: numberIn(words, "beat", 0)?,
             saysSums: wordIn(words, "sums") != Some("no"),
             flip: numberIn(words, "flip", u32::MAX)?,
@@ -207,6 +210,17 @@ impl Watch {
         }
         if let Some(plans) = &mut self.plans {
             plans.frame(w)
+        }
+        if let Some(idle) = self.idle.as_mut().filter(|_| w.frame.is_multiple_of(w.steps())) {
+            for index in self.wasAlive.iter() {
+                let player = w.the::<PlayerList>().getNthPlayer(index);
+                let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)) else { continue };
+                let why = w.now(player, |w| if AISkirmishPlayer::isBrutal(w, ai.up()) { AISkirmishPlayer::whyIdle(w, ai) } else { None });
+                if let Some((has, why)) = why {
+                    let it = idle.entry((index, w.frame / w.steps() / 60, why)).or_default();
+                    *it = (it.0 + 1, it.1 + u64::from(has))
+                }
+            }
         }
         if let Some(played) = &mut self.played {
             played.frame(w)
@@ -352,6 +366,9 @@ impl Watch {
                     fight.began, side.there, side.came, side.took, side.lost
                 )
             }
+        }
+        for ((player, minute, why), (seconds, money)) in self.idle.iter().flatten() {
+            println!("IDLE {} in minute {minute} for {seconds} s with {}: {why}", self.number(*player), money / u64::from(*seconds))
         }
         for line in self.plans.iter().flat_map(|plans| plans.lines(w)) {
             println!("PLANS {line}")

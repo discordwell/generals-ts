@@ -23,6 +23,21 @@ export interface Battle { winner: 0 | 1 | null; minutes: number; stands: Stand[]
 /** Everything that makes a battle the one that it is. `levels`: two letters. `sides`: for each place in turn. Whoever has changed places stands second, and is still the first one in what comes of it. */
 export interface Match { map: string; levels: string; sides: string[]; seed: number; isSwapped: boolean; count?: number; steps: number; minutes: number; cash?: string; words?: string[] }
 
+/** Once a number is chosen because it wins on some maps, it wins there more often than elsewhere. So the game's maps for two fall into two lists that never touch: on the open ones one tries and chooses, and the closed ones only say at the end what it is
+ * worth, once for each setting. In the order of their names every second one from the sixth on is closed: the first five were all that anybody played on for a day.
+ * `words`: open, closed, all, or so many of the open ones by lot, or some of all by their places in that order, as 1-15, or their names. */
+export function mapsOf(maps: { name: string; players: number }[], count: number, words: string, seed: number): string[] {
+  const all = maps.filter(map => map.players === count).map(map => map.name), isClosed = (i: number): boolean => count === 2 && i >= 5 && i % 2 === 1
+  const open = all.filter((_, i) => !isClosed(i)), range = /^(\d+)-(\d+)$/.exec(words)
+  if (words === 'all') return all
+  if (words === 'open') return open
+  if (words === 'closed') return all.filter((_, i) => isClosed(i))
+  if (range) return all.slice(Number(range[1]) - 1, Number(range[2]))
+  if (!Number(words)) return words.split(',')
+  const lot = (name: string): number => [...`${seed} ${name}`].reduce((hash, letter) => Math.imul(hash ^ letter.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5)
+  return open.sort((a, b) => lot(a) - lot(b)).slice(0, Number(words))
+}
+
 /** The folder of Zero Hour may have Generals in it. */
 export function places(folder: string): NodeJS.ProcessEnv {
   const first = join(folder, 'ZH_Generals')
@@ -65,9 +80,20 @@ export async function playAll<T>(all: T[], jobs: number, one: (it: T) => Promise
   return done
 }
 
+/** What 64 computers of one level cost in each step of their first five minutes on one map: their turns and their scripts together, in milliseconds of one processor */
+export async function costOf(program: string, env: NodeJS.ProcessEnv, level: string, words: string[]): Promise<{ mean: number; longest: number }> {
+  const steps = 30, all = ['everybody', 'count=64', 'map=Meridian', `levels=${level}`, 'seed=7', `steps=${steps}`, `last=${300 * steps}`, `every=${300 * steps}`, 'sums=no', 'plans=yes', ...words]
+  const { stdout } = await promisify(execFile)(program, all, { env, maxBuffer: 1 << 28 })
+  const parts = [...stdout.matchAll(/^PLANS (?:scripts|turns): ([\d.]+) ms a step.* the longest ([\d.]+)/mg)]
+  return { mean: parts.reduce((sum, it) => sum + Number(it[1]), 0), longest: Math.max(...parts.map(it => Number(it[2]))) }
+}
+
 export const middle = (all: number[]): number => all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0
-/** Won by the first one of how many, and by the other one */
-export const score = (all: Battle[]): string => `${all.filter(it => it.winner === 0).length}:${all.filter(it => it.winner === 1).length}`
+/** Won by the first one of how many, and by the other one, and how many nobody has won */
+export function score(all: Battle[]): string {
+  const [won, lost] = [0, 1].map(winner => all.filter(it => it.winner === winner).length) as [number, number], open = all.length - won - lost
+  return `${won}:${lost}${open ? `, ${open} open` : ''}`
+}
 /** How many of 100 the first one has won, and how far that may be off by chance: in two of three cases it is less. Who has won none of six may still win one of eight. */
 export function share(all: Battle[]): { is: number; off: number } {
   const is = all.filter(it => it.winner === 0).length / Math.max(1, all.length)

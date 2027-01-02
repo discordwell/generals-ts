@@ -2,7 +2,7 @@
 //! stronger one comes home, and who has won goes on to the next building. What is badly hurt and dear goes home to be repaired. One soldier goes out to look.
 
 use crate::brutal::{costOf, within};
-use crate::known::isKnownAs;
+use crate::known::{isKnownAs, isSeen};
 use crate::worth::{fighter, isSoldierKind};
 use crate::*;
 use math::trig::Sqrt;
@@ -24,13 +24,13 @@ pub(crate) fn healthOf(w: &W, obj: Obj) -> Real {
 fn mightOf(w: &W, obj: Obj) -> Real {
     costOf(w, obj) * (0.3 + 0.7 * healthOf(w, obj))
 }
-fn attackMove(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
+pub(crate) fn attackMove(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
     if !soldiers.is_empty() {
         AIGroup_groupAttackMoveToPosition(w, soldiers, to, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
     }
 }
 /// Told by a computer to go while he is at something, somebody goes for twenty seconds at most and then goes on with what he was at, as in the original. So who is to go home has to leave that first.
-fn goTo(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
+pub(crate) fn goTo(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
     if !soldiers.is_empty() {
         if ways::LEAVES() > 0.0 {
             AIGroup_groupIdle(w, soldiers, CommandSourceType::CMD_FROM_AI)
@@ -105,7 +105,8 @@ impl AISkirmishPlayer {
     pub(crate) fn leadTroops(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (player, now) = (w[this].m_player, w.getFrame());
         let front = Self::frontOf(w, this);
-        let all = Self::soldiers(w, player);
+        let (mut all, finders) = (Self::soldiers(w, player), Self::finders(w, this));
+        all.retain(|it| !finders.contains(it));
         let mut troops = std::mem::take(&mut w[this].m_brutal.m_troops);
         for troop in &mut troops {
             troop.m_soldiers.retain(|id| w.findObjectByID(*id).is_some_and(|it| all.contains(&it)))
@@ -135,6 +136,7 @@ impl AISkirmishPlayer {
         };
         let troops = std::mem::take(&mut w[this].m_brutal.m_troops);
         w[this].m_brutal.m_troops = troops.into_iter().filter(|troop| !isBack(w, troop)).collect();
+        Self::leadFinders(w, this, &finders, &front);
         Self::scout(w, this, &reserve, now);
         Self::capture(w, this, &reserve);
         Self::man(w, this, &reserve)
@@ -390,7 +392,7 @@ impl AISkirmishPlayer {
     }
 
     /// It knows no building of an enemy, and has seen every place at which one may begin: whoever is left stands somewhere else.
-    fn isLost(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
+    pub(crate) fn isLost(w: &W, this: Idx<AISkirmishPlayer>) -> bool {
         let brutal = &w[this].m_brutal;
         brutal.m_unseenPlaces.is_empty() && !brutal.m_known.iter().any(|it| isKnownAs(w, it, KindOfType::KINDOF_STRUCTURE))
     }
@@ -479,8 +481,12 @@ impl AISkirmishPlayer {
         };
         if Self::isLost(w, this) && !isRaid {
             (troop.m_target, troop.m_isGathering) = (ObjectID::INVALID_ID, false);
+            let isTogether = Self::lookTogether(w, this, &mut troop, &soldiers);
             w[this].m_brutal.m_troops[i] = troop;
-            return Self::searchMap(w, this, &soldiers);
+            if !isTogether {
+                Self::searchMap(w, this, &soldiers)
+            }
+            return;
         }
         if isGone {
             match Self::weakSpot(w, this, &at).filter(|_| !isRaid) {
@@ -511,7 +517,12 @@ impl AISkirmishPlayer {
             if let Some(target) = w.findObjectByID(troop.m_target).filter(|it| !w[*it].isEffectivelyDead())
                 && !near.is_empty()
             {
-                AIGroup_groupAttackObject(w, &near, target, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+                // Nobody can aim at a house that hides, but at the place where it stood.
+                if ways::FINDERS() > 0.0 && !isSeen(w, w[this].m_playerIndex, target) {
+                    AIGroup_groupAttackPosition(w, &near, Some(troop.m_goal), NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+                } else {
+                    AIGroup_groupAttackObject(w, &near, target, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
+                }
             }
         }
         w[this].m_brutal.m_troops[i] = troop

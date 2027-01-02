@@ -11,7 +11,7 @@ macro_rules! ways {
         enum Way { $($name),* }
         const NAMES: &[&str] = &[$(stringify!($name)),*];
         const BRUTAL: Numbers = [$($number),*];
-        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { TURN.get()[Way::$name as usize] })*
+        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { TURN.get().numbers()[Way::$name as usize] })*
     };
 }
 ways! {
@@ -59,6 +59,8 @@ ways! {
     FAR_FIELD = 1.3;
     /// When it chooses what to attack: how little guns there frighten it, in money
     FEAR = 1500.0;
+    /// The most of those who find what hides, when it looks for the last ones of somebody. 0: it trains none, and forgets a house that hides again.
+    FINDERS = 0.0;
     /// Minutes until the first factory for vehicles
     FIRST_FACTORY = 1.5;
     /// What a flame thrower on wheels achieves against what its numbers say
@@ -210,12 +212,12 @@ const fn but(own: &[(Way, f32)]) -> Numbers {
     all
 }
 thread_local! {
-    /// The numbers of the one whose turn it is
-    static TURN: Cell<&'static Numbers> = const { Cell::new(&BRUTAL) };
+    /// By whose numbers the one plays whose turn it is
+    static TURN: Cell<Manner> = const { Cell::new(Manner::Brutal) };
 }
 /// Whatever asks for a number in there gets that of somebody who plays so.
 pub(crate) fn inTurnOf<T>(manner: Manner, does: impl FnOnce() -> T) -> T {
-    let before = TURN.replace(manner.numbers());
+    let before = TURN.replace(manner);
     let it = does();
     TURN.set(before);
     it

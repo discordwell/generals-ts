@@ -2,12 +2,13 @@
  * Whether a change of the computer player Brutal is a gain. Who only learns to beat Hard learns to wait for somebody who breaks himself on him, and loses to a person who does not. So five play against it, all twelve armies on both sides, with both seats:
  * Hard, Hard without the money that its scripts hand it, one that waits and comes late with all, one that presses and does not stop (rust/computer/src/ways.rs), and Medium.
  *
- *   node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:5,GUARDS:1"] [--base origin/main] [--games 48] [--full 24] [--seed 1] [--closed] [--jobs 8] [--to FOLDER]
+ *   node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:5,GUARDS:1"] [--base origin/main] [--games 48] [--full 24] [--seed 1] [--closed] [--costs] [--jobs 8] [--to FOLDER]
  *
  * It holds Brutal as the sources here have it against Brutal of `--base`. With `--ways` each set of numbers in place of those of ways.rs is somebody who wants to come in, and the sources as they are are what each has to beat, unless `--base` says otherwise.
  * First all of them in macro mode (docs/macro.md), `--games` against each of the five; then the best of them and the base in `--full` whole battles against each, the same ones for both. It comes in when it is better in all together and worse against
- * nobody, each by more than chance makes: GAIN and LOSS, in errors. It ends with 0 then, with 1 when it is worse against somebody, and with 3 when so few battles cannot tell.
- * It plays on every second map for two. The others stay closed to whoever tries numbers: with `--closed`, when a piece is finished, it says whether the gain holds where nobody has chosen by it.
+ * nobody and with none of the three nations, each by more than chance makes: GAIN and LOSS, in errors. Where the best of several was chosen in macro mode only the whole battles say so, since of many who are all alike one always looks better. It ends with 0 then, with 1 when it is worse against somebody, and with 3 when so few battles cannot tell.
+ * It plays on the open maps (mapsOf in duel.ts). With `--closed`, once and when a piece is finished, it says on the others whether the gain holds where nobody has chosen by it.
+ * With `--costs` it says at the end what 64 of them cost in each step of a match, beside 64 of Hard: that is what a turn of Brutal may take.
  * Foes are made of the same parts as Brutal, so a base of other sources plays against its own. Where this is a copy of a folder, name the base by its number: `--base $(git merge-base HEAD origin/main)`.
  */
 import { execFileSync } from 'node:child_process'
@@ -16,20 +17,20 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { rulesOf } from './battles-rules.ts'
-import { ARMIES, type Battle, LEVELS, middle, NATIONS, places, play, playAll, programOf, ratio, share, table } from './duel.ts'
+import { ARMIES, type Battle, costOf, LEVELS, mapsOf, middle, NATIONS, places, play, playAll, programOf, ratio, share, table } from './duel.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 /** So many times what chance makes counts as better in all together, and as worse against one of them. */
-const GAIN = 1, LOSS = 1.5
+const GAIN = 2, LOSS = 1.5
 const FOES = ['H', 'N', 'W', 'P', 'M']
 /** Macro mode, and a whole battle as levels.ts plays it with `--steps 30` */
 const MACRO = 5, WHOLE = 30
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
-  ways: { type: 'string' }, base: { type: 'string' }, games: { type: 'string', default: '48' }, full: { type: 'string', default: '24' }, seed: { type: 'string', default: '1' }, closed: { type: 'boolean', default: false }, jobs: { type: 'string', default: '8' }, to: { type: 'string' },
+  ways: { type: 'string' }, base: { type: 'string' }, games: { type: 'string', default: '48' }, full: { type: 'string', default: '24' }, seed: { type: 'string', default: '1' }, closed: { type: 'boolean', default: false }, costs: { type: 'boolean', default: false }, jobs: { type: 'string', default: '8' }, to: { type: 'string' },
 } })
 if (!game) throw new Error('usage: node judge/gate.ts <folder of Zero Hour> [--ways "HOLD:5;HOLD:8"] [--base origin/main]')
-const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(game), env = places(folder), maps = rulesOf(game, false).maps.filter(map => map.players === 2).map(map => map.name).filter((_, i) => i % 2 === (values.closed ? 1 : 0))
+const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(game), env = places(folder), maps = mapsOf(rulesOf(game, false).maps, 2, values.closed ? 'closed' : 'open', 0)
 
 /** Somebody who plays as Brutal: a program, and numbers of his own */
 interface Brutal { name: string; program: string; words: string[] }
@@ -58,8 +59,11 @@ function show(title: string, base: Played[], all: [Brutal, Played[]][]): void {
   const trades = ['Takes for 1 lost', said(ratio(base), 2), ...all.flatMap(([, now]) => [said(ratio(now), 2), ''])]
   console.log(`\n${title}: won of 100, and how much better than the base\n\n${table([['Against', 'Base', ...all.flatMap(([who]) => [who.name, 'Better'])], ...FOES.map(foe => row(LEVELS[foe]!, it => it.foe === foe)), ...Object.entries(NATIONS).filter(([, sides]) => base.some(it => sides.includes(it.side))).map(([name, sides]) => row(name, it => sides.includes(it.side))), row('All', () => true), trades])}`)
 }
-/** Against whom it is worse by more than chance makes */
-const losses = (base: Played[], now: Played[]): string[] => FOES.filter(foe => { const it = gain(base, now, other => other.foe === foe); return it.is < -LOSS * it.off })
+/** Against whom, and with which armies, it is worse by more than chance makes */
+function losses(base: Played[], now: Played[]): string[] {
+  const all: [name: string, which: Which][] = [...FOES.map((foe): [string, Which] => [`against ${LEVELS[foe]!}`, it => it.foe === foe]), ...Object.entries(NATIONS).map(([name, sides]): [string, Which] => [`with ${name.replace('The', 'the')}`, it => sides.includes(it.side)])]
+  return all.filter(([, which]) => now.some(which)).filter(([, which]) => { const it = gain(base, now, which); return it.is < -LOSS * it.off }).map(([name]) => name)
+}
 
 const beside = mkdtempSync(join(tmpdir(), 'gate-'))
 try {
@@ -82,9 +86,15 @@ try {
     show(`WHOLE BATTLES, ${values.full} against each`, whole, [[best, his]]);
     [all, now] = [[...before, ...whole], [...quick, ...his]]
     show('BOTH TOGETHER', all, [[best, now]])
+    if (tried.length > 1) [all, now] = [whole, his]
+  }
+  if (values.costs) {
+    const [hard, was, is] = await Promise.all([costOf(here, env, 'H', []), costOf(base.program, env, 'B', base.words), costOf(best.program, env, 'B', best.words)])
+    const said = ({ mean, longest }: typeof hard): string => `${mean.toFixed(2)} ms a step, the longest ${longest.toFixed(1)}`
+    console.log(`\nWHAT 64 OF THEM COST: hard ${said(hard)}; base ${said(was)}; ${best.name} ${said(is)}`)
   }
   const worse = losses(all, now), better = gain(all, now), isBetter = better.is > GAIN * better.off
-  console.log(worse.length ? `\n${best.name} DOES NOT COME IN: it is worse against ${worse.map(foe => LEVELS[foe]).join(', ')}` : isBetter ? `\n${best.name} COMES IN: ${said(better)} points of 100 better, and worse against nobody`
+  console.log(worse.length ? `\n${best.name} DOES NOT COME IN: it is worse ${worse.join(', ')}` : isBetter ? `\n${best.name} COMES IN: ${said(better)} points of 100 better, and nowhere worse`
     : `\n${best.name}: NOBODY CAN TELL, ${said(better)} points of 100. More battles say more: --games and --full`)
   process.exitCode = worse.length ? 1 : isBetter ? 0 : 3
 } finally {

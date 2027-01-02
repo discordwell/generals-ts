@@ -68,7 +68,9 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
 **The weakest American general** in its hands is plain America or the Superweapon General, which these battles cannot tell apart, and the Laser General is hardly better. The Air Force General is the best of the four, and all four are far behind the other eight. That says something of how Brutal plays them and not of the armies: in the hands of Hard the Superweapon General is the strongest of all twelve, whom Brutal beats in 10 of 100 battles, and plain America and the Air Force General are the two weakest, with 58 and 60. Much hangs on the map too: on one of these fifteen it wins 12 of 100, on another 56.
 
-Numbers that stood here before, 102:135, were of the three plain armies alone and on the first five maps.
+Its numbers had been chosen on the first five of these fifteen maps; on the other ten, which nobody had chosen by, it won 26 of 100. Numbers that stood here before, 102:135, were of the three plain armies alone and on those five. **A number that is won on the maps by which one has chosen is too high,** by some eight points of 100. So the maps for two fall into two lists that never touch (`mapsOf` in `judge/duel.ts`): one tries and chooses on `--maps open`, and plays once on `--maps closed` when a setting is finished.
+
+**Who does not see what hides does not end a battle.** Of these 1,080 battles 17 were open after an hour. In eight of them Brutal stood there with 105 to 627 soldiers before the last houses of somebody who had nobody left, and all eight were against the Stealth General, whose houses hide. `finders.rs` mends that, with `FINDERS:3`: it is off until it has been played through with all armies.
 
 **Against others.** Who only learns to beat Hard, which is handed money all the time and sends it in one team after the other, learns to wait for somebody who breaks himself on him. A person does not do that. So there are two more computers that no menu has, for programs that measure. They are made of the same parts as Brutal, have no more money and no more sight, and differ in the numbers by which they play (`Manner` in `ways.rs`): one **waits**, grows as fast as it can behind its guns, looks, and comes after the twelfth minute with all that it has; the other **presses**, comes early with few and does not stop. 96 battles each, all twelve armies:
 
@@ -84,7 +86,17 @@ Numbers that stood here before, 102:135, were of the three plain armies alone an
 
 **How it plays beside people:** with `--write FOLDER` judge/levels.ts writes each battle down second by second: who stands where, in what, who hurts whom and who falls by whom. `node judge/port.ts ... --watch FILE` writes the same lines of a recording of people. So one can ask both the same questions: when the first gun stands, how many gather, when somebody goes out for the first time and with how much, who sits in a house and who walks.
 
-**Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. First in macro mode ([macro.md](macro.md)) and then in whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles.
+**Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. First in macro mode ([macro.md](macro.md)) and then in whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles. It plays on the open maps, and with `--closed` on the others, once, when a piece is finished.
+
+**What it costs,** scripts and turns of all computers together in each step, in milliseconds of one processor, at 60 steps a second (`plans=yes`, or `--costs` of the gate; the first ten minutes of the war of 64, twenty of the others):
+
+| In one match | Brutal | the longest step | Hard | the longest step |
+|---|---:|---:|---:|---:|
+| 2 | 0.06 | 2.7 | 0.08 | 1.7 |
+| 8 | 0.25 | 12.1 | 0.41 | 6.2 |
+| 64 | 4.2 | 26 | 3.5 | 25 |
+
+Brutal thinks once a second, each at a moment of its own. Among two and eight most of it is choosing what to buy, and among 64 two fifths of it is looking at who can be seen. What is added to it may not make 64 of them dearer than 64 of Hard.
 
 With the three plain armies, 90 battles each, on the first five maps: Brutal against Medium 61:25 (America 13:14), Hard against Medium 89:1, Medium against Easy 90:0.
 
