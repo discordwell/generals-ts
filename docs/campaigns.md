@@ -60,7 +60,7 @@ missions: {
 
 `packs/wolves` is a mission for one or two that was made with the editor from an empty map. Two bands want a village, each stronger than you, and you lure them into each other. What went wrong on the way goes wrong for others too:
 
-- **Play it as somebody who has read nothing.** We had won it eleven times in a row by the plan, and thought it good. Then somebody sent each group at the camp beside it, and won in a minute: whoever was shot at left for the market and turned his back. Now a band goes for anybody who comes near on foot.
+- **Play it as somebody who has read nothing.** Our robots had won it 16 times out of 16 by the plan, and we thought it good. Then one sent each group at the camp beside it, and won 4 games of 8 in about a minute: whoever was shot at left for the market and turned his back. Now a band goes for anybody who comes near on foot.
 - **A dozen games say something, two do not.** `node judge/storyplay.ts FOLDER packs/wolves --who careful,camps,nothing` plays them without a screen, some seconds each, and says who has won and what was left. It is balanced when the plan wins most of the time, a bad plan never, and nobody wins by looking on.
 - **One mistake should cost something and not all.** "Begins hunting" sends everybody at the nearest enemy until he is dead. "Begins guarding an area" sends them there, and leaves time to think.
 - **Every mission needs an end, whatever happens.** A clock that one sees, after which they come by themselves, and nobody waits for ever.
@@ -74,4 +74,5 @@ missions: {
 - `src/browser/page/story.ts`, in the worker of the engine, makes an entry of it in the game's own list of campaigns, so the score, saved games and the way to the next mission are the game's. `Story` in `src/engine/campaignmanager.ts` is all that the engine knows of it. `storypage.ts` is what one sees.
 - `src/editor/campaignwork.ts` makes a pack of what the editor has, and the other way round. `src/editor/changes.ts` says what is different on a map of the game, and makes it whole again. What was there has only a sum in the file, by which it is found, and of a text that was changed only the new words stand there. A test looks for texts of the old map in it.
 - What comes along is put onto the next map before it is loaded, as things and as sentences of its scripts (`src/editor/carry.ts`). So no rule of either engine knows of campaigns.
+- `node tools/wolves/make.ts FOLDER` makes "Two Wolves" anew with the mouse and the keys of the editor, and `node tools/wolfpages.ts FOLDER` plays it in the page.
 - `node tools/storypages.ts FOLDER` plays one of four small missions in a browser without a window. With `--make` it only makes the pack, and `node tools/crew.ts FOLDER --pack wolves --packs ...` plays it with several pages in a room.
