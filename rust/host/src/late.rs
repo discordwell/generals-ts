@@ -14,6 +14,8 @@ use threads::Threads;
 
 /// So long readings are taken up at most before the next letters go out. Where that is not enough for all that are due the letters go all the same, and the rest comes with the next ones.
 const AT_ONCE: Duration = Duration::from_millis(60);
+/// When more than so many wait, two seconds of them, those before the last whole one are left out.
+const MANY: usize = 30;
 /// Beats after which nothing is kept any more for somebody who gets no letters
 const FORGOTTEN: u32 = 150;
 
@@ -152,6 +154,7 @@ impl Match {
     fn run(&mut self, jobs: &Receiver<(Vec<Reading>, Vec<Turn>)>, done: &Sender<Done>) {
         while let Ok((readings, turns)) = jobs.recv() {
             self.waiting.extend(readings);
+            overtakes(&mut self.waiting);
             // Whoever begins in the middle has to come to where they are first.
             let longest = if self.step.is_some() { AT_ONCE } else { Duration::MAX };
             goesOn(longest, || self.read());
@@ -216,6 +219,12 @@ impl Match {
         made
     }
 }
+/// On a machine that is too slow for all readings who watches does not fall behind more and more.
+fn overtakes(waiting: &mut VecDeque<Reading>) {
+    if let Some(whole) = waiting.iter().rposition(|it| it.isWhole).filter(|i| *i > MANY) {
+        waiting.drain(..whole);
+    }
+}
 /// One after the other until there is none (`next` says so), but not for much longer than this. Whether all are done
 fn goesOn(longest: Duration, mut next: impl FnMut() -> bool) -> bool {
     let began = Instant::now();
@@ -276,6 +285,19 @@ mod tests {
         // Whoever goes on with it needs the whole one before, and nothing older.
         assert_eq!(all.all[0].step, 20);
         assert_eq!(steps(&all.due(24)), [22, 23, 24])
+    }
+    #[test]
+    fn whoever_has_fallen_behind_goes_on_with_what_is_whole() {
+        let beginsAfter = |mut waiting: VecDeque<Reading>| {
+            overtakes(&mut waiting);
+            waiting[0].step
+        };
+        // A beat that took long is made up for, and nothing that was heard in it is left out.
+        assert_eq!(beginsAfter(readings(10..=40).all()), 10);
+        assert_eq!(beginsAfter(readings(10..=57).all()), 50);
+        // Whoever begins has a whole one first, and the next one is not there yet.
+        let all = readings(10..=99).all().into_iter().map(|it| Reading { isWhole: it.step == 10, ..it });
+        assert_eq!(beginsAfter(all.collect()), 10)
     }
     #[test]
     fn what_was_before_the_second_machine_came_is_given_to_it_afterwards() {

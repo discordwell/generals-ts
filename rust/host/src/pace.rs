@@ -245,10 +245,10 @@ pub fn pace(words: &Words) -> Result<(), String> {
     Ok(())
 }
 
-/// What a second of readings weighs, what it takes to keep and to read them, and whether whoever watches later gets the same letters out of them, byte for byte: `from=FILE seconds=60 whole=30` (each so many seconds a whole one), and the words of the match
+/// What a second of readings weighs, what it takes to keep and to read them, and whether whoever watches later gets the same letters out of them, byte for byte: `from=FILE seconds=60 whole=10` (each so many seconds a whole one), and the words of the match
 pub fn tape(words: &Words) -> Result<(), String> {
     let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
-    let (seconds, whole) = (words.number("seconds", 60)?, words.number("whole", 30)?);
+    let (seconds, whole) = (words.number("seconds", 60)?, words.number("whole", 10)?);
     let mut game = Game::begin(&files, &setup, Arc::new(Threads::from_environment()))?;
     game.step(&[]);
     let bytes = std::fs::read(words.text("from").ok_or("from=FILE")?).map_err(|error| error.to_string())?;

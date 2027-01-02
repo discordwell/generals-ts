@@ -156,8 +156,8 @@ struct Later {
 }
 /// So many of the older readings go to the second machine with each new one: three minutes of them in less than half a minute.
 const GIVES: usize = 8;
-/// So many seconds lie between two readings that have everything in them: whoever goes on with them on another machine begins with one.
-const WHOLE: u32 = 30;
+/// So many seconds lie between two readings that have everything in them: whoever goes on with them on another machine begins with one, and whoever has fallen behind goes on with one.
+const WHOLE: u32 = 10;
 impl Later {
     /// Whether the door's reading before this step is wanted, and as a whole one. While the match stands still one is enough.
     fn wants(&mut self, step: u32, steps: u32) -> Option<bool> {
