@@ -112,7 +112,7 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
 On 1 January 2027 a page with 64 armies took 51 GB of a Mac's graphics memory. Nothing had been made and forgotten: each house that flattened the ground sent a table of the ground once for every cliff on the map, 97 GB in one picture, and the
 browser keeps each of these writes until the card is through with the picture, without a limit. So three numbers count, and not only the first:
 
-- **What is kept**, with all of the better graphics, at 1440 by 900: 0.3 GB with 2 players after four minutes, and 0.1 GB with the original's. The crate learns a thing in all its states when somebody has one, and what that can build, shoot
+- **What is kept**, with all of the better graphics, at 1440 by 900 with 2 players after four minutes: 0.3 GB while 80 larger pictures have come and 0.47 with 240 of them, and 0.1 GB with the original's. The crate learns a thing in all its states when somebody has one, and what that can build, shoot
   or leave behind only as it is new (`readahead.ts`): with all that may be built in a game it was twice as much, and nine parts in ten of it nobody ever saw. An edge of a shadow is one row of 48 bytes (`shadow.rs`), our own grounds and puffs are
   packed as the larger pictures are, and the picture's own depth is there only for who draws without the better light. Rounder shapes take 154 MB at most (`enhance_shapes.rs`), larger pictures 400 (`larger.ts`). Ten seconds after a player has
   gone back to the original's picture both are gone, and so is what the better light is drawn into, and our own grounds and puffs.

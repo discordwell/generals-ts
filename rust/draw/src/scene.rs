@@ -14,7 +14,7 @@ use crate::enhance_lain;
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
 use crate::enhance_men::{LEFT_SLOT, Men, Plays};
-use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
+use crate::enhance_own::{self, ALL, Corner, OURS, Ours, Stiff};
 use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
@@ -277,6 +277,8 @@ pub struct Scene {
     is_new: bool,
     buffers: [Growing; 2],
     array: u32,
+    /// For `lay_stiff`
+    nothing: u32,
     /// For the walls of shadows, which lie in tables
     wall_array: u32,
     list: u32,
@@ -384,6 +386,7 @@ impl Scene {
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
             array: gl::create_vertex_array(),
             wall_array: 0,
+            nothing: 0,
             list: gl::create_buffer(),
             block,
             poses: Poses::default(),
@@ -895,7 +898,7 @@ impl Scene {
     /// Who is in this picture, and all that its parts need. Nothing is drawn yet.
     pub fn begin(&mut self, view: &View) {
         self.send_new();
-        self.ours.send(lay_ours);
+        self.ours.send(lay_bending, || lay_stiff(&mut self.nothing));
         self.show_ours();
         self.prepare_new();
         self.light.set(&self.enhance);
@@ -1279,24 +1282,24 @@ impl Scene {
             let traits = traits | if model.is_controlled { CONTROLLED } else { 0 } | if self.is_glowing { GLOWS } else { 0 };
             let (theirs, first) = if traits & SILHOUETTE != 0 { (runs.theirs(), OURS) } else { (runs.all(), ALL) };
             if theirs.count > 0 {
-                self.draw_shape(traits, model.shape, theirs);
+                self.draw_shape(traits, self.array, model.shape, theirs);
             }
             for level in (first..ALL).filter(|&level| runs.counts[level] > 0) {
                 let men = if self.ours.is_man(kind) { MEN } else { 0 };
-                self.draw_shape(traits | shader::OURS | men, self.ours.whole(kind, level), runs.of(level));
+                self.draw_shape(traits | shader::OURS | men, self.ours.array(kind), self.ours.whole(kind, level), runs.of(level));
                 for batch in 0..self.models[kind].batches.len() {
                     if self.models[kind].batches[batch].look.is_shape {
-                        self.draw_shape(traits, self.ours.kept(kind, batch), runs.of(level));
+                        self.draw_shape(traits, self.array, self.ours.kept(kind, batch), runs.of(level));
                     }
                 }
             }
         }
     }
-    fn draw_shape(&mut self, traits: u32, (first, count): (u32, u32), run: Run) {
+    fn draw_shape(&mut self, traits: u32, array: u32, (first, count): (u32, u32), run: Run) {
         if count == 0 {
             return;
         }
-        gl::bind_vertex_array(if traits & shader::OURS != 0 { self.ours.array } else { self.array });
+        gl::bind_vertex_array(array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         gl::use_program(self.shape_programs.entry(Traits(traits)).or_insert_with(|| shader::shape_program(Traits(traits))).number);
         self.point_to(run);
@@ -1322,7 +1325,7 @@ impl Scene {
 
     /// A model of our own, a call for each of its materials
     fn draw_ours(&mut self, model: usize, level: usize, is_veiled: bool, run: Run) {
-        gl::bind_vertex_array(self.ours.array);
+        gl::bind_vertex_array(self.ours.array(model));
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
         self.point_to(run);
         gl::depth_mask(1);
@@ -1801,8 +1804,29 @@ fn lay_round(shapes: &Shapes) {
     lay_instances();
 }
 
-/// The same for our own models, whose vertices have more still: `Corner`
-fn lay_ours() {
+/// The same for those of our own models that hang on one bone: `Stiff`. What only the others have is nothing for all of them, out of a buffer that has nothing in it and goes on with no corner and no unit.
+fn lay_stiff(nothing: &mut u32) {
+    let size = size_of::<Stiff>() as u32;
+    lay_vertices(size as usize);
+    gl::enable_vertex_attrib_array(14);
+    gl::vertex_attrib_i_pointer(14, 1, gl::UNSIGNED_INT, size, 48);
+    if *nothing == 0 {
+        *nothing = gl::create_buffer();
+        gl::bind_buffer(gl::ARRAY_BUFFER, *nothing);
+        gl::buffer_size(gl::ARRAY_BUFFER, 16, gl::STATIC_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &[0u32; 4]);
+    }
+    gl::bind_buffer(gl::ARRAY_BUFFER, *nothing);
+    for index in 10..14 {
+        gl::enable_vertex_attrib_array(index);
+        gl::vertex_attrib_divisor(index, 1 << 30);
+        if index == 11 { gl::vertex_attrib_i_pointer(index, 4, gl::UNSIGNED_INT, 16, 0) } else { gl::vertex_attrib_pointer(index, 3, gl::FLOAT, 0, 16, 0) }
+    }
+    lay_instances();
+}
+
+/// The same for those that bend, whose vertices have more still: `Corner`
+fn lay_bending() {
     let size = size_of::<Corner>();
     lay_vertices(size);
     gl::enable_vertex_attrib_array(14);
