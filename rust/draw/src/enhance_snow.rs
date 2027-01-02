@@ -79,30 +79,6 @@ pub fn lies_in_winter(snow: f32) -> f32 {
     smooth(0.0, 0.03, snow)
 }
 
-/// Where snow lies on things, for the water of enhance_light.rs: a texel for each `STEP` by `STEP` corners of the map
-#[derive(Default)]
-pub struct Cold {
-    pub texture: u32,
-    /// What a place of the map is multiplied by, and what is added to that, for where it lies in the texture
-    pub place: [f32; 4],
-}
-impl Cold {
-    /// `snowy`: of each corner, of 255
-    pub fn of(snowy: &[u8], &Head { columns, rows, border, cell, .. }: &Head) -> Cold {
-        const STEP: usize = 4;
-        let size = [columns, rows].map(|count| (count as usize).div_ceil(STEP));
-        let points: Vec<[u8; 4]> = (0..size[0] * size[1]).map(|at| [snowy[STEP * (at / size[0]) * columns as usize + STEP * (at % size[0])]; 4]).collect();
-        let texture = gl::soft(size.map(|size| size as u32), &points);
-        // The first corner lies in the middle of the first texel.
-        let [wide, high] = size.map(|size| 1.0 / (STEP * size) as f32);
-        let first = border as f32 + 0.5 * STEP as f32;
-        Cold { texture, place: [wide / cell, high / cell, first * wide, first * high] }
-    }
-    pub fn free(&mut self) {
-        gl::delete_texture(std::mem::take(&mut self.texture));
-    }
-}
-
 /// A light, as bright as it was, in clear air
 pub fn clear(light: Vector) -> Vector {
     let [r, g, b] = light;
@@ -591,33 +567,6 @@ vec3 snowLit(vec3 c, vec3 lean) {
 #endif
   // Its brightest places keep their form.
   return mix(c, .86 + .14 * (1. - exp((.86 - c) / .14)), step(.86, c));
-}
-";
-
-/// For the water of enhance_light.rs: ice at shores on which snow lies, white and thick at the land, clear farther out, in plates with cracks between them, and ending in floes
-pub const ICE: &str = "
-vec2 random2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-float soft2(vec2 p) {
-  vec2 whole = floor(p), part = p - whole;
-  part *= part * (3. - 2. * part);
-  return mix(mix(random2(whole).x, random2(whole + vec2(1., 0.)).x, part.x), mix(random2(whole + vec2(0., 1.)).x, random2(whole + 1.).x, part.x), part.y);
-}
-vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
-  float here = smoothstep(.5, .9, texture(cold, place.xy * said[12].xy + said[12].zw).r), reach = here * (2.2 + 3.4 * soft2(place.xy * .035) + 1.2 * soft2(place.xy * .13));
-  if (here == 0. || deep > reach) return water;
-  // To which plate it belongs, and how far the next one is
-  vec2 at = place.xy * .085 + .5 * vec2(soft2(place.xy * .11), soft2(place.yx * .11 + 7.)), whole = floor(at);
-  float near = 9., next = 9., whose = 0.;
-  for (int k = 0; k < 9; k++) {
-    vec2 cell = whole + vec2(k % 3, k / 3) - 1., seed = random2(cell);
-    float far = length(at - cell - seed);
-    if (far < near) { next = near; near = far; whose = random2(cell + 31.).x; } else if (far < next) next = far;
-  }
-  float out2 = clamp(deep / reach, 0., 1.), gap = mix(.015, .2, out2 * out2);
-  float there = smoothstep(gap, gap + .03, next - near) * step(out2 * out2 * .8, whose + .15);
-  float snow = smoothstep(.75, .15, out2 + .5 * (soft2(place.xy * .3) - .5));
-  vec3 c = said[11].rgb * mix(vec3(.50, .63, .71) + .07 * whose, vec3(.90, .94, .98), snow) * texture(fourth, (place.xy - said[8].xy) * said[8].zw).rgb + .5 * glint * (1. - snow);
-  return mix(water, vec4(c, 1.), there * mix(.55, .96, max(snow, .6 * whose)));
 }
 ";
 

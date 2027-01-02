@@ -4,9 +4,10 @@
 use crate::gl;
 
 pub const UNIT: u32 = 12;
-/// So many halves of a cell from the water it is dry, and so many steps of the map's heights above it.
+/// So many halves of a cell from the water it is dry, and so many steps of the map's heights above it. And so many below it: one sees the bed of a river through the water, which is as dark as its maker wanted without that.
 const AWAY: u32 = 5;
 const ABOVE: f32 = 7.0;
+const BELOW: f32 = 8.0;
 
 /// How wet each corner is, of 255. `level` has for each the height of the water above it, in steps of the map, and 0 where there is none. None if there is no water at all.
 fn wetness(level: &[u8], heights: &[u8], columns: usize) -> Option<Vec<u8>> {
@@ -40,8 +41,8 @@ fn wetness(level: &[u8], heights: &[u8], columns: usize) -> Option<Vec<u8>> {
         }
     }
     let wet = |(&(far, level), &height): (&(u32, u8), &u8)| {
-        let rise = (height as f32 - level as f32).max(0.0) / ABOVE;
-        (255.0 * (1.0 - far as f32 / AWAY as f32).max(0.0) * (1.0 - rise).max(0.0)) as u8
+        let rise = height as f32 - level as f32;
+        (255.0 * (1.0 - far as f32 / AWAY as f32).max(0.0) * (1.0 - (rise / ABOVE).max(-rise / BELOW)).max(0.0)) as u8
     };
     Some(near.iter().zip(heights).map(wet).collect())
 }
@@ -89,14 +90,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_flat_shore_is_wet_and_a_steep_bank_is_dry() {
-        // Water at a height of 20 in the first column of both rows: the lower one rises by a step for each cell, the upper one by thirty.
+    fn a_flat_shore_is_wet_and_a_steep_bank_or_a_deep_bed_is_not() {
+        // Water at a height of 20 in the first column of both rows, over ground as high as it and over deep ground: the lower one rises by a step for each cell, the upper one by thirty.
         let level = [20, 0, 0, 0, 20, 0, 0, 0];
-        let heights = [15, 20, 21, 22, 15, 50, 80, 110];
+        let heights = [20, 20, 21, 22, 5, 50, 80, 110];
         let wet = wetness(&level, &heights, 4).unwrap();
         assert_eq!(wet[0], 255);
         assert!(wet[1] > wet[2] && wet[2] > 0 && wet[3] == 0, "{wet:?}");
-        assert_eq!(wet[4..], [255, 0, 0, 0]);
+        assert_eq!(wet[4..], [0; 4]);
         assert_eq!(wetness(&[0; 8], &heights, 4), None);
     }
 }

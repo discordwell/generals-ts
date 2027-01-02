@@ -1180,9 +1180,7 @@ impl Scene {
     /// Over the water that is drawn and marked: `Light::mirror`
     pub fn mirror(&mut self, view: &View) {
         let Weather { suns, shroud, .. } = self.weather;
-        let has_ice = |ground: &&Ground| self.enhance.has(0, Without::Snow) && ground.own.is_on(self.enhance) && ground.cold.texture != 0;
-        let ice = self.ground.as_ref().filter(has_ice).map(|ground| (ground.winter.clear(ground.light()), &ground.cold));
-        self.light.mirror(view, [suns[0], suns[3], shroud], ice, self.skins[&SHROUD].texture);
+        self.light.mirror(view, [suns[0], suns[3], shroud], self.skins[&SHROUD].texture);
     }
 
     fn draw_ground(&mut self) {

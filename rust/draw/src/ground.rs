@@ -37,7 +37,7 @@ use crate::enhance_lain::Here;
 use crate::enhance_light::{self, FINE};
 use crate::enhance_roads::Roads;
 use crate::enhance_shore;
-use crate::enhance_snow::{self, Cold, Winter};
+use crate::enhance_snow::{self, Winter};
 use crate::enhance_tracks::Pressed;
 use crate::format::{Light, Plain, words};
 use crate::gl;
@@ -283,8 +283,6 @@ pub struct Ground {
     snowy: Vec<u8>,
     /// The map calls its weather snowy.
     is_winter: bool,
-    /// The same on the card
-    pub cold: Cold,
     /// For each corner until when it is bare since something has burnt there, in milliseconds of the game's clock. Empty until then.
     bare: Vec<f32>,
     pub holes: Holes,
@@ -370,7 +368,6 @@ impl Ground {
         let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes, roads) = match old {
             Some(mut old) => {
                 old.holes.clear();
-                old.cold.free();
                 old.below.free();
                 for texture in [old.corners, old.cells, old.stretched.texture, old.shore] {
                     gl::delete_texture(texture);
@@ -420,7 +417,6 @@ impl Ground {
             sandy: Rc::default(),
             snowy: Vec::new(),
             is_winter: false,
-            cold: Cold::default(),
             bare: Vec::new(),
             holes,
             roads,
@@ -586,10 +582,6 @@ impl Ground {
             self.desert = self.sand.map_or(0.0, |_| enhance_desert::desert(sand));
             self.sandy = self.sand_around(enhance_desert::BESIDE).into();
             self.snowy = if snow > 0.0 { self.snow_around() } else { Vec::new() };
-            self.cold.free();
-            if snow > 0.0 {
-                self.cold = Cold::of(&self.snowy, &self.head);
-            }
             self.winter.begin(&self.head, &self.heights, self.sand.map(|_| enhance_desert::Form::new(self.sandy.clone(), self.desert)), snow);
             self.roads.look_again();
             self.below.free();
