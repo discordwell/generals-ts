@@ -295,6 +295,53 @@ fn brutal_has_its_rocketmen_lock_on_to_vehicles() {
     assert!(far.into_iter().any(|far| far > 150.0), "they went as near as they have to without the lock: {far:?}");
 }
 
+/// Who was called home while he shot at somebody turned round after twenty seconds and went on shooting: nobody of its soldiers ever came home out of a fight.
+#[test]
+fn whom_brutal_calls_home_out_of_a_fight_comes_home_and_stays_there() {
+    // Not yet what it does in a match: it has to be played with China and the GLA first.
+    computer::tryWays("LEAVES:1").unwrap();
+    let (mut w, all) = beginWith(ROCKETMAN, "CB,-1,-1,0,-1:CE,-1,-1,1,-1:X:X:X:X:X:X", 30);
+    let [brutal, other] = [all[0], all[1]];
+    seconds(&mut w, 1);
+    let home = w.now(brutal, |w| Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house"));
+    let place = Coord3D { x: home.x, y: home.y + 1100.0, ..home };
+    let put = |w: &mut World, whose: Idx<Player>, name: &[u8], x: f32, y: f32| {
+        w.now(whose, |w| {
+            let kind = w.rules::<Rules>().TheThingFactory.iter().find(|(_, it)| *it.m_nameString == *name).map(|it| it.0).expect("a kind");
+            let team = w[whose].m_defaultTeam;
+            let it = TheThingFactory_newObject(w, kind, team);
+            setPosition(&mut w.be(it), &Coord3D { x: place.x + x, y: place.y + y, ..place });
+            it
+        })
+    };
+    let men: Vec<Obj> = (0..4).map(|i| put(&mut w, brutal, b"Rocketman", i as f32 * 20.0, 0.0)).collect();
+    // So many that nobody in his senses stays
+    for i in 0..40 {
+        put(&mut w, other, b"Tank", (i % 10) as f32 * 30.0, 60.0 + (i / 10) as f32 * 30.0);
+    }
+    let ai = w[brutal].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).expect("a computer");
+    w.now(brutal, |w| {
+        let m_soldiers = men.iter().map(|it| w.getID(*it)).collect();
+        AIGroup_groupAttackMoveToPosition(w, &men, &Coord3D { y: place.y + 60.0, ..place }, i32::MAX, CommandSourceType::CMD_FROM_AI);
+        w[ai].m_brutal.m_troops.push(Troop { m_soldiers, m_goal: place, ..Default::default() })
+    });
+    let far = |w: &mut World| {
+        w.now(brutal, |w| {
+            let far = |it: &Obj| {
+                let at = w[*it].getPosition();
+                ((at.x - home.x) * (at.x - home.x) + (at.y - home.y) * (at.y - home.y)).sqrt()
+            };
+            men.iter().map(far).collect::<Vec<f32>>()
+        })
+    };
+    // 1,100 to go at 20 a second. One of them may be sent to look around as soon as he is at home.
+    for after in [58, 30] {
+        seconds(&mut w, after);
+        let far = far(&mut w);
+        assert!(far.iter().filter(|far| **far < 500.0).count() >= 3, "they are not at home: {far:?}");
+    }
+}
+
 /// Two tanks that differ in nothing but that one can also blow himself up
 const TANKS: &str = "
 Weapon Cannon

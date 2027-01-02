@@ -85,6 +85,9 @@ impl AISkirmishPlayer {
         let player = w[this].m_player;
         let now = w.getFrame();
         w[this].m_brutal.m_vain.retain(|it| it.m_until > now);
+        if ways::FADES() > 0.0 {
+            w[this].m_brutal.m_spent.iter_mut().for_each(|it| *it *= 1.0 - 1.0 / ways::FADES())
+        }
         // No more than some orders in a second
         let mut failed: Vec<Purse> = Vec::new();
         for _ in 0..8 {

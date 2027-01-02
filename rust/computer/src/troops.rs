@@ -29,8 +29,12 @@ fn attackMove(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
         AIGroup_groupAttackMoveToPosition(w, soldiers, to, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
     }
 }
+/// Told by a computer to go while he is at something, somebody goes for twenty seconds at most and then goes on with what he was at, as in the original. So who is to go home has to leave that first.
 fn goTo(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
     if !soldiers.is_empty() {
+        if ways::LEAVES() > 0.0 {
+            AIGroup_groupIdle(w, soldiers, CommandSourceType::CMD_FROM_AI)
+        }
         AIGroup_groupMoveToPosition(w, soldiers, to, false, CommandSourceType::CMD_FROM_AI)
     }
 }

@@ -62,6 +62,8 @@ ways! {
     FACTORIES = 2.0;
     /// Minutes until it wants a second one
     FACTORY = 3.0;
+    /// Seconds in which what was spent fades: of what went to soldiers in an alarm most are dead when it is over. 0: never
+    FADES = 0.0;
     /// It takes supplies that are so many times as far from it as from an enemy.
     FAR_FIELD = 1.3;
     /// When it chooses what to attack: how little guns there frighten it, in money
@@ -92,6 +94,8 @@ ways! {
     INCOME = 3.0;
     /// The same in the first minutes. Who gathers comes before all shares.
     INCOME_EARLY = 1.0;
+    /// Above 0: who is told to go home leaves first what he is at. Without it he goes for twenty seconds and then turns round.
+    LEAVES = 0.0;
     /// Above 0: who can lock his weapon on to a vehicle does so.
     LOCK = 1.0;
     /// The share for factories as long as it has fewer soldiers than is wise
