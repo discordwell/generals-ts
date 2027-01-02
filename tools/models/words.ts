@@ -3,7 +3,7 @@
 import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
-import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, wayOf } from '../../src/formats/ownmodel.ts'
+import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, stillOn, wayOf } from '../../src/formats/ownmodel.ts'
 import { RIDER } from '../../src/browser/cratemodels.ts'
 import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats/traits.ts'
 import { sharesOf } from '../../src/formats/traitstable.ts'
@@ -61,10 +61,12 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   }
 
   // Bones
-  const used = new Set(own.meshes.flatMap(({ links, weights, bone }) => (links ? [...new Set(links.filter((_, i) => weights![i]! > 0))] : [bone])))
+  const still = stillOn(own, theirs)
+  for (const { name: cloth } of still) odd.push(`The cloth ${cloth} hangs still on ${name}: one of its bones is not there, or lies more than ${BESIDE} elsewhere.`)
+  const used = new Set(own.meshes.filter(mesh => !still.includes(mesh)).flatMap(({ links, weights, bone }) => (links ? [...new Set(links.filter((_, i) => weights![i]! > 0))] : [bone])))
   if (!own.carries) own.bones.forEach((bone, i) => {
     const there = theirs.bones.find(({ name }) => plainName(name) === bone.name.toLowerCase())
-    if (!there) return void (!used.has(i) && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
+    if (!there) return void (!used.has(i) && still.length === 0 && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
     const away = Math.hypot(...bone.place.map((value, k) => value - there.place[k]!))
     if (away > BESIDE && used.has(i)) bad.push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: that is another skeleton, and the page does not take it.`)
     else if (away > 0.05) odd.push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest. The page takes it: look at how it moves.`)

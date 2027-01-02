@@ -6,7 +6,7 @@ from buildings.palace_parts import *
 def models(kind, end): return [f'ubcmdhq{general}{kind}{f"_{end}{n}" if end or n else ""}' for general in ('', 'c', 'd', 's') for n in ('', 's', 'n', 'ns')]
 REPLACES = {f'{fort}{state}'.strip('_') or 'whole': models('eg', end)[:4] + models('e', end)[4:] if fort else models('', end) for fort in ('', 'fort') for state, end in (('', ''), ('_damaged', 'd'), ('_ruin', 'e'))}
 # What is not solid in the game's models and goes all the same: the picture of a hearth on the ground, its cloths, and of the fortified ones wire, barricades and boards, since ours has its own. By night its cones and pools of light and its string of bulbs stay: our lamps hang there.
-HIDDEN = {'whole': ['RECTANGLE04', *(f'MESH{i}' for i in (18, 19, 20, 21, 23, 24, 25)), 'PLANE22', *(f'FLOWTARP0{i}' for i in (1, 2, 3, 4))], 'damaged': ['RECTANGLE04', *(f'MESH{i}' for i in (18, 19, 21, 23, 24, 25))], 'ruin': ['RECTANGLE04', *(f'MESH{i}' for i in (21, 23, 24, 25))]}
+HIDDEN = {'whole': ['RECTANGLE04', *(f'MESH{i}' for i in (18, 19, 20, 21, 23, 24, 25)), 'PLANE22', *(f'FLOWTARP0{i}' for i in (2, 3, 4))], 'damaged': ['RECTANGLE04', *(f'MESH{i}' for i in (18, 19, 21, 23, 24, 25))], 'ruin': ['RECTANGLE04', *(f'MESH{i}' for i in (21, 23, 24, 25))]}
 FORT = ['1BLOCKEDWINDOW0', '1BARBWIRE01', '1BARICADEX01']
 GROUND, MID, ROOF, TOP = .1, (-3.5, 0), 26.8, 51.                                      # the court, the dome's middle, the roof of the house, the crown of the dome
 HOUSE = box(-30, 23.7, -27, 27.5)
@@ -87,11 +87,11 @@ def tower(b, H, name):
         if f'{name}{i}' not in H['posts']: b.stack(box(x - 1.15, x + 1.15, y - 1.15, y + 1.15), [(17, 0), (25.5, .14), (26.1, .36)], sunned(mud(WARM[b.state], coarse=.5 if b.hurt else 1., bare=.0), much=.7), w=0)
 
 CLOTH_C, CLOTH_A = lambda y, z, low=25.79: {'PLANE24': (-38.39, -55.03, low), 'MESH26': (-38.39, y, z)}, lambda y, z, low=25.79: {'PLANE23': (45.02, 38.51, low), 'MESH22': (45.02, y, z)}          # where they lie by day and by night is up to .45 apart, and .5 is allowed
-BONES = {'whole': {'a': CLOTH_A(51.3, 26.03), 'c': CLOTH_C(-42.17, 25.65)}, 'damaged': {'a': CLOTH_A(51., 24.52, 22.99), 'c': CLOTH_C(-42.72, 25.78), 'b': {'PLANE22': (45.35, -55.03, 22.44), 'MESH20': (45.35, -42.8, 22.99)}}, 'ruin': {'a': CLOTH_A(50.9, 24.52, 22.99), 'c': CLOTH_C(-42.75, 24.07, 24.88)}}
+BONES = {'whole': {'a': CLOTH_A(51.3, 26.03), 'c': CLOTH_C(-42.17, 25.65), 'b': {'FLOWTARP01': (45.355, -55.025, 25.789), 'FLOWTARP04': (45.355, -42.321, 25.665)}}, 'damaged': {'a': CLOTH_A(51., 24.52, 22.99), 'c': CLOTH_C(-42.72, 25.78), 'b': {'PLANE22': (45.35, -55.03, 22.44), 'MESH20': (45.35, -42.8, 22.99)}}, 'ruin': {'a': CLOTH_A(50.9, 24.52, 22.99), 'c': CLOTH_C(-42.75, 24.07, 24.88)}}
 PATCHES = {'a': [(49.8, 42.3, 2.7, 1.9, 8, rgb(156, 112, 66)), (41.2, 52.2, 1.7, 2.1, -14, rgb(112, 58, 30))], 'b': [(40.6, -42.6, 2.2, 2.9, 12, rgb(122, 64, 32)), (51., -51.8, 2.3, 1.5, -6, rgb(170, 124, 72))], 'c': [(-34.4, -50.2, 2.9, 1.8, -9, rgb(150, 104, 60))]}
 FLAGS = ('04 05 06', [(55.48, 56.26, 35.69), (59.99, 56.39, 34.41), (63.86, 57.24, 33.75), (67.2, 58., 33.6)]), ('10 12 11', [(-47.85, -55.49, 35.69), (-43.34, -55.35, 34.41), (-39.54, -56.47, 33.75), (-36.1, -57.2, 33.6)]), ('15 13 14', [(55.19, -55.51, 35.69), (59.71, -55.37, 34.41), (63.58, -56.2, 33.75), (67., -56.7, 33.6)])
 def cloths(b, H):
-    """Orange cloth over three towers. They wave with the game's first and last bone, which lie in the same place by day, by night and in snow; only the one in front on the right has other bones by day, and hangs still while it is whole."""
+    """Orange cloth over three towers. They wave with the game's first and last bone, which lie in the same place by day, by night and in snow; only the one in front on the right has other bones by day, and hangs still by night and in snow while it is whole."""
     for name, z, k in H['cloth']: (x0, y0), (x1, y1) = TOWERS[name][0], TOWERS[name][2]; shade(b, (x0 + 1.9, x1 - 1.9), (y0 + 1.6, y1 - 1.6), z, BONES[b.state].get(name), weathered((x0 + 1.9, x1 - 1.9), (y0 + 1.6, y1 - 1.6), seed=ord(name) % 9, patches=PATCHES[name]), **({'cols': 6, 'rows': 6} if b.hurt else {}), **{'seed': ord(name) % 9, **k})
     for bones, at in FLAGS:
         x, y, _ = at[0]; b.mast((x - .1, y, 25.5), 15., .3, TIMBER * 1.2); b.flag(dict(zip([f'HOUSECOLOR{q}' for q in bones.split()] + [None], at)), 9., ours(b), 7 if b.hurt else 9)

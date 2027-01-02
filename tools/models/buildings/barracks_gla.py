@@ -227,7 +227,7 @@ def sheets_(net, drop=.9, down=None):
     net = np.asarray(net, float); rim_ = np.concatenate([net[0], net[1:, -1], net[-1, -2::-1], net[-2::-1, 0]]); out = unit((rim_ - net.mean((0, 1))) * (1, 1, 0) + 1e-9); low = np.stack([rim_, rim_ + out * .1 - up_ * drop]); q = [sheet_up(net)[0], grid(low, np.stack([out, out]))]; return q + [Sheet(s.at - s.normal * .1, -s.normal, s.flat, s.tri, s.edge) for s in q]
 def cloths(b, H):
     if not b.hurt:
-        awning(b, (-13.7, 13.7, 16.3), (-13.7, 24.4, 16.3), (13, 0), 6, striped((-13.7, 13.7), (0, 1)), 3, .9, .5, 1.1, 14)          # it stands still: its bones lie higher by night than by day
+        awning(b, (-13.7, 13.7, 16.3), (-13.7, 24.4, 16.3), (13, 0), 6, striped((-13.7, 13.7), (0, 1)), 3, .9, .5, 1.1, 14, bones={'TARP01': (-13.789, 20.537, 16.408), 'TARP02': (-7.614, 20.537, 11.586), 'TARP03': (-3.767, 20.537, 10.342)})          # by night its bones lie .55 higher, and it hangs still
         awning(b, (29.9, -20.4, 11.5), (16.5, -20.4, 11.5), (0, 7.8), 2.8, striped((29.9, -20.4), (-1, 0)), 3, .3, .5, 1.1, 18, bones={'TARP04': (23.031, -20.755, 11.53), 'TARP05': (23.031, -17.154, 9.278), 'TARP06': (23.031, -14.829, 8.513)})
         # The orange cloth: pulled up at its four poles, hanging through between them
         x, y = np.meshgrid(np.linspace(0, 1, 11), np.linspace(0, 1, 11)); pull = lambda t: .9 * 4 * t * (1 - t); X = 14.9 + 17.4 * x + pull(y) * (1 - 2 * x); Y = 21.9 + 16.5 * y + pull(x) * (1 - 2 * y); z = 16.1 - .9 * np.sin(np.pi * x) * np.sin(np.pi * y) + .25 * np.sin(x * 9 + y * 4)

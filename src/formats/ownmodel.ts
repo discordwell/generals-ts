@@ -278,13 +278,26 @@ const plus = (a: Vector, b: Vector, k = 1): number[] => a.map((value, i) => valu
 /** Which bone each of the file's hangs on in the drawing, and for one of our men where all of his lie at rest. */
 interface Laid { bone(number: number, mesh: string): number; rest: { turn: number[]; place: number[] }[] | null; size: number }
 
-function layOnTheirs({ bones }: OwnModel, { scale, bones: theirs }: Theirs): Laid {
+/** For each bone of ours the number of the game's that has its name, or -1, and whether that one lies somewhere else */
+function findBones({ bones }: OwnModel, { scale, bones: theirs }: Theirs): { at: number; name: string; isBeside: boolean }[] {
   const numberOf = new Map(theirs.map(({ name }, i) => [inGame(name), i] as const).reverse())
-  const boneOf = bones.map(({ name, place }) => {
+  return bones.map(({ name, place }) => {
     const at = numberOf.get(name.toLowerCase()) ?? -1, there = theirs[at]?.place
     return { at, name, isBeside: there !== undefined && Math.hypot(...place.map((value, k) => value * scale - there[k]!)) > BESIDE * scale }
   })
-  return { rest: null, size: scale, bone(number, mesh) {
+}
+/** The cloths of ours that hang still on this model of the game's, because it lacks one of their bones, or has it somewhere else, as by night. A cloth hangs on several bones that wave it, and is called as one of them: no body is. */
+export function stillOn(own: OwnModel, theirs: Theirs): OwnMesh[] {
+  const found = findBones(own, theirs)
+  return own.carries ? [] : own.meshes.filter(({ name, links, weights }) => {
+    const on = [...new Set(links?.filter((_, i) => weights![i]! > 0))].map(bone => found[bone]!)
+    return on.length > 1 && on.some(bone => plainName(bone.name) === plainName(name)) && on.some(({ at, isBeside }) => at < 0 || isBeside)
+  })
+}
+
+function layOnTheirs(own: OwnModel, theirs: Theirs): Laid {
+  const boneOf = findBones(own, theirs)
+  return { rest: null, size: theirs.scale, bone(number, mesh) {
     const { at, name, isBeside } = boneOf[number]!
     if (at < 0) throw new Error(`'${mesh}' hangs on the bone ${name}, which the game's model does not have.`)
     if (isBeside) throw new Error(`The bone ${name} lies somewhere else in the game's model.`)
@@ -325,7 +338,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   // The shadow comes behind all that is seen.
   const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
   if (carries && !men) throw new Error('The movements of our men are not there.')
-  const laid = carries ? layOnMen(own, men!, scale) : layOnTheirs(own, theirs)
+  const laid = carries ? layOnMen(own, men!, scale) : layOnTheirs(own, theirs), still = stillOn(own, theirs)
   const partOf = (name: string): number => parts.findIndex(part => inGame(part.name) === name)
   const gone = new Uint32Array(PARTS_WITH_A_BIT / 32)
   const leave = (part: number): void => { if (part >= 0 && part < PARTS_WITH_A_BIT) gone[part >> 5]! |= 1 << (part & 31) }
@@ -364,9 +377,9 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   const [places, normals, coordinates, links, weights, mesh, sides, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]
   let first = 0, done = 0
   for (const [at, own] of sorted.entries()) {
-    const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen
+    const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen, isStill = still.includes(own)
     if (isPart) leave(part)
-    else if (!isShadow(own)) parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
+    else if (!isShadow(own) && !isStill) parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
     const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : isShadow(own) || isOfPack ? 0 : -1
     if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
     for (let i = 0; i < 3 * count; i++) floats[places + 3 * first + i] = own.places[i]! * scale
@@ -375,9 +388,9 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     const side = laid.rest ? 0 : /_left$/.test(name) ? 1 : /_right$/.test(name) ? 2 : 0
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 4; k++) {
-        const weight = own.weights ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
+        const weight = own.weights && !isStill ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
         bytes[4 * (weights + first + v) + k] = weight
-        bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
+        bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links && !isStill ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
       }
       words[mesh + first + v] = meshOf[at]!
       words[sides + first + v] = side

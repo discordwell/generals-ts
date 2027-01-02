@@ -11,6 +11,8 @@ import type { Drawing } from '../src/rust/drawing.ts'
 import { CardCount } from '../tools/cardcount.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
+/** Words of a material: `Material` of rust/draw/src/enhance_own.rs */
+const MATERIAL = 17
 /** What the game would have: a root, an arm above it, a skin and a flash that hangs on the arm. */
 const theirs: Theirs = {
   scale: 2, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }, { name: 'ARM', place: [0, 0, 6], turn: [0, 0, 0, 1] }],
@@ -37,7 +39,7 @@ test('a good file is laid on the bones and the size of the game\'s model', () =>
   const own = readOwnModel(file(), 'some/Folder/THING_SKN.glb')
   assert.deepEqual([own.replaces, own.materials[0]!.isArmy, own.meshes.length], [['thing_skn'], true, 2])
   const words = fitOwnModel(own, theirs, []), numbers = new Float32Array(words.buffer)
-  const [corners, triangles, materials, gone] = words, places = 8 + 17 * materials!, links = places + 8 * corners!
+  const [corners, triangles, materials, gone] = words, places = 8 + MATERIAL * materials!, links = places + 8 * corners!
   assert.deepEqual([corners, triangles, materials, gone], [6, 2, 1, 0b11])
   // Z is up in the game, and it is twice as large there.
   assert.deepEqual([...numbers.subarray(places + 6, places + 9)].map(Math.round), [0, -0, 6])
@@ -54,7 +56,7 @@ test('a house takes the place of all that is solid, whatever its name, and its s
   const [, triangles, materials, gone, ...rest] = fitOwnModel(own, house, [])
   assert.deepEqual([triangles, materials, gone], [2, 2, 0b001])
   // Of each material: four pictures, marks, how many triangles
-  assert.deepEqual([rest.slice(4 + 4, 4 + 6), rest.slice(4 + 17 + 4, 4 + 17 + 6)], [[1, 1], [8, 1]])
+  assert.deepEqual([rest.slice(4 + 4, 4 + 6), rest.slice(4 + MATERIAL + 4, 4 + MATERIAL + 6)], [[1, 1], [8, 1]])
 })
 
 // The snowball of the pack "Snow Hill" was refused: whoever makes one ball in Blender has no bones.
@@ -64,6 +66,23 @@ test('one mesh without any bone is the whole thing when a pack brings it, and of
   const shell: Theirs = { scale: 1, bones: [theirs.bones[0]!], parts: [{ name: 'MISSILE', bone: 0, isSkin: false, isSeen: true, isSolid: true, size: 9 }, { name: 'FLARE', bone: 0, isSkin: false, isSeen: true, isSolid: false, size: 3 }] }
   assert.equal(fitOwnModel(ball, shell, [], null, true)[3], 0b01, 'the missile goes, and what shines on it stays')
   assert.throws(() => fitOwnModel(ball, shell, []), /hangs on no bone/)
+})
+
+// An awning of a barracks hangs on bones that lie higher by night, and one file stands for it by day and by night.
+test('a cloth hangs still on the one model that lacks a bone of it or has it elsewhere, and a body is refused there', () => {
+  const whole = readOwnModel(file({ names: ['arm', 'flash'] })), cloth = { ...whole, meshes: whole.meshes.slice(0, 1) }, body = { ...cloth, meshes: cloth.meshes.map(mesh => ({ ...mesh, name: 'body' })) }
+  const day: Theirs = { ...theirs, parts: [...theirs.parts, { name: 'ARM', bone: 1, isSkin: false, isSeen: true, size: 9 }] }
+  const other = (name: string, place: number[]): Theirs => ({ ...day, bones: [theirs.bones[0]!, { ...theirs.bones[1]!, name, place }] })
+  /** What its three corners hang on, and how much, and which parts of the game's are gone */
+  const hangs = (own: typeof cloth, theirs: Theirs): number[] => {
+    const words = fitOwnModel(own, theirs, []), links = 8 + MATERIAL * words[2]! + 8 * words[0]!
+    return [...words.subarray(links, links + 6), words[3]!]
+  }
+  assert.deepEqual(hangs(cloth, day), [0, 0, 1 | (0 << 8), 255, 255, 191 | (64 << 8), 0b100])
+  for (const night of [other('ARM', [0, 0, 8]), other('LEG', [0, 0, 6])]) {
+    assert.deepEqual(hangs(cloth, night), [0, 0, 0, 255, 255, 255, 0b100])
+    assert.throws(() => fitOwnModel(body, night, []), /The bone arm|the bone arm/)
+  }
 })
 
 test('a part and a bone are found whose names end in a tab in the game\'s file', () => {
