@@ -330,8 +330,8 @@ def sledge(m, bone='weapon', steel=rgb(84, 90, 96), length=(-6.3, 3.1)):
     def head(c): c.lay(c.all, steel, .5); light(c, .22); far = np.abs(c.a); c.lay(step(1.34, 1.40, far), steel * 1.55, .35); c.lay(band(.34, .46, far, .02), steel * .7, .6, -.02)
     on('hammerhead', block([-1.6, -1.18, 1.18, 1.6], -1.0, 1.0, -1.0, 1.0, .2, at=(0, 0, high)), head, flat=3)
 def supplies(m, bone='other', at=(.75, 0, 1.75), long=1.95, wide=2.35, high=1.60):
-    """The large crate with which he brings in money, before his chest and on both lower arms: grey-green boards, edges of wood, a pale lid, round it a band in the army's colour. On `other`: seen only in movements that name it. at: its middle; long, wide, high: half of each."""
-    green = rgb(112, 126, 118); pale = rgb(214, 206, 188); wood = rgb(150, 122, 84); only, m.only = m.only, 'other' if bone == 'other' else m.only; x0, y0, z0 = at
+    """The large crate with which he brings in money, before his chest and on both lower arms: grey-brown boards, darker edges and a lid of the same wood, round it a band in the army's colour. No white on it: that read as a box of bandages. On `other`: seen only in movements that name it. at: its middle; long, wide, high: half of each."""
+    green = rgb(104, 104, 90); pale = rgb(130, 124, 104); wood = rgb(92, 80, 62); only, m.only = m.only, 'other' if bone == 'other' else m.only; x0, y0, z0 = at
     def boards(c):
         x, y, z = c.a - x0, c.b - y0, c.c - z0; top = step(.5, .8, c.LN[..., 2]); side = np.abs(c.LN[..., 1]) > .6; q = np.where(side, x, y); e = np.where(side, long, wide)
         c.lay(c.all, green, .85); c.col = c.col * (.90 + .18 * noise(c.L * V(.7, .7, 5), 1.4, 3))[..., None]; [seam(c, np.where(top < .5, z - k, 9), .035, .03, .25) for k in (-.55, .45)]

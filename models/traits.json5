@@ -25,6 +25,8 @@
     "stinger soldier": "uismsd_skn",
     "terrorist": "uitrst_skn",
     "worker": "uiwrkr_skn",
+    "hijacker": "uihjck_skn",
+    "saboteur": "uisabotr_skn",
     // Whole and damaged together: a vehicle has the same things when it is hit.
     "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
 
@@ -56,6 +58,7 @@
   traits: {
     "America's soldiers": { face: { mesh: "a", often: "in turns" } },
     "China's soldiers": { face: { mesh: "a", often: "in turns" } },
+    // With the GLA no two are alike: hat, shirt, trousers and shoes are drawn each for itself, and every mixture of them sits right.
     "the GLA's soldiers": { face: { mesh: "a", often: "in turns" } },
     "toxin rebel": { mask: { mesh: "a", often: "in turns" } },
     "ranger": {
@@ -117,5 +120,18 @@
       duck: { mesh: "d:1", often: "1 in 25" },
     },
     "rebel": { shirt: { mesh: "b", often: "in turns" } },
+    "worker": {
+      "short shorts": { mesh: "p:2", often: "1 in 6" },
+      trousers: { mesh: "p", often: "in turns" },
+      "one sandal": { mesh: "f:4", often: "1 in 25" },
+      shoes: { mesh: "f", often: "in turns" },
+      hat: { mesh: "h", often: "in turns" },
+      shirt: { mesh: "s", often: "in turns" },
+    },
+    "tunnel defender": { jacket: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
+    "stinger soldier": { waistcoat: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
+    "terrorist": { shirt: { mesh: "s", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" } },
+    "hijacker": { face: { mesh: "a", often: "in turns" }, coat: { mesh: "c", often: "in turns" }, hat: { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, shoes: { mesh: "f", often: "in turns" } },
+    "saboteur": { hood: { mesh: "a", often: "in turns" }, "on his brow": { mesh: "h", often: "in turns" }, trousers: { mesh: "p", often: "in turns" }, pack: { mesh: "k", often: "in turns" } },
   },
 }
