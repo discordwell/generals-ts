@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { build } from 'esbuild'
 import { copyEngine } from '../judge/retail/arithmetic.ts'
 import type { Object as GameObject } from '../src/engine/all.ts'
+import { asSold } from '../tools/sold.ts'
 
 /** When this stops at a place that is no longer there, somebody has changed a line of the engine that judge/retail/places.ts names: put the new line there. */
 test('the engine can be copied as Visual C++ made it, and a register keeps what is too small for a float', async () => {
@@ -60,4 +62,10 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
     rider.m_containedBy = null
     assert.equal(rider.getContainedBy(), null)
   } finally { rmSync(folder, { recursive: true, force: true }) }
+})
+
+/** tools/page.ts goes on without it when it cannot be built, and then a recording of that program comes to another game without a word. */
+test('the page can be given that copy as one file', async () => {
+  const { outputFiles } = await build({ entryPoints: [join(import.meta.dirname, '../src/engine/all.ts')], bundle: true, write: false, format: 'esm', plugins: [asSold], logLevel: 'silent' })
+  for (const only of ['x87turn', 'takePlace']) assert.ok(outputFiles[0]!.text.includes(only), only)
 })

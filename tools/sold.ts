@@ -3,7 +3,7 @@
  * a recording. tools/page.ts builds the worker of the game with this plugin, and gets the one that has it.
  */
 import type { Plugin } from 'esbuild'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { copyEngine } from '../judge/retail/arithmetic.ts'
@@ -15,7 +15,8 @@ export const asSold: Plugin = {
     copyEngine(copy)
     build.onDispose(() => rmSync(folder, { recursive: true, force: true }))
     const engine = /[\\/]src[\\/]engine[\\/][^\\/]+\.ts$/
-    build.onResolve({ filter: /^\.\/x87\.ts$/ }, ({ resolveDir }) => ({ path: join(resolveDir, 'x87.ts') })) // Only the copy has it.
+    const source = join(import.meta.dirname, '../src/engine'), own = readdirSync(join(copy, 'src/engine')).filter(name => !existsSync(join(source, name))) // what only the copy has: x87.ts, pool.ts
+    build.onResolve({ filter: /^\.\/\w+\.ts$/ }, ({ path }) => own.includes(basename(path)) ? { path: join(source, basename(path)) } : undefined)
     build.onLoad({ filter: engine }, ({ path }) => ({ contents: readFileSync(join(copy, 'src/engine', basename(path))), loader: 'ts' }))
   },
 }
