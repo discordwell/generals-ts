@@ -19,18 +19,30 @@ test('a file says how many steps a second its game has, and one that is cut off 
   assert.equal(stepsOfFile(Uint8Array.from([...text('CHUNK_Players'), 255, 255, 255, 255, 0])), 0)
 })
 
-test('a loaded game goes over to Rust with the campaign that stands in its file, and not as this engine would write it now', () => {
-  const before = G.TheGameState, ofPage = new GameState_SnapshotBlock({ xfer: (to: Xfer) => to.xferUser(Uint8Array.of(7), 1) } as Snapshot, 'CHUNK_Campaign'), blocks = [ofPage]
-  const file = Uint8Array.from([...block('CHUNK_Campaign', 4, 5), ...block('CHUNK_GameLogic', 4, 5, 6), ...text('SG_EOF')]), written: number[] = []
+/** What goes to Rust, or with `steps` into a file, of these blocks: each has a 7 when the page writes it. */
+function writtenOf(names: readonly string[], file: readonly number[], steps = 0): number[] {
+  const before = G.TheGameState, blocks = names.map(name => new GameState_SnapshotBlock({ xfer: (to: Xfer) => to.xferUser(Uint8Array.of(7), 1) } as Snapshot, name)), written: number[] = []
   try {
     G.TheGameState = { m_snapshotBlockList: { [SnapshotType.SNAPSHOT_SAVELOAD]: blocks } } as unknown as GameState
-    withBlocksOf(file, 0, () => {
+    withBlocksOf(Uint8Array.from([...file, ...text('SG_EOF')]), steps, () => {
       for (const { snapshot } of G.TheGameState!.m_snapshotBlockList[SnapshotType.SNAPSHOT_SAVELOAD]!) snapshot.xfer({ xferUser: (data: Uint8Array) => written.push(...data) } as unknown as Xfer)
     })
   } finally {
     G.TheGameState = before
   }
-  assert.deepEqual(written, [4, 5])
+  return written
+}
+
+test('a loaded game goes over to Rust with the campaign that stands in its file, and not as this engine would write it now', () => {
+  assert.deepEqual(writtenOf(['CHUNK_Campaign'], [...block('CHUNK_Campaign', 4, 5), ...block('CHUNK_GameLogic', 4, 5, 6)]), [4, 5])
+})
+
+test('the map and the ghosts of a loaded game go over as they stand in its file, and into a new file as the page has them by then', () => {
+  const file = [...block('CHUNK_GameStateMap', 1, 2), ...block('CHUNK_GhostObject', 3), ...block('CHUNK_GameClient', 4, 5)]
+  // Which pictures of its models a thing goes by is settled behind the loading: on a large map the file says something else of some.
+  assert.deepEqual(writtenOf(['CHUNK_GameStateMap', 'CHUNK_GhostObject', 'CHUNK_GameClient', 'CHUNK_TerrainLogic'], file), [1, 2, 3, 7, 7])
+  assert.deepEqual(writtenOf(['CHUNK_GameStateMap'], file, 60), [7, 60])
+  assert.deepEqual(writtenOf(['CHUNK_GameStateMap'], []), [7], 'a file without it')
 })
 
 test('two modules of a thing with one name, as older saved games have them, each read the block of their own', t => {
@@ -71,10 +83,12 @@ test('a loaded game goes on in Rust from its file before this engine has run a f
   load('original', original)
   load('of Rust', ofRust)
   assert.deepEqual(begun.splice(0), [[original.length, 30, 600], [ofRust.length, 60, 300]])
-  // What this engine has read of it stands here too.
-  rust.isBroken = true
+  // What this engine has read of it stands here too, and goes on here. Nothing more can be asked of the program behind its fault.
+  const heard: unknown[] = []
+  Object.assign(rust, { isBroken: true, hasGivenUp: false, onUnable: (error: unknown) => void heard.push(error) })
   load('original', original)
-  assert.deepEqual(begun, [[original.length, 30, 600], [null, 30, 600]])
+  assert.deepEqual(begun, [[original.length, 30, 600]])
+  assert.deepEqual([heard.length, (rust as unknown as { hasGivenUp: boolean }).hasGivenUp], [1, true])
 })
 
 test('what smoked and was heard when a game was saved ends behind loading it when Rust says so', t => {

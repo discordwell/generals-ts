@@ -1,6 +1,8 @@
 // What is needed to play a game of the engine in Rust again without a page: how it began, the orders of each step, and the sums that it has said. Rust has the same itself (`History` in rust/line/src/game.rs), but after a fault
 // nobody can ask it any more, so the page keeps it too, for the file with which a player hands over a fault (src/browser/page/faultlog.ts).
 
+import { toBase64 } from '../browser/base64.ts'
+
 /** Bytes are in base 64. `handed`: what src/rust/handed.ts has written. */
 export interface Played {
   handed: string
@@ -14,11 +16,6 @@ export interface Played {
 export type News = Omit<Played, 'handed'> & { handed: string | null }
 
 const AT_ONCE = 90
-const inBase64 = (bytes: Uint8Array): string => {
-  let text = ''
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  return btoa(text)
-}
 
 export class Kept {
   /** There is something that should be told: orders before they are carried out, since they may be what breaks. */
@@ -31,12 +28,12 @@ export class Kept {
 
   begins(handed: Uint8Array): void {
     if (!this.onNews) return
-    Object.assign(this, { handed: inBase64(handed), orders: [], sums: [], steps: 0, tookAt: 0 })
+    Object.assign(this, { handed: toBase64(handed), orders: [], sums: [], steps: 0, tookAt: 0 })
     this.onNews()
   }
   step(orders: Uint8Array): void {
     if (!this.onNews) return
-    if (orders.length > 0) this.orders.push([this.steps, inBase64(orders)])
+    if (orders.length > 0) this.orders.push([this.steps, toBase64(orders)])
     if (++this.steps % AT_ONCE === 0 || orders.length > 0) this.onNews()
   }
   says(step: number, sum: number): void {

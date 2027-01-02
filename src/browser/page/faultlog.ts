@@ -9,6 +9,8 @@ import { behindReset, firstNew, Trail } from './faulttrail.ts'
 
 /** So many rounds of the logic go to the page at once: three seconds. An order goes at once, before it is carried out. */
 const AT_ONCE = 90
+/** So many bytes of the journal go to the disk at once. The saved game of a large war has fifty megabytes as a line: that goes by pieces behind the rounds, and nobody waits for it while it is loaded. */
+const PIECE = 1 << 19
 
 export interface FaultLog {
   /** Whatever the page is told goes into this file too, for the case that the page is gone as well. Null where there can be none. */
@@ -46,8 +48,26 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
   let journal: RunningFile | null = null
   const write = (line: string): void => {
     if (journal === null) return void lines?.push(line)
+    waitingLines.push(line)
+    if (waitingLines.length === 1 && line.length * 3 <= PIECE) writePiece()
+  }
+  const waitingLines: string[] = []
+  const piece = new Uint8Array(PIECE)
+  function writePiece(): void {
+    let length = 0
+    while (waitingLines.length > 0) {
+      // Chromium copies all of a string for encodeInto, also when a hundredth of it has room.
+      const line = waitingLines[0]!, end = Math.min(line.length, PIECE - length), isCutInTwo = end < line.length && /[\ud800-\udbff]/.test(line.charAt(end - 1))
+      const { read, written } = new TextEncoder().encodeInto(line.slice(0, isCutInTwo ? end - 1 : end), piece.subarray(length))
+      length += written
+      if (read < line.length) {
+        waitingLines[0] = line.slice(read)
+        break
+      }
+      waitingLines.shift()
+    }
     try {
-      journal.write(new TextEncoder().encode(line))
+      if (length > 0) journal?.write(piece.subarray(0, length))
     } catch {
       journal = lines = null // There is no room for it. It would be of no use with a hole in it.
     }
@@ -254,6 +274,7 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
       say('fault details', details()) // Without a game yet, for the case that it never answers.
     },
     round() {
+      writePiece()
       const isOpen = G.TheInGameUI!.isQuitMenuVisible()
       if (isOpen === isMenuOpen) return
       isMenuOpen = isOpen
@@ -262,6 +283,7 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
     failed() {
       try {
         tell()
+        while (waitingLines.length > 0) writePiece()
       } catch (error) {
         console.error(error)
       }

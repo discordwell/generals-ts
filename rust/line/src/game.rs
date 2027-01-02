@@ -6,9 +6,10 @@
 //! **Healing.** When the words of a step differ, more than half of the machines are right. Whoever is not among them, and everybody where nobody has the most, plays the last seconds again from a copy of his own: a bit that has
 //! flipped does not flip again. Where that does not help he takes the state of somebody else. Meanwhile the others play on.
 
+use crate::began::knowPage;
 use crate::copies::Copies;
 use crate::rate::{MSG_STEPS, RulesByRate, goOnWith};
-use crate::{Start, recording};
+use crate::{Handed, Start, recording};
 use enums::GameMessage_Type;
 use fields::fields;
 use files::Disk;
@@ -211,6 +212,18 @@ impl Game {
         Ok(Game::of(folders, world, rules, began, first))
     }
 
+    /// Of a game that stands before its first frame, and has begun while the page was still loading the map: what the page hands over when it has loaded it. False if it is another game.
+    pub fn hearPage(&mut self, handed: &[u8]) -> std::result::Result<bool, String> {
+        let (isIt, whole) =
+            (matches!(&self.history.began, Start::Handed(early) if Handed::read(early).beginning() == Handed::read(handed).beginning()), Handed::read(handed));
+        if !isIt {
+            return Ok(false);
+        }
+        knowPage(&mut self.world, &whole)?;
+        self.first = whole.frame.max(1);
+        self.history.began = Start::Handed(handed.into());
+        Ok(true)
+    }
     /// Who sits in each slot of its settings. Not by their names: that of a computer is another one than that of a person in his slot.
     pub fn seats(&self) -> Vec<Seat> {
         let (Start::Settings { text, .. } | Start::Room(text)) = &self.history.began else { return Vec::new() };
@@ -488,6 +501,30 @@ mod tests {
                 return said;
             }
         }
+    }
+
+    /// The page says what it is going to load, and comes back with its scripts when it has. If that is another game this one is of no use.
+    #[test]
+    fn a_game_that_began_early_hears_the_page_if_it_has_loaded_the_same() {
+        let handed = |settings: &str, isLoaded: bool| {
+            let mut handed = Handed { settings: settings.into(), steps: 60, ..Default::default() };
+            if isLoaded {
+                (handed.frame, handed.randomWords, handed.game) = (1, [7; 6], b"\x06SG_EOF".to_vec());
+                scripts::Begin { hasPage: true, ..Default::default() }.put(&mut handed.scripts)
+            }
+            let mut bytes = Vec::new();
+            handed.put(&mut bytes);
+            bytes
+        };
+        let mut game = game();
+        game.world.put(saves::Kept::default());
+        game.history.began = Start::Handed(handed("one", false));
+        assert_eq!(game.hearPage(&handed("another", true)), Ok(false));
+        assert!(!game.world.the::<ScriptEngine>().m_hasPage);
+        let whole = handed("one", true);
+        assert_eq!(game.hearPage(&whole), Ok(true));
+        assert!(game.world.the::<ScriptEngine>().m_hasPage && game.first == 1);
+        assert!(matches!(&game.history.began, Start::Handed(bytes) if *bytes == whole), "whoever plays it again begins with all of it")
     }
 
     /// Somebody takes the army of a computer in the middle, and by his name the referee did not find it: from then on he was the only one for whom the computer played on.

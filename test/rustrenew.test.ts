@@ -25,7 +25,7 @@ test('behind a game on a large map the engine in Rust gives its memory back, but
   assert.ok(large.has === large.fresh && large.fresh.hasBegun && large.old.hasEnded)
   const small = await renew(programOf(134))
   assert.ok(small.has === small.old && !small.old.hasEnded)
-  for (const meanwhile of [{ isPlaying: true }, { prepared: { network: null } }]) {
+  for (const meanwhile of [{ isPlaying: true }, { prepared: { network: null } }, { isExpected: true }]) {
     const late = await renew(programOf(638), meanwhile)
     assert.ok(late.has === late.old && !late.old.hasEnded && late.fresh.hasEnded)
   }

@@ -41,6 +41,7 @@ export interface Built { one: string; several: string; helper: string; build: st
 export interface Exports {
   room(size: number): number
   play_reads(): number
+  play_expect(threads: number, isApart: boolean): void
   play_begin(threads: number, areForMany: boolean, isApart: boolean): void
   play_begun(): number
   play_names(): void
@@ -110,6 +111,8 @@ const GOES_ON = 0, HEALS = 2
 
 /** On how many threads the page has the frames of large battles worked out, if its address does not say. In one of 8,000 two halved the time of one, and eight won little more. The page, the picture, its helpers and the browser need theirs. */
 const threadsForMany = (): number => Math.min(Math.max(processors - 4, 1), 4)
+/** With fewer processors both engines would load at the cost of each other: on two slow ones the first picture came later in four of six pairs. Measured on 8 and 16, and not between. */
+const BOTH_AT_ONCE = 5
 const countOf = (threads: number | null): number => (mayShare() ? threads ?? threadsForMany() : 1)
 /** Whether the program for several threads is taken. Also where the rules have one alone: then it is another one than this page's (rust/engine/src/desk.rs). Whoever asks for one thread in the address gets the program for one. */
 const isShared = (threads: number | null): boolean => mayShare() && threads !== 1
@@ -197,7 +200,7 @@ export class RustLogic {
     this.make = null
     try {
       const program = await make()
-      if (this.isPlaying || this.prepared) program.end()
+      if (this.isPlaying || this.prepared || this.isExpected) program.end()
       else {
         initialize(program)
         this.program = program
@@ -270,15 +273,8 @@ export class RustLogic {
    */
   onUnable: ((error: unknown) => void) | null = null
   private beginOrGiveUp(logic: GameLogic, mission: ((to: Bytes) => void) | null): void { this.orGiveUp(() => this.begin(logic, mission)) }
-  /** `isOfOthers`: this engine has saved it, or the original. What it has read of it stands here too, for a file that Rust does not understand. */
-  private beginLoaded(logic: GameLogic, isOfOthers: boolean): void {
-    try {
-      this.begin(logic)
-    } catch (error) {
-      if (!isOfOthers) throw error
-      this.loaded = null
-      this.begin(logic)
-    }
+  private beginLoaded(logic: GameLogic): void {
+    this.begin(logic)
     knowLoadedSmokes()
     takeLoops(this.begun.splice(0))
   }
@@ -324,7 +320,7 @@ export class RustLogic {
       this.steps = Math.min(this.most, stepsOf(logic))
       this.begin(logic)
     }
-    if (this.loaded && isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic, stepsOfFile(this.loaded!) === 0))
+    if (this.loaded && isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic))
     // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
     else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
       this.bringEverybody(logic)
@@ -344,7 +340,9 @@ export class RustLogic {
       this.beginOrGiveUp(logic, this.mission)
     }
     this.prepared = null
-    if (!logic.isInGame()) void this.renew()
+    if (logic.isInGame()) return
+    this.isExpected = false // Whoever was loading it has left.
+    void this.renew()
   }
 
   /** For whoever watches (src/rust/match): where somebody has hit, and who has shot, or 0 when somebody has died there. */
@@ -476,6 +474,15 @@ export class RustLogic {
   private hook(): void {
     this.hasHooks = true
     const logic = G.TheGameLogic!
+    // Where the rules have a thread of their own both engines load the map at once. What Rust does not know yet, the scripts and the sounds of the page, comes with `prepare`.
+    logic.onMapChosen = () => {
+      if (!this.isApart || processors < BOTH_AT_ONCE || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
+      this.steps = stepsOf(logic)
+      this.end()
+      this.put(this.handed(logic, this.mission, true))
+      this.run(() => this.exports.play_expect(this.threads, this.isApart))
+      this.isExpected = true
+    }
     logic.onMapLoaded = () => {
       if (!logic.m_isWaitingForOthers || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
       this.steps = Math.min(this.most, stepsOf(logic))
@@ -517,7 +524,7 @@ export class RustLogic {
         this.steps = steps || 30
         G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / this.steps
         // Here the picture of the loading still stands. It takes seconds on a large map, and in the first frame it would be the game that stands.
-        if (isOurs(G.TheGameLogic!)) this.orGiveUp(() => this.beginLoaded(G.TheGameLogic!, steps === 0))
+        if (isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic))
       }
       return code
     }
@@ -558,20 +565,27 @@ export class RustLogic {
   }
 
   /** What the program needs of a map that this engine has started. */
-  protected handed(logic: GameLogic, mission: ((to: Bytes) => void) | null): Uint8Array { return handedOver(logic, this.steps, this.loaded, mission) }
+  protected handed(logic: GameLogic, mission: ((to: Bytes) => void) | null, isEarly = false): Uint8Array { return handedOver(logic, this.steps, this.loaded, mission, isEarly) }
   /** Of a mission whose map is loaded: what stood here before that. */
   private mission: ((to: Bytes) => void) | null = null
   /** A game that Rust begins or has begun already, and the line over which it comes, if there is one. */
   private prepared: { network: Network | null } | null = null
+  /** Rust begins a game whose map this engine is still loading. */
+  private isExpected = false
   /** What takes long: rules, map and all that stands there. It is done while the loading screen still stands, where there are threads on one of its own, and whoever says in a room that he has loaded the map has done this too. */
   private prepare(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     this.end()
     const handed = this.handed(logic, mission)
-    this.kept.begins(handed)
     this.put(handed)
     this.loaded = null
+    this.isExpected = false
     this.isFirst = true
-    this.run(() => this.exports.play_begin(this.threads, this.areForMany, this.isApart))
+    try {
+      this.run(() => this.exports.play_begin(this.threads, this.areForMany, this.isApart))
+    } finally {
+      // Behind it, since where there are threads Rust loads meanwhile. Also when it breaks: the file for a fault needs it then.
+      this.kept.begins(handed)
+    }
   }
   /** What things and orders are called by there */
   private learnNames(): void {

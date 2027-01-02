@@ -12,6 +12,8 @@ export const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_ManyPlayers', 'CHUNK_
 
 /** Those that Rust writes anew. What campaign it is stands in CHUNK_GameLogic once more, and Rust looks whether both say the same: here the closed places of a challenge count as ready once they were loaded. */
 const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_Campaign', PARTY_BLOCK_STRING, 'CHUNK_GameLogic', STORIES_BLOCK_STRING, 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Players', 'CHUNK_TeamFactory', 'CHUNK_Partition'])
+/** Large, and the same for Rust as they stand in the file of a game that is just loaded. Not CHUNK_GameClient: which pictures of its models a thing goes by is settled behind the loading. */
+const AS_LOADED: ReadonlySet<string> = new Set(['CHUNK_GameStateMap', 'CHUNK_GhostObject'])
 /** For how many players the others have room. A file that does not have it: for the original's 16. */
 const MANY_PLAYERS = 'CHUNK_ManyPlayers'
 
@@ -48,7 +50,7 @@ function blocksHere(names: ReadonlySet<string>): Uint8Array {
   }
 }
 
-/** While `write` saves the game the blocks that Rust has are those of `saved`, and if there are `steps` they stand beside them. */
+/** While `write` saves the game the blocks that Rust has are those of `saved`, and if there are `steps` they stand beside them. Without: `saved` is the file of a game that is just loaded. */
 export function withBlocksOf<T>(saved: Uint8Array, steps: number, write: () => T): T {
   const written = blocksOf(saved), all = G.TheGameState!.m_snapshotBlockList, blocks = all[SnapshotType.SNAPSHOT_SAVELOAD]!
   const snapshotOf = (data: Uint8Array): Snapshot => ({ xfer: (to: Xfer) => to.xferUser(data, data.length) }) as Snapshot
@@ -62,7 +64,7 @@ export function withBlocksOf<T>(saved: Uint8Array, steps: number, write: () => T
   try {
     all[SnapshotType.SNAPSHOT_SAVELOAD] = blocks.map(block => {
       if (block.blockName === MANY_PLAYERS) return new GameState_SnapshotBlock(manyPlayers, MANY_PLAYERS)
-      const data = BY_RUST.has(block.blockName) ? written.get(block.blockName) : undefined
+      const data = BY_RUST.has(block.blockName) || steps === 0 && AS_LOADED.has(block.blockName) ? written.get(block.blockName) : undefined
       return data ? new GameState_SnapshotBlock(snapshotOf(data), block.blockName) : block
     })
     if (steps !== 0) all[SnapshotType.SNAPSHOT_SAVELOAD]!.push(new GameState_SnapshotBlock(snapshotOf(Uint8Array.of(steps)), STEPS_BLOCK_STRING))

@@ -58,12 +58,21 @@ extern "C" fn play_reads() -> bool {
     page::rereading(|| engine::reads(&page::folders())).map_err(|error| eprintln!("{error}")).is_ok()
 }
 
+/// In the room: of a game that is going to begin what the page hands over before it loads the map. Where the rules have a thread of their own they begin it meanwhile, and `play_begin` has less to wait for.
+#[unsafe(no_mangle)]
+extern "C" fn play_expect(threads: usize, isApart: bool) {
+    CALLED.with_borrow_mut(|called| {
+        called.play = None;
+        called.play.insert(Desk::new(isApart)).expect(std::mem::take(&mut called.room), threads)
+    });
+}
+
 /// In the room: what the page hands over of the map that it has started. `isApart`: the rules get a thread of their own, if there is one, and the page goes on meanwhile. Nothing else may be called until `play_begun` has said yes, or `play_names` was called.
 #[unsafe(no_mangle)]
 extern "C" fn play_begin(threads: usize, areForMany: bool, isApart: bool) {
     CALLED.with_borrow_mut(|called| {
-        called.play = None;
-        called.play = Some(Desk::begin(std::mem::take(&mut called.room), threads, areForMany, isApart))
+        called.play = called.play.take().filter(|desk| desk.isEarly);
+        called.play.get_or_insert_with(|| Desk::new(isApart)).begin(std::mem::take(&mut called.room), threads, areForMany)
     });
 }
 

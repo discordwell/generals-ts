@@ -10,6 +10,7 @@
 //   --machine           behind --room: a machine plays the match for all, and the pages only show it (docs/hosted.md)
 //   --shell             with the battle behind the menu, as a player has it who has not come by the link of a room: the card knows most of its programs from there
 //   --original          by the rules Original
+//   --saved 900         the game is played so many frames in another page and saved there, and here it is loaded
 //   --seconds 10        so long behind the first picture of the game is looked at
 //   --slow              on two slow processors (tools/laptop/slowcores.ts)
 //   --idle              the card draws nothing and builds no programs: what our own code costs
@@ -26,6 +27,7 @@ import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
+import { USUAL } from '../src/browser/page/which.ts'
 import type { chooseSkirmish as ChooseSkirmish, startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
 import { describe, listenToEngine, listenToPage, listenToScreen, type Drawn, type Heard, type Rehearsed } from './firstpictures/listen.ts'
 import { makeReady, openRoom, start } from './firstpictures/room.ts'
@@ -42,7 +44,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     map: { type: 'string', default: 'Tournament Desert' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, rust: { type: 'string' }, settings: { type: 'string', default: 'best' }, size: { type: 'string', default: '1366x768' },
-    enhance: { type: 'string' }, draw: { type: 'string' }, card: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, slow: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, chosen: { type: 'string', default: '3' },
+    enhance: { type: 'string' }, draw: { type: 'string' }, card: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, saved: { type: 'string' }, seconds: { type: 'string', default: '10' }, slow: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, chosen: { type: 'string', default: '3' },
     shell: { type: 'boolean', default: false }, room: { type: 'string' }, machine: { type: 'boolean', default: false }, limit: { type: 'string' }, least: { type: 'string', default: '250' }, profile: { type: 'string' }, out: { type: 'string' },
   },
 })
@@ -56,6 +58,26 @@ const options: GameOptions = {
 }
 const room = values.room ? await openRoom(folder, Number(values.room), options, values.machine) : null, games = room?.games ?? [await openGame(folder, options)]
 declare const toldByEngine: Heard
+const SAVED = 'firstpictures.sav'
+/** The file of this game behind so many frames, in base 64 */
+async function saved(skirmish: Skirmish, frames: number): Promise<string> {
+  const game = await openGame(folder!, { ...options, isDrawn: false, isCardIdle: true, skirmish, fast: true })
+  try {
+    await game.until(frames)
+    return await game.ask(async name => {
+      const { G, SaveFileType, XferDisk } = Engine, state = G.TheGameState!
+      state.saveGame(name, name, SaveFileType.SAVE_FILE_TYPE_NORMAL)
+      const bytes = XferDisk.files.get(state.getFilePathInSaveDirectory(name))!
+      return new Promise<string>(done => {
+        const reader = new FileReader()
+        reader.onload = () => done((reader.result as string).replace(/^.*,/, ''))
+        reader.readAsDataURL(new Blob([bytes.slice()]))
+      })
+    }, SAVED)
+  } finally {
+    await game.close()
+  }
+}
 let isBad = false
 const all: object[] = []
 try {
@@ -70,6 +92,11 @@ try {
   }
   for (const map of values.map.split(',')) for (let time = 0; time < (values.again && !room ? 2 : 1); time++) {
     const skirmish: Skirmish = { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: values.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES }
+    if (values.saved && time === 0) {
+      await games[0]!.ask(async ({ name, file }) => {
+        Engine.XferDisk.files.set(Engine.G.TheGameState!.getFilePathInSaveDirectory(name), new Uint8Array(await (await fetch(`data:;base64,${file}`)).arrayBuffer()))
+      }, { name: SAVED, file: await saved(skirmish, Number(values.saved)) })
+    }
     if (room) await makeReady(games, skirmish, Number(values.chosen))
     else await games[0]!.ask(async ({ skirmish, seconds }) => {
       const { G, GameMessage_Type } = Engine, logic = G.TheGameLogic!
@@ -85,6 +112,12 @@ try {
     const play = async (): Promise<void> => {
       await Promise.all(games.map(game => game.ask(() => toldByEngine.clicked())))
       if (room) await start(games)
+      else if (values.saved) await games[0]!.ask(name => {
+        const state = Engine.G.TheGameState!, info = new Engine.AvailableGameInfo()
+        info.filename = name
+        state.getSaveGameInfoFromFile(state.getFilePathInSaveDirectory(name), info.saveGameInfo)
+        state.loadGame(info)
+      }, SAVED)
       else await games[0]!.ask(skirmish => startSkirmish(skirmish), skirmish)
       await Promise.all(games.map(game => game.ask(seconds => toldByEngine.seen(seconds), Number(values.seconds))))
     }
@@ -103,7 +136,7 @@ try {
       const { drawn, rehearsed } = (await game.screen()?.evaluate(() => (globalThis as unknown as { toldByScreen(): { drawn: Drawn[]; rehearsed: Rehearsed[] } }).toldByScreen())) ?? { drawn: [], rehearsed: [] }
       const shown = await game.page.evaluate(() => (globalThis as unknown as { toldByPage(): number[] }).toldByPage())
       const { text, longest, numbers } = describe({ engine, drawn, rehearsed, shown }, Number(values.seconds), Number(values.least))
-      console.log(`\n${map}${time ? ', once more' : ''}${room ? `, player ${who} of ${games.length}` : ''}, ${values.rust === '0' || !values.rust ? 'TypeScript' : 'Rust'}${values.slow ? ', two slow processors' : ''}, load ${load.toFixed(1)}:\n${text}`)
+      console.log(`\n${map}${values.saved ? `, loaded from frame ${values.saved}` : ''}${time ? ', once more' : ''}${room ? `, player ${who} of ${games.length}` : ''}, ${(values.rust ? values.rust !== '0' : USUAL === 'rust') ? 'Rust' : 'TypeScript'}${values.slow ? ', two slow processors' : ''}, load ${load.toFixed(1)}:\n${text}`)
       all.push({ map, time, who, load, ...numbers, engine, drawn, rehearsed, shown })
       if (!values.limit || longest <= Number(values.limit)) continue
       isBad = true

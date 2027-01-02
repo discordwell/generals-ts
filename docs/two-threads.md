@@ -128,6 +128,7 @@ the engine holds that took 200 to 500 ms on a worker of ours, so for whoever pla
 
 - **The queue of the engine's worker is never empty while a game can be seen** (`src/browser/page/neveridle.ts`): it sleeps inside of a task, 3 ms at a time, and behind each of these tasks there is always the next.
 - **It waits for no call of the browser** (`src/browser/waits.ts`): another worker reads the player's files and writes the recording and the journal, and the engine's waits for it by shared memory. Only while a game is played, for before it there is too much to read.
+  A long line of the journal, such as the saved game that somebody loads, goes there by pieces of half a megabyte behind the rounds (`writePiece` in `src/browser/page/faultlog.ts`). If the whole tab ends before that, the journal ends with the line before.
 
 Then Firefox clears when enough has come together. Measured with real pages on a calm worker, both in the same room, four minutes: 45 times before, 14 times now, most of these in the first minute, and then up to 50 seconds apart. A single one takes longer, up to 700 ms there, since there is more to clear: what helps
 further is less garbage. Where a page may not share memory, as by plain HTTP, and in Firefox from before 2025, it is as before.

@@ -33,7 +33,7 @@ Now it is rehearsed.
 - **The engine draws it once behind the loading screen** (`GameLogic.rehearse`, `W3DDisplay.rehearse`): the world as the player will see it, from his camera, with the control bar. It goes to the worker that draws as a tape that says `isRehearsal`.
 - **That worker plays it bit by bit** (`Player.rehearse`, `rehearseOn` in `src/browser/d3d8play.ts`). First it only has all programs built, which a browser does beside the thread that asks. Then it draws: one bit ends with the first program that the card has never drawn with, or after 8 ms, and the next one begins when the card is done with it. The
   whole tape is gone through each time, so that all states are right, and only what belongs to the bit is drawn. Between two bits comes a picture of the loading screen, whose bar goes on with the bits.
-- **Meanwhile the engine in Rust begins,** which takes half a second and more, where there are threads on one of its own, so that the bar goes on. The player's rules, which it reads for each game, come from the disk with one question (`rereading` in `rust/page/src/lib.rs`).
+- **Meanwhile the engine in Rust begins,** which takes half a second and on the largest maps some seconds. Where there are threads it has one of its own, and begins as soon as it is settled who plays where (`GameLogic.onMapChosen`, `Desk::expect`): both engines load the map at once. When the page has it too it hands over the same once more, now with what only it knows, its scripts and how long its sounds are (`Game::hearPage`); if that were another game, Rust would begin anew. The player's rules, which it reads for each game, come from the disk with one question (`rereading` in `rust/page/src/lib.rs`).
 - **Then the game begins,** in a room when all others are as far. So no second of the match has gone by before somebody can see it, and nobody waits for a card of somebody else after the start.
 - **What comes later is asked for before it is shown.** Our own ground is painted in the first seconds of a game, models of our own are fetched, somebody chooses other graphics in the middle of a fight: each brings programs of its own, and that of
   our ground is the largest of all. The crate has them built (`Scene::prepare`), and what was there before stays to be seen until they are there (`OwnGrounds.look`, `Scene::show_ours`, `Graphics.next`). A model that the engine has only read ahead
@@ -42,7 +42,7 @@ Now it is rehearsed.
 - **When no program is new,** as in the next game on the same page, there is nothing to rehearse, and only the textures go over.
 - What is read ahead behind it goes to the same worker, and while that one takes it in there is no picture. So as much is read as 8 ms give for each picture that was shown (`mayRead` in `worker.ts`).
 
-A recording and a mission come this way too. A saved game does not yet: `GameState.loadGame` reads on behind the map at once, and its first picture takes as long as ever.
+A recording and a mission come this way too. A saved game does not: `GameState.loadGame` reads on behind the map at once, and its first picture takes as long as ever. With Rust on Meridian the last picture of the loading screen stands for 3.5 to 5.3 seconds then (`--saved 1200`). When it was rehearsed too that was one second, but the game came one to two seconds later in all, so that is not done yet.
 
 `node tools/firstpictures.ts FOLDER --rust 4 --again --limit 500` holds a clock to all of it: when each picture came, which gaps there were until ten seconds into the game, what each worker did in them, and when a builder moves who was sent away as soon as the first picture was seen. `--shell` has the battle behind the menu, `--room 2` two pages in a
 room, `--machine` a match that a machine plays for them, `--card` this machine's graphics card. Here a processor drew in the place of a card, 1366 by 768, two players on Tournament Desert. The battle behind the menu shows the card most of its programs already; who comes by the link of a room does not see it. Seconds from the click, one run or two, before and **now** in turns on one
@@ -85,6 +85,20 @@ Two players on Tournament Desert or a mission for one, 1440 by 900, Graphics Ups
 | The same without WebGPU, one round, in the middle of that night | 1,782, **1,264** | 1,942, **1,073** | 2,020, **1,261** | 1,942, **1,278** | 5.8, **6.7** |
 
 What a real graphics card holds comes on top: by count 130 to 170 MB with 8 GB, 300 with more. WebGPU was played by the processor here, so its seconds say nothing of a card. Eight armies on Meridian, our largest map, take 1.8 GB with 8 GB, and 1.9 before: two engines have tables for 3.2 million cells there. Whoever comes by a link to a match of 64 that another machine plays there has 1.36 at most, five seconds behind the first frame, and 1.2 from then on.
+
+**Both engines load at once.** Seconds from the click to the first picture that somebody sees with Rust, two players, four threads, a processor that draws: the middle one of six runs, and the least and the most. Both ways by turns on one worker with eight processors, from which 0.1 to 1.9 % were taken meanwhile:
+
+| | Rust begins behind the loaded map | beside it |
+|---|---:|---:|
+| Lantern City, first game of the page | 7.3 (6.6 to 8.6) | **5.3 (5.0 to 6.1)** |
+| Meridian, second | 6.6 (5.8 to 8.8) | **4.6 (4.2 to 5.0)** |
+| Tournament Desert, third | 2.1 (1.9 to 2.4) | **1.5 (1.3 to 1.9)** |
+
+With four processors or fewer Rust begins behind the loaded map as before (`BOTH_AT_ONCE` in `src/rust/logic.ts`). On two slow ones (`--slow`) six pairs by turns took 7.7, 6.9, 12.1, 8.4, 8.0 and 10.0 seconds behind it and 8.4, 8.4, 13.0, 8.1, 8.9 and 8.0 beside it: later in four of six. Nobody has measured four.
+
+Before that Lantern City took 10.4 and 11.1 where it takes 7.0 and 6.1 since each fence no longer asks all cells up to the far corner of the map for a zone (`Cells::mayFindZone`).
+
+**A saved game of a large war** has 34 megabytes with 3,250 things on Meridian. Loading it in a page took 9.1, 7.2, 7.7 and 6.0 seconds, and takes 5.3, 6.1, 6.0 and 5.0, by turns in one page on a calm worker. What the file says of the map and of what each player has last seen goes to Rust as it stands. Rust loads while the page writes the file for a fault, and that goes to the disk by pieces behind the next frames.
 
 ## What it costs
 

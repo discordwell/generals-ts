@@ -474,6 +474,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_isWaitingForOthers: boolean = false
   /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
   m_onlyShows: boolean = false
+  /** Who plays where is settled, and the map is loaded next. */
+  onMapChosen: (() => void) | null = null
   /** What else takes time at the start of a game: the loading screen still stands, and nobody waits for the first frame yet. What comes back says whether it is done. */
   onMapLoaded: (() => (() => boolean) | void) | null = null
   m_background: WindowLayout | null = null
@@ -835,6 +837,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // reset the frame counter
     this.m_frame = 0
+
+    if (!loadingSaveGame && this.m_gameMode !== GAME_SHELL) this.onMapChosen?.()
 
     // before loading the map, load the map.ini file in the same directory.
     this.loadMapINI(TheGlobalData.m_mapName)

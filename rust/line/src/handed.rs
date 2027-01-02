@@ -75,6 +75,14 @@ impl NewMission {
     }
 }
 impl Handed {
+    /// What the game begins with, and nothing that the page knows only when it has loaded the map itself
+    pub fn beginning(mut self) -> Vec<u8> {
+        (self.game, self.heights, self.takesPart, self.scripts) = Default::default();
+        (self.victoryConditions, self.frame, self.randomWords) = Default::default();
+        let mut bytes = Vec::new();
+        self.put(&mut bytes);
+        bytes
+    }
     pub fn read(mut bytes: &[u8]) -> Handed {
         let mut handed = Handed::default();
         handed.take(&mut bytes).expect("the page writes what this engine reads");

@@ -6,6 +6,7 @@
 use crate::lean::Stand;
 use crate::lent::{Lent, STANDS};
 use crate::play::Play;
+use line::{Game, Start};
 use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -72,6 +73,8 @@ struct Ahead {
 #[derive(Default)]
 struct Rules {
     play: Option<Play>,
+    /// See `Desk::expect`.
+    early: Option<Game>,
     run: Option<Run>,
     ahead: VecDeque<Ahead>,
     orders: Vec<u8>,
@@ -209,6 +212,8 @@ fn spawn(table: &Table) -> Option<Place> {
 pub struct Desk {
     rules: Place,
     table: Table,
+    /// It expects a game that has not begun for the page.
+    pub isEarly: bool,
     /// The names, as soon as the game has begun
     begun: Arc<Mutex<Option<Vec<u32>>>>,
     /// The rules go by their own clock now.
@@ -226,13 +231,14 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// See `Play::begin`. `isApart`: the rules get a thread of their own, if there is one for them, and this returns at once.
-    pub fn begin(handed: Vec<u8>, threads: usize, areForMany: bool, isApart: bool) -> Desk {
+    /// `isApart`: the rules get a thread of their own, if there is one for them, and what takes long returns at once.
+    pub fn new(isApart: bool) -> Desk {
         let table = Table::default();
         let rules = if isApart { spawn(&table) } else { None }.unwrap_or_else(|| Place::Here(Box::default()));
-        let mut desk = Desk {
+        Desk {
             rules,
             table,
+            isEarly: false,
             begun: Arc::default(),
             isFree: false,
             lent: Lent::default(),
@@ -243,14 +249,24 @@ impl Desk {
             rows: Vec::new(),
             bytes: Vec::new(),
             toldIn: 0.0,
-        };
-        let begun = desk.begun.clone();
-        desk.tell(move |rules| {
-            let play = page::rereading(|| Play::begin(&page::folders(), handed, threads, areForMany));
+        }
+    }
+    /// A game is going to begin, and the page is loading its map. What is handed over has all that it begins with, and no scripts yet.
+    pub fn expect(&mut self, handed: Vec<u8>, threads: usize) {
+        self.isEarly = true;
+        // Whoever cannot begin it says why in `begin`.
+        self.tell(move |rules| rules.early = page::rereading(|| Game::beforeItsFirstFrame(&page::folders(), Start::Handed(handed), threads)).ok())
+    }
+    /// See `Play::begin`.
+    pub fn begin(&mut self, handed: Vec<u8>, threads: usize, areForMany: bool) {
+        self.isEarly = false;
+        let begun = self.begun.clone();
+        self.tell(move |rules| {
+            let early = rules.early.take();
+            let play = page::rereading(|| Play::begin(&page::folders(), handed, threads, areForMany, early));
             let names = rules.play.insert(play).take_rows();
             *begun.lock().expect("nobody fails with it in hand") = Some(names)
         });
-        desk
     }
     pub fn has_begun(&self) -> bool {
         let has = self.begun.lock().expect("nobody fails with it in hand").is_some();

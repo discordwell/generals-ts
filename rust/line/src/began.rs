@@ -239,6 +239,14 @@ fn beginHere(rules: Rules, files: &FileSystem, mut handed: Handed, order: Order,
         None => handed.game(&rules)?,
     };
     let (mut world, rules) = startNewGame(rules, files, &mut game, order, handed.steps as u32, threads)?;
+    // See `Game::hearPage`.
+    if !handed.scripts.is_empty() {
+        knowPage(&mut world, &handed)?
+    }
+    Ok((world, rules))
+}
+/// What the page alone knows of a game that has begun here
+pub(crate) fn knowPage(world: &mut World, handed: &Handed) -> Result<(), String> {
     let broken = |error: xfer::Error| format!("what the page hands over: {}", error.0);
     world.the_mut::<saves::Kept>().know(saves::SavedGame::read(&handed.game).map_err(broken)?);
     let mut page = Begin::default();
@@ -249,7 +257,7 @@ fn beginHere(rules: Rules, files: &FileSystem, mut handed: Handed, order: Order,
     scripts.m_localPlayer = scripts.m_party.first().copied().or(page.localPlayer);
     scripts.m_isCrew = page.isCrew;
     scripts.leaveToPages();
-    Ok((world, rules))
+    Ok(())
 }
 
 /// For whoever measures: units of every kind that the player of each can build, in rows over the middle of the map, and every other row has the order to go and attack.

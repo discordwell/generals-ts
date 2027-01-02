@@ -38,9 +38,18 @@ pub fn reads(folders: &[Arc<dyn Disk>; 2]) -> Result<(), String> {
 }
 
 impl Play {
-    /// `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
-    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool) -> Play {
-        let mut game = Game::begin(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
+    /// `early`: this game, begun before the page had its map. `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
+    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool, early: Option<Game>) -> Play {
+        let begun = early.and_then(|mut game| {
+            let isIt = game.hearPage(&handed).unwrap_or_else(|error| panic!("{error}"));
+            if !isIt {
+                eprintln!("the page has loaded another game than it has said")
+            }
+            isIt.then_some(game)
+        });
+        let whole = || Game::beforeItsFirstFrame(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
+        let mut game = begun.unwrap_or_else(whole);
+        game.passFirstFrames();
         game.readRulesForBothRates();
         Play::of(game, areForMany)
     }

@@ -7,8 +7,8 @@ import { savedGame, savedRules } from './saved.ts'
 import { writeScripts } from './scripts.ts'
 import { Bytes } from './words.ts'
 
-/** As rust/line/src/handed.rs reads it. `mission`: of one that has just begun, src/rust/mission.ts. */
-export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array | null, mission: ((to: Bytes) => void) | null): Uint8Array {
+/** As rust/line/src/handed.rs reads it. `mission`: of one that has just begun, src/rust/mission.ts. `isEarly`: this engine has not loaded its map yet. */
+export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array | null, mission: ((to: Bytes) => void) | null, isEarly = false): Uint8Array {
   const isSkirmish = beginsThere(logic), isNew = isSkirmish || mission !== null
   // Who goes at the end of the next frame would still be in the file.
   if (!isNew) logic.processDestroyList()
@@ -41,7 +41,7 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
     else content(name)
   })
   to.int(logic.getFrame())
-  const scripts = isNew ? writeScripts(true) : new Uint8Array()
+  const scripts = isNew && !isEarly ? writeScripts(true) : new Uint8Array()
   to.int(scripts.length)
   to.bytes(scripts)
   to.int(...RandomValue.theGameLogicSeed)
@@ -66,7 +66,7 @@ function settingsOf(game: GameInfo): string {
 }
 
 /** A skirmish or a game against others that has just begun, or whose loading screen still stands, Rust begins by itself, and the recording of one too. All other games go over as they stand. */
-export const beginsThere = (logic: GameLogic): boolean => (logic.getFrame() === 1 || logic.m_isWaitingForOthers) && G.TheGameInfo !== null && (
+export const beginsThere = (logic: GameLogic): boolean => (logic.getFrame() === 1 || logic.m_isWaitingForOthers || logic.isLoadingMap()) && G.TheGameInfo !== null && (
   logic.isInSkirmishGame() ? G.TheGameInfo === G.TheSkirmishGameInfo : logic.isInMultiplayerGame() || logic.isInReplayGame() && G.TheRecorder!.getGameMode() !== GAME_SINGLE_PLAYER
 )
 /** So many steps of the game a second: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
