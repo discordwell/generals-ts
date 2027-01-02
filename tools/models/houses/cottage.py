@@ -1,0 +1,64 @@
+# The long farmhouse of the German maps (cbgctage01): golden half-timber under a huge red roof that bends outwards above the eaves, two rows of dormers with flowers on each side, a balcony at each end, a lower part built on at one side.
+from houses.german_parts import *
+
+H, N = (-38., 38., -24.7, 24.7), (-36.6, -.6, -35.7, -24.7)               # the house, and what is built on
+GOLD, LIME, NIGHTBLUE = rgb(172, 120, 64), rgb(252, 246, 236) * 1.12, rgb(44, 48, 84)
+LOW, HIGH_ = ((-24.2, -8.6, 8.1, 23.8), (-11.3, 0., 10.8))                # where the dormers stand, in two rows
+# What each state has suffered. walls: where they are broken down, (x, y, radius, to what height); roof: holes as (x, height, half as long, half as high) on the right R and the left L, bites at its edges; sag: how far its ridge has come down, (x, by how much); gone: dormers that are lost, loose: those that hang crooked; burnt: (x, y, z, radius)
+WOUNDS = {
+    'whole': {}, 'damaged': dict(walls=[(-38, 24.7, 6.5, 6)], roof={'R': [(1, 35.5, 6.4, 4.4), (32, 33, 4.6, 3.6), (-31, 36.5, 3.2, 2.4)], 'L': [(24.5, 31, 6, 4), (-3, 30.5, 3.6, 2.6)], 'bites': [(-40, 24, 17, 6)]}, sag=[(-40.5, 0), (-16, 2.2), (0, 6.5), (14, 5.2), (40.5, 3.4)], gone=((0., 'R'), (23.8, 'L')), loose={(8.1, 'R'): (-15, 9), (-11.3, 'R'): (11, 0), (10.8, 'R'): (-17, 5), (-8.6, 'R'): (9, 4), (8.1, 'L'): (-12, 6), (0., 'L'): (14, 0)}, burnt=[(1, -11, 33, 12), (32, -12, 31, 9), (24, 13, 28, 11), (-38, 20, 14, 10), (39, 0, 24, 8), (-22, -24, 14, 8), (18, -24, 11, 8), (-4, 20, 20, 8)]),
+    'ruin': dict(walls=[(38, 22, 8, 5), (-38, 24.7, 8, 4), (22, -24.7, 6.5, 7)], roof={'R': [(-1, 36, 9, 5.5), (26, 31, 7, 4.6), (-28, 34, 4.5, 3.4)], 'L': [(-20, 31, 7, 4.5), (6, 35, 7.5, 5), (29, 29, 5, 4)], 'bites': [(3, 0, 45.2, 7), (40, 23, 17, 9), (-40, 24, 17, 7)]}, sag=[(-40.5, 0), (-24, 5), (-5, 13.5), (9, 13), (26, 10.5), (40.5, 10.5)], gone=((0., 'R'), (0., 'L'), (23.8, 'R'), (-11.3, 'L'), (10.8, 'L')), loose={(8.1, 'R'): (-20, 12), (-11.3, 'R'): (16, 0), (10.8, 'R'): (-24, 8), (-8.6, 'R'): (14, 6), (8.1, 'L'): (-16, 8), (-8.6, 'L'): (18, 4), (-24.2, 'R'): (7, 3), (23.8, 'L'): (-12, 8)}, burnt=[(2, 0, 36, 20), (-22, 11, 30, 13), (26, -13, 28, 13), (36, 20, 14, 12), (-37, 20, 12, 12), (20, -24, 12, 12), (-30, -24, 12, 10), (-12, 24, 12, 11)])}
+
+def openings(lost=0.):
+    g = np.random.default_rng(5); glass = casement(4.6, 4.8, 3, 3); dead = lambda q: burnt_out(4.6, 4.8, 3, 3) if g.uniform() < lost else q
+    return ([hole(s, q, 4.6, 7., 4.8, dead(glass), .45) for s in (1, 3) for q in (6.3, 18.5, 30.9, 43.1)] + [hole(2, q, 4.6, 7., 4.8, dead(glass), .45) for q in BAYS] + [hole(0, q, 4.6, 7., 4.8, dead(glass), .45) for q in BAYS[3:]],
+            [hole(0, q, 4.4, 5.6, 4.2, burnt_out(4.4, 4.2, 3, 3) if g.uniform() < lost else casement(4.4, 4.2, 3, 3), .45) for q in (6., 18., 30.)])
+BAYS = [76 / 6 * (i + .5) for i in range(6)]
+def bays(long, n, top, mid, wide=4.6, tall=4.8, foot=.5):
+    """A wall of n bays: posts, in each a window with slanting beams from its upper corners to the posts"""
+    p = np.linspace(0, long, n + 1); out = framing(long, (foot, top), [(a, wide, mid, tall) for a in (p[1:] + p[:-1]) / 2], p[1:-1], .46)
+    for a, e in zip(p, p[1:]): m = (a + e) / 2; out += [(m - wide / 2 - .6, mid + tall / 2 + .7, a + .6, top - .8, .42), (m + wide / 2 + .6, mid + tall / 2 + .7, e - .6, top - .8, .42), (m, mid + tall / 2 + .6, m, top, .45)]
+    return out
+def ends(c, u, v):
+    """The beams of a gable, u from its middle"""
+    beams = [(-25, 16.2, 25, 16.2, .75), (-19.5, 20.2, 19.5, 20.2, .5), (-13.2, 29.2, 13.2, 29.2, .65), (-7.6, 35.9, 7.6, 35.9, .5)] + [(k * a, b_, k * e, f, w) for k in (1, -1) for a, b_, e, f, w in ((25, 16.2, 18.5, 21.6, .75), (18.5, 21.6, 0, 44.6, .8), (4.5, 20, 4.5, 29, .5), (8.6, 20, 8.6, 29, .5), (14.8, 16.2, 14.8, 24.8, .5), (4.5, 17, 4.5, 20, .45), (9.5, 29.2, 3, 35.9, .5), (3, 29.2, 3, 36, .45), (2.6, 36, 2.6, 40.4, .45), (18.4, 16.6, 15.2, 20, .45), (9.2, 16.6, 12.4, 20, .45))]
+    timber(c, np.ones(len(u)), u, v, beams, GOLD)
+def gable(c): stucco(LIME, seed=7)(c); ends(c, c.b, c.c)
+
+def make(house, state):
+    if state == 'rubble': return fallen()
+    w = WOUNDS[state]; hurt, ruin = state != 'whole', state == 'ruin'; tile = tiles_(rgb(106, 62, 53), 1.85, 2.5, seed=15, gaps={'damaged': .55, 'ruin': .7}.get(state, 0.)); b = House('cbgctage01', state, stucco(LIME), {'damaged': 'DAMAGE BITS03,DAMAGE BITS04', 'ruin': 'CBGCTAGE01,DAMAGE BITS03,DAMAGE BITS04'}.get(state, ''), 'HOUSECOLOR,SNDBG02,SNDBG03,SNDBG04,SNDBG1', soot=w.get('burnt', ()), points=640); b.gap = 4.4; bites = w.get('walls', ()); house_, low = openings({'damaged': .3, 'ruin': .7}.get(state, 0.)); inner = dict(low=99) if not hurt else dict(inside=gloom); half = bays(38, 3, 15.8, 7.)
+    b.walls(box(*H), (-3, 16.8), 1., house_, bites, paint=framed(sides_of(box(*H), {0: [(38 + q[0], q[1], 38 + q[2], *q[3:]) for q in half], 1: bays(49.4, 4, 15.8, 7.), 2: bays(76, 6, 15.8, 7.), 3: bays(49.4, 4, 15.8, 7.)}), stucco(LIME, seed=7), GOLD), fine=.9, **inner)
+    b.walls([(N[0], N[3]), (N[0], N[2]), (N[1], N[2]), (N[1], N[3])], (-3, 9.9), 1., [q._replace(side=1) for q in low], closed=False, paint=framed([(V(N[0], N[2]), V(1., 0), bays(36, 3, 10.3, 5.6, 4.4, 4.2)), (V(N[0], N[3]), V(0, -1.), [(0, .5, 11, .5, .55), (.5, 0, .5, 16, .5), (10.5, 0, 10.5, 11, .5), (0, 10.3, 11, 10.3, .5), (.5, 1, 10.5, 10, .45)]), (V(N[1], N[2]), V(0, 1.), [(0, .5, 11, .5, .55), (.5, 0, .5, 16, .5), (10.5, 0, 10.5, 11, .5), (0, 10.3, 11, 10.3, .5), (.5, 10, 10.5, 1, .45)])], stucco(LIME, seed=7), GOLD), fine=.9)
+    for x, n in ((N[0], V(-1., 0, 0)), (N[1], V(1., 0, 0))): b.add([face(np.array([(x, N[2], 10.4), (x, N[3], 10.4), (x, N[3], 16)]), n)], stucco(LIME, seed=7), fine=.7)
+    b.slope([(N[0] - .5, -36.1, 9.9), (N[1] + .6, -36.1, 9.9), (N[1] + .6, -24.6, 16.1), (N[0] - .5, -24.6, 16.1)], tile, edges=(0, 1, 3), **(dict(holes=[(-27, -30.6, 12.9, 4.6, 3.)] if ruin else [(-13, -30.6, 12.9, 3.4, 2.4)]) if hurt else {}))
+    since = b.now(); at = b.roofing((-40, 40), (-18.8, 18.8), (21.6, 45.2), tile, kick=(6.6, 5.4), wounds=w.get('roof', {}), r=.62)
+    # Gables, with flowers below their windows and a balcony
+    V_ = lambda s: put((s * 37.95, 0, 0), np.diag([s, s, 1.]).astype(float)); pane, tiny, leaf = casement(3.6, 4., 2, 3), casement(2.6, 2.8, 2, 2), lambda c, u, v: (c.lay(c.all, NIGHTBLUE, .7), c.__setattr__('col', c.col * (1 - .4 * np.exp(-((u - 3.1) / .15) ** 2))[:, None]), c.lay(step(.55, .35, np.minimum(u, 6.2 - u)) * 1., GOLD))
+    for s in (1, -1):
+        line = [(25, 16.2), (18.5, 21.6), (0, 44.9), (-18.5, 21.6), (-25, 16.2)]
+        b.share([panel(put((0, 0, 0), np.array([(0, 0, 1), (1, 0, 0), (0, 1, 0)], float)), line[::-1])], gable, [V_(s)], fine=.9); places = [q for q in ((-11.6, 26., 3.6, 4., pane), (11.6, 26., 3.6, 4., pane), (0., 38.2, 2.6, 2.8, tiny), (0., 24.6, 6.2, 8.4, leaf))]
+        for y, z, wide, tall, paint in places: M = V_(s) @ put((.25, y, z), np.array([(0, 0, 1), (1, 0, 0), (0, 1, 0)], float)); q = [(-wide / 2, -tall / 2), (wide / 2, -tall / 2), (wide / 2, tall / 2), (-wide / 2, tall / 2)]; b.share([panel(np.eye(4), q), rim(np.eye(4), q, .3)], (lambda p, w_, t: lambda c: p(c, c.a + w_ / 2, c.b + t / 2))(burnt_out(wide, tall, 2, 2) if ruin else paint, wide, tall), [M], fine=1.5)
+        ruin or b.flowers([V_(s) @ put((.1, y, z - tall / 2), np.array([(0, 0, 1), (1, 0, 0), (0, 1, 0)], float)) for y, z, _, tall, p in places if p is not leaf], 4.4)
+        x = s * 38; e = s * 43.3; b.box(sorted((x, e)), (-7.8, 7.8), (18.7, 19.4), GOLD * .9, w=.12, fine=.6); b.balustrade([(x, -7.5, 19.3), (e - s * .3, -7.5, 19.3), (e - s * .3, 7.5, 19.3), (x, 7.5, 19.3)], 4., boards=rgb(204, 152, 82), gap=8); [b.bar((x, y, 15.4), (e - s, y, 18.6), [(-.4, -.4), (.4, -.4), (.4, .4), (-.4, .4)], GOLD * .8, w=0, fine=.5) for y in (-6.5, 6.5)]
+    # Dormers in two rows, flowers below each
+    gone, loose = w.get('gone', ()), w.get('loose', {}); wood = lambda wide: lambda c: (stucco(LIME)(c), c.lay((np.abs(c.LN[:, 0]) > .9) * step(wide, wide + .2, np.abs(c.b)), GOLD))
+    one, two = ([b.crooked(at(x, z, k), z, ('x', loose[x, k][0]), ('y', loose[x, k][1]), down=.6) if (x, k) in loose else at(x, z, k) for x in row for k in 'LR' if (x, k) not in gone] for row, z in ((LOW, 21.9), (HIGH_, 33.9)))
+    b.shed(one, 7.2, 21.8, 27.2, .42, at.slant, tile, wood(3.2), (4.2, 24.6, 3.8, casement(4.2, 3.8, 3, 2)), over=.5, out=.7, cheek=stucco(LIME)); two and b.shed(two, 4.9, 33.8, 38., .42, at.slant, tile, wood(2.), (3., 36., 2.8, casement(3., 2.8, 2, 2)), over=.3, out=.5, cheek=stucco(LIME))
+    F = np.array([(0, 0, 1), (1, 0, 0), (0, 1, 0)], float); hurt or b.flowers([M @ put((.1, 0, 22.7), F) for M in one], 5.2); hurt or b.flowers([M @ put((.1, 0, 34.5), F) for M in two], 3.8)
+    if hurt:
+        b.sag(since, w['sag'], 21.6, 45.2); b.rooms(box(*H), .5, 9.); tiles = tiles_(tile.base * .8, 1.85, 2.5, 7, gaps=.5); lime = stucco(LIME * .8); b.litter((-38, 25, 0), (7, 6.5), 12, lime, tiles, 2., seed=2, beams=4); b.litter((16, -27, 0), (8, 4), 8, lime, tiles, 1., seed=5, beams=3)
+        if ruin: b.litter((38, 21, 0), (7, 8), 12, lime, tiles, 2.6, seed=8, slabs=3, beams=4); b.litter((21, -26, 0), (8, 5), 9, lime, tiles, 2., seed=9, beams=3); b.heap((4, 0, 12), (13, 15), 21, lambda c: b.broken(c, tiles), seed=5, n=14, fine=.8)
+    b.casts(box(-37.6, 37.6, -24.3, 24.3), (-1, 16.4)); b.casts(box(N[0] + .4, N[1] - .4, N[2] + .4, N[3] + 1), (-1, 10)); b.casts_body([[(x, 24.8, 16), (x, 18.4, 21.2), (x, .1, 44.6 - low_), (x, -.1, 44.6 - low_), (x, -18.4, 21.2), (x, -24.8, 16)] for x, low_ in ((-39.6, 0), *((x, d) for x, d in w.get('sag', ())[1:-1]), (39.6, w['sag'][-1][1] if hurt else 0))]); return b
+
+def fallen():
+    """Its long roof lies on what is left of the lower wall, broken in the middle over a heap of rubble, with dormers still on it"""
+    bites = [(38, 20, 13, 1), (-38, 24.7, 12, 1), (-6, 24.7, 12, 1), (10, -24.7, 13, 1)]; b = House('cbgctage01', 'rubble', stucco(LIME), 'CBGCTAGE01,DAMAGE BITS03,DAMAGE BITS04,MESH01,OBJECT03', soot=[(-24, 10, 14, 12), (0, -4, 12, 17), (26, 8, 16, 13), (36, -12, 8, 10), (-34, -16, 8, 10), (12, 22, 5, 12), (-22, -14, 16, 9), (24, -16, 10, 11)], points=640); house_, low = openings(1.); tile = tiles_(rgb(106, 63, 53), 1.85, 2.5, seed=15, gaps=.75); lime = stucco(LIME * .8); half = bays(38, 3, 15.8, 7.)
+    b.walls(box(*H), (-3, 9.4), 1., house_, bites, paint=framed(sides_of(box(*H), {0: [(38 + q[0], q[1], 38 + q[2], *q[3:]) for q in half], 1: bays(49.4, 4, 15.8, 7.), 2: bays(76, 6, 15.8, 7.), 3: bays(49.4, 4, 15.8, 7.)}), stucco(LIME), GOLD), inside=gloom, fine=.9); b.walls([(N[0], N[3]), (N[0], N[2]), (N[1], N[2]), (N[1], N[3])], (-3, 8.5), 1., [q._replace(side=1) for q in low], [(-8, -35.7, 7, 2)], closed=False, paint=framed([(V(N[0], N[2]), V(1., 0), bays(36, 3, 10.3, 5.6, 4.4, 4.2))], stucco(LIME), GOLD), inside=gloom, fine=.9); b.rooms(box(*H), .4)
+    b.slope([(N[0] - .5, -36.4, 8.2), (N[1] + .6, -36.4, 7.2), (N[1] + .6, -24.6, 12.4), (N[0] - .5, -24.6, 13.8)], tile, edges=(0, 1, 3), holes=[(-12, -30.6, 10.4, 5, 3.4)]); since = b.now(); at = b.roofing((-39.5, 39.5), (-20.5, 20.5), (12.8, 28.8), tile, kick=(5.6, 3.4), wounds={'R': [(-22, 22, 5, 3.4), (14, 18, 6, 4), (30, 23, 5, 3.6)], 'L': [(-26, 19, 6, 4), (-6, 22, 5, 4), (22, 21, 7, 4.4)], 'bites': [(-1, 0, 28.8, 10), (40, 22, 11, 8)]}, r=.6)
+    F = np.array([(0, 0, 1), (1, 0, 0), (0, 1, 0)], float)
+    for s in (1, -1): b.share([panel(put((0, 0, 0), F), [(-24, 9), (-20.5, 12.6), (0, 28.4), (20.5, 12.6), (24, 9)][::-1])], lambda c: (stucco(LIME)(c), ends(c, c.b, c.c * 1.2 + 9)), [put((s * 37.6, 0, 0), np.diag([s, s, 1.]).astype(float))], fine=.9)
+    hoods = [b.crooked(at(x, 13, k), 13, ('x', a), ('y', e)) for x, k, a, e in ((-25, 'R', 10, 6), (-8.6, 'L', -14, 8), (24, 'R', -8, 5), (24, 'L', 12, 7))]; b.shed(hoods, 7.2, 13, 18.4, .42, at.slant, tile, lambda c: (stucco(LIME)(c), c.lay((np.abs(c.LN[:, 0]) > .9) * step(3.2, 3.4, np.abs(c.b)), GOLD)), (4.2, 15.8, 3.8, burnt_out(4.2, 3.8, 3, 2)), over=.5, out=.7, cheek=stucco(LIME)); b.sag(since, [(-40, 0), (-20, 6), (-3, 14.5), (6, 13.5), (25, 1.5), (40, 3)], 12.8, 28.8)
+    b.heap((0, -3, 0), (14, 24), 17, lambda c: b.broken(c, tile), seed=5, n=16, fine=.9); b.heap((1, 19, 0), (12, 11), 9, lambda c: b.broken(c, tile), seed=7, n=13, fine=.9); b.litter((0, 0, 12.5), (10, 15), 12, lime, tile, 2.5, (1.6, 3.6), 11, 7, 2)
+    for i, (at_, r) in enumerate((((-38, 24, 0), (8, 7)), ((38, 18, 0), (7, 10)), ((10, -27, 0), (12, 5)), ((-36, -34, 0), (6, 5)))): b.litter(at_, r, 9, lime, tile, 1.6, seed=20 + i, beams=3)
+    b.casts(box(-37.6, 37.6, -24.3, 24.3), (-1, 9)); b.casts_body([[(x, 20, 9), (x, .1, h), (x, -.1, h), (x, -20, 9)] for x, h in ((-39, 27), (-20, 21), (-3, 13), (6, 14), (25, 26), (39, 24))]); return b
