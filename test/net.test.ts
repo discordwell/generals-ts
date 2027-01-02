@@ -736,6 +736,18 @@ test('a file goes from the host to those who lack it, over a line that loses pac
   assert.deepEqual([b, c].map(client => Buffer.compare(client!.file!.bytes ?? new Uint8Array(), map)), [0, 0])
 })
 
+test('a saved battle of many megabytes comes in seconds', () => {
+  const table = new Table(2), battle = table.world.bytes(3_000_000), [host, b] = table.robots.map(robot => robot.client)
+  host!.tell({ kind: 'set', place: GAME, name: 'mapCRC', value: 'large' })
+  table.wait(1)
+  host!.offer('large', battle)
+  table.wait(1)
+  b!.fetch('large')
+  let seconds = 0
+  for (; !b!.file?.bytes && seconds < 60; seconds++) table.wait(1)
+  assert.ok(seconds < 12, `${seconds} s`)
+})
+
 test('a file comes also when the host has it only later, takes another one in the middle, or is asked for one that he had before', () => {
   for (const way of ['later', 'another', 'before']) {
     const table = new Table(3)

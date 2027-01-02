@@ -175,7 +175,7 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
 /** So many who have not come to a saved battle are called by their names. */
 const MOST_MISSING = 5
 /** Milliseconds until the button to save can be pressed again when nothing has come. */
-const SAVES = 200_000
+const SAVES = 300_000
 const nameOfBattle = (seconds: number): string => `battle-${new Date().toLocaleDateString('sv')}-${Math.floor(seconds / 3600)}h${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}.generals`
 
 

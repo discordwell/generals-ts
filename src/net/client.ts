@@ -60,6 +60,8 @@ const CONFIRMS = 60
 const RARE_CONFIRMS = 200
 /** And as long as this machine runs all frames in time and nothing gets lost. */
 const RAREST_CONFIRMS = 500
+/** But so many bytes at once: a file is on its way, and the relay sends no more of it before it hears of these. */
+const MUCH = 0x4000
 const FEW_BEHIND = 2
 /** Milliseconds that a packet may come behind a later one. If it does not, it has been lost and comes again. */
 const OVERTAKEN = 25
@@ -133,6 +135,7 @@ export class Client implements Line, States {
   private lostFor: number = 0
   private sentAt: number = -Infinity
   private confirmedAt: number = -Infinity
+  private confirmedTo: number = 0
   private owesConfirm = false
   private readonly pings = new Map<number, number>()
   private pingId: number = 0
@@ -519,7 +522,8 @@ export class Client implements Line, States {
     while (this.losses.length > 0 && now - this.losses[0]! > LOSING) this.losses.shift()
     const more = this.up.more = this.losses.length === 0 ? 0 : this.losses.length < MANY_LOST ? 1 : 2
     const behind = this.game > 0 ? Math.max(0, Math.min(this.have, Math.floor(this.pace.time(now))) - this.hasRun) : 0
-    const confirms = line.repeats === Infinity ? CONFIRMS : more > 0 || behind > FEW_BEHIND || this.sending ? RARE_CONFIRMS : RAREST_CONFIRMS
+    const isMuch = this.down.confirmed - this.confirmedTo >= MUCH
+    const confirms = isMuch ? TICK : line.repeats === Infinity ? CONFIRMS : more > 0 || behind > FEW_BEHIND || this.sending ? RARE_CONFIRMS : RAREST_CONFIRMS
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const letters = this.up.next(now, line.most - HEAD - (this.isAnswered ? 0 : HELLO), line.repeats, count === 0)
       const isPing = now >= this.pingAt
@@ -539,6 +543,7 @@ export class Client implements Line, States {
       if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0, isBack: this.isKnown, hasStates: this.options.hasStates ?? false, fell: this.options.fell ?? null, has: this.isAsking ? { game: this.game, bytes: this.past.length, sum: this.sum } : null }
       this.owesConfirm = false
       this.sentAt = this.confirmedAt = now
+      this.confirmedTo = packet.confirmed!
       line.send(toBytes(upPacket, packet))
     }
   }

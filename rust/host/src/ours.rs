@@ -442,10 +442,13 @@ impl Ours {
         to.blob(&all[*at..all.len().min(*at + PIECE)]);
         Some((*link, std::mem::take(&mut to.0)))
     }
-    pub fn goOnGiving(&mut self, net: &Net) {
-        let Some(piece) = self.piece() else { return };
-        net.send([piece]);
-        self.gives = self.gives.take().map(|(link, of, seconds, all, at)| (link, of, seconds, all, at + PIECE)).filter(|(.., all, at)| *at < all.len())
+    /// `count` of them at once
+    pub fn goOnGiving(&mut self, net: &Net, count: u32) {
+        for _ in 0..count {
+            let Some(piece) = self.piece() else { return };
+            net.send([piece]);
+            self.gives = self.gives.take().map(|(link, of, seconds, all, at)| (link, of, seconds, all, at + PIECE)).filter(|(.., all, at)| *at < all.len())
+        }
     }
     pub fn armies(&self, net: &Net, of: &str, all: &[Army]) {
         net.send(self.known(Kind::Relay).map(|link| (link, armies(of, all))))
@@ -532,7 +535,7 @@ mod tests {
         ours.asked = Some(5);
         ours.give("abc-2", 7200, vec![1, 2, 3]);
         assert_eq!(ours.piece(), Some((5, line(15))));
-        ours.goOnGiving(&net);
+        ours.goOnGiving(&net, 1);
         assert_eq!(ours.piece(), None);
         assert_eq!(Wish::read(&line(16)), Ok(Wish::Stream { of: of(), wantsGround: true }));
         assert_eq!(ground("abc-2", &[1, 2, 3]), line(17));

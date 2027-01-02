@@ -431,7 +431,8 @@ impl Play {
                 self.ours.send(&self.net, &Entry::Ran(self.step).write())
             }
             let ran = Instant::now();
-            self.ours.goOnGiving(&self.net);
+            // As many in a second with thirty steps as with sixty
+            self.ours.goOnGiving(&self.net, self.setup.steps / self.game.rate());
             self.letters(goes, ran);
             self.lateLetters(ran);
             // The clock goes on by as much as the step has counted, which is two when there are half as many.
