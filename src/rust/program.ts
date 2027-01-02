@@ -9,8 +9,8 @@ export interface Helper {
   onMessage(hear: (message: FromHelper) => void): void
   end(): void
 }
-/** All that it ever gets. `place`: its own in the waiting room (waiting.ts). `share` is what `load` was given. */
-export interface ToHelper { module: WebAssembly.Module; memory: WebAssembly.Memory; words: string[]; environment: string[]; share: unknown; room: Int32Array; place: number }
+/** All that it ever gets. `module`: the program, or where it lies, when each thread has to compile it for itself (More.from). `place`: its own in the waiting room (waiting.ts). `share` is what `load` was given. */
+export interface ToHelper { module: WebAssembly.Module | string; memory: WebAssembly.Memory; words: string[]; environment: string[]; share: unknown; room: Int32Array; place: number }
 export type FromHelper =
   /** It waits for a thread. */
   | { kind: 'ready' }
@@ -58,6 +58,8 @@ export const textAt = (memory: WebAssembly.Memory, at: number, size: number): st
 export interface More {
   /** What the program asks of the page beside WASI, on the thread that begins it. */
   functions?: (memory: () => WebAssembly.Memory) => Functions
+  /** Where the program lies, when no two threads may share a compiled one (`fromFor` in helper.ts): each helper fetches and compiles it for itself then. */
+  from?: string | undefined
   /** What the helpers get, to make such functions themselves. It has to go through a message. */
   share?: unknown
   /** From a helper. */
@@ -70,7 +72,7 @@ export interface More {
  * `helpers`: workers that are not started before the program is, since one that waits for its threads lets nobody start a worker. A program for one thread, or none of them, runs on one.
  * What comes back has not begun yet: `main` runs it, or `initialize` makes a library ready whose functions are then called.
  */
-export async function load(module: WebAssembly.Module, system: Omit<System, 'spawn' | 'waits'>, helpers: Helper[] = [], { functions, share, onSaid = () => {}, onFailed = () => {} }: More = {}): Promise<Program> {
+export async function load(module: WebAssembly.Module, system: Omit<System, 'spawn' | 'waits'>, helpers: Helper[] = [], { functions, from, share, onSaid = () => {}, onFailed = () => {} }: More = {}): Promise<Program> {
   const importsFor = (memory: () => WebAssembly.Memory, all: System): WebAssembly.Imports => complete(module, { ...systemFor(module, memory, all), ...functions?.(memory) })
   if (!isThreaded(module)) {
     const instance = await WebAssembly.instantiate(module, importsFor(() => memory, system))
@@ -91,7 +93,7 @@ export async function load(module: WebAssembly.Module, system: Omit<System, 'spa
         onFailed(message.error)
       }
     })
-    helper.send({ module, memory, words: system.words, environment: system.environment ?? [], share, room, place })
+    helper.send({ module: from ?? module, memory, words: system.words, environment: system.environment ?? [], share, room, place })
   })))
   return { exports: instance.exports, memory, end: () => helpers.forEach(helper => helper.end()) }
 }

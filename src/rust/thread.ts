@@ -8,7 +8,7 @@ import { fail, startIn, waitFor } from './waiting.ts'
 export type FunctionsOf = (share: never, memory: () => WebAssembly.Memory, say: (letter: unknown) => void) => Functions
 
 export function serveThreads(send: (message: FromHelper) => void, functionsOf: FunctionsOf = () => ({})): (message: ToHelper) => void {
-  return ({ module, memory, words, environment, share, room, place }) => {
+  const serve = (module: WebAssembly.Module, { memory, words, environment, share, room, place }: ToHelper): void => {
     /** The last lines that it has printed as errors: a panic says there what it is. */
     const complaints: string[] = []
     const print = (line: string, isError: boolean): void => {
@@ -31,5 +31,10 @@ export function serveThreads(send: (message: FromHelper) => void, functionsOf: F
       fail(room, [...complaints, stack].join('\n'))
       send({ kind: 'failed', error: stack })
     }
+  }
+  return message => {
+    const { module } = message
+    if (typeof module !== 'string') return serve(module, message)
+    void fetch(module).then(async answer => serve(await WebAssembly.compile(await answer.arrayBuffer()), message)).catch((error: unknown) => send({ kind: 'failed', error: String(error) }))
   }
 }

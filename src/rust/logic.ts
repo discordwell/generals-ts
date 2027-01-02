@@ -18,7 +18,7 @@ import { readFog, seeThroughRust } from './fog.ts'
 import { type Letter, pageFunctions } from './functions.ts'
 import { beginsThere, handedOver, stepsOf } from './handed.ts'
 import { Kept } from './history.ts'
-import { helperFrom, mayShare, processors } from './helper.ts'
+import { fromFor, helperFrom, mayShare, processors } from './helper.ts'
 import { beginsNow, type Healer, isLeftToTypeScript, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { Lent } from './lent.ts'
 import { ScriptsHere } from './localscripts.ts'
@@ -179,7 +179,7 @@ export class RustLogic {
       const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
       try {
         return await load(module, { words: ['engine'], print }, helpers, {
-          share, onSaid: letter => logic.hears(letter as Letter), onFailed: error => logic.fails(error), functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+          from: fromFor(new URL(built.several, self.location.href)), share, onSaid: letter => logic.hears(letter as Letter), onFailed: error => logic.fails(error), functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
         })
       } catch (error) {
         for (const helper of helpers) helper.end()

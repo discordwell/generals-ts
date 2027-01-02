@@ -5,7 +5,9 @@ import { type CampaignManager, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLo
 import { isOurs } from '../src/rust/line.ts'
 import { bearsMatch } from '../src/browser/page/hostseat.ts'
 import { aboutMissions, askedFor, chooseEngine, chosenEngine, isWebKit, lackingForRust, leavesOf, USUAL, usualHere, wordForOthers } from '../src/browser/page/which.ts'
+import { fromFor } from '../src/rust/helper.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
+import { type Helper, load } from '../src/rust/program.ts'
 import { gameOf } from '../tools/fault-rust.ts'
 
 test('the address says which engine plays, in each of its words', () => {
@@ -101,4 +103,21 @@ test('a browser with WebKit has the engine in TypeScript as its usual one, and n
   assert.deepEqual([bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 2 }), bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 8, deviceMemory: 2 }), bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 8 })], [false, false, true])
   assert.deepEqual(webkit.map(agent => usualHere(agent)), ['typescript', 'typescript'])
   assert.deepEqual(others.map(agent => usualHere(agent)), others.map(() => USUAL))
+})
+
+test('in WebKit each thread compiles the engine for itself, elsewhere all have the same one', async () => {
+  // A program that is given a memory to share, and nothing else.
+  const module = new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 2, 18, 1, 3, 101, 110, 118, 6, 109, 101, 109, 111, 114, 121, 2, 3, 0, 128, 128, 4)), address = new URL('http://localhost/engine.wasm')
+  const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15', chrome = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+  const given = async (agent: string): Promise<unknown[]> => {
+    const all: unknown[] = []
+    const helper = (): Helper => {
+      let hear: Parameters<Helper['onMessage']>[0] = () => {}
+      return { send: message => { all.push(message.module); hear({ kind: 'ready' }) }, onMessage: with_ => { hear = with_ }, end() {} }
+    }
+    await load(module, { words: [], print() {} }, [helper(), helper()], { from: fromFor(address, agent) })
+    return all
+  }
+  assert.deepEqual(await given(safari), [address.href, address.href])
+  assert.deepEqual(await given(chrome), [module, module])
 })

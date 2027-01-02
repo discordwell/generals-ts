@@ -3,7 +3,7 @@
 import { type Around, helpersFor, HostMachine, type WhoPlays } from '../../host/machine.ts'
 import { filesFolder } from '../disk.ts'
 import { pageFunctions } from '../../rust/functions.ts'
-import { helperFrom } from '../../rust/helper.ts'
+import { fromFor, helperFrom } from '../../rust/helper.ts'
 import { load } from '../../rust/program.ts'
 import type { GameFile } from './folders.ts'
 import type { PageMap } from './pagemaps.ts'
@@ -43,7 +43,7 @@ function begin({ address, program, helper, share, who }: HostStart): void {
       module.catch(() => { module = null })
       const [compiled, ofMap] = await Promise.all([module, filesOf(map)]), folders = share.map((files, i) => (i === 0 ? [...files, ...ofMap] : files))
       return load(compiled, { words: ['host'], print: (line, isError) => (isError ? console.error : console.log)(`[host] ${line}`) }, Array.from({ length: helpersFor(who.threads) }, () => helperFrom(new URL(helper, self.location.href).href)), {
-        share: folders, functions: memory => pageFunctions(folders.map(files => filesFolder(files)), memory, said), onSaid: letter => said(letter as Parameters<typeof said>[0]), onFailed: failed,
+        from: fromFor(new URL(program, self.location.href)), share: folders, functions: memory => pageFunctions(folders.map(files => filesFolder(files)), memory, said), onSaid: letter => said(letter as Parameters<typeof said>[0]), onFailed: failed,
       })
     },
     pack: bytes => through(bytes, new CompressionStream('gzip')),
