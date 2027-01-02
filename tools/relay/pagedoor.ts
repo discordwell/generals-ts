@@ -105,7 +105,8 @@ export class PageDoor {
   }
   private hear(number: number, line: WebSocketLine, bytes: Uint8Array): void {
     const bundle = this.lines.get(number)
-    if (!bundle) return
+    // Before anything of it is read: what is too much costs nobody anything.
+    if (!bundle || (bundle.who && !this.may(bundle.who, bytes.length))) return
     let what = bytes
     // The first part of a packet, if it is there, says who he is.
     if (bytes[0]! & 1) {
@@ -124,8 +125,7 @@ export class PageDoor {
     }
     // One of three lines that was opened again after the others had gone: he notices, and comes anew.
     if (!bundle.who) return line.close()
-    if (bundle.isUnmet) return
-    if (this.may(bundle.who, bytes.length)) this.message(number, what)
+    if (!bundle.isUnmet) this.message(number, what)
   }
   private knows(bundle: Bundle, who: string): void {
     const others = [...this.bundles.values()].filter(other => other.who === who)
