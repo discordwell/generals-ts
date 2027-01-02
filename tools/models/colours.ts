@@ -1,9 +1,10 @@
 // Do our models' pictures come onto the card with the colours that their files have? Some twenty of them, whole and at rest, are unpacked as the game does it (src/browser/truecolours.ts) and read back, and have to be what Chromium makes of
 // them: in each of Playwright's browsers, and once more with what the real Safari does to them (safari.ts).
 //
-//     node tools/models/colours.ts [--count 20] [--serve 8123]      (without a screen: xvfb-run -a node ..., or Firefox has no WebGL)
+//     node tools/models/colours.ts [--count 20] [--serve 8123 [--once]]      (without a screen: xvfb-run -a node ..., or Firefox has no WebGL)
 //
-// With --serve the page stays, for a browser that is not Playwright's: http://localhost:8123/ says in words and in its title what it finds, after some seconds.
+// With --serve the page stays, for a browser that is not Playwright's: http://localhost:8123/ says in words and in its title what it finds, after some seconds, and so does this program. With --once it ends then. GitHub's Mac opens Safari
+// with it (.github/workflows/colours.yml).
 
 import { build } from 'esbuild'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -40,7 +41,19 @@ const compare = (seen: Seen, right: Seen): string[] => names.map((name, i) => {
   const [whole, resting, alone] = seen.rows[i]!, [as, asResting] = right.rows[i]!, off = Math.max(...resting!.parts.map((part, c) => Math.abs(part - asResting!.parts[c]!) / Math.max(asResting!.parts[c]!, 1)))
   return `${whole!.sum === as!.sum ? 'the same' : `OTHERS: ${whole!.parts} and not ${as!.parts}`}; at rest ${(100 * off).toFixed(2)} % off${off > 0.02 ? `, OTHERS: ${resting!.parts} and not ${asResting!.parts}` : ''}; the browser alone ${alone!.sum === as!.sum ? 'the same' : 'others'}   ${name}`
 })
-const server = createServer(({ url = '' }, response) => {
+const server = createServer((request, response) => {
+  const { url = '' } = request
+  if (url === '/said') {
+    return void request.setEncoding('utf8').toArray().then(parts => {
+      const said = parts.join('')
+      console.log(said)
+      response.end()
+      if (!process.argv.includes('--once')) return
+      process.exitCode = said.startsWith('all ') ? 0 : 1
+      server.close()
+      server.closeAllConnections()
+    })
+  }
   const picture = pictures[Number(url.slice(1))]
   if (url === '/colours.js') return void response.writeHead(200, { 'content-type': 'text/javascript' }).end(script)
   if (url !== '/' && picture) return void response.writeHead(200, { 'content-type': 'application/octet-stream' }).end(picture)
@@ -51,7 +64,7 @@ const server = createServer(({ url = '' }, response) => {
       const ms = at => (seen.rows.reduce((sum, row) => sum + row[at].ms, 0) / names.length).toFixed(1)
       document.title = bad ? bad + ' of ' + names.length + ' have other colours than in Chromium' : 'all ' + names.length + ' as in Chromium'
       document.querySelector('pre').textContent = [document.title, 'the second way whole, at rest: ' + seen.isSecondWay, 'ms for a picture: ' + ms(0) + ' whole, ' + ms(1) + ' at rest; the browser alone ' + ms(2) + ', ' + ms(3), ...lines].join('\\n')
-    }).catch(error => { document.title = String(error) })</script>` : ''}`)
+    }).catch(error => { document.title = document.querySelector('pre').textContent = String(error) }).then(() => fetch('/said', { method: 'POST', body: document.querySelector('pre').textContent + '\\n' + navigator.userAgent }))</script>` : ''}`)
 })
 await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))
 const address = `http://localhost:${(server.address() as AddressInfo).port}/`
