@@ -82,6 +82,28 @@ fn closed(line: &mut Single) -> Option<u8> {
     line.take().0.iter().filter_map(|bytes| Down::read(bytes).ok()?.closed).next_back()
 }
 
+/// Whoever comes to a machine that does not lead waits there, and is let in without another word when it does. One who does not say who he is is asked: the relay has led him here from another one.
+#[test]
+fn who_comes_too_early_waits_at_the_door() {
+    let mut table = Table::new();
+    let mut line = open(&table.address(), &"a".repeat(32), 0).expect("it listens");
+    line.send(&Up { ping: Some(1), ..Default::default() }.write());
+    table.run(60);
+    assert!(line.take().0.iter().any(|it| Down::read(it).is_ok_and(|it| it.anew)), "he is not asked who he is");
+    line.send(&hello(ticket(0), 1, (0, vec![chat("I am here")])));
+    let mut early = Vec::new();
+    let until = Instant::now() + Duration::from_millis(60);
+    while Instant::now() < until {
+        if let Ok(event) = table.net.events.recv_timeout(Duration::from_millis(5)) {
+            early.push(event.clone());
+            assert!(table.people.hear(&table.net, event, false).is_empty())
+        }
+    }
+    assert!(table.people.all[0].knockedAt.is_some() && closed(&mut line).is_none() && table.said.is_empty());
+    early.into_iter().for_each(|event| table.hear(event));
+    assert_eq!(table.said, ["0 comes", "0: I am here"])
+}
+
 /// Whatever somebody sends over a line of his own, and what he gets
 fn ask(table: &mut Table, text: &str) -> String {
     let mut socket = TcpStream::connect(table.net.address).expect("it listens");

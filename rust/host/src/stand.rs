@@ -43,6 +43,8 @@ const LATE: u32 = 10;
 const AGAIN: Duration = Duration::from_secs(30);
 /// For so long at once it hears only the first one.
 const BUSY: Duration = Duration::from_millis(100);
+/// So long a guest waits at the door of a machine that still hears the first one. His relay may have known earlier that that one is gone.
+const WAITS: Duration = Duration::from_millis(500);
 
 /// What comes of a match that this machine has and does not lead
 enum Followed {
@@ -384,7 +386,7 @@ impl Stand {
                     play
                 }
                 (line, found, _) => {
-                    let Leads { setup, game, before, log } = match self.follow(&net, &mut ours, line, found)? {
+                    let Leads { setup, game, before, log } = match self.follow(&net, &mut ours, line, found, &mut early)? {
                         Followed::Leads(leads) => *leads,
                         Followed::Over(_) if isOnce => return Ok(()),
                         Followed::Over(next) => {
@@ -392,7 +394,9 @@ impl Stand {
                             continue;
                         }
                     };
-                    Play::new(net, ours, setup, game, Some(before), log, self.place())
+                    let mut play = Play::new(net, ours, setup, game, Some(before), log, self.place());
+                    early.drain(..).for_each(|event| play.hear(event));
+                    play
                 }
             };
             let mut end;
@@ -575,7 +579,8 @@ impl Stand {
     }
 
     /// Plays along until the match is over or this machine's turn.
-    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>)>) -> Result<Followed, String> {
+    /// `early`: what those guests have said who are here when it is.
+    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>)>, early: &mut Vec<Event>) -> Result<Followed, String> {
         let mut beside: Option<Beside> = None;
         // What this machine has had when it came out otherwise than the first one
         let mut parted: Option<Follower> = None;
@@ -604,7 +609,7 @@ impl Stand {
             own.savedAt = own.follower.step;
             beside = Some(own)
         }
-        let (mut heardAt, mut triedAt, mut knockedAt) = (Instant::now(), Instant::now(), Instant::now());
+        let (mut heardAt, mut triedAt, mut knockedAt, mut earlyAt) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
         let mut comes: Option<Receiver<Line>> = None;
         loop {
             let (mut isSilent, began) = (true, Instant::now());
@@ -700,7 +705,14 @@ impl Stand {
             ours.tell(net, Stands::default());
             while let Ok(event) = net.events.try_recv() {
                 match ours.hear(net, event) {
-                    Heard::Other(event) => drop(own.people.hear(net, event, false)),
+                    Heard::Other(event) if early.len() < MOST_EARLY => {
+                        if early.is_empty() {
+                            earlyAt = Instant::now()
+                        }
+                        early.push(event.clone());
+                        own.people.hear(net, event, false);
+                    }
+                    Heard::Other(_) => {}
                     // Both of them follow, and nobody leads: each of the two has to hear it.
                     Heard::Friend(_) => ours.sendAway(net),
                     Heard::Wish(wish) => match ofFollower(wish, &own.follower.setup, line.is_none()) {
@@ -721,6 +733,9 @@ impl Stand {
             }
             std::thread::sleep(Duration::from_millis(2));
             if !isSilent {
+                if earlyAt.elapsed() > WAITS {
+                    turnAway(net, early)
+                }
                 continue;
             }
             if line.is_none() {

@@ -10,6 +10,7 @@ import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
 import { type Free, fromMachine, toMachine } from '../../src/net/machines.ts'
 import { BROUGHT, type FromPage, fromPage, LANES, LARGE_PIECE, MOST_KEPT, MOST_SAID, PAGE_HOST, SAVED, type ToPage, toPage } from '../../src/net/pagehost.ts'
 import type { Hears, Way } from './called.ts'
+import type { Far, FromFar } from './goeson.ts'
 import { PageDoor, stamped } from './pagedoor.ts'
 import { type Kept, Played, playedIn } from './played.ts'
 import { WebSocketLine } from './websocket.ts'
@@ -178,7 +179,10 @@ export class PageMatch implements Way {
   get weight(): number { return this.size + (this.page?.backlog ?? 0) + (this.second?.backlog ?? 0) }
 
   /** A machine elsewhere greets its guests itself. Here `take` does. */
-  lead(guest: Socket): void { guest.destroy() }
+  lead(_: (host: string) => Buffer, from: FromFar): Far {
+    setTimeout(() => from.gone())
+    return { send() {}, close() {} }
+  }
   /** The line of a guest, which ends here. `name`: the one that his page has made for it, with the number of it behind */
   take(request: IncomingMessage, socket: Socket, head: Buffer, name: string): void {
     if (this.isOver) return void socket.destroy()

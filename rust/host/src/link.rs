@@ -19,6 +19,7 @@ impl Link {
         self.isKnown.store(true, Relaxed)
     }
 }
+#[derive(Clone)]
 pub enum Event {
     Opened {
         link: Link,

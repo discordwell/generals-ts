@@ -12,6 +12,7 @@ import { type Free, type FromMachine, fromMachine, type Machines, type Match, PI
 import type { Names, Streams } from '../../src/net/streaming.ts'
 import { withoutSet } from '../../src/net/record.ts'
 import { Called, type Hears, type Way } from './called.ts'
+import { type Far, type FromFar, leadOn } from './goeson.ts'
 import { PageMatch, type Pages } from './pages.ts'
 import type { WebSocketLine } from './websocket.ts'
 
@@ -71,24 +72,16 @@ class Addressed implements Way {
   }
   get isHere(): boolean { return /^(localhost|127\.[\d.]+|\[::1\])$/.test(this.url.hostname) }
   say(bytes: Uint8Array): void { if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(bytes as Uint8Array<ArrayBuffer>) }
-  lead(guest: Socket, first: (host: string) => Buffer): void {
+  lead(first: (host: string) => Buffer, from: FromFar): Far {
     const { hostname, port, protocol, host } = this.url
     const isSecure = protocol === 'wss:'
     const to = { host: hostname, port: Number(port) || (isSecure ? 443 : 80), timeout: REACHED }
     const line = isSecure ? connectSecurely({ ...to, servername: hostname }) : connectPlain(to)
-    const end = (): void => {
-      line.destroy()
-      guest.destroy()
-    }
-    for (const side of [line, guest]) side.on('error', end).on('close', end)
-    line.once('timeout', end)
-    line.once(isSecure ? 'secureConnect' : 'connect', () => {
-      line.setTimeout(0)
-      line.setNoDelay(true)
-      line.write(first(host))
-      guest.pipe(line)
-      line.pipe(guest)
-    })
+    line.write(first(host))
+    line.setNoDelay(true)
+    line.on('error', () => line.destroy()).on('close', () => from.gone()).on('data', (piece: Buffer) => from.came(piece)).once('timeout', () => line.destroy())
+    line.once(isSecure ? 'secureConnect' : 'connect', () => line.setTimeout(0))
+    return { send: bytes => void line.write(bytes), close: () => void line.destroy() }
   }
   close(): void {
     this.isClosed = true
@@ -225,6 +218,10 @@ class Pair {
   /** When both say so the one with the people is right: the other one has had no line, and has not heard yet that they have gone on without it. */
   leads(match: string): Machine | undefined {
     return this.machines.filter(({ state }) => state?.match === match).sort((a, b) => b.state!.here - a.state!.here)[0]
+  }
+  /** Where a guest goes on whose line to this one has broken off. It says itself when it is gone, and then the other one leads in a moment. */
+  behind(last: Machine): Machine {
+    return last.state ? last : this.machines.find(machine => machine !== last && !machine.isQuiet) ?? last
   }
   /**
    * Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. And one that has just led it and no longer does has begun anew,
@@ -456,7 +453,13 @@ export class PlayingMachines implements Machines, Streams {
     const kept = ['upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version'].map(name => `${name}: ${String(headers[name] ?? '').slice(0, 200)}\r\n`)
     socket.setNoDelay(true)
     socket.setTimeout(0)
-    machine.way.lead(socket, host => Buffer.concat([Buffer.from(`GET /play/${name} HTTP/${httpVersion}\r\nhost: ${host}\r\n${kept.join('')}x-forwarded-for: ${address}\r\n\r\n`), head]))
+    const first = (host: string): Buffer => Buffer.concat([Buffer.from(`GET /play/${name} HTTP/${httpVersion}\r\nhost: ${host}\r\n${kept.join('')}x-forwarded-for: ${address}\r\n\r\n`), head])
+    let last: Machine | null = null
+    leadOn(socket, first, () => {
+      const to = last ? this.pairOf(match!)?.behind(last) : machine, isOther = last !== null && to !== last
+      last = to ?? null
+      return to ? { leads: (first, from) => to.way.lead(first, from), isOther } : null
+    })
     return true
   }
 

@@ -3,23 +3,21 @@
 // This relay knows of it only the checksum of its secret. So there is nothing on the relay that would let anybody be a machine, and the key with which one steers a machine never leaves that one.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { Socket } from 'node:net'
+import type { Far, FromFar } from './goeson.ts'
 import type { WebSocketLine } from './websocket.ts'
 
 /** What stands before each message on the first line: what the relay and the program that plays say to each other (src/net/machines.ts), that a guest waits under this number, only that the relay is there, and that the program has ended, so that its guests need not wait until its last word is old. */
 export const SAID = 0, GUEST = 1, THERE = 2, GONE = 3
 /** Milliseconds: so long a guest waits for the line to the machine, and so often the machine hears that the relay is there. */
 const COMES = 5000, TELLS = 2000
-/** So much may wait for a guest whose line takes nothing. */
-const WAITING = 1 << 20
 
 /** How a relay reaches a machine, whoever of the two has called the other. */
 export interface Way {
   /** It is this computer. */
   readonly isHere: boolean
   say(bytes: Uint8Array): void
-  /** Leads the line of a guest there. `first` makes what goes there before all that he says, for a machine of this name. */
-  lead(guest: Socket, first: (host: string) => Buffer): void
+  /** A line there for a guest. `first` makes what goes there before all that he says, for a machine of this name. */
+  lead(first: (host: string) => Buffer, from: FromFar): Far
   close(): void
 }
 export interface Hears {
@@ -72,27 +70,39 @@ export class Called implements Way {
   comes(number: string, line: WebSocketLine): void { this.guests.get(number)?.(line) }
 
   say(bytes: Uint8Array): void { this.line?.send(Buffer.concat([Uint8Array.of(SAID), bytes])) }
-  lead(guest: Socket, first: (host: string) => Buffer): void {
+  lead(first: (host: string) => Buffer, from: FromFar): Far {
     const number = randomBytes(16), name = number.toString('hex')
-    const forget = (): void => {
+    let near: WebSocketLine | null = null, isOver = false
+    const waits: Buffer[] = []
+    const over = (): void => {
       clearTimeout(late)
       this.guests.delete(name)
+      if (isOver) return
+      isOver = true
+      near?.close()
+      from.gone()
     }
-    const late = setTimeout(() => guest.destroy(), COMES)
-    guest.on('error', () => guest.destroy()).on('close', forget)
-    if (!this.line) return void guest.destroy()
+    const late = setTimeout(over, this.line ? COMES : 0)
     this.guests.set(name, line => {
-      forget()
+      clearTimeout(late)
+      this.guests.delete(name)
+      if (isOver) return line.close()
+      near = line
       line.isOurs = true
       line.send(first('machine'))
-      line.onGone = () => guest.destroy()
-      line.onMessage = bytes => {
-        guest.write(bytes.slice())
-        if (guest.writableLength > WAITING) guest.destroy()
-      }
-      guest.on('data', (piece: Buffer) => line.send(piece)).on('close', () => line.close())
+      for (const bytes of waits.splice(0)) line.send(bytes)
+      line.onGone = over
+      line.onMessage = bytes => from.came(Buffer.from(bytes))
     })
-    this.line.send(Buffer.concat([Uint8Array.of(GUEST), number]))
+    this.line?.send(Buffer.concat([Uint8Array.of(GUEST), number]))
+    return {
+      send: bytes => near ? near.send(bytes) : void waits.push(Buffer.from(bytes)),
+      close() {
+        isOver = true
+        clearTimeout(late)
+        near?.close()
+      },
+    }
   }
   close(): void {
     clearInterval(this.clock)

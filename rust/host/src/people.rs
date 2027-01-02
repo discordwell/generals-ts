@@ -361,7 +361,7 @@ impl People {
         self.end(net, who, Closed::Elsewhere);
         self.bundles.values_mut().filter(|it| it.who == Some(who)).for_each(|it| it.who = None)
     }
-    /// What comes from a guest. `leads`: whether this program plays the match. If not he is only counted, and shall come again.
+    /// What comes from a guest. `leads`: whether this program plays the match. If not he is only counted.
     pub fn hear(&mut self, net: &Net, event: Event, leads: bool) -> Vec<Said> {
         match event {
             Event::Opened { link, path } => {
@@ -419,9 +419,11 @@ impl People {
         let mut all = Vec::new();
         let mut who = self.bundles.get(&name).and_then(|it| it.who);
         if who.is_none() {
-            // One of three lines that was opened again after the others had been forgotten here: he notices, and comes anew.
+            // One of three lines that was opened again after the others had been forgotten here, or the relay has led him here from a machine that is gone: he says anew who he is.
             let Some(hello) = up.hello else {
-                self.close(net, link);
+                if leads {
+                    net.send([(link, Down { anew: true, ..Default::default() }.write())])
+                }
                 return Vec::new();
             };
             let Some(found) = self.find(&hello.ticket) else {
@@ -432,9 +434,12 @@ impl People {
                 self.refuse(net, link, Closed::Over);
                 return Vec::new();
             }
+            // Whoever follows keeps what he says, for when it leads: `Stand::follow`.
             if !leads {
                 self.all[found].knockedAt = Some(at);
-                self.refuse(net, link, Closed::Later);
+                if let Some((.., line)) = self.links.get(&link) {
+                    line.know()
+                }
                 return Vec::new();
             }
             // Without a word he comes again a little later.
