@@ -8,6 +8,8 @@ import type { Beside, Chosen, GameNames, Kind } from './words.ts'
 
 /** A map as it lies in the player's own game. `isHere`: what was made of it has its numbers, since it was opened from there. */
 export interface Origin { readonly path: string; readonly bytes: Uint8Array; readonly beside: readonly Beside[]; readonly isHere: boolean }
+/** Whose a map is. `origin`: that of the game out of which somebody has made it, also when he has it from a file, and then only what he has changed goes out. `stays`: why it cannot go out at all, or ''. */
+export interface Whose { readonly origin: Origin | null; readonly stays: string }
 /** What somebody has clicked on for a panel */
 export interface Answer { thing: Thing | null; area: Area | null; x: number; y: number }
 
@@ -32,8 +34,9 @@ export interface Desk {
   /** This map as it lies in the browser, and the place where all his maps lie. Null: this browser keeps nothing. */
   readonly kept: OnShelf
   readonly shelf: Shelf | null
-  /** The map of the game out of which somebody has made this one, also when he has it from a file. Null: it is his own. */
-  originOf(on: OnShelf, map: MapData): Promise<Origin | null>
+  /** Begins to look at the maps of both games, which takes some seconds the first time: whoseIs() needs them. */
+  knowTheirs(): void
+  whoseIs(on: OnShelf, map: MapData): Promise<Whose>
   /** Another one of his in the place of this one, with the same tab */
   openMap(id: string): Promise<void>
   /** One line below the map */

@@ -351,17 +351,6 @@ export function alignedTo(old: MapData, now: MapData): MapData {
   for (const list of LISTS) Object.assign(made, { [list]: new Map([...now[list].values()].map(one => [numberOf(one.id), { ...one, id: numberOf(one.id), ...'side' in one && { side: numberOf(one.side as number) }, ...'folder' in one && { folder: one.folder === 0 ? 0 : numberOf(one.folder as number) } }])) })
   return made
 }
-/** Whether somebody has made the one map out of the other: a third of its things stand where they stood, or half of its slopes are the same. */
-export function isMadeOf(old: MapData, now: MapData): boolean {
-  if (old.ground.width !== now.ground.width || old.ground.height !== now.ground.height) return false
-  const placeOf = ({ name, x, y }: Thing): string => `${name} ${Math.round(x)} ${Math.round(y)}`, places = new Set([...now.things.values()].map(placeOf)), { heights } = old.ground, its = now.ground.heights
-  let same = 0, slopes = 0
-  for (let n = 1; n < heights.length; n++) if (heights[n] !== heights[n - 1]) {
-    slopes++
-    if (heights[n] === its[n] && heights[n - 1] === its[n - 1]) same++
-  }
-  return [...old.things.values()].filter(thing => places.has(placeOf(thing))).length * 3 > old.things.size || same * 2 > slopes
-}
 
 /** The way from one to the other as a deed of the editor, for a map that is opened there again */
 export function deedFor(was: MapData, is: MapData): Change[] {

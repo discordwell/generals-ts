@@ -91,7 +91,7 @@ const html = (art: readonly string[], script = 'page.js', { source } = origin())
     .replaceAll('%SOURCE%', source).replaceAll('%HOME%', home()).replace('%ART%', art.join(' ')).replace('src="page.js"', `src="${script}"`)
 }
 
-const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), host: join(page, 'hostworker.ts'), waits: join(page, 'waitsworker.ts') }
+const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), host: join(page, 'hostworker.ts'), waits: join(page, 'waitsworker.ts'), alike: join(page, 'edit/alikeworker.ts') }
 /** The window of a stream (docs/streaming.md): a page of its own, at /SIGN/stream, for the browsers of streaming programs too. */
 const STREAM = { script: join(root, 'src/browser/stream/main.ts'), html: join(root, 'src/browser/stream/stream.html') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
@@ -99,10 +99,10 @@ const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; host?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
+interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; alike?: string; host?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.host ? { worker: names.host, program: names.several, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), ALIKE: JSON.stringify(names.alike ?? 'alike.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.host ? { worker: names.host, program: names.several, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
 /** rust/hostpage: the engine in Rust as `web` has it, and with it a page can work the match of its room out for all (docs/hosted.md, "The computer of a player"). Nobody has it who has not built it: `rust/x wasm hostpage`. */
@@ -262,7 +262,7 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   }
   const drawing = built('drawpage'), crate = drawing && writeProgram('drawing', drawing[0]!)
   const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net'), art: await write('art', ENTRIES.art, {}) } : {}
-  const names: Names = { ...own, search: await write('search', ENTRIES.search, {}), line: await write('line', ENTRIES.line, {}), waits: await write('waits', ENTRIES.waits, {}), picture: await write('picture', ENTRIES.picture, own) }
+  const names: Names = { ...own, search: await write('search', ENTRIES.search, {}), line: await write('line', ENTRIES.line, {}), waits: await write('waits', ENTRIES.waits, {}), alike: await write('alike', ENTRIES.alike, {}), picture: await write('picture', ENTRIES.picture, own) }
   if (rust) {
     Object.assign(names, { build: hashOf(rust[0]!), one: writeProgram('engine', rust[0]!), several: writeProgram(hosts ? 'plays' : 'threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })
     names.rust = await write('rust', RUST_ENTRIES.rust, names)

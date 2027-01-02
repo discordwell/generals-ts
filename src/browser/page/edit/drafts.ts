@@ -27,5 +27,7 @@ export const dropDraft = async (id: string): Promise<void> => void (await done((
 
 /** A pack for the page beside this one: `?pack=mine&try=1` takes it from here. */
 const TRIED = 'pack'
-export const keepTried = async (pack: Uint8Array<ArrayBuffer>): Promise<void> => void (await done((await store('tried', 'readwrite')).put(pack, TRIED)))
-export const tried = async (): Promise<Uint8Array<ArrayBuffer> | null> => await done((await store('tried', 'readonly')).get(TRIED) as IDBRequest<Uint8Array<ArrayBuffer> | undefined>) ?? null
+/** `staysHere`: it has maps that cannot go out to others, and a room would give it to everybody in it. */
+export interface Tried { readonly file: Uint8Array<ArrayBuffer>; readonly staysHere: boolean }
+export const keepTried = async (pack: Tried): Promise<void> => void (await done((await store('tried', 'readwrite')).put(pack, TRIED)))
+export const tried = async (): Promise<Tried | null> => await done((await store('tried', 'readonly')).get(TRIED) as IDBRequest<Tried | undefined>) ?? null

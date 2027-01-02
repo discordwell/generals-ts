@@ -16,6 +16,7 @@ export interface Opened {
 
 /** The game's own, which are the same in each language. The second INIZH.big of some editions is never opened. */
 const OWN = /^(zh_generals\/)?(audio|gensec|ini|maps|music|patch|patchdata|patchini|patchwindow|shaders|speech|terrain|textures|w3d|window)(zh)?\.big$|^data\/ini\/inizh\.big$/i
+export const isOwn = ({ path }: GameFile): boolean => OWN.test(path)
 /** Names as the shops give them. Mods begin with a sign or a number, to stand before all others. */
 const PLAIN_NAME = /^(zh_generals\/)?(w3d)?[a-z]+\.big$/i
 /** INI files that say how something looks, reads or sounds. All others have rules, and a room compares them. */
@@ -36,7 +37,7 @@ async function headOf(source: GameFile['source'], length: number): Promise<Uint8
   const answer = await fetch(`${source}?0-${length}`)
   return new Uint8Array(answer.ok ? await answer.arrayBuffer() : new ArrayBuffer(0))
 }
-async function tableOf({ source, size }: GameFile): Promise<BigEntry[] | null> {
+export async function tableOf({ source, size }: GameFile): Promise<BigEntry[] | null> {
   for (let length = Math.min(HEAD, size); length > 0; length = Math.min(4 * length, size)) {
     const bytes = await headOf(source, length)
     let isLonger = false

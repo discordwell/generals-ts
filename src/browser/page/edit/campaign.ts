@@ -15,7 +15,7 @@ import { SORTS } from '../../../packs/assets.ts'
 import { saveFile } from '../../desktop-page.ts'
 import { pictureFor } from '../brand.ts'
 import { type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
-import { allDrafts, dropDraft, keepDraft, keepTried } from './drafts.ts'
+import { allDrafts, dropDraft, keepDraft, keepTried, type Tried } from './drafts.ts'
 import { check, choice, field, make, press, text, wear } from './look.ts'
 import type { OnShelf, Shelf } from './shelf.ts'
 
@@ -104,6 +104,7 @@ class CampaignTab implements Panel {
   constructor(desk: Desk) {
     this.desk = desk
     wear('saga', STYLE)
+    desk.knowTheirs() // So that it is done when he saves.
     void this.load()
   }
   redraw(): void { this.draw() }
@@ -207,33 +208,47 @@ class CampaignTab implements Panel {
     this.draft = null
     await this.load()
   }
-  /** As one file, or null with what is wrong */
-  private async pack(draft: Draft): Promise<Uint8Array<ArrayBuffer> | null> {
-    const maps = new Map<string, MapFolder>(), { shelf, kept, doc } = this.desk
+  /** As one file, or null with what is wrong. A map that cannot go out to others is wrong only there: he himself may play it. */
+  private async pack(draft: Draft, isForOthers: boolean): Promise<Tried | null> {
+    const maps = new Map<string, MapFolder>(), stay: Said[] = [], { shelf, kept, doc } = this.desk
     for (const id of new Set(draft.missions.map(({ map }) => map))) {
       const found = id === kept.id ? { on: kept, map: doc.map } : await mapOnShelf(shelf!, id, this.desk.isGenerals)
       if (!found) continue
-      const origin = await this.desk.originOf(found.on, found.map)
-      maps.set(id, { title: found.on.title, files: folder => filesOf(found.on, found.map, origin, folder, this.desk.isGenerals) })
+      const { origin, stays } = await this.desk.whoseIs(found.on, found.map)
+      if (stays !== '') stay.push({ file: draft.missions.find(({ map }) => map === id)!.name, line: 1, text: stays })
+      maps.set(id, { title: found.on.title, files: folder => filesOf(found.on, found.map, stays === '' ? origin : null, folder, this.desk.isGenerals) })
     }
     const lost = draft.missions.filter(({ map }) => !maps.has(map)).map(({ name }): Said => ({ file: name, line: 1, text: 'its map is no longer in this browser' }))
     const { files, mistakes } = packOfDraft(draft, maps)
-    this.mistakes = [...lost, ...draft.author === '' ? [{ file: 'By', line: 1, text: 'who has made it? Write your name.' }] : [], ...mistakes.filter(({ text }) => !/says no author/.test(text) && (lost.length === 0 || !/there is no folder/.test(text)))]
+    this.mistakes = [...isForOthers ? stay : [], ...lost, ...draft.author === '' ? [{ file: 'By', line: 1, text: 'who has made it? Write your name.' }] : [], ...mistakes.filter(({ text }) => !/says no author/.test(text) && (lost.length === 0 || !/there is no folder/.test(text)))]
     this.draw()
-    return this.mistakes.length === 0 ? packFile(files) : null
+    this.left.querySelector('.wrong')?.scrollIntoView({ block: 'nearest' })
+    return this.mistakes.length === 0 ? { file: packFile(files), staysHere: stay.length > 0 } : null
+  }
+  /** The first time it takes some seconds, and whatever goes wrong is said. */
+  private async making(draft: Draft, isForOthers: boolean): Promise<Tried | null> {
+    this.desk.say('Looking at its maps')
+    try {
+      const pack = await this.pack(draft, isForOthers)
+      this.desk.say('')
+      return pack
+    } catch (error) {
+      this.desk.say(`The campaign could not be made: ${(error as Error).message}`, true)
+      return null
+    }
   }
   private async save(): Promise<void> {
-    const { draft } = this, file = draft && await this.pack(draft)
-    if (!draft || !file) return
-    saveFile(`${pathName(draft.name, 'campaign')}.zip`, new Blob([file], { type: 'application/zip' }))
+    const { draft } = this, pack = draft && await this.making(draft, true)
+    if (!draft || !pack) return
+    saveFile(`${pathName(draft.name, 'campaign')}.zip`, new Blob([pack.file], { type: 'application/zip' }))
     this.keep({ ...draft, version: draft.version + 1 })
     this.desk.say('Whoever opens this file with ?pack=mine behind the address of the page can play it. docs/pack-brand.md says how it gets an address.')
   }
   private async play(): Promise<void> {
     // Who has not clicked a moment ago may open no other page, so it is opened first.
-    const page = open('about:blank'), file = this.draft && await this.pack({ ...this.draft, author: this.draft.author || 'you' })
-    if (!file || !page) return page?.close()
-    await keepTried(file)
+    const page = open('about:blank'), pack = this.draft && await this.making({ ...this.draft, author: this.draft.author || 'you' }, false)
+    if (!pack || !page) return page?.close()
+    await keepTried(pack)
     page.location.href = new URL('?pack=mine&try=1', location.href).href
   }
 

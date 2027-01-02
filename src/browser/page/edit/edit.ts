@@ -1,6 +1,5 @@
 // The editor of maps and missions, on the page: what lies around the map. The document is here, with its undo (src/editor/doc.ts), and every deed goes from here to the worker that shows the map (stage.ts), or comes from there when a tool has done it.
 
-import { isMadeOf } from '../../../editor/changes.ts'
 import { COUNTRIES, type CountryName, countryOf, isCountry } from '../../../editor/countries.ts'
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
@@ -15,13 +14,16 @@ import { unpackFile } from '../../../packs/pack.ts'
 import { saveFile } from '../../desktop-page.ts'
 import { PackPlace } from '../packs.ts'
 import type { Link } from '../../link.ts'
-import { type Answer, type Desk, folderOf, type Origin, type Panel, type PanelKind } from './desk.ts'
+import { type Games, NAMES } from '../folders.ts'
+import type { TheirMap } from './alikeworker.ts'
+import { type Answer, type Desk, folderOf, type Origin, type Panel, type PanelKind, type Whose } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
 import { newMap } from '../../../editor/newmap.ts'
 import { HAPPENS } from './happens.ts'
 import { LessonCard } from './lessoncard.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
+import { Theirs } from './theirs.ts'
 import type { Beside, Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
 
 const NOBODY: Chosen = { things: [], areas: [] }
@@ -78,8 +80,13 @@ export class Editor implements Desk {
   private wanted = ''
   private asks: ((answer: Answer | null) => void) | null = null
 
-  constructor(link: Link, canvas: HTMLCanvasElement, isGenerals: boolean) {
+  private declare readonly games: Games
+  /** From the first question on */
+  private theirs: Theirs | null = null
+
+  constructor(link: Link, canvas: HTMLCanvasElement, isGenerals: boolean, games: Games) {
     this.isGenerals = isGenerals
+    this.games = games
     this.link = link
     this.canvas = canvas
     dress()
@@ -95,6 +102,7 @@ export class Editor implements Desk {
   end(): void {
     this.ended.abort()
     this.stop()
+    this.theirs?.end()
     this.root.remove()
   }
   private tell(words: ToStage): void { this.link.send('edit', words) }
@@ -230,15 +238,29 @@ export class Editor implements Desk {
       this.tell({ do: 'read', path: entry.path })
     }) : null
   }
-  async originOf(on: OnShelf, map: MapData): Promise<Origin | null> {
-    if (on.isOfGame) return { ...on, isHere: true }
-    const { border, width, height, sizes } = map.ground, [size = { x: width - 2 * border, y: height - 2 * border }] = sizes
-    for (const { path, isOfGame, size: its } of this.lists.maps) {
-      if (!isOfGame || its && (Math.abs(its[0] - size.x * 10) > 10 || Math.abs(its[1] - size.y * 10) > 10)) continue
-      const found = await this.mapOfGame(folderOf(path))
-      if (found && isMadeOf(readMap(found.bytes, [], this.isGenerals), map)) return { ...found, isHere: false }
+  knowTheirs(): void { this.theirs ??= new Theirs(this.games) }
+  async whoseIs(on: OnShelf, map: MapData): Promise<Whose> {
+    this.knowTheirs()
+    const theirs = this.theirs!, file = writeMap(map), { width, height } = map.ground
+    const stays = ({ game, folder }: TheirMap, more = ''): string => `Its map has too much of “${titleOf(folder)}” from ${NAMES[game]} in it, which is Electronic Arts': you can play it here, but it cannot go out to others.${more}`
+    const entryOf = (folder: string): MapEntry | undefined => this.lists.maps.find(({ path, isOfGame }) => isOfGame && folderOf(path).toLowerCase() === folder.toLowerCase()), titleOf = (folder: string): string => entryOf(folder)?.title ?? folder
+    let origin: Origin | null = on.isOfGame ? { ...on, isHere: true } : null
+    if (!origin) {
+      const behind = await theirs.behind(file), [nearest] = behind
+      for (const { folder } of behind) {
+        const found = await this.mapOfGame(folder)
+        if (!found) continue
+        const { ground } = readMap(found.bytes, [], this.isGenerals)
+        if (ground.width !== width || ground.height !== height) continue // Changes are those of a map that has kept its size.
+        origin = { ...found, isHere: false }
+        break
+      }
+      if (nearest && !origin) return { origin, stays: stays(nearest, entryOf(nearest.folder) ? ` Change “${titleOf(nearest.folder)}” from the list of your maps instead, and only your changes go out.` : '') }
+      if (!origin) return { origin, stays: '' }
     }
-    return null
+    // What he has changed goes out, and that may be another map of theirs.
+    const [other] = await theirs.behind(file, origin.bytes)
+    return { origin, stays: other ? stays(other) : '' }
   }
   async openMap(id: string, tab: PanelKind | null = this.panel?.kind ?? null): Promise<void> {
     const map = (await this.shelf?.all())?.find(one => one.id === id)

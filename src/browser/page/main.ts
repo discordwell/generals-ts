@@ -97,7 +97,7 @@ function ownPack(): OwnPack {
     showPack()
   }
   // From the editor: what somebody tries out there
-  if (new URLSearchParams(location.search).has('try')) void tried().then(file => file && own.take(() => unpackFile(file)))
+  if (new URLSearchParams(location.search).has('try')) void tried().then(pack => pack && own.take(() => unpackFile(pack.file), pack.staysHere))
   return own
 }
 function showPack(): void {
@@ -340,7 +340,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
     toStage(false)
     return say(pack!.why || `${pack!.shelf?.name ?? pack!.address} did not come. Press the button once more.`)
   }
-  play({ isGenerals, ...(isEditor ? { edit: true } : { rooms: await openRooms(fell) }), ...(isBlind && { isCardIdle: true }) })
+  play({ isGenerals, ...(isEditor ? { edit: true } : { rooms: pack instanceof OwnPack && pack.staysHere ? null : await openRooms(fell) }), ...(isBlind && { isCardIdle: true }) })
 }
 
 /** The pack of this page, once it is here */
@@ -537,7 +537,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     hasBegun = true
     rememberRead(read, start.isGenerals)
     input?.refit()
-    if (start.edit) editor = new Editor(link, canvas, start.isGenerals ?? false)
+    if (start.edit) editor = new Editor(link, canvas, start.isGenerals ?? false, start)
     if (DEVELOPMENT) Object.assign(window, { editor })
   })
   // What this game has asked the engine in Rust for and nobody has written yet. It stands in the corner for whoever works on it, and for a player in the file of a fault alone.

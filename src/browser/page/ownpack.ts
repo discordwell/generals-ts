@@ -64,6 +64,8 @@ export function dropped(items: readonly DataTransferItem[]): Promise<Source | nu
 
 export class OwnPack extends PackPage {
   private source: Source | null = null
+  /** It is tried out of the editor, and cannot go out to others: so the game has no rooms. */
+  staysHere = false
   /** The page shows it: main.ts */
   onShown = (): void => {}
   constructor() { super('mine') }
@@ -72,8 +74,9 @@ export class OwnPack extends PackPage {
     shown()
   }
 
-  async take(source: Source): Promise<void> {
+  async take(source: Source, staysHere = false): Promise<void> {
     this.source = source
+    this.staysHere = staysHere
     await this.read(true)
   }
   /** Null when it cannot be played, and then he reads why. */
