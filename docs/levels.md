@@ -37,7 +37,7 @@ It gives the orders that a player can give, at most once a second to one and the
 - It raids (`raids.rs`): a few quick ones go for what an enemy lives on where he leaves it open.
 - When it knows no building of an enemy any more, its soldiers part and look through the whole map.
 
-Its numbers stand in one table, each with what it means: `rust/computer/src/ways.rs`.
+Its numbers stand in one table, each with what it means: `rust/computer/src/ways.rs`. A nation can have some of its own.
 
 **Raids** (`raids.rs`). A party of two or three quick ones stays at home between raids and guards it. It goes for supply centers, power plants, oil and who gathers where it is the stronger one by all that has been seen, round whoever is on the way, and turns round when it finds more. Two parties never go to the same place, and nobody goes when less than 1,000 in soldiers and guns would stay at home. Two to four times in a battle one sets out, half of them before minute 8, and seven of ten turn round. All twelve armies, 144 battles in each run, held against the same without raids, in points of 100:
 
@@ -90,6 +90,10 @@ What a raid would be worth if it cost nothing: when Hard loses one thing of a ki
 - **Who builds and who gathers counts more when soldiers choose whom to shoot at:** -2 to -4 ± 1, 240 battles each in macro mode.
 
 - **It asks whom it has before it:** whether he breaks himself on it or waits, by what of his has fallen at its houses from the fourth minute on, and against one who waits it strikes only when it is stronger. In 168 battles of all twelve armies each against the one who waits +1 ± 4, against Hard -5 ± 4. At minute 5 of Hard's 1,400 have fallen there in the middle and of his who waits 450, but a quarter of Hard's armies has lost less than 300 and a quarter of the others more than 1,650: by then one cannot tell, and the strike that costs the battle has set out before.
+- **An army goes round the guns that it knows** instead of straight to where it is sent: -5 ± 4, three times in three. It comes later and deeper into the base.
+- **Who stands in poison or in a fire steps out of it:** -4 ± 3 in 1,500 battles of all twelve armies. While he walks he does not shoot.
+- **Who stands beside the hole of a fallen house of the GLA ends it first:** 0 ± 4, 180 battles against the GLA. Most holes end under the same fire anyhow.
+- **More who gather with America:** nothing. One after the other loads at a pile, and two aircraft keep it busy.
 
 **Where a battle is decided:** between minute 3 and 10. Of 1,080 battles against Hard it won 52 of 89 when at minute 10 it had .8 to 1.25 times of what Hard had, houses and all, 70 of 74 when it had more, and 65 of 675 when it had less. Nothing is missing at the end: whoever is ahead ends it. But what makes one larger at minute 10 need not win.
 
@@ -158,7 +162,14 @@ Its numbers had been chosen on the first five of these fifteen maps; on the othe
 | With the numbers before | 26 ± 4 | 27 ± 4 | 41 ± 5 | **31 ± 3** | 1.22 ± 0.03 |
 | With the newer ones | 34 ± 5 | 30 ± 4 | 61 ± 5 | **42 ± 3** | 1.34 ± 0.04 |
 
-Both rows take their wells as soon as they can. On the open maps, where the numbers were chosen, the same step is from 47 to 58, with the three plain armies alone.
+And behind that, in 324 other battles on the same nine maps, as it was with these numbers and with three things more: every house out of which men shoot gets its men, where only the first one got any; its general learns only what stands in his own menu, where three of his eight points had gone to powers that only another general can use, and keeps a point that could only buy something of little use until it buys a strike; and with the GLA 30 of 100 of what goes to men on foot goes to riflemen beside those with rockets.
+
+| Of 100 against Hard | The four of America | The four of China | The four of the GLA | All | Takes for 1 lost |
+|---|---:|---:|---:|---:|---:|
+| Without the three | 31 ± 4 | 31 ± 4 | 57 ± 5 | **40 ± 3** | 1.30 ± 0.03 |
+| With them | 40 ± 5 | 42 ± 5 | 62 ± 5 | **48 ± 3** | 1.45 ± 0.04 |
+
+In the first table both rows take their wells as soon as they can. On the open maps, where the numbers were chosen, the same step is from 47 to 58, with the three plain armies alone.
 
 **What it lacks most, by gifts:** in 2,700 battles each of fourteen things was given to Brutal or not, by chance. In the mean of all, guns of Hard that harm nobody are worth 16 points of 100, soldiers half as fast again 16, supply centers that nobody can harm 15, a third less harm in its own base 12 and elsewhere 13, 15 of 100 more money 6, who gathers or builds unharmed 3 each. Training in half the time is worth 1, and to see the whole map nothing: what it knows is not what it lacks.
 

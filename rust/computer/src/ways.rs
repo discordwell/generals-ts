@@ -11,7 +11,7 @@ macro_rules! ways {
         enum Way { $($name),* }
         const NAMES: &[&str] = &[$(stringify!($name)),*];
         const BRUTAL: Numbers = [$($number),*];
-        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { TURN.get().numbers()[Way::$name as usize] })*
+        $($(#[$doc])* #[allow(non_snake_case)] pub(crate) fn $name() -> f32 { numbers(TURN.get())[Way::$name as usize] })*
     };
 }
 ways! {
@@ -57,6 +57,8 @@ ways! {
     EARLY = 3.6;
     /// A kind of enemy for whom it has so many times enough counts half as much when it chooses whom to train.
     ENOUGH = 1.1;
+    /// So much of what it spends on those on foot goes to riflemen, who keep other men away from those with rockets. 0: as the others are
+    ESCORT = 0.0;
     /// The most factories for vehicles
     FACTORIES = 2.0;
     /// Minutes until it wants a second one
@@ -230,10 +232,40 @@ pub enum Manner {
 }
 impl Manner {
     pub const ALL: [Manner; 3] = [Manner::Brutal, Manner::Waits, Manner::Presses];
-    fn numbers(self) -> &'static Numbers {
-        TRIED[self as usize].get().unwrap_or([&BRUTAL, &WAITS, &PRESSES][self as usize])
+}
+/// Each nation has other soldiers and houses, and so some numbers of its own.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Nation {
+    America,
+    China,
+    Gla,
+}
+impl Nation {
+    const ALL: [Nation; 3] = [Nation::America, Nation::China, Nation::Gla];
+    /// By the nation from which a general comes. Whoever has another name plays by the numbers of America.
+    pub(crate) fn of(baseSide: &[u8]) -> Nation {
+        if baseSide.eq_ignore_ascii_case(b"China") {
+            Nation::China
+        } else if baseSide.eq_ignore_ascii_case(b"GLA") {
+            Nation::Gla
+        } else {
+            Nation::America
+        }
     }
 }
+/// Who waits or presses is there to measure by, and plays alike with each nation.
+fn numbers((manner, nation): Turn) -> &'static Numbers {
+    static BY_NATION: [Numbers; 3] = [but(&AMERICA), but(&CHINA), but(&THE_GLA)];
+    match manner {
+        Manner::Brutal => TRIED[nation as usize].get().unwrap_or(&BY_NATION[nation as usize]),
+        Manner::Waits => TRIED[3].get().unwrap_or(&WAITS),
+        Manner::Presses => TRIED[4].get().unwrap_or(&PRESSES),
+    }
+}
+/// What is otherwise with America, with China and with the GLA. Few numbers are: in a thousand battles of each alone the others were best where they are best for all.
+const AMERICA: [(Way, f32); 0] = [];
+const CHINA: [(Way, f32); 0] = [];
+const THE_GLA: [(Way, f32); 1] = [(Way::ESCORT, 0.3)];
 /// By these numbers Brutal played when the two were made. They stay: whoever measures by them asks the same as before.
 const AS_THEN: [(Way, f32); 10] = [
     (Way::LEAVES, 0.0),
@@ -278,31 +310,50 @@ const fn over(mut all: Numbers, own: &[(Way, f32)]) -> Numbers {
     }
     all
 }
+type Turn = (Manner, Nation);
 thread_local! {
     /// By whose numbers the one plays whose turn it is
-    static TURN: Cell<Manner> = const { Cell::new(Manner::Brutal) };
+    static TURN: Cell<Turn> = const { Cell::new((Manner::Brutal, Nation::America)) };
 }
 /// Whatever asks for a number in there gets that of somebody who plays so.
-pub(crate) fn inTurnOf<T>(manner: Manner, does: impl FnOnce() -> T) -> T {
-    let before = TURN.replace(manner);
+pub(crate) fn inTurnOf<T>(manner: Manner, nation: Nation, does: impl FnOnce() -> T) -> T {
+    let before = TURN.replace((manner, nation));
     let it = does();
     TURN.set(before);
     it
 }
-static TRIED: [OnceLock<Numbers>; 3] = [const { OnceLock::new() }; 3];
-/// For programs that try something, once, before a game begins: "NAME:1,OTHER:0.5" in place of the numbers that stand here. Neither the page nor a host gets there.
+/// Of the three nations of Brutal, and of the two who are there to measure him by
+static TRIED: [OnceLock<Numbers>; 5] = [const { OnceLock::new() }; 5];
+/// For programs that try something, once, before a game begins: "NAME:1,OTHER:0.5" in place of the numbers that stand here, or "Gla.NAME:1" for one nation alone. Neither the page nor a host gets there.
 pub fn tryWays(line: &str) -> Result<(), String> {
     tryWaysOf(Manner::Brutal, line)
 }
 /// The same for one of those who are there to measure him by
 pub fn tryWaysOf(manner: Manner, line: &str) -> Result<(), String> {
-    let mut all = *manner.numbers();
-    for it in line.split(',').filter(|it| !it.is_empty()) {
-        let (name, number) = it.split_once(':').ok_or(format!("{it} is not NAME:NUMBER"))?;
-        let at = NAMES.iter().position(|it| *it == name).ok_or(format!("there is no {name} in ways.rs"))?;
-        all[at] = number.parse().map_err(|_| format!("{number} is no number"))?
+    for nation in if manner == Manner::Brutal { &Nation::ALL[..] } else { &[Nation::America] } {
+        let mut all = *numbers((manner, *nation));
+        for it in line.split(',').filter(|it| !it.is_empty()) {
+            let (name, number) = it.split_once(':').ok_or(format!("{it} is not NAME:NUMBER"))?;
+            let (whose, name) = name.split_once('.').map_or((None, name), |(whose, name)| (Some(whose), name));
+            let at = NAMES.iter().position(|it| *it == name).ok_or(format!("there is no {name} in ways.rs"))?;
+            let number = number.parse().map_err(|_| format!("{number} is no number"))?;
+            if let Some(whose) = whose
+                && !Nation::ALL.iter().any(|it| format!("{it:?}") == whose)
+            {
+                return Err(format!("there is no nation {whose}"));
+            }
+            if whose.is_none_or(|whose| format!("{nation:?}") == whose) {
+                all[at] = number
+            }
+        }
+        let place = match manner {
+            Manner::Brutal => *nation as usize,
+            Manner::Waits => 3,
+            Manner::Presses => 4,
+        };
+        TRIED[place].set(all).map_err(|_| "these ways are set already")?
     }
-    TRIED[manner as usize].set(all).map_err(|_| "these ways are set already".into())
+    Ok(())
 }
 
 #[cfg(test)]
@@ -312,19 +363,26 @@ mod tests {
     #[test]
     fn each_plays_by_his_own_numbers_while_it_is_his_turn() {
         let brutal = (HOLD(), CENTERS());
-        inTurnOf(Manner::Waits, || {
+        inTurnOf(Manner::Waits, Nation::China, || {
             assert!(HOLD() > brutal.0);
-            inTurnOf(Manner::Presses, || assert_eq!(CENTERS(), brutal.1, "what he does not say for himself is as with Brutal"));
+            inTurnOf(Manner::Presses, Nation::China, || assert_eq!(CENTERS(), brutal.1, "what he does not say for himself is as with Brutal"));
             assert!(HOLD() > brutal.0)
         });
         assert_eq!((HOLD(), CENTERS()), brutal)
+    }
+    #[test]
+    fn each_nation_has_what_is_otherwise_with_it_and_whoever_measures_has_none_of_it() {
+        let escort = |manner, nation| inTurnOf(manner, nation, ESCORT);
+        assert!(escort(Manner::Brutal, Nation::of(b"GLA")) > escort(Manner::Brutal, Nation::of(b"China")));
+        assert_eq!(escort(Manner::Waits, Nation::Gla), escort(Manner::Waits, Nation::China));
+        assert!(tryWaysOf(Manner::Waits, "Nobody.HOLD:3").is_err())
     }
     #[test]
     fn a_number_that_is_not_there_is_an_error() {
         assert!(tryWaysOf(Manner::Presses, "HOLD:3,NOBODY:1").is_err());
         assert!(tryWaysOf(Manner::Presses, "HOLD:early").is_err());
         tryWaysOf(Manner::Presses, "HOLD:3,GUARDS:2.5").unwrap();
-        assert_eq!(inTurnOf(Manner::Presses, || (HOLD(), GUARDS())), (3.0, 2.5));
+        assert_eq!(inTurnOf(Manner::Presses, Nation::China, || (HOLD(), GUARDS())), (3.0, 2.5));
         assert_eq!(HOLD(), 0.0, "nobody else has them")
     }
 }

@@ -607,7 +607,19 @@ impl AISkirmishPlayer {
             let large = 1.0 + it.cost / 2000.0 * within(money as Real / 10000.0, 0.0, 1.0);
             (fight * it.experience() * if it.flies() { ways::AIRCRAFT() } else { 1.0 } + ways::SIEGE() * it.siege(w, &building) / bestSiege) * large
         };
-        let scores = fighters.iter().map(scoreOf);
+        // Who shoots rockets on foot lives as long as somebody beside him keeps other men away.
+        let foot = |isIt: fn(&Fighter) -> bool| own.iter().filter(|(it, _)| it.isOnFoot() && isIt(it)).map(|(_, spent)| spent).sum::<Real>();
+        let (rifles, all) = (foot(Fighter::isRifleman), foot(|_| true));
+        let escort = |it: &Fighter| {
+            if ways::ESCORT() <= 0.0 || !it.isOnFoot() || all <= 0.0 {
+                1.0
+            } else if it.isRifleman() == (rifles < ways::ESCORT() * all) {
+                4.0
+            } else {
+                0.25
+            }
+        };
+        let scores = fighters.iter().map(|it| scoreOf(it) * escort(it));
         if ways::RIDE() <= 0.0 {
             return scores.collect();
         }

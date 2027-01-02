@@ -112,7 +112,8 @@ fn with(w: &mut Now, player: Idx<Player>, does: impl FnOnce(&mut Now, Idx<AIPlay
     if let Some(this) = w[player].m_ai {
         let brutal = w.down::<AIPlayer, AISkirmishPlayer>(this);
         let manner = brutal.map_or(Manner::Brutal, |brutal| Manner::ALL[w[brutal].m_brutal.m_manner as usize]);
-        ways::inTurnOf(manner, || does(w, this))
+        let nation = ways::Nation::of(&w[player].m_baseSide);
+        ways::inTurnOf(manner, nation, || does(w, this))
     }
 }
 

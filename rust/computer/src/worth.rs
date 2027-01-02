@@ -263,6 +263,15 @@ impl Fighter {
             _ => 1.0,
         }
     }
+    pub fn isOnFoot(&self) -> bool {
+        self.isInfantry
+    }
+    /// On foot, and his best weapon is one against men
+    pub fn isRifleman(&self) -> bool {
+        let first = self.guns.iter().fold(None::<&Gun>, |best, gun| if best.is_none_or(|best| gun.damage > best.damage) { Some(gun) } else { best });
+        self.isInfantry
+            && first.is_some_and(|gun| [DamageType::DAMAGE_SMALL_ARMS, DamageType::DAMAGE_GATTLING, DamageType::DAMAGE_COMANCHE_VULCAN].contains(&gun.kind))
+    }
     /// How fast it takes down a building, for its price
     pub fn siege(&self, w: &W, building: &Fighter) -> Real {
         self.bite(w, building).0 / self.cost

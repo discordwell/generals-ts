@@ -531,7 +531,6 @@ fn brutal_has_somebody_beside_each_well_when_its_soldiers_learn_to_take_it() {
     assert_eq!(whose, [Some(brutal); 2], "it takes them twenty seconds")
 }
 
-
 /// A house for two, out of which one shoots
 const POST: &str = "
 Object Post
