@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, Outfit, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, GameMessage_Type, LANGameInfo, NAMEKEY, type Object as Thing, Outfit, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -38,6 +38,8 @@ export interface RoomOfMatch {
   hear(event: LineEvent): void
   /** Whether nothing comes from the machine any more, in each round. */
   lost(is: boolean): void
+  /** The machine has ended the line of this page before the match was over on it, in each round. */
+  ended(): void
   /** So many seconds later than it happens whoever watches sees it, and whoever has lost. */
   late(): number
   /** This player has gone out of the match. */
@@ -117,6 +119,7 @@ export class GuestMatch {
     if (this.room && this.isIn && !isIn) return this.end()
     this.isIn = isIn
     this.room?.lost(isIn && this.hosted.isLost)
+    if (hasLine && this.hosted.closed !== null && !this.line!.over) this.room?.ended()
     if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     if (this.hasScore && isIn) this.learnAll()
@@ -389,8 +392,14 @@ class GuestLogic extends RustLogic {
   /** The game for which the clocks have begun. */
   private letters: Letters | null = null
   override UPDATE(): void {
+    const { letters } = this.twins, logic = G.TheGameLogic!
+    // Until his next match begins here the one that he has seen so far stands there as it was, and he can leave it.
+    if (!letters && logic.isInGame() && !logic.isInShellGame()) {
+      const leaves = G.TheCommandList!.containsMessageOfType(GameMessage_Type.MSG_CLEAR_GAME_DATA)
+      G.TheCommandList!.reset()
+      return leaves ? logic.clearGameData() : undefined
+    }
     super.UPDATE()
-    const { letters } = this.twins
     if (!letters?.guest || letters.ran === 0) return
     if (letters !== this.letters) {
       this.letters = letters

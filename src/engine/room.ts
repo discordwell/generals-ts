@@ -108,7 +108,7 @@ export const LANRoomFile = {
     get(list: string): Promise<boolean>
   },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void; isUnderWay: boolean; begins(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; ended(): void; late(): number; leave(): void; isUnderWay: boolean; begins(): void }) => void) | null,
   /** Gets a battle that the host has saved, and how many seconds of it have been played. */
   onBattle: null as ((bytes: Uint8Array, seconds: number) => void) | null,
   /** It is not played after all. */
@@ -331,6 +331,10 @@ export class LANRoom {
   private m_isLost = false
   /** The same of the line to the machine that plays the match for all. */
   private m_isMatchLost = false
+  /** And it has ended his line: whoever sees the match some minutes late is in the middle of it when the next one begins, and somebody else when he takes an army. */
+  private m_isMatchClosed = false
+  /** For this match of the room the game has been filled while the one before still stood on this page. */
+  private m_filledFor = -1
   private m_matchLostAt = Infinity
   /** The last one that has come as a file */
   private m_battle: Lobby['file'] = null
@@ -470,8 +474,9 @@ export class LANRoom {
       this.m_comesOver = false
       LANRoomFile.endMatch?.()
     }
+    if (this.m_isMatchClosed) this.goWithRoom(room)
     const { played } = this.m_lobby
-    if (played && played !== this.m_played && (played.game === 0 || (played.game === room.game && (LANGameOptionsMenuFile.parentLanGameOptions || this.worksOut(room)) && this.m_hasMap))) {
+    if (played && played !== this.m_played && (played.game === 0 || (played.game === room.game && (LANGameOptionsMenuFile.parentLanGameOptions || this.worksOut(room) || (this.m_isMatchClosed && this.m_filledFor === room.game)) && this.m_hasMap))) {
       // It is said again whenever the line to the relay is a new one.
       const isAnother = played.match !== this.m_played?.match || played.ticket.some((byte, i) => byte !== this.m_played!.ticket[i])
       this.m_played = played
@@ -1399,6 +1404,15 @@ export class LANRoom {
 
   /** This page has worked out the match that runs in this room now, until a machine leads it (src/net/goesover.ts). */
   private worksOut({ game }: Room): boolean { return this.m_setup?.game === game && (G.TheNetwork?.isInGame() ?? false) }
+  /** Nothing comes any more of the match that this page shows. The next one of the room is his too, which may have another map, and when there is none he comes to the score. */
+  private goWithRoom(room: Room): void {
+    if (!G.TheNetwork?.hasGame()) this.m_isMatchClosed = false // He has gone.
+    else if (room.phase === 'room') this.QuitGame()
+    else if (this.m_filledFor !== room.game || !this.m_hasMap) {
+      this.m_filledFor = room.game
+      this.fillGame(room)
+    }
+  }
   /** A machine plays the match for all, and this page only shows what its player sees. */
   private OnMatch(room: Room, played: NonNullable<Lobby['played']>): void {
     const isUnderWay = this.worksOut(room), detach = (): void => {
@@ -1408,11 +1422,12 @@ export class LANRoom {
     }
     // What this page works out itself goes on until the first letters of the machine are here, and when none come as long as it lasts.
     this.m_comesOver = isUnderWay
+    this.m_isMatchClosed = false
     if (!isUnderWay) detach() // He may have watched this match so far, and has the army of a computer now.
     this.fillGame(room)
     this.writePreferences()
     LANRoomFile.showMatch?.(played, {
-      game: this.m_currentGame, leave: () => this.m_lobby.leave(), isUnderWay, begins: detach, lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), isUnderWay, begins: detach, lost: is => void (this.m_isMatchLost = is), ended: () => void (this.m_isMatchClosed = true), late: () => this.m_room?.watch ?? 0,
       // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })

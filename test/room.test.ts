@@ -88,6 +88,47 @@ test('in a match that a machine plays for all nobody is heard whom this player h
   assert.deepEqual(said, ['Reconnecting', 'Connected'])
 })
 
+// Who watches three minutes late is in the middle of a match when it is over for the others, and the machine ends his line when the next one begins: he sat before a picture that stood for all of that one.
+test('when the machine has ended his line whoever still sees the match goes into the next one of the room, when he has its map, or comes to the score', t => {
+  const { room } = roomOf(SLOTS, player(0, 'A'), { ...player(SLOTS, 'B') }), lobby = room.m_lobby as unknown as Record<string, unknown> & { room: Room }, began: number[] = [], given: Parameters<NonNullable<typeof LANRoomFile.showMatch>>[1][] = []
+  const nothing = (): void => {}, usual = { TheNetwork: G.TheNetwork, TheGameLogic: G.TheGameLogic }
+  let quits = 0, hasMap = true
+  t.after(() => {
+    LANRoomFile.showMatch = null
+    Object.assign(G, usual)
+  })
+  LANRoomFile.showMatch = ({ game }, match) => void (began.push(game), given.push(match))
+  Object.assign(G, { TheNetwork: { hasGame: () => true, isInGame: () => true, getLocalPlayerID: () => -1, detach: nothing }, TheGameLogic: { getFrame: () => 9 }, TheShell: { top: () => null, isShellActive: () => false } })
+  Object.assign(room, { m_isShown: true, OnGameState: nothing, OnGameOptions: nothing, sayWhoWatches: nothing, sayWhoHosts: nothing, sayWhoRuns: nothing, moveMap: nothing, lookForArmies: nothing, writePreferences: nothing, QuitGame: () => void quits++, fillGame: () => void Object.assign(room, { m_hasMap: hasMap }) })
+  Object.assign(room.m_currentGame, { m_inProgress: true })
+  const round = (now: Partial<Room>, game: number): void => {
+    lobby.room = { ...lobby.room, ...now }
+    lobby.played = { game, match: `x-${game}`, ticket: new Uint8Array(16) }
+    room.update()
+  }
+  Object.assign(room, { m_played: { game: 1, match: 'x-1', ticket: new Uint8Array(16) }, m_isMatchClosed: false })
+  const inner = room as unknown as { OnMatch(room: Room, played: object): void }
+  inner.OnMatch({ ...lobby.room, game: 1 }, { game: 1 })
+  round({ phase: 'room', game: 1 }, 1)
+  round({ phase: 'playing', game: 2 }, 2)
+  assert.deepEqual([began, quits], [[1], 0], 'as long as the letters come he sees the rest of it')
+  hasMap = false
+  given[0]!.ended()
+  round({}, 2)
+  assert.deepEqual(began, [1], 'its map is still on its way')
+  hasMap = true
+  round({}, 2)
+  assert.deepEqual([began, quits], [[1, 2], 0])
+  // And when the room plays no other one.
+  given[1]!.ended()
+  round({ phase: 'room' }, 2)
+  assert.equal(quits, 1)
+  Object.assign(G.TheNetwork!, { hasGame: () => false })
+  round({}, 2)
+  round({}, 2)
+  assert.deepEqual([began, quits], [[1, 2], 1])
+})
+
 test('a word of the game\'s list stands nowhere: not in a name, not in what somebody says in the room or in the game', t => {
   const { room, told } = roomOf(0, player(0, 'A'), player(1, 'B'))
   const usual = G.TheLanguageFilter

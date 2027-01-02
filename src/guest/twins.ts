@@ -114,7 +114,7 @@ const isSame = (a: Int32Array | null, b: Int32Array | null): boolean => a === b 
 const NOBODY_YET = { name: -1, shown: null, offX: 0, offY: 0, offZ: 0, goes: false, isMoving: false, isAwake: true, isStale: false, inside: 0 } as const
 
 export class LetterTwins {
-  /** Of the match that runs. */
+  /** Of the match that runs, and none until it begins here. */
   letters!: Letters
   private readonly out = new Out()
   lists: Lists | null = null

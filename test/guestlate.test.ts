@@ -28,11 +28,11 @@ test('whoever watches late is told why it has not begun yet, and whoever has los
 /** A match that has begun here, and what of the engine it looks at. `goes` lets so many milliseconds pass in rounds of `each`. */
 function begun() {
   const now = { isInGame: true, isInShell: false, isLoadingMap: false, network: 'INGAME', due: 0 }, line = { over: null as object | null, step() {} }, letters = { ran: 0, backTo: null, due: () => now.due }, hosted = { setup: { match: 1, me: 64, players: [] }, isLost: false, closed: null as string | null }
-  let at = 0, ends = 0
+  let at = 0, ends = 0, endings = 0
   G.TheGameLogic = { isInGame: () => now.isInGame, isInShellGame: () => now.isInShell, isLoadingMap: () => now.isLoadingMap } as GameLogic
   G.TheNetwork = { m_line: line, hasGame: () => now.network !== 'LEFT', isInGame: () => now.network === 'INGAME' } as unknown as Network
   const match = Object.assign(Object.create(GuestMatch.prototype), {
-    begun: 1, me: 64, line, letters, starts: null, outFor: 0, lastRound: 0, ranThen: 0, room: { late: () => 180, lost() {} }, times: {}, hosted, look() {}, compare() {}, score() {}, end: () => void ends++,
+    begun: 1, me: 64, line, letters, starts: null, outFor: 0, lastRound: 0, ranThen: 0, room: { late: () => 180, lost() {}, ended: () => void endings++ }, times: {}, hosted, look() {}, compare() {}, score() {}, end: () => void ends++,
   }) as GuestMatch
   const goes = (ms: number, seen: Partial<typeof now> = {}, each = 50, runs = 0): boolean => {
     Object.assign(now, seen)
@@ -42,7 +42,7 @@ function begun() {
     }
     return match.isOut
   }
-  return { goes, line, hosted, letters, ends: () => ends }
+  return { goes, line, hosted, letters, ends: () => ends, endings: () => endings }
 }
 
 test('whoever is in a match is in it until its line is left, whatever else stands on his page for a moment', () => {
@@ -74,7 +74,10 @@ test('a page that has no part in its match any more says so after some seconds, 
   for (const why of ['ticket', 'version', 'malformed', 'elsewhere', 'over']) {
     const closed = begun()
     closed.goes(1000, {}, 50, 1)
+    assert.equal(closed.endings(), 0)
     closed.hosted.closed = why
+    closed.goes(50)
+    assert.equal(closed.endings(), 1, 'the room hears it at once, and may have another match for him')
     assert.equal(closed.goes(6000), true, why)
   }
   // It is over, and he looks at the end of it.
@@ -82,5 +85,6 @@ test('a page that has no part in its match any more says so after some seconds, 
   over.line.over = { scores: [] }
   over.hosted.closed = 'over'
   assert.equal(over.goes(60_000, { due: 1 }), false)
+  assert.equal(over.endings(), 0)
   G.TheGameLogic = G.TheNetwork = null
 })
