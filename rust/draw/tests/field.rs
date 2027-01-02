@@ -39,7 +39,7 @@ fn tank(textures: [u32; 3], glass: bool) -> Vec<u32> {
         to.push(1);
         floats(&mut to, &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
         to.extend([1, 0, 0, 0, 0, 0]);
-        floats(&mut to, &[0.0; 4]);
+        floats(&mut to, &[0.0; 8]);
         to.extend([0; 8]);
         to.extend([u32::MAX; 8]);
         to.extend([1, if glass && bone == 1 { GLASS } else { OPAQUE }, *texture, 0]);
@@ -309,7 +309,7 @@ fn wheel(texture: u32) -> Vec<u32> {
     to.push(1);
     floats(&mut to, &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
     to.extend([1, 0, 0, 0, 0, 0]);
-    floats(&mut to, &[0.0; 4]);
+    floats(&mut to, &[0.0; 8]);
     to.extend([0; 12]);
     to.extend([u32::MAX; 12]);
     to.extend([1, OPAQUE, texture, 0]);

@@ -129,20 +129,21 @@ impl Look {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motion {
     None,
-    /// So far in a millisecond
-    Slides([f32; 2]),
-    /// It has several pictures in it, so many in a row and in a column, and each stands for so many milliseconds.
+    /// So far in a millisecond, and where it is at the time 0
+    Slides([f32; 2], [f32; 2]),
+    /// It has several pictures in it, so many in a row and in a column, and each stands for so many milliseconds. The first one comes at `from`.
     Steps {
         time: f32,
         across: f32,
+        from: f32,
     },
 }
 
 impl Motion {
-    fn of(mapper: u32, numbers: [f32; 2]) -> Motion {
+    fn of(mapper: u32, numbers: [f32; 2], start: [f32; 2]) -> Motion {
         match mapper {
-            MAPPER_LINEAR_OFFSET if numbers != [0.0; 2] => Motion::Slides(numbers),
-            MAPPER_GRID => Motion::Steps { time: numbers[0], across: numbers[1] },
+            MAPPER_LINEAR_OFFSET if numbers != [0.0; 2] => Motion::Slides(numbers, start),
+            MAPPER_GRID => Motion::Steps { time: numbers[0], across: numbers[1], from: start[0] },
             _ => Motion::None,
         }
     }
@@ -151,12 +152,12 @@ impl Motion {
     pub fn at(self, time: f32) -> [f32; 2] {
         match self {
             Motion::None => [0.0; 2],
-            Motion::Slides(speed) => speed.map(|speed| {
-                let way = speed as f64 * time as f64;
+            Motion::Slides(speed, start) => [0, 1].map(|i| {
+                let way = speed[i] as f64 * time as f64 + start[i] as f64;
                 (way - way.floor()) as f32
             }),
-            Motion::Steps { time: each, across } => {
-                let picture = (time / each).floor() % (across * across);
+            Motion::Steps { time: each, across, from } => {
+                let picture = ((time - from) / each).floor().rem_euclid(across * across);
                 [picture % across / across, (picture / across).floor() / across]
             }
         }
@@ -349,6 +350,8 @@ pub struct Material {
     pub mappers: [u32; 2],
     /// Of one that is `MAPPER_LINEAR_OFFSET` how far the texture goes in a millisecond, of a `MAPPER_GRID` how long each picture stands and how many are in a row
     pub motions: [[f32; 2]; 2],
+    /// Where the first one is at the time 0, and when the first picture of the other one comes: each runs since the game has made the model.
+    pub starts: [[f32; 2]; 2],
 }
 /// `TextureMapperClass_MAPPER_ID_...`
 pub const MAPPER_LINEAR_OFFSET: u32 = 1;
@@ -372,6 +375,7 @@ impl Material {
             sources: [a, b, c],
             mappers: [first, second],
             motions: from.rows::<[f32; 2]>(2)?.try_into().ok()?,
+            starts: from.rows::<[f32; 2]>(2)?.try_into().ok()?,
         })
     }
 
@@ -501,12 +505,13 @@ impl ModelParts {
                 to.extend_from_slice(words(&pass.coordinates));
                 to.extend_from_slice(words(&pass.detail));
                 to.push(pass.materials.len() as u32);
-                for Material { diffuse, ambient, emissive, is_lit, sources, mappers, motions } in &pass.materials {
+                for Material { diffuse, ambient, emissive, is_lit, sources, mappers, motions, starts } in &pass.materials {
                     to.extend(diffuse.iter().chain(ambient).chain(emissive).map(|part| part.to_bits()));
                     to.push(*is_lit as u32);
                     to.extend(sources);
                     to.extend(mappers);
                     to.extend_from_slice(words(motions));
+                    to.extend_from_slice(words(starts));
                 }
                 to.extend_from_slice(&pass.material_of);
                 to.extend_from_slice(&pass.colours);
@@ -802,7 +807,7 @@ impl Model {
                 for (triangle, _) in part_of.iter().enumerate().filter(|&(_, &of)| of as usize == part) {
                     let corners = &corners[3 * triangle..3 * triangle + 3];
                     let material = &materials[material_of[corners[0] as usize] as usize];
-                    let mut motion = [0, 1].map(|stage| Motion::of(material.mappers[stage], material.motions[stage]));
+                    let mut motion = [0, 1].map(|stage| Motion::of(material.mappers[stage], material.motions[stage], material.starts[stage]));
                     if marks & (TREADS[0] | TREADS[1]) != 0 {
                         motion[0] = Motion::None;
                     }
@@ -864,6 +869,7 @@ mod tests {
             sources,
             mappers: [0; 2],
             motions: [[0.0; 2]; 2],
+            starts: [[0.0; 2]; 2],
         };
         let is_house = |material: Material| {
             let mut vertex = Vertex { marks: HOUSE, ..Vertex::default() };

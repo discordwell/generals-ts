@@ -85,6 +85,7 @@ impl Making {
             sources: [MATERIAL; 3],
             mappers: [0; 2],
             motions: [[0.0; 2]; 2],
+            starts: [[0.0; 2]; 2],
         };
         let mut making = Making { material: white, scales: [[1.0; 2]; 2], sources: [0, 1] };
         let Some(W3dVertexMaterial { Info, MapperArgs, .. }) = from else { return making };

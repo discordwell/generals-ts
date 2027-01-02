@@ -406,8 +406,16 @@ mod tests {
     /// One or two passes with these pictures: what comes second is added to what is there.
     fn mesh(places: Vec<Vector>, normal: Vector, skins: &[u32], first: Shader) -> MeshParts {
         let count = places.len();
-        let material =
-            Material { diffuse: [1.0; 4], ambient: [1.0; 3], emissive: [0.0; 3], is_lit: true, sources: [0; 3], mappers: [0; 2], motions: [[0.0; 2]; 2] };
+        let material = Material {
+            diffuse: [1.0; 4],
+            ambient: [1.0; 3],
+            emissive: [0.0; 3],
+            is_lit: true,
+            sources: [0; 3],
+            mappers: [0; 2],
+            motions: [[0.0; 2]; 2],
+            starts: [[0.0; 2]; 2],
+        };
         let pass = |(number, &texture): (usize, &u32)| PassParts {
             coordinates: vec![[0.5; 2]; count],
             detail: vec![[0.0; 2]; count],

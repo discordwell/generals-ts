@@ -40,6 +40,19 @@ export function movesTracks(template: Pick<ThingTemplate, 'getDrawModuleInfo'> |
   const modules = template?.getDrawModuleInfo()
   return !modules || Array.from({ length: modules.getCount() }, (_, i) => modules.getNthData(i) as unknown as { m_treadAnimationRate?: number }).some(({ m_treadAnimationRate = 0 }) => m_treadAnimationRate !== 0)
 }
+/** What the textures of the game do by themselves: mapper.ts */
+interface Moves {
+  UVOffsetDeltaPerMS?: { X: number; Y: number }; CurrentUVOffset?: { X: number; Y: number }
+  MSPerFrame?: number; OOGridWidth?: number; CurrentFrame?: number; Remainder?: number
+  LastUsedSyncTime?: number
+}
+/** How a texture moves, and where it stands at the time 0 or when its first picture comes. It runs since the game has made the model, and not since the clock has. */
+export function motionOf(mapper: object | null): { way: [number, number]; start: [number, number] } {
+  const { UVOffsetDeltaPerMS: speed, CurrentUVOffset: at, MSPerFrame: each = 0, OOGridWidth = 1, CurrentFrame = 0, Remainder = 0, LastUsedSyncTime: then = 0 } = (mapper ?? {}) as Moves
+  if (speed && at) return { way: [speed.X, speed.Y], start: [(at.X - speed.X * then) % 1, (at.Y - speed.Y * then) % 1] }
+  const across = 1 / OOGridWidth
+  return each ? { way: [each, across], start: [(then - Remainder - CurrentFrame * each) % (each * across * across), 0] } : { way: [0, 0], start: [0, 0] }
+}
 /** Behind the name of the model, or alone */
 const HOUSECOLOR = /^([^.]*\.)?HOUSECOLOR/i
 const ball = new SphereClass()
@@ -438,10 +451,9 @@ export class CrateModels {
     words.numbers([Diffuse.r, Diffuse.g, Diffuse.b, Diffuse.a, Ambient.r, Ambient.g, Ambient.b, Emissive.r, Emissive.g, Emissive.b])
     const mappers = [material.Peek_Mapper(0), material.Peek_Mapper(1)]
     words.words(material.Get_Lighting() ? 1 : 0, inside.DiffuseColorSource, inside.AmbientColorSource, inside.EmissiveColorSource, ...mappers.map(mapper => mapper?.Mapper_ID() ?? 0))
-    for (const mapper of mappers) {
-      const { UVOffsetDeltaPerMS: speed, MSPerFrame = 0, OOGridWidth = 1 } = (mapper ?? {}) as unknown as { UVOffsetDeltaPerMS?: { X: number; Y: number }; MSPerFrame?: number; OOGridWidth?: number }
-      words.numbers(speed ? [speed.X, speed.Y] : MSPerFrame ? [MSPerFrame, 1 / OOGridWidth] : [0, 0])
-    }
+    const motions = mappers.map(mapper => motionOf(mapper as object | null))
+    for (const { way } of motions) words.numbers(way)
+    for (const { start } of motions) words.numbers(start)
   }
 
   /**
