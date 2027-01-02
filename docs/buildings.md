@@ -276,6 +276,7 @@ They are made in `tools/models/houses/`: a program for one house or for some tha
 - **For what leans or lies** arab_parts.py has `as_wall` (the paint of a wall on a piece that is none any more), `tumbled` (a storey that came down in one piece), `burnt` (black patches with sharp edges), `caved` (domes, whole or fallen in) and `apart` (what does not bend with the ruin).
 - **With soldiers inside** the original shows a level sheet in the colour of their army just below the roof: a hit house has to be closed above it, or it shines through the holes.
 - **Glass in the shade** wants more than twice its colour, and no shadow body may reach over a glass front. What is hit has to be read from behind as well. `city_wreck.py` says how large houses break, `city_open.py` how a house of storeys is torn open.
+- **Straw and laths** bend by moving their corners (`sag`, village_parts.py); only large fields are cut. Tufts of one triangle each along the eave, two to a unit, make straw out of a smooth roof for some 200 triangles. A paint says in `c.run` which way its boards run, and fire and snow follow it. Soot is painted when all has come down.
 
 ## What the generals have of their own, walls, and what stands alone
 
