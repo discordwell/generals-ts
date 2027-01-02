@@ -6,7 +6,7 @@ The page has both: the one in Rust (`rust/`, [rust.md](rust.md)), which people p
 
 `src/browser/page/which.ts`. The first of these that says something counts:
 
-1. The address: `?engine=rust` (or `?rust`) and `?engine=ts`. "Copy link" in a room hands on the engine of its host when that is not the usual one, so whoever comes by it plays the same.
+1. The address: `?engine=rust` (or `?rust`) and `?engine=ts`. `?blind`, the trial of 60 steps against 30 ([playing.md](playing.md#is-60-better-than-30)), is for the one in Rust alone. "Copy link" in a room hands on the engine of its host when that is not the usual one, so whoever comes by it plays the same.
 2. "Engine" in the settings of the start page. Only the choice of the one that is not the usual is kept, so whoever has never chosen goes along when the usual one changes.
 3. `USUAL` in that file. In WebKit, which is Safari and every browser of an iPhone, it is the one in TypeScript (`usualHere`): with the engine in Rust on eight threads the browser ended itself in the first minute of some games. Whoever chooses Rust in the settings there gets it where he plays alone; a room with him in it plays TypeScript. With more than eight players there is no other engine than the one in Rust.
 

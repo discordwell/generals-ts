@@ -5,6 +5,7 @@ import { G, RULES_LARGE_BATTLES } from '../../engine/all.ts'
 import { ownFiles } from '../../engine/roomfiles.ts'
 import { middleOfMap, placeArmies } from '../../../tools/armies.ts'
 import type { Link } from '../link.ts'
+import type { Pairing } from './dice.ts'
 import type { Skirmish } from './skirmish.ts'
 
 export interface Trial {
@@ -24,10 +25,16 @@ export interface Tried {
   late: number
 }
 
-/** The smallest map of the game itself for two. */
-export function trialSkirmish(): Skirmish {
-  const maps = [...G.TheMapCache!].filter(([, map]) => map.m_isOfficial && map.m_isMultiplayer && map.m_numPlayers === 2).sort(([a, x], [b, y]) => x.m_filesize - y.m_filesize || (a < b ? -1 : 1))
-  return { map: maps[0]![0].split('\\').at(-2)!, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES }
+/** The smallest map of the game itself for so many. */
+function smallestMap(players: number): string {
+  const maps = [...G.TheMapCache!].filter(([, map]) => map.m_isOfficial && map.m_isMultiplayer && map.m_numPlayers === players).sort(([a, x], [b, y]) => x.m_filesize - y.m_filesize || (a < b ? -1 : 1))
+  return maps[0]![0].split('\\').at(-2)!
+}
+export const trialSkirmish = (): Skirmish => ({ map: smallestMap(2), seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES })
+/** Of the blind trial (blind.ts) */
+export function pairedSkirmish({ seed, army, foes }: Pairing): Skirmish {
+  const side = G.ThePlayerTemplateStore!.m_playerTemplates.findIndex(side => side.getName() === `Faction${army}`)
+  return { ...trialSkirmish(), map: smallestMap(1 + foes), seed, slots: `HPlayer,0,0,TT,-1,${side},-1,-1,1${':CM,-1,-1,-1,-1'.repeat(foes)}` }
 }
 
 /** Milliseconds between the first shots and the first measurement. */

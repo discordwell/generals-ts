@@ -14,6 +14,8 @@ import { largerPointers } from './largerpointers.ts'
 import { pointerScale } from '../pointerscale.ts'
 import { canTakeRust, engineWorker, graphicsOf, hasEyes, hasSold, isBlind, pictureWorker, rememberBorne, soldWorker } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
+import { bindBlind } from './blind.ts'
+import type { Ran } from './dice.ts'
 import { Claim } from './claim.ts'
 import { Door } from './entry.ts'
 import { Finder } from './find.ts'
@@ -51,7 +53,7 @@ import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
 import { keepPack } from './packs.ts'
 import { showSaid } from './sets.ts'
 import { packIn } from '../../packs/address.ts'
-import { aboutMissions, chosenEngine, chooseEngine, type Which } from './which.ts'
+import { aboutMissions, chosenEngine, chooseEngine, isWebKit, type Which } from './which.ts'
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
@@ -66,6 +68,8 @@ declare function standLogo(): void
 
 const element = <T extends HTMLElement>(id: string): T => document.querySelector<T>(`#${id}`)!
 const canvas = document.querySelector('canvas')!
+/** `?blind`: two matches, and the player says which one felt better */
+const isBlindTrial = new URLSearchParams(location.search).has('blind')
 
 const isAtStart = (): boolean => !isCheck && !element('start').hidden && !element('start').inert
 /** Of the room of the link. */
@@ -136,14 +140,15 @@ const finder = new Finder(element<HTMLInputElement>('folder'), say, files => own
 const { games } = finder
 /** What the program on this machine has found. */
 let hosted: Games | null = null
-let canDraw = true
+let canDraw = !isBlindTrial || (canTakeRust && !isWebKit()) // There a match may end by itself: which.ts.
 /** Why not */
 const UNABLE = {
   // A Mac gets its drivers with the system.
   pictures: `This browser cannot draw the game here. Take Chrome${/^Mac/.test(navigator.platform) ? ', or macOS 14 or later' : ' or Edge, and the newest driver of your graphics card'}.`,
   texts: 'This browser hides from a page what it has drawn, and all texts of the game would be noise. Turn off privacy.resistFingerprinting in about:config, or take another browser.',
+  steps: 'This browser cannot play this trial. Take the newest Chrome, Edge or Firefox.',
 }
-let unable: keyof typeof UNABLE = 'pictures'
+let unable: keyof typeof UNABLE = canDraw ? 'pictures' : 'steps'
 
 /** Whether the player wants the mods in his folder that have other rules. Nobody without them can play with him. */
 const WITH_MODS = 'mods'
@@ -186,14 +191,16 @@ function show(): void {
   const all = finder.offers
   // Who opens the link of a room plays the game of that room.
   const isInvited = isGuest()
-  const offers = (isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all).filter(game => pack?.isFor(game) ?? true)
+  const offers = (isBlindTrial ? all.filter(game => game === 'zeroHour') : isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all).filter(game => pack?.isFor(game) ?? true)
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals') || (asking() !== null && offers.includes('zeroHour'))
   element('play').textContent = asking() ? OPEN_SENT : isCheck ? 'Check my computer' : isEditor ? 'Open the editor' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
   element('first').textContent = asking() ? OPEN_SENT : isEditor ? 'Editor for Generals' : isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
   const isReady = offers.length > 0
   const hadFocus = element('none').contains(document.activeElement)
-  element('games').hidden = element('row').hidden = !isReady
+  element('games').hidden = !isReady || isBlindTrial
+  if (paired) paired.hidden = !isReady || !canDraw
+  element('row').hidden = !isReady
   element('none').hidden = isReady
   area.classList.toggle('empty', !isReady)
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
@@ -202,10 +209,16 @@ function show(): void {
   if (!canDraw) say(UNABLE[unable])
   else if (isHandheld && !isReady) say(onHandheld(isInvited), sendLink)
   else if (isInvited && !isReady && all.length > 0) say(ROOM_WANTS_ZERO_HOUR) // Whoever can play anything has Generals.
-  else if (!isInvited && isReady && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
+  else if (!isInvited && (isReady || (isBlindTrial && all.length > 0)) && !offers.includes('zeroHour')) say(games.zeroHour ? missingLine(games) : ONLY_GENERALS)
 }
 
 const area = element('area')
+const paired = isBlindTrial && !isCheck ? bindBlind(area, async (paired, letter) => {
+  if (!(await enter(false))) return null
+  let ran: Ran | null = null
+  ;(prepared ??= prepare()).link.on<Ran>('ran', now => void (ran = now))
+  return new Promise(resolve => play({ paired, ...(isBlind && { isCardIdle: true }) }, () => resolve(ran), `Leave ${letter}`))
+}) : null
 finder.onFound = show
 finder.isInvited = () => isGuest() && !isLinkToGenerals()
 finder.onWhole = () => void sayOfCopy()
@@ -340,18 +353,23 @@ function toStage(is: boolean, isGenerals = false): void {
 
 /** The page waits for a file that somebody was sent. */
 const asking = (): OwnPack | null => (pack instanceof OwnPack && pack.isAsking ? pack : null)
-async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<void> {
+/** From the click to the stage, with all that a game needs. False when something is missing. */
+async function enter(isGenerals: boolean): Promise<boolean> {
   say('')
   if (asking()) return asking()!.choose()
-  if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return // Before the full screen, which the browser leaves for its question.
+  if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return false // Before the full screen, which the browser leaves for its question.
   toStage(true, isGenerals)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
   if (!(await getPack())) {
     toStage(false)
-    return say(pack!.why || `${pack!.shelf?.name ?? pack!.address} did not come. Press the button once more.`)
+    say(pack!.why || `${pack!.shelf?.name ?? pack!.address} did not come. Press the button once more.`)
+    return false
   }
-  play({ isGenerals, ...(isEditor ? { edit: true } : { rooms: pack instanceof OwnPack && pack.staysHere ? null : await openRooms(fell) }), ...(isBlind && { isCardIdle: true }) })
+  return true
+}
+async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<void> {
+  if (await enter(isGenerals)) play({ isGenerals, ...(isEditor ? { edit: true } : { rooms: pack instanceof OwnPack && pack.staysHere ? null : await openRooms(fell) }), ...(isBlind && { isCardIdle: true }) })
 }
 
 /** The pack of this page, once it is here */
@@ -398,7 +416,8 @@ const check = isCheck ? bindCheck(element('note'), {
 /** The code of the room in which not all have this player's mod. */
 const PLAIN_ROOM = 'without mods'
 
-function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void = () => {}): void {
+/** `leave`: of the button that ends this game and stands in its corner, when it has one. */
+function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void = () => {}, leave = ''): void {
   const { zeroHour, generals } = games
   if (navigator.vendor !== '') void navigator.storage?.persist?.() // Firefox would ask the player, with a box on top of the game: there owndialog.ts offers it.
   toStage(true, more.isGenerals)
@@ -487,6 +506,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
     tried(null) // Unless it has heard of the whole battle already.
   }
+  if (leave !== '') corner.append(Object.assign(button(leave, () => end(null)), { className: 'leave' }))
   void error.then(event => hasEnded || end({ message: hasBegun ? 'The game stopped with an error.' : 'The game does not start. Load the page again, or try another browser.', details: event.message ?? '' }))
   const painter = pictureWorker(graphicsOf(settings).most > 0)
   const brush = painter && linkTo(painter)
@@ -691,8 +711,9 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   input = attachInput(link, canvas, pointerScale(element('stage').clientHeight) * devicePixelRatio > 1 && picturesOf(graphicsOf(settings).most) > 1 ? largerPointers(ended.signal) : null)
   applySettings = () => {
     full.textContent = screenful.isFull ? 'Exit full screen' : 'Full screen'
-    link.send('settings', { settings, isFull: document.fullscreenElement !== null })
-    brush?.send('pictures', settings.pictures)
+    const pictures = more.paired ? 60 : settings.pictures // Both matches of the blind trial, whatever he has chosen.
+    link.send('settings', { settings: { ...settings, pictures }, isFull: document.fullscreenElement !== null })
+    brush?.send('pictures', pictures)
     brush?.send('graphics', graphicsOf(settings))
     input!.holdMouse(settings.holdMouse && !isMenuOpen)
     miles.setSpeakers(settings.speakers)
@@ -764,7 +785,7 @@ if (finder.offers.length === 0 && !(await takeFromHost())) await finder.findLast
 if (hasFoundNone && finder.offers.length === 0) say('No game was found on this computer. If it is here all the same, press Find my game and choose its folder.')
 show()
 // Who loads the page again in the middle of a game goes on at once, if the browser gives the folder without a question.
-if (!isCheck && wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
+if (!isCheck && !isBlindTrial && wasInRoom() && canDraw && finder.isAtHand) void begin(isLinkToGenerals())
 // So does whoever has asked for a match in the address.
 else if (!isCheck && matchAsked() && canDraw && finder.isAtHand && element('stage').hidden) void begin(false)
 const storage = await openStorage()

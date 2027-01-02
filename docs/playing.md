@@ -70,6 +70,15 @@ While you play, the settings are in the corner as long as the game's Escape menu
 
 "Subtitles" shows in the missions and the Challenge of Zero Hour what is spoken, while it is spoken, in the words of your own copy of the game. The films between the missions have none, and neither has Generals: its files hold no such texts.
 
+## Is 60 better than 30?
+
+By the rules "Optimized" the game works out 60 steps a second, and the original 30. Whether one feels that you can try without knowing which one you have: put `?blind` behind the address of the page.
+There are two matches, A and B, alike in map, armies, computers and pictures, and only one of them has 60 steps. Play both, go back and forth with "Leave A" and "Leave B" or by the game's own menu, and say which one felt better. Then the page says which was which, draws lots anew for the next round, and counts. It needs Chrome, Edge or Firefox, since Safari has the older engine.
+The letters are drawn by your browser, and nothing of it is sent to anybody. Nothing of these matches is kept: neither their recordings nor what you save in them.
+
+What there is to feel is the time from a click until the unit moves: alone about 42 ms with 60 steps, and 73 with 30. Times, speeds and damage are the same ([seconds.md](seconds.md)), and so is how smoothly everything moves, since pictures are made between the steps in both.
+`node tools/blindtrial.ts <folder of the game>` has a robot play it, and measures that.
+
 ## Rules and maps
 
 - **Rules: Optimized or Original.** Beside the menu of a skirmish or a room. "Optimized" has room for thousands of units, better paths, and the known faults of the game repaired: [large-battles.md](large-battles.md), [repairs.md](repairs.md). "Original" is the game as it was in 2003, with its limits and its faults. Missions are Original, but for a [campaign together](together.md), where the host can choose. Recordings, saved games, maps and mods work with it; rooms of the old program or of Generals Online do not.

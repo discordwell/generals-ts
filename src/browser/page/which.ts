@@ -42,11 +42,11 @@ export function lackingForRust(): string {
   return WebAssembly.validate(SIMD) ? '' : 'SIMD' // Browsers from before 2022, and processors from before 2008.
 }
 
-/** In the address of the page: ?engine=rust or ?engine=ts, and ?rust for the first. A match of many armies is for the one in Rust alone (src/rust/match). Null: nothing is said there. */
+/** In the address of the page: ?engine=rust or ?engine=ts, and ?rust for the first. A match of many armies is for the one in Rust alone (src/rust/match), and so is the blind trial (blind.ts). Null: nothing is said there. */
 export function askedFor(words: URLSearchParams): Which | null {
   const engine = words.get('engine')
   if (engine === 'ts' || engine === 'typescript') return 'typescript'
-  return engine === 'rust' || words.has('rust') || armiesIn(words) !== null ? 'rust' : null
+  return engine === 'rust' || words.has('rust') || words.has('blind') || armiesIn(words) !== null ? 'rust' : null
 }
 
 const KEY = 'generals-ts engine'

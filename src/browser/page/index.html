@@ -81,6 +81,7 @@
   .fault button, .beside button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
   .clock { pointer-events: none }
   .clock:empty { display: none }
+  .beside:has(> .leave) ~ .clock { top: 2rem }
   .beside:not(:has(> :not([hidden], .fold), > .fold > div > :not([hidden], .alsothere))) { display: none }
   .beside label { display: flex; align-items: center; gap: .5rem; accent-color: var(--mark) }
   .beside { align-items: center }
@@ -161,6 +162,16 @@
   .check .good b::before { background: #7fb069 }
   .check .bad b::before { background: #d9593d }
   .check p { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem }
+  .blind { display: grid; gap: 1.2rem }
+  .blind p { margin: 0; text-wrap: pretty }
+  .blind .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem }
+  .blind .pair .main { border-radius: .5rem; font-size: 1.6rem; padding: 2.4rem 1rem }
+  .blind .choices { display: flex; flex-wrap: wrap; gap: .5rem 2rem }
+  .blind .choices label { display: flex; align-items: center; gap: .6rem }
+  .blind select { padding: .2rem .5rem; border: max(1px, .05rem) solid var(--edge); border-radius: .25rem; background: var(--plate) }
+  .blind :disabled { opacity: .5; cursor: default }
+  .blind .answers { display: flex; flex-wrap: wrap; gap: .6rem }
+  .blind [role=status]:empty, .blind ~ #row #ownOpen { display: none }
   #ask { width: fit-content; min-width: 17rem }
   #question { margin: 0; font-size: 1.15rem }
   #ask .buttons > :first-child { margin: 0 }

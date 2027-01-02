@@ -76,7 +76,8 @@ import { isWebKit, lackingForRust, leavesOf } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { Still } from './still.ts'
-import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
+import type { Pairing, Ran } from './dice.ts'
+import { pairedSkirmish, type Trial, trialSkirmish, watchTrial } from './trial.ts'
 import { Stage } from './edit/stage.ts'
 import type { ToStage } from './edit/words.ts'
 
@@ -97,6 +98,8 @@ export interface Start {
   skirmish?: Skirmish
   /** A battle that shows what this computer bears, in place of the menu. */
   trial?: Trial
+  /** One of two matches of the blind trial in place of the menu: blind.ts */
+  paired?: Pairing
   /** The editor of maps in place of the menu: edit/stage.ts */
   edit?: boolean
   /** A match of many armies, as the address says: src/rust/match. */
@@ -250,12 +253,12 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isRehearsal, isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, edit = false, armies = null, hasSold = false, recording, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, paired, edit = false, armies = null, hasSold = false, recording, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language, mods }, { files: generals, language: ofGenerals, mods: ofFirst }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
-  if (trial) Object.assign(kept, { storage: null, onLost: () => {} } satisfies Partial<KeptFiles>) // It leaves nothing behind, and the recording of the player's last game stays.
+  if (trial || paired) Object.assign(kept, { storage: null, onLost: () => {} } satisfies Partial<KeptFiles>) // It leaves nothing behind, and the recording of the player's last game stays.
   XferDisk.files = kept
   journal = kept.storage && await RunningFile.open(kept.storage, kept.tab, JOURNAL).catch(() => null)
   faults.journal(journal)
@@ -464,16 +467,18 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       if (!isCrowded) sparing = new Sparing(TELLS)
       logic.hasMoreToSpare = () => !sparing.isSpent
       logic.onNews = () => { if (isDivided) ownRound() }
+      if (paired) logic.most = paired.steps
       rules = logic
     }
   }
   hosts.share = isGenerals ? [generals, []] : [zeroHour, generals]
-  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies || edit || recording ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || paired || armies || edit || recording ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
   if (given.pack) await packs.open(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address, given.pack.before)
   focus(true)
   if (trial) skirmish = trialSkirmish()
+  if (paired) skirmish = pairedSkirmish(paired)
   if (hasSold && !recording) Elsewhere.play = name => {
     engine = null
     void settled().then(() => link.send('as sold', name))
@@ -484,7 +489,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     G.TheWritableGlobalData!.m_afterIntro = true
     starting.update() // The menu comes first, and goes when the game begins.
     if (skirmish) startSkirmish(skirmish)
-    else if (recording) watchOver(recording)
+    else if (recording) playBack(recording)
     else if (starting.m_logicElsewhere) many = Match.begin(armies!, link, starting.m_logicElsewhere as RustLogic)
     else throw new Error('Only the engine in Rust has room for so many, and it is not here.')
   }
@@ -501,6 +506,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   if ((DEVELOPMENT || trial) && !starting.m_logicElsewhere) measure(G.TheGameLogic!, 'UPDATE', times.logic)
   if (DEVELOPMENT) measure(G.TheDisplay!, 'DRAW', times.pictures)
   engine = starting
+  if (paired) {
+    watchOver('quit', Infinity)
+    afterRound = countSteps()
+  }
   if (trial) watchTrial(link, trial, times.logic, run, () => (starting.m_logicElsewhere as RustLogic | null)?.again())
   times.ready = performance.now() - began
   garbage.made()
@@ -510,18 +519,34 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   if (isDivided) ownRound()
 }
 
-/** It plays this recording, and is over when the player has come back from it to the menu. */
-function watchOver(recording: string): void {
+function playBack(recording: string): void {
   if (!G.TheRecorder!.playbackFile(recording)) throw new Error('the recording cannot be opened')
+  watchOver('as usual', 1)
+}
+/** What this engine is here for is over when the player has come back from it to the menu, with so many windows there at most. */
+function watchOver(says: string, windows: number): void {
   let hasBegun = false
   isOver = () => {
     const logic = G.TheGameLogic!, isPlaying = logic.isInGame() || logic.isLoadingMap()
     hasBegun ||= isPlaying
-    return hasBegun && !isPlaying && G.TheShell!.isShellActive() && G.TheShell!.getScreenCount() <= 1
+    return hasBegun && !isPlaying && G.TheShell!.isShellActive() && G.TheShell!.getScreenCount() <= windows ? says : ''
   }
 }
-/** Of the engine that is here for one recording: whether it has nothing more to do. */
-let isOver: (() => boolean) | null = null
+/** Of the engine that is here for one recording or one match: what the page hears when it has nothing more to do, and '' until then. */
+let isOver: (() => string) | null = null
+
+/** Of a match of the blind trial: the page hears each second how many frames it has had, and with how many steps. */
+function countSteps(): () => void {
+  const ran: Ran = { 30: 0, 60: 0 }
+  let last = 0
+  return () => {
+    const logic = G.TheGameLogic!, now = logic.isInGame() && !logic.isInShellGame() ? logic.getFrame() : 0
+    ran[rules?.isPlaying && rules.steps === 60 ? 60 : 30] += Math.max(0, now - last)
+    if (Math.floor(now / 30) > Math.floor(last / 30)) link.send('ran', ran)
+    last = now
+  }
+}
+let afterRound = (): void => {}
 
 /** Of a match of so many at least, which the engine in Rust has. */
 function listBeside(game: Engine.GameInfo, least: number): Match | null {
@@ -919,12 +944,16 @@ function frame(now: number, screenStep: number): boolean {
   faults.round()
   if (errands.hear(begun, G.TheNetwork?.hasGame() ? G.TheNetwork.getLate() : null)) tellErrand()
   tellPage()
+  afterRound()
   if (running.getQuitting()) {
     engine = null
     void settled().then(() => link.send('quit'))
-  } else if (isOver?.()) {
+    return true
+  }
+  const over = isOver?.()
+  if (over) {
     engine = null
-    void settled().then(() => link.send('as usual'))
+    void settled().then(() => link.send(over))
   }
   return true
 }

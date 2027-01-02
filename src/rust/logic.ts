@@ -229,6 +229,8 @@ export class RustLogic {
   readonly kept = new Kept()
   /** Of the game that runs, a second: 30 or 60. The frames here are always 30. */
   steps = 30
+  /** And so many at most. With less than 60 it stays there, however quick this machine is: for the blind trial (src/browser/page/blind.ts). */
+  most = 60
   /** Whether this machine bears them, and what it has to say of that */
   private bearing = new Bearing()
   private says: boolean | null = null
@@ -319,14 +321,14 @@ export class RustLogic {
     if (this.hasGivenUp) return logic.UPDATE()
     if (!this.hasHooks) this.hook()
     if (beginsNow(logic, this.frame) || (isCrew() && this.frame === -1 && this.prepared?.network === G.TheNetwork && isOurs(logic))) {
-      this.steps = stepsOf(logic)
+      this.steps = Math.min(this.most, stepsOf(logic))
       this.begin(logic)
     }
     if (this.loaded && isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic, stepsOfFile(this.loaded!) === 0))
     // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
     else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
       this.bringEverybody(logic)
-      this.steps = stepsOf(logic)
+      this.steps = Math.min(this.most, stepsOf(logic))
       withPayloads(logic, () => this.beginOrGiveUp(logic, null))
     }
     this.isChanged = false
@@ -338,7 +340,7 @@ export class RustLogic {
     if (this.hasGivenUp || logic.m_isWaitingForOthers) return
     if (this.frame !== -1) this.end()
     if (isOurs(logic)) {
-      this.steps = stepsOf(logic)
+      this.steps = Math.min(this.most, stepsOf(logic))
       this.beginOrGiveUp(logic, this.mission)
     }
     this.prepared = null
@@ -476,7 +478,7 @@ export class RustLogic {
     const logic = G.TheGameLogic!
     logic.onMapLoaded = () => {
       if (!logic.m_isWaitingForOthers || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
-      this.steps = stepsOf(logic)
+      this.steps = Math.min(this.most, stepsOf(logic))
       const orGiveUp = (act: () => void): void => (G.TheNetwork ? act() : this.orGiveUp(act))
       orGiveUp(() => {
         this.prepare(logic, this.mission)
@@ -613,7 +615,7 @@ export class RustLogic {
     this.bear(performance.now() - begun, steps)
   }
   private bear(took: number, steps: number, late: number | null = null): void {
-    if (this.frame === -1 || this.isHealing || Pro.repairs === 0) return // By Original it has 30 and keeps them.
+    if (this.frame === -1 || this.isHealing || Pro.repairs === 0 || this.most < 60) return // By Original it has 30 and keeps them.
     const bears = this.bearing.saw(took, steps, this.together!.isLate, late)
     if (bears === null || (!bears && late !== null && this.hasMoreToSpare())) return
     if (G.TheNetwork) this.together!.bears(bears)
