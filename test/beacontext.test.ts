@@ -27,6 +27,10 @@ test('what is typed at a beacon stays when the bar is filled anew, and goes with
   caption = 'Attack her*'
   show(one)
   assert.equal(text, 'Attack her*')
+  text = 'Attack her* now'
+  caption = 'Attack her*'
+  show(one)
+  assert.equal(text, 'Attack her* now')
   text = 'half'
   show(other)
   assert.equal(text, 'Attack her*')

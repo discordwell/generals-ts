@@ -50,8 +50,10 @@ export class ControlBar_Beacon {
     if (textEntryWin) {
       textEntryWin.winHide(!isOurs)
       if (isOurs) {
-        const caption = beacon!.getDrawable()!.getCaptionText(), isSame = shown.beacon === beacon && shown.caption === caption
-        GadgetTextEntrySetText(textEntryWin, isSame ? typed ?? caption : caption)
+        const caption = beacon!.getDrawable()!.getCaptionText()
+        // What he has sent comes back some frames later, and he may have gone on by then.
+        const goesOn = typed !== null && shown.beacon === beacon && (shown.caption === caption || (caption !== '' && typed.startsWith(caption)))
+        GadgetTextEntrySetText(textEntryWin, goesOn ? typed! : caption)
         shown = { beacon, caption }
         typed = null
         manager.winSetFocus(textEntryWin)
