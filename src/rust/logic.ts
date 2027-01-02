@@ -234,7 +234,7 @@ export class RustLogic {
   private says: boolean | null = null
   /** For a test: a frame with 60 steps a second takes so many milliseconds at least, and one with 30 half of them. */
   least = 0
-  /** The file of a game that Rust has saved and that is just loaded. It goes on from there, and no frame runs here. */
+  /** The file of a game that is just loaded. It goes on from there, and no frame runs here: behind one, turrets and trucks would begin once more with what they were at, and the game would be another than in the engine in TypeScript. */
   private loaded: Uint8Array | null = null
 
   private program: Program
@@ -268,6 +268,16 @@ export class RustLogic {
    */
   onUnable: ((error: unknown) => void) | null = null
   private beginOrGiveUp(logic: GameLogic, mission: ((to: Bytes) => void) | null): void { this.orGiveUp(() => this.begin(logic, mission)) }
+  /** `isOfOthers`: this engine has saved it, or the original. What it has read of it stands here too, for a file that Rust does not understand. */
+  private beginLoaded(logic: GameLogic, isOfOthers: boolean): void {
+    try {
+      this.begin(logic)
+    } catch (error) {
+      if (!isOfOthers) throw error
+      this.loaded = null
+      this.begin(logic)
+    }
+  }
   private orGiveUp(act: () => void): void {
     const isOnlyOurs = (this.loaded !== null && this.steps !== 30) || G.ThePlayerList!.getPlayerCount() > ORIGINAL_PLAYERS
     try {
@@ -294,7 +304,7 @@ export class RustLogic {
       this.steps = stepsOf(logic)
       this.begin(logic)
     }
-    if (this.loaded && isOurs(logic)) this.beginOrGiveUp(logic, null)
+    if (this.loaded && isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic, stepsOfFile(this.loaded!) === 0))
     // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
     else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
       this.bringEverybody(logic)
@@ -482,12 +492,12 @@ export class RustLogic {
       this.prepared = null
       const file = XferDisk.files.get(state.getFilePathInSaveDirectory(game.filename)), steps = file ? stepsOfFile(file) : 0
       const code = loadGame.call(state, game)
-      if (steps !== 0 && code === SaveCode.SC_OK && !isLeftToTypeScript(G.TheGameLogic!)) {
-        this.loaded = file!.slice()
-        this.steps = steps
-        G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / steps
+      if (file && code === SaveCode.SC_OK && !isLeftToTypeScript(G.TheGameLogic!)) {
+        this.loaded = file.slice()
+        this.steps = steps || 30
+        G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / this.steps
         // Here the picture of the loading still stands. It takes seconds on a large map, and in the first frame it would be the game that stands.
-        if (isOurs(G.TheGameLogic!)) this.beginOrGiveUp(G.TheGameLogic!, null)
+        if (isOurs(G.TheGameLogic!)) this.orGiveUp(() => this.beginLoaded(G.TheGameLogic!, steps === 0))
       }
       return code
     }
