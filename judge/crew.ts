@@ -33,6 +33,8 @@ const { values, positionals: [given] } = parseArgs({ allowPositionals: true, opt
 } })
 if (!given) throw new Error('usage: node judge/crew.ts <folder of Zero Hour>, see the head of this file')
 const game = resolve(given), people = Number(values.people), last = Number(values.last), leaves = Number(values.leaves), EVERY = 100, UNTIL_A_FRIEND_COMES = 600
+/** An opening that hangs is the same in every engine. None of the games' own is longer. */
+const LONGEST_OPENING = 5400, NEVER_OPEN = ', AND THE OPENING NEVER ENDED: nobody could give an order'
 /** What came over the line, and the random numbers of the one who made it. `state`: of this frame it lies beside the file. */
 interface Stream { mission: string; frames: { slot: number; bytes: string; change?: 'left' | 'back' }[][]; random: [frame: number, numbers: string][]; state: number; end: string }
 
@@ -133,7 +135,7 @@ const numbersNow = (rust: RustLogic | null): string => values.optimized && rust?
 
 async function make(mission: string, file: string): Promise<void> {
   const rust = await begin(values.maker), line = new OwnLine(0, null), random: Stream['random'] = [], logic = G.TheGameLogic!, state = Math.round(last / 2)
-  let persons: Person[] | null = null, orders = 0, frames = 0
+  let persons: Person[] | null = null, orders = 0, frames = 0, isOpen = false
   play(rust, line, mission, frame => {
     frames = frame
     if (frame % EVERY === 0) random.push([frame, numbersNow(rust)])
@@ -156,10 +158,11 @@ async function make(mission: string, file: string): Promise<void> {
     if (leaves > 0 && frame === leaves + UNTIL_A_FRIEND_COMES) line.changes(people - 1, 'back')
     if (leaves > 0 && frame === leaves + UNTIL_A_FRIEND_COMES + 2) persons.push(sits(people - 1))
     if (!G.TheInGameUI!.getInputEnabled()) return
+    isOpen = true
     const world = worldNow()
     for (const person of persons) person.frame(world)
   })
-  const text = `${frames} frames, ${orders} orders, ${line.frames.flat().filter(entry => 'bytes' in entry).length - orders} answers${frames < last ? `, over${G.TheCampaignManager!.isVictorious() ? ' and won' : ''}` : ''}`
+  const text = `${frames} frames, ${orders} orders, ${line.frames.flat().filter(entry => 'bytes' in entry).length - orders} answers${frames < last ? `, over${G.TheCampaignManager!.isVictorious() ? ' and won' : ''}` : ''}${isOpen || frames <= LONGEST_OPENING ? '' : NEVER_OPEN}`
   writeFileSync(file, JSON.stringify({ mission, frames: line.frames.map(entries => entries.map(entry => ({ slot: entry.slot, ...'bytes' in entry ? { bytes: Buffer.from(entry.bytes).toString('latin1') } : { bytes: '', change: entry.change as 'left' | 'back' } }))), random, state: rust && frames > state ? state : 0, end: text } satisfies Stream))
 }
 function readBy(number: number): GameMessage {
@@ -211,8 +214,9 @@ else {
     }
     const said: [who: string, what: string][] = []
     for (const [who, ...words] of [['Rust in the last seat', '--engine', 'rust', '--seat', String(people - 1)], ['Rust who watches', '--engine', 'rust', '--seat=-1'], ['Rust from the middle on', '--engine', 'rust', '--seat', '1', '--comes', ''], ['TypeScript in the last seat', '--engine', 'ts', '--seat', String(people - 1)]] as const) if (!values.optimized || words[1] !== 'ts') said.push([who, await own('--file', file, ...words)])
-    if (said.some(([, what]) => !what.startsWith('the same'))) faults++
-    console.log(`${mission}: ${(JSON.parse(readFileSync(file, 'utf8')) as Stream).end}. ${said.map(words => words.join(' ')).join(', ')}`)
+    const { end } = JSON.parse(readFileSync(file, 'utf8')) as Stream
+    if (end.endsWith(NEVER_OPEN) || said.some(([, what]) => !what.startsWith('the same'))) faults++
+    console.log(`${mission}: ${end}. ${said.map(words => words.join(' ')).join(', ')}`)
   }
   const waiting = [...wanted.entries()]
   await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => { for (let next = waiting.shift(); next; next = waiting.shift()) await one(next[1], next[0]) }))
