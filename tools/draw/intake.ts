@@ -41,6 +41,8 @@ export interface UnitLook {
   did?: { states: number; shots: number; lasts: number; number: number }
   /** By which it differs from others of its kind (src/formats/traits.ts), and above its bits the rank */
   outfit?: number
+  /** `Unit::answers` of rust/draw/src/format.rs */
+  answers?: number
 }
 
 /** `Light` of format.rs */
@@ -206,7 +208,7 @@ export class FrameWriter {
     this.controls.length = 0
     this.lights.length = 0
   }
-  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0, reach = 0.1, sun = 0, did, outfit = 0 }: UnitLook = {}): void {
+  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0, reach = 0.1, sun = 0, did, outfit = 0, answers = 0 }: UnitLook = {}): void {
     const at = this.HEAD + this.units++ * UNIT_WORDS
     if (at + UNIT_WORDS > this.u32.length) {
       const more = new Float32Array(2 * this.f32.length)
@@ -232,6 +234,7 @@ export class FrameWriter {
     f32[at + 16] = reach
     f32[at + 17] = sun
     u32[at + 18] = outfit
+    u32[at + 19] = answers
     if (did) {
       i16[2 * at + 20] = did.shots
       i16[2 * at + 21] = 100 * did.lasts

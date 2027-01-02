@@ -125,9 +125,28 @@ traits: {
 - **Who says `excludes` stays,** and the others go; who says `needs` goes when the other is not there. Of two with the same letter nobody has both, so `needs: "helmet"`, when there are three helmets, means any of them.
 - **In a file itself** `needs` in the extras of its scene says the same, `{ "c": "i:1" }`: what has the letter c wants `i:1`. A line of the table that says `needs` goes before it.
 - **`kind: "Rock"`** is for a model that several things of the game have: the one whose name has this in it always has this thing of its letter, as the man who throws stones a stone, and who is called otherwise draws as ever.
+- **`when: "parked"`, `part: "!BURNERFX01"`, `stood: 60`** and whatever else stands in `src/formats/conditions.ts`: [only while something is so](#only-while-something-is-so).
 - **`node tools/models/forty.ts KIND`** draws forty of a kind side by side as the dice give them, standing and under way, near by and from where one plays, in half a minute and without a file of the game. `forty.ts KIND "face 3, ace"` draws forty who all have these.
 - **`node tools/models/forty.ts --check`** says by the line what is wrong in the table: a name without a mesh, what nobody can ever have, two that ask for each other, more than one for each. `check.ts` says it for one file, which traits have no line, and how many faces one has at most who wears what goes together.
 - The page gets the lines of each file with its list of models (`models.json`), and lays them over the names when the file comes (`src/formats/traitstable.ts`). In a folder for `--models` a `traits.json5` of its own may lie. A pack has one too ([pack-brand.md](pack-brand.md)).
+
+### Only while something is so
+
+A shade with closed eyes over the canopy of a parked plane is gone with its order. Such a trait has a condition beside how often: who has it is drawn once for life like all others, and it is seen while its condition holds. Several conditions of one line have to hold together. What needs it goes and comes with it, and what it excludes stays away for good, since
+nobody exchanges what he has.
+
+| In the table | It is seen while | Who knows it |
+|---|---|---|
+| `when: "parked"` | it stands in its place on an airfield or a carrier, for five seconds by now, and has no order, no blow and no repair | its own side and who watches see it go with the order, everybody else when the plane goes or its flames light |
+| `part: "!BURNERFX01"` | this part of the game's own model is not shown; without the `!` while it is; of several with commas one is enough | everybody, for it is what the game shows |
+| `stood: 60` | it has done nothing for so many seconds: no step, no turn, no shot, no other movement. 1 to 599 | everybody, but the seconds count from when he has it in sight, as with snow on a hull: nobody learns how long it stood there before. Out of sight and back it has stood on |
+| `when: "snow"` | it is winter on the map, as in the pictures of ours for snow | everybody |
+| `when: "near"` | the camera is as near as the game's own comes, and until it is a little farther away | each viewer for himself: of two who look at the same man one sees him wave |
+
+- **It goes at once and comes back late,** so nothing flickers that goes by a flash, and nobody is told that a unit sleeps which has something to do.
+- **Nobody learns from it what he could not see before.** Whatever a condition says beyond that is for the thing's own side alone.
+- **One list of them:** `src/formats/conditions.ts` has the names and says who answers: the engine, which looks at the thing (`src/engine/conditions.ts`) and puts a bit for each question of its model into its row, or the crate that draws, which has it anyway. No rule hears of any of it.
+- `check.ts` shows such a trait once behind the movements, as it is while its condition holds, and `forty.ts KIND "shade"` does so for forty.
 
 How: a thing has an outfit, a number of 20 bits that comes out of its own (`src/engine/outfit.ts`), and in a match in which a machine sends each player what he sees, out of the letters ([seen-only.md](seen-only.md)). Each of these things is a trait (`src/formats/traits.ts`), and for each letter a hash of outfit and letter says which one it is: first
 whether a rare one is drawn, then which of the usual ones. A trait may also need others or exclude them; then the letters are drawn in such an order that those come first for which others ask, and whoever may not have what was drawn for him gets one of the usual ones of the letter that he may have. `rust/draw/src/traits.rs` does the same once for each

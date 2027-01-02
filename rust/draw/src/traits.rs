@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::format::Hidden;
+use crate::waits::{self, Now, When};
 
 #[derive(Clone, Debug)]
 struct Trait {
@@ -20,7 +21,7 @@ struct Trait {
 }
 /// Recruit, veteran, elite, heroic
 pub const RANKS: usize = 4;
-const WORDS: usize = 7 + RANKS;
+const WORDS: usize = 7 + RANKS + waits::WORDS;
 /// A lot is a whole number below 2^31.
 const WHOLE: u32 = 31;
 
@@ -38,6 +39,10 @@ pub struct Part {
 pub struct Traits {
     all: Vec<Trait>,
     pub parts: Vec<Part>,
+    /// Of those that wait for something, by their places in `all`
+    whens: Vec<(usize, When)>,
+    /// One of them waits until somebody has stood for long.
+    pub ask_how_long: bool,
 }
 
 fn mixed(h: u32) -> u32 {
@@ -56,17 +61,19 @@ impl Traits {
         let Some((&count, rest)) = words.split_first() else { return Some(Traits::default()) };
         let (all, parts) = rest.split_at_checked(WORDS * count as usize)?;
         let both = |low: u32, high: u32| low as u64 | (high as u64) << 32;
-        let read = |&[letter, is_usual, a, b, c, d, from, ends @ ..]: &[u32; WORDS]| Trait {
+        let rows = all.as_chunks::<WORDS>().0;
+        (rows.len() <= u64::BITS as usize).then_some(())?;
+        let read = |&[letter, is_usual, a, b, c, d, from, e, f, g, h, ..]: &[u32; WORDS]| Trait {
             letter,
             is_usual: is_usual != 0,
             needs: both(a, b),
             wants: 0,
             excludes: both(c, d),
             from,
-            ends,
+            ends: [e, f, g, h],
         };
-        let mut all: Vec<Trait> = all.as_chunks().0.iter().take(u64::BITS as usize + 1).map(read).collect();
-        (all.len() <= u64::BITS as usize).then_some(())?;
+        let mut all: Vec<Trait> = rows.iter().map(read).collect();
+        let whens: Vec<(usize, When)> = rows.iter().enumerate().filter_map(|(at, row)| Some((at, When::read(*row.last_chunk()?)?))).collect();
         let letters: Vec<u32> = all.iter().map(|one| one.letter).collect();
         for one in &mut all {
             let asked = letters.iter().enumerate().filter(|(at, _)| one.needs >> at & 1 != 0);
@@ -74,7 +81,8 @@ impl Traits {
         }
         let parts: Vec<Part> = parts.iter().map(|word| Part { number: word & 255, of: word >> 8 & 255, of_trait: word >> 16 }).collect();
         let fits = parts.iter().all(|part| part.number < 32 * size_of::<Hidden>() as u32 / 4 && (part.of_trait as usize) < all.len());
-        fits.then_some(Traits { all, parts })
+        let ask_how_long = whens.iter().any(|(_, when)| when.asks_how_long());
+        fits.then_some(Traits { all, parts, whens, ask_how_long })
     }
     pub fn is_empty(&self) -> bool {
         self.all.is_empty()
@@ -104,6 +112,19 @@ impl Traits {
         }
         worn
     }
+    /// Which of all may be seen by what the game shows of its own model, a bit for each
+    pub fn by_parts(&self, hidden: &Hidden) -> u64 {
+        self.whens.iter().filter(|(_, when)| !when.fits(hidden)).fold(!0, |all, (at, _)| all & !(1 << at))
+    }
+    /// What is seen of these: what waits for something that is not so is not, nor is what needs it. `by_parts` as above
+    pub fn seen(&self, worn: u64, by_parts: u64, now: &Now) -> u64 {
+        let waits = self.whens.iter().filter(|(_, when)| !when.is_so(now)).fold(!by_parts, |all, (at, _)| all | 1 << at) & worn;
+        if waits == 0 {
+            return worn;
+        }
+        // Each stands behind those that it needs.
+        self.all.iter().enumerate().fold(worn & !waits, |seen, (at, one)| if one.needs & worn & !seen != 0 { seen & !(1 << at) } else { seen })
+    }
     /// Who wears these does not show the meshes of the others, nor those of his whose part the game hides.
     pub fn hide(&self, worn: u64, hidden: &mut Hidden) {
         for &Part { number, of, of_trait } in &self.parts {
@@ -124,7 +145,7 @@ mod tests {
     fn some() -> Traits {
         let part = |one_in: f64| (2f64.powi(31) / one_in).round() as u32;
         let one = |letter: u8, needs: u32, excludes: u32, ends: [u32; RANKS]| {
-            [vec![letter as u32, (ends[3] == 0) as u32, needs, 0, excludes, 0, 0], ends.to_vec()].concat()
+            [vec![letter as u32, (ends[3] == 0) as u32, needs, 0, excludes, 0, 0], ends.to_vec(), vec![0; waits::WORDS]].concat()
         };
         let all = [
             one(b'a', 0, 0, [0; 4]),

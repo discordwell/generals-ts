@@ -5,7 +5,7 @@ import { KindOfType, looksOf, type Object as Thing, outfitOfNumber } from '../sr
 import { fitOwnModel, type OwnMesh, type Theirs } from '../src/formats/ownmodel.ts'
 import { type Drawn, OUTFITS, outfitWith, settle, type Trait, traitOf, traitsIn, withoutLetter, wornBy } from '../src/formats/traits.ts'
 
-const trait = (key: string, name = key, more: Partial<Trait> = {}): Trait => ({ name, letter: key[0]!, number: Number(key.slice(2)), shares: [], needs: [], excludes: [], movements: '', ...more })
+const trait = (key: string, name = key, more: Partial<Trait> = {}): Trait => ({ name, letter: key[0]!, number: Number(key.slice(2)), shares: [], needs: [], excludes: [], movements: '', when: [], ...more })
 
 /** How often each pair of them comes together among these outfits, for as often as it should: the worst one, over what chance may do */
 function worst(traits: readonly Drawn[], outfits: number[]): string {
@@ -72,13 +72,16 @@ test('what belongs to a trait has a number of its own, and that of the part of t
   const theirs: Theirs = { scale: 1, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }], parts: [part('HULL'), part('TURRET'), part('GUN')] }
   const meshes = names.map((name): OwnMesh => ({ name, trait: traitOf(name), material: 0, places: new Float32Array(9), normals: new Float32Array(9), coordinates: new Float32Array(6), links: null, weights: null, bone: -1, corners: Uint32Array.of(0, 1, 2) }))
   const material = { name: '', isArmy: false, isTwoSided: false, holes: 0, colour: [1, 1, 1], metal: 0, rough: 1, shade: 0, bend: 0, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] as [number, number, number, number] }
-  const own = { replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], bones: [], materials: [material], meshes: meshes.slice(0, 4), traits: traitsIn(names), pictures: [] }
+  const own = { replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], asks: [], bones: [], materials: [material], meshes: meshes.slice(0, 4), traits: traitsIn(names), pictures: [] }
   const words = fitOwnModel(own, theirs, []), long = words[7]!
   // Two traits, the rare one first: letter, whether it is a usual one, needs, excludes, its places. And behind them the meshes.
   const quarter = 2 ** 29
-  assert.deepEqual([...words.subarray(8, 8 + long)], [2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, 97, 1, ...new Array<number>(9).fill(0), 3 | (1 << 8) | (1 << 16), 4 | (1 << 8), 5 | (2 << 8) | (1 << 16)])
+  assert.deepEqual([...words.subarray(8, 8 + long)], [2, 97, 0, 0, 0, 0, 0, 0, quarter, quarter, quarter, quarter, ...new Array<number>(10).fill(0), 97, 1, ...new Array<number>(19).fill(0), 3 | (1 << 8) | (1 << 16), 4 | (1 << 8), 5 | (2 << 8) | (1 << 16)])
   const corners = words[0]!, parts = 8 + long + 17 + corners * (3 + 3 + 2 + 1 + 1)
   assert.deepEqual([0, 3, 6, 9].map(corner => words[parts + corner]), [0, 3, 4, 5])
+  // Behind the places of each what it waits for: a bit of the row, and a part of the game's that is shown, or is not.
+  const waits = (...when: Trait['when']): number[] => { const words = fitOwnModel({ ...own, traits: own.traits.map(one => ({ ...one, when })), asks: [{ name: 'parked', value: '' }] }, theirs, []); return [...words.subarray(20, 30)] }
+  assert.deepEqual([waits({ name: 'parked', value: '' }), waits({ name: 'part', value: 'turret, !gun' }), waits({ name: 'part', value: 'flag' }), waits({ name: 'part', value: '!flag' }), waits({ name: 'stood', value: '60' }, { name: 'near', value: '' }, { name: 'snow', value: '' })], [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 0, 0, 4, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0], new Array(10).fill(0), [0, 0, 0, 0, 0, 0, 0, 0, 60, 3]])
   const many = { ...theirs, parts: Array.from({ length: 95 }, (_, i) => part(`P${i}`)) }
   assert.throws(() => fitOwnModel({ ...own, meshes }, many, [], null, true), /more meshes/)
 })

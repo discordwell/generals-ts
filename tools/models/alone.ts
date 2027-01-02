@@ -9,6 +9,7 @@ import { USUAL } from '../../src/rust/enhance.ts'
 import { built } from '../rust/built.ts'
 import { asAddresses } from './beside.ts'
 import type { ShowOrder } from './show.ts'
+import { waitsForRow } from './table.ts'
 
 /** `state` of rust/draw/src/men_play.rs */
 export const MOVING = 1, DYING = 2, ATTACKING = 64, FIRING = 256
@@ -75,7 +76,7 @@ export function alone(own: OwnModel, folder: string, file: string, traits: reado
   return {
     isMan, least, most, order: {
       wasm: crate, model: words(standIn(bones.map(({ place }) => place), least, most)), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
-      file: readFileSync(join(folder, basename(file))).toString('base64'), men: isMan ? movements : null, wish: { ...theirs, pictures: asAddresses(own, folder), traits, thing }, enhance: USUAL, background: [0.44, 0.39, 0.31],
+      file: readFileSync(join(folder, basename(file))).toString('base64'), men: isMan ? movements : null, wish: { ...theirs, pictures: asAddresses(own, folder), traits: waitsForRow(traits), thing }, enhance: USUAL, background: [0.44, 0.39, 0.31],
     },
   }
 }

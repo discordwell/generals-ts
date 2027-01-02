@@ -5,11 +5,12 @@
 // A twin that is lent goes on being asked: it stands where its thing stands, and its model is as far in its movement.
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Build_Matrix3D, Crate, type Drawable, G, IN_SIGHT, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
+  Animatable3DObjClass_SINGLE_ANIM, answersOf, Build_Matrix3D, Crate, type Drawable, G, IN_SIGHT, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
   type RenderObjClass, shroudStatusOf, type VeterancyLevel, W3DModelDraw, W3DProjectedShadow, W3DScienceModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
 } from '../engine/all.ts'
 import { BARREL, DRIVE_WORDS, type DriveLooks, driveOf, isDriven, type Joint, jointsOf, leans, looksOfDrive, takeBack } from './drive.ts'
 import { isSeenBehind, roomFor } from '../browser/cratelook.ts'
+import type { Known } from '../browser/cratemodels.ts'
 import { findLayer } from './layer.ts'
 import { ofThisGame } from './thisgame.ts'
 import type { Words } from './words.ts'
@@ -52,6 +53,9 @@ interface Part {
   /** What lookOf said of it */
   look: string
   isMan: boolean
+  /** What its traits wait for, and what was answered last */
+  asks: Known['asks']
+  answers: number
   /** Of what drives or has turrets, as driveOf has said it, and its joints */
   drive: Uint32Array | null
   driveLooks: DriveLooks
@@ -241,6 +245,11 @@ export class Lent implements Lender {
       part.hits = draw.m_hits
       isOther = true
     }
+    if (part.asks.length > 0) {
+      const answers = answersOf(thing, part.asks)
+      isOther ||= answers !== part.answers
+      part.answers = answers
+    }
     if (isDue) {
       const look = lookOfPart(robj, draw, isShrouded)
       if (!module.movesAlone() || (part.drive && !looksOfDrive(thing, module, robj, part.driveLooks))) return false
@@ -291,11 +300,12 @@ export class Lent implements Lender {
       if (!module || !joints) return
       const needsDrive = raisesDust || joints.length > 0 || (!stands && ((loco !== null && leans(loco.getAppearance())) || module.getW3DModelDrawModuleData().m_attachToDrawableBone !== '')), drive = needsDrive ? driveOf(draw, thing, module, robj) : null
       if (needsDrive && !drive) return
+      const { asks } = robj.Crate_Model as Known
       const driveLooks: DriveLooks = { maxSpeed: 0, treads: 0, canSlide: false, hasVolume: false }
       if (drive) looksOfDrive(thing, module, robj, driveLooks)
       lease.parts.push({
         lease, module, robj, number: robj.Get_Number(), state: module.m_curState!, motion: mode?.Motion ?? null, pace: mode?.frameRateMultiplier ?? 1, frame: mode?.Frame ?? 0, time: mode?.LastSyncTime ?? 0, hidden: robj.Get_Hidden_Parts(), shots: module.m_shots, hits: draw.m_hits,
-        goesOn: module.hasMoreToShow(), look: lookOfPart(robj, draw, isShrouded), isMan, drive, driveLooks, joints, isOther: false,
+        goesOn: module.hasMoreToShow(), look: lookOfPart(robj, draw, isShrouded), isMan, asks, answers: answersOf(thing, asks), drive, driveLooks, joints, isOther: false,
       })
     }
     if (!lease.parts.every((part, at) => this.calls.lend(wordsOf(part, offers[at]!)))) {

@@ -2,6 +2,7 @@
 // movements come with it. What it says goes before the names. A pack brings the same file (docs/packs.md), so it may come from a stranger: all in it has an end, and it is for the picture alone.
 
 import { type Entry, Mistake, type Node, readJson5 } from '../packs/json5.ts'
+import { asksOf, type Condition, type ConditionName, CONDITIONS, kindOf } from './conditions.ts'
 import type { OwnModel } from './ownmodel.ts'
 import { type Drawn, keyOf, settle, wornBy } from './traits.ts'
 
@@ -19,6 +20,8 @@ export interface TraitLine {
   movements: string
   /** A piece of the name of the thing, for a model that several things have: whoever is called so has this one of its letter, and everybody else draws. */
   kind: string
+  /** While all of these hold it is seen. */
+  when: Condition[]
   /** In the file, from 1 on */
   line: number
 }
@@ -42,6 +45,13 @@ function wordsOf(value: Node, what: string): string[] {
   return all.length > MOST.words ? wrong(value.line, `${what} has more than ${MOST.words} words`) : all
 }
 
+/** Conditions that stand behind `when`, and those that are words of their own with something behind them */
+const PLAIN = Object.keys(CONDITIONS).filter(name => !kindOf(name)!.form), WITH_VALUE = Object.keys(CONDITIONS).filter(name => kindOf(name)!.form)
+function conditionIn(name: ConditionName, value: string, line: number): Condition {
+  const { form, says } = kindOf(name)!
+  return form!.test(value) ? { name, value } : wrong(line, `${name} ${says}`)
+}
+
 export const RANK_NAMES = ['recruit', 'veteran', 'elite', 'heroic']
 /** `"in turns"`, `"1 in 12"`, or by rank: `{ veteran: "1 in 12", heroic: "all" }`. A rank that is not named has as many as the one below it, and recruits then have none. */
 function sharesIn(value: Node): number[] {
@@ -57,7 +67,7 @@ function sharesIn(value: Node): number[] {
 
 function readLine({ name, line, value }: Entry): TraitLine {
   if (value.is !== 'group') return wrong(line, `behind ${name} stands a { }, as { mesh: "b:1", often: "1 in 12" }`)
-  const own: TraitLine = { name: simple(name), letter: '', number: null, shares: null, needs: [], excludes: [], movements: '', kind: '', line }
+  const own: TraitLine = { name: simple(name), letter: '', number: null, shares: null, needs: [], excludes: [], movements: '', kind: '', when: [], line }
   if (!/^[\p{L}\p{N}][\p{L}\p{N} '-]{0,39}$/u.test(own.name) || /^[a-z]$/.test(own.name)) wrong(line, `a trait has a name of two to forty letters, and not "${name.slice(0, 50)}"`)
   for (const { name: word, line, value: said } of value.all) {
     const text = said.is === 'text' ? simple(said.text) : ''
@@ -69,7 +79,9 @@ function readLine({ name, line, value }: Entry): TraitLine {
     else if (word === 'needs' || word === 'excludes') own[word] = wordsOf(said, word)
     else if (word === 'moves') own.movements = /^[a-z][a-z0-9_]{0,23}$/.test(text) ? text : wrong(line, 'moves is one word, as "hat": of who carries a rifle the movements are called rifle_hat/run then')
     else if (word === 'kind') own.kind = /^\w{3,60}$/.test(text) ? text : wrong(line, 'kind is a piece of the name that the thing has in the files of the game, as "Rock"')
-    else wrong(line, `a trait has mesh, often, needs, excludes, moves, kind, and no ${word}`)
+    else if (word === 'when') own.when.push(...wordsOf(said, word).map(name => (PLAIN.includes(name) ? { name: name as ConditionName, value: '' } : wrong(line, `when is ${PLAIN.join(', ')}, and not ${name}`))))
+    else if (WITH_VALUE.includes(word)) own.when.push(conditionIn(word as ConditionName, said.is === 'number' ? String(said.number) : wordsOf(said, word).join(', '), line))
+    else wrong(line, `a trait has mesh, often, needs, excludes, moves, kind, when, ${WITH_VALUE.join(', ')}, and no ${word}`)
   }
   return own.letter === '' ? wrong(line, `${name} does not say which meshes it has, as mesh: "b:1"`) : own
 }
@@ -132,7 +144,7 @@ export function withTable(traits: readonly Drawn[], lines: readonly TraitLine[])
   const named = traits.map(one => {
     const line = lineOf.get(keyOf(one))
     // What the file says of its needs itself counts where the table says none.
-    return { ...one, name: nameOf(one), shares: line?.shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', line }
+    return { ...one, name: nameOf(one), shares: line?.shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', when: line?.when ?? [], line }
   })
   /** A name of this table, `b:1` or `b` */
   const meant = (word: string): typeof named => named.filter(one => one.name === word || one.line?.name === word || keyOf(one) === word || one.letter === word)
@@ -157,12 +169,12 @@ export function linesOfThing(lines: readonly TraitLine[], thing: string): TraitL
   return its.filter(({ letter }, at) => its.findIndex(one => one.letter === letter) === at)
 }
 
-/** One of our models with what the table says of it, for a thing of this name. Of several things that bring movements those further up go first, and only the weapon of an upgrade may stand before them. */
-export function byTable<Own extends Pick<OwnModel, 'meshes' | 'traits' | 'brings'>>(whole: Own, lines: readonly TraitLine[], thing = ''): Own {
+/** One of our models with what the table says of it, for a thing of this name. `asks`: what the row of such a thing answers. Of several things that bring movements those further up go first, and only the weapon of an upgrade may stand before them. */
+export function byTable<Own extends Pick<OwnModel, 'meshes' | 'traits' | 'brings' | 'asks'>>(whole: Own, lines: readonly TraitLine[], thing = ''): Own {
   if (lines.length === 0) return whole
   // What only other kinds have is not there for this one.
   const its = linesOfThing(lines, thing), isOthers = (key: string): boolean => its.some(({ letter, number }) => key.startsWith(`${letter}:`) && key !== `${letter}:${number}`)
-  const own = { ...whole, meshes: whole.meshes.filter(({ trait }) => trait === null || !isOthers(trait)), traits: whole.traits.filter(one => !isOthers(keyOf(one))).map(one => (its.some(({ letter }) => letter === one.letter) ? { ...one, shares: [1] } : one)) }
+  const own = { ...whole, asks: asksOf(lines), meshes: whole.meshes.filter(({ trait }) => trait === null || !isOthers(trait)), traits: whole.traits.filter(one => !isOthers(keyOf(one))).map(one => (its.some(({ letter }) => letter === one.letter) ? { ...one, shares: [1] } : one)) }
   lines = lines.filter(({ letter, number }) => number === null || !isOthers(`${letter}:${number}`)).map(line => (its.includes(line) ? { ...line, shares: null } : line))
   const traits = withTable(own.traits, lines), said = new Map<string, string>()
   for (const { letter, number, movements } of lines) for (const one of traits) if (movements !== '' && one.movements === movements && one.letter === letter && one.number === (number ?? one.number)) said.set(keyOf(one), movements)

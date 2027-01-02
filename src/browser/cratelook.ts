@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
+  answersOf, type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
   type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
@@ -193,6 +193,8 @@ export class RowWriter {
     const thing = draw?.getObject(), info = robj.Get_User_Data() as DrawableInfo | null
     if (thing && info) info.m_looks = looksOf(thing)
     u32[at + 18] = info?.m_looks ?? 0
+    if (thing && info) info.m_answers = answersOf(thing, known.asks)
+    u32[at + 19] = info?.m_answers ?? 0
     if (known.isMan && draw) this.did(at, robj, draw, motion)
   }
   /** What `add` has written last, and its controls */

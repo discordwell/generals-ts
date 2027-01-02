@@ -1,6 +1,8 @@
 // No two of a kind are quite alike (docs/own-models.md): a face, an ace on a helmet, another nose of a truck. Each of them is a trait, and each thing has an outfit, a number out of its own (src/engine/outfit.ts), by which its traits are
 // drawn, each for itself. The crate does the same with them (rust/draw/src/traits.rs).
 
+import type { Condition } from './conditions.ts'
+
 export interface Trait {
   /** As whoever lists them calls it. By the mesh alone it is its key, `c:1`. */
   name: string
@@ -14,6 +16,8 @@ export interface Trait {
   excludes: readonly string[]
   /** The way to do things, the first half of the names of movements, that is asked before the usual one. Empty: it brings none. */
   movements: string
+  /** It is seen only while all of these hold, and is his all the same while they do not. */
+  when: readonly Condition[]
 }
 
 /** In the order in which they are drawn. In a letter each has a place of its own, as wide as its share for the highest rank, and fills it from its beginning as the rank rises: so nobody exchanges one for another.
@@ -52,7 +56,7 @@ export function traitsIn(names: readonly string[]): Drawn[] {
     }
     if (shares[0]! > 1) throw new Error(`'${name}': one in ${rare} there cannot be.`)
     if ((all.get(key) ?? { shares }).shares[0] !== shares[0]) throw new Error(`'${name}': others with ${key} say something else. All of them have to say how rare it is, and the same.`)
-    all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '' })
+    all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '', when: [] })
   }
   return settle([...all.values()])
 }

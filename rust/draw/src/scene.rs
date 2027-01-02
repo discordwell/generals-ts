@@ -561,7 +561,8 @@ impl Scene {
         let at = ground.map(|ground| |place, stands| ground.here(place, stands, clock as f32));
         let planes = &self.planes;
         let is_seen = |place: Vector| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > -NEAR_RIM);
-        self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen);
+        let is_winter = self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold());
+        self.frames.take(&frame, &left, &self.models, &self.weather.suns, at, is_seen, (is_winter, self.view.eye));
         self.play(clock, frame.units);
         self.look_at_houses();
         self.throw_powder(&frame);

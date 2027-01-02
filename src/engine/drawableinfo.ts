@@ -30,4 +30,6 @@ export class DrawableInfo {
   m_flags: number = DrawableInfo_ExtraRenderFlags.ERF_IS_NORMAL
   /** `looksOf` the thing that is shown, also when it is gone */
   m_looks = 0
+  /** `answersOf` it, as somebody last saw it */
+  m_answers = 0
 }

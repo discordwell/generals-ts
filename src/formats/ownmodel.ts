@@ -1,6 +1,7 @@
 // A model of our own that stands in the place of one of the game's (docs/own-models.md): a .glb file with the names of the game's bones. Here it is read, and laid on the model that the player's files have. Whatever is wrong
 // with a file is an error in words, and then the game's own model stays.
 
+import { bitsOfAsks, type Condition, partsOf } from './conditions.ts'
 import { Glb, type Gltf, type GltfTexture } from './glb.ts'
 import { type Men, wordsOfText } from './movements.ts'
 import { type Drawn, keyOf, settle, traitOf, traitsIn, withoutLetter } from './traits.ts'
@@ -65,6 +66,8 @@ export interface OwnModel {
   carries: string
   /** What brings him another way to carry, and which, those first that count first: `armed`, the weapon that an upgrade gives him, or one of his choices, `d:2`. What that way lacks he does as before. */
   brings: { by: string; carries: string }[]
+  /** What the row of a thing that has it answers, bit by bit: for the traits that wait for something of the match */
+  asks: readonly Condition[]
   /** `parent` in this list, or -1 */
   bones: { name: string; place: number[]; parent: number }[]
   materials: OwnMaterial[]
@@ -132,7 +135,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   countAll(json)
   const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; needs?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], traits: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), asks: [], bones: [], materials: [], meshes: [], traits: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -347,7 +350,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     worn.push(number | (body << 8) | (trait << 16))
     return number
   }
-  const meshOf = sorted.map(numberOf), drawn = wordsOfTraits(traits, worn)
+  const meshOf = sorted.map(numberOf), drawn = wordsOfTraits(own, worn, partOf)
   const HEAD = 5 + gone.length, MATERIAL = 17, words = new Uint32Array(HEAD + drawn.length + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), floats = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD + drawn.length
   const row = (count: number): number => (at += count) - count
@@ -388,10 +391,17 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
   return all
 }
 
+const secondsAndMarks = (when: readonly Condition[]): number[] => [Math.max(0, ...when.map(({ name, value }) => (name === 'stood' ? Number(value) : 0))), (['snow', 'near'] as const).reduce((marks, name, at) => (when.some(one => one.name === name) ? marks | (1 << at) : marks), 0)]
+/** `When` of rust/draw/src/waits.rs: what of the row has to be so, and of which parts of the game's one is shown, or is not. Who waits for a part that the model has not waits for ever. */
+function wordsOfWhen(when: readonly Condition[], asks: readonly Condition[], partOf: (name: string) => number): number[] {
+  const shown = [0, 0, 0], gone = [0, 0, 0], parts = partsOf(when).map(({ name, isShown }) => ({ part: partOf(name), isShown }))
+  for (const { part, isShown } of parts) if (part >= 0 && part < PARTS_WITH_A_BIT) (isShown ? shown : gone)[part >> 5]! |= 1 << (part & 31)
+  return [bitsOfAsks(when, asks), parts.length > 0 && !parts.some(({ part, isShown }) => part < 0 && !isShown) ? 1 : 0, ...shown, ...gone, ...secondsAndMarks(when)].map(word => word >>> 0)
+}
 /** `Traits::read` of rust/draw/src/traits.rs, and behind them the numbers of their meshes, each with the part of the game's with which it goes, and its trait */
-function wordsOfTraits(traits: readonly Drawn[], parts: readonly number[]): number[] {
+function wordsOfTraits({ traits, asks }: OwnModel, parts: readonly number[], partOf: (name: string) => number): number[] {
   const bits = (names: readonly string[]): number[] => [0, 32].map(from => names.map(name => traits.findIndex(one => one.name === name) - from).reduce((all, bit) => (bit >= 0 && bit < 32 ? all | (1 << bit) : all), 0) >>> 0)
-  return traits.length === 0 ? [] : [traits.length, ...traits.flatMap(({ letter, shares, needs, excludes, from, ends }) => [letter.charCodeAt(0), shares.length === 0 ? 1 : 0, ...bits(needs), ...bits(excludes), from, ...ends]), ...parts]
+  return traits.length === 0 ? [] : [traits.length, ...traits.flatMap(({ letter, shares, needs, excludes, from, ends, when }) => [letter.charCodeAt(0), shares.length === 0 ? 1 : 0, ...bits(needs), ...bits(excludes), from, ...ends, ...wordsOfWhen(when, asks, partOf)]), ...parts]
 }
 
 /** The way to carry something of this name. `hat` is that of everybody who holds a hat, and of who carries a bayonet it is `bayonet_hat`. */

@@ -20,7 +20,7 @@ import { asAddresses } from './beside.ts'
 import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
 import type { Cell, ShowOrder } from './show.ts'
 import { ShowPage } from './showpage.ts'
-import { TABLE, tableIn, traitsFor } from './table.ts'
+import { calledWith, TABLE, tableIn, traitsFor, waitsForRow } from './table.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, otherLetters, outfitsToSee, type Place, wordsOn } from './words.ts'
 
@@ -120,7 +120,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     ['dies', /DYING/, 0.45, { states: STATE.DYING, seconds: 0.8 }], ['is dead', /DYING/, 1, { states: STATE.DYING, seconds: 5 }], ['falls', /FREEFALL|PARACHUTING/, 0.5, { states: STATE.FREEFALL, seconds: 1 }],
     ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5, { states: STATE.RAISING_FLAG, seconds: 1.5 }],
   ]
-  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean; outfit?: number }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
+  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean; outfit?: number; answers?: number }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
   for (const isArmed of own!.brings.some(({ by }) => by === 'armed') ? [false, true] : [false]) for (const [what, state, at, own] of wanted) {
     const plain = movements.find(([, states]) => [...states].some(one => state.test(one)))
     const movement = (isArmed && movements.find(([, states]) => [...states].some(one => ARMED.test(one) && state.test(one.replace(ARMED, '') || 'STANDING')))) || plain, anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
@@ -130,7 +130,8 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
 
-  for (const { outfit, worn } of OUTFITS.slice(1)) poses.push({ ...(poses[1] ?? poses[0]!), what: worn.map(({ name }) => name).join(' '), outfit })
+  // What waits for something is seen here, and nowhere else.
+  for (const { outfit, worn } of OUTFITS.filter(({ worn }, at) => at > 0 || worn.some(({ when }) => when.length > 0))) poses.push({ ...(poses[1] ?? poses[0]!), what: worn.map(calledWith).join(' '), outfit, answers: 1 })
 
   const isSoldier = theirs.parts.some(({ isSkin }) => isSkin)
   /** From the side and from above, its middle and how large it can be in the picture */
@@ -140,7 +141,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return isNear ? near : Math.min(USUAL, near)
   } }))
   const writer = new FrameWriter()
-  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 }, outfit = OUTFITS[0]!.outfit }: (typeof poses)[number], who = 7, way = 0): string[] => {
+  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 }, outfit = OUTFITS[0]!.outfit, answers = 0 }: (typeof poses)[number], who = 7, way = 0): string[] => {
     const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && !what.startsWith('fires') ? 1 << i : 0), 0) >>> 0
     const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, Math.sin(way / 2), Math.cos(way / 2)] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
     // One of our men begins to do it while he stands, and then goes on for so long.
@@ -148,7 +149,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return Array.from({ length: count }, (_, number) => {
       const left = (count - 1 - number) / 30, did = { states: number < before ? states & STATE.ARMED : states, shots: shot >= left ? 1 : 0, lasts: 0, number: who }
       writer.begin()
-      writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, outfit, ...how, ...(men && look === 1 && { did }) })
+      writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, outfit, answers, ...how, ...(men && look === 1 && { did }) })
       // The game's model stands before it, and hides half of it.
       if (how?.marks! & SHINES_THROUGH) writer.unit({ ...row, look: 2, place: [6, 4, 0] }, 2, 1, { set: isSoldier ? 1 : 0, marks: HIDES })
       return textOf(writer.end(number + 1, 1000 + Math.round((number * 1000) / 30)))
@@ -188,7 +189,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   const lowest = poses[0]!.box[0][2]!
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { ...lines, pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { traits: waitsForRow(lines.traits ?? []), pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
     // What flies reaches below 0, and the ground would hide its belly and its tail.
     ground: (lowest < -1 ? lowest : 0) - 0.05, enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],

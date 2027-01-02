@@ -8,6 +8,7 @@ use crate::pose::{Pose, Vector, add, dot, rotate};
 use crate::shader::{LIGHTS, SET_SIZE, SETS};
 use crate::store::{Table, round_up};
 use crate::traits::Traits;
+use crate::waits::{Now, Stands, is_near};
 
 /// The last two frames, and a third place for the next one, so that nothing is written that the card may still read.
 const PLACES: usize = 3;
@@ -77,10 +78,20 @@ struct Dressed {
     rank: u8,
     goes: bool,
     worn: u64,
+    /// What is seen of that: some of it waits for something that is not so.
+    seen: u64,
+    /// `Traits::by_parts`, as it was in the last frame, and for so many it has been so
+    parts: u64,
+    calm: u8,
+    /// The same, as it counts
+    shown: u64,
+    near: bool,
 }
+/// What comes with a part of the game's goes with it at once, and comes when nothing of it has changed for so many frames: so nothing flickers that goes by a flash.
+const CALM: u8 = 8;
 impl Dressed {
     /// `then`: as it was in the frame before. Its traits are drawn when it comes, and are the same ones from then on. What comes with a rank comes when it begins to do something else, or while nobody sees it, and so does not spring onto it.
-    fn next(unit: &Unit, then: Option<(&Unit, &Dressed)>, traits: &Traits, is_soldier: bool, is_seen: impl Fn(Vector) -> bool) -> Dressed {
+    fn next(unit: &Unit, then: Option<(&Unit, &Dressed)>, traits: &Traits, is_soldier: bool, now: &Now, is_seen: impl Fn(Vector) -> bool) -> Dressed {
         let rank = unit.rank();
         let goes = then.is_some_and(|(old, _)| (0..3).any(|k| (unit.place[k] - old.place[k]).abs() > 0.01));
         let stays = then.filter(|(old, then)| {
@@ -88,7 +99,11 @@ impl Dressed {
             let begins = goes != then.goes || unit.animation != old.animation || is_soldier && unit.reach.to_bits() != old.reach.to_bits();
             rank == then.rank || !begins && unit.marks & STANDS == 0 && is_seen(unit.place)
         });
-        stays.map_or_else(|| Dressed { rank, goes, worn: traits.worn(unit.outfit(), rank, unit.is_plain()) }, |(_, then)| Dressed { goes, ..*then })
+        let (rank, worn) = stays.map_or_else(|| (rank, traits.worn(unit.outfit(), rank, unit.is_plain())), |(_, then)| (then.rank, then.worn));
+        let parts = traits.by_parts(&unit.all_hidden());
+        let calm = then.map_or(CALM, |(_, then)| if parts == then.parts { CALM.min(then.calm + 1) } else { 0 });
+        let shown = then.filter(|_| calm < CALM).map_or(parts, |(_, then)| parts & then.shown);
+        Dressed { rank, goes, worn, seen: traits.seen(worn, shown, now), parts, calm, shown, near: now.near }
     }
 }
 
@@ -124,6 +139,8 @@ pub struct Frames {
     lights_before: Vec<Light>,
     /// Snow on whoever stands: enhance_lain.rs says it where a unit has its `controls`, before it goes to the card.
     pub lain: Lain,
+    /// Since when those have stood who wait for that
+    stands: Stands,
     /// One of the models has some.
     have_traits: bool,
     order: Vec<u32>,
@@ -149,6 +166,7 @@ impl Default for Frames {
             lights: Vec::new(),
             lights_before: Vec::new(),
             lain: Lain::default(),
+            stands: Stands::default(),
             have_traits: false,
             order: Vec::new(),
             starts: Vec::new(),
@@ -223,7 +241,7 @@ impl Frames {
         self.places[self.now].names[self.order[at] as usize]
     }
 
-    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `at`: what the ground says of a place, and whether a house stands there (`Ground::here`), none where nothing lies on a whole map. `is_seen`: this place is in the picture.
+    /// `left`: what lies about that the logic does not know, behind all others (`Plays::left`). `suns` as `Weather` has them. `at`: what the ground says of a place, and whether a house stands there (`Ground::here`), none where nothing lies on a whole map. `is_seen`: this place is in the picture, as it was last. `around`: whether the map has snow, and where the camera stood in that picture.
     pub fn take(
         &mut self,
         frame: &Frame,
@@ -232,7 +250,9 @@ impl Frames {
         suns: &[[f32; 4]; SETS * SET_SIZE],
         at: Option<impl Fn(Vector, bool) -> Here>,
         is_seen: impl Fn(Vector) -> bool,
+        around: (bool, Vector),
     ) {
+        let clock = frame.head.logic.wrapping_mul(33);
         let old = self.now;
         let new = (old + 1) % PLACES;
         self.now = new;
@@ -254,7 +274,7 @@ impl Frames {
 
         self.find_before(old, new);
         self.set_bones(new, frame, left, models);
-        self.dress(old, new, models, is_seen);
+        self.dress(old, new, models, is_seen, clock, around);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
         let at = at.map(|at| {
@@ -266,7 +286,7 @@ impl Frames {
                 Here { flies: here.flies || is_carried, ..here }
             }
         });
-        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before, at);
+        self.lain.go_on(clock, (&mut units, &is.names), (&was.units, &was.names), &self.before, at);
         self.places[new].units = units;
         self.shine(new, models, suns);
         self.sort(new, models);
@@ -317,19 +337,23 @@ impl Frames {
     }
 
     /// What each has of the traits of our model hides the rest of them.
-    fn dress(&mut self, old: usize, new: usize, models: &[Model], is_seen: impl Fn(Vector) -> bool) {
+    fn dress(&mut self, old: usize, new: usize, models: &[Model], is_seen: impl Fn(Vector) -> bool, clock: u32, (snow, eye): (bool, Vector)) {
         if !self.have_traits {
             return;
         }
         let was = std::mem::take(&mut self.places[old]);
-        let Place { units, dressed, .. } = &mut self.places[new];
+        let Place { units, names, dressed, .. } = &mut self.places[new];
+        let stands = &mut self.stands;
         dressed.clear();
-        dressed.extend(units.iter_mut().zip(&self.before).map(|(unit, &before)| {
+        dressed.extend(units.iter_mut().zip(names.iter()).zip(&self.before).map(|((unit, &name), &before)| {
             let Some(model) = models.get(unit.look as usize).filter(|model| !model.traits.is_empty()) else { return Dressed::default() };
             let then = was.units.get(before as usize).zip(was.dressed.get(before as usize)).filter(|(old, _)| old.look == unit.look);
-            let now = Dressed::next(unit, then, &model.traits, model.spot.is_some(), &is_seen);
+            let is_soldier = model.spot.is_some();
+            let stood = if model.traits.ask_how_long { stands.of(name, unit, is_soldier, clock) } else { 0.0 };
+            let near = is_near(eye, unit.place, then.is_some_and(|(_, then)| then.near));
+            let now = Dressed::next(unit, then, &model.traits, is_soldier, &Now { answers: unit.answers(), stood, snow, near }, &is_seen);
             let mut hidden = unit.all_hidden();
-            model.traits.hide(now.worn, &mut hidden);
+            model.traits.hide(now.seen, &mut hidden);
             unit.set_hidden(hidden);
             now
         }));
@@ -340,9 +364,9 @@ impl Frames {
         self.have_traits = true;
         self.places[self.now].dressed.clear();
     }
-    /// The traits that it has: `Traits::worn`
+    /// The traits that are seen on it: `Traits::seen`
     pub fn worn(&self, at: usize) -> u64 {
-        self.places[self.now].dressed.get(self.row(at)).map_or(0, |dressed| dressed.worn)
+        self.places[self.now].dressed.get(self.row(at)).map_or(0, |dressed| dressed.seen)
     }
 
     /// Which lights fall on which unit: the numbers of the four strongest, a byte for each, 1 to 3 for the suns and from 4 on those of shots. Those of shots also add to what comes from everywhere, for all of the unit
@@ -493,6 +517,9 @@ impl Frames {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::waits;
+
+    const NOW: Now = Now { answers: 0, stood: 0.0, snow: false, near: false };
 
     // The light of explosions and shots changed by the frame of the logic, 30 times a second, on a screen with 120 pictures.
     #[test]
@@ -515,21 +542,41 @@ mod tests {
     #[test]
     fn what_comes_with_a_rank_comes_when_he_begins_to_go_or_while_nobody_looks() {
         // One trait, which nobody has before he is heroic, and then everybody
-        let words = [1, b'a' as u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 31, 40 | 255 << 8];
+        let words = [&[1, b'a' as u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 << 31][..], &[0; waits::WORDS], &[40 | 255 << 8]].concat();
         let traits = Traits::read(&words).unwrap();
         let unit = |x: f32, rank: u32| Unit { place: [x, 0.0, 0.0], shine: [5 | rank << 20, 0], ..Unit::default() };
         let (recruit, heroic) = (unit(0.0, 0), unit(0.0, 3));
-        let first = Dressed::next(&recruit, None, &traits, false, |_| true);
-        assert_eq!((first.worn, Dressed::next(&heroic, None, &traits, false, |_| true).worn), (0, 1), "who comes as one has it");
-        let still = Dressed::next(&heroic, Some((&recruit, &first)), &traits, false, |_| true);
-        let still = Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, |_| true);
+        let first = Dressed::next(&recruit, None, &traits, false, &NOW, |_| true);
+        assert_eq!((first.worn, Dressed::next(&heroic, None, &traits, false, &NOW, |_| true).worn), (0, 1), "who comes as one has it");
+        let still = Dressed::next(&heroic, Some((&recruit, &first)), &traits, false, &NOW, |_| true);
+        let still = Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, &NOW, |_| true);
         assert_eq!(still, first);
-        assert_eq!(Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, |_| false).worn, 1);
-        let gone = Dressed::next(&unit(0.5, 3), Some((&heroic, &still)), &traits, false, |_| true);
+        assert_eq!(Dressed::next(&heroic, Some((&heroic, &still)), &traits, false, &NOW, |_| false).worn, 1);
+        let gone = Dressed::next(&unit(0.5, 3), Some((&heroic, &still)), &traits, false, &NOW, |_| true);
         assert_eq!((gone.worn, gone.goes), (1, true));
-        assert_eq!(Dressed::next(&unit(1.0, 3), Some((&unit(0.5, 3), &gone)), &traits, false, |_| true), gone);
+        assert_eq!(Dressed::next(&unit(1.0, 3), Some((&unit(0.5, 3), &gone)), &traits, false, &NOW, |_| true), gone);
         // Of a soldier it says what he does.
         let shoots = Unit { reach: f32::from_bits(64), ..heroic };
-        assert_eq!([false, true].map(|is_soldier| Dressed::next(&shoots, Some((&heroic, &still)), &traits, is_soldier, |_| true).worn), [0, 1]);
+        assert_eq!([false, true].map(|is_soldier| Dressed::next(&shoots, Some((&heroic, &still)), &traits, is_soldier, &NOW, |_| true).worn), [0, 1]);
+    }
+
+    #[test]
+    fn what_waits_for_something_goes_with_it_at_once_and_comes_back() {
+        // Everybody has both: a shade while the row says 1 and part 4 is not shown, and something that needs the shade
+        let one = |letter: u8, needs: u32, when: [u32; waits::WORDS]| [vec![letter as u32, 0, needs, 0, 0, 0, 0], vec![1 << 31; 4], when.to_vec()].concat();
+        let traits = Traits::read(&[vec![2], one(b'a', 0, [1, 1, 0, 0, 0, 1 << 4, 0, 0, 0, 0]), one(b'b', 1, [0; waits::WORDS])].concat()).unwrap();
+        let unit = |answers: u32, hidden: u32| Unit { shine: [5, answers], hidden, ..Unit::default() };
+        let mut last: Option<(Unit, Dressed)> = None;
+        let mut next = |unit: Unit| {
+            let answers = Now { answers: unit.answers(), ..NOW };
+            let now = Dressed::next(&unit, last.as_ref().map(|(unit, dressed)| (unit, dressed)), &traits, false, &answers, |_| true);
+            last = Some((unit, now));
+            assert_eq!(now.worn, 3, "it is theirs all the same");
+            now.seen
+        };
+        let (parked, ordered, burns) = (unit(1, 1 << 4), unit(0, 1 << 4), unit(1, 0));
+        assert_eq!([parked, ordered, parked, burns, parked].map(&mut next), [3, 0, 3, 0, 0]);
+        // A part that comes and goes brings nothing until it has stayed away for a while.
+        assert_eq!((1..=CALM).map(|_| next(parked)).collect::<Vec<_>>(), [vec![0; CALM as usize - 1], vec![3]].concat());
     }
 }

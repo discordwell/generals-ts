@@ -66,7 +66,8 @@ pub struct Unit {
     pub reach: f32,
     /// The tangent of the least height of the sun for its shadow, which must not get too long.
     pub sun: f32,
-    /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`). As it comes, the first one is its outfit, by which it differs from others of its kind (traits.rs), and above that its rank
+    /// The crate's own: which lights fall on it, and what they add to the light from everywhere (`Frames::shine`). As it comes, the first one is its outfit, by which it differs from others of its kind (traits.rs), and above that its rank;
+    /// and the second one answers what its model asks of the match, a bit for each question (`asksOf` of src/formats/conditions.ts)
     pub shine: [u32; 2],
 }
 
@@ -93,6 +94,9 @@ impl Unit {
     }
     pub fn rank(&self) -> u8 {
         (self.shine[0] >> OUTFIT_BITS & 3) as u8
+    }
+    pub fn answers(&self) -> u32 {
+        self.shine[1]
     }
     /// It has nothing rare: `PLAIN` there
     pub fn is_plain(&self) -> bool {

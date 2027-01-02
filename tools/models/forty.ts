@@ -3,7 +3,7 @@
 //   node tools/models/forty.ts KIND ["TRAIT, TRAIT"] [--rank heroic] [--thing Rock] [--count 40] [--folder FOLDER] [--men movements.glb] [--out .audit/forty]
 //   node tools/models/forty.ts --check [--folder FOLDER]
 //
-// KIND is a word of models/traits.json5 (ranger, "China's soldiers"), the name of a file or a path to one; TRAIT a name of that table ("face 3, ace") or the letter and number of its meshes (a:3). --folder: models of one's own, with a traits.json5
+// KIND is a word of models/traits.json5 (ranger, "China's soldiers"), the name of a file or a path to one; TRAIT a name of that table ("face 3, ace") or the letter and number of its meshes (a:3). What waits for something, as a shade for a parked plane, is seen when it is named here. --folder: models of one's own, with a traits.json5
 // beside them or else with ours. --thing: a thing that has the model is called so, for the word `kind` of the table. --check says what is wrong in the table and draws nothing.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,7 +16,7 @@ import { FrameWriter } from '../draw/intake.ts'
 import { alone, MOVING, words } from './alone.ts'
 import type { Cell } from './show.ts'
 import { ShowPage } from './showpage.ts'
-import { TABLE, tableIn, traitsFor } from './table.ts'
+import { calledWith, TABLE, tableIn, traitsFor } from './table.ts'
 import { viewOf } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { thing: { type: 'string', default: '' }, rank: { type: 'string', default: 'recruit' }, count: { type: 'string', default: '40' }, folder: { type: 'string' }, men: { type: 'string' }, out: { type: 'string', default: '.audit/forty' }, check: { type: 'boolean', default: false } } })
@@ -67,6 +67,7 @@ async function show(file: string): Promise<void> {
   if (outfits.length < COUNT) return console.log(`Of ${name} nobody, or hardly anybody, has ${names.join(' and ')} together.`)
 
   const { order, isMan, least, most } = alone(own, folder, file, lines, values.thing, values.men), writer = new FrameWriter()
+  const answers = traits.some(one => one.when.length > 0 && names.some(word => isCalled(one, word))) ? 1 : 0
   const [low, high] = isMan ? [[-4, -4, 0], [4, 4, 14]] : [least, most], middle = low.map((value, k) => (value + high[k]!) / 2), wide = high.map((value, k) => value - low[k]!)
   /** Who stands where, and what they do for so long. Each picture has others, who begin anew. */
   let last = 0
@@ -77,7 +78,7 @@ async function show(file: string): Promise<void> {
       writer.begin()
       all.forEach(({ outfit, x, y }, i) => writer.unit(
         { place: [x - (speed * (count - 1 - at)) / 30, y, 0], turn: [0, 0, 0, 1], scale: 1, look: 1, animation: 0, frame: 0, hidden: 2, treads: [0, 0], house: 1, controls: [] }, 1 + first + i, i,
-        { set: isMan ? 1 : 0, outfit: outfit | (rank << OUTFIT_BITS), ...(isMan && { did: { states: isGoing && at >= before ? MOVING : 0, shots: 0, lasts: 0, number: 1 + first + i } }) },
+        { set: isMan ? 1 : 0, outfit: outfit | (rank << OUTFIT_BITS), answers, ...(isMan && { did: { states: isGoing && at >= before ? MOVING : 0, shots: 0, lasts: 0, number: 1 + first + i } }) },
       ))
       return words(writer.end(at + 1, 1000 + Math.round((at * 1000) / 30)))
     })
@@ -89,7 +90,7 @@ async function show(file: string): Promise<void> {
       return {
         isOurs: true, isNight: false, view: words(viewOf(middle, isGoing ? TURN + Math.PI : TURN, isGoing ? 0.5 : 0.25, near, NEAR)), frames: frames(outfit === undefined ? [] : [{ outfit, x: 0, y: 0 }], isGoing),
         // What everybody has in turns one sees. What few have stands below.
-        says: outfit === undefined ? '' : `${from + i + 1} ${wornBy(outfit, traits).filter(({ shares }) => shares.length > 0).map(({ name }) => name).join(', ')}`,
+        says: outfit === undefined ? '' : `${from + i + 1} ${wornBy(outfit, traits).filter(({ shares }) => shares.length > 0).map(calledWith).join(', ')}`,
       }
     }))
   }
@@ -103,7 +104,7 @@ async function show(file: string): Promise<void> {
   writeFileSync(`${path}.png`, Buffer.from(sheet.picture, 'base64'))
   writeFileSync(`${path}-field.png`, Buffer.from(field.picture, 'base64'))
   console.log(`\n${name}, ${COUNT} of them${names.length > 0 ? ` with ${names.join(' and ')}` : ''}: ${path}.png (standing, and below the same ones under way, from behind), ${path}-field.png (from where one plays)`)
-  outfits.forEach((outfit, i) => console.log(`  ${String(i + 1).padStart(2)}  ${wornBy(outfit, traits).map(({ name }) => name).join(', ')}`))
+  outfits.forEach((outfit, i) => console.log(`  ${String(i + 1).padStart(2)}  ${wornBy(outfit, traits).map(calledWith).join(', ')}`))
   const shares = sharesOf(traits, rank)
-  if (traits.length > 0) console.log(`Of all of this rank have: ${traits.map(({ name, movements }) => `${name} ${(100 * shares.get(name)!).toFixed(1)} %${movements ? ` (moves: ${movements})` : ''}`).join(', ')}`)
+  if (traits.length > 0) console.log(`Of all of this rank have: ${traits.map(({ name, movements, when }) => `${calledWith({ name, when })} ${(100 * shares.get(name)!).toFixed(1)} %${movements ? ` (moves: ${movements})` : ''}`).join(', ')}`)
 }

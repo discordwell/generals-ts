@@ -66,7 +66,7 @@ test('whom the game lets stand and cheer cheers, who marches in it marches, who 
 
 // Each page gives its drawables numbers of its own, and the heads of our men went by these: one man was another one on each computer.
 test('the look of a thing goes by its own number, whatever number its picture has on this page, and stays when it is gone', () => {
-  const known = { look: 0, tree: null, treads: [-1, -1], parts: 1, others: [] } as unknown as Known, writer = new RowWriter({ animation: () => 0, house: () => 0 } as unknown as CrateModels)
+  const known = { look: 0, tree: null, treads: [-1, -1], parts: 1, others: [], asks: [] } as unknown as Known, writer = new RowWriter({ animation: () => 0, house: () => 0 } as unknown as CrateModels)
   const shown: Shown = { set: 0, marks: 0, opacity: 1, tint: [0, 0, 0], glow: 0, reach: 0, sun: 0 }, thing = { getID: () => 1000, isKindOf: () => false, getExperienceTracker: () => ({}), getVeterancyLevel: () => 2 } as unknown as Thing
   const robj = tank(0), draw = (number: number, of: Thing | null): Drawable => ({ getID: () => number, getObject: () => of }) as unknown as Drawable
   writer.begin()

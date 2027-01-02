@@ -56,7 +56,7 @@ test('the table says how often, what goes together and which movements come with
 
 test('what moves with a thing stands in the order of the table, behind the weapon of an upgrade alone, and goes before what the file says', () => {
   const lines = linesFor(readTraitsTable('traits: { man_a: { hat: { mesh: "c:2", moves: "hat" }, ace: { mesh: "b:1", moves: "proud" } } }').table, 'man_a'), traits = traitsIn(MESHES)
-  const brings = (...own: [by: string, carries: string][]): string => byTable({ meshes: [], traits, brings: own.map(([by, carries]) => ({ by, carries })) }, lines).brings.map(({ by, carries }) => `${by} ${carries}`).join(', ')
+  const brings = (...own: [by: string, carries: string][]): string => byTable({ meshes: [], traits, asks: [], brings: own.map(([by, carries]) => ({ by, carries })) }, lines).brings.map(({ by, carries }) => `${by} ${carries}`).join(', ')
   assert.equal(brings(), 'c:2 hat, b:1 proud')
   assert.equal(brings(['armed', 'rifle'], ['d:1', 'blind'], ['c:2', 'other']), 'armed rifle, c:2 hat, b:1 proud, d:1 blind')
   assert.equal(brings(['d:1', 'blind'], ['armed', 'rifle']), 'c:2 hat, b:1 proud, d:1 blind, armed rifle')
@@ -65,12 +65,20 @@ test('what moves with a thing stands in the order of the table, behind the weapo
 // The same man of the mob stands for the one who throws stones and for the one who throws bottles.
 test('of a model that several things have, one whose name the table knows has what is his and nothing else of that letter', () => {
   const lines = linesFor(readTraitsTable('traits: { man_a: { stone: { mesh: "c:1", kind: "Rock" }, bottle: { mesh: "c:3", kind: "bottle" }, ace: { mesh: "b:1" } } }').table, 'man_a')
-  const own = { meshes: MESHES.map(name => ({ name, trait: traitOf(name) }) as OwnMesh), traits: traitsIn(MESHES), brings: [] }, of = (thing: string): [string[], string[]] => {
+  const own = { meshes: MESHES.map(name => ({ name, trait: traitOf(name) }) as OwnMesh), traits: traitsIn(MESHES), brings: [], asks: [] }, of = (thing: string): [string[], string[]] => {
     const { meshes, traits } = byTable(own, lines, thing)
     return [meshes.flatMap(({ trait }) => (trait?.startsWith('c') ? [trait] : [])), traits.flatMap(({ letter, name }) => (letter === 'c' ? [name] : []))]
   }
   assert.deepEqual([of('MobManRock02'), of('MobManBottle01'), of('')], [[['c:1'], ['stone']], [['c:3'], ['bottle']], [['c:1', 'c:3', 'c:2'], ['c:2', 'stone', 'bottle']]])
   for (let outfit = 0; outfit < 1000; outfit++) assert.ok(wornBy(outfit, byTable(own, lines, 'MobManRock02').traits).some(({ name }) => name === 'stone'))
+})
+
+test('what waits for something keeps its lot, and the row of a thing is asked for what the match says', () => {
+  const lines = linesFor(readTraitsTable('traits: { man_a: { hat: { mesh: "c:2", when: "parked" }, ace: { mesh: "b:1", part: "!FLAME01, flame02", when: "parked" } } }').table, 'man_a'), { traits, asks } = byTable({ meshes: [], traits: traitsIn(MESHES), brings: [], asks: [] }, lines)
+  const of = (letter: string, number: number): string => traits.find(one => one.letter === letter && one.number === number)!.when.map(({ name, value }) => `${name}:${value}`).join()
+  assert.deepEqual([of('c', 2), of('b', 1), of('a', 1), asks], ['parked:', 'part:!flame01, flame02,parked:', '', [{ name: 'parked', value: '' }]])
+  assert.deepEqual(wornBy(12, traits).map(({ letter, number }) => letter + number), wornBy(12, traitsIn(MESHES)).map(({ letter, number }) => letter + number))
+  assert.deepEqual(['when: "asleep"', 'when: "part"', 'parked: "yes"', 'part: "two words"', 'part: ""'].map(said => readTraitsTable(`traits: { man_a: { hat: { mesh: "c:2", ${said} } } }`).mistakes.length), [1, 1, 1, 1, 1])
 })
 
 test('what is wrong in the table is said with its line, and the rest counts', () => {

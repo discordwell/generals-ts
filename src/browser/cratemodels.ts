@@ -5,6 +5,7 @@ import {
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
   RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
+import { asksOf } from '../formats/conditions.ts'
 import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
 import { linesOfThing, type TraitLine } from '../formats/traitstable.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
@@ -86,6 +87,8 @@ export interface Known {
   others: number[]
   /** One of our own men may stand in its place, who wants to know what he does: RowWriter.add. */
   isMan: boolean
+  /** What traits of our model in its place wait for, and its row answers: `Unit::answers` */
+  asks: ReturnType<typeof asksOf>
 }
 
 export interface Sink {
@@ -164,7 +167,7 @@ export class CrateModels {
     return ball.Radius
   }
   private meet(robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null): Known {
-    const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [], isMan: false }
+    const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [], isMan: false, asks: [] }
     const why = this.whyNot(robj)
     if (why !== null) {
       this.unknown.set(why, (this.unknown.get(why) ?? 0) + 1)
@@ -185,6 +188,7 @@ export class CrateModels {
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {
       known.isMan = own.men !== null
+      known.asks = asksOf(own.traits ?? [])
       this.sink.addOwn?.(known.look, own.traits?.some(({ kind }) => kind !== '') ? { ...own, thing: template?.getName() ?? '' } : own, this.theirs(robj, tree))
     }
     return known
