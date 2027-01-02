@@ -157,7 +157,8 @@ impl Match {
             overtakes(&mut self.waiting);
             // Whoever begins in the middle has to come to where they are first.
             let longest = if self.step.is_some() { AT_ONCE } else { Duration::MAX };
-            goesOn(longest, || self.read());
+            let began = Instant::now();
+            goesOn(longest, || began.elapsed(), || self.read());
             let made = self.letters(turns);
             if done.send(Done { step: self.step.unwrap_or(0), made }).is_err() {
                 return;
@@ -225,11 +226,11 @@ fn overtakes(waiting: &mut VecDeque<Reading>) {
         waiting.drain(..whole);
     }
 }
-/// One after the other until there is none (`next` says so), but not for much longer than this. Whether all are done
-fn goesOn(longest: Duration, mut next: impl FnMut() -> bool) -> bool {
-    let began = Instant::now();
+/// One after the other until there is none (`next` says so), but not for much longer than this by that clock. Whether all are done
+fn goesOn(longest: Duration, now: impl Fn() -> Duration, mut next: impl FnMut() -> bool) -> bool {
+    let began = now();
     while next() {
-        if began.elapsed() > longest {
+        if now() - began > longest {
             return false;
         }
     }
@@ -242,17 +243,23 @@ mod tests {
 
     #[test]
     fn when_not_all_can_be_taken_up_at_once_the_letters_do_not_wait_for_it() {
-        let (mut left, mut beats) = (30, 0);
-        let mut step = || {
-            std::thread::sleep(Duration::from_millis(10));
-            left -= 1;
-            left > 0
-        };
-        while !goesOn(Duration::from_millis(40), &mut step) {
-            beats += 1
+        // Thirty that take 10 ms each, by a clock of its own: on a machine with other work a real one goes as it likes.
+        let (passed, mut left, mut beats) = (std::cell::Cell::new(0), 30, Vec::new());
+        let now = || Duration::from_millis(passed.get());
+        loop {
+            let (began, before) = (passed.get(), left);
+            let areAllDone = goesOn(Duration::from_millis(40), now, || {
+                passed.set(passed.get() + 10);
+                left -= 1;
+                left > 0
+            });
+            beats.push((before - left, passed.get() - began));
+            if areAllDone {
+                break;
+            }
         }
         // All at once they would be one beat, and the next one would be longer still.
-        assert!((3..=7).contains(&beats), "{beats}")
+        assert_eq!(beats, [(5, 50); 6])
     }
     /// A whole one at each tenth step
     fn readings(steps: std::ops::RangeInclusive<u32>) -> Readings {
