@@ -2,7 +2,9 @@
  * For how long does somebody stand who is far away, when the machine that plays his match dies? Two of them as in an evening (rust/host and tools/machine/calls.mjs, which call the relay), the relay's own end of them (tools/relay/machines.ts), and
  * guests with the line of a page (src/net/hosted.ts) over a way that takes so long there and back.
  *
- *   node judge/dyingmachine.ts <folder of Zero Hour, with Generals in ZH_Generals> [--away 20,60,150,300] [--kills 4] [--computers 8] [--map Meridian]
+ *   node judge/dyingmachine.ts <folder of Zero Hour, with Generals in ZH_Generals> [--away 20,60,150,300] [--kills 4] [--silent] [--computers 8] [--map Meridian]
+ *
+ * --silent: each time the whole machine is gone without a word, as when it loses its power or its network: nobody says that a line is over
  *
  * A new line costs him five ways there and back: TCP, TLS, the question whether anybody is there, WebSocket and his first word. So he keeps the one that he has, and one way there and back with half of another one is enough.
  */
@@ -20,11 +22,11 @@ import { WebSocketLine } from '../tools/relay/websocket.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
+  silent: { type: 'boolean', default: false }, away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
 } })
 if (!given) throw new Error('usage: node judge/dyingmachine.ts <folder of Zero Hour> [--away 20,60,150,300] [--kills 4], see the head of this file')
 /** Milliseconds beside the way: the other machine has to notice it, to be told by more than half of the guests, and to make the first letters. */
-const WORKS = 700
+const WORKS = 700, NOTICES = values.silent ? 1500 : 0
 const PORT = Number(values.port), MACHINES = [PORT + 1, PORT + 2], aways = values.away.split(',').map(Number)
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), place = join(root, 'build/dyingmachine')
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', FAST: '1' }
@@ -71,10 +73,16 @@ function door(away: number, port: number): void {
 class Side {
   said = ''
   private child: ChildProcess | null = null
+  private calls: ChildProcess
   private readonly i: number
   constructor(i: number) {
     this.i = i
-    children.add(spawn(process.execPath, [join(root, 'tools/machine/calls.mjs'), String(MACHINES[i]), secrets[i]!, key, `http://127.0.0.1:${PORT}`], { stdio: 'inherit' }))
+    this.calls = this.call()
+  }
+  private call(): ChildProcess {
+    const calls = spawn(process.execPath, [join(root, 'tools/machine/calls.mjs'), String(MACHINES[this.i]), secrets[this.i]!, key, `http://127.0.0.1:${PORT}`], { stdio: 'inherit' })
+    children.add(calls)
+    return calls
   }
   start(words: readonly string[]): void {
     const child = this.child = spawn(program, [...words, `port=${MACHINES[this.i]}`, `key=${key}`, `save=${join(place, `save-${this.i}`)}`, `maps=${join(root, 'maps')}`, `other=127.0.0.1:${MACHINES[1 - this.i]}`], { env, stdio: ['ignore', 'pipe', 'inherit'] })
@@ -82,6 +90,12 @@ class Side {
     child.stdout.setEncoding('utf8').on('data', (more: string) => { this.said += more })
   }
   async kill(): Promise<void> {
+    if (values.silent) {
+      for (const child of [this.child!, this.calls]) child.kill('SIGSTOP')
+      await sleep(5000)
+      this.calls.kill('SIGKILL')
+      this.calls = this.call()
+    }
     const over = new Promise(done => this.child!.once('exit', done))
     this.child!.kill('SIGKILL')
     await over
@@ -154,7 +168,7 @@ for (let i = 0; i < Number(values.kills); ++i) {
   await sides[first]!.kill()
   await sleep(6000)
   console.log(`killed: ${guests.map(({ away, longest, drops }) => `${away} ms away stood for ${longest.toFixed(0)} ms${drops.length > 0 ? ` (${drops.splice(0).join(', ')})` : ''}`).join('; ')}. Before that at most ${Math.max(...usual).toFixed(0)}`)
-  for (const { away, longest } of guests) if (longest > 1.5 * away + WORKS) faults.push(`whoever is ${away} ms away stood for ${longest.toFixed(0)} ms, and not for ${1.5 * away + WORKS} at most`)
+  for (const { away, longest } of guests) if (longest > 1.5 * away + WORKS + NOTICES) faults.push(`whoever is ${away} ms away stood for ${longest.toFixed(0)} ms, and not for ${1.5 * away + WORKS + NOTICES} at most`)
   for (const guest of guests) guest.longest = 0
   sides[first]!.start(['stand'])
   first = 1 - first

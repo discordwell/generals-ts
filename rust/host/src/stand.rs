@@ -733,7 +733,7 @@ impl Stand {
             }
             std::thread::sleep(Duration::from_millis(2));
             if !isSilent {
-                if earlyAt.elapsed() > WAITS {
+                if heardAt > earlyAt && earlyAt.elapsed() > WAITS {
                     turnAway(net, early)
                 }
                 continue;

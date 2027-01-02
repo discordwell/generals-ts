@@ -20,6 +20,8 @@ import type { WebSocketLine } from './websocket.ts'
 const OLD = 3500
 /** It says something each second. When nothing has come for so long its guests knock at the other one, which lets nobody in as long as it hears the first one itself. */
 const QUIET = 1700
+/** When for so long nothing at all has come from it, no letter either, and something has from the other one, it is gone without a word, and its guests are led on. The other one takes it for dead after as long. */
+const DUMB = 1500, LOOKS = 100
 const AGAIN = 1000
 /** So long a guest's line may take to a machine. */
 const REACHED = 2000
@@ -104,6 +106,9 @@ class Machine {
   ledAt = 0
   /** The match that it cannot begin */
   refuses = ''
+  /** When anything at all has come from it, and what to do for each of its guests when it is gone */
+  heardAt = 0
+  private readonly guests = new Set<() => void>()
   /** What the computers of the match have that it leads */
   armies: Extract<FromMachine, { kind: 'armies' }> | null = null
   /** How far it has played a match along, and what it has come to since somebody has asked. Null: it does not, or no more. */
@@ -120,7 +125,32 @@ class Machine {
     const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null }, saved: (seconds, bytes) => { this.saved = { match: this.led, seconds, bytes } } }
     this.way = typeof address !== 'string' ? address(hears) : address.startsWith('call:') ? new Called(address.slice(5), place, hears) : new Addressed(address, place, key, hears)
   }
+  /** The line of a guest there */
+  lead(first: (host: string) => Buffer, from: FromFar): Far {
+    const gone = (): void => {
+      if (this.guests.delete(gone)) from.gone()
+    }
+    this.guests.add(gone)
+    const far = this.way.lead(first, {
+      came: bytes => {
+        this.heardAt = performance.now()
+        if (this.guests.has(gone)) from.came(bytes)
+      }, gone,
+    })
+    return {
+      send: bytes => far.send(bytes),
+      close: () => {
+        this.guests.delete(gone)
+        far.close()
+      },
+    }
+  }
+  get isDumb(): boolean { return performance.now() - this.heardAt > DUMB }
+  /** All of its guests are led on. */
+  isGone(): void { for (const gone of [...this.guests]) gone() }
+  get hasGuests(): boolean { return this.guests.size > 0 }
   private hear(bytes: Uint8Array): void {
+    this.heardAt = performance.now()
     const said = fromBytes(fromMachine, bytes)
     if (said.kind === 'armies') return void (this.armies = said)
     if (said.kind === 'saved') return this.take(said)
@@ -219,9 +249,13 @@ class Pair {
   leads(match: string): Machine | undefined {
     return this.machines.filter(({ state }) => state?.match === match).sort((a, b) => b.state!.here - a.state!.here)[0]
   }
+  /** As long as a machine is there something comes from it many times a second, or each second where it has no guests. */
+  look(): void {
+    for (const machine of this.machines) if (machine.hasGuests && machine.isDumb && this.machines.some(other => !other.isDumb)) machine.isGone()
+  }
   /** Where a guest goes on whose line to this one has broken off. It says itself when it is gone, and then the other one leads in a moment. */
   behind(last: Machine): Machine {
-    return last.state ? last : this.machines.find(machine => machine !== last && !machine.isQuiet) ?? last
+    return last.state && !last.isDumb ? last : this.machines.find(machine => machine !== last && !machine.isQuiet) ?? last
   }
   /**
    * Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. And one that has just led it and no longer does has begun anew,
@@ -255,6 +289,7 @@ interface Beginning {
 
 export class PlayingMachines implements Machines, Streams {
   private readonly pairs: readonly Pair[]
+  private readonly clock: NodeJS.Timeout
   /** The pages that can play the match of their own room. Null: here none does. */
   private pages: Pages | null = null
   /** Of each match that a page plays, as long as it lasts: to everything here it is a machine alone. By the name that the relay has given the match, and never by what the page says that it plays. */
@@ -273,6 +308,7 @@ export class PlayingMachines implements Machines, Streams {
     const sumOf = (word: string): Buffer => createHash('sha256').update(word).digest()
     if (pass) this.takesPass = word => timingSafeEqual(sumOf(word), sumOf(pass))
     this.pairs = addresses.split(',').filter(Boolean).flatMap(named => pairsOf(named, key, (said, pair) => this.hear(said, pair)))
+    this.clock = setInterval(() => { for (const pair of this.pairs) pair.look() }, LOOKS).unref()
   }
   private hear(said: Said, pair: Pair): void {
     // A page may say anything, but of its own match alone.
@@ -303,6 +339,7 @@ export class PlayingMachines implements Machines, Streams {
   /** One of them is this computer. */
   get isHere(): boolean { return this.pairs.some(pair => pair.isHere) }
   close(): void {
+    clearInterval(this.clock)
     for (const { machines } of [...this.pairs, ...this.own.values()]) for (const { way } of machines) way.close()
     this.pages?.close()
   }
@@ -458,7 +495,7 @@ export class PlayingMachines implements Machines, Streams {
     leadOn(socket, first, () => {
       const to = last ? this.pairOf(match!)?.behind(last) : machine, isOther = last !== null && to !== last
       last = to ?? null
-      return to ? { leads: (first, from) => to.way.lead(first, from), isOther } : null
+      return to ? { leads: (first, from) => to.lead(first, from), isOther } : null
     })
     return true
   }
