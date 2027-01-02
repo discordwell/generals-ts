@@ -78,9 +78,9 @@ def neckerchief(m, name='neckerchief'):
     for i, (y, z, l) in enumerate(((.92, -.62, 1.25), (-.80, -.86, 1.20))): u = unit(V(-.42, y, z)); Q = np.array([b + V(-.14, 0, 0) + u * t * l + V(-.10 * math.sin(3 * t), 0, 0) for t in (0, .35, .7, 1.)]); m.add(f'{name}-end{i}', strip(Q, np.repeat(unit(V(-1, 0, .45))[None], 4, 0), (.22, .46, .60, .52), .03), W, edged, loop=False, fine=.8, inside=(0, 0, 11.6))
 
 def silk(m, name='silk'):
-    """A very long, broad scarf: cream and the army's colour in broad bands. It lies thick round neck and shoulders, and its two ends fall to the hollows of his knees, one on each side of what he has on his back; there they go with his legs, so that they fly as he runs. One sees it from above and behind."""
-    def bands_(c, q, long_=1.25): on = step(-.02, .02, np.abs((q / long_) % 1 - .5) - .25); c.lay(c.all, PALE, .8); c.lay(on, ARMY, .8, team=True); light(c, .08); c.glow += ((1 - on) * .10)[..., None]
-    def cloth(c): bands_(c, c.v * 8, 1.); folds(c, c.p.lu * .5, .8, 9, .07, .14, 1.4, (-.35, .35), seed=12)
+    """A very long, broad scarf: cream and the army's colour in bands of unlike width, a broad one and a narrow one by turns: even ones are the stripes of two flags in red and in blue. It lies thick round neck and shoulders, and its two ends fall to the hollows of his knees, one on each side of what he has on his back; there they go with his legs, so that they fly as he runs. One sees it from above and behind."""
+    def bands_(c, q, long_=2.5): f = (q / long_) % 1; on = np.maximum(band(.0, .38, f, .01), band(.72, .82, f, .01)); c.lay(c.all, PALE, .8); c.lay(on, ARMY, .8, team=True); light(c, .08); c.glow += ((1 - on) * .10)[..., None]
+    def cloth(c): bands_(c, c.v * 8, 2.); folds(c, c.p.lu * .5, .8, 9, .07, .14, 1.4, (-.35, .35), seed=12)
     N = round_neck([(12.46, .76, 0), (12.64, .92, .1), (12.56, 1.16, .2), (12.36, 1.40, .35), (12.06, 1.54, .6), (11.84, 1.50, .8), (11.74, 1.22, .9)], .40, cols=16); N[..., 0] = N[..., 0] * .92 - .06; m.add(name, N, chain(('chest',), ('neck', Z, 12.1, 12.7)), cloth, fine=1.)
     for i, (s, low) in enumerate(((1, 4.5), (-1, 5.1))):
         z = np.array([12.15, 11.6, 10.9, 10.1, 9.3, 8.5, 7.6, 6.6, 5.6, low]); x = np.array([-1.12, -1.34, -1.44, -1.48, -1.50, -1.58, -1.72, -1.92, -2.12, -2.34]); y = s * np.array([.80, 1.06, 1.22, 1.28, 1.30, 1.32, 1.36, 1.42, 1.48, 1.52]); P = np.stack([x - .07 * np.sin(np.arange(10) * 1.9 + i), y, z], 1); n = np.repeat(unit(V(-1, s * .12, .25))[None], 10, 0); n[0] = unit(V(-.7, 0, .7))
@@ -173,7 +173,7 @@ def helmet_cord(m, on='helmet', z=13.62, name='cord'):
     m.add(name, pipe([tuple(q) for q in np.r_[P, P[:1]]], [(.10, .15)] * 21, 5, close=(False, False)), HEAD, gold_, fine=.9)
 def gold_rings(m, on='sleeve', at=(3.44, 4.02), name='ring'):
     """A broad golden ring round each of his dark sleeves, above the elbow, where it is seen from behind as well."""
-    def gold_(c): c.lay(c.all, CLEAR_GOLD, .4); c.glow += .20 * CLEAR_GOLD; light(c, .1); c.lay(band(.42, .58, c.u, .03), RED, .7)
+    def gold_(c): c.lay(c.all, CLEAR_GOLD, .4); c.glow += .20 * CLEAR_GOLD; light(c, .1); c.lay(band(.42, .58, c.u, .03), CLEAR_GOLD * .55, .7)          # no red between gold: on a red sleeve that is a flag
     arm_band(m, on, *at, name, gold_)
 def rosette(c0, n, r, high=2.1, k=18):
     """The large flower of folded silk: rings of petals one above the other, the wide one below. high: how far it stands up, 1 is flat."""
@@ -260,7 +260,7 @@ def car_discs(m, which=REST, name='disc'):
     """The small polished caps of all the wheels that he has driven away on, strung on a wire round his neck and shoulders."""
     a = np.arange(12) * np.pi / 6; net = lambda i: np.array([np.stack([np.cos(a) * q, np.sin(a) * q, np.full(12, z)], 1) for q, z in ((.66, -.05), (.72, .02), (.64, .12), (.30, .20), (0, .22))])
     def paint(c0, M):
-        def steel(c): q = np.hypot(*np.moveaxis((c.P - c0) @ M, -1, 0)[:2]); c.lay(c.all, rgb(240, 245, 250), .2); light(c, .12); c.glow += (.22 * step(.20, .24, q))[..., None]; c.lay(band(.40, .47, q, .015), rgb(96, 104, 114), .4); c.lay(1 - step(.20, .24, q), ARMY, .5, team=True); dark = step(.60, .635, q); c.lay(dark, rgb(34, 38, 46), .6); c.glow *= (1 - dark)[..., None]          # a tyre's black round them: his coat is pale
+        def steel(c): q = np.hypot(*np.moveaxis((c.P - c0) @ M, -1, 0)[:2]); c.lay(c.all, rgb(240, 245, 250), .2); light(c, .12); c.glow += (.22 * step(.20, .24, q))[..., None]; c.lay(band(.40, .47, q, .015), rgb(96, 104, 114), .4); c.lay(1 - step(.20, .24, q), ARMY, .5, team=True); u_, v_ = np.moveaxis((c.P - c0) @ M, -1, 0)[:2]; c.lay(band(.27, .375, q, .01) * (np.cos(np.arctan2(v_, u_) * 6) > .30), rgb(44, 48, 56), .6, -.02); dark = step(.60, .635, q); c.lay(dark, rgb(34, 38, 46), .6); c.glow *= (1 - dark)[..., None]          # a tyre's black round them: his coat is pale; six slots, so that it is a wheel and not the mark of an air force
         return steel
     strung(m, f'{name}{which[0]}-', which, .74, .36, net, paint, size=1.18)
 def bag_cap(m):

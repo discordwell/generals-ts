@@ -272,7 +272,7 @@ def shoulder_boards(m, colour, gold=rgb(206, 170, 92)):
     S = np.array([(-.10, .78, 12.12), (-.09, 1.06, 12.05), (-.08, 1.34, 11.98), (-.08, 1.60, 11.93)]); o = unit(S - V(-.09, 1.2, 10.4)); w = V(.30, 0, 0)
     def paint(c): c.lay(c.all, colour); d = np.minimum(c.t, c.p.lv - c.t); c.lay(1 - step(.09, .12, d), gold, .6); c.lay(1 - step(.06, .09, np.hypot(c.y - 1.05, c.x + .09)), gold, .5, .04)
     m.add('boards', np.array([[p - w - n * .12, p - w + n * .03, p + n * .07, p + w + n * .03, p + w - n * .12] for p, n in zip(S, o)]), lambda P: {'chest': .5 * np.ones(len(P)), 'shoulder_l': .5 * np.ones(len(P))}, paint, loop=False, both=True, fine=1.1)
-def fur_cap(m, fur=rgb(74, 65, 58), tips=rgb(176, 164, 148), cloth=rgb(56, 54, 46), star=True):
+def fur_cap(m, fur=rgb(74, 65, 58), tips=rgb(176, 164, 148), cloth=rgb(56, 54, 46), badge=True):
     """A cap of grey-brown fur that sits close: a low crown of dull cloth, a brim of fur turned up before the brow and set off from it, and a flap over ears and neck that leaves cheek, chin and throat free."""
     def pelt(c, edge, far=.28):          # strands that end light; edge: how far it is to where they end
         n = cloud(c.P * V(1, 1, .5), 3.2, 11, 2); f = noise(c.P * V(9, 9, 2.6) + (n[..., None] - .5) * 2, 1., 5); c.lay(c.all, fur, .95); c.col = c.col * (.62 + .42 * n + .36 * f)[..., None]; c.col = mix(c.col, tips, .5 * step(far, .0, edge + .3 * (f - .5)) * step(.3, .8, f) + .10 * step(.2, .9, c.LN[..., 2] * .8 + .4 * (f - .3))); c.H += .07 * (n - .5) + .05 * (f - .5)
@@ -284,7 +284,7 @@ def fur_cap(m, fur=rgb(74, 65, 58), tips=rgb(176, 164, 148), cloth=rgb(56, 54, 4
     for t, o in [(-.02, -.04), (-.04, .12), (.18, .20), (.55, .22), (.90, .21), (1.05, .12), (1.0, -.02)]:
         q = o + g.uniform(-.018, .018, len(b)) * (o > .05); P = ring((-.05, 0, 0), .95, .97, .84, .84, 2.1, b); d = unit(P - V(-.05, 0, 0)); P = P + d * q[:, None]; P[:, 2] = low + (up - low) * t + g.uniform(-.03, .03, len(b)) * (t > .8); N.append(P)
     N = np.array(N); N[:, [0, -1], :2] *= .97
-    def brim(c): pelt(c, np.minimum(c.p.lu - c.s, np.where(c.s < c.p.lu * .2, 9, c.s) * 2)); star and the_star(c, 13.97, .20)
+    def brim(c): pelt(c, np.minimum(c.p.lu - c.s, np.where(c.s < c.p.lu * .2, 9, c.s) * 2)); badge and the_badge(c, 13.97, .20)
     m.add('brim', N, HEAD, brim, loop=False, fine=1.3, inside=(-.05, 0, 13.9))
     b = np.array([66, 78, 92, 108, 126, 146, 166, 180, 194, 214, 234, 252, 268, 282, 294], float); s_ = np.abs(np.sin(np.radians(b))); ear = np.exp(-((np.abs(180 - b) - 88) / 24) ** 2); low = 13.06 - .44 * ear - .12 * (1 - ear); up = np.full(len(b), 13.98); N = []          # the flap: over one ear, the neck, and the other ear
     for t, o in [(0, -.03), (-.02, .12), (.10, .19), (.35, .16), (.65, .13), (.92, .12), (1., .02)]:

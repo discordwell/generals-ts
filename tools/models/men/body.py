@@ -34,9 +34,10 @@ def crumple(net, axis, zones, seed=1):
         net[i, :, axis] += amp * .9 * np.cos(t + g.uniform(0, 6.3))
     return net
 
-def the_star(c, z, size=.21):
-    """China's star, at the front of what he wears on his head."""
-    y, z = c.y / size, (c.z - z) / size; r = np.hypot(y, z); w = np.abs((np.arctan2(y, z) + np.pi / 5) % (2 * np.pi / 5) - np.pi / 5); c.lay((1 - step(-.05, .05, r * np.cos(np.radians(72) - w) - .309)) * (c.x > .3) * (r < 1.1), rgb(214, 176, 84), .6, .02)
+# 2027-01-02: nothing on a man makes a real flag or a real badge, in whatever army's colour. A golden star on a red cap did.
+def the_badge(c, z, size=.21):
+    """China's badge at the front of what he wears on his head: a plain round button of brass with a raised rim, and no sign on it."""
+    q = np.hypot(c.y, c.z - z) / size; on = (1 - step(.62, .68, q)) * (c.x > .3); c.lay(on, rgb(214, 176, 84), .6, .02); c.lay(band(.40, .48, q, .03) * on, rgb(150, 116, 48), .6, -.01)
 
 class Man:
     """Collects the parts of one man."""
@@ -232,7 +233,7 @@ class Man:
         def ear(c): c.lay(c.all, L['strap'] * .95, .8); d = edge_of(c, .2); c.lay(step(0, .05, d), L['strap'] * 1.2, .7, .03)
         m.add('ear', pillow((-.04, .78, 12.92), (-1, 0, 0), (0, 0, 1), (0, 1, 0), .74, .76, .26, .18, rows=2, cols=2, bulge=.08, sink=.3), HEAD, ear, loop=False, both=True)
         m.add('chinstrap', np.array([[np.array(p) + o * np.array(w) for o in (-1, 1)] for p, w in [((.10, .80, 12.95), (.06, 0, .03)), ((.34, .66, 12.60), (.05, 0, .06)), ((.50, .34, 12.43), (.02, .03, .07)), ((.57, .0, 12.40), (.02, 0, .075)), ((.50, -.34, 12.43), (.02, -.03, .07)), ((.34, -.66, 12.60), (.05, 0, .06)), ((.10, -.80, 12.95), (.06, 0, .03))]]) * V(1.03, 1.03, 1), HEAD, plain(L['strap'] * .9), loop=False, fine=.8, inside=(0, 0, 12.9))
-    def steel_helmet(m, name='helmet', colour=rgb(92, 104, 62), army=True, star=True, top=14.72, crown=False):
+    def steel_helmet(m, name='helmet', colour=rgb(92, 104, 62), army=True, badge=True, top=14.72, crown=False):
         """A plain round helmet of steel with a rim that stands out a little all round, and its strap. army: a band in the army's colour; crown: all above the rim."""
         L = m.look; a = np.array(m.DOME); cs = np.cos(np.radians(a)); rim = 13.36 + .26 * np.clip(cs, 0, 1) ** 2 - .10 * np.clip(-cs, 0, 1); R = []
         for t, k in [(.10, .78), (-.015, 1.07), (0, 1.11), (.035, 1.08), (.13, 1.0), (.31, .985), (.50, .925), (.68, .80), (.83, .61), (.94, .37), (.987, .18), (1., 0.)]:
@@ -240,7 +241,7 @@ class Man:
         def paint(c):
             c.lay(c.all, colour, .6); c.col = c.col * (.95 + .09 * cloud(c.P, 1.1, 6, 2) + .10 * step(.3, 1, c.LN[..., 2]))[..., None]; c.lay(1 - step(c.row(1) - .01, c.row(1) + .01, c.u), L['web'] * .8, .9)
             if army: c.lay(band(c.row(4) - .004, 2 if crown else c.row(5) + .55 * (c.row(6) - c.row(5)), c.u, .005), ARMY, .8, .02, team=True)
-            if star: the_star(c, 14.36, .17)
+            if badge: the_badge(c, 14.36, .17)
         m.add(name, np.array(R), HEAD, paint, fine=1.25)
         for s, side in ((1, ''), (-1, '2')): m.add('chinstrap' + side, np.array([[np.array(p) * V(1, s, 1) + o * V(.06, 0, .03) for o in (-1, 1)] for p in ((.02, 1.0, 13.45), (.10, .82, 12.95), (.30, .66, 12.60), (.46, .36, 12.42), (.52, 0, 12.38))]), HEAD, plain(L['web'] * .8), loop=False, fine=.8, inside=(0, 0, 12.9))
     def night_vision(m, name='nv', tubes=2, at=(1.27, 14.02)):
@@ -257,7 +258,7 @@ class Man:
         for i, y in enumerate(ys): m.add(f'{name}-tube{i}', turned([(-.10, 0), (-.10, .20), (.08, .24), (.46, .24), (.50, .30), (.72, .30), (.72, .23), (.64, 0)], 10, tuple(o + V(0, y, 0)), up), HEAD, tube, fine=1.3)
         if tubes == 2: m.add(name + '-bridge', block([0, .24], -.3, .3, -.16, .17, .05, at=tuple(o + up @ V(.12, 0, 0)), R=up), HEAD, plain(iron * .88, .7), flat=3)
 
-    def cap(m, name='cap', army=True, star=True, peak=.62, colour=None, puffy=1.):
+    def cap(m, name='cap', army=True, badge=True, peak=.62, colour=None, puffy=1.):
         """A soft field cap with a band and a short peak; army: its crown has the army's colour, which one sees from above."""
         C = m.look['cloth'] if colour is None else colour; a = np.array(m.DOME); cs = np.cos(np.radians(a)); R = []
         for z, k, f in [(13.42, .88, 0), (13.40, 1.0, 0), (13.72, 1.02, 0), (13.78, 1.05, 0), (14.06, 1.12 * puffy, .06), (14.30, 1.08 * puffy, .10), (14.44, .86, .08), (14.49, .50, .04), (14.50, .18, .01), (14.50, 0, 0)]:
@@ -265,7 +266,7 @@ class Man:
         def paint(c):
             c.lay(c.all, camo(c, *C, size=.9, seed=31, k=.5)); army and c.lay((c.u > c.row(3)) * 1., ARMY, .9, team=True); drape(c, .02, 1.3, (1, 1, 1)); seam(c, np.where(c.u > c.row(4), c.s - c.p.lu * c.row(5), 9), .05, .02, .12)
             on = band(c.row(1) + .01, c.row(3) - .004, c.u, .006); c.lay(on, C[2], .9, .015)
-            if star: the_star(c, 14.0)
+            if badge: the_badge(c, 14.0)
         m.add(name, np.array(R), HEAD, paint, fine=1.3)
         if peak:
             a = np.radians(np.linspace(-62, 62, 9)); R = []
