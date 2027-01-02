@@ -17,6 +17,9 @@ use std::{env, fs};
 const VERSION: u32 = 2;
 /// So many lists of files are kept for one crate: branches have other files.
 const LISTS: usize = 12;
+/// Programs and tests with all that is in them: one of twelve is larger than this, and together they were two thirds of all bytes of the store, so that the libraries, which are asked for again twice as
+/// often, were thrown out after two hours. To link one takes some seconds.
+const LARGEST: usize = 32 << 20;
 
 struct Hash([u64; 2], u64);
 
@@ -191,6 +194,9 @@ fn keep(places: &Places, base: &str, lists: Vec<String>, out: &Path, stem: &str,
         put(&mut made, name.as_bytes());
         put(&mut made, &[file.metadata()?.permissions().mode() as u8 & 0o100]);
         put(&mut made, &if name.ends_with(".d") { places.plain(&String::from_utf8_lossy(&bytes)).into_bytes() } else { bytes });
+    }
+    if made.len() > LARGEST {
+        return Ok(());
     }
     write_whole(&places.file(&key, "made"), &made)?;
     let others = lists.into_iter().filter(|other| *other != list).take(LISTS - 1);
