@@ -89,11 +89,11 @@ def hinged(at, *turns):
 GONE = 'gone'
 class Wreck(things.Thing):
     """program: the file of the living one; old: more words for its `make`. lean: how its hull lies now, a matrix. turns: what turned with the turret is still there. moved: f(part, middle, size) says of each single piece what has become of it: None, it is where the hull is; GONE; or a matrix. runs: the same for its tracks, left and right; or f(middle of the left one) that says both, for who has four.
-    fires: (x, y, z, radius), where it was hottest and grey ash lies. soot: the same, where the fire came out and all is black. saved: where its old paint is still on it. left: how much of the field in the army's colour has not burnt, or the places (x, y, z, radius) where it has not: it is full there and gone elsewhere, since a thin coat of it over its white would be pale pink. field: how bright it is there: 1 for a wreck whose rules have OkToChangeModelColor; all others are never coloured in a match and drawn with the field as it is painted, which then has to be dull. All places are those on the living one. least: pieces smaller than this are gone. most: triangles. shift: how far ahead of the living one's middle the game has the middle of its wreck, or (x, y, z). flies: it turns over in the air, so one sees it from below too. seams: ((x, y), (x, y)), joints between plates where the living one's turret hid that there is nothing."""
-    def __init__(v, program, lean=None, turns=False, moved=None, runs=(None, None), fires=(), soot=(), saved=(), left=0., least=1.1, hurt=True, tol=.14, seed=0, most=1400, old={}, shift=0., seams=(), flies=False, field=.5, **look):
+    fires: (x, y, z, radius), where it was hottest and grey ash lies. soot: the same, where the fire came out and all is black. saved: where its old paint is still on it. left: how much of the field in the army's colour has not burnt, or the places (x, y, z, radius) where it has not: it is full there and gone elsewhere, since a thin coat of it over its white would be pale pink. field: how bright it is there: 1 for a wreck whose rules have OkToChangeModelColor; all others are never coloured in a match and drawn with the field as it is painted, which then has to be dull. All places are those on the living one. least: pieces smaller than this are gone. most: triangles. shift: how far ahead of the living one's middle the game has the middle of its wreck, or (x, y, z). flies: it turns over in the air, so one sees it from below too. seams: ((x, y), (x, y)), joints between plates where the living one's turret hid that there is nothing. marks: (x, y, z, radius), what one has to read whatever has burnt round it, such as a red cross: soot only in thin streaks."""
+    def __init__(v, program, lean=None, turns=False, moved=None, runs=(None, None), fires=(), soot=(), saved=(), left=0., least=1.1, hurt=True, tol=.14, seed=0, most=1400, old={}, shift=0., seams=(), flies=False, field=.5, marks=(), **look):
         super().__init__(SMOKED, size=256, army=True, **dict(dict(side=.5, deep=.26, rim=.1, dusty=0, bright=1.08), **look)); v.on('body'); v.without, v.leaned, v.left, v.seed, v.most = ['solid'], np.eye(4) if lean is None else lean, left, seed, most
         v.fires, v.soot, v.saved, v.black, v.bends, v.tones, v.blasts, v.field = list(fires), list(soot), list(saved), [], [], [], [], field          # black: what looks away from all light in the end, since even black paint is dark grey in the sun
-        v.was, v.shift, v.seams, v.flies = living(program, hurt, tol, **old), np.broadcast_to(shift, 3) * (1 if np.ndim(shift) else V(1, 0, 0)), seams, flies
+        v.was, v.shift, v.seams, v.flies, v.marks = living(program, hurt, tol, **old), np.broadcast_to(shift, 3) * (1 if np.ndim(shift) else V(1, 0, 0)), seams, flies, list(marks)
         for p in v.was.pieces:
             if p.turns and not turns or not p.sheets: continue
             P = np.concatenate([sh.at[sh.tri].reshape(-1, 3) for sh in p.sheets]); size = np.sort(np.ptp(P, axis=0))[::-1]; mid = lambda M: M[:3, :3] @ P.mean(0) + M[:3, 3]; part = p.part if isinstance(p.part, str) else p.part[0]
@@ -140,6 +140,9 @@ class Wreck(things.Thing):
         """A wheel that lies or stands by itself, its X out of its outer side. tyre: how many degrees of its rubber are left, those on the ground if it stands; lugs: how many bars it had all round."""
         if not tyre: v.add(CUBE[1]([(-wide / 2, r), (wide / 2, r), (wide / 2, 0)], 10, 0.), hub(r), at, raw=True); return
         h, k, down = wide / 2, r * .68, np.linalg.inv((v.lean @ at)[:3, :3]) @ V(0, 0, -1); a = np.degrees(np.arctan2(down[2], down[1])); v.add(CUBE[1](([] if few else [(-h * .9, 0)]) + [(-h * .9, k), (h * .85, k), (h * .5, k * .72), (h * .5, 0)], 8 if few else 10, 0.), hub(k, .95), at, raw=True); sheets, skin = rubber(r, wide, lugs, (a - tyre / 2, a + tyre / 2), few=few); v.add(sheets, skin, at, raw=True, fine=.8)
+    def leaning(v, x, y, r, wide, tilt=38, way=0, **k):
+        """A wheel that has come off and leans on the hull beside it: its middle is at (x, y), its rim stands on the ground, its outer side looks up and away from the hull. tilt: degrees by which it stands off from lying flat, so that no dune covers it."""
+        s, w = np.sign(y), np.radians(tilt); z = r * np.sin(w) + .5 * wide * np.cos(w) * .2; d = V(np.sin(np.radians(way)) * np.sin(w), s * np.cos(np.radians(way)) * np.sin(w), np.cos(w)); v.wheel_(r, wide, along((x, y, z), V(x, y, z) + d), **k)
     def splayed(v, wheels, r, wide, steer=0, **k):
         """Wheels burnt to their rims, whose axles have given way: their outer sides look up. wheels: (x, y, degrees), where each stands on the ground now."""
         for x, y, a in wheels: s, w = np.sign(y), np.radians(a); v.wheel_(r, wide, along((x, y, r * np.cos(w) + wide / 2 * np.sin(w) * .6), (x + steer, y + s * np.cos(w) * 3, r * np.cos(w) + wide / 2 * np.sin(w) * .6 + 3 * np.sin(w))), **k)
@@ -161,7 +164,7 @@ def links(c, path, pitch=1.5):
 
 
 # ---------------------------------------------------------------- fire
-Wreck.ink, Wreck.rust = 0., 1.          # ink: how black the middle of each plate has burnt, between edges that stay paler; rust: how brown the scorched steel is. The sun of a map makes all that is brown half as bright again
+Wreck.ink, Wreck.rust, Wreck.chalk, Wreck.marks = 0., 1., 1., ()          # chalk: how evenly the edges of all plates are pale: 1 all along, 0 only here and there, broad and ragged, where paint is left and no soot has run. ink: how black the middle of each plate has burnt, between edges that stay paler; rust: how brown the scorched steel is. The sun of a map makes all that is brown half as bright again
 def unburnt(q, v):
     """Where the army's colour is left."""
     if not q.team.any(): return q.team
@@ -173,36 +176,56 @@ def burnt(c, q, v):
     if not hasattr(v, 'under'): q.col = q.col * (1 - .6 * np.clip(q.team - c.team, 0, 1))[:, None]          # the army's colour is painted on white, and none of that may be left where it has burnt
     P, up = q.P, step(.2, .85, c.N[:, 2]); tone = np.clip(q.col.mean(1) / v.usual(), .2, 1.5)[:, None] ** 1.15; soft = lambda size, n: cloud(P * V(.8, 1, 1), size, n + v.seed, 3); edge = np.exp(-(c.edge / .3) ** 2)
     def near(spots, rough, long=1.): n = cloud(P * V(1 / long, 1, 1), .22, 11 + v.seed, 4) - .5; return np.max([np.full(len(P), -9.)] + [1 - np.linalg.norm((P - V(*p)) * V(1 / long, 1, 1), axis=1) / r for *p, r in spots], 0) + rough * n
-    heat, kept, black = near(v.fires, 2., 1.5), near(v.saved, .8), near(v.soot, 2.2, 1.7)
+    hard = 1 - v.chalk; heat, kept, black = near(v.fires, 2. + .6 * hard, 1.5), near(v.saved, .8 + .9 * hard), near(v.soot, 2.2, 1.7)
     for a, b in v.seams: a, b = V(*a), V(*b); d = b - a; t = np.clip((P[:, :2] - a) @ d / (d @ d), 0, 1); tone = tone * (1 - .75 * (up > .5) * np.exp(-(np.linalg.norm(P[:, :2] - a - t[:, None] * d, axis=1) / .2) ** 2))[:, None]
     for M, o, blown in v.blasts:                                          # in rays of unlike length, pale at the hole and black where they end
         if not blown: continue
         I = np.linalg.inv(M); p = P @ I[:3, :3].T + I[:3, 3]; w, turn, k = np.arctan2(p[:, 1], p[:, 0]), np.arctan2(o[:, 1], o[:, 0]), np.hypot(p[:, 0], p[:, 1]); i = np.argsort(turn); d = k - np.interp(w, np.r_[turn[i] - 2 * np.pi, turn[i], turn[i] + 2 * np.pi], np.tile(np.hypot(*o[i].T), 3))
         ray = .25 + 1.5 * np.clip(cloud(np.stack([np.cos(w), np.sin(w), 0 * w + v.seed], 1), 1.1, 15, 3) * 1.6 - .45, 0, 1); t = d / (blown * ray) + (np.abs(p[:, 2]) > 2.5) * 9; heat = np.maximum(heat, .6 - 1. * t); black = np.maximum(black, .55 - 1.3 * np.abs(t - 1.1))
-    brown = lambda t: t.mean() + (t - t.mean()) * v.rust; col = mix(SMOKED, brown(SCORCHED), step(.35, .65, soft(.12, 1))); col = mix(col, brown(BROWN), .4 * np.exp(-(c.edge / .6) ** 2) * step(.5, .68, soft(.3, 7))); col = mix(col, ASH, .8 * step(-.05, .5, heat) * (.15 + .85 * up)) * tone
+    here = (step(.5, .64, soft(.2, 23) + .22 * np.clip(kept, 0, 1) - .3 * np.clip(black, 0, .6)) * step(.3, .5, soft(.9, 24))) * hard; wide = .2 + 1.1 * soft(.45, 25); edge = edge * v.chalk + here * np.exp(-(c.edge / wide) ** 2); pale = np.exp(-(c.edge / .55) ** 2) * v.chalk + here * np.exp(-(c.edge / (wide + .3)) ** 2)
+    brown = lambda t: t.mean() + (t - t.mean()) * v.rust; col = mix(SMOKED, brown(SCORCHED), step(.35, .65, soft(.12, 1))); col = mix(col, brown(BROWN), .4 * np.exp(-(c.edge / .6) ** 2) * step(.5, .68, soft(.3, 7))); col = mix(col, ASH, (.8 - .2 * hard) * step(-.05 + .07 * hard, .5 - .18 * hard, heat) * (.15 + .85 * up)) * tone
     least, most = q.col.min(1), q.col.max(1); col = mix(col, np.minimum(q.col, .8) * .62, .75 * c.spared * step(.4, .65, 1 - least / np.maximum(most, 1e-3)))          # a red star or cross is still to be seen
-    col = mix(col, np.minimum(q.col, .8) * V(.82, .8, .76), .92 * step(-.15, .3, kept) * (1 - step(-.3, .2, heat))); col = mix(col, CHAR * (.5 + .7 * tone), .93 * step(.05, .6, black)); col = mix(col, IRON * 1.5, .6 * edge * (.3 + .7 * up) * step(.34, .54, soft(.5, 3)))
-    if v.ink: rest = np.clip(kept, 0, .8) * .3 + np.clip(heat, 0, 1) * up * .16 + .3 * np.exp(-(c.edge / .55) ** 2); col = col * V(.985, 1.02, .96) * (1 - v.ink * step(.62, .42, soft(.15, 21) + rest))[:, None]
+    col = mix(col, np.minimum(q.col, .8) * V(.82, .8, .76), .92 * step(-.15 + .17 * hard, .3 - .12 * hard, kept) * (1 - step(-.3, .2, heat))); col = mix(col, CHAR * (.5 + .7 * tone), .93 * step(.05, .6, black)); col = mix(col, IRON * 1.5, (.6 - .1 * hard) * edge * (.3 + .7 * up) * step(.34, .54, soft(.5, 3)))
+    if v.ink: rest = np.clip(kept, 0, .8) * .3 + np.clip(heat, 0, 1) * up * .16 + .3 * pale; col = col * V(.985, 1.02, .96) * (1 - v.ink * step(.62, .42, soft(.15, 21) + rest))[:, None]
+    for *p, r in v.marks: k = step(1, .9, np.linalg.norm(P - V(*p), axis=1) / r); n = cloud(P * V(.35, 1.6, 1), .8, 61 + v.seed, 3)[:, None]; col = mix(col, np.minimum(q.col, .8) * V(.4, .41, .4) * (.72 + .28 * tone.clip(0, 1)) * (1 - .6 * step(.52, .66, n)), k)
     c.col = np.where(c.team[:, None] > .5, q.col * v.field * (.55 + .6 * soft(.3, 5))[:, None], col); c.rough[:] = .95; c.lies -= .85; c.bare = np.maximum(c.bare, .7)
 
 
 # ---------------------------------------------------------------- holes
-def bore(v, M, plan, deep, lip=(), reach=2., blown=5., floor=None, inner=None, up=.8, on=None):
-    """A hole that one looks into: M is its place on the living one, Z out of it; plan: its corners (x, y), without inward ones. What lies there is cut away, `deep` down, and the hole gets walls and a floor of its own, in paint of its own. lip: how high the plate has been bent up at each corner, or down if below 0, and `reach`: how far from the hole that begins. blown: how far ash and then soot have been blown out of it over the plate. on: how what it goes into has been moved, if that is not the hull. A wreck sinks by two units a second, and the ground comes up through a floor that lies deep while the rim still stands out of it: .9 is enough, since it is black. Out: where it is now."""
+def bore(v, M, plan, deep, lip=(), reach=2., blown=5., floor=None, inner=None, up=.8, on=None, more=()):
+    """A hole that one looks into: M is its place on the living one, Z out of it; plan: its corners (x, y), without inward ones. What lies there is cut away, `deep` down, and the hole gets walls and a floor of its own, in paint of its own. lip: how high the plate has been bent up at each corner, or down if below 0, and `reach`: how far from the hole that begins. blown: how far ash and then soot have been blown out of it over the plate. on: how what it goes into has been moved, if that is not the hull. A wreck sinks by two units a second, and the ground comes up through a floor that lies deep while the rim still stands out of it: .9 is enough, since it is black (`depths` paints more of it). more: plans of notches and cracks that run out of it, each without inward corners. Out: where it is now."""
     S = v.leaned if on is None else on
-    o = np.array(plan, float); n = len(o); o, lip = (o, lip) if area(np.c_[o, np.zeros(n)])[2] > 0 else (o[::-1], lip[::-1]); d = np.roll(o, -1, 0) - o; normal = np.c_[d[:, 1], -d[:, 0]] / np.linalg.norm(d, axis=1)[:, None]; off = (normal * o).sum(1); H = np.linalg.inv(S @ M); pieces = []
+    o = np.array(plan, float); n = len(o); o, lip = (o, lip) if area(np.c_[o, np.zeros(n)])[2] > 0 else (o[::-1], lip[::-1]); H = np.linalg.inv(S @ M); pieces, cuts = [], []
+    for q in (o, *(np.array(q, float) for q in more)): q = q if area(np.c_[q, np.zeros(len(q))])[2] > 0 else q[::-1]; d = np.roll(q, -1, 0) - q; m = np.c_[d[:, 1], -d[:, 0]] / np.linalg.norm(d, axis=1)[:, None]; cuts.append((q, m, (m * q).sum(1)))
+    def through(sh, H):
+        for _, m, off in cuts: sh = pierced(sh, H, m, off, deep, up)
+        return sh
     for p in v.pieces:
         if getattr(p, 'pit', False): pieces.append(p); continue
         whole, cut = [], []
         for place in p.places:
-            made = [pierced(sh, H @ place, normal, off, deep, up) for sh in p.sheets]; (cut.append((place, made)) if any(a is not b for a, b in zip(made, p.sheets)) else whole.append(place))
+            made = [through(sh, H @ place) for sh in p.sheets]; (cut.append((place, made)) if any(a is not b for a, b in zip(made, p.sheets)) else whole.append(place))
         if whole: pieces.append(kit.Piece(p.part, False, p.sheets if not cut else [Sheet(q.at, q.normal, q.flat, q.tri, q.edge) for q in p.sheets], whole, p.paint, p.fine))
         for place, made in cut:                                          # paint goes by the first place of a piece, so a piece cut on its second one is painted as if it stood at the first
             pieces.append(kit.Piece(p.part, False, [q if q not in p.sheets else Sheet(q.at, q.normal, q.flat, q.tri, q.edge) for q in made], [place], p.paint, p.fine))
-    v.pieces = pieces; at = S @ M; ring = np.r_[o, o[:1]]; wall = CUBE[2](np.stack([np.c_[ring, np.full(n + 1, z)] for z in (0., -deep)]), np.stack([np.c_[-np.r_[normal, normal[:1]], np.zeros(n + 1)]] * 2)); base = face(np.c_[o * (1 + .4 / np.linalg.norm(o, axis=1))[:, None], np.full(n, -deep)], V(0, 0, 1.)); v.black.append(base)          # its floor is a little wider than the hole: one looks onto black, and not onto sand, where the bent plate stands off the wall
+    v.pieces = pieces; at = S @ M; high = np.resize(np.array(lip, float), n) if len(lip) else np.zeros(n); walls, floors = [], []
+    for i, (q, m, _) in enumerate(cuts):
+        for a, b, no in zip(q, np.roll(q, -1, 0), m):
+            kept = [(0., 1.)]
+            for j, (_, m_, off) in enumerate(cuts):                      # no wall stands where a notch goes on
+                if i == j: continue
+                s, e = (m_ @ a - off), (m_ @ b - off); lo, hi = 0., 1.
+                for f, g in zip(s, e):
+                    if f >= 0 and g >= 0: lo, hi = 1., 0.
+                    elif f > 0: lo = max(lo, f / (f - g))
+                    elif g > 0: hi = min(hi, f / (f - g))
+                if hi > lo: kept = [(x, y) for u, w in kept for x, y in ((u, min(w, lo)), (max(u, hi), w)) if y - x > 1e-3]
+            walls += [face(np.array([(*(a + (b - a) * t_), z) for t_, z in ((x, 0), (x, -deep), (y, -deep), (y, 0))]), V(*-no, 0.)) for x, y in kept]
+        floors.append(face(np.c_[q * (1 + (.4 + 1.6 * np.clip(high, 0, None)) / np.linalg.norm(q, axis=1))[:, None] if not i else q, np.full(len(q), -deep - .015 * i)], V(0, 0, 1.)))
+    v.black += floors          # the floor is wider than the hole, most where the plate is bent up: one looks onto black there, and not onto the ground that comes up within a wreck that sinks
     def sides(c): c.lies -= 2; c.lay(c.all, SCORCHED * .9); c.lay(step(-.25 * deep, -.9 * deep, c.c + .5 * deep * (cloud(c.P, .6, 41, 2) - .5)), CHAR * .5); c.bare = c.all; c.rough[:] = .95
     def below(c): c.lies -= 2; c.lay(c.all, CHAR * .4); c.bare = c.all; c.rough[:] = .95
-    for sh, paint, fine in ((wall, inner or sides, .7), (base, floor or below, .5)): v.pieces.append(kit.Piece(v.part, False, [sh], [at], paint, fine)); v.pieces[-1].pit = True
+    for sh, paint, fine in ((walls, inner or sides, .7), (floors, floor or below, 1.1 if floor else .5)): v.pieces.append(kit.Piece(v.part, False, sh, [at], paint, fine)); v.pieces[-1].pit = True
     v.blasts.append((M, o, blown))
     if len(lip):
         I, H, turn = np.linalg.inv(M), M, np.unwrap(np.arctan2(o[:, 1], o[:, 0])); k = np.resize(np.array(lip, float), n); far = np.linalg.norm(o, axis=1)
@@ -211,6 +234,22 @@ def bore(v, M, plan, deep, lip=(), reach=2., blown=5., floor=None, inner=None, u
             return P + H[:3, 2] * (high * np.clip(1 - d / reach, 0, 1) ** 1.4 * np.where(q[:, 2] < 0, np.clip(1 + q[:, 2] / deep, 0, 1), np.clip(2 - q[:, 2], 0, 1)))[:, None]
         v.bend(f, S)
     return at
+
+def depths(r, lit=0, wall=.3, teeth=0, fallen=(), seed=0, tone=1.):
+    """Paint for the floor of a shallow hole, r wide, by which one looks far down: its wall goes on below the rim, lit on one side (`lit`, degrees from X) and lost in the dark across; teeth: how many of the ring on which a turret turned; fallen: (x, y, half its length, half its width, degrees, how bright), torn plates that lie down there. It looks away from all light, so it is painted brighter than it will be."""
+    def skin(c):
+        c.lies -= 2; c.bare = c.all; c.rough[:] = .95; c.lay(c.all, CHAR * .4); q, w = np.hypot(c.a, c.b) / r, np.arctan2(c.b, c.a); n = cloud(c.P, .7, 91 + seed, 3); side = np.clip(.5 + .62 * np.cos(w - np.radians(lit)), 0, 1)
+        c.lay(.9 * side * step(1 - wall * (.5 + side), 1 - .25 * wall, q + .16 * (n - .5)), mix(IRON * .95, rgb(84, 70, 56), step(.45, .65, n)) * tone)
+        if teeth: k = np.abs(w * teeth / (2 * np.pi) % 1 - .5) * 2; c.lay(side * step(1 - wall - .16, 1 - wall - .08, q) * step(1 - .3 * wall, 1 - .45 * wall, q) * step(.5, .7, k) * .7, CHAR * .7)
+        for x, y, a, b, turn, k in fallen: t = np.radians(turn); u, s = (c.a - x) * np.cos(t) + (c.b - y) * np.sin(t), (c.b - y) * np.cos(t) - (c.a - x) * np.sin(t); d = np.maximum(np.abs(u) - a, np.abs(s + .3 * b * u / a) - b * (.6 - .4 * u / a) - .5 * (n - .5)); c.lay(step(.06, -.06, d) * step(.34, .46, n) * (.5 + .5 * step(-a, a, u)), IRON * .7 * k)
+    return skin
+
+def collar(v, at, r, spans, flare=.35, paint=None):
+    """What stands of a torn ring: at: its middle, Z along its axis; spans: lists of (degrees, height), one for each piece that is left of it; flare: how far it leans outwards for its height."""
+    def skin(c): n = cloud(c.P, .5, 92, 3); c.lay(c.all, mix(SMOKED * 1.2, IRON * .8, step(.45, .62, n))); c.lay(.8 * step(.5, .38, n), CHAR * 1.3); c.lay(.8 * step(.34, .1, c.edge) * step(.4, .55, n), IRON * 1.3); c.lies -= .6; c.bare = c.all
+    for span in spans:
+        w, h = np.radians([a for a, _ in span]), np.array([z for _, z in span]); out = np.c_[np.cos(w), np.sin(w), 0 * w]; low, high = out * r, out * (r + flare * h)[:, None] + V(0, 0, 1) * h[:, None]
+        for k in (1, -1): v.add([CUBE[2](np.stack([low + out * .08 * k, high + out * .04 * k], 1), np.stack([out * k] * 2, 1), ((), (0,)))], paint or skin, at, raw=True)
 
 def pierced(sh, H, normal, off, deep, up):
     """The sheet without what lies in a hole; itself, if nothing does. H: into the space of the hole."""
