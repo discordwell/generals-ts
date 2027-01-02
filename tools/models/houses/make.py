@@ -8,7 +8,8 @@
 import functools, glob, importlib, inspect, os, sys, time
 sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); MODELS = os.path.dirname(HERE); sys.path[:1] = [MODELS, os.path.join(MODELS, 'men')]           # so `kit` is that of the men, and ours is `buildings.kit`
 import numpy as np
-from buildings import kit
+import smaller
+from buildings import kit, upright
 from houses import town
 
 del kit.SIZE                                                             # or every program that takes all of the toolbox would seem to say that its picture has 1,024 points
@@ -24,6 +25,7 @@ def write(family, house, state, out, sheet, grey=False):
     """Out: what was made, and a line about it"""
     start = time.time(); b = build(family, house, state); made = town.house(b, b.points, sheet, grey); kit.write(out, b, made, f'{house}_{state}', kit.extras(b, b.replaces)); shares = made[-1][1][0].shape[0] == 2
     if sheet: town.small(out, sheet.name if shares else None)
+    upright.file(out, house); smaller.file(out)                          # roofs look straight up, for houses stand turned every way; and the file is as small as it gets
     at = np.concatenate([q[0] for parts, _ in made for q in parts.values()]); count = [sum(len(q[3]) for q in parts.values()) for parts, _ in made]; own = len(made) > shares and len(made[0][1][0])
     return b, made, f'{house} {state}: size ' + ', '.join(f'{a:.1f} to {e:.1f}' for a, e in zip(at.min(0), at.max(0))) + f'; triangles {sum(count)}' + (f', {count[-1]} of them on the sheet' if shares else '') + f', shadow {sum(len(s.tri) for q in b.cast for s in q)}; own picture {own} points' + (f', {b.sharp:.1f} a unit' if shares and len(made) > 1 else '') + f' ({len([1 for p in b.pieces[:getattr(b, "own", None)] for _ in p.sheets])} pieces); {os.path.getsize(out)} bytes, {time.time() - start:.0f} s'
 def one(job): family, house, state, folder = job; return write(family, house, state, f'{folder}/{house}-{state}.glb', town.TownSheet(folder, family))[2]

@@ -1,6 +1,7 @@
 # What is level looks straight up. Some of our programs leaned the normals of level plates and roofs towards the sun, by some twenty degrees, so that snow lay there as it was painted. Since then the drawing takes the painter's word for it, and the
 # lean had a price that nobody saw: as the game sets a house down by itself its plates were bright, and turned half round, as players and computers do, they were nearly black.
 # This sets those normals upright in a finished file, and gives the paint of the same faces the light that they lose by it: python3 tools/models/buildings/upright.py FILE.glb .. ; make.py does it at the end of each building.
+# A house of the maps may have pictures that it shares with others: those stay as they are, and its own get the light.
 # TURN has how the game sets a house down. What stands on maps, at any angle, gets the mean of all round.
 import io, math, os, struct, sys, json
 import numpy as np
@@ -58,13 +59,13 @@ def level(glb):
 def upright(raw, name, more=None):
     """(the file's bytes, what was done) ; the bytes as they were if nothing leans. more: a further factor for the paint"""
     glb = smaller.Glb(raw); J = glb.J; found = leaning(glb); share = sum(a[on].sum() for *_, on, n, up, M, a in found)
-    if not found or share < 200. or share < .05 * level(glb) or any('uri' in i for i in J.get('images', [])): return raw, None          # some bolts on a tank are no plate
+    if not found or share < 200. or share < .05 * level(glb): return raw, None          # some bolts on a tank are no plate
     normal_of = lambda p: J['materials'][p.get('material', 0)].get('normalTexture'); gains, used = {}, []
     for m, p, tri, on, n, up, M, area in found:
         bent = bool(normal_of(p)); was = np.zeros(len(tri)); now = np.zeros(len(tri)); lean = unit(n.mean(1))
         for a in angles(name): was += light(turned(lean, a), turned(up, a) if bent else None); now += light(turned(up, a))
-        gain = was / now * (more or 1.); material = J['materials'][p.get('material', 0)]; image = J['textures'][material['pbrMetallicRoughness']['baseColorTexture']['index']]; image = image.get('extensions', {}).get('EXT_texture_webp', {}).get('source', image.get('source'))
-        gains.setdefault(image, []).append((glb.numbers(p['attributes']['TEXCOORD_0'])[tri[on]], gain[on])); used.append((image, gain[on], area[on]))
+        gain = was / now * (more or 1.); used.append((gain[on], area[on])); material = J['materials'][p.get('material', 0)]; image = J['textures'][material['pbrMetallicRoughness']['baseColorTexture']['index']]; image = image.get('extensions', {}).get('EXT_texture_webp', {}).get('source', image.get('source'))
+        if 'uri' not in J['images'][image]: gains.setdefault(image, []).append((glb.numbers(p['attributes']['TEXCOORD_0'])[tri[on]], gain[on]))          # a picture that houses share stays as it is
     # The normals: each corner belongs to the faces that touch there, and those of a level face look up now
     new = {}
     for m, p, tri, on, n, up, M, area in found:
@@ -107,8 +108,8 @@ def upright(raw, name, more=None):
         np.ndarray(q.shape, q.dtype, d, o, (step, q.dtype.itemsize))[:] = q; views[a['bufferView']][0] = bytes(d)
     for i, b in shown.items(): views[J['images'][i]['bufferView']][0] = b
     for t in J['textures']: s = stay.index(source(t)); t.pop('source', None); t['extensions'] = dict(EXT_texture_webp=dict(source=s))
-    J['images'] = [J['images'][i] for i in stay]; done = smaller.smaller(smaller.pack(J, [tuple(v) for v in views])); g, a = np.concatenate([q[1] for q in used]), np.concatenate([q[2] for q in used])
-    return done, f'{share / 2:.0f} of level ground set upright, its paint times {(g * a).sum() / a.sum():.2f} ({g.min():.2f} to {g.max():.2f}), {100 * lost / len(shown):.1f} % of it as bright as it gets'
+    J['images'] = [J['images'][i] for i in stay]; done = smaller.smaller(smaller.pack(J, [tuple(v) for v in views])); g, a = np.concatenate([q[0] for q in used]), np.concatenate([q[1] for q in used])
+    return done, f'{share / 2:.0f} of level ground set upright, its paint times {(g * a).sum() / a.sum():.2f} ({g.min():.2f} to {g.max():.2f}), {100 * lost / max(len(shown), 1):.1f} % of it as bright as it gets'
 
 def file(path, name=None, more=None):
     raw = open(path, 'rb').read(); new, said = upright(raw, (name or os.path.basename(path)).lower(), more)
