@@ -51,7 +51,7 @@ type Line =
 /** What rust/melee/src/falls.rs says every ten seconds of each: what stands at home and away, in money, who is after him, whose armies go against him with how much, and what has fallen: b building, g gun, w who works, p plane, s soldier */
 interface Pulse {
   player: number; money: number; earned: number; home: number; away: number; guns: number; planes: number; works: number; buildings: number; danger: number; seen: number; hunters: number[]; against: [number, number][]; armies: [number, number, number][]
-  fell: [kind: string, name: string, many: number, cost: number, by: number, with: string, atHome: 0 | 1][]
+  fell: [kind: string, name: string, many: number, cost: number, who: number, weapon: string, atHome: 0 | 1][]
 }
 interface Game { name: string; steps: number; who: Map<number, Who>; lines: Line[]; minutes: Minute[] }
 
