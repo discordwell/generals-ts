@@ -13,4 +13,5 @@ workspace = true
 
 [dependencies]
 engine = { path = "../engine" }
+host = { path = "../host" }
 page = { path = "../page" }

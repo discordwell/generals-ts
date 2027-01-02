@@ -67,7 +67,7 @@ A small program beside it (`tools/machine/calls.mjs`) keeps a line to each proce
 | At a relay that has machines | each page works it out, unless the host has chosen Anti-maphack | the machine |
 | and all of them play already | with Anti-maphack it does not begin: "No machine is free to play the match." | each page, and the room says so before |
 | At a relay without one, such as a public page | each page | the page of a player, the host's first ([below](#the-computer-of-a-player)). Where none has the program each page, and the room says so |
-| From the download | each page. With `MACHINES` in the environment as at a relay that has them | the download itself, in threads of its own ([below](#the-download)) |
+| From the download | each page, unless the host has chosen Anti-maphack: then the download itself, up to sixteen armies. With `MACHINES` in the environment as at a relay that has them | the download itself, in threads of its own ([below](#the-download)) |
 | Beside a large match | the machine after `beside=`, else each page | the same, and the room says it |
 | A battle that was saved | as it was played then | the same. One of a machine waits until one is free, and the room says that |
 | With a list of rules, a pack or a map of the host's own | his page gives the machine what it lacks | the same |
@@ -78,7 +78,7 @@ A small program beside it (`tools/machine/calls.mjs`) keeps a line to each proce
 
 One pair of machines plays one match at a time. A relay that has a large evening before it lends its pair by a word, `--pass=FILE` ([relay.md](relay.md)): then no room of strangers has taken it first.
 
-**Two to eight:** the room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
+**Two to eight:** the room has the choice **Anti-maphack** as long as somebody could play the match for all, and a line under it: "The host runs the game and sends you only what you can see." Where that is the computer of somebody who plays too, the line is "The host plays too and could see everything." The relay says who it would be (`COULD_RUN` in `src/net/runs.ts`, looked at once a second): one of its machines, or in the rooms of [the download](#the-download) the download itself, once it has found the game, and for up to sixteen armies. On a public page without machines it will be the page of a player, with `ONE_RUNS`. Where nobody could, nobody sees the choice.
 
 **What it costs each player is some 70 ms.** From the button of the mouse to the first picture in which his unit has moved, without the way to the relay and back (2 January 2027; two real pages and the machine on one rented worker that had other work too, 17 to 19 clicks by each player):
 
@@ -247,7 +247,7 @@ and so none is lost and none counts twice. Where the first one had confirmed mor
 
 ## The computer of a player
 
-Where nobody has a machine the page of a player can be it: the same program as WebAssembly (`rust/hostpage`, which has the engine of the page in it as well), in a worker of his page or in a program in Node, and its lines go through the relay. It is being tried, and no page that is handed out has it yet: it stands behind `ONE_RUNS`, and only a page that was built after `rust/x wasm hostpage` has the program.
+Where nobody has a machine the page of a player can be it: the same program as WebAssembly (`rust/web/src/host.rs`, in one file with the engine of the page), in a worker of his page or in a program in Node, and its lines go through the relay. Every page has it, and it stands behind `ONE_RUNS`.
 
 - **The page calls** (`src/host/machine.ts`) at `/host/...` and says by its token who it is: over one WebSocket as long as it only offers itself, and over three side by side while it plays. The relay lets in who is in the room, as long as he is in it, and chooses (`tools/relay/pages.ts`) among those who have an army in the match, and the host: never somebody who only watches and has the link, nor somebody who was out of step with the others in this match (`RelayRoom.mayPlay`). Of these whoever has a line of less than a fifth of a second and no thin one, of these the host, and then whoever has the most threads. To everything else such a page is a machine like any other (`src/net/machines.ts`).
 - **The lines of the guests end at the relay.** What they say goes on over the three with a number before it, and back in the same way. His own page is a guest too and gets letters like all others. But the whole match is in his computer, so he could see everything.

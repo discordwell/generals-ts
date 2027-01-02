@@ -193,7 +193,7 @@ fn made(words: &Words) -> Result<Setup, String> {
 }
 #[cfg(target_family = "wasm")]
 fn listen(_: &Words) -> Result<net::Net, String> {
-    Err("a page has no doors: rust/hostpage".into())
+    Err("a page has no doors: rust/web/src/host.rs".into())
 }
 #[cfg(not(target_family = "wasm"))]
 fn listen(words: &Words) -> Result<net::Net, String> {

@@ -39,13 +39,15 @@ test('each commit gets the build that fits it, and who takes one that has just l
     write('package.json', JSON.stringify({ type: 'module', repository: there }))
     write('.gitignore', 'build/\n')
     for (const name of ['LICENSE.md', 'NOTICES.md']) write(name, name)
-    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: 'ways', ways: '', page: '', threads: '', start: '', rules: '', line: '', object: '' })) {
+    for (const [name, uses] of Object.entries({ drawpage: 'draw', draw: 'below', below: '', web: 'engine', engine: 'ways', ways: '', page: '', threads: '', start: '', rules: '', line: '', object: '', host: '', seen: '' })) {
       write(`rust/${name}/Cargo.toml`, uses && `[dependencies]\n${uses} = { path = "../${uses}" }\n`)
       write(`rust/${name}/src/lib.rs`, name)
     }
     write('rust/draw/src/gl.rs', 'gl')
     // What the page writes when a game begins, and the engine reads: an engine that does not know a word of it begins none.
-    const read = { 'rules/src/filerepairs.rs': 'the number of the repairs', 'object/src/prorules.rs': 'the names of the pro rules', 'rules/src/changes.rs': 'what a balance set can say', 'rules/src/ends.rs': 'between which ends', 'line/src/handed.rs': 'what is handed over' }
+    const read = { 'rules/src/filerepairs.rs': 'the number of the repairs', 'object/src/prorules.rs': 'the names of the pro rules', 'rules/src/changes.rs': 'what a balance set can say', 'rules/src/ends.rs': 'between which ends', 'line/src/handed.rs': 'what is handed over',
+      ...Object.fromEntries(['pagenet', 'inpage', 'disk', 'ours', 'form', 'setup'].map(name => [`host/src/${name}.rs`, 'what a page says that plays for all'])),
+      ...Object.fromEntries(['bits', 'kinds', 'letter', 'row', 'words'].map(name => [`seen/src/${name}.rs`, 'the form of the letters']))} as Record<string, string>
     for (const file of Object.keys(read)) write(`rust/${file}`, '4')
     // In place of cargo: a build that says from what it is.
     write('rust/x', `set -e\nmkdir -p build/rust\nrm -f build/rust/$2.taken\n[ ! -e broken ]\nfor name in $2 $([ $2 = drawpage ] || echo $2-threads); do\n  echo "$name of $(cat rust/below/src/lib.rs)" > build/rust/$name.wasm\n  node tools/rust/built.ts number $2 rust > build/rust/$name.number\ndone\n`)

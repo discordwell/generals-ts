@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type CampaignManager, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLogic, isSameEngine, PlayedBy } from '../src/engine/all.ts'
 import { isOurs } from '../src/rust/line.ts'
+import { bearsMatch } from '../src/browser/page/hostseat.ts'
 import { aboutMissions, askedFor, chooseEngine, chosenEngine, isWebKit, lackingForRust, leavesOf, USUAL, usualHere, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
 import { refusal } from '../tools/fallback.ts'
@@ -105,6 +106,9 @@ test('a browser with WebKit has the engine in TypeScript as its usual one, and n
   const webkit = ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15', 'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/150.0.0.0 Mobile/15E148 Safari/604.1']
   const others = [`${chromium} Chrome/150.0.0.0 Safari/537.36`, `${chromium} Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0`, `${chromium} HeadlessChrome/150.0.0.0 Safari/537.36`, 'Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0']
   assert.deepEqual([...webkit, ...others].map(agent => isWebKit(agent)), [true, true, false, false, false, false])
+  // Nor does such a page play the match of all others, whatever its computer bears.
+  assert.deepEqual([...webkit, ...others].map(userAgent => bearsMatch({ userAgent, hardwareConcurrency: 8, deviceMemory: 8 })), [false, false, true, true, true, true])
+  assert.deepEqual([bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 2 }), bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 8, deviceMemory: 2 }), bearsMatch({ userAgent: others[0]!, hardwareConcurrency: 8 })], [false, false, true])
   assert.deepEqual(webkit.map(agent => usualHere(agent)), ['typescript', 'typescript'])
   assert.deepEqual(others.map(agent => usualHere(agent)), others.map(() => USUAL))
 })

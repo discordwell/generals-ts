@@ -33,10 +33,10 @@ function helper(begin: () => NodeWorker): Helper {
     end: () => void worker.terminate(),
   }
 }
-/** `address`: that of the relay, as ws://HOST. `begin`: another thread of node-host-thread.ts, for whoever has it in one file with the rest. */
-export const aroundInNode = (address: string, module: WebAssembly.Module, share: Shared, threads: number, say: (what: string) => void = tell, begin = script): Around => ({
+/** `address`: that of the relay, as ws://HOST. `module`: asked for with each match, since most rooms have none. `begin`: another thread of node-host-thread.ts, for whoever has it in one file with the rest. */
+export const aroundInNode = (address: string, module: () => WebAssembly.Module, share: Shared, threads: number, say: (what: string) => void = tell, begin = script): Around => ({
   connect: name => new WebSocket(`${address}/host/${name}`),
-  load: (_map, said, failed) => load(module, { words: ['host'], print: tell }, Array.from({ length: helpersFor(threads) }, () => helper(begin)), {
+  load: (_map, said, failed) => load(module(), { words: ['host'], print: tell }, Array.from({ length: helpersFor(threads) }, () => helper(begin)), {
     share, functions: memory => pageFunctions(sharedFolders(share), memory, said), onSaid: letter => said(letter as Parameters<typeof said>[0]), onFailed: failed,
   }),
   pack: async bytes => promisify(gzip)(bytes, { level: 4 }),

@@ -37,7 +37,7 @@
 //   --ends 1:150      player 1 gives up after 150 seconds. Where one side alone is left all see the score
 //   --team 0,0,1,1    the team of each slot, from 0 on. --teams: those with even numbers against the others
 //   --chips ,sse      what the processor of each can do, in Node: sse is one from before 2011, baseline: with the compiler of WebAssembly that is quick and not good
-//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. Nobody is in a browser without a page. In place of the program `pages`: the computer of a player plays it (rust/hostpage, after rust/x wasm hostpage), on whole pages in their own worker, and beside up to three of those in Node in a program of its own, which ends when he does, and then another one has to go on. --flip spoils letters on their way then
+//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. Nobody is in a browser without a page. In place of the program `pages`: the computer of a player plays it (docs/hosted.md, after rust/x wasm web), on whole pages in their own worker, and beside up to three of those in Node in a program of its own, which ends when he does, and then another one has to go on. --flip spoils letters on their way then
 //   --away 1:9401     player 1 sits at another machine, to which a tunnel leads from this port (tools/thousand/away.ts). His line is the same as if he were here
 //   --miss 1:60       a planted fault, as the two that follow, for tools/thousand.ts: from second 60 on the engine of player 1 lacks an order of somebody else
 //   --secret 1        player 1 says nothing of it when he has parted from the others and is healed
@@ -314,7 +314,7 @@ if (values.plays) {
   const { address, code, token, threads } = JSON.parse(values.plays) as { address: string; code: string; token: number[]; threads: number }, [{ HostMachine }, { aroundInNode }] = await Promise.all([import('../src/host/machine.ts'), import('./rust/node-host.ts')])
   setFlagsFromString('--no-wasm-loop-unrolling')
   console.log(JSON.stringify({ pid: process.pid }))
-  new HostMachine(aroundInNode(address, new WebAssembly.Module(readFileSync(['rust-host', 'rust'].map(name => join(root, 'build', name, 'hostpage-threads.wasm')).find(existsSync)!)), { folders: [folder, join(folder, 'ZH_Generals')].filter(existsSync), maps: join(root, 'maps') }, threads), { code, token: Uint8Array.from(token), threads, loads: 0 })
+  new HostMachine(aroundInNode(address, () => new WebAssembly.Module(readFileSync(join(root, 'build/rust/web-threads.wasm'))), { folders: [folder, join(folder, 'ZH_Generals')].filter(existsSync), maps: join(root, 'maps') }, threads), { code, token: Uint8Array.from(token), threads, loads: 0 })
 }
 
 /** Where the machines of --hosted listen, beside the relay */

@@ -15,7 +15,7 @@ import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { type Free, isOwnMap, type Machines, type Match, type Purpose, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
 import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, OTHER_GAME, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
-import { ALL, GOES_OVER, NOBODY, RUNS, SERVER, STANDS_BY, wantsOne } from './runs.ts'
+import { ALL, COULD_RUN, GOES_OVER, NOBODY, RUNS, SERVER, STANDS_BY, THINKERS, wantsOne } from './runs.ts'
 import { Results } from './results.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
@@ -90,7 +90,7 @@ const TOGETHER = 60
 const FALLS = 3
 
 /** What the relay or the host has settled for this room, and no battle that is opened in it. */
-const OF_NOW = [LISTED, PASS, RUNS, STANDS_BY]
+const OF_NOW = [LISTED, PASS, RUNS, STANDS_BY, COULD_RUN]
 /** What belongs to a place of a battle that was saved, whoever sits there. */
 const OF_PLACE = ['side', 'color', 'start', 'team']
 const cutInPieces = (bytes: Uint8Array): Uint8Array[] => Array.from({ length: Math.ceil(bytes.length / MOST.piece) }, (_, i) => bytes.subarray(i * MOST.piece, (i + 1) * MOST.piece))
@@ -263,6 +263,9 @@ export class RelayRoom {
   private readBy = -Infinity
   /** Since when there has been no machine for the next match, though the room still says that there is one. */
   private lacksSince = Infinity
+  /** When it was looked at who could run a match, and when somebody could the last time */
+  private couldAt = -Infinity
+  private couldSince = -Infinity
   /** A machine plays the match along, to lead it soon. */
   private over: GoesOver | null = null
   private overOn: Free = 'server'
@@ -901,6 +904,18 @@ export class RelayRoom {
     }
     this.isChanged = true
   }
+  /** Who could play for all if the host chose that. Once a second: it costs a look at all pages. */
+  private lookWhoCould(now: number): void {
+    if (this.phase !== 'room' || now - this.couldAt < 1000) return
+    this.couldAt = now
+    const { values, slots } = this, free = this.battle || this.mainCode !== '' || values.get(OTHER_GAME) || values.get(CREW) ? null : this.free
+    const isTooMuch = free !== 'server' && slots.filter(({ kind }) => kind === 'player' || kind === 'computer').length > THINKERS, could = free === null || isTooMuch ? '' : this.runnerOn(free)
+    if (could !== '') this.couldSince = now
+    if (could === (values.get(COULD_RUN) ?? '') || (could === '' && !isTooMuch && now - this.couldSince <= SILENT)) return
+    if (could === '') values.delete(COULD_RUN)
+    else values.set(COULD_RUN, could)
+    this.isChanged = true
+  }
   private lookForRunner(now: number): void {
     if (!this.oneRuns || this.phase !== 'room') return
     const { runner } = this, isSilent = (this.values.get(RUNS) ?? ALL) !== ALL && (runner.runs === ALL || runner.runs === '') && wantsOne(this.values, this.slots.length)
@@ -1253,7 +1268,7 @@ export class RelayRoom {
     if (place === GAME && (name === FIXED || name === LISTED) && !this.mayRule(member, now)) return // Nobody takes back what is fixed, or what strangers have seen.
     if (SOLE.has(name) && value !== '' && (!WHOLE.test(value) || this.hasAnother(seat, name, value))) return
     const values = place === GAME ? this.values : seat!.values
-    if (values.get(name) === value || (place === GAME && (name === RUNS || name === STANDS_BY || (this.oneRuns && this.isMany && name === ANTI_MAPHACK)))) return
+    if (values.get(name) === value || (place === GAME && (name === RUNS || name === STANDS_BY || name === COULD_RUN || (this.oneRuns && this.isMany && name === ANTI_MAPHACK)))) return
     if (this.battle && !FACTS.has(name) && !(place === GAME && (name === BATTLE || name === LISTED))) return // All of that is as it was.
     if (place === GAME && values.has(FIXED) && (name === FIXED || values.get(FIXED)!.split(',').includes(name))) return
     if (sizeOf(new Map([...values, [name, value]])) > (place === GAME ? GAME_VALUES : SEAT_VALUES) || (!values.has(name) && values.size === MOST.values)) return
@@ -2046,6 +2061,7 @@ export class RelayRoom {
     this.lookForHost(now)
     this.lookBeside(now)
     this.lookForRunner(now)
+    this.lookWhoCould(now)
     this.apartSince = this.game?.phase === 'playing' && this.game.isApart ? this.apartSince ?? now : null
     if ((this.apartSince !== null && now - this.apartSince > GOES_OVER.heals) || this.game?.isTooSlow(now, GOES_OVER.slow)) this.goOver()
     if (this.over) this.lookWhetherItGoesOver(now)

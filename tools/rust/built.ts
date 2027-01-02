@@ -43,11 +43,11 @@ export const CRATES = {
   /**
    * For one thread, and for several. The rules of the game change with every other commit, and the page does not see them: these are what it calls, what calls it, the letters, what it hands over of a game that begins
    * (`handed.rs`), and what both have to understand of the line of settings: `start`, the number of the repairs, the names of the pro rules, and what a balance set can say. A page that wrote the repairs 5 to an engine that knew 4
-   * began no game at all.
+   * began no game at all. Of `host` and `seen`, for a page that plays the match of its room for all: what it says to the program and hears of it, and the form of the letters, which the pages of the others read.
    */
   web: {
     branch: 'engine-built', files: ['web.wasm', 'web-threads.wasm'], most: 6,
-    source: ['web', 'page', 'engine', 'threads', 'start', 'line/src/handed.rs', 'rules/src/filerepairs.rs', 'object/src/prorules.rs', 'rules/src/changes.rs', 'rules/src/ends.rs', 'draw/src/gl.rs'],
+    source: ['web', 'page', 'engine', 'threads', 'start', 'line/src/handed.rs', 'rules/src/filerepairs.rs', 'object/src/prorules.rs', 'rules/src/changes.rs', 'rules/src/ends.rs', 'draw/src/gl.rs', 'host/src/pagenet.rs', 'host/src/inpage.rs', 'host/src/disk.rs', 'host/src/ours.rs', 'host/src/form.rs', 'host/src/setup.rs', 'seen/src/bits.rs', 'seen/src/kinds.rs', 'seen/src/letter.rs', 'seen/src/row.rs', 'seen/src/words.rs'],
     without: 'the engine in Rust: the page has the one in TypeScript alone, also with ?rust',
   },
 } as const satisfies Record<string, Kind>

@@ -1,4 +1,4 @@
-//! This program in a page: what rust/hostpage calls.
+//! This program in a page: what rust/web/src/host.rs calls.
 
 use crate::stand::Stand;
 use crate::{chance, disk, game, hex, net};

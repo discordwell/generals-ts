@@ -9,6 +9,7 @@ import type { RoomNow } from '../../src/net/room.ts'
 import { keepFaults } from './faults.ts'
 import { Here, SIGN } from './here.ts'
 import { Pictures } from './pictures.ts'
+import { programOf } from './plays.ts'
 import { Recordings } from './recordings.ts'
 import { namedMachines } from '../relay/machines.ts'
 import { doesOneRun } from '../relay/rooms.ts'
@@ -98,7 +99,9 @@ export function serve(folder: string, { port: wanted, hasList, word, own }: Host
   } })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
-  if (relay.oneRuns) rooms.letPagesPlay(own)
+  // Who hosts can choose that his computer plays for all, and until one machine has every match of more than eight (src/net/runs.ts) that is this program alone.
+  const canPlay = programOf(folder) !== null
+  if (canPlay || relay.oneRuns) rooms.letPagesPlay(own, !relay.oneRuns)
   relay.onRenewed = (old, code) => say({ kind: 'renewed', old, code })
   // A recording may come over a slow line.
   server.requestTimeout = 120_000
@@ -125,7 +128,7 @@ export function serve(folder: string, { port: wanted, hasList, word, own }: Host
     disk = new Disk(keptAt(folder, port))
     const isBack = rooms.keepIn(disk, playedAt(folder, port)) > 0
     const { codes } = relay
-    say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack, mayPlay: relay.oneRuns })
+    say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack, mayPlay: canPlay })
     if (isBack) setTimeout(() => relay.isOwnerHere || say({ kind: 'alone' }), COMES_BACK)
   })
   server.listen(port)

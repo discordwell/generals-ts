@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import type { Machines, Match, Purpose } from '../src/net/machines.ts'
 import { GAME, LISTED, OTHER_GAME, SLOTS } from '../src/net/protocol.ts'
-import { RUNS, runnerOf, STANDS_BY } from '../src/net/runs.ts'
+import { COULD_RUN, couldRun, RUNS, runnerOf, STANDS_BY, THINKERS } from '../src/net/runs.ts'
 
 interface Trial {
   free: ReturnType<Machines['freeFor']>
@@ -152,6 +152,41 @@ test('on somebody\'s own computer the room has his name, also when he takes anot
   trial.free = { token: room!.members[1]!.token }
   company.wait(1)
   assert.equal(runs(), person('P1', true), 'or the page of somebody is the machine')
+})
+
+test('the room has the box for one machine only while there is one, and with too many armies the computer of a player is none', () => {
+  const { company, trial, set, runs } = roomOf(2, null, false), could = (): unknown => {
+    const now = couldRun(company.room)
+    return now && `${now.on} ${now.name} ${now.plays}`
+  }
+  company.wait(5)
+  assert.equal(could(), null)
+  trial.free = 'server'
+  company.wait(2)
+  assert.deepEqual([could(), runs()], ['server  false', 'null'])
+  set(COULD_RUN, '')
+  assert.equal(could(), 'server  false', 'the host does not say it')
+  const [room] = [...company.service.relay!['rooms'].values()].map(({ room }) => room)
+  room!.members[0]!.isAtRelay = true
+  trial.free = 'here'
+  company.wait(2)
+  assert.equal(could(), 'person P0 true')
+  trial.free = null
+  company.wait(2)
+  assert.equal(could(), 'person P0 true', 'a line that has broken off for a moment is no news')
+  company.wait(4)
+  assert.equal(could(), null)
+  trial.free = 'here'
+  company.tell({ kind: 'slots', count: 64 })
+  company.wait(3)
+  assert.equal(could(), 'person P0 true')
+  company.tell({ kind: 'fill', becomes: 'computer', level: 'hard' })
+  company.wait(2)
+  assert.ok(company.room.seats.length > THINKERS)
+  assert.equal(could(), null)
+  trial.free = 'server'
+  company.wait(2)
+  assert.equal(could(), 'server  false')
 })
 
 test('a map that the machine cannot play is played by each page, and the next one by the machine again', () => {

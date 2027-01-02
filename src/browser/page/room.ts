@@ -208,6 +208,8 @@ export interface InRoom {
   isHosted: boolean | null
   /** Who works the match out, when it is one machine for all, or when they are more than eight: then there is nothing to choose. */
   runs: Runner | null
+  /** Who would, if the host chose that one machine does. Null: nobody could now. */
+  could: Runner | null
   /** More than eight can play. */
   isMany: boolean
   /** All lead one army through a mission (crewroom.ts): how long they wait for whoever is gone is settled. */
@@ -587,7 +589,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, isMany: false, isCrew: false, canHaveMany: false, isOut: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isBeside: false, isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, hasPlace: false, notReady: [], canEnd: false, isListed: null, isHosted: null, runs: null, could: null, isMany: false, isCrew: false, canHaveMany: false, isOut: false, waits: null, gone: [], asking: [], battle: null, isSlow: false, without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     wait.element.hidden ||= now.isCrew
     tournament.hidden = wait.element.hidden || rules.now === null
@@ -638,7 +640,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
       for (const [i, text] of [before, now.runs.name, behind].entries()) runs.children[i]!.textContent = text
     }
     line.hidden = now.runs ? !now.runs.plays : !now.isHosted
-    line.textContent = ANTI_MAPHACK_WORDS[now.runs || isOwnMachine ? 2 : 1]
+    line.textContent = ANTI_MAPHACK_WORDS[now.runs || (now.could ? now.could.plays : isOwnMachine) ? 2 : 1]
     standsBy.hidden = !now.runs?.standsBy
     standsBy.textContent = now.runs?.standsBy ? standsByWords(now.runs.standsBy) : ''
     shield.checked = now.isHosted === true

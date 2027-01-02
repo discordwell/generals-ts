@@ -87,9 +87,9 @@ What is behind it says [Playing against each other](multiplayer.md#going-back).
 
 ## Who runs the match
 
-Among two to eight players each computer works the whole match out, and the host's has no more to do than the others'. With more than eight it will be this program that plays the match for all, as soon as that is switched on ([hosted.md](hosted.md#which-rooms-have-it)): the room then says "Runs on Fred's computer", and the guests' computers only show what they are told. For the host that means:
+Among two to eight players each computer works the whole match out, and the host's has no more to do than the others'. So anybody who changes his page could see the whole map. **Anti-maphack**, under "More" in the room, is against that: then this program plays the match for all, and sends each only what he can see. All read below it "The host plays too and could see everything." The box is there when the program has found your game by itself, and for up to sixteen armies. With more than eight players it will be this program that plays the match for all, without anybody choosing it, as soon as that is switched on ([hosted.md](hosted.md#which-rooms-have-it)): the room then says "Runs on Fred's computer", and the guests' computers only show what they are told. For the host that means:
 
-- **Nothing to install or to choose.** The program plays in threads of its own, whatever his page does: he may load it again, or close it.
+- **Nothing to install.** The program plays in threads of its own, whatever his page does: he may load it again, or close it.
 - **His computer carries the match.** Sixteen armies have room on one with eight processors, sixty-four that all think do not: [what was measured](hosted.md#the-download).
 - **When the program ends** without Q in the middle of such a match, start it again, as with any other: the match lies beside the rooms, and goes on. With twelve players, one trial, all stood still for 17 seconds, where a match that each computer works out stood still for 6.
 - It needs the game's folder, which it finds by itself. Where it has not, and he chooses the folder on the page, his page plays the match, and has to stay open.

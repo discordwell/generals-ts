@@ -1,6 +1,9 @@
 //! The engine for the page: what src/rust/page.ts calls, always on the same thread. It asks for `room`, writes there what it has to say, and calls one of the others. src/rust/logic.ts does the same with those that
 //! begin with `play`: the logic alone, under the client of the engine in TypeScript.
 
+#[cfg(target_family = "wasm")]
+mod host;
+
 use engine::{Desk, Engine, Words};
 use std::cell::RefCell;
 

@@ -6,7 +6,7 @@
  * --twins          the page comes from two relays that stand by for each other, as players get it from a service (tools/relay/twin.ts). The first one is killed in the middle of the first match and stays dead: the match goes on,
  *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --named          the same, and the page comes by a name, from a web server that only leads to the first relay (--own in tools/relay.ts). It is that server which is killed: nobody may notice, and the guest loads his page again all the same
- * --page           no machine is there, and the page of the host plays the match for both (src/host/machine.ts), after 'rust/x wasm hostpage'
+ * --page           no machine is there, and the page of the host plays the match for both (src/host/machine.ts)
  * --each           each of the two pages works the match out itself, as is usual in a room for two
  * --original       by the original's rules
  * --one            with ONE_RUNS (src/net/runs.ts) as the lead will turn it on: the room says who runs the game. For more than eight, who do not choose it, there is tools/evening.ts

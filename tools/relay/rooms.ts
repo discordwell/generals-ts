@@ -156,10 +156,10 @@ export class Rooms {
     machines.onStreamed = (match, what) => streaming.hear(match, what)
     setInterval(() => streaming.step(now()), STREAMS).unref()
   }
-  /** The page of a player can play the match of his own room: pages.ts. `own`: and a program beside this relay that of any. */
-  letPagesPlay(own = ''): void {
+  /** The page of a player can play the match of his own room: pages.ts. `own`: and a program beside this relay that of any. `isAlone`: that one and no page. */
+  letPagesPlay(own = '', isAlone = false): void {
     const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
-    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), mayPlay: (code, token) => relay.mayPlay(code, token), mayFollow: (code, token) => relay.mayFollow(code, token), hostOf: code => relay.hostOf(code), namedIn: code => relay.namedIn(code), hasTicket: (match, ticket) => relay.hasTicket(match, ticket), own, wordOf(match) {
+    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), mayPlay: (code, token) => !isAlone && relay.mayPlay(code, token), mayFollow: (code, token) => !isAlone && relay.mayFollow(code, token), hostOf: code => relay.hostOf(code), namedIn: code => relay.namedIn(code), hasTicket: (match, ticket) => relay.hasTicket(match, ticket), own, wordOf(match) {
       const tickets = relay.ticketsOf(match)
       return tickets && wordOf(tickets)
     } })

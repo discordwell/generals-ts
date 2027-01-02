@@ -12,6 +12,12 @@ export const ONE_RUNS = false
 export const RUNS = 'runs'
 /** Beside it, where that is the computer of a player: the id of somebody else whose computer plays the match along, or will when it has begun, so that it goes on when the first one is gone. All of the match is there too. */
 export const STANDS_BY = 'standsby'
+/**
+ * And who could play it for all, in a room where each page works it out until the host chooses 'Anti-maphack': SERVER or such an id. Without it nobody can now, and the room has not the box for it. Also written by the relay alone.
+ */
+export const COULD_RUN = 'couldrun'
+/** So many armies that think the computer of a player carries: docs/hosted.md, "The download". */
+export const THINKERS = 16
 export const SERVER = 'server'
 /** Each page for itself, though they are more than eight. */
 export const ALL = 'all'
@@ -38,9 +44,13 @@ export interface Runner {
   /** Whose computer has all of it too, or '' */
   standsBy: string
 }
+type Said = Pick<Room, 'values' | 'seats'>
 /** Null: there is nothing to say, each page works it out as usual. */
-export function runnerOf({ values, seats }: Pick<Room, 'values' | 'seats'>): Runner | null {
-  const value = values.get(RUNS)
+export const runnerOf = (room: Said): Runner | null => saidIn(room, RUNS)
+/** Null: nobody can. */
+export const couldRun = (room: Said): Runner | null => saidIn(room, COULD_RUN)
+function saidIn({ values, seats }: Said, name: typeof RUNS | typeof COULD_RUN): Runner | null {
+  const value = values.get(name)
   if (!value) return null
   const seatOf = (id: string | undefined): Seat | undefined => seats.find(seat => String(seat.id) === id), standsBy = seatOf(values.get(STANDS_BY))?.name ?? ''
   if (value === SERVER || value === ALL || value === NOBODY) return { on: value, name: '', plays: false, standsBy }

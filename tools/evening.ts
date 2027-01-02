@@ -16,8 +16,9 @@
 //   --slower N        the guest with the slow computer is so many times as slow, in place of twice
 //   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
+//   --hosted          the host of the download chooses Anti-maphack: his program plays the match for all
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
-//   --rooms page      the same without that program: the page of a player works the match out for all, and another one goes on when he is gone. 'rust/x wasm hostpage' has to have built what it needs
+//   --rooms page      the same without that program: the page of a player works the match out for all, and another one goes on when he is gone.
 //   --rooms relay     the rooms are on a machine of their own, by tools/relay.ts as whoever runs one starts it, and the referee plays along there. The host makes the room himself, on a map of ours or of the game, and each page works the match out
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
 //   --orders 4        each of them sends some of his units somewhere, about so often. For a war of many the machines need LASTING=yes (rust/host): then a computer leads the army of each beside him, and it ends by 'End match'
@@ -62,7 +63,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '1' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, orders: { type: 'string', default: '0' }, calm: { type: 'string', default: '0' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, often: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    hosted: { type: 'boolean', default: false }, trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, orders: { type: 'string', default: '0' }, calm: { type: 'string', default: '0' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, often: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -164,7 +165,7 @@ async function run(): Promise<void> {
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
   // At the beginning, so that an evening that is broken off can be judged as far as it has come.
-  if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer && plant !== 'over' ? 'server' : values.engine, late: isServer ? Number(values.late) : 0 } satisfies Kept))
+  if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: (isServer && plant !== 'over') || values.hosted ? 'server' : values.engine, late: isServer ? Number(values.late) : 0 } satisfies Kept))
   const network = ours = new Network(`ev${process.pid % 10000}`, [...mine.map(number => guests[number]!.line), ...(isHost && crowd > 0 ? [OF_THE_OTHERS] : [])])
   for (const [line, number] of mine.entries()) if (guests[number]!.browser !== 'chromium') network.call(line, NAME)
   const enter = (who: number | 'relay', words: string[], env: NodeJS.ProcessEnv = {}): ChildProcess => {
@@ -255,7 +256,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: isServer && plant !== 'over', late: Number(values.late), often: guest.comes === null ? Number(values.often) : 0, isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: (isServer && plant !== 'over') || values.hosted, late: Number(values.late), often: guest.comes === null ? Number(values.often) : 0, isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
         door: line < 0 ? null : { names: standing.length > 0 ? standing.map(({ hostname }, i): [string, string] => [hostname, `${network.address(line)}:${ports[i]}`]) : [[NAME, `${network.address(line)}:${GUESTS_PORT}`]], key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: number !== 1 ? [] : plant === 'bit' ? [50] : plant === 'over' ? [50, 75] : [], thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }

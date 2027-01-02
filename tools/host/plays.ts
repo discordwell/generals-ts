@@ -22,7 +22,7 @@ export interface PlaysOptions {
 }
 /** What stands in the folder of the program for it, or null: a download from before had none. */
 export function programOf(folder: string): string | null {
-  const [name] = readdirSync(join(folder, 'page')).filter(name => /^plays-\w+\.wasm$/.test(name))
+  const [name] = readdirSync(join(folder, 'page')).filter(name => /^threads-\w+\.wasm$/.test(name))
   return name === undefined ? null : join(folder, 'page', name)
 }
 /** The maps that come with the page, as folders of a game: beside its scripts each file has an address in the place of its name. */
@@ -44,7 +44,9 @@ const threads = Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)))
 export function playForAll(folder: string, { relay, own, share, program }: PlaysOptions, script: URL): void {
   keepFaults(folder)
   const token = new Uint8Array(Buffer.from(own, 'hex')), rooms = new Map<string, HostMachine>()
-  let module: WebAssembly.Module | null = null
+  let compiled: WebAssembly.Module | null = null
+  /** Read and compiled with the first match that this program plays: on most evenings there is none. */
+  const module = (): WebAssembly.Module => compiled ??= new WebAssembly.Module(readFileSync(program))
   let codes: string[] = []
   const offer = (): void => {
     // One match at a time, as any machine: the computer is that of somebody who plays too.
@@ -53,11 +55,7 @@ export function playForAll(folder: string, { relay, own, share, program }: Plays
       rooms.delete(code)
       machine.close()
     }
-    for (const code of wanted) if (!rooms.has(code)) {
-      // It has some megabytes, and is read when the first room is there.
-      module ??= new WebAssembly.Module(readFileSync(program))
-      rooms.set(code, new HostMachine(aroundInNode(relay, module, share, threads, undefined, () => new Worker(script, { workerData: { kind: 'helps' } })), { code, token, threads, loads: 0 }))
-    }
+    for (const code of wanted) if (!rooms.has(code)) rooms.set(code, new HostMachine(aroundInNode(relay, module, share, threads, undefined, () => new Worker(script, { workerData: { kind: 'helps' } })), { code, token, threads, loads: 0 }))
   }
   parentPort!.on('message', (message: ToPlays) => {
     ;({ codes } = message)

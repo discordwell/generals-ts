@@ -1,7 +1,7 @@
 // How a match of the nightly thousand is played: by tools/netrobot.ts, in a program of its own. Here it is read what came of it.
 
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, openSync, readFileSync, renameSync } from 'node:fs'
+import { existsSync, openSync, readFileSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -59,13 +59,9 @@ export const useProgram = (file: string): void => void (program = Promise.resolv
 const build = async (folder: string, ...words: string[]): Promise<string> =>
   (await promisify(execFile)(join(root, 'rust/x'), words, { env: { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') } })).stdout.trim().split('\n').at(-1)!
 
-/** rust/hostpage for tools/netrobot.ts. It may not lie where rust/x puts it: whole pages would take it for their engine, and have another one than the rest of the room. */
+/** The engine of the pages, which can host too, for tools/netrobot.ts. */
 async function buildHostPage(folder: string): Promise<void> {
-  const files = ['hostpage.wasm', 'hostpage-threads.wasm'], place = join(root, 'build/rust-host')
-  if (files.every(file => existsSync(join(place, file)))) return
-  await build(folder, 'wasm', 'hostpage')
-  mkdirSync(place, { recursive: true })
-  for (const file of files) renameSync(join(root, 'build/rust', file), join(place, file))
+  if (!existsSync(join(root, 'build/rust/web-threads.wasm'))) await build(folder, 'wasm', 'web')
 }
 
 const nothing: Omit<Facts, 'players' | 'ends'> = { apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], wrongSums: [], silent: [], engines: [], closedLines: [], changes: [], others: [], hosted: null, endsAt: 0, happened: [], stalls: [], load: 0 }

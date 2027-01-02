@@ -6,7 +6,7 @@ import { BROUGHT, DISK, type FromPage, fromPage, LANES, MOST_SAID, PAGE_HOST, PI
 import type { Letter } from '../rust/functions.ts'
 import { initialize, type Program } from '../rust/program.ts'
 
-/** What rust/hostpage gives. */
+/** What rust/web/src/host.rs gives. */
 interface Exports {
   host_room(size: number): number
   host_chance(): void
