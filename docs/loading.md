@@ -84,7 +84,7 @@ Two players on Tournament Desert or a mission for one, 1440 by 900, Graphics Ups
 | Two players, 16 GB, WebGPU, from the program | 1,499 and 1,545, **984 and 993** | 1,486 and 1,541, **1,051 and 1,057** | 1,546 and 1,672, **1,136 and 1,231** | 1,483 and 1,609, **1,097 and 1,119** | 11.3, 12.1, **5.3, 7.0** |
 | The same without WebGPU, one round, in the middle of that night | 1,782, **1,264** | 1,942, **1,073** | 2,020, **1,261** | 1,942, **1,278** | 5.8, **6.7** |
 
-What a real graphics card holds comes on top: by count 130 to 170 MB with 8 GB, 300 with more. WebGPU was played by the processor here, so its seconds say nothing of a card. Eight armies on Meridian, our largest map, take 1.8 GB with 8 GB, and 1.9 before: two engines have tables for 3.2 million cells there.
+What a real graphics card holds comes on top: by count 130 to 170 MB with 8 GB, 300 with more. WebGPU was played by the processor here, so its seconds say nothing of a card. Eight armies on Meridian, our largest map, take 1.8 GB with 8 GB, and 1.9 before: two engines have tables for 3.2 million cells there. Whoever comes by a link to a match of 64 that another machine plays there has 1.36 at most, five seconds behind the first frame, and 1.2 from then on.
 
 ## What it costs
 

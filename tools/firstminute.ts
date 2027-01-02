@@ -5,6 +5,7 @@
 //
 //   --map NAME          for a skirmish of two. More with a comma between: one after the other on the same page, and between two he is in the menu
 //   --mission 'CAMPAIGN MISSION'    by the names in Campaign.ini, in lower case, in place of it. Its film is ended at once
+//   --match ADDRESS,TICKET    a match that another machine plays and this page only shows (docs/hosted.md), from its link on, and --many: it has more than eight players
 //   --slots LIST, --size 1440x900, --settings original, --rust 4    as for tools/play.ts
 //   --folder            the page reads the files of a folder that the player has chosen. Without it it gets them from the server of the tools, as with the download
 //   --menu 10           so many seconds the player looks at the menu, and --seconds 60: so many he plays before the next one
@@ -23,7 +24,7 @@ import { BEST } from '../src/browser/page/settings.ts'
 import type { startSkirmish as StartSkirmish, Skirmish } from '../src/browser/page/skirmish.ts'
 import { sharesOf } from './laptop/inside.ts'
 import { below, megabytesOf } from './laptop/processes.ts'
-import { openGame } from './play.ts'
+import { matchOf, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const startSkirmish: typeof StartSkirmish
@@ -33,7 +34,7 @@ declare const marks: [what: string, at: number][]
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string' }, mission: { type: 'string' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, size: { type: 'string', default: '1440x900' }, settings: { type: 'string', default: 'upscaled' }, rust: { type: 'string', default: '4' },
+    map: { type: 'string' }, mission: { type: 'string' }, match: { type: 'string' }, many: { type: 'boolean', default: false }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, size: { type: 'string', default: '1440x900' }, settings: { type: 'string', default: 'upscaled' }, rust: { type: 'string', default: '4' },
     menu: { type: 'string', default: '10' }, seconds: { type: 'string', default: '60' }, films: { type: 'boolean', default: false }, folder: { type: 'boolean', default: false }, line: { type: 'string', default: '1' }, limit: { type: 'string' }, out: { type: 'string' },
   },
 })
@@ -63,7 +64,7 @@ let watching: Promise<void> | null = null
 const CARD = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)'
 const game = await openGame(folder, {
   onBrowser: async () => void (watching = watch()),
-  isAsPlayed: true, isFolderChosen: values.folder, width, height, rust: values.rust, isCardIdle: true, isCardCounted: true, cardName: CARD, cardTakes: 5, pictures: 60, kept: '', settings: { ...BEST, graphics: values.settings === 'original' ? 'original' : 'upscaled' },
+  isAsPlayed: true, isFolderChosen: values.folder, width, height, rust: values.match ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: CARD, cardTakes: 5, pictures: 60, kept: '', settings: { ...BEST, graphics: values.settings === 'original' ? 'original' : 'upscaled' },
   onMessage: text => console.log(`[page] ${text.slice(0, 300)}`),
 })
 
@@ -125,8 +126,16 @@ function say(what: string, from: number, until = Date.now()): void {
   most = Math.max(most, highest.all)
 }
 
-try {
-  const begun = looks[0]!.at
+/** From the link on */
+async function watchMatch(begun: number): Promise<void> {
+  while (!(await game.evaluate<boolean>('typeof guest !== "undefined" && guest?.times.shown > 0').catch(() => false))) await sleep(100)
+  const first = Date.now()
+  say(`from the link to the first frame after ${((first - begun) / 1000).toFixed(1)} s, on ${loadavg()[0]!.toFixed(1)} of load`, begun, first)
+  await sleep(1000 * Number(values.seconds))
+  say(`${values.seconds} s from there`, first)
+}
+/** From the start on */
+async function playGames(begun: number): Promise<void> {
   while (!(await game.ask(() => !!Engine.G.TheShell?.top() && Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 30))) {
     if (!values.films) await game.ask(() => void (Engine.G.TheDisplay?.isMoviePlaying() && Engine.G.TheDisplay.stopMovie()))
     await sleep(200)
@@ -152,6 +161,10 @@ try {
     await sleep(1000 * Number(values.seconds))
     say(`${name}, ${values.seconds} s from there`, first)
   }
+}
+
+try {
+  await (values.match ? watchMatch : playGames)(looks[0]!.at)
 } finally {
   isOver = true
   await watching
