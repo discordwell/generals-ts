@@ -232,7 +232,7 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     heights.disabled = !canChange()
     say('camera', height.hidden || now.reach === USUAL_REACH ? '' : `Camera ${now.reach / 100} times`)
     lock.disabled = now.isFixed === true
-    lock.ariaLabel = lock.title = now.isFixed ? 'Fixed' : 'Fix'
+    lock.ariaLabel = lock.title = now.isFixed ? 'These rules stay for every match in this room.' : 'Keep these rules for every match in this room. Nobody can change them again.'
   })
   return told
 }
