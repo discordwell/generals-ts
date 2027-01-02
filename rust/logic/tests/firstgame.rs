@@ -425,9 +425,70 @@ fn a_new_worker_cannot_fire_at_the_ground() {
             f.w.now(it, |w| AIGroup_groupMoveToPosition(w, &[it], &Coord3D { x: 900.0, y: 600.0, z: 0.0 }, false, CommandSourceType::CMD_FROM_AI));
             f.until(5, "it is on its way", |w| w[it].getPosition().x > 620.0);
             let begins = *f.w[it].getPosition();
-            f.w.now(it, |w| AIGroup_groupAttackPosition(w, &[it], Some(Coord3D { x: 600.0, y: 900.0, z: 0.0 }), NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER));
+            f.w.now(it, |w| {
+                AIGroup_groupAttackPosition(w, &[it], Some(Coord3D { x: 600.0, y: 900.0, z: 0.0 }), NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER)
+            });
             (0..90).for_each(|_| logic::update(&mut f.w));
             assert_eq!((*f.w[it].getPosition() - begins).length() > 20.0, goes, "{game:?}: {}", String::from_utf8_lossy(name))
         }
+    }
+}
+
+/// The beam of a laser stands between its ends, and who lies dead there is pushed aside by it. In Zero Hour it stands where it begins.
+#[test]
+fn a_beam_stands_between_its_ends() {
+    const THINGS: &str = "
+Weapon Ray
+  PrimaryDamage = 10
+  AttackRange = 300
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 5000
+  LaserName = Beam
+End
+Object Beam
+  KindOf = IMMOBILE
+End
+Object Gun
+  KindOf = STRUCTURE IMMOBILE CAN_ATTACK SELECTABLE
+  VisionRange = 400
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Ray
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface ModuleTag_02
+  End
+End
+Object Target
+  KindOf = VEHICLE SELECTABLE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+End
+";
+    RTS::setGenerals(true);
+    for game in field::GAMES {
+        let mut f = field::field(game, THINGS);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (gun, target) = (f.put(b"Gun", 1, 600.0, 600.0), f.put(b"Target", 2, 800.0, 600.0));
+        logic::update(&mut f.w);
+        f.w.now(gun, |w| AIGroup_groupAttackObject(w, &[gun], target, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER));
+        let beams = |w: &world::World| -> Vec<Coord3D> { w.all::<Object>().filter(|&it| it != gun && it != target).map(|it| *w[it].getPosition()).collect() };
+        for _ in 0..60 {
+            if beams(&f.w).is_empty() {
+                logic::update(&mut f.w)
+            }
+        }
+        assert_eq!(beams(&f.w), [Coord3D { x: 700.0, y: 600.0, z: 5.0 }], "{game:?}")
     }
 }

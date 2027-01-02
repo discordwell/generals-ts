@@ -934,16 +934,19 @@ fn createLaser(w: &mut Now, template: WeaponTemplateRef, source: Obj, victim: Op
     let team = Object::getControllingPlayer(w, source).and_then(|player| w[player].m_defaultTeam);
     let laser = TheThingFactory_newObject(w, t.m_laserTmpl, team);
     let start = *w[source].getPosition();
-    // Give it a good basis in reality to ensure it can draw when on screen.
-    if !RTS::GENERALS() {
-        setPosition(&mut w.be(laser), &start)
-    }
     let isOnGround = |it: Obj| !Object::isKindOf(w, it, KindOfType::KINDOF_PROJECTILE) && (RTS::GENERALS() || !w[it].isAirborneTarget());
     // Targets are positioned on the ground, so raise the beam up so we're not shooting their feet. Projectiles are a different story, target their exact position.
     let end = if victim.is_some_and(isOnGround) { Coord3D { z: victimPos.z + 10.0, ..victimPos } } else { victimPos };
+    placeBeam(w, laser, &start, &end);
     let (from, to) = (w.getID(source), victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it)));
     let seen = Seen::Laser { laser: w.getID(laser), from, to, start, end, bone: t.m_laserBoneName.clone() };
     show(&mut w.be(source), Audience::Thing, seen)
+}
+/// Give it a good basis in reality to ensure it can draw when on screen: where the beam begins. In the first game LaserUpdate::initLaser puts the thing between both ends, and whoever lies dead there is pushed aside by it.
+pub(crate) fn placeBeam(w: &mut Now, laser: Obj, start: &Coord3D, end: &Coord3D) {
+    let sum = *start + *end;
+    let middle = Coord3D { x: sum.x * 0.5, y: sum.y * 0.5, z: sum.z * 0.5 };
+    setPosition(&mut w.be(laser), if RTS::GENERALS() { &middle } else { start })
 }
 /// Weapon::newProjectileFired: If I have a stream, I need to tell it about this new guy
 fn newProjectileFired(w: &mut Now, t: &WeaponTemplate, source: Obj, weapon: Option<Idx<Weapon>>, projectile: Obj, shot: &Launch) {

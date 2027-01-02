@@ -73,10 +73,7 @@ impl AssistedTargetingUpdate {
         let (Some(player), false) = (Object::getControllingPlayer(w, me), template.is_none()) else { return };
         let laser = TheThingFactory_newObject(w, template, w[player].m_defaultTeam);
         let (start, end) = (*w[from].getPosition(), *w[to].getPosition());
-        // Give it a good basis in reality to ensure it can draw when on screen.
-        if !RTS::GENERALS() {
-            setPosition(&mut w.be(laser), &start)
-        }
+        placeBeam(w, laser, &start, &end);
         let seen = Seen::Laser { laser: w.getID(laser), from: w.getID(me), to: w.getID(to), start, end, bone: Default::default() };
         show(&mut w.be(me), Audience::Thing, seen)
     }
