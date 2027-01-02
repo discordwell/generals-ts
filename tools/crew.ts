@@ -183,9 +183,14 @@ async function come(): Promise<void> {
 }
 /** In the mission, and where the first one is. Whoever still loads stands at frame 0 and is behind nobody by his own count. */
 const FAR = 150
+let saidOfHim = 0
 async function hasCaughtUp(member: Member): Promise<boolean> {
-  if (!await member.plays()) return false
   const [now, first] = await Promise.all([member.now(), all[0]!.now()])
+  if (performance.now() - saidOfHim > 15_000) {
+    saidOfHim = performance.now()
+    say(`  on his way: ${now.line}, and the first one is at ${first.line}`)
+  }
+  if (!await member.plays()) return false
   return now.without === '' && now.seat >= 0 && now.frame > 0 && now.line > 0 && now.line >= first.line - FAR
 }
 /** What everybody has to have in the same way, when the line has brought them to the same frame: that nobody has parted the relay finds out, and here it is asked. */
@@ -226,8 +231,8 @@ const leads = (it: Member, part: number): Promise<void> => it.ask(({ robot, part
   ;(self as unknown as { lead(part: number, people: number): void }).lead(part, people)
 }, { robot: robot!, part, people: all.length })
 async function comesLate(): Promise<void> {
-  const [host] = all as [Member], late = await Member.open(browser, 'Omar', await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
-  say(`Omar comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
+  const [host] = all as [Member], late = await Member.open(browser, NAMES[all.length]!, await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
+  say(`${late.name} comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
   all.push(late)
   await late.watches()
 }
