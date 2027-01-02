@@ -69,6 +69,7 @@ impl AISkirmishPlayer {
             Self::spend(w, this);
             Self::hack(w, this)
         });
+        w.timed("hand", |w| Self::lead(w, this));
         w.timed("lead", |w| Self::leadTroops(w, this));
         if ways::AIM() > 0.0 {
             w.timed("aim", |w| Self::aim(w, this))
@@ -596,7 +597,13 @@ impl AISkirmishPlayer {
             let large = 1.0 + it.cost / 2000.0 * within(money as Real / 10000.0, 0.0, 1.0);
             (fight * it.experience() * if it.flies() { ways::AIRCRAFT() } else { 1.0 } + ways::SIEGE() * it.siege(w, &building) / bestSiege) * large
         };
-        fighters.iter().map(scoreOf).collect()
+        let scores = fighters.iter().map(scoreOf);
+        if ways::RIDE() <= 0.0 {
+            return scores.collect();
+        }
+        let crews = Self::seatsAndWalkers(w, this);
+        let hasRides = kinds.iter().any(|kind| seatsOfKind(w, *kind) > 0) || Self::hasRides(w, this);
+        scores.zip(kinds).map(|(score, kind)| score * Self::wishForCrew(w, *kind, crews, hasRides)).collect()
     }
     /// Of all whom its factories could begin to train now the one who is worth most against those whom it knows
     fn bestSoldier(w: &Now, this: Idx<AISkirmishPlayer>, standing: &[Obj]) -> Option<(Obj, ThingTemplateRef)> {

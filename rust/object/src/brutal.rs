@@ -137,5 +137,9 @@ fields! {
         m_hidden: Vec<ObjectID>, state;
         /// Who captures something, and what
         m_captures: Vec<(ObjectID, ObjectID)>, state;
+        /// Who is on his way into which vehicle
+        m_boards: Vec<(ObjectID, ObjectID)>, state;
+        /// Who keeps his distance in this second (crews.rs), and at whom he shoots
+        m_hands: Vec<(ObjectID, ObjectID)>, state;
     }
 }

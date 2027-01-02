@@ -43,8 +43,14 @@ ways! {
     CENTERS_EARLY = 2.0;
     /// So much at most may somebody who gathers cost if there is to be one more at each supply center
     CHEAP = 10000.0;
+    /// He who keeps his distance (crews.rs) reckons with it that the others come nearer at this share of their speed at least. They can turn.
+    CHASE = 0.0;
     /// Who is out comes home with less than so many times what stands against him.
     COURAGE = 0.1;
+    /// How many times more it wants whom an empty seat waits for, and a vehicle for those who walk
+    CREW = 4.0;
+    /// What one who keeps his distance risks counts so many times what he takes.
+    DARE = 3.0;
     /// Minutes in which the first share for income holds
     EARLY = 3.6;
     /// A kind of enemy for whom it has so many times enough counts half as much when it chooses whom to train.
@@ -67,6 +73,8 @@ ways! {
     FLAMES = 0.5;
     /// Who builds or gathers flees from an enemy who is so near.
     FLEE = 250.0;
+    /// A vehicle with seats sets out when this share of them is taken.
+    FULL = 0.6;
     /// It buys an upgrade that is worth so many times its price to its soldiers.
     GAIN = 2.0;
     /// What a kind of enemy has taken from it counts so many times when it chooses whom to train.
@@ -83,6 +91,10 @@ ways! {
     HACKERS_FROM = 5.0;
     /// How many times more a house out of which men shoot is worth among guns than what it shoots by itself. 0: as it shoots
     HOUSES = 0.0;
+    /// Above 0: who reaches farther than those before him and is faster keeps his distance.
+    HAND = 0.0;
+    /// The most orders to a group of them in a second
+    HAND_ACTS = 2.0;
     /// A vehicle with less than this share of its health is repaired.
     HURT = 0.75;
     /// The same for soldiers on foot, if a place for it is near
@@ -91,10 +103,16 @@ ways! {
     INCOME = 3.0;
     /// The same in the first minutes. Who gathers comes before all shares.
     INCOME_EARLY = 1.0;
+    /// So much farther than the others reach stays away who keeps his distance.
+    KEEP = 10.0;
+    /// With less than this share of its health a vehicle lets everybody out, and who keeps his distance stays behind the others.
+    LAST = 0.3;
     /// Above 0: who is told to go home leaves first what he is at. Without it he goes for twenty seconds and then turns round.
     LEAVES = 0.0;
     /// Above 0: who can lock his weapon on to a vehicle does so.
     LOCK = 1.0;
+    /// So much farther than others has he to reach who keeps his distance from them.
+    LONGER = 8.0;
     /// The share for factories as long as it has fewer soldiers than is wise
     LOW_BASE = 0.2;
     /// The share for income then
@@ -123,6 +141,8 @@ ways! {
     MOST_GUARDS = 4.0;
     /// Seconds in which what somebody has taken from it fades
     MOURNS = 150.0;
+    /// Another way has to bring so much more in a second than the one on which a group is, or it gets no order.
+    MOVES = 120.0;
     /// When it chooses what to attack: how little the way counts
     NEAR = 1000.0;
     /// It captures what is so many times farther from it than from an enemy, squared.
@@ -133,6 +153,8 @@ ways! {
     ONCE = 0.06;
     /// Minutes after which it attacks whatever he has
     PATIENCE = 4.0;
+    /// How much it draws one who keeps his distance to whom he wants to shoot at, for each step that he is too far away
+    PULL = 1.0;
     /// What goes out for what nobody guards, in money
     RAID = 1500.0;
     /// The most of such at a time
@@ -145,6 +167,12 @@ ways! {
     RAPID = 3.0;
     /// A vehicle counts for so many, where it can be repaired.
     REPAIR = 1.0;
+    /// Above 0: who shoots out of vehicles rides in them.
+    RIDE = 0.0;
+    /// How far a weapon has to reach for that
+    RIDERS_REACH = 110.0;
+    /// What somebody on foot who does not reach so far counts for when it chooses whom to train, as long as it can have such vehicles
+    RIFLES = 1.0;
     /// Where its guns stand: this share of the way to the edge of its base
     RING = 0.25;
     /// Minutes until the second supply center
@@ -165,6 +193,8 @@ ways! {
     TRUCKS = 1.0;
     /// Minutes until it buys upgrades of which it cannot say what they are good for
     UPGRADES = 6.0;
+    /// So many on foot wait for the next vehicle before it trains no more of them.
+    WALKERS = 6.0;
     /// Soldiers that it is wise to have for each minute after WISE_FROM, in money
     WISE = 1800.0;
     /// Until this minute nobody comes, and it buys nothing but what earns.

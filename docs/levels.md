@@ -39,6 +39,13 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
 **Among more than eight** (`rust/computer/src/many.rs`) every neighbour goes for the weakest of his, and that was Brutal: Hard has guns in its first minute and, from its scripts, twice the money in the fourth. So Brutal has guns from the first minute on, five for each minute until there are forty: to whoever looks for somebody weak they count as much as soldiers, and where they stand they take two for one. Who belongs to no army defends the base beside them. Oil comes before the fourth truck, since each derrick near a base pays for itself in a minute, and four soldiers at a time go for it. It goes by its own plans all through; from the second minute on `growth.rs` and `income.rs` build on beside them, and half of what it earns is put aside for what earns more. `war.rs` leads its armies, as those of all ([rust.md](rust.md)), and that knows how much somebody has, though not where, as long as nobody has seen it.
 
+**What was tried and stays off** (`ways.rs` has a switch for each, and `judge/levels.ts --ways` sets it):
+
+- **Who reaches farther and is faster keeps his distance** (`HAND`, `crews.rs`), as people lead a group of fast vehicles out of which soldiers shoot: it stands where it reaches the others and they do not reach it, drives back as they come, and shoots at one of them until he is gone. It gets some forty orders a minute, each to all of it or a part. In small fights against the same money of slower vehicles it takes 97 of 100 of them and loses 28; without it the group takes 55 and loses 97. Beside buildings and guns of its own three quarters of that are left.
+- **Who can shoot out of a vehicle rides in it** (`RIDE`, `rides.rs`).
+
+  In whole battles neither wins anything. Plain America, 60 battles each against Hard and against the one who presses, as it is and with the distance kept: 27:32 and 31:28, 32:28 and 28:31. With riding too: 10:48 and 18:42. A soldier who rides cannot lock his rockets on to anybody, and that is half of his fire and much of his reach; and in a whole battle most of the others shoot at buildings and do not come for the vehicles. It is there for whoever plays against people, who do come for them.
+
 ## How strong it is
 
 `node judge/levels.ts GAME --levels BH --maps 1-15 --steps 30`, without a picture, until one has won or an hour is over: all twelve armies of Brutal against all twelve of Hard, on fifteen maps for two, with both seats, 90 battles for each army (2 January 2027). Behind each number stands how far it may be off by chance: in two of three cases it is less.

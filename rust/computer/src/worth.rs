@@ -18,6 +18,8 @@ struct Gun {
     antiMask: u32,
     /// It goes off where its owner stands, and he dies of it: what it does once
     once: Option<Real>,
+    /// Only a power fires it, and for that one has to stand outside: who locks on to a vehicle.
+    isByPower: bool,
 }
 /// What counts of a template in a fight
 #[derive(Clone)]
@@ -30,6 +32,8 @@ pub struct Fighter {
     flies: bool,
     crusher: u8,
     crushable: u8,
+    /// How far it gets in a second, 0 for what stands
+    pub speed: Real,
 }
 
 /// A weapon that needs its home to reload fires once in so many seconds.
@@ -112,7 +116,13 @@ fn gunOf(w: &W, weapon: WeaponTemplateRef, hasBonus: bool) -> Gun {
         range: t.m_attackRange * bonus.getField(WeaponBonus_Field::RANGE),
         antiMask: t.m_antiMask,
         once: (isHarm && t.m_damageDealtAtSelfPosition).then_some(t.m_primaryDamage),
+        isByPower: false,
     }
+}
+fn speedOf(w: &W, thing: &ThingTemplate) -> Real {
+    let ai = thing.m_behaviorModuleInfo.iter().find_map(|module| rules(w).moduleDatas.find::<AIUpdateModuleData>(module.data));
+    let way = ai.and_then(|ai| ai.getLocomotorSet(LocomotorSetType::LOCOMOTORSET_NORMAL)?.first().copied()).filter(|way| way.is_some());
+    way.map_or(0.0, |way| rules(w).TheLocomotorStore[way].m_maxSpeed * stepsPerSecond(w) as Real)
 }
 /// As it is for everybody, without upgrades
 pub(crate) fn fighter(w: &W, thing: ThingTemplateRef) -> Fighter {
@@ -126,7 +136,10 @@ pub(crate) fn fighterWith(w: &W, thing: ThingTemplateRef, upgraded: Upgraded) ->
     let mut set = WeaponSetFlags::default();
     set.set(WeaponSetType::WEAPONSET_PLAYER_UPGRADE, upgraded.weapons);
     let weapons = template.findWeaponTemplateSet(set).map(|i| template.m_weaponTemplateSets[i as usize].m_template);
-    let mut guns: Vec<Gun> = weapons.into_iter().flatten().filter(|weapon| weapon.is_some()).map(|weapon| gunOf(w, weapon, upgraded.bonus)).collect();
+    let locks = crate::aiming::canLock(w, thing);
+    let isByPower = |slot: usize| locks && slot == WeaponSlotType::SECONDARY_WEAPON.0 as usize;
+    let weapons = weapons.into_iter().flatten().enumerate().filter(|(_, weapon)| weapon.is_some());
+    let mut guns: Vec<Gun> = weapons.map(|(slot, weapon)| Gun { isByPower: isByPower(slot), ..gunOf(w, weapon, upgraded.bonus) }).collect();
     // Some shoot by those who stand on them.
     if template.isKindOf(KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
         let spawn = template.m_behaviorModuleInfo.iter().find_map(|module| rules(w).moduleDatas.find::<SpawnBehaviorModuleData>(module.data));
@@ -147,12 +160,18 @@ pub(crate) fn fighterWith(w: &W, thing: ThingTemplateRef, upgraded: Upgraded) ->
         flies: template.isKindOf(KindOfType::KINDOF_AIRCRAFT),
         crusher: template.m_crusherLevel,
         crushable: template.m_crushableLevel,
+        speed: speedOf(w, template),
     }
 }
 impl Fighter {
     /// One who can come back as often
     pub fn repaired(self, times: Real) -> Fighter {
         Fighter { health: self.health * times, ..self }
+    }
+    /// As he fights out of a vehicle
+    pub fn riding(mut self) -> Fighter {
+        self.guns.retain(|gun| !gun.isByPower);
+        self
     }
     pub fn flies(&self) -> bool {
         self.flies

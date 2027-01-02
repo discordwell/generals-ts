@@ -22,7 +22,8 @@ pub(crate) fn healthOf(w: &W, obj: Obj) -> Real {
 }
 /// What a soldier counts in a fight: who is hurt still shoots.
 fn mightOf(w: &W, obj: Obj) -> Real {
-    costOf(w, obj) * (0.3 + 0.7 * healthOf(w, obj))
+    let cost = if ways::RIDE() > 0.0 { AISkirmishPlayer::costWithCrew(w, obj) } else { costOf(w, obj) };
+    cost * (0.3 + 0.7 * healthOf(w, obj))
 }
 pub(crate) fn attackMove(w: &mut Now, soldiers: &[Obj], to: &Coord3D) {
     if !soldiers.is_empty() {
@@ -94,6 +95,8 @@ impl AISkirmishPlayer {
     pub(crate) fn isTaken(w: &W, this: Idx<AISkirmishPlayer>, id: ObjectID) -> bool {
         let brutal = &w[this].m_brutal;
         id == brutal.m_scout
+            || Self::isLed(w, this, id)
+            || brutal.m_boards.iter().any(|(who, _)| *who == id)
             || brutal.m_captures.iter().any(|(who, _)| *who == id)
             || brutal.m_patients.contains(&id)
             || brutal.m_troops.iter().any(|troop| troop.m_soldiers.contains(&id))
@@ -114,6 +117,12 @@ impl AISkirmishPlayer {
         troops.retain(|troop| !troop.m_soldiers.is_empty());
         w[this].m_brutal.m_troops = troops;
         Self::mend(w, this, &all);
+        if ways::RIDE() > 0.0 {
+            let free = Self::free(w, this, &all);
+            Self::joinThoseOut(w, this, &free, &front);
+            let free = Self::free(w, this, &all);
+            Self::board(w, this, &free)
+        }
         let reserve = Self::free(w, this, &all);
         // Among more than eight war.rs leads the armies of every computer. Two who lead them would send them to and fro. Who belongs to none stands at home, and defends it.
         if isManyPlayers(w) {
@@ -121,7 +130,11 @@ impl AISkirmishPlayer {
             Self::defend(w, this, &home);
         } else if !Self::defend(w, this, &reserve) {
             // Who comes out of a factory goes to the front and waits there.
-            let late: Vec<Obj> = reserve.iter().copied().filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &front, 200.0)).collect();
+            let late: Vec<Obj> = reserve
+                .iter()
+                .copied()
+                .filter(|it| isIdle(w, *it) && !within2D(w[*it].getPosition(), &front, 200.0) && !Self::isBoarding(w, this, w.getID(*it)))
+                .collect();
             attackMove(w, &late, &front);
             Self::beginAttack(w, this, &reserve);
             Self::raid(w, this, &reserve)
@@ -286,7 +299,8 @@ impl AISkirmishPlayer {
     /// Those who are at home set out when they are strong enough, or have waited long.
     fn beginAttack(w: &mut Now, this: Idx<AISkirmishPlayer>, reserve: &[Obj]) {
         let (now, front) = (w.getFrame(), Self::frontOf(w, this));
-        let ready: Vec<Obj> = reserve.iter().copied().filter(|it| within2D(w[*it].getPosition(), &front, 400.0)).collect();
+        let waits = |it: Obj| ways::RIDE() > 0.0 && Self::waitsForCrew(w, this, it);
+        let ready: Vec<Obj> = reserve.iter().copied().filter(|it| within2D(w[*it].getPosition(), &front, 400.0) && !waits(*it)).collect();
         let ours: Real = ready.iter().map(|it| mightOf(w, *it)).sum();
         let ids: Vec<ObjectID> = ready.iter().map(|it| w.getID(*it)).collect();
         // More for those who are out already
@@ -419,7 +433,8 @@ impl AISkirmishPlayer {
             return;
         }
         let isRaid = troop.m_duty == Duty::Raid;
-        let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter_map(|id| w.findObjectByID(*id)).collect();
+        // Who keeps his distance from somebody just now has his orders (crews.rs).
+        let soldiers: Vec<Obj> = troop.m_soldiers.iter().filter(|id| !Self::isLed(w, this, **id)).filter_map(|id| w.findObjectByID(*id)).collect();
         if soldiers.is_empty() {
             return;
         }
@@ -547,6 +562,9 @@ impl AISkirmishPlayer {
             let isVehicle = Object::isKindOf(w, it, KindOfType::KINDOF_VEHICLE);
             let id = w.getID(it);
             let isPatient = w[this].m_brutal.m_patients.contains(&id);
+            if Self::isLed(w, this, id) || isVehicle && ways::RIDE() > 0.0 && !isPatient && Self::letOut(w, it) {
+                continue;
+            }
             if !isPatient && healthOf(w, it) > if isVehicle { ways::HURT() } else { ways::HURT_MEN() } || isPatient && !isIdle(w, it) {
                 continue;
             }

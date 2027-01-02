@@ -36,6 +36,12 @@ impl Kinds {
     }
 }
 
+/// This kind has the power by which one locks on to somebody who drives.
+pub(crate) fn canLock(w: &W, thing: ThingTemplateRef) -> bool {
+    let powers = rules(w).thing(thing).m_behaviorModuleInfo.iter().filter_map(|module| rules(w).moduleDatas.find::<SpecialPowerModuleData>(module.data));
+    let mut kinds = powers.map(|data| data.m_specialPowerTemplate).filter(|power| power.is_some()).map(|power| rules(w).specialPower(power).m_type);
+    kinds.any(|kind| kind == SpecialPowerType::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES)
+}
 /// The power by which he locks his weapon on to somebody who drives
 fn lockOf(w: &W, it: Obj) -> Option<SpecialPowerTemplateRef> {
     const LOCKS: SpecialPowerType = SpecialPowerType::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES;
@@ -77,7 +83,8 @@ impl AISkirmishPlayer {
         let brutal = &w[this].m_brutal;
         let isBusy = |it: &Obj| {
             let id = w.getID(*it);
-            brutal.m_patients.contains(&id)
+            Self::isLed(w, this, id)
+                || brutal.m_patients.contains(&id)
                 || brutal.m_scout == id
                 || brutal.m_captures.iter().any(|(who, _)| *who == id)
                 || brutal.m_troops.iter().any(|troop| troop.m_isComingHome && troop.m_soldiers.contains(&id))
