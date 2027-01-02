@@ -9,6 +9,7 @@ use crate::enhance::{Enhance, Without};
 use crate::enhance_below;
 use crate::enhance_curves::{Bent, Span};
 use crate::enhance_desert;
+use crate::enhance_feet;
 use crate::enhance_flat::flattened;
 use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
@@ -27,7 +28,7 @@ use crate::enhance_worn::{Piece, calls};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
-use crate::ground::{self, Ground};
+use crate::ground::{self, Ground, Loose};
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, TRIANGLES, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
@@ -774,18 +775,26 @@ impl Scene {
             return;
         }
         let (mut movers, mut breaths) = (Vec::new(), Vec::new());
+        self.tracks.feet.begin(frame.head.logic, self.view.time);
         for group in &self.frames.groups {
             let model = &self.models[group.model];
             if model.spot.is_some() && ground.winter.is_cold() {
                 // His highest bone is that of his head.
                 let head = model.seen.iter().filter_map(|&bone| model.poses.get(bone as usize)).fold(0.0f32, |most, pose| most.max(pose.place[2]));
                 // Near enough for one to see it
-                let is_near = |place: Vector| (0..3).map(|k| (place[k] - self.view.eye[k]).powi(2)).sum::<f32>() < NEAR_BY * NEAR_BY;
-                for unit in group
+                let is_near = |place: Vector, near: f32| (0..3).map(|k| (place[k] - self.view.eye[k]).powi(2)).sum::<f32>() < near * near;
+                for (id, unit) in group
                     .all()
-                    .map(|at| self.frames.unit(at))
-                    .filter(|unit| is_near(unit.place) && unit.opacity == u16::MAX && ground.snow_at(unit.place) > 0.0)
+                    .map(|at| (self.frames.id(at), self.frames.unit(at)))
+                    .filter(|(_, unit)| is_near(unit.place, enhance_feet::NEAR) && unit.opacity == u16::MAX && ground.snow_at(unit.place) > 0.0)
                 {
+                    let [x, y, z] = unit.place;
+                    if z - ground.height_at(x, y) < 1.5 && ground.loose([x, y]) == Loose::Snow {
+                        self.tracks.feet.stand(id, [x, y], self.view.time);
+                    }
+                    if !is_near(unit.place, NEAR_BY) {
+                        continue;
+                    }
                     let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
                     breaths.push(Breath { place: [unit.place[0], unit.place[1], unit.place[2] + (head + MOUTH) * unit.scale], way: [way[0], way[1]] });
                 }

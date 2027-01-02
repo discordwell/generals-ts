@@ -10,6 +10,7 @@ pub mod enhance_curves;
 pub mod enhance_desert;
 pub mod enhance_drive;
 pub mod enhance_effects;
+pub mod enhance_feet;
 pub mod enhance_fewer;
 pub mod enhance_flat;
 pub mod enhance_grass;
