@@ -46,6 +46,7 @@ pub fn asks(condition: C) -> Asks {
         | C::PLAYER_HAS_OBJECT_COMPARISON
         | C::PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA
         | C::PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA
+        | C::PLAYER_LOST_OBJECT_TYPE
         | C::SKIRMISH_VALUE_IN_AREA
         | C::SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED
         | C::SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS => Asks::Together,
@@ -152,6 +153,7 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
         Goes::ToEach => (0..members).for_each(|member| of(w, member)),
         Goes::ByTurns => {
             if let Some(member) = whoseAlready(w, action) {
+                let member = whoNeedsBuilder(w, action, member);
                 return of(w, member);
             }
             if let Some(member) = whoseBaseIsNear(w, action) {
@@ -164,15 +166,14 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
                 return of(w, member);
             }
             let kinds = whatComes(w, action, team);
-            let isBuilder = kinds.iter().any(|it| rules(w).thing(*it).isKindOf(KindOfType::KINDOF_DOZER));
+            let hasBuilder = kinds.iter().any(|it| rules(w).thing(*it).isKindOf(KindOfType::KINDOF_DOZER));
             let has: Vec<i32> = party
                 .iter()
                 .map(|member| {
                     let player = playerAt(w, *member);
                     // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
-                    if isBuilder {
-                        let builds = |it: &Obj| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) && !w[*it].isEffectivelyDead();
-                        return peopleOf(w, player).into_iter().filter(builds).count() as i32;
+                    if hasBuilder {
+                        return peopleOf(w, player).into_iter().filter(|it| isBuilder(w, *it)).count() as i32;
                     }
                     Player::countObjectsByThingTemplate(w, player, &kinds, true, false).into_iter().sum()
                 })
@@ -191,6 +192,33 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
             of(w, member)
         }
     }
+}
+fn isBuilder(w: &W, obj: Obj) -> bool {
+    Object::isKindOf(w, obj, KindOfType::KINDOF_DOZER) && !w[obj].isEffectivelyDead()
+}
+/// Some maps send somebody who builds for each that is lost, always by a team of one name, and that is one's already. Who is on his way is nobody's yet: when he is handed over he goes to whoever has the fewest who build. The whole kind of
+/// team goes along, and so whoever has come by it before leaves it, and stays whose he is.
+fn whoNeedsBuilder(w: &mut Now, action: &ScriptAction, already: u8) -> u8 {
+    let named = action.m_parms.first().filter(|_| action.m_actionType == A::TEAM_TRANSFER_TO_PLAYER);
+    let Some(team) = named.and_then(|it| ScriptEngine::getTeamNamed(w, it.getString())) else { return already };
+    if !Team::members(w, team).any(|it| isBuilder(w, it)) {
+        return already;
+    }
+    let (kind, extent) = (w[team].m_proto, w.the::<TerrainLogic>().getExtent());
+    let isOfKind = |w: &W, obj: Obj| w[obj].m_team.is_some_and(|it| w[it].m_proto == kind);
+    let isOnWay =
+        |w: &W, obj: Obj| isOfKind(w, obj) && (w[obj].m_team == Some(team) || w[obj].m_containedBy.is_some() || !extent.isInRegionNoZ(w[obj].getPosition()));
+    let has = |member: u8| peopleOf(w, playerAt(w, member)).into_iter().filter(|it| isBuilder(w, *it) && !isOnWay(w, *it)).count();
+    let has: Vec<(u8, usize)> = living(w).into_iter().map(|member| (member, has(member))).collect();
+    let least = has.iter().map(|(_, count)| *count).min().unwrap_or(0);
+    let Some((needs, _)) = has.iter().find(|(_, count)| *count == least).filter(|_| !has.contains(&(already, least))) else { return already };
+    let owner = playerAt(w, already);
+    for obj in peopleOf(w, owner) {
+        if isOfKind(w, obj) && !isOnWay(w, obj) {
+            Object::setTeam(w, obj, w[owner].m_defaultTeam)
+        }
+    }
+    *needs
 }
 fn playerAt(w: &W, member: u8) -> Idx<Player> {
     w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member as usize])

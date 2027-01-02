@@ -198,6 +198,7 @@ function peopleOf(player: Player): Object[] {
   for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === player && obj.isKindOf(KindOfType.KINDOF_SELECTABLE)) people.push(obj)
   return people.sort((a, b) => a.getID() - b.getID())
 }
+const isBuilder = (obj: Object): boolean => obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isEffectivelyDead()
 const square = (at: Coord3D, x: number, y: number): number => {
   const [dx, dy] = [Math.fround(at.x - x), Math.fround(at.y - y)]
   return Math.fround(Math.fround(dx * dx) + Math.fround(dy * dy))
@@ -267,7 +268,7 @@ const ASKS = new Map<C, Asks>([
   ].map(it => [it, 'all'] as const),
   ...[
     C.PLAYER_HAS_CREDITS, C.PLAYER_HAS_N_OR_FEWER_BUILDINGS, C.PLAYER_HAS_N_OR_FEWER_FACTION_BUILDINGS, C.PLAYER_HAS_OBJECT_COMPARISON, C.PLAYER_HAS_COMPARISON_UNIT_TYPE_IN_TRIGGER_AREA,
-    C.PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA, C.SKIRMISH_VALUE_IN_AREA, C.SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED, C.SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS,
+    C.PLAYER_LOST_OBJECT_TYPE, C.PLAYER_HAS_COMPARISON_UNIT_KIND_IN_TRIGGER_AREA, C.SKIRMISH_VALUE_IN_AREA, C.SKIRMISH_PLAYER_HAS_COMPARISON_GARRISONED, C.SKIRMISH_PLAYER_HAS_COMPARISON_CAPTURED_UNITS,
   ].map(it => [it, 'together'] as const),
   // Which of its words a battle against a general says: once.
   ...[C.SKIRMISH_PLAYER_FACTION, C.START_POSITION_IS].map(it => [it, 'first'] as const),
@@ -373,15 +374,15 @@ export class ScriptedParty {
     } else if (whom === 'each') this.members.forEach((_, member) => of(member))
     else {
       const already = this.whoseAlready(action)
-      if (already >= 0) return of(already)
+      if (already >= 0) return of(this.whoNeedsBuilder(action, already))
       const near = this.whoseBaseIsNear(action)
       if (near >= 0) return of(near)
       // Whoever is attacked is another one each time. He is given nothing, so it does not matter what he has.
       if (ATTACKS.has(action.getActionType())) return of(this.nextOf(living(this.members)))
-      const kinds = this.whatComes(action, team), counts: number[] = [], isBuilder = kinds.some(it => it.isKindOf(KindOfType.KINDOF_DOZER))
+      const kinds = this.whatComes(action, team), counts: number[] = [], hasBuilder = kinds.some(it => it.isKindOf(KindOfType.KINDOF_DOZER))
       const has = living(this.members).map(member => {
         // Who builds is as good as another who builds, whatever his side: without one he could do nothing with his money.
-        if (isBuilder) return peopleOf(member).filter(obj => obj.isKindOf(KindOfType.KINDOF_DOZER) && !obj.isEffectivelyDead()).length
+        if (hasBuilder) return peopleOf(member).filter(isBuilder).length
         member.countObjectsByThingTemplate(kinds.length, kinds, true, counts, false)
         return kinds.reduce((sum, _, i) => sum + counts[i]!, 0)
       }), least = Math.min(...has)
@@ -417,6 +418,22 @@ export class ScriptedParty {
     if (!what || type !== A.TEAM_TRANSFER_TO_PLAYER && type !== A.NAMED_TRANSFER_OWNERSHIP_PLAYER && type !== A.TEAM_MERGE_INTO_TEAM) return -1
     const scripts = G.TheScriptEngine!, owner = (what.getParameterType() === Parameter_ParameterType.UNIT ? scripts.getUnitNamed(what.getString()) : scripts.getTeamNamed(what.getString()))?.getControllingPlayer()
     return owner ? this.members.indexOf(owner) : -1
+  }
+  /**
+   * Some maps send somebody who builds for each that is lost, always by a team of one name, and that is one's already. Who is on his way is nobody's yet: when he is handed over he goes to whoever has the fewest who build. The whole kind
+   * of team goes along, and so whoever has come by it before leaves it, and stays whose he is.
+   */
+  private whoNeedsBuilder(action: ScriptAction, already: number): number {
+    const team = action.getActionType() === A.TEAM_TRANSFER_TO_PLAYER ? G.TheScriptEngine!.getTeamNamed(action.getParameter(0)!.getString()) : null, people: Object[] = [], extent = new Region3D()
+    team?.iterateObjects(obj => void people.push(obj!), null)
+    if (!people.some(isBuilder)) return already
+    G.TheTerrainLogic!.getExtent(extent)
+    const isOfKind = (obj: Object): boolean => obj.getTeam()?.getPrototype() === team!.getPrototype(), isOnWay = (obj: Object): boolean => isOfKind(obj) && (obj.getTeam() === team || obj.getContainedBy() !== null || !extent.isInRegionNoZ(obj.getPosition()!))
+    const has = this.members.map(member => living(this.members).includes(member) ? peopleOf(member).filter(obj => isBuilder(obj) && !isOnWay(obj)).length : Infinity), least = Math.min(...has)
+    if (has[already] === least) return already
+    const owner = this.members[already]!
+    for (const obj of peopleOf(owner)) if (isOfKind(obj) && !isOnWay(obj)) obj.setTeam(owner.getDefaultTeam())
+    return has.indexOf(least)
   }
   /** A building that changes hands by itself goes to whoever has a building of his own nearest to it. Else one has in the middle of his base what is the other one's. */
   private whoseBaseIsNear(action: ScriptAction): number {

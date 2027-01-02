@@ -1844,7 +1844,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     }
   }
   getObjectCount(playerIndex: number, objectTypeName: string): number {
-    if (!G.ThePlayerList!.getNthPlayer(playerIndex)!.isPlayerActive()) {
+    if (!together(G.ThePlayerList!.getNthPlayer(playerIndex)!).some(it => it.isPlayerActive())) {
       // Inactive players should always pretend they have 0 objects.
       return 0
     }

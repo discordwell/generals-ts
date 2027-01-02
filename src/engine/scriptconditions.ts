@@ -1411,10 +1411,13 @@ export class ScriptConditions extends ScriptConditionsInterface {
     counts.length = 0
     templates.length = 0
     const numTemplates = objs.prepForPlayerCounting(templates, counts)
-    if (numTemplates > 0) player.countObjectsByThingTemplate(numTemplates, templates, true, counts)
-    else return false
+    if (numTemplates === 0) return false
 
-    const sumOfObjs = sum(counts)
+    // Of several who play a mission each with his own army: what goes from one to another is not lost.
+    const sumOfObjs = together(player).reduce((all, member) => {
+      member.countObjectsByThingTemplate(numTemplates, templates, true, counts)
+      return all + sum(counts)
+    }, 0)
     const currentCount = G.TheScriptEngine!.getObjectCount(player.getPlayerIndex(), pTypeParm!.getString())
     if (sumOfObjs !== currentCount) G.TheScriptEngine!.setObjectCount(player.getPlayerIndex(), pTypeParm!.getString(), sumOfObjs)
     return sumOfObjs < currentCount

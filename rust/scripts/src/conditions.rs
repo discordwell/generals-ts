@@ -309,10 +309,12 @@ pub(crate) fn evaluatePlayerLostObjectType(w: &mut Now, _: &Condition, p: &[Para
     if templates.is_empty() {
         return false;
     }
-    let count = Player::countObjectsByThingTemplate(w, player, &templates, true, true).into_iter().fold(0, i32::wrapping_add);
+    // Of several who play a mission each with his own army: what goes from one to another is not lost.
+    let members = together(w, player).into_iter().flatten();
+    let count = members.flat_map(|player| Player::countObjectsByThingTemplate(w, player, &templates, true, true)).fold(0, i32::wrapping_add);
     let key = (w[player].m_playerIndex, p[1].getString().clone());
     // Inactive players should always pretend they have 0 objects.
-    let isActive = w[player].isPlayerActive();
+    let isActive = together(w, player).into_iter().flatten().any(|player| w[player].isPlayerActive());
     let before = w.the_mut::<ScriptEngine>().m_objectCounts.insert(key, count);
     count < before.filter(|_| isActive).unwrap_or(0)
 }

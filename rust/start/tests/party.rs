@@ -298,6 +298,24 @@ fn somebody_who_builds_goes_to_the_one_who_has_nobody_who_builds() {
     }
 }
 
+/// In one mission the map sends somebody who builds for each that is lost, always by a team of one name. As soon as two were on their way at once all that came later went to one of the three: he had thirteen, and another one nobody, and money for nothing.
+#[test]
+fn somebody_who_builds_goes_to_the_one_who_needs_him_by_whosever_team_he_comes() {
+    for (order, hasOwn) in ORDERS.into_iter().flat_map(|order| [(order, false), (order, true)]) {
+        let near = [("Worker", "Helpers", (1000.0, 1200.0)), ("Worker", "teamHero", (1100.0, 1300.0))];
+        let people = [near[0], near[1], ("Chief", "teamHero", (400.0, 400.0)), ("Worker", "teamHero", (500.0, 400.0))];
+        let second = Partner { m_begins: Begins::WithBase, m_shares: 300.0, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() };
+        let mut w = beginWith(vec![second], &people[..if hasOwn { 4 } else { 3 }], order);
+        let two = ["Hero", "player1"].map(|name| player(&w, name));
+        let own = 1 + hasOwn as usize;
+        assert_eq!(counts(&mut w, &two), [own, 4], "{order:?}");
+        for _ in 0..2 {
+            does(&mut w, A::TEAM_TRANSFER_TO_PLAYER, vec![of(P::TEAM, "Helpers"), hero()]);
+            assert_eq!(counts(&mut w, &two), if hasOwn { [2, 4] } else { [2, 3] }, "{order:?}")
+        }
+    }
+}
+
 /// Small things that came before, and were counted as gifts, had sent a whole base to the one who had an army already.
 #[test]
 fn what_neither_has_goes_to_the_one_who_has_less() {
