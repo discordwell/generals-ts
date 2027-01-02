@@ -59,6 +59,14 @@ impl<T> Idx<T> {
         const { assert!(H::FINAL, "a class with others below it: ask `w.is::<Class>(it)`") }
         (self.class() == H::NUMBER).then_some(Idx(self.0, PhantomData))
     }
+    /// What stands in a new row until somebody writes there whom it means. `default()` leads out of all rows, and there may be somebody who goes by a row that nobody has any more: this one leads to a row of the right class.
+    pub fn first() -> Self
+    where
+        T: Class,
+    {
+        const { assert!(T::FINAL, "a class with others below it has no rows of its own") }
+        Self::new(T::NUMBER, 0)
+    }
     /// Whoever knows of what class the row is. He is asked all the same: a state from others may have another row there than the rules would ever give, and a row of another class is no place to write to.
     #[doc(hidden)]
     #[inline(always)]

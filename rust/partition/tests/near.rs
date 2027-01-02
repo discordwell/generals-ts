@@ -337,6 +337,13 @@ fn a_state_leads_nowhere_but_to_rows_of_the_right_class() {
         }
         other.w.take_state(&mut &bytes[..]).unwrap();
         assert_eq!(f.w.sums(), other.w.sums());
+        // A team that is no more, and somebody is in it all the same, as honest states have it too: who asks the empty row for its prototype gets a row of that class and nothing beyond all rows.
+        let gone = f.w[it].m_team.unwrap();
+        f.w.give_back(gone);
+        bytes.clear();
+        f.w.put_state(&mut bytes);
+        other.w.take_state(&mut &bytes[..]).unwrap();
+        assert!(!other.w.isThere(gone) && Team::default().m_proto == Idx::first(), "{order:?}");
         // As WebAssembly nothing can be caught.
         if cfg!(not(target_family = "wasm")) {
             assert!(std::panic::catch_unwind(|| it.cast::<Team>()).is_err(), "nor does a rule take a row for one of another class")

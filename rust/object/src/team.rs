@@ -38,7 +38,7 @@ fields! {
     pub struct Team, state {
         m_id: u32, state;
         /// What kind of team it is
-        m_proto: Idx<TeamPrototype>, state;
+        m_proto: Idx<TeamPrototype> = Idx::first(), state;
         /// Whose it is. That of its prototype, here too since everybody asks it in each frame.
         m_player: u8, state;
         /// Who is in it. The newest is the last one here; the original's list begins with him: `Team::members`.

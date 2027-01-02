@@ -103,6 +103,13 @@ impl Pool {
             }
             self.rows = new
         }
+        if cfg!(debug_assertions) && self.room == 0 {
+            let (mut bytes, mut names) = (Vec::new(), xfer::Names::default());
+            // SAFETY: the first row has just been made.
+            unsafe { (self.info.show)(self.rows, &mut bytes, &mut names) };
+            let leadsOut = |at: &usize| bytes[*at..at + 4] == u32::MAX.to_le_bytes();
+            assert!(!names.references.iter().any(leadsOut), "a new {} leads out of all rows: Idx::first()", self.info.name)
+        }
         self.room = room
     }
 

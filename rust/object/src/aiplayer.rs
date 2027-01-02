@@ -229,7 +229,7 @@ fields! {
     #[derive(Clone)]
     pub struct AIPlayer, state {
         /// the Player we represent
-        m_player: Idx<Player>, state;
+        m_player: Idx<Player> = Idx::first(), state;
         m_playerIndex: u8, state;
         /// List of teams being built, the first one first
         m_teamBuildQueue: Vec<TeamInQueue>, state;
