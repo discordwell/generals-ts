@@ -239,6 +239,7 @@ makes `FOLDER/NAME.glb` for each, files of 2 to 15 KB, and beside them `garden.w
 - **A `Body`** is put together out of `face`, `box`, `prism`, `net`, `lathe`, `loft`, `rod` and `hull`. A face lies on its field as large as it is, with its foot at the lower edge when it stands on the ground; `whole` stretches it over all of the field, `part` over a piece of it, `frame` over the place that it has on a wall of several pieces. `placed` moves and turns what is made inside, `named` gives it to a part of the game's model.
 - **At most four times the game's triangles, never above 800, and at most 120 for what stands a hundred times on one map.** A hedge has 38. What is set in rows ends flat and alike on both sides, so that the next one goes on where it ends, and hides no more than the game's.
 - **Light is measured in a match** and not on a sheet, since the game's own paint is often multiplied by a colour of its model.
+- **Creepers, tumbleweeds and cacti** (`shrubs.py`) are seen in the first game alone: Zero Hour has them among its trees, finds no picture for them and draws nothing. So they are ordinary models and no trees of ours.
 - **What stays the game's:** water that moves (`without` names only its stone), and flat heaps whose border fades into the ground, which holes cannot do as well.
 
 ### Trains
