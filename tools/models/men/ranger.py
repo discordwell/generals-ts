@@ -2,6 +2,8 @@
 from body import *
 from weapons import carbine
 import finds
+import rank_finds
+from rank_finds import from_
 
 REPLACES, CARRIES = 'airngr_skn, airngr_f_skn', 'rifle'
 TRAITS = {
@@ -9,7 +11,13 @@ TRAITS = {
     'f': (finds.Trait(12, 'belt', 'a tin mug', finds.mug), finds.Trait(10, 'belt', "a pitcher's old glove", finds.glove)), 'g': finds.Trait(10, 'sleeves', 'one pushed up to the shoulder, one let down below the elbow', finds.unlike_sleeves), 'h': finds.Trait(11, 'book', 'a paperback in the pocket on his thigh', finds.paperback),
     'i': finds.Trait(25, 'head', 'a soft hat', finds.soft_hat), 'j': finds.Trait(30, 'bear', 'a small stuffed bear strapped to his pack', finds.bear), 'k': finds.Trait(3, 'goggles', 'dark goggles before his eyes', lambda m: m.goggles()), 'm': finds.Trait(25, 'socks', 'two socks that are not a pair, hung at his belt to dry', finds.socks)}
 BRINGS = {'f:2': 'rifle_pitch'}          # who has the glove throws like a pitcher
-CHOICES = finds.words(TRAITS, {'a': ('face', 'fair, a shadow of a beard', 'older, a broad chin', 'black', 'brown, a moustache', 'young, red hair'), 'b': ('gear', 'a radio on his back', 'a small bag for water'), 'g': ('sleeves', 'rolled up to the elbow'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')})
+EARNED = {
+    'x:1': from_('veteran', 'neckerchief', 'a cream cloth knotted behind his neck', rank_finds.neckerchief),
+    't:1': from_('elite', 'strokes', 'five broad strokes on his vest', rank_finds.strokes),
+    'u:1': from_('elite', 'heart', 'a red heart sewn on each sleeve', rank_finds.hearts),
+    'r:1': from_('heroic', 'heroic', 'a long broad scarf', rank_finds.silk, 1 / 2),
+    'r:2': from_('heroic', 'heroic', 'a sunflower', rank_finds.sunflower, 1 / 2)}
+CHOICES = rank_finds.words(EARNED, finds.words(TRAITS, {'a': ('face', 'fair, a shadow of a beard', 'older, a broad chin', 'black', 'brown, a moustache', 'young, red hair'), 'b': ('gear', 'a radio on his back', 'a small bag for water'), 'g': ('sleeves', 'rolled up to the elbow'), 'i': ('head', 'a helmet'), 'l': ('night vision', 'two tubes', 'the bracket alone', 'one tube')}))
 
 # skin, hair, and the numbers of his head; every thing of his sits right on each
 FACES = ((rgb(212, 160, 122), rgb(92, 72, 52), dict(beard=.4)), (rgb(206, 150, 112), rgb(112, 100, 88), dict(beard=.3, jaw=1.08, mood=-.3)), (rgb(128, 86, 62), rgb(40, 34, 32), dict(beard=.15, jaw=1.02)), (rgb(184, 126, 86), rgb(44, 36, 34), dict(beard=.3, jaw=.97, mood=.2, lip=True)), (rgb(218, 164, 130), rgb(168, 92, 48), dict(beard=.05, jaw=.93, mood=.35)))
@@ -30,7 +38,7 @@ def calm_vest(m):
     def cloth(c): c.lay(c.all, CLEAR, .9, team=True); c.open = .6
     p.paint, b.paint = vest, cloth
 def make():
-    m = Man(cloth=(rgb(12, 80, 116), rgb(40, 112, 146), rgb(6, 62, 94)), cover=(rgb(150, 152, 150), rgb(168, 169, 165), rgb(122, 126, 124)), vest=rgb(50, 48, 52), web=rgb(40, 38, 42), canvas=rgb(46, 42, 42), strap=rgb(52, 50, 50), gun=rgb(34, 37, 42), leather=rgb(100, 40, 28), lace=rgb(208, 196, 164), sole=rgb(58, 40, 34))
+    m = Man(cloth=(rgb(12, 80, 116), rgb(40, 112, 146), rgb(6, 62, 94)), cover=(rgb(122, 126, 126), rgb(139, 142, 140), rgb(98, 103, 102)), vest=rgb(50, 48, 52), web=rgb(40, 38, 42), canvas=rgb(46, 42, 42), strap=rgb(52, 50, 50), gun=rgb(34, 37, 42), leather=rgb(100, 40, 28), lace=rgb(208, 196, 164), sole=rgb(58, 40, 34))
     m.trunk(girth=.95); calm_vest(m); m.trousers(loose=.93); m.boots(length=.93, wide=.92); m.cargo(); m.only = 'g:1'; m.sleeves(until=3.75, loose=.90); m.only = None; m.hands(); cuffs(m); L = m.look; brown = rgb(58, 38, 32)
     m.pouch('mag', (1, 0, 9.14), .56, .70, .34, colour=brown); m.pouch('mags', (1, .64, 9.12), .56, .70, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.14), .80, .68, .34, both=True, colour=brown)          # low, so that his chest is one field of the army's colour
     m.only = 'i:1'; m.helmet(wide=1.12, front=1.21, back=1.33, top=14.56)
@@ -40,5 +48,5 @@ def make():
     def flat(c): c.lay(c.all, CLEAR, .9, team=True); c.open = .6; drape(c, .03, 1.1, (1, 1, .6), 12); seam(c, edge_of(c) - .14, .03, .03, .12)          # what lies on his back is of the vest's cloth: no dark patch in it
     m.only = 'b:1'; B = solid('pack'); m.add('radio', pillow((-1.2, 0, 10.5), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.1, 1.3, .6, .12, wall=.7), B, flat, loop=False, flat=2.5); m.add('aerial', pipe([(-1.5, .42, 11.0), (-1.55, .44, 12.2), (-1.7, .46, 13.4)], [.05, .035, .025], 4), B, plain(L['gun'] * .8, .7), fine=.4)
     m.only = 'b:2'; m.add('water', pillow((-1.2, 0, 10.55), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.1, 1.9, .42, .2, rows=2, bulge=.1, wall=.5), B, flat, loop=False, flat=1.6)
-    m.only = None; carbine(m); finds.wear(m, TRAITS); return m
+    m.only = None; carbine(m); finds.wear(m, TRAITS); rank_finds.wear(m, EARNED); return m
 MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('helmet', 1, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

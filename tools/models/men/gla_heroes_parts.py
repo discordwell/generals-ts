@@ -209,17 +209,6 @@ def trouser_seat(m, colours, top=8.0):
 def low_shafts(m, rows=2):
     """Boots whose shaft ends inside the trouser leg: what nobody sees of it is not there."""
     p = m.part('shaft'); p.__init__(p.name, p.net[rows:], p.bones, p.paint, both=True, fine=p.fine, only=p.only)
-def high_boots(m, top=2.35, sole=.30, k=.92, dark=rgb(58, 46, 34)):
-    """Boots of suede in the army's colour up over the ankle, loose at their dark edge, on a thick sole, with dark laces before him; the legs go down into them."""
-    leg = m.part('trouser'); N = leg.net; mid = N.mean(1, keepdims=True); low = step(top + .35, top - .10, mid[..., 2:3]); leg.net[:] = mid + (N - mid) * (1 - .30 * low); leg.__init__(leg.name, leg.net, leg.bones, leg.paint, both=True, fine=leg.fine, only=leg.only)
-    p = m.part('shaft'); R = [((-.03, .8, top - .22), .58, .64, .58, .55), ((-.03, .8, top), .70, .76, .70, .65), ((-.03, .8, top + .03), .76, .82, .76, .70), ((-.04, .8, top - .28), .73, .79, .73, .68), ((-.05, .79, 1.62), .65, .73, .66, .63), ((-.04, .78, 1.22), .68, .68, .60, .58), ((-.03, .78, .98), .72, .64, .56, .55), ((-.05, .78, .70), .50, .56, .45, .44)]
-    def suede(c, z): c.lay(c.all, ARMY * k, .9, team=True); c.col = c.col * (.90 + .16 * cloud(c.P, 1.3, 6, 2))[..., None]; c.lay(1 - step(sole - .02, sole + .02, z), m.look['sole'], .9)
-    def shaft(c):
-        suede(c, c.z); folds(c, c.p.lu * c.row(5), .5, 5, .05, .10, .9, (-.3, .3), seed=3); c.lay(1 - step(c.row(3) - .02, c.row(3) + .02, c.u), dark, .9, .04); f = (c.v - .5) * c.p.lv; lace = (np.abs(f) < .30) * (c.u > c.row(3) + .03)
-        c.lay(band(-.09, .09, f, .03) * lace, dark * .8, .9, -.03); [c.lay(band(-.045, .045, (c.z - q) - side * f * .55, .015) * lace, dark * 1.25, .9, .03) for q in np.arange(.95, top - .2, .30) for side in (1, -1)]
-    def shoe(c): suede(c, c.z); x = c.a - .2; seam(c, np.where(c.z > sole + .05, x - 1.20 + (c.y - .78 - np.maximum(x, 0) * .087) ** 2 * .9, 9), .04, .02, .28); seam(c, np.where((c.z > sole + .05) & (c.z < 1.1), x + .42, 9), .03, .02, .2)
-    p.__init__(p.name, limb([(c, *r, 2.1) for c, *r in R], round_(10), ((1, 0, 0), (0, 1, 0))), W_LEG, shaft, both=True, fine=.9); m.part('foot').paint = shoe
-
 # ---------------------------------------------------------------- explosive
 PAPER, WIRE, UPRIGHT = rgb(188, 82, 62), rgb(64, 60, 56), about('y', -90)
 def stick(m, name, at, bones, R=UPRIGHT, r=.155, h=.60, cols=6, like=None):

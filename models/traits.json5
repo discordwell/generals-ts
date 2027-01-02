@@ -89,6 +89,11 @@
       goggles: { mesh: "k:1", often: "1 in 3" },
       "night vision": { mesh: "l", often: "in turns", needs: "helmet" },
       socks: { mesh: "m:1", often: "1 in 25" },
+      neckerchief: { mesh: "x:1", often: { veteran: "all" } }, // from here on what he has earned
+      "strokes on his vest": { mesh: "t:1", often: { elite: "all" } },
+      hearts: { mesh: "u:1", often: { elite: "all" } },
+      "long scarf": { mesh: "r:1", often: { heroic: "1 in 2" } },
+      sunflower: { mesh: "r:2", often: { heroic: "1 in 2" } },
     },
     "missile defender": {
       cushion: { mesh: "c:1", often: "1 in 10" },

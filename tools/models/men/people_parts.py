@@ -245,12 +245,12 @@ def long_hair(m, name='mane', colour=None, low=11.5, brow=13.95, tint=None, part
     def paint(c): strands(c, C, tint, seed, .04, roots, parting, .8); c.col = c.col * (1 - .22 * step(12.6, 11.4, c.z) * step(.3, -.3, c.x))[..., None]
     return m.add(name, np.array(R[::-1]), chain(('chest',), ('neck', Z, 11.2, 12.2), ('head', Z, 12.0, 12.9)), paint, fine=1.3, point=False, inside=(-.1, 0, 12.9))
 # ---------------------------------------------------------------- on his head
-STRAW = rgb(224, 192, 112)
-def straw_hat(m, r=1.95, low=13.62, high=15.16, colour=STRAW, strap=rgb(58, 46, 40), back=7.):
+STRAW = rgb(188, 148, 74)
+def straw_hat(m, r=1.68, low=13.62, high=15.16, colour=STRAW, strap=rgb(58, 46, 40), back=7.):
     """A wide pointed hat of straw, sewn in rings, and the string that holds it below his chin. back: how far he has pushed it back, so that one sees his eyes."""
     a = round_(14); R = [ring((-.06, 0, z), q, q, q, q, 2., a) for z, q in ((14.05, .70), (low + .02, r - .05), (low - .02, r), (low + .06, r + .01), (low + (high - low) * .40, r * .64), (low + (high - low) * .74, r * .31), (high - .06, .11), (high, 0))]
     def straw(c):
-        c.lay(c.all, colour, .9); out = c.u > c.row(3); d = np.hypot(c.x + .06, c.y); t = c.v * 2 * np.pi; k = d / .235; c.col = c.col * (1 - .11 * step(.25, .5, np.abs(k % 1 - .5)) - .07 * (np.floor(k) % 2) + .08 * noise(np.stack([np.cos(t) * 9, np.sin(t) * 9, d * 1.2], -1), 1., 3))[..., None]; c.H += .018 * np.cos(k * 2 * np.pi)
+        c.lay(c.all, colour, .9); out = c.u > c.row(3); d = np.hypot(c.x + .06, c.y); t = c.v * 2 * np.pi; k = d / .235; c.col = c.col * (1 - .20 * step(.25, .5, np.abs(k % 1 - .5)) - .07 * (np.floor(k) % 2) + .08 * noise(np.stack([np.cos(t) * 9, np.sin(t) * 9, d * 1.2], -1), 1., 3))[..., None]; c.H += .018 * np.cos(k * 2 * np.pi)
         under = 1 - step(c.row(2) - .004, c.row(2) + .004, c.u); c.lay(under * .75, colour * V(.52, .46, .38)); c.lay(out * band(r - .13, r + .2, d, .015), colour * V(.80, .74, .62), rise=.02)
     m.add('hat', (np.array(R) - V(-.06, 0, 13.9)) @ about('y', -back).T + V(-.06, 0, 13.9), HEAD, straw, fine=1.1, inside=(-.06, 0, 13.9))
     m.add('hat-string', np.array([[np.array(p) + o * V(.05, 0, .03) for o in (-1, 1)] for p in ((.0, .80, 13.66), (.12, .73, 13.0), (.34, .50, 12.52), (.44, .0, 12.33), (.34, -.50, 12.52), (.12, -.73, 13.0), (.0, -.80, 13.66))]), HEAD, plain(strap), loop=False, fine=.5, inside=(0, 0, 12.9))
