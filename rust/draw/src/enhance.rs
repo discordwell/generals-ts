@@ -40,6 +40,16 @@ pub enum Without {
     Green = 1024,
     /// All of our own ground that costs more than the game's: `LEAN_COLOUR` in enhance_ground.rs is what stays
     Rich = 2048,
+    /// Of models of our own, for whoever counts what they take the card (tools/draw/light.ts --of models): the game's own stand there
+    Ours = 1 << 12,
+    /// No level with more than a third of the faces
+    Faces = 1 << 13,
+    /// Their shadows
+    Casts = 1 << 14,
+    /// Their light, and all of their pictures but the colour
+    Lit = 1 << 15,
+    /// All but their corners: the card works these out and draws nothing with them.
+    Points = 1 << 16,
 }
 
 impl Enhance {
@@ -50,7 +60,7 @@ impl Enhance {
             shapes: number >> 4 & 15,
             light: number & 15,
             strength,
-            without: number >> 12 & 0x1ff | (number >> 23 & 7) << 9,
+            without: number >> 12 & 0x1ff | (number >> 23 & 0xff) << 9,
             lively: number >> 21 & 3,
         }
     }

@@ -54,6 +54,7 @@ pub const CULL_FACE: u32 = 0x0b44;
 pub const DEPTH_TEST: u32 = 0x0b71;
 pub const STENCIL_TEST: u32 = 0x0b90;
 pub const BLEND: u32 = 0x0be2;
+pub const RASTERIZER_DISCARD: u32 = 0x8c89;
 pub const FRONT: u32 = 0x0404;
 pub const BACK: u32 = 0x0405;
 pub const FRONT_AND_BACK: u32 = 0x0408;

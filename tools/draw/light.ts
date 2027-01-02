@@ -17,6 +17,8 @@
 //   --plant 10  three lines more that cost something on purpose: so many milliseconds of the worker, work for the card, a program for each picture. So one sees that it finds them
 //   --base 320  what the planted lines and the three in between have on
 //   --only 2    only the lines whose name begins so
+//   --of models what our own models take (docs/own-models.md), 1,000 a side, in place of the steps: with the game's own, with a third of the faces, without their shadows, without their light, and with their corners alone, of which nothing is drawn
+//   --models FOLDER  these in place of our own
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,8 +34,8 @@ import { describePasses, recordPicture } from './passes.ts'
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    card: { type: 'boolean', default: false }, size: { type: 'string', default: '2880x1800' }, ratio: { type: 'string', default: '2' }, map: { type: 'string', default: 'Tournament Desert' }, units: { type: 'string', default: '300' },
-    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string', default: '320' }, only: { type: 'string' },
+    card: { type: 'boolean', default: false }, size: { type: 'string', default: '2880x1800' }, ratio: { type: 'string', default: '2' }, map: { type: 'string', default: 'Tournament Desert' }, units: { type: 'string' },
+    seconds: { type: 'string', default: '2' }, out: { type: 'string', default: '.audit/light' }, art: { type: 'string' }, count: { type: 'boolean', default: false }, plant: { type: 'string' }, base: { type: 'string' }, only: { type: 'string' }, of: { type: 'string', default: 'light' }, models: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/draw/light.ts FOLDER --card, see the head of this file')
@@ -43,8 +45,18 @@ type Planted = 'worker' | 'card' | 'programs'
 interface Line { name: string; number: number; planted?: Planted }
 const busy = Number(values.plant)
 const without = (...parts: (keyof typeof WITHOUT)[]): number => parts.reduce((sum, part) => sum | WITHOUT[part], 0)
-const base = enhanceFrom(values.base), BASE: Line = { name: values.base === '320' ? '320 no light' : values.base, number: base }
-const LINES: Line[] = [
+const isOfModels = values.of === 'models', units = Number(values.units ?? (isOfModels ? 1000 : 300))
+const base = enhanceFrom(values.base ?? (isOfModels ? '324' : '320')), BASE: Line = { name: isOfModels ? 'ours' : values.base ?? '320 no light', number: base }
+const OF_MODELS: Line[] = [
+  { name: "the game's own", number: base | without('ours') },
+  { name: 'a third of the faces', number: base | without('faces') },
+  { name: 'no shadows of ours', number: base | without('casts') },
+  { name: 'no light on ours', number: base | without('lit') },
+  { name: 'their corners alone', number: base | without('points') },
+  { name: 'and without shadows', number: base | without('points', 'casts') },
+  { name: 'nothing but colour', number: base | without('casts', 'lit') },
+]
+const OF_LIGHT: Line[] = [
   { name: '000 original', number: 0 },
   { name: '321 each point', number: 0x321 },
   { name: '321 without ground', number: 0x321 | without('ground') },
@@ -61,7 +73,9 @@ const LINES: Line[] = [
   { name: '323 one sample', number: 0x323 | without('samples') },
   { name: '324 mirror', number: 0x324 },
   { name: '324 one sample', number: 0x324 | without('samples') },
-  ...(values.plant ? [
+]
+const LINES: Line[] = [
+  ...(isOfModels ? OF_MODELS : OF_LIGHT), ...(values.plant ? [
     { name: 'planted: worker', number: base, planted: 'worker' as const }, { name: 'planted: card', number: base, planted: 'card' as const }, { name: 'planted: programs', number: base, planted: 'programs' as const },
   ] : []),
 ].filter(({ name }) => !values.only || name.startsWith(values.only))
@@ -192,13 +206,13 @@ const say = (line: string): void => {
 }
 mkdirSync(values.out, { recursive: true })
 const game = await openGame(folder, {
-  width, height, ratio: Number(values.ratio), isDrawn: true, draw: 'new', enhance: '320', hasCard: values.card, pictures: 60, art: values.art, settings: { ...BEST, pictures: 60 }, words: ['-quickstart'],
+  width, height, ratio: Number(values.ratio), isDrawn: true, draw: 'new', enhance: '320', hasCard: values.card, pictures: 60, art: values.art, models: values.models, settings: { ...BEST, pictures: 60 }, words: ['-quickstart'],
   skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: (await import('../../src/engine/large.ts')).RULES_LARGE_BATTLES, proRules: '' },
   onMessage: text => { if (/graphics card|rror/.test(text)) say(text.slice(0, 300)) },
 })
 try {
   await game.until(2)
-  await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${Number(values.units)}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
+  await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${units}, middle), Engine.G.TheTacticalView.lookAt(middle)))((${middleOfMap})(Engine))`)
   await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
   await game.until((await game.frame()) + 200)
   await game.evaluate(`(${lookAtFight})(Engine)`)
@@ -211,7 +225,7 @@ try {
   for (const line of all) firsts.set(line, await screen.evaluate(measure, { busy, number: line.number, planted: null, milliseconds: 1, isAlone: true }))
   const waiting = (): Promise<number> => screen.evaluate(() => { const { player } = self as unknown as { player: Player }; return (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) })
   for (const end = performance.now() + (values.card ? 60_000 : 1); performance.now() < end && await waiting() > 0;) await screen.evaluate(measure, { busy, number: BASE.number, planted: null, milliseconds: 500, isAlone: false })
-  say(`${values.map}, ${values.units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come`)
+  say(`${values.map}, ${units} units a side, ${values.size}; ready after ${passed()}, ${await waiting()} larger pictures are still to come`)
 
   if (values.count) {
     for (const { name, number } of all) {

@@ -29,8 +29,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
-    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, PLAIN, Picture,
+    Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED, WHOLE,
 };
 use crate::shadow::{self, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
@@ -1111,7 +1111,8 @@ impl Scene {
         }
         gl::bind_vertex_array(self.wall_array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.list);
-        for level in 0..ALL {
+        for level in (0..ALL).filter(|&level| level < OURS || self.enhance.has(0, Without::Casts)) {
+            self.leave_points(level);
             let is_round = level > 0 && level < OURS;
             gl::active_texture(gl::TEXTURE0 + shader::WALLS);
             gl::bind_texture(gl::TEXTURE_2D, if is_round { self.shapes.wall_table() } else { self.geometry.walls.texture() });
@@ -1136,6 +1137,13 @@ impl Scene {
                 gl::use_program(program.number);
                 walls.iter().for_each(|&span| shadow::draw(program, span, run.count));
             }
+        }
+        self.leave_points(0);
+    }
+    /// `Without::Points`, for what is drawn from now on
+    fn leave_points(&self, level: usize) {
+        if !self.enhance.has(0, Without::Points) {
+            if level >= OURS { gl::enable(gl::RASTERIZER_DISCARD) } else { gl::disable(gl::RASTERIZER_DISCARD) }
         }
     }
 
@@ -1333,6 +1341,7 @@ impl Scene {
             (is_sampled && has_holes && !is_veiled, SAMPLED),
             (glows, GLOWS),
             (glares, GLARES),
+            (!self.enhance.has(0, Without::Lit), PLAIN),
         ];
         Traits(shader::OURS | FINE | self.bones_of(model) | traits.into_iter().filter(|&(is_so, _)| is_so).map(|(_, bit)| bit).sum::<u32>())
     }
@@ -1349,6 +1358,7 @@ impl Scene {
         } else {
             gl::blend_func(gl::ONE, gl::ZERO)
         }
+        self.leave_points(level);
         for (material, (first, count)) in self.ours.parts(model, level) {
             let is_sampled = self.light.is_sampled() && material.holes > 0.0 && !is_veiled;
             let traits = self.traits_of_ours(model, &material, is_sampled, self.is_glowing, self.is_glaring, is_veiled);
@@ -1374,6 +1384,7 @@ impl Scene {
             }
             gl::draw_elements_instanced(gl::TRIANGLES, count, gl::UNSIGNED_INT, first * 4, run.count);
         }
+        self.leave_points(0);
     }
 
     /// Enemies who hide and were detected
@@ -1442,13 +1453,17 @@ impl Scene {
         let points = view.points();
         let [x, y, z, _] = self.sun_place();
         let (shapes, ours) = (&mut self.shapes, &self.ours);
-        let step = self.enhance.shapes;
+        let (enhance, step) = (self.enhance, self.enhance.shapes);
         let is_original = self.enhance.is_original();
         let forward = view.camera[3];
         let mut level_of = |model: usize, ball: &[f32; 4], scale: f32| {
             let depth = dot([forward[0], forward[1], forward[2]], [ball[0], ball[1], ball[2]]) + forward[3];
             let points = points * scale / if depth > 1.0 { depth } else { 1.0 };
-            ours.level(model, points, step).unwrap_or_else(|| shapes.level(model, ball[3] / scale, points, step))
+            let own = ours.level(model, points, step).filter(|_| enhance.has(0, Without::Ours));
+            own.map_or_else(
+                || shapes.level(model, ball[3] / scale, points, step),
+                |level| if enhance.has(0, Without::Faces) { level } else { level.max(OURS + 1) },
+            )
         };
         self.has_level = [false; ALL];
         self.levels.clear();

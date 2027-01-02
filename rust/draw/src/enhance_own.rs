@@ -695,6 +695,10 @@ vec3 turnedBy(vec3 n, vec2 at) {
 vec4 madeOf(out vec3 mirrored) {
   vec2 at = coordinate.xy;
   vec4 own = texture(ownColour, at);
+#ifdef PLAIN
+  mirrored = vec3(0.);
+  return vec4(own.rgb * matter[0].rgb, 1.);
+#endif
   vec3 base = own.rgb * matter[0].rgb, facts = texture(ownMatter, at).rgb, sight = normalize(world - eye.xyz), n = normalize(turned);
   if (layer > 0.) base = mix(base, base * houses[int(layer)].rgb, matter[0].a * own.a);
   n *= dot(n, sight) > .3 ? -1. : 1.; // The other side of a thin thing

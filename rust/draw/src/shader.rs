@@ -57,7 +57,10 @@ pub const BARE: u32 = 1 << 27;
 pub const BRIGHT: u32 = 1 << 28;
 /// Nobody sees through its unit here: `Scene::draw_twice`
 pub const WHOLE: u32 = 1 << 29;
-const NAMES: [(u32, &str); 22] = [
+/// Without the light: `Without::Lit`
+pub const PLAIN: u32 = 1 << 30;
+const NAMES: [(u32, &str); 23] = [
+    (PLAIN, "PLAIN"),
     (WHOLE, "WHOLE"),
     (BRIGHT, "BRIGHT"),
     (BARE, "BARE"),
