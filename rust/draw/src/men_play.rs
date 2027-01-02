@@ -158,6 +158,8 @@ const STILL_BACK: f32 = 0.24;
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// So many seconds he takes to hold his weapon in the other way.
 const CHANGES_HANDS: f32 = 0.35;
+/// Seconds between two pictures of a man, when he was out of sight or the machine is slow: one sees that something is missing.
+const FAR_APART: f32 = 0.1;
 /// How he dies when he is shot, and the same for who carries his weapon low just then
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
 /// The same for who is shot at what he has set up before him: he falls over it, and it stays as it is.
@@ -225,6 +227,9 @@ impl Playing {
         let Movement { seconds, is_round, .. } = all.of(playing.now.movement);
         if is_round && playing.name != "march" {
             playing.now.second = playing.random() * seconds;
+        } else if doing.states & DYING != 0 {
+            // Who is dead when one first sees him fell before that: he lies there, and does not stand up to fall once more.
+            playing.now.second = seconds;
         }
         playing.before = playing.now;
         playing.over = 1.0;
@@ -268,6 +273,11 @@ impl Playing {
             // Who is stepping forward again does so to the end before he waits.
             if self.name != "recover" || !matches!(goal, "aim" | "stand" | "wounded") {
                 self.go_over(was, all);
+            }
+            // The blow comes at once: who was shot between two pictures that lie far apart has begun to fall meanwhile.
+            let Movement { seconds, is_round, .. } = all.of(self.now.movement);
+            if doing.states & DYING != 0 && step > FAR_APART && !is_round {
+                self.now.second = step.min(seconds);
             }
         } else if is_other_way && all.of(self.now.movement).is_round {
             self.start(if all.find(self.name).is_some() { self.name } else { self.goal }, all);
@@ -829,6 +839,37 @@ mod tests {
         // It is still on his shoulder.
         assert_eq!(goes(&mut playing, at(20.0), 4), ["aim", "dash_off"]);
         assert_eq!(goes(&mut playing, Doing { states: ATTACKING, ..still }, 22), ["dash_off", "raise", "aim"]);
+    }
+
+    /// A guard whom Jarmen Kell has shot before the film of a mission shows him stood there, rifle in hand, and fell a second later than in the original.
+    #[test]
+    fn who_is_dead_when_he_comes_into_sight_lies_there_already_and_who_dies_in_sight_falls() {
+        for number in 0..50 {
+            let dead = Doing { states: DYING, number, ..Doing::default() };
+            let mut playing = Playing::begin(&dead, &SOLDIER);
+            assert!(
+                playing.name.starts_with("die_") && playing.now.second == SOLDIER.of(playing.now.movement).seconds,
+                "{} at {}",
+                playing.name,
+                playing.now.second
+            );
+            let lies = playing.now.movement;
+            (0..60).for_each(|_| playing.go_on(&dead, &SOLDIER, STEP));
+            assert_eq!(playing.now.movement, lies, "and he goes on lying as he lay");
+
+            let mut playing = Playing::begin(&Doing { states: 0, ..dead }, &SOLDIER);
+            playing.go_on(&dead, &SOLDIER, STEP);
+            assert!(playing.name.starts_with("die_") && playing.now.second < 0.1, "{} at {}", playing.name, playing.now.second);
+
+            let mut playing = Playing::begin(&Doing { states: 0, ..dead }, &SOLDIER);
+            playing.go_on(&dead, &SOLDIER, 0.6);
+            assert!(
+                playing.name.starts_with("die_") && playing.now.second == 0.6,
+                "shot while nobody looked, and after 0.6 s {} at {}",
+                playing.name,
+                playing.now.second
+            );
+        }
     }
 
     #[test]
