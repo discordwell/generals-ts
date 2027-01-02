@@ -20,7 +20,7 @@
 // The hint of the debug build (DebugHintObject) and loadText, which only a comment in the C++ calls, are left out.
 
 import {
-  Coord3D, G, type HAnimClass, ICoord2D, InGameUI, InGameUI_MAX_MOVE_HINTS, makeAlignToNormalMatrix, Matrix3D, PathfindLayerEnum, ref, type RenderObjClass, RenderObjClass_AnimMode, type View,
+  Coord3D, D3D8, G, type HAnimClass, ICoord2D, InGameUI, InGameUI_MAX_MOVE_HINTS, makeAlignToNormalMatrix, Matrix3D, PathfindLayerEnum, ref, RenderObjClass, RenderObjClass_AnimMode, type View,
   ViewDummy, W3DDisplay, W3DView, drawCrew,
 } from './all.ts'
 
@@ -30,6 +30,9 @@ const waterZ = ref(0)
 const start = new ICoord2D()
 const end = new ICoord2D()
 const vector = new Coord3D()
+const region = new Matrix3D(true)
+/** Of dynamic_fvf_type */
+const BYTES_OF_VERTEX = 44
 
 export class W3DInGameUI extends InGameUI {
   m_moveHintRenderObj: (RenderObjClass | null)[] = new Array<RenderObjClass | null>(InGameUI_MAX_MOVE_HINTS).fill(null)
@@ -45,6 +48,7 @@ export class W3DInGameUI extends InGameUI {
 
     // draw selection region if drag selecting
     if (this.m_isDragSelecting) this.drawSelectionRegion()
+    else this.m_regionNumber = 0
 
     // for each view draw hints
     if (G.TheDisplay) {
@@ -63,10 +67,22 @@ export class W3DInGameUI extends InGameUI {
     G.TheWindowManager!.winRepaint()
   }
 
+  /** For D3D8.Moves: another one for each region that somebody draws */
+  private m_regionNumber = 0
   /** draw 2d selection region on screen */
   drawSelectionRegion(): void {
     const { lo, hi } = this.m_dragSelectRegion
+    if (D3D8.Moves) {
+      // Not in the C++: it grows with the mouse in the pictures between two frames too. Render2DClass has the screen from -1 to 1, with y upwards.
+      const { Row } = region, x = 2 / G.TheDisplay!.getWidth(), y = -2 / G.TheDisplay!.getHeight()
+      Row[0] = Math.max(1, hi.x - lo.x) * x
+      Row[3] = lo.x * x - 1
+      Row[5] = Math.max(1, hi.y - lo.y) * y
+      Row[7] = lo.y * y + 1
+      D3D8.Moves((this.m_regionNumber ||= ++RenderObjClass.Last_Number), Row, BYTES_OF_VERTEX)
+    }
     G.TheDisplay!.drawOpenRect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y, 2, 0x9933ff33) //0xAARRGGBB
+    D3D8.Moves?.(0, null)
   }
 
   /** Draw the visual feedback for clicking in the world and telling units to move there */
