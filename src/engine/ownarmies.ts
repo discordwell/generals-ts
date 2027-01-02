@@ -51,7 +51,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'd7deff3b': { places: [{ at: [450, 1300], store: [375, 1525] }], isPlayed: true },
   '485e57e8': { places: [{ at: [700, 2500], store: [475, 2425] }], isPlayed: true },
   // One base for two, and the second has somebody who builds: Zero Hour GLA 2; Generals USA 2, GLA 5, China 5
-  '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }], isPlayed: true },
+  '7c329667': { places: [{ at: [2650, 600], begins: Begins.WITH_BUILDER }, { at: [2600, 700], begins: Begins.WITH_BUILDER }], isPlayed: true },
   'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
   '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }], isPlayed: true },
   '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
@@ -59,10 +59,10 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
-  'b1992e4e': { places: [{ at: [400, 1000], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }], isPlayed: true },
-  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
-  'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }], isPlayed: true },
-  '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }], isPlayed: true },
+  'b1992e4e': { places: [{ at: [400, 1000], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }, { at: [450, 1050], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }], isPlayed: true },
+  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }, { at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
+  'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }, { at: [1200, 350], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], isPlayed: true },
+  '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }, { at: [300, 900], begins: Begins.WITH_BUILDER }], isPlayed: true },
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
   'c57bc868': { places: [{ at: [300, 1200], begins: Begins.WITH_NOTHING }] },
   '87900662': { places: [{ at: [400, 1050], begins: Begins.WITH_BUILDER }] },

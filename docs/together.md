@@ -82,7 +82,7 @@ So locks never helped, and where there is a base they did harm as soon as its on
 
 ## How it is tried
 
-- `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--window` does it with a window that stops the time. `--robot FILE` lets programs lead the parts of the army to the end.
+- `node tools/crew.ts <folder of Zero Hour>` plays it in several real pages: the room, the film, the opening, what each sees of the others, somebody who is gone and comes back, the end, and the next mission. `--window` does it with a window that stops the time. `--robot FILE` lets programs lead the parts of the army to the end. `--battle FILE` goes on with one that was saved, in place of a mission from its beginning.
 - `node judge/crew.ts <folder of Zero Hour>` plays every mission of both games without a page. People by chance give orders from two seats, and the same frames are played again by the engine in Rust in the last seat, by one that only watches, by one that comes in the middle with the state of another, and by the engine in TypeScript: all have to draw the same random numbers. The later a seat, the slower its machine draws, so nothing may hang on what somebody's own camera does. `--optimized` does it by those rules, with Rust alone.
 - `test/crew.test.ts` has the rules of it without a map.
 

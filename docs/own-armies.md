@@ -142,13 +142,16 @@ The infantry and the demolition general are in the ladders only as players. Nobo
 
 Everything else is the one table above, which is the same for all. In this order: China 1 of Zero Hour (the simplest), USA 5 and China 2, the whole Challenge, China 3 to 5, then the eleven of the first game, then GLA 4 with its two halves. The first three missions of a campaign matter most, since everybody begins there.
 
-**Offered now,** because two robots have won them without a picture, and each had an army of his own while it lasted: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1 to 5; the whole Generals Challenge; Generals USA 1, 3, 6, 7, GLA 2, 4, 5, 7, 8, China 1, 2, 3. China 1 and 3 and GLA 1 of Zero Hour were also won so by two real pages.
+**Offered now,** because two robots have won them without a picture, and each had an army of his own while it lasted: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1 to 5; the whole Generals Challenge; Generals USA 1, 3, 6, 7, GLA 2, 4, 5, 7, 8, China 1, 2, 3. In real pages China 1, 3 and 4 and GLA 1, 2 and 4 of Zero Hour were won so too.
 
 **That it is won is not enough.** In four missions the first one won while the second had a command center, or a handful of men, and could build nothing. In the last battle of the Challenge a second base beside the first shut both armies in, and one further out was lost at once; now the second has somebody who builds and the two build one base. In Zero Hour's GLA 1 he had seven men, and now he has somebody who builds too. In the first game's GLA 4, which begins without money, he has a place to bring supplies to. In its GLA 1 there is no money either, and its one base can only go to one of the two: that one is better with one army for both.
 
-**Three armies: China 1 to 5 of Zero Hour.** The table above says "both" and holds for three as it stands: all have lost, all together have so many, whoever has least gets what comes. Each store holds three times as much. The third one's line is a second point, chosen as the first one was: 300 or more from both bases, with room around it and a store
+**Three armies: China 1 to 5 and the GLA's 1 to 5 of Zero Hour.** The table above says "both" and holds for three as it stands: all have lost, all together have so many, whoever has least gets what comes. Each store holds three times as much. The third one's line is a second point, chosen as the first one was: 300 or more from both bases, with room around it and a store
 of his own. In China 3, which is narrow, he begins on the other side of the first one's base, near the town. In China 2 his place decides: three robots with the third one's base behind the other two won after 80,486 frames, and with it to the west, where two of the enemies come together, they had lost nearly everything after 120,000. All five were won so by three
 robots on Normal, after 59,591, 80,486, 22,978, 58,589 and 101,182 frames, and nobody was without an army at any time.
+
+The GLA begins four of its five without a base, so there the third one has every third of the people, and in the first, second and fifth somebody who builds. In the fourth, which has two halves, he has his part of the upper one, and the prisoners who are freed go to whoever has least. Three robots have won them after 18,246 frames (Normal), and after 115,879, 58,686, 98,743 and 149,081 (Easy), with 7 to 115 things
+of each while it lasted. In the third only he who has the barracks can learn to raise flags over buildings, so the plants are his to take.
 
 **What China's five say of their player,** as an example of the table above:
 
@@ -161,6 +164,18 @@ robots on Normal, after 59,591, 80,486, 22,978, 58,589 and 101,182 frames, and n
 | 5 | money | two silos, a third one and an Internet Center each call out an answer, and so do three units near a base | pilots who are freed | the radar. The others research theirs for 500 |
 
 So three small armies meet what one large one meets: whoever has the third silo of all brings the answer on all.
+
+**What the GLA's five say of their player:**
+
+| Mission | For each | By what all have together | To one of them | The first one's alone |
+|---|---|---|---|---|
+| 1 | | won when the leader's car comes to the airfield, lost when it is gone | the base on the way, whole, as soon as anybody is in it | the leader, and the bikes that come later |
+| 2 | the two powers that the captured command centers bring | lost when nobody has a factory or somebody who builds; what the enemy sends: against so many vehicles, men, guns, derricks, so much money of all of you, and against a palace | | the command center |
+| 3 | money by how hard it is, the sciences, the dark over the ship | lost when nobody stands on the islands any more, or no power plant is left; that you have the cannon and plants enough | each of the two tunnels, the hero with the palace, barracks, arms dealer, command center, black market, each vehicle that waits for an owner | the tunnel and the command center on the first island |
+| 4 | no money: what a load brings is counted and taken away once a second, whoever has brought it | each half of the map is lost when none of you stands in it, and gets new people when they are fewer than five | the ferry, each group of prisoners, the trucks with the poison, all of them to one | the hero in the upper half. The lower half is the second one's |
+| 5 | money by how hard it is, two sciences of a captured strategy center | lost when nobody has anything left; what the enemy sends, as in the second | the captured Chinese base, whole; the people with whom it begins; who builds, to the one who has nobody who builds; the men in the castle; the tunnels | |
+
+In the third it was a dead end when one had the plants and the other the cannon, and nobody could get off the first island but the one who had the tunnels: so power is helped out with, and the tunnels are one net. In the fourth whoever has the ferry takes the other's people over.
 
 ## In the engines
 
