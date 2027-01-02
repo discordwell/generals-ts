@@ -12,6 +12,7 @@
 //!         threads=1
 //!         log=12            each second of this traveller
 //!         places=yes        nobody goes: a line of JSON for each start instead, with how far what lies around it is by the engine's own ways, how wide these are, and where one may build. tools/maps/places.ts makes a table of it
+//!         bridges=yes       nobody travels: behind each bridge somebody stands, from either side, and six tanks on the other one are to attack him. Who has not set out when he is still there?
 //!
 //! judge/travel.ts asks both engines the same.
 
@@ -82,16 +83,22 @@ fn all(words: &[String]) -> std::result::Result<(), String> {
     }
     let (part, parts) =
         word("part").and_then(|part| part.split_once('/')).map_or(Some((1, 1)), |(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).ok_or("part=1/4")?;
+    let bridges = word("bridges").is_some();
     let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
     let steps = number("steps", if order == Order::Exact { 30 } else { 60 })?;
     let (from, seconds, threads, log) = (number("from", 1)?, number("seconds", 600)?, number("threads", 1)?, word("log").map(str::parse::<usize>));
     for name in maps.iter().skip(part - 1).step_by(parts) {
         let rules = Rules::load(&files).map_err(|error| error.to_string())?;
         let head = if RTS::GENERALS() { "" } else { "US=1;SR=0;SC=10000;O=N;" };
-        let settings = format!("{head}M=07maps/{name};MC=0;MS=0;SD=7;C=100;S=HA,1,0,TT,0,2,{},-1,1:X:X:X:X:X:X:X:;", from - 1);
+        let settings = format!(
+            "{head}M=07maps/{name};MC=0;MS=0;SD=7;C=100;S=HA,1,0,TT,0,2,{},-1,1:{}:X:X:X:X:X:X:;",
+            from - 1,
+            if bridges { "HB,2,0,TT,1,2,-1,-1,1" } else { "X" }
+        );
         let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
         match start::startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads as usize))) {
             Ok((mut world, _)) if word("places").is_some() => places::say(&mut world),
+            Ok((mut world, _)) if bridges => overBridges(&mut world, name),
             Ok((mut world, _)) => travel(&mut world, name, from, seconds, log.clone().and_then(|it| it.ok())),
             Err(error) => println!("{name}: {error}"),
         }
@@ -227,6 +234,63 @@ fn travel(w: &mut World, map: &str, from: u32, seconds: u32, log: Option<usize>)
         });
         println!("  {number} to {} at {:.0},{:.0}: {what}", goal.name, goal.pos.x, goal.pos.y)
     }
+}
+fn overBridges(w: &mut World, map: &str) {
+    (0..5).for_each(|_| logic::update(w));
+    let list = w.the::<PlayerList>();
+    let people: Vec<u8> = (0..list.getPlayerCount() as u8)
+        .filter(|at| {
+            let player = &w[list.getNthPlayer(*at)];
+            player.m_playerType == PlayerType::PLAYER_HUMAN && player.m_isPlayableSide
+        })
+        .collect();
+    let &[player, other] = &people[..] else { return println!("{map}: there are no two players") };
+    let team = |w: &World, player: u8| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam;
+    let tank = three(rules_of(w))[0];
+    let dozers = |it: &ThingTemplate| it.isKindOf(KindOfType::KINDOF_DOZER) && it.isKindOf(KindOfType::KINDOF_VEHICLE);
+    let Some(dozer) = rules_of(w).TheThingFactory.iter().find(|(_, it)| dozers(it)).map(|(at, _)| at) else { return };
+    let ends: Vec<[Coord3D; 2]> = w.the::<TerrainLogic>().m_bridges.iter().map(|it| [it.from, it.to]).collect();
+    let (mut tries, mut dead, mut stand) = (0, 0, Vec::new());
+    for (number, [from, to]) in ends.iter().enumerate().flat_map(|(i, [a, b])| [(i, [*a, *b]), (i, [*b, *a])]) {
+        let long = far(&from, &to);
+        let along = |from: &Coord3D, by: Real| Coord3D { x: from.x + (to.x - from.x) / long * by, y: from.y + (to.y - from.y) / long * by, z: from.z };
+        let (mine, his) = (team(w, player), team(w, other));
+        let Some(victim) = w.now_nobody(|w| place(w, dozer, his, &along(&to, 60.0))).map(|it| w.number(it)) else { continue };
+        let mut tanks: Vec<(u32, Coord3D)> = Vec::new();
+        for _ in 0..6 {
+            if let Some(it) = w.now_nobody(|w| place(w, tank, mine, &along(&from, -250.0))) {
+                tanks.push((w.number(it), *w[it].getPosition()))
+            }
+        }
+        if tanks.is_empty() {
+            continue;
+        }
+        logic::update(w);
+        let select = std::iter::once(Argument([1, 0, 0, 0])).chain(tanks.iter().map(|(it, _)| Argument([*it, 0, 0, 0]))).collect();
+        orders::dispatch(w, &Message { kind: GameMessage_Type::MSG_CREATE_SELECTED_GROUP, player, arguments: select });
+        orders::dispatch(w, &Message { kind: GameMessage_Type::MSG_DO_ATTACK_OBJECT, player, arguments: vec![Argument([victim, 0, 0, 0])] });
+        tries += 1;
+        let isGone = |w: &World| w.find::<Object>(victim).is_none_or(|it| w[it].isEffectivelyDead());
+        for _ in 0..30 * w.steps() {
+            if isGone(w) {
+                break;
+            }
+            logic::update(w)
+        }
+        let still = tanks.iter().filter(|(it, at)| w.find::<Object>(*it).is_some_and(|it| far(w[it].getPosition(), at) < 20.0)).count();
+        if isGone(w) {
+            dead += 1
+        } else {
+            stand.push(format!("bridge {number} from {:.0},{:.0}: {still} of {} stand", from.x, from.y, tanks.len()))
+        }
+        for it in tanks.iter().map(|(it, _)| *it).chain([victim]) {
+            if let Some(it) = w.find::<Object>(it) {
+                w.now_nobody(|w| TheGameLogic_destroyObject(w, it))
+            }
+        }
+        logic::update(w)
+    }
+    println!("{map}: {} bridges, {tries} attacks over them, {dead} times he is gone within half a minute. {}", ends.len(), stand.join("; "))
 }
 /// Somewhere near the base where he can set out from
 fn place(w: &mut Now, kind: ThingTemplateRef, team: Option<world::Idx<Team>>, home: &Coord3D) -> Option<Obj> {

@@ -67,7 +67,8 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 - **Narrow places.** For one unit a gap of three cells is as good as a road, for 500 it is not. From 5 units on a group has a ground of its own, on which places less than 14 cells wide are dear. And each order counts how
   many it has sent through each gate: the more, the longer the next one would have to wait there. So a large crowd divides itself among all the ways that there are, also longer ones.
 - **Attackers** follow the way to the victim until they come into range, and take the place in range and in sight that they reach first among those who stand there. When a group attacks one victim, the front goes in so
-  far that the rows behind it come into range too, or as near to that as there is room: at the edge of its range it would keep them out. Who finds no place that is nearer waits, and asks again after two seconds.
+  far that the rows behind it come into range too, or as near to that as there is room: at the edge of its range it would keep them out. Who finds no place that is nearer waits, and asks again after two seconds. Where he comes into range
+  on a bridge he looks for his place on that bridge, and else behind those who stand there.
 
 How long ways are, 400 random pairs of places on each of five maps, against the original's search: 99.5 to 100 of 100 in the middle, 102 at 95 of 100, 108 at most, and never none where the original has one.
 Groups of 1, 6 and 24 over four ways: one alone and six arrive as fast as the original's, within 3 of 100. Of the 24 all arrive within 3,300 frames; in the original 17, 24, 23 and 14 do.

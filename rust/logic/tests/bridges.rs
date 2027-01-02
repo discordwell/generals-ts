@@ -19,6 +19,7 @@ const FAST: Order = Order::Fast(1);
 /// The height of the ground beside the gorge, and where it begins and ends
 const LEVEL: Real = 50.0;
 const GORGE: (i32, i32) = (45, 55);
+const RANGE: Real = 150.0;
 
 struct Field {
     w: World,
@@ -63,6 +64,8 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
         info(PhysicsBehavior::NUMBER, datas.add(PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() })),
         info(AIUpdateInterface::NUMBER, datas.add(goes)),
     ];
+    let gun = WeaponTemplate { m_primaryDamage: 0.001, m_attackRange: RANGE, m_aimDelta: 0.1, ..Default::default() };
+    let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
     let keeps = || DieModuleData::default();
     let bridge =
         vec![ofBridge, info(BridgeBehavior::NUMBER, datas.add(BridgeBehaviorModuleData::default())), info(damage::KeepObjectDie::NUMBER, datas.add(keeps()))];
@@ -76,6 +79,11 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
             m_behaviorModuleInfo,
             m_geometryInfo,
             m_isBridge,
+            m_weaponTemplateSets: if name == "tank" {
+                vec![WeaponTemplateSet { m_template: [gun, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE], ..Default::default() }]
+            } else {
+                Vec::new()
+            },
             ..Default::default()
         };
         rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
@@ -96,7 +104,7 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
     let road = TerrainRoadType { m_name: "bridge".into(), m_towerObjectName: std::array::from_fn(|_| "tower".into()), ..Default::default() };
     rules.TheTerrainRoads.put(rules.TheNameKeyGenerator.nameToKey(b"bridge"), road, false);
 
-    let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
+    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(threads)));
     let mut map = WorldHeightMap::flat(103, 103, 80);
     for x in GORGE.0..=GORGE.1 {
         (0..long).for_each(|y| map.setRawHeight(x, y, 0))
@@ -116,9 +124,12 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
 }
 impl Field {
     fn put(&mut self, x: Real, y: Real) -> Obj {
+        self.putFor(1, x, y)
+    }
+    fn putFor(&mut self, player: u8, x: Real, y: Real) -> Obj {
         let tank = self.tank;
         self.w.now_nobody(|w| {
-            let team = w.the::<PlayerList>().getNthPlayer(1);
+            let team = w.the::<PlayerList>().getNthPlayer(player);
             let team = w[team].m_defaultTeam;
             let it = TheThingFactory_newObject(w, tank, team);
             setPosition(&mut w.be(it), &Coord3D { z: LEVEL, ..at(x, y) });
@@ -163,6 +174,28 @@ fn it_goes_over_the_bridge() {
         }
         let pos = f.w[it].getPosition();
         assert!(pos.x > 780.0 && steps > 50, "{order:?}: stands at {pos:?}, {steps} steps over the gorge")
+    }
+}
+
+/// Coming from the other side, whichever that is, they have him in range while they are still on the bridge. The first ones shoot from there, and those for whom no place is left come after them: nobody stays where he was.
+#[test]
+fn many_shoot_from_a_bridge_at_somebody_behind_it() {
+    for (order, way) in [Order::Exact, FAST].into_iter().flat_map(|order| [(order, 1.0), (order, -1.0)]) {
+        let mut f = field(order, 1);
+        // So far behind the middle of the bridge, seen from where they come
+        let far = |x: Real| 500.0 + way * x;
+        let victim = f.putFor(2, far(200.0), 500.0);
+        let all: Vec<Obj> = (0..8).map(|i| f.put(far(-370.0 + 30.0 * (i / 2) as Real), 480.0 + 40.0 * (i % 2) as Real)).collect();
+        for it in &all {
+            f.w.now(*it, |w| {
+                let ai = w.mine(w[*it].m_ai.unwrap());
+                AIUpdateInterface::aiAttackObject(w, ai, victim, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER)
+            })
+        }
+        (0..1200).for_each(|_| logic::update(&mut f.w));
+        let places: Vec<Real> = all.iter().map(|it| way * (f.w[*it].getPosition().x - 500.0)).collect();
+        assert!(places.iter().all(|x| *x > -120.0), "{order:?}, {way}: some do not come: {places:?}");
+        assert!(f.health(victim) < 100.0, "{order:?}, {way}: nobody shoots: {places:?}")
     }
 }
 

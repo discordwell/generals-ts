@@ -399,7 +399,9 @@ impl<'a> Mover<'a> {
             return Some(Behind::Way(self.makePath(search, from, None)));
         }
         let place = search.desk.trace.cells[first];
-        let turn = first.saturating_sub(BEFORE);
+        // The search does not leave its sheet: for a place on a bridge, or right behind one, it begins where the way comes onto it.
+        let isHere = |cell: &u32| self.shape.sheetOf(*cell).firstCell == self.shape.sheetOf(place).firstCell;
+        let turn = first - search.desk.trace.cells[first.saturating_sub(BEFORE)..first].iter().rev().take_while(|cell| isHere(cell)).count();
         let (turnCell, placeCost) = (search.desk.trace.cells[turn], search.desk.trace.costs[first] - search.desk.trace.costs[turn]);
         search.desk.trace.putAside(0, turn + 1);
         self.noteUnits(search, turnCell);
@@ -431,10 +433,7 @@ impl<'a> Mover<'a> {
         onWay?;
         let part = search.partOf(start);
         let behind = search.nearestWhere(place, BEHIND, |cell| search.isOpenForNew(cell) && self.isFree(cell) && search.partOf(cell) == part);
-        let isWorthIt = |behind: &u32| {
-            self.shape.sheetOf(*behind).firstCell == self.shape.sheetOf(start).firstCell
-                && search.apart(*behind, place) + WORTH_IT <= search.apart(start, place)
-        };
+        let isWorthIt = |behind: &u32| search.apart(*behind, place) + WORTH_IT <= search.apart(start, place);
         Some(behind.filter(isWorthIt).map_or(Behind::Stays, Behind::At))
     }
 }
