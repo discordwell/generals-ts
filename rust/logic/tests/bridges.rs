@@ -63,6 +63,7 @@ fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
         ofTank,
         info(PhysicsBehavior::NUMBER, datas.add(PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() })),
         info(AIUpdateInterface::NUMBER, datas.add(goes)),
+        info(economy::QueueProductionExitUpdate::NUMBER, datas.add(QueueProductionExitUpdateModuleData::default())),
     ];
     let gun = WeaponTemplate { m_primaryDamage: 0.001, m_attackRange: RANGE, m_aimDelta: 0.1, ..Default::default() };
     let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
@@ -400,4 +401,26 @@ fn who_is_sent_over_a_bridge_when_a_fence_goes_takes_it() {
     };
     let all = [false, true].map(goes);
     assert!(all[0] == all[1] && all[0].0.is_some() && all[0].1 < 600, "steps and how far down: {all:?}")
+}
+
+/// A mob on a bridge gets a new member: he stands on the bridge, for the path finder too, and not below it.
+#[test]
+fn who_comes_to_a_mob_on_a_bridge_is_on_it() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let (host, new) = (f.put(500.0, 500.0), f.put(300.0, 200.0));
+        let layer = f.w.now(host, |w| {
+            let above = TerrainLogic_getHighestLayerForDestination(w, &Coord3D { z: LEVEL + 5.0, ..at(500.0, 500.0) });
+            Pathfinder_updateLayer(w, above);
+            setPosition(w, &Coord3D { z: LEVEL + 1.0, ..at(500.0, 500.0) });
+            above
+        });
+        f.w.now(host, |w| {
+            let exit = Object::getObjectExitInterface(w, host).unwrap();
+            ExitInterface::exitObjectByBudding(w, exit, new, Some(host))
+        });
+        let pf = f.w.the::<Pathfinder>();
+        let standsIn = |layer| pf.getCellAt(layer, &at(500.0, 500.0)).map(|cell| pf.m_cells.getPosUnit(cell).0 as u32) == Some(f.w.number(new));
+        assert_eq!((f.w[new].m_layer, standsIn(layer), standsIn(PathfindLayerEnum::LAYER_GROUND)), (layer, true, false), "{order:?}")
+    }
 }

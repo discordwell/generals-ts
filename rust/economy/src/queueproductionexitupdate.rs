@@ -129,10 +129,9 @@ impl QueueProductionExitUpdate {
         setPosition(&mut him, &at);
         setOrientation(&mut him, angle);
         if budHost.is_some() {
-            w[newObj].m_layer = layer
+            Object_setLayer(&mut him, layer)
         }
         // This causes the formation to break like billard balls: I cant stay here, if somebody else is here
-        let mut him = w.be(newObj);
         if let Some(ai) = him[newObj].m_ai.map(|ai| him.mine(ai)) {
             let at = *him[newObj].getPosition();
             AIUpdateInterface::aiMoveToPosition(&mut him, ai, &at, CommandSourceType::CMD_FROM_AI)
