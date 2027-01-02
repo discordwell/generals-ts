@@ -105,6 +105,18 @@ function comes(ground: Ground, make: Making, name: string, side: Side, [from, to
   make.group(name, side, { ...withLater({}, 1, ground.soldierOf(side), 6), teamIsSingleton: false, teamMaxInstances: 50, teamReinforcementOrigin: `${name}: from`, ...hunts ? { teamOnIdleScript: `${name}: there` } : {} })
 }
 
+/** So many seconds one has for a text before the next one comes. */
+const READS = 8
+/** How the script is called that says after how long */
+const AFTER = ': after'
+/** What everybody reads at the beginning. The first text comes at once, and each further one some seconds behind the one before. */
+function begins({ map }: Ground, make: Making, name: string, then: readonly Sentence[]): void {
+  const before = [...map.scripts.values()].filter(script => script.when.flat().every(({ name }) => name === 'CONDITION_TRUE') && (script.name.endsWith(AFTER) || script.then.some(({ name }) => name === 'DISPLAY_TEXT'))).length
+  if (before === 0) return make.script(name, [always()], then)
+  make.script(name, [say(WHEN, 'TIMER_EXPIRED', name)], then)
+  make.script(`${name}${AFTER}`, [always()], [say(THEN, 'SET_MILLISECOND_TIMER', name, before * READS)])
+}
+
 export const PATTERNS: Readonly<Record<PatternName, Pattern>> = {
   ambush: {
     title: 'Ambush', about: 'A group hides, and attacks whoever of yours comes into an area.',
@@ -148,8 +160,11 @@ export const PATTERNS: Readonly<Record<PatternName, Pattern>> = {
     asks: [{ says: 'Click where somebody of yours has to come by. Esc: it is said at the beginning.', isOptional: true }],
     make(ground, [spot]) {
       const make = new Making(ground), name = make.name('Talk')
-      if (spot) make.areaAround(name, spot)
-      make.script(name, [spot ? comesInto(name) : always()], [reads(make.text(name, 'Ines: I have been here before.'))])
+      const words = [reads(make.text(name, 'Ines: I have been here before.'))]
+      if (spot) {
+        make.areaAround(name, spot)
+        make.script(name, [comesInto(name)], words)
+      } else begins(ground, make, name, words)
       return make.done()
     },
   },
@@ -159,7 +174,7 @@ export const PATTERNS: Readonly<Record<PatternName, Pattern>> = {
     make(ground, [spot]) {
       const make = new Making(ground), name = make.name('Task'), [x, y] = spot!
       make.areaAround(name, spot!)
-      make.script(name, [always()], [reads(make.text(name, 'Your task: get to the place on your map.')), say(THEN, 'RADAR_CREATE_EVENT', { x, y, z: 0 })])
+      begins(ground, make, name, [reads(make.text(name, 'Your task: get to the place on your map.')), say(THEN, 'RADAR_CREATE_EVENT', { x, y, z: 0 })])
       make.script(`${name}: done`, [comesInto(name)], [say(THEN, 'SET_FLAG', `${name}: done`, 1), reads(make.text(`${name}: done`, 'Done.'))])
       return make.done()
     },

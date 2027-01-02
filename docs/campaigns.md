@@ -4,7 +4,7 @@ A campaign is missions in an order: what one reads before each, where it goes on
 
 ## In the editor
 
-Behind `?edit`, [the editor](editor.md), is a tab "Campaign". "Begin a campaign" makes the map that is open its first mission, and each further map of yours can be added. On the right stands what one reads before it, its picture, its voice, where it goes on, and what comes along. All of it is kept in your browser, as your maps are.
+Behind `?edit`, [the editor](editor.md), is a tab "Campaign". "Begin a campaign" makes the map that is open its first mission, and each further map of yours can be added. Whoever wins one comes to the next in the list, also when you move them, until you say otherwise. On the right stands what one reads before it, its picture, its voice, where it goes on, and what comes along. All of it is kept in your browser, as your maps are.
 
 - **Play the campaign** opens it in a page beside the editor, as whoever gets it will see it.
 - **Save as a pack** gives one file. Hand it to a friend: he puts `?pack=mine` behind the address of the page and opens it. [pack-brand.md](pack-brand.md) says how it gets an address of its own. You can open it in the editor again too, also on another computer.
@@ -75,7 +75,7 @@ missions: {
 - `src/packs/campaign.ts` reads and writes the file, and says where it goes on.
 - `src/browser/page/story.ts`, in the worker of the engine, makes an entry of it in the game's own list of campaigns, so the score, saved games and the way to the next mission are the game's. `Story` in `src/engine/campaignmanager.ts` is all that the engine knows of it. `storypage.ts` is what one sees.
 - `src/editor/campaignwork.ts` makes a pack of what the editor has, and the other way round. `src/editor/changes.ts` says what is different on a map of the game, and makes it whole again. What was there has only a sum in the file, by which it is found, and of a text that was changed only the new words stand there. A test looks for texts of the old map in it.
-- `src/editor/alike.ts` says out of which map another one was made. Of each map there is a print: sums of small pieces of its ground by their slopes, its ground as seen from far off, and where its things stand. `src/browser/page/edit/alikeworker.ts` makes those of the player's own maps in his browser, in some seconds the first time, and keeps them there. None of them is in this repository.
+- `src/editor/alike.ts` says out of which map another one was made. Of each map there is a print: sums of small pieces of its ground by their slopes, its ground as seen from far off, and where its things stand. `src/browser/page/edit/alikeworker.ts` makes those of the player's own maps in his browser, in some seconds the first time, and keeps them there. None of them is in this repository. Whoever has the first game alone cannot know a map of Zero Hour that way.
 - What comes along is put onto the next map before it is loaded, as things and as sentences of its scripts (`src/editor/carry.ts`). So no rule of either engine knows of campaigns.
 - `node tools/wolves/make.ts FOLDER` makes "Two Wolves" anew with the mouse and the keys of the editor, and `node tools/wolfpages.ts FOLDER` plays it in the page.
 - `node tools/storypages.ts FOLDER` plays one of four small missions in a browser without a window. With `--make` it only makes the pack, and `node tools/crew.ts FOLDER --pack wolves --packs ...` plays it with several pages in a room.

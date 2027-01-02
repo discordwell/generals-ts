@@ -97,7 +97,7 @@ function ownPack(): OwnPack {
     showPack()
   }
   // From the editor: what somebody tries out there
-  if (new URLSearchParams(location.search).has('try')) void tried().then(pack => pack && own.take(() => unpackFile(pack.file), pack.staysHere))
+  if (new URLSearchParams(location.search).has('try')) void tried().then(pack => pack && own.take(() => unpackFile(pack.file), pack))
   return own
 }
 function showPack(): void {

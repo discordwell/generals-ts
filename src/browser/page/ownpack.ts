@@ -4,6 +4,7 @@
 import { brandIn } from '../../packs/brand.ts'
 import { LARGEST, openPack, type Pack, packFile, type Said, sumOf, unpackFile } from '../../packs/pack.ts'
 import { PackPage } from './brand.ts'
+import type { Tried } from './edit/drafts.ts'
 import { Theirs } from './edit/theirs.ts'
 import { theirsIn } from './edit/theirprints.ts'
 import { button } from './fault.ts'
@@ -69,8 +70,8 @@ export class OwnPack extends PackPage {
   private source: Source | null = null
   /** A map in it is one of the game's, and cannot go out to others. A room would give it to everybody, so the game has none. */
   staysHere = false
-  /** The editor has said so of the one that is tried. */
-  private isTheirs = false
+  /** Out of the editor: it has said already whether the pack may go out. */
+  private tried: Tried | null = null
   private declare readonly games: () => Games
   private theirs: Theirs | null = null
   /** The page shows it: main.ts */
@@ -84,9 +85,9 @@ export class OwnPack extends PackPage {
     shown()
   }
 
-  async take(source: Source, staysHere = false): Promise<void> {
+  async take(source: Source, tried: Tried | null = null): Promise<void> {
     this.source = source
-    this.staysHere = this.isTheirs = staysHere
+    this.tried = tried
     await this.read(true)
   }
   /** Null when it cannot be played, and then he reads why. */
@@ -101,9 +102,9 @@ export class OwnPack extends PackPage {
       if (pack) {
         const brand = brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message })), file = packFile(files)
         ;({ name } = pack)
-        const kept = this.isTheirs ? [] : await this.whose(pack)
+        const kept = this.tried ? [] : await this.whose(pack)
         said.push(...kept)
-        this.staysHere = this.isTheirs || kept.length > 0
+        this.staysHere = this.tried?.staysHere ?? kept.length > 0
         this.version = { version: pack.version, file: '', size: file.length, sum: sumOf(files) }
         this.shelf = { name, author: pack.author, says: pack.says, for: pack.for, on: pack.on, colors: brand.colors, logo: null, title: null, versions: [this.version] }
         this.pictures = { logo: pack.assets.get(brand.logo) ?? null, title: pack.assets.get(brand.title) ?? null }
@@ -145,6 +146,7 @@ export class OwnPack extends PackPage {
     return input
   }
   override get words(): (string | HTMLElement)[] {
+    if (this.tried) return ['Out of the editor, as it was when you pressed "Play the campaign".']
     const open = button('Open folder', async () => {
       if (!window.showDirectoryPicker) return this.pick(true).click()
       const folder = await window.showDirectoryPicker({ id: 'pack' }).catch(() => null)

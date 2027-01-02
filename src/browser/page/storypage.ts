@@ -141,7 +141,7 @@ export class StoryPage {
       this.progress.level = Number(level.value)
       this.kept?.write(this.progress)
     }
-    const main = press(reached.length > 1 ? 'Go on' : 'Begin', () => this.showBriefing(this.chosen))
+    const main = press(isOver ? 'Play it again' : reached.length > 1 ? 'Go on' : 'Begin', () => this.showBriefing(this.chosen))
     main.className = 'main'
     this.show(make('h2', { textContent: name }), make('small', { textContent: isOver ? 'You have come to its end.' : reached.length > 1 ? `You have come to ${reached.length} of its ${missions.size} missions.` : `${missions.size} ${missions.size === 1 ? 'mission' : 'missions'}` }),
       reached.length > 1 ? make('ol', {}, ...reached.map(([key]) => {

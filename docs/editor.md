@@ -11,7 +11,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 | | |
 |---|---|
 | Click, or pull a box | choose. With Shift more |
-| Pull something | move it. By the small square before it: turn it |
+| Pull something | move it. By the small square before it: turn it. A tree only when it is chosen, so that a box can begin between trees |
 | Right button, or W A S D | move the map. Q and E turn it, the wheel comes nearer |
 | 1, 2, 3, 4 | choose, a way, an area, water. Enter closes an area, Esc ends a way |
 | Under "Ground": 1 to 6 | raise, lower, flatten, smooth, ramp, paint. [ and ] make the brush smaller and larger. Red is too steep for everybody on the ground |
@@ -23,7 +23,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 
 **Campaign** is the third tab: missions in an order, with words, picture and voice before each, which go out as one file: [campaigns.md](campaigns.md).
 
-**A map of the game stays what it is:** you edit a copy. Do not hand on the `.map` of a changed one, since most of it is Electronic Arts' work. A campaign passes on only what you have changed.
+**A map of the game stays what it is:** you edit a copy. Do not hand on the `.map` of a changed one, since most of it is Electronic Arts' work. A campaign passes on only what you have changed, and says so when that cannot be done.
 
 ## How it is made
 

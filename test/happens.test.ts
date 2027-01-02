@@ -257,3 +257,15 @@ test('the first game gets sentences by their numbers, and is offered none that c
   assert.equal(find(THEN, 'weather', true).length, 0)
   assert.ok(find(THEN, '', true).length > 30)
 })
+
+test('what is said at the beginning comes one behind the other, so that one can read it', () => {
+  const { doc, ground } = field(), { map } = doc
+  put(doc, ground, 'talk')
+  put(doc, ground, 'task', [500, 500])
+  put(doc, ground, 'talk')
+  put(doc, ground, 'talk', [700, 700])
+  const say = (name: string): string[] => { const { when, then } = [...map.scripts.values()].find(script => script.name === name)!; return [...when.flat().map(one => sayAll(WHEN, one)), ...then.map(one => sayAll(THEN, one)).filter(words => /timer/i.test(words))] }
+  assert.deepEqual(['Talk 1', 'Task 1', 'Task 1: after', 'Talk 2', 'Talk 2: after'].map(name => say(name).join(' ')), ['At once.', 'Timer Task 1 has expired.', 'At once. Set timer Task 1 to expire in 8 seconds.', 'Timer Talk 2 has expired.', 'At once. Set timer Talk 2 to expire in 16 seconds.'])
+  assert.ok([...map.scripts.values()].some(({ name }) => name === 'Talk 3') && ![...map.scripts.values()].some(({ name }) => name === 'Talk 3: after'), 'who waits at a place waits for nobody else')
+  assert.deepEqual(never(map), [])
+})

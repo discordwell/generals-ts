@@ -331,8 +331,10 @@ class Happens implements Panel {
     const script = this.map.scripts.get(this.script), { open } = this
     if (!script || !open) return
     const all = sentencesAt(script, open), sentence = all[open.at]!, kind = aboutSentence(tableOf(open.part), sentence)?.kinds[open.blank] ?? kindOf(sentence.blanks[open.blank]!)!
+    const now = fill(sentence, open.blank, blankOf(kind, value)), next = now.blanks.findIndex(blank => valueOf(blank) === '' && kindOf(blank) !== 'TEXT_STRING')
     this.leaveBlank()
-    this.set(`Say ${BLANKS[kind].title}`, script, withSentences(script, open, all.map((one, n) => n === open.at ? fill(one, open.blank, blankOf(kind, value)) : one)), changes)
+    this.set(`Say ${BLANKS[kind].title}`, script, withSentences(script, open, all.map((one, n) => n === open.at ? now : one)), changes)
+    if (next >= 0) this.turnTo({ ...open, blank: next })
   }
   private filling(script: Script, place: Place & { readonly blank: number }, sentence: Sentence, blank: Blank): HTMLElement {
     const kind = kindOf(blank)

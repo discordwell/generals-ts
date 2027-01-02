@@ -62,7 +62,7 @@ New things and those of the game alike, in `rules/`:
   It is for the picture alone: no rule knows who has a hat, and everybody in a room sees the same.
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
-- **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out.
+- **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out. A map that was made out of one of the game's cannot go out to others: `tools/pack.ts` with the folder of the game says so, and the page of such a pack has no rooms. [A campaign](campaigns.md) hands on only what you have changed.
 - **Words in several languages:** `text/de.json5` has behind each text of the pack what it is in German: `{ "Wizard": "Zauberer", "The dead rise": "Die Toten stehen auf" }`. Everybody reads his own, by the language of his game, also in one room. de, fr, it, es, pl, ko, zh, pt, ru and ja.
 - **Whatever is broken, too large or of another kind** leaves the game's own in its place, with a word to the author in the console of the browser. No state of a game goes by a picture or a sound, so somebody without them plays with everybody else.
 
