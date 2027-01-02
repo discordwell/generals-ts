@@ -30,6 +30,10 @@ export interface Storage {
 export const encodePath = (path: string): string => encodeURIComponent(path).replaceAll('.', '%2E').replace(/(%[89A-F][0-9A-F])+/g, letters => decodeURIComponent(letters))
 export const decodePath = (name: string): string => decodeURIComponent(name)
 
+/** In a private window Chromium forgets all files of a page as soon as nobody has asked for one for ten minutes, as in a mission in which nothing is saved: saved games, recordings, medals, options. (Tried with 161: after 8 minutes they are there, after 11 no longer.) */
+const TOUCH = 4 * 60_000
+let touches: ReturnType<typeof setInterval> | undefined
+
 /** Nobody asks again when there is none. */
 let isMissing = false
 /** Null in some private windows, and where the page comes neither by https nor from this computer. */
@@ -37,6 +41,7 @@ export async function openStorage(isSecond = false): Promise<Storage | null> {
   if (isMissing) return null
   try {
     const root = await navigator.storage.getDirectory()
+    touches ??= setInterval(() => void root.getDirectoryHandle('files').catch(() => {}), TOUCH)
     return { files: await root.getDirectoryHandle('files', { create: true }), running: await root.getDirectoryHandle('running', { create: true }) }
   } catch (error) {
     if (!isSecond) return new Promise(resolve => setTimeout(() => resolve(openStorage(true)), 300)) // Safari calls some reasons transient.
