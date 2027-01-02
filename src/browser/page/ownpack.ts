@@ -6,7 +6,7 @@ import { LARGEST, openPack, type Pack, packFile, type Said, sumOf, unpackFile } 
 import { PackPage } from './brand.ts'
 import type { Tried } from './edit/drafts.ts'
 import { Theirs } from './edit/theirs.ts'
-import { theirsIn } from './edit/theirprints.ts'
+import { theirsIn, theirSounds } from './edit/theirprints.ts'
 import { button } from './fault.ts'
 import type { Games } from './folders.ts'
 import { showSaid } from './sets.ts'
@@ -73,7 +73,7 @@ export class OwnPack extends PackPage {
   /** Out of the editor: it has said already whether the pack may go out. */
   private tried: Tried | null = null
   private declare readonly games: () => Games
-  private theirs: Theirs | null = null
+  private theirs: { readonly of: Games; readonly ask: Theirs } | null = null
   /** The page shows it: main.ts */
   onShown = (): void => {}
   constructor(games: () => Games) {
@@ -121,14 +121,18 @@ export class OwnPack extends PackPage {
   }
 
   /** Of the maps in it those that are the game's, as far as his own copy says. The first time it takes some seconds. */
-  private async whose({ maps }: Pack): Promise<Said[]> {
-    const games = this.games()
-    if (!games.generals || ![...maps.keys()].some(path => /\.map$/i.test(path))) return []
-    const theirs = this.theirs ??= new Theirs(games)
-    return theirsIn(maps, map => theirs.behind(map)).catch(error => {
-      console.warn('Nobody has compared its maps with those of the game.', error)
-      return []
-    })
+  private async whose({ maps, assets }: Pack): Promise<Said[]> {
+    const { zeroHour, generals } = this.games()
+    if (!generals) return [] // It is read again when he plays, and then the game is there.
+    const said = await theirSounds(new Map([...assets].map(([file, bytes]) => [`assets/${file}`, bytes])), [zeroHour, generals])
+    if (![...maps.keys()].some(path => /\.map$/i.test(path))) return said
+    // He may have chosen his other game, or another folder, since the last time.
+    if (this.theirs?.of.zeroHour !== zeroHour || this.theirs.of.generals !== generals) {
+      this.theirs?.ask.end()
+      this.theirs = { of: { zeroHour, generals }, ask: new Theirs({ zeroHour, generals }) }
+    }
+    const { ask } = this.theirs
+    return [...said, ...await theirsIn(maps, map => ask.behind(map))]
   }
 
   private pick(isFolder: boolean): HTMLInputElement {

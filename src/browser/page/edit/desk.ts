@@ -3,6 +3,7 @@
 import type { MapDoc } from '../../../editor/doc.ts'
 import type { Area, MapData, Thing } from '../../../editor/map.ts'
 import type { Played } from '../../../editor/trace.ts'
+import type { Files, Said } from '../../../packs/pack.ts'
 import type { OnShelf, Shelf } from './shelf.ts'
 import type { Beside, Chosen, GameNames, Kind } from './words.ts'
 
@@ -37,6 +38,8 @@ export interface Desk {
   /** Begins to look at the maps of both games, which takes some seconds the first time: whoseIs() needs them. */
   knowTheirs(): void
   whoseIs(on: OnShelf, map: MapData): Promise<Whose>
+  /** Those that are the game's own sounds, each with a sentence */
+  theirSounds(files: Files): Promise<Said[]>
   /** Another one of his in the place of this one, with the same tab */
   openMap(id: string): Promise<void>
   /** One line below the map */

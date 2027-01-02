@@ -20,7 +20,8 @@ import { isAsset } from '../src/packs/assets.ts'
 import { brandIn } from '../src/packs/brand.ts'
 import { TheirMaps, printOf } from '../src/editor/alike.ts'
 import { readMap } from '../src/formats/map.ts'
-import { printArchive, theirsIn } from '../src/browser/page/edit/theirprints.ts'
+import { printArchive, theirsIn, theirSounds } from '../src/browser/page/edit/theirprints.ts'
+import type { GameFile } from '../src/browser/page/folders.ts'
 import { type Files, LARGEST, NAMES, namesFile, openPack, type Pack, packFile, type Said, sumOf, TRAITS, unpackFile, whereIs } from '../src/packs/pack.ts'
 
 /** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
@@ -55,14 +56,17 @@ async function withNames(files: Files, game: string, generals: boolean): Promise
   return mistakes.length > 0 ? null : own.set(NAMES, namesFile(names))
 }
 
-/** The maps in it that are the game's: nobody gives those to others (docs/campaigns.md). */
+/** The maps and sounds in it that are the game's: nobody gives those to others (docs/campaigns.md). */
 async function whose(files: Files, game: string): Promise<Said[]> {
-  const maps = new Map([...files].flatMap(([path, bytes]) => /^maps\/.*\.map$/i.test(path) ? [[path.slice('maps/'.length), bytes]] : []))
-  if (maps.size === 0) return []
-  const archives = readdirSync(game, { recursive: true, encoding: 'utf8' }).filter(path => /(^|[\\/])maps(zh)?\.big$/i.test(path))
-  const prints = await Promise.all(archives.map(async path => printArchive({ path, size: statSync(join(game, path)).size, time: 0, source: await openAsBlob(join(game, path)) as File }, /zh\.big$/i.test(path) ? 'zeroHour' : 'generals')))
+  const { pack } = openPack(files)
+  if (!pack) return []
+  const { maps, assets } = pack, paths = readdirSync(game, { recursive: true, encoding: 'utf8' }).filter(path => /\.big$/i.test(path))
+  const archives = await Promise.all(paths.map(async (path): Promise<GameFile> => ({ path: path.replaceAll(sep, '/'), size: statSync(join(game, path)).size, time: 0, source: await openAsBlob(join(game, path)) as File })))
+  const sounds = await theirSounds(new Map([...assets].map(([file, bytes]) => [`assets/${file}`, bytes])), [archives])
+  if (![...maps.keys()].some(path => /\.map$/i.test(path))) return sounds
+  const prints = await Promise.all(archives.filter(({ path }) => /(^|\/)maps(zh)?\.big$/i.test(path)).map(archive => printArchive(archive, /zh\.big$/i.test(archive.path) ? 'zeroHour' : 'generals')))
   const theirs = new TheirMaps(prints.flat())
-  return theirsIn(maps, async map => theirs.behind(printOf(readMap(map))))
+  return [...sounds, ...await theirsIn(maps, async map => theirs.behind(printOf(readMap(map))))]
 }
 
 /** What does not fit in its table of traits. With it the game goes by the names of the meshes, or nobody ever has something. */

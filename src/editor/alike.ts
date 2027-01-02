@@ -1,5 +1,5 @@
 // Whether one map came out of another one, however it was changed, cut, made larger or renamed on its way. Of each map there is a print: pieces of its ground, where its things stand, and its words, each as a sum. Who compares needs the prints alone, so those of the
-// game's maps are made once (src/browser/page/edit/prints.ts).
+// game's maps are made once (src/browser/page/edit/theirprints.ts).
 
 import type { GameMap, Thing } from '../formats/map.ts'
 
@@ -21,6 +21,8 @@ export interface Print {
   readonly height: number
   /** Each sum once, from the smallest up */
   readonly pieces: Uint32Array
+  /** The same, with sums that stay when the map is turned or mirrored */
+  readonly turned: Uint32Array
   readonly words: Uint32Array
   readonly far: Float32Array
   /** Of each thing the sum of its name, and its place */
@@ -39,8 +41,25 @@ const sumOf = (text: string): number => {
 }
 const inRow = (sums: Iterable<number>): Uint32Array => Uint32Array.from(new Set(sums)).sort()
 
-function piecesOf({ width, height, heights }: Seen['ground']): Uint32Array {
-  const all: number[] = [], last = WIDE - 1
+/** Of each corner of a piece those beside it in the piece, and how near to the middle it lies: both stay when the piece is turned or mirrored. */
+const CORNERS = Array.from({ length: WIDE * WIDE }, (_, at) => {
+  const x = at % WIDE, y = Math.floor(at / WIDE), middle = (WIDE - 1) / 2
+  return { far: 4 * ((x - middle) ** 2 + (y - middle) ** 2), beside: [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].flatMap(([a, b]) => a! >= 0 && b! >= 0 && a! < WIDE && b! < WIDE ? [b! * WIDE + a!] : []) }
+})
+function turnedSum(heights: Uint8Array, from: number, width: number): number {
+  const at = (n: number): number => heights[from + Math.floor(n / WIDE) * width + n % WIDE]!
+  let least = 255, all = 1
+  for (let n = 0; n < CORNERS.length; n++) least = Math.min(least, at(n))
+  for (let n = 0; n < CORNERS.length; n++) {
+    const { far, beside } = CORNERS[n]!
+    let sum = 0
+    for (const other of beside) sum += at(other) - least
+    all = (all + mixed(mixed(mixed(far, at(n) - least), sum), WIDE)) | 0 // In whatever order they come
+  }
+  return mixed(all, WIDE) >>> 0
+}
+function piecesOf({ width, height, heights }: Seen['ground']): Pick<Print, 'pieces' | 'turned'> {
+  const all: number[] = [], turned: number[] = [], last = WIDE - 1
   for (let j = 0; j + last < height; j++) for (let i = 0; i + last < width; i++) {
     const from = j * width + i, first = heights[from]!
     let sum = 1, seen = 0, count = 0
@@ -52,9 +71,12 @@ function piecesOf({ width, height, heights }: Seen['ground']): Uint32Array {
         count++
       }
     }
-    if (count >= BUSY && (sum >>> 0) % KEPT === 0) all.push(sum >>> 0)
+    if (count < BUSY) continue
+    if ((sum >>> 0) % KEPT === 0) all.push(sum >>> 0)
+    const other = turnedSum(heights, from, width)
+    if (other % KEPT === 0) turned.push(other)
   }
-  return inRow(all)
+  return { pieces: inRow(all), turned: inRow(turned) }
 }
 function farOf({ width, height, heights }: Seen['ground']): Float32Array {
   const wide = Math.floor(width / FAR), high = Math.floor(height / FAR), far = new Float32Array(wide * high)
@@ -70,7 +92,7 @@ function* textsIn(value: unknown): Generator<string> {
 export function printOf({ ground, things, sides, teams, areas }: Seen): Print {
   const all = things.filter(({ name }) => !name.startsWith('*')) // Way points: those say nothing of what one sees.
   return {
-    width: ground.width, height: ground.height, pieces: piecesOf(ground), far: farOf(ground), words: inRow([...textsIn([sides, teams, areas])].filter(text => text.length >= LONG).map(sumOf)),
+    width: ground.width, height: ground.height, ...piecesOf(ground), far: farOf(ground), words: inRow([...textsIn([sides, teams, areas])].filter(text => text.length >= LONG).map(sumOf)),
     names: Uint32Array.from(all, ({ name }) => sumOf(name.toLowerCase())), places: Float32Array.from(all.flatMap(({ x, y }) => [x, y])),
   }
 }
@@ -142,40 +164,44 @@ function sharedThings(old: Print, now: Print, besides?: Print, isInPlace = false
   return count
 }
 
-/** Of the old map's pieces of ground, things and words so much is in the new one, from 0 to 1, and how much both grounds rise and fall together */
-export interface Alike { readonly ground: number; readonly things: number; readonly words: number; readonly far: number }
+/** Of the old map's pieces of ground, as they are and `turned` or mirrored, of its things and words so much is in the new one, from 0 to 1, and how much both grounds rise and fall together */
+export interface Alike { readonly ground: number; readonly turned: number; readonly things: number; readonly words: number; readonly far: number }
 /** With fewer of them the same it may be chance. */
 const FEW = { pieces: 50, things: 12, words: 2 } as const
 /** What is on `besides` too does not count: it goes out as changes of that one. */
 export function alike(old: Print, now: Print, besides?: Print, isInPlace = false): Alike {
   const part = (some: number, all: number, few: number): number => (some < few ? 0 : some / all), isOneSize = old.width === now.width && old.height === now.height
   return {
-    ground: part(shared(old.pieces, now.pieces, besides?.pieces), old.pieces.length, FEW.pieces), things: part(sharedThings(old, now, besides, isInPlace), old.names.length, FEW.things), far: isOneSize && !besides ? together(old.far, now.far) : 0,
+    ground: part(shared(old.pieces, now.pieces, besides?.pieces), old.pieces.length, FEW.pieces), turned: part(shared(old.turned, now.turned, besides?.turned), old.turned.length, FEW.pieces), things: part(sharedThings(old, now, besides, isInPlace), old.names.length, FEW.things), far: isOneSize && !besides ? together(old.far, now.far) : 0,
     // Usual names of scripts stand in maps that have nothing to do with each other. So they count alone for one that has nothing else, level and empty.
     words: old.pieces.length < FEW.pieces && old.names.length < FEW.things ? part(shared(old.words, now.words, besides?.words), old.words.length, FEW.words) : 0,
   }
 }
 
 /** From here on the one map came out of the other. Half of a map changed in any way leaves more, as tried on all maps of both games, and two that have nothing to do with each other have about half of it. */
-const LEAST: Alike = { ground: 0.12, things: 0.15, words: 0.2, far: 0.9 }
+const LEAST: Alike = { ground: 0.12, turned: 0.12, things: 0.15, words: 0.2, far: 0.9 }
 const isNear = (has: Alike): boolean => (Object.keys(LEAST) as (keyof Alike)[]).some(key => has[key] >= LEAST[key])
-/** A word that more maps have belongs to none of them. */
-const COMMON = 3
+/** What more maps have belongs to none of them. Gentle slopes look the same everywhere, and turned in every way all the more. */
+const COMMON = { words: 3, turned: 12 } as const
 
 /** All maps of the games that this player has */
 export class TheirMaps<T extends { readonly print: Print }> {
   private declare readonly all: readonly T[]
   constructor(all: readonly T[]) {
-    const counts = new Map<number, number>()
-    for (const { print } of all) for (const word of print.words) counts.set(word, (counts.get(word) ?? 0) + 1)
-    this.all = all.map(one => ({ ...one, print: { ...one.print, words: one.print.words.filter(word => counts.get(word)! <= COMMON) } }))
+    const rare = (what: keyof typeof COMMON): ((print: Print) => Uint32Array) => {
+      const counts = new Map<number, number>()
+      for (const { print } of all) for (const sum of print[what]) counts.set(sum, (counts.get(sum) ?? 0) + 1)
+      return print => print[what].filter(sum => counts.get(sum)! <= COMMON[what])
+    }
+    const words = rare('words'), turned = rare('turned')
+    this.all = all.map(one => ({ ...one, print: { ...one.print, words: words(one.print), turned: turned(one.print) } }))
   }
-  /** Those out of which somebody has made this one, the nearest first */
-  behind(now: Print, besides?: Print): T[] {
+  /** Those out of which somebody has made this one, the nearest first. `isTurned`: it lies the other way round there, so nothing on it is in the place where it was. */
+  behind(now: Print, besides?: Print): (T & { readonly isTurned: boolean })[] {
     return this.all.flatMap(one => {
       // Somebody may move half of a map to the east, or copy a part of it to its other end. Then it lies there as on no map of theirs, and that holds for its other editions too.
-      const isKin = besides !== undefined && isNear(alike(one.print, besides)), has = alike(one.print, now, besides, isKin)
-      return isNear(has) ? [{ one, much: has.ground + has.things + has.words + has.far }] : []
+      const isKin = besides !== undefined && isNear({ ...alike(one.print, besides), turned: 0 }), has = alike(one.print, now, besides, isKin)
+      return isNear(has) ? [{ one: { ...one, isTurned: has.turned >= LEAST.turned && has.ground < LEAST.ground && has.things < LEAST.things }, much: Math.max(has.ground, has.turned) + has.things + has.words + has.far }] : []
     }).sort((a, b) => b.much - a.much).map(({ one }) => one)
   }
 }

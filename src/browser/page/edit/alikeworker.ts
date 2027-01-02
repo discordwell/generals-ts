@@ -4,14 +4,14 @@ import { type Print, printOf, TheirMaps } from '../../../editor/alike.ts'
 import { readMap } from '../../../formats/map.ts'
 import type { Game, GameFile, Games } from '../folders.ts'
 import { isOwn } from '../mods.ts'
-import { type Printed, printArchive, type TheirMap } from './theirprints.ts'
+import { type Behind, type Printed, printArchive } from './theirprints.ts'
 
 /** First the player's games, and then maps as their files are. What is on `besides` too does not count. */
 export type ToAlike = { games: Games } | { id: number; map: Uint8Array; besides: Uint8Array | null }
-export type FromAlike = { id: number; behind: TheirMap[] } | { id: number; why: string }
+export type FromAlike = { id: number; behind: Behind[] } | { id: number; why: string }
 
 /** Another number, and the prints that lie there are made anew. */
-const FORM = 1
+const FORM = 2
 
 const done = <T>(request: IDBRequest<T>): Promise<T> => new Promise((resolve, reject) => {
   request.onsuccess = () => resolve(request.result)
@@ -47,6 +47,6 @@ self.onmessage = async ({ data }: MessageEvent<ToAlike>) => {
   }
   const { id, map, besides } = data, print = (file: Uint8Array): Print => printOf(readMap(file))
   try {
-    tell({ id, behind: (await theirs!).behind(print(map), besides ? print(besides) : undefined).map(({ game, folder }) => ({ game, folder })) })
+    tell({ id, behind: (await theirs!).behind(print(map), besides ? print(besides) : undefined).map(({ game, folder, isTurned }) => ({ game, folder, isTurned })) })
   } catch (error) { tell({ id, why: (error as Error).message }) }
 }

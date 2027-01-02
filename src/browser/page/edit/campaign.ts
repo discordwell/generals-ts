@@ -216,6 +216,7 @@ class CampaignTab implements Panel {
     }
     const lost = draft.missions.filter(({ map }) => !maps.has(map)).map(({ name }): Said => ({ file: name, line: 1, text: 'its map is no longer in this browser' }))
     const { files, mistakes } = packOfDraft(draft, maps)
+    stay.push(...await this.desk.theirSounds(files))
     this.mistakes = [...isForOthers ? stay : [], ...lost, ...draft.author === '' ? [{ file: 'By', line: 1, text: 'who has made it? Write your name.' }] : [], ...mistakes.filter(({ text }) => !/says no author/.test(text) && (lost.length === 0 || !/there is no folder/.test(text)))]
     this.draw()
     this.left.querySelector('.wrong')?.scrollIntoView({ block: 'nearest' })

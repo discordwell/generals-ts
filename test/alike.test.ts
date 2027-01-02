@@ -10,7 +10,7 @@ import type { MapData, Thing } from '../src/editor/map.ts'
 import { readMap, writeMap } from '../src/editor/mapfile.ts'
 import { startMap } from '../src/editor/start.ts'
 import { type GameMap, readMap as readFile } from '../src/formats/map.ts'
-import { printArchive, theirsIn } from '../src/browser/page/edit/theirprints.ts'
+import { printArchive, theirsIn, theirSounds } from '../src/browser/page/edit/theirprints.ts'
 import type { Files } from '../src/packs/pack.ts'
 import { Chance } from '../tools/maps/shape.ts'
 
@@ -49,6 +49,14 @@ function pasted(from: MapData, onto: MapData, part: number): Short {
   doc.do('', paste(doc.map, () => doc.newId(), copy(from, { things, areas: [] })!, [1400, 1500]).changes)
   return readFile(writeMap(doc.map))
 }
+/** With its left where its right was, or what was below on the left */
+const mirrored = (map: Short): Short => { const { ground: { width, heights } } = map; return { ...withThings(map, one => [{ ...one, x: 10 * width - one.x }]), ground: { ...map.ground, heights: heights.map((_, at) => heights[at - at % width + width - 1 - at % width]!) } } }
+const onItsSide = (map: Short): Short => { const { ground: { width, height, heights } } = map; return { ...withThings(map, one => [{ ...one, x: one.y, y: one.x }]), ground: { ...map.ground, width: height, height: width, heights: heights.map((_, at) => heights[at % height * width + Math.floor(at / height)]!) } } }
+test('a map of the game that was mirrored or turned is known, and that no changes lead to it', () => {
+  const near = (map: Short): [string, boolean][] => theirs.behind(printOf(map)).map(({ name, isTurned }) => [name, isTurned])
+  for (const make of [mirrored, onItsSide, (map: Short) => mirrored(onItsSide(map)), (map: Short) => mirrored(WAYS['one half of it made anew']!())]) assert.deepEqual(near(make(river)), [['river', true]])
+  assert.deepEqual(near(river), [['river', false]])
+})
 test('the things of a map of the game that were copied onto another one are known', () => {
   const from = readMap(fileOf('Reedwater'))
   assert.deepEqual(behind(pasted(from, fresh(3, 1), 0.5)), ['river'])
@@ -91,7 +99,13 @@ function archive(files: readonly (readonly [name: string, bytes: Uint8Array])[])
 test('a pack that somebody has put together by hand is told which of its maps are the game\'s', async () => {
   const source = archive([['maps\\reedwater\\reedwater.map', fileOf('Reedwater')], ['maps\\reedwater\\map.str', new Uint8Array(9)], ['maps\\whitehorn\\whitehorn.map', fileOf('Whitehorn')]])
   const all = new TheirMaps(await printArchive({ path: 'Maps.big', size: source.size, time: 0, source: source as File }, 'generals'))
-  const maps = new Map([['Mine/Mine.map', writeMap(fresh(5, 0.5))], ['Ford/Ford.map', fileOf('Reedwater')], ['Ford/map.str', new Uint8Array(4)]] as const)
+  const maps = new Map([['Mine/Mine.map', writeMap(fresh(5, 0.5))], ['Ford/Ford.map', fileOf('Reedwater')], ['Ford/map.str', new Uint8Array(4)], ['Broken/Broken.map', new Uint8Array(40)]] as const)
   const said = await theirsIn(maps as Files, async map => all.behind(printOf(readFile(map))))
-  assert.deepEqual(said.map(({ file, text }) => [file, /"reedwater" from Generals/.test(text)]), [['maps/Ford/Ford.map', true]])
+  assert.deepEqual(said.map(({ file, text }) => [file, /"reedwater" from Generals/.test(text)]), [['maps/Ford/Ford.map', true], ['maps/Broken/Broken.map', false]], 'one that nobody can read does not hide the others')
+})
+test('a voice out of the game is told, and one of his own of the same length is not', async () => {
+  const voice = Uint8Array.from({ length: 3000 }, (_, n) => n * 7), own = voice.map((byte, n) => n === 2999 ? byte ^ 1 : byte), source = archive([['data\\audio\\speech\\one.wav', voice], ['data\\audio\\two.wav', new Uint8Array(3000)]])
+  const big = (path: string) => ({ path, size: source.size, time: 0, source: source as File }), files = new Map([['assets/mine.wav', own], ['assets/hello.wav', voice], ['assets/picture.png', voice]]) as Files
+  for (const path of ['ZH_Generals/SpeechGerman.big', 'AudioZH.big']) assert.deepEqual((await theirSounds(files, [[big(path)], null])).map(({ file }) => file), ['assets/hello.wav'], path)
+  assert.deepEqual(await theirSounds(files, [[big('!AnotherMod.big')]]), [], 'what somebody has put there himself is his')
 })

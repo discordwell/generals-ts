@@ -10,12 +10,12 @@ import { namesOf, rename, textOf } from '../../../editor/names.ts'
 import { groupOf } from '../../../editor/people.ts'
 import { type Start, startMap } from '../../../editor/start.ts'
 import { writeZip } from '../../../formats/zip.ts'
-import { unpackFile } from '../../../packs/pack.ts'
+import { type Files, type Said, unpackFile } from '../../../packs/pack.ts'
 import { saveFile } from '../../desktop-page.ts'
 import { PackPlace } from '../packs.ts'
 import type { Link } from '../../link.ts'
 import { type Games, NAMES } from '../folders.ts'
-import type { TheirMap } from './theirprints.ts'
+import { type TheirMap, theirSounds } from './theirprints.ts'
 import { type Answer, type Desk, folderOf, inUse, type Origin, type Panel, type PanelKind, type Whose } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
 import { newMap } from '../../../editor/newmap.ts'
@@ -249,8 +249,8 @@ export class Editor implements Desk {
     let origin: Origin | null = on.isOfGame ? { ...on, isHere: true } : null
     if (!origin) {
       const behind = await theirs.behind(file), [nearest] = behind
-      for (const { folder } of behind) {
-        const found = await this.mapOfGame(folder)
+      for (const { folder, isTurned } of behind) {
+        const found = isTurned ? null : await this.mapOfGame(folder)
         if (!found) continue
         const { ground } = readMap(found.bytes, [], this.isGenerals)
         if (ground.width !== width || ground.height !== height) continue // Changes are those of a map that has kept its size.
@@ -264,6 +264,7 @@ export class Editor implements Desk {
     const [other] = await theirs.behind(file, origin.bytes)
     return { origin, stays: other ? stays(other) : '' }
   }
+  theirSounds(files: Files): Promise<Said[]> { return theirSounds(files, [this.games.zeroHour, this.games.generals]) }
   async openMap(id: string, tab: PanelKind | null = this.panel?.kind ?? null): Promise<void> {
     const map = (await this.shelf?.all())?.find(one => one.id === id)
     if (!map) return this.say('That map is no longer in this browser.', true)
