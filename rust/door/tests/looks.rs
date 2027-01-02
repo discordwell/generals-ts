@@ -440,3 +440,43 @@ fn a_third_one_cannot_tell_them_apart_either() {
     // Its own side knows.
     assert!(told(&door, &w, all[0], 1) != told(&door, &w, all[1], 1) && told(&door, &w, all[2], 1) != told(&door, &w, all[3], 1))
 }
+
+/// Marks at a barrel are there for everybody, in three steps and never as a number. That somebody has just come out of a tunnel would tell an enemy of the tunnel. And no sum knows of either: a picture throws nobody out of a room.
+#[test]
+fn what_somebody_has_been_through_is_told_to_others_as_far_as_they_see_it_and_to_no_sum() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let (mut w, all) = game(order, &["Tank", "Car", "Spy"]);
+        let [tank, car, spy] = all[..] else { unreachable!() };
+        w.now_nobody(|w| (1..3).for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player)));
+        let mut door = Door::new(&mut w);
+        let mut told = |w: &mut World| {
+            door.look(w);
+            let row = door.world.things.iter().position(|row| row.id == w.number(tank)).unwrap();
+            [1, 2]
+                .map(|player| seen::rowOf(&door.world, row, player, 0))
+                .map(|row| (row[seen::F::LEVEL] >> 2, row[seen::F::MARKS] & seen::M::TUNNEL as i32 != 0))
+        };
+        assert_eq!(told(&mut w), [(0, false); 2]);
+        let sums: Vec<u64> = (0..4).map(|share| w.sum_of_share(share, 4)).collect();
+        w.now(tank, |w| {
+            Stories::leftTunnel(w, tank);
+            Stories::shot(w, tank, spy);
+            (0..5).for_each(|_| Stories::shot(w, tank, car))
+        });
+        assert_eq!(told(&mut w), [(2, true), (2, false)], "{order:?}");
+        w.now(tank, |w| {
+            Stories::shot(w, tank, car);
+            Stories::mark(w, tank, object::told::CRUSHED)
+        });
+        let now = (3 | object::told::CRUSHED) as i32;
+        assert_eq!(told(&mut w), [(now, true), (now, false)]);
+        assert_eq!(sums, (0..4).map(|share| w.sum_of_share(share, 4)).collect::<Vec<_>>());
+        // Whoever comes late has it with the state.
+        let mut state = Vec::new();
+        xfer::State::put(w.the::<Stories>(), &mut state);
+        w.put(Stories::default());
+        assert_eq!(told(&mut w), [(0, false); 2]);
+        xfer::State::take(w.the_mut::<Stories>(), &mut &state[..]).unwrap();
+        assert_eq!(told(&mut w), [(now, true), (now, false)])
+    }
+}

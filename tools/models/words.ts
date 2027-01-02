@@ -7,6 +7,7 @@ import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName, stillOn, w
 import { type Drawn, keyOf, OUTFIT_BITS, RANKS, wornBy } from '../../src/formats/traits.ts'
 import { sharesOf } from '../../src/formats/traitstable.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
+import { calledWith } from './table.ts'
 
 /** What may not be, what could be better, and how it is */
 interface Words { bad: string[]; odd: string[]; good: string[] }
@@ -165,9 +166,9 @@ function isMissing({ traits, meshes }: OwnModel, part: string): boolean {
 }
 function lookAtTraits({ traits }: OwnModel, { odd, good }: Words): void {
   const ranks = Array.from({ length: RANKS }, (_, rank) => sharesOf(traits, rank)), say = (part: number): string => (part > 0.999 ? 'everybody' : part === 0 ? 'nobody' : `one in ${+(1 / part).toFixed(1)}`)
-  const all = traits.map(({ name, movements }) => ({ name, movements, parts: ranks.map(shares => shares.get(name)!) }))
-  if (all.length > 0) good.push(`No two quite alike: ${all.map(({ name, movements, parts }) => `${name} ${parts.every(part => part === parts[0]) ? say(parts[0]!) : `by rank ${parts.map(say).join(', ')}`}${movements ? ` and moves by ${movements}` : ''}`).join('; ')}.`)
-  for (const { name, parts } of all) if (parts.at(-1) === 0 || parts[0]! > 0.999) odd.push(parts[0] === 0 ? `Nobody ever has ${name}.` : `Everybody has ${name}: a mesh without a letter says the same.`)
+  const all = traits.map(({ name, movements, when }) => ({ name, movements, when, parts: ranks.map(shares => shares.get(name)!) }))
+  if (all.length > 0) good.push(`No two quite alike: ${all.map(({ name, movements, when, parts }) => `${calledWith({ name, when })} ${parts.every(part => part === parts[0]) ? say(parts[0]!) : `by rank ${parts.map(say).join(', ')}`}${movements ? ` and moves by ${movements}` : ''}`).join('; ')}.`)
+  for (const { name, when, parts } of all) if (parts.at(-1) === 0 || (parts[0]! > 0.999 && when.length === 0)) odd.push(parts[0] === 0 ? `Nobody ever has ${name}.` : `Everybody has ${name}: a mesh without a letter says the same.`)
 }
 /** The most triangles that one thing can show, and with which traits: of each letter one, and no two that do not go together. */
 export function heaviest({ meshes, traits }: Pick<OwnModel, 'meshes' | 'traits'>): { triangles: number; worn: string[] } {

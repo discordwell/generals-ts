@@ -5,7 +5,7 @@ import { KindOfType, looksOf, type Object as Thing, outfitOfNumber } from '../sr
 import { fitOwnModel, type OwnMesh, type Theirs } from '../src/formats/ownmodel.ts'
 import { type Drawn, OUTFITS, outfitWith, settle, type Trait, traitOf, traitsIn, withoutLetter, wornBy } from '../src/formats/traits.ts'
 
-const trait = (key: string, name = key, more: Partial<Trait> = {}): Trait => ({ name, letter: key[0]!, number: Number(key.slice(2)), shares: [], needs: [], excludes: [], movements: '', when: [], ...more })
+const trait = (key: string, name = key, more: Partial<Trait> = {}): Trait => ({ name, letter: key[0]!, number: Number(key.slice(2)), shares: [], needs: [], excludes: [], movements: '', when: [], steps: '', ...more })
 
 /** How often each pair of them comes together among these outfits, for as often as it should: the worst one, over what chance may do */
 function worst(traits: readonly Drawn[], outfits: number[]): string {

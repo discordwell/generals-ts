@@ -151,6 +151,14 @@ nobody exchanges what he has.
 | In the table | It is seen while | Who knows it |
 |---|---|---|
 | `when: "parked"` | it stands in its place on an airfield or a carrier, for five seconds by now, and has no order, no blow and no repair | its own side and who watches see it go with the order, everybody else when the plane goes or its flames light |
+| `shot: "1, 3, 6"` | it has shot so many vehicles, aircraft and houses that shoot. Soldiers do not count: some tanks would have all their marks within a minute. Three meshes of one letter are three steps, and the next one takes the place of the last. One number alone, `shot: 3`, holds from there on. Without `often` everybody has them | everybody knows of the steps 1, 3 and 6, and of no number between them |
+| `when: "healed"` | it was really damaged once and is well again | everybody |
+| `when: "built"` | the dozer or the worker has finished a building | everybody |
+| `when: "housed"` | he has been in a house that belongs to nobody, and has left it | everybody |
+| `when: "crushed"` | it has driven over a parked car | everybody |
+| `when: "hijacked"` | it was taken by a hijacker | everybody |
+| `when: "tunnel"` | he has come out of a tunnel in the last two minutes | his own side and who watches: an enemy would learn that there is a tunnel |
+| `has: "UPGRADE"` | it has this upgrade, or its player has | his own side. An enemy only where the game itself shows another weapon for it; for a part that the game shows with an upgrade `part` is the better word |
 | `part: "!BURNERFX01"` | this part of the game's own model is not shown; without the `!` while it is; of several with commas one is enough | everybody, for it is what the game shows |
 | `stood: 60` | it has done nothing for so many seconds: no step, no turn, no shot, no other movement. 1 to 599 | everybody, but the seconds count from when he has it in sight, as with snow on a hull: nobody learns how long it stood there before. Out of sight and back it has stood on |
 | `when: "snow"` | it is winter on the map, as in the pictures of ours for snow | everybody |
@@ -158,6 +166,8 @@ nobody exchanges what he has.
 
 - **It goes at once and comes back late,** so nothing flickers that goes by a flash, and nobody is told that a unit sleeps which has something to do.
 - **Nobody learns from it what he could not see before.** Whatever a condition says beyond that is for the thing's own side alone.
+- **What a thing has been through stands beside the rules,** in `src/engine/stories.ts` and `rust/object/src/stories.rs`: a few bits for each, noted where it happens, the same on every machine. No rule reads them and no sum knows them, so a picture throws nobody out of a room. A saved game has them in a block of its own, which the original passes over, and whoever comes late gets them
+  with the state. In a match that a machine plays for all ([seen-only.md](seen-only.md)) they stand above the rank in the row of a thing, and only when they change. In a recording they come about again. A wreck does not have them, nor has who disguises himself.
 - **One list of them:** `src/formats/conditions.ts` has the names and says who answers: the engine, which looks at the thing (`src/engine/conditions.ts`) and puts a bit for each question of its model into its row, or the crate that draws, which has it anyway. No rule hears of any of it.
 - `check.ts` shows such a trait once behind the movements, as it is while its condition holds, and `forty.ts KIND "shade"` does so for forty.
 

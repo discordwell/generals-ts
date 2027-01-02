@@ -109,6 +109,7 @@ impl TunnelContain {
         },
         onRemoving: |w, this, rider| {
             OpenContain::onRemoving(w, this, rider);
+            Stories::leftTunnel(w, rider);
             backIntoWorld(w, this, rider);
             w[rider].m_safeOcclusionFrame = w.getFrame() + Object::getTemplate(w, rider).m_occlusionDelay;
             OpenContain::doUnloadSound(w, this)

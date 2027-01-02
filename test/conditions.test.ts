@@ -11,7 +11,7 @@ test('a parked plane wakes with its order for its own side and who watches, and 
   G.TheGameLogic = { getFrame: () => frame } as never
   const sleeps = (it: Thing, viewer: 'ally' | 'enemy' | 'watcher'): boolean => {
     G.ThePlayerList = { getLocalPlayer: () => ({ isPlayerActive: () => viewer !== 'watcher', getDefaultTeam: () => viewer }) } as never
-    return answersOf(it, [{ name: 'parked' }]) === 1
+    return answersOf(it, [{ name: 'parked', value: '' }]) === 1
   }
   const seen = (['ally', 'enemy', 'watcher'] as const).map(viewer => {
     Object.assign(plane, { x: 0, health: 100, isIdle: true })

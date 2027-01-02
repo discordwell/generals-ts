@@ -23,7 +23,7 @@ import {
   CanAttackResult, CommandSourceType, ConvertDurationFromMsecsToFrames, Coord3D, type DamageFX, DamageInfo, type DamageInfoInput, DamageType, DisabledType, DistanceCalculationType, type FieldParse, G, GameClientRandomValue,
   GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
   ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystem, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
-  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Pro, isHeatOnWalls,
+  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Pro, isHeatOnWalls, isParkedCar, markStory, TOLD,
 } from './all.ts'
 
 const fround = Math.fround
@@ -164,6 +164,7 @@ export class ActiveBody extends BodyModule {
 
   setCorrectDamageState(): void {
     this.m_curDamageState = calcDamageState(this.m_currentHealth, this.m_maxHealth)
+    if (this.m_curDamageState === BodyDamageType.BODY_REALLYDAMAGED) markStory(this.getObject()!, TOLD.HURT)
 
     if (this.m_curDamageState === BodyDamageType.BODY_RUBBLE && this.getObject()!.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
       let rubbleHeight = this.getObject()!.getTemplate()!.getStructureRubbleHeight()
@@ -489,6 +490,7 @@ export class ActiveBody extends BodyModule {
       if (this.m_currentHealth <= 0 && this.m_prevHealth > 0) {
         // Give our killer credit for killing us, if there is one.
         if (damager) damager.scoreTheKill(obj)
+        if (damager && damageInfo.in.m_damageType === DamageType.DAMAGE_CRUSH && isParkedCar(obj)) markStory(damager, TOLD.CRUSHED)
 
         obj.onDie(damageInfo)
       }

@@ -21,7 +21,7 @@
 import {
   CommandSourceType, type CreateModuleInterface, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK,
   type Module, ModuleInterfaceType, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, OpenContain, OpenContainModuleData, type Player, Relationship, StaticNameKey,
-  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS, Pro, ObjectStatusTypes, type TunnelTracker, netsInOne,
+  type Thing, UpdateSleepTime, type Xfer, ref, refTo, RTS, Pro, ObjectStatusTypes, type TunnelTracker, netsInOne, noteTunnel,
 } from './all.ts'
 
 const fround = Math.fround
@@ -192,6 +192,7 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   override onRemoving(obj: Object | null): void {
     super.onRemoving(obj)
+    noteTunnel(obj!)
 
     // object is no longer held inside a garrisoned building
     obj!.clearDisabled(DisabledType.DISABLED_HELD)

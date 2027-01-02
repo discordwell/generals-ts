@@ -24,7 +24,7 @@ import {
   GarrisonContain_GARRISON_POINT_REALLY_DAMAGED, GarrisonContain_MAX_GARRISON_POINTS, GarrisonContain_MAX_GARRISON_POINT_CONDITIONS, GarrisonContain_SEARCH_FOR_REMOVE, INI, KindOfType,
   LOGICFRAMES_PER_SECOND, Large, MAKE_KINDOF_MASK, MAKE_OBJECT_STATUS_MASK, Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
   type Object, ObjectID, ObjectStatusTypes, OpenContain, OpenContainModuleData, PathfindLayerEnum, type Player, Relationship, Sin, StaticNameKey, TEAM_ID_INVALID, type Team, type Thing, type ThingTemplate,
-  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS,
+  TimeOfDay, UpdateSleepTime, Vector3, type Weapon, WeaponBonusConditionType, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, markStory, TOLD,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1083,6 +1083,7 @@ export class GarrisonContain extends OpenContain {
 
   override onRemoving(obj: Object | null): void {
     super.onRemoving(obj)
+    if (this.m_originalTeam?.m_team?.getControllingPlayer()?.isPlayableSide() === false) markStory(obj!, TOLD.HOUSED)
 
     if (this.isEnclosingContainerFor(obj)) {
       // first remove the object from any garrison fire point if it's at one

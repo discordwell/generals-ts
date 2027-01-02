@@ -94,6 +94,16 @@ test('what waits for something keeps its lot, and the row of a thing is asked fo
   assert.deepEqual(['when: "asleep"', 'when: "part"', 'parked: "yes"', 'part: "two words"', 'part: ""'].map(said => readTraitsTable(`traits: { man_a: { hat: { mesh: "c:2", ${said} } } }`).mistakes.length), [1, 1, 1, 1, 1])
 })
 
+test('three marks for what it has shot have one lot together, and each waits for a step of its own', () => {
+  const marks = ['hull', 'm:1/3 one', 'm:2/3 two', 'm:3/3 three', 'b:1/4 load'], of = (said: string): Drawn[] => byTable({ meshes: [], traits: traitsIn(marks), brings: [], asks: [] }, linesFor(readTraitsTable(`traits: { tank: { marks: { mesh: "m", ${said} } } }`).table, 'tank')).traits
+  const traits = of('shot: "1, 3, 6"'), half = of('shot: "1, 3, 6", often: "1 in 2"')
+  assert.deepEqual(traits.filter(({ letter }) => letter === 'm').map(({ when, from, ends }) => [when[0]?.value, from, ends[3]]), [['1-3', 0, 2 ** 31], ['3-6', 0, 2 ** 31], ['6', 0, 2 ** 31]])
+  for (let outfit = 0; outfit < 1000; outfit++) for (const [all, most] of [[traits, [3]], [half, [0, 3]]] as const) assert.ok(most.includes(wornBy(outfit, all).filter(({ letter }) => letter === 'm').length as never))
+  assert.ok(Math.abs(sharesOf(half).get('marks 2')! * 2 - 1) < 0.05)
+  assert.throws(() => of('shot: "1, 3"'), /3 meshes, and shot has 2 steps/)
+  assert.deepEqual(['shot: "1, 2"', 'shot: 3', 'when: "healed, tunnel"', 'has: "Upgrade_Something"'].map(said => readTraitsTable(`traits: { tank: { a1: { mesh: "m:1", ${said} } } }`).mistakes.length), [1, 0, 0, 0])
+})
+
 test('what is wrong in the table is said with its line, and the rest counts', () => {
   const { table, mistakes } = readTraitsTable(`kinds: { men: "men, man_a", others: "ghost" },
 traits: {

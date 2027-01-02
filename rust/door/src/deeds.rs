@@ -201,6 +201,10 @@ pub fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     });
     bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (kind.jet.is_some_and(|jet| !w[jet].m_enginesOn) as u32) << 24
 }
+/// A plane that has something to do: in its place on the ground nobody sees that yet.
+pub(crate) fn hasOrder(w: &W, object: Obj, kind: &Kind) -> bool {
+    kind.jet.is_some() && w[object].m_ai.is_some_and(|ai| !AIInterface::isIdle(w, ai))
+}
 /// The slot that is in hand, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
 pub fn weapons(w: &World, object: Obj) -> [u32; 16] {
     let (mut to, set) = ([0; 16], &w[object].m_weaponSet);

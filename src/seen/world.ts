@@ -28,6 +28,10 @@ export const M = {
   SHOT: 128,
   /** Disabled, in four ways that can be seen. */
   OFF: 256,
+  /** For its own side: he has come out of a tunnel a short while ago. */
+  TUNNEL: 512,
+  /** For its own side: a plane has an order, also while it stands in its place. */
+  ORDERED: 1024,
 } as const
 
 export class World {
@@ -60,6 +64,7 @@ export class World {
   /** Of 1. */
   health = new Float32Array(0)
   built = new Uint8Array(0)
+  /** Its rank in the two lowest bits, and above them what is seen of what it has been through: the first six bits of TOLD (src/engine/stories.ts) */
   level = new Uint8Array(0)
   /** What of it is burning, open, firing ...: 128 bits. */
   conditions = new Uint32Array(0)

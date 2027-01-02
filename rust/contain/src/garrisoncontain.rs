@@ -614,6 +614,9 @@ impl GarrisonContain {
         // extend base class
         OpenContain::onRemoving(w, this.up(), obj);
         let structure = owner(w, this.up());
+        if w[this].m_originalTeam.is_some_and(|team| !w[Team::getControllingPlayer(w, team)].m_isPlayableSide) {
+            Stories::mark(w, obj, told::HOUSED)
+        }
         if Contain::isEnclosingContainerFor(w, this.up(), obj) {
             // first remove the object from any garrison fire point if it's at one
             Self::removeObjectFromGarrisonPoint(w, this, obj)

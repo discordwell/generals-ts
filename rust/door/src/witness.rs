@@ -32,7 +32,7 @@ pub fn lie(w: &World, door: &Door, i: usize, player: u8, row: &Row) -> Option<&'
     } else if look.m_kindof.test(KindOfType::KINDOF_FS_FAKE) || look.m_displayName != template.m_displayName {
         return Some("it is not what it seems to be");
     }
-    if row[F::LEVEL] != me.m_experienceTracker.m_currentLevel.0 {
+    if row[F::LEVEL] & 3 != me.m_experienceTracker.m_currentLevel.0 {
         return Some("its rank is another");
     }
     let body = me.m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).map(|body| &w[body]).filter(|body| body.m_maxHealth > 0.0);

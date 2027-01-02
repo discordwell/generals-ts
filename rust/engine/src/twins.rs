@@ -102,6 +102,8 @@ mod more {
     pub const TIMER: u32 = 1024;
     /// Of whoever goes in a formation: its number. There is an F beside him.
     pub const FORMATION: u32 = 2048;
+    /// Of whoever has been through something that is seen of it: what (`told` in rust/object/src/stories.rs)
+    pub const STORY: u32 = 4096;
 }
 
 /// What the page knows of a thing.
@@ -508,6 +510,10 @@ fn moreOfAll(w: &World, object: Obj, kind: &Kind, isMine: bool, more: &mut Vec<u
     }
     if w[object].m_formationID != FormationID::NO_FORMATION_ID {
         put(more::FORMATION, &[w[object].m_formationID.0 as u32])
+    }
+    let story = w.the::<Stories>().of(object, w.number(object), w.frame);
+    if story != 0 {
+        put(more::STORY, &[story as u32])
     }
 }
 /// For the lines on the ground that W3DWaypointBuffer draws

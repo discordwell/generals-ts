@@ -2,7 +2,7 @@
 // windows, the pointer and the picture stand over them as in any game, and no rule of the game runs here. docs/seen-only.md
 
 import {
-  ActiveBodyModuleData, CONSTRUCTION_COMPLETE, Coord3D, DisabledType, G, KindOfType, Locomotor_LocoFlag, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, PhysicsTurningType, type Player, ProductionType, Relationship, type ThingTemplate,
+  ActiveBodyModuleData, CONSTRUCTION_COMPLETE, Coord3D, DisabledType, G, KindOfType, Locomotor_LocoFlag, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, PhysicsTurningType, type Player, ProductionType, Relationship, type ThingTemplate, TOLD,
 } from '../engine/all.ts'
 import { Eyes } from '../rust/eyes.ts'
 import { fogWord } from '../rust/fog.ts'
@@ -26,7 +26,7 @@ import { Out } from './out.ts'
 const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21,
   DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Bits and places in NOTE.MORE: `more` in twins.rs */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, EXECUTED = 16, LANDS = 32, HUNTED = 64, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048, AT_TASK = 1, AT_LANDS = 2, AT_HUNTED = 3, AT_EXECUTED = 4, AT_DIES = 5, AT_TIMER = 6, AT_FORMATION = 8, AT_WAY = 9
+const TASK = 1, SPAWNED = 2, SLAVER = 4, EXECUTED = 16, LANDS = 32, HUNTED = 64, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048, STORY = 4096, AT_TASK = 1, AT_LANDS = 2, AT_HUNTED = 3, AT_EXECUTED = 4, AT_DIES = 5, AT_TIMER = 6, AT_FORMATION = 8, AT_WAY = 9
 /** Behind the words of his way */
 const OF_TASK = 10, OF_SLAVER = 11, OF_BOMBED = 12, OF_SPAWNED = 13
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
@@ -41,6 +41,11 @@ const PITCHES = 64
 
 /** What part of its health a thing has: a host tells it in finer steps to those on its side, and to whoever watches. `reader`: for whom the letters are, a player's number or WATCHER. */
 export const healthOf = (row: Int32Array, reader: number, isOnHisSide: boolean): number => row[F.HEALTH]! / (isOnHisSide || reader === WATCHER ? WHOLE : BAR)
+
+/** F.LEVEL has the rank in these bits, and above them what is seen of what it has been through. What his own side alone may know of that stands in the marks. */
+const RANK = 3
+const storyIn = (row: Int32Array): number => (row[F.LEVEL]! >> 2) | (row[F.MARKS]! & M.TUNNEL ? TOLD.TUNNEL : 0) | (row[F.MARKS]! & M.ORDERED ? TOLD.ORDERED : 0)
+const NO_MORE = new Int32Array(0)
 
 const SPEEDS = 32, CLIMBS = 8, TURNS = 2 * Math.PI
 /** The bar over somebody else's has so many steps (src/seen/row.ts). */
@@ -522,9 +527,9 @@ export class LetterTwins {
         mask |= TEAM
         this.team(owner)
       }
-      if (isNew || row[F.LEVEL] !== before![F.LEVEL]) {
+      if (isNew || (row[F.LEVEL]! ^ before![F.LEVEL]!) & RANK) {
         mask |= LEVEL
-        out.int(row[F.LEVEL]!)
+        out.int(row[F.LEVEL]! & RANK)
       }
       if (isNew || state || row[F.BUILT] !== before![F.BUILT]) {
         mask |= BUILT
@@ -570,10 +575,10 @@ export class LetterTwins {
         mask |= WEAPONS
         out.all(weapons)
       }
-      const more = this.note(puppet, NOTE.MORE)
-      if (more && more.length >= OF_SPAWNED + more[AT_WAY]!) {
+      const few = this.note(puppet, NOTE.MORE), more = few ?? puppet.notes[NOTE.MORE] ?? null, isWhole = more !== null && more.length >= OF_SPAWNED + more[AT_WAY]!, story = storyIn(row)
+      if ((few && isWhole) || story !== (isNew ? 0 : storyIn(before!))) {
         mask |= MORE
-        this.more(more)
+        this.more(isWhole ? more : NO_MORE, story)
       }
       const boxes = this.note(puppet, NOTE.BOXES)
       if (boxes) {
@@ -699,8 +704,8 @@ export class LetterTwins {
   }
 
   /** `more` in twins.rs. */
-  private more(words: Int32Array): void {
-    const { out } = this, has = words[0]!, way = words[AT_WAY]!, who = (at: number): void => out.int(this.whom(words[at + way]!))
+  private more(words: Int32Array, story: number): void {
+    const { out } = this, has = (words[0] ?? 0) | (story === 0 ? 0 : STORY), way = words[AT_WAY] ?? 0, who = (at: number): void => out.int(this.whom(words[at + way]!))
     out.int(has)
     if (has & TASK) {
       out.int(words[AT_TASK]!)
@@ -718,6 +723,7 @@ export class LetterTwins {
     }
     if (has & TIMER) out.all(words.subarray(AT_TIMER, AT_TIMER + 2))
     if (has & FORMATION) out.int(words[AT_FORMATION]!)
+    if (has & STORY) out.int(story)
     if (has & WAY) {
       out.all([1, way / 2])
       for (let at = AT_WAY + 1; at < OF_TASK + way; at += 2) out.place(words[at]!, words[at + 1]!, G.TheTerrainLogic!.getGroundHeight(words[at]!, words[at + 1]!))

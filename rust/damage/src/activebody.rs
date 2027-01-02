@@ -114,6 +114,9 @@ impl ActiveBody {
     fn setCorrectDamageState(w: &mut Now, obj: Obj, this: Idx<ActiveBody>) {
         let state = calcDamageState(w, w[this].m_currentHealth, w[this].m_maxHealth);
         w[this].m_curDamageState = state;
+        if state == BodyDamageType::BODY_REALLYDAMAGED {
+            Stories::mark(w, obj, told::HURT)
+        }
         if state == BodyDamageType::BODY_RUBBLE && Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) {
             // It is only as high as its rubble now, and the path finder has to know, as rubble pathfinds differently.
             becomeRubble(w, obj);
@@ -392,7 +395,10 @@ impl ActiveBody {
             if w[this].m_currentHealth <= 0.0 && w[this].m_prevHealth > 0.0 {
                 // Give our killer credit for killing us, if there is one.
                 if let Some(damager) = damager {
-                    Object::scoreTheKill(w, damager, obj)
+                    Object::scoreTheKill(w, damager, obj);
+                    if damageInfo.in_.m_damageType == DamageType::DAMAGE_CRUSH && isParkedCar(w, obj) {
+                        Stories::mark(w, damager, told::CRUSHED)
+                    }
                 }
                 Object::onDie(w, obj, damageInfo)
             }

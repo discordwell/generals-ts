@@ -1,6 +1,6 @@
 //! The running engine as a `seen::World`: what there is in this frame, as whoever sees it sees it. It reads the rows, and no rule knows of it.
 
-use crate::deeds::{Kind, kindOf};
+use crate::deeds::{Kind, hasOrder, kindOf};
 use crate::heard::Heard;
 use crate::notes;
 use crate::outfits::Outfits;
@@ -604,7 +604,9 @@ fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, door: &Door, passed: i32) -
         .m_containedBy
         .and_then(|holder| w[holder].m_contain)
         .map_or(0, |contain| if ContainModuleInterface::isEnclosingContainerFor(w, contain, it) { M::INSIDE } else { M::RIDES });
-    let marks = twin.marks | mark(hides, if isFound { M::FOUND } else { M::HIDDEN }) | mark(isDead, M::DEAD) | mark(me.isDisabled(), M::OFF) | carried;
+    let story = if disguise.is_some() { 0 } else { w.the::<Stories>().of(it, twin.id, w.getFrame()) };
+    let own = mark(story & told::TUNNEL != 0, M::TUNNEL) | mark(hasOrder(w, it, &twin.kind), M::ORDERED);
+    let marks = twin.marks | own | mark(hides, if isFound { M::FOUND } else { M::HIDDEN }) | mark(isDead, M::DEAD) | mark(me.isDisabled(), M::OFF) | carried;
 
     let at = me.getPosition();
     let high = Object::getHeightAboveTerrain(w, it);
@@ -672,7 +674,7 @@ fn rowOf(w: &W, it: Obj, twin: &Twin, was: &mut Was, door: &Door, passed: i32) -
         climb,
         health,
         built: percent.clamp(0, 101) as u8,
-        level: me.m_experienceTracker.m_currentLevel.0 as u8,
+        level: me.m_experienceTracker.m_currentLevel.0 as u8 | (story & told::OPEN) << 2,
         conditions: halves(knows),
         seemsConditions: halves(seems & door.pictures[seemsLook as usize]),
         task: me.m_ai.map_or(0, |ai| w[ai].m_stateMachine.m_currentState as u16),

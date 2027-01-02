@@ -43,6 +43,7 @@ mod specialpowermodule;
 mod specialpowerupdatemodule;
 mod statemachine;
 mod stealthupdate;
+mod stories;
 mod team;
 mod turretai;
 mod upgrademodule;
@@ -91,6 +92,7 @@ pub use specialpowermodule::*;
 pub use specialpowerupdatemodule::*;
 pub use statemachine::*;
 pub use stealthupdate::*;
+pub use stories::*;
 pub use team::*;
 pub use turretai::*;
 pub use upgrademodule::*;
@@ -126,6 +128,8 @@ pub mod ones {
     pub const LARGE: usize = 30;
     pub const THE_AI: usize = 31;
     pub const PRO_RULES: usize = 40;
+    /// What is seen of what a thing has been through: no rule asks for it.
+    pub const STORIES: usize = 41;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {

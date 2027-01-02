@@ -22,7 +22,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128, WAY = 256, BOMB = 512, TIMER = 1024, FORMATION = 2048, STORY = 4096
 export const LANDS = 32, HUNTED = 64, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
@@ -44,6 +44,7 @@ function pushTrees(this: Thing): void {
   G.TheGameClient!.notifyTerrainObjectMoved(this)
 }
 export function beTwin(thing: Thing): void {
+  thing.m_toldStory = 0
   thing.setTriggerAreaFlagsForChangeInPosition = pushTrees
   thing.setTeam = leaveTeam
   thing.updateUpgradeModules = nothing // Its upgrades are done in Rust, which says what is seen of them. At a promotion the page would put a second gun on somebody else's helicopter.
@@ -431,6 +432,7 @@ export function readMore(words: Words, thing: Thing): void {
     if (timer) Object.assign(timer, { m_nextCreationFrame: next, m_timerStartedFrame: since })
   }
   thing.m_formationID = (has & FORMATION ? words.int : FormationID.NO_FORMATION_ID) as FormationID
+  thing.m_toldStory = has & STORY ? words.int : 0
   noteWay(thing, (has & WAY) !== 0 && words.int === 1, has & WAY ? Array.from({ length: words.int }, () => words.coord()) : [])
 }
 

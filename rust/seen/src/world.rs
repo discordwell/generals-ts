@@ -28,6 +28,10 @@ pub mod M {
     pub const SHOT: u16 = 128;
     /// Disabled, in four ways that can be seen.
     pub const OFF: u16 = 256;
+    /// For its own side: he has come out of a tunnel a short while ago.
+    pub const TUNNEL: u16 = 512;
+    /// For its own side: a plane has an order, also while it stands in its place.
+    pub const ORDERED: u16 = 1024;
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -58,6 +62,7 @@ pub struct Thing {
     /// Of 1.
     pub health: f32,
     pub built: u8,
+    /// Its rank in the two lowest bits, and above them what is seen of what it has been through: `told::OPEN` of rust/object/src/stories.rs
     pub level: u8,
     /// What of it is burning, open, firing ...: 128 bits.
     pub conditions: [u32; 4],

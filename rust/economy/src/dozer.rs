@@ -582,6 +582,7 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     goal.m_modelCondition.clear_BitFlags(awaiting());
     goal.m_modelCondition.clear_BitFlags(beingBuilt());
     goal.m_constructionPercent = CONSTRUCTION_COMPLETE;
+    Stories::mark(w, dozer, told::BUILT);
     // it may have been shot at, and that is seen from now on
     if let Some(body) = Object::getActiveBody(w, goalObject) {
         ActiveBody::evaluateVisualCondition(w, goalObject, body)

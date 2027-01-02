@@ -27,7 +27,7 @@ import {
   type MultiIniFieldParse, NameKeyType, type Object, ObjectID, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PartitionFilterPossibleToAttack, PartitionFilterRelationship,
   PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PATHFIND_CELL_SIZE_F, type Player, PlayerType, RadarEventType, ref,
   refTo, sqr, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, StaticNameKey, type Thing, type ThingTemplate, UpdateSleepTime, Vector3, WeaponSetType,
-  WWMath, type Xfer, XferType, RTS, Pro, wayOutOfSite,
+  WWMath, type Xfer, XferType, RTS, Pro, wayOutOfSite, markStory, TOLD,
 } from './all.ts'
 
 const fround = Math.fround
@@ -316,6 +316,7 @@ class DozerActionDoActionState extends State {
             ))
 
             goalObject.setConstructionPercent(CONSTRUCTION_COMPLETE)
+            markStory(dozer, TOLD.BUILT)
 
             // now that we're done with construction we evaluate the visual condition of
             // the object since while under construction visual changes due to damage state

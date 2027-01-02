@@ -20,7 +20,7 @@ import { asAddresses } from './beside.ts'
 import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
 import type { Cell, ShowOrder } from './show.ts'
 import { ShowPage } from './showpage.ts'
-import { calledWith, TABLE, tableIn, traitsFor, waitsForRow } from './table.ts'
+import { allSo, calledWith, shownAt, stepsIn, TABLE, tableIn, traitsFor, waitsForRow } from './table.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, otherLetters, outfitsToSee, type Place, wordsOn } from './words.ts'
 
@@ -132,7 +132,9 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
 
   // What waits for something is seen here, and nowhere else.
-  for (const { outfit, worn } of OUTFITS.filter(({ worn }, at) => at > 0 || worn.some(({ when }) => when.length > 0))) poses.push({ ...(poses[1] ?? poses[0]!), what: worn.map(calledWith).join(' '), outfit, answers: 1 })
+  for (const { outfit, worn } of OUTFITS.filter(({ worn }, at) => at > 0 || worn.some(({ when }) => when.length > 0))) for (let step = 0; step < stepsIn(worn); step++) {
+    poses.push({ ...(poses[1] ?? poses[0]!), what: shownAt(worn, step).map(calledWith).join(' '), outfit, answers: allSo(lines.traits ?? [], step) })
+  }
 
   const isSoldier = theirs.parts.some(({ isSkin }) => isSkin)
   /** From the side and from above, its middle and how large it can be in the picture */

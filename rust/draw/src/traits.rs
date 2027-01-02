@@ -101,12 +101,12 @@ impl Traits {
                 let may = |&at: &usize| (self.all[at].needs & worn).count_ones() == self.all[at].wants && self.all[at].excludes & worn == 0 && !bars(worn, at);
                 let first = lot(outfit, own[0].letter, 0);
                 let all = || from..from + own.len();
-                let rare = all().find(|&at| (self.all[at].from..self.all[at].ends[now]).contains(&first));
-                let one = rare.filter(|at| !is_plain && may(at)).or_else(|| {
-                    let usual = || all().filter(|&at| self.all[at].is_usual).filter(may);
-                    usual().nth(((lot(outfit, own[0].letter, 1) as u64 * usual().count() as u64) >> WHOLE) as usize)
-                });
-                worn |= one.map_or(0, |at| 1 << at);
+                // Steps of one thing have one place together, and then it is all of them.
+                let rare = all().filter(|&at| !is_plain && (self.all[at].from..self.all[at].ends[now]).contains(&first)).filter(may);
+                let rare = rare.fold(0u64, |all, at| all | 1 << at);
+                let usual = || all().filter(|&at| self.all[at].is_usual).filter(may);
+                let one = || usual().nth(((lot(outfit, own[0].letter, 1) as u64 * usual().count() as u64) >> WHOLE) as usize);
+                worn |= if rare != 0 { rare } else { one().map_or(0, |at| 1 << at) };
                 from += own.len();
             }
         }

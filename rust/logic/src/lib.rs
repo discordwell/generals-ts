@@ -103,6 +103,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(ai::TheAI::default());
     w.put(scripts::ScriptEngine::new(Default::default()));
     w.put(Shown::default());
+    w.put(Stories::default());
     w.put(TerrainLogic::field(FIELD));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());

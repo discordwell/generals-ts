@@ -182,6 +182,7 @@ impl Object {
         if Object::getRelationship(w, this, victim) != Relationship::ENEMIES || Object::getPlayerIndex(w, this) == Object::getPlayerIndex(w, victim) {
             return;
         }
+        Stories::shot(w, this, victim);
         // Now handle experience, if we can gain any. srj sez: per dustin, no experience (et al) for killing things under construction.
         if ExperienceTracker::isAcceptingExperiencePoints(w, this) && !w[victim].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             let experienceValue = ExperienceTracker::getExperienceValue(w, victim, this);

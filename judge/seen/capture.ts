@@ -1,7 +1,7 @@
 // The World of a frame, out of the running engine: what a host would hand on. It only reads, and asks no function that remembers that it was asked (PartitionData.getShroudedStatus does).
 
 import {
-  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, outfitOf, type Player, ref, Relationship, SoundType, type ThingTemplate, W3DModelDrawModuleData, WhichTurretType,
+  Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, JetAIUpdate, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, outfitOf, type Player, ref, Relationship, SoundType, storyOf, type ThingTemplate, TOLD, W3DModelDrawModuleData, WhichTurretType,
 } from '../../src/engine/all.ts'
 import type { View } from '../../src/seen/host.ts'
 import { KIND } from '../../src/seen/kinds.ts'
@@ -129,7 +129,10 @@ export class Capture {
     world.pitch[i] = pitch.value
     const body = thing.getBodyModule(), most = body?.getMaxHealth() ?? 0
     world.health[i] = most > 0 ? Math.max(0, Math.min(1, body!.getHealth() / most)) : 0
-    world.level[i] = thing.getVeterancyLevel()
+    const story = isDisguised ? 0 : storyOf(thing)
+    world.level[i] = thing.getVeterancyLevel() | ((story & 63) << 2)
+    if (story & TOLD.TUNNEL) world.marks[i]! |= M.TUNNEL
+    if (ai instanceof JetAIUpdate && !ai.isIdle()) world.marks[i]! |= M.ORDERED
     world.built[i] = status.test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) ? Math.max(0, Math.min(100, Math.floor(thing.getConstructionPercent()))) : 101
     const conditions = draw.getModelConditionFlags().m_bits
     world.conditions.set(conditions, 4 * i)

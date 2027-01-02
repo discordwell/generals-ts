@@ -42,7 +42,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro, isLeftLying, checkNumber
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro, isLeftLying, checkNumber, noteShot,
 } from './all.ts'
 
 const fround = Math.fround
@@ -302,6 +302,8 @@ export class Object extends Thing implements Snapshot {
   m_formationOffset: Coord2D = new Coord2D()
   m_commandSetStringOverride: string = ''
   m_safeOcclusionFrame: number = 0
+  /** Our own, for the picture alone: what another engine tells of what it has been through (stories.ts), and null where this one plays. */
+  m_toldStory: number | null = null
   m_isSelectable: boolean = false
   m_modulesReady: boolean = false
   m_scriptStatus: number = 0
@@ -1420,6 +1422,7 @@ export class Object extends Thing implements Snapshot {
 
     // Don't count kills that I do on my own buildings or units, cause thats just silly.
     if (controller === victimController) return
+    noteShot(this, victim!)
 
     if (controller) {
       controller.getScoreKeeper()!.addObjectDestroyed(victim)

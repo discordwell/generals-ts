@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { wordOf } from '../../src/formats/conditions.ts'
+import { asksOf, type Condition, wordOf } from '../../src/formats/conditions.ts'
 import { readOwnModel } from '../../src/formats/ownmodel.ts'
 import { type Drawn, type Trait, traitsIn } from '../../src/formats/traits.ts'
 import { linesFor, readTraitsTable, type TableSaid, type TraitLine, type TraitsTable } from '../../src/formats/traitstable.ts'
@@ -32,5 +32,18 @@ export function traitsFor(table: TraitsTable, file: string): { traits?: TraitLin
 
 /** How a trait is called for people: `shade (parked)` */
 export const calledWith = ({ name, when }: Pick<Trait, 'name' | 'when'>): string => (when.length > 0 ? `${name} (${when.map(wordOf).join(', ')})` : name)
-/** As a tool shows it: whatever something waits for, here it waits for bit 0 of `UnitLook.answers`. */
-export const waitsForRow = (lines: readonly TraitLine[]): TraitLine[] => lines.map(line => (line.when.length > 0 ? { ...line, when: [{ name: 'parked', value: '' }] } : line))
+/** As a tool shows it: whatever something waits for, here it waits for a bit of `UnitLook.answers`, and each of several steps for one of its own. */
+export const waitsForRow = (lines: readonly TraitLine[]): TraitLine[] => lines.map(line => ({ ...line, when: line.when.some(isInSteps) ? line.when.filter(isInSteps) : line.when.length > 0 ? [{ name: 'parked', value: '' }] : [] }))
+const isInSteps = ({ name, value }: Condition): boolean => name === 'shot' && value.includes(',')
+/** These bits when all of it is so, and of several steps the one with this number, from 0 on */
+export const allSo = (lines: readonly TraitLine[], step = 0): number => {
+  const asks = asksOf(waitsForRow(lines)), steps = asks.filter(({ name }) => name === 'shot')
+  return asks.reduce((bits, one, at) => (one.name !== 'shot' || one === steps[step % steps.length] ? bits | (1 << at) : bits), 0) >>> 0
+}
+/** Without the steps that are not shown then */
+export const shownAt = <One extends Pick<Trait, 'steps'>>(worn: readonly One[], step: number): One[] => worn.filter(one => {
+  const all = worn.filter(({ steps }) => one.steps !== '' && steps === one.steps)
+  return all.length === 0 || all[step % all.length] === one
+})
+/** How many pictures it takes to show all steps of what somebody wears */
+export const stepsIn = (worn: readonly Pick<Trait, 'steps'>[]): number => Math.max(1, ...worn.map(one => worn.filter(({ steps }) => one.steps !== '' && steps === one.steps).length))

@@ -23,8 +23,9 @@ use crate::playerlist::{PLAYERS, loadPlayers, loadSides, savePlayers};
 use crate::scriptengine::{findNamedObjects, loadScripts, saveScripts};
 use crate::teamfactory::{TEAM_FACTORY, loadTeams, saveTeams};
 use crate::*;
+use enums::ObjectID;
 use ground::TerrainLogic;
-use object::{ProRules, enforceProRules, ones};
+use object::{ProRules, Stories, enforceProRules, ones};
 use rules::Rules;
 use std::sync::Arc;
 use text::{AsciiString, equalNoCase};
@@ -196,6 +197,8 @@ impl State for Kept {
 
 const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
 const PARTITION: &[u8] = b"CHUNK_Partition";
+/// Not the original's: what is seen of what a thing has been through (src/engine/stories.ts)
+const STORIES: &[u8] = b"CHUNK_Stories";
 /// Not the original's: only a game of more than 16 players has it. For how many of them the other blocks have room.
 const MANY_PLAYERS: &[u8] = b"CHUNK_ManyPlayers";
 /// Not the original's: only a game with pro rules or repairs has it.
@@ -267,6 +270,9 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     if let Some(block) = game.block(b"CHUNK_GhostObject") {
         crate::ghostobjects::loadGhostObjects(&mut w, block, names.players)?
     }
+    if let Some(block) = game.block(STORIES) {
+        loadStories(&mut w, block)?
+    }
     logic::settle(&mut w);
     w.the_mut::<object::GameLogic>().isInLoadGame = false;
     if let Some(rules) = game.block(PRO_RULES) {
@@ -279,6 +285,39 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     let frame = w.frame;
     w.put(Kept { game, areas, unknown: names.unknown, frame });
     Ok(w)
+}
+fn loadStories(w: &mut World, block: &[u8]) -> Result<()> {
+    let xfer = &mut XferLoad::new(block);
+    xferVersion(xfer, 1)?;
+    let mut count = 0i32;
+    count.xfer(xfer)?;
+    for _ in 0..xfer::room(count, 10, xfer)? {
+        let (mut id, mut shot, mut told, mut seconds) = (0i32, 0u8, 0u8, 0i32);
+        id.xfer(xfer)?;
+        shot.xfer(xfer)?;
+        told.xfer(xfer)?;
+        seconds.xfer(xfer)?;
+        w.now_nobody(|w| Stories::restore(w, (ObjectID(id), shot, told, seconds.max(0) as u32)))
+    }
+    Ok(())
+}
+fn saveStories(w: &mut World, game: &mut SavedGame) -> Result<()> {
+    game.blocks.retain(|(name, _)| !equalNoCase(name, STORIES));
+    let all = w.ask(Stories::all);
+    if all.is_empty() {
+        return Ok(());
+    }
+    let mut xfer = XferSave::default();
+    xferVersion(&mut xfer, 1)?;
+    (all.len() as i32).xfer(&mut xfer)?;
+    for (mut id, mut shot, mut told, seconds) in all {
+        id.0.xfer(&mut xfer)?;
+        shot.xfer(&mut xfer)?;
+        told.xfer(&mut xfer)?;
+        (seconds as i32).xfer(&mut xfer)?
+    }
+    game.blocks.push((STORIES.into(), xfer.data));
+    Ok(())
 }
 /// GameState::saveGame. So far of a game that was loaded, since the other blocks come from there.
 pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
@@ -302,5 +341,6 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
         game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, PARTITION)).for_each(|(_, data)| *data = sight.data.clone())
     }
     saveScripts(w, &mut names, &mut game)?;
+    saveStories(w, &mut game)?;
     game.write()
 }

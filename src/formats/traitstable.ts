@@ -2,7 +2,7 @@
 // movements come with it. What it says goes before the names. A pack brings the same file (docs/packs.md), so it may come from a stranger: all in it has an end, and it is for the picture alone.
 
 import { type Entry, Mistake, type Node, readJson5 } from '../packs/json5.ts'
-import { asksOf, type Condition, type ConditionName, CONDITIONS, kindOf } from './conditions.ts'
+import { asksOf, type Condition, type ConditionName, CONDITIONS, kindOf, stepsOf } from './conditions.ts'
 import type { OwnModel } from './ownmodel.ts'
 import { type Drawn, keyOf, settle, wornBy } from './traits.ts'
 
@@ -142,10 +142,18 @@ export function withTable(traits: readonly Drawn[], lines: readonly TraitLine[])
     const line = lineOf.get(keyOf(one))
     return line && has(line).length > 1 ? `${line.name} ${one.number}` : line?.name ?? one.name
   }
+  /** Of `shot: "1, 3, 6"` the mesh with the lowest number has the first step. Who has one of them has all, one after the other, and if the table does not say how often, everybody does. */
+  const stepIn = (one: Drawn, line: TraitLine | undefined): { when: Condition[]; steps: string; shares: readonly number[] | null } => {
+    const shot = line?.when.find(({ name }) => name === 'shot'), steps = shot ? stepsOf(shot.value) : []
+    if (!line || steps.length < 2) return { when: line?.when ?? [], steps: '', shares: line?.shares ?? null }
+    const all = has(line).sort((a, b) => a.number - b.number)
+    if (all.length !== steps.length) throw new Error(`${line.name} has ${all.length} meshes, and shot has ${steps.length} steps.`)
+    return { when: line.when.map(other => (other === shot ? { ...shot, value: steps[all.indexOf(one)]! } : other)), steps: line.name, shares: line.shares ?? [1] }
+  }
   const named = traits.map(one => {
-    const line = lineOf.get(keyOf(one))
+    const line = lineOf.get(keyOf(one)), { when, steps, shares } = stepIn(one, line)
     // What the file says of its needs itself counts where the table says none.
-    return { ...one, name: nameOf(one), shares: line?.shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', when: line?.when ?? [], line }
+    return { ...one, name: nameOf(one), shares: shares ?? one.shares, needs: line?.needs.length ? [] : traits.filter(({ name }) => one.needs.includes(name)).map(nameOf), excludes: [] as string[], movements: line?.movements ?? '', when, steps, line }
   })
   /** A name of this table, `b:1` or `b` */
   const meant = (word: string): typeof named => named.filter(one => one.name === word || one.line?.name === word || keyOf(one) === word || one.letter === word)

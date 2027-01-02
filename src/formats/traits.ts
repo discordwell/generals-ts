@@ -18,6 +18,8 @@ export interface Trait {
   movements: string
   /** It is seen only while all of these hold, and is his all the same while they do not. */
   when: readonly Condition[]
+  /** Several of one letter with the same word here are steps of one thing, as one mark at a barrel, two and three: they have one lot together, and of what each waits for only one is so at a time. Empty: it is none. */
+  steps: string
 }
 
 /** In the order in which they are drawn. In a letter each has a place of its own, as wide as its share for the highest rank, and fills it from its beginning as the rank rises: so nobody exchanges one for another.
@@ -56,7 +58,7 @@ export function traitsIn(names: readonly string[]): Drawn[] {
     }
     if (shares[0]! > 1) throw new Error(`'${name}': one in ${rare} there cannot be.`)
     if ((all.get(key) ?? { shares }).shares[0] !== shares[0]) throw new Error(`'${name}': others with ${key} say something else. All of them have to say how rare it is, and the same.`)
-    all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '', when: [] })
+    all.set(key, { name: key, letter: key[0]!, number: Number(key.slice(2)), shares, needs: [], excludes: [], movements: '', when: [], steps: '' })
   }
   return settle([...all.values()])
 }
@@ -89,9 +91,9 @@ export function settle(traits: readonly Trait[]): Drawn[] {
     const own = traits.filter(({ letter }) => letter === next).sort((a, b) => a.number - b.number), usual = own.filter(({ shares }) => shares.length === 0), rare = own.filter(({ shares }) => shares.length > 0)
     if (usual.length > 0 && rare.some(({ shares }) => shares.some(share => share !== shares[0]))) throw new Error(`Of the letter ${next} everybody has one from the beginning, and nobody gets another one with his rank: give what comes with a rank a letter of its own.`)
     let end = 0
-    const places = rare.map(({ shares }) => {
-      const from = end
-      end += shares.at(-1)!
+    const places = rare.map(({ shares, steps }, at) => {
+      const from = steps !== '' && rare[at - 1]?.steps === steps ? end - shares.at(-1)! : end
+      end = from + shares.at(-1)!
       return { from: Math.round(from * WHOLE), ends: Array.from({ length: RANKS }, (_, rank) => Math.round((from + (shares[rank] ?? shares[0]!)) * WHOLE)) }
     })
     if (end > 1 + 1e-9 || (usual.length > 0 && (1 - end) / usual.length < RAREST)) throw new Error(`Of the letter ${next} there is more than one for each: ${rare.map(({ name, shares }) => `${name} ${shares.map(share => +share.toFixed(3)).join(', ')}`).join('; ')}${usual.length > 0 ? ` leave nothing for ${usual.map(({ name }) => name).join(', ')}` : ''}.`)
@@ -118,9 +120,8 @@ export function wornBy(outfit: number, traits: readonly Drawn[], rank = 0): Draw
     const { letter } = traits[from]!
     while (traits[to]?.letter === letter) to++
     const own = traits.slice(from, to), first = lot(outfit, letter, 0)
-    const rare = own.find(({ from, ends }) => first >= from && first < ends[now]!), usual = own.filter(one => one.shares.length === 0 && may(one))
-    const one = rare && may(rare) ? rare : usual[Math.floor((lot(outfit, letter, 1) * usual.length) / WHOLE)]
-    if (one) worn.push(one)
+    const rare = own.filter(one => first >= one.from && first < one.ends[now]! && may(one)), usual = own.filter(one => one.shares.length === 0 && may(one)), one = usual[Math.floor((lot(outfit, letter, 1) * usual.length) / WHOLE)]
+    worn.push(...(rare.length > 0 ? rare : one ? [one] : []))
   }
   return worn
 }

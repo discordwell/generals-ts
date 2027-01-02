@@ -90,8 +90,17 @@
   //   kind: "Rock"           for a model that several things of the game have: whose name has this in it has just this one of its letter. Whoever is called otherwise draws as ever.
   //   when: "parked"         it is seen only while that is so, and whoever has drawn it has it all the same: how often says who sleeps under a shade at all. It goes in the same moment and may come back late.
   //                          parked    it stands in its place on an airfield or a carrier, has stood there for five seconds, and has no order. An enemy sees it go when the plane does, and not before.
+  //                          healed    it was badly damaged once and is well again
+  //                          built     the dozer or the worker has finished a building
+  //                          housed    he has been in a house that belongs to nobody, and has left it
+  //                          crushed   it has driven over a parked car
+  //                          hijacked  it was taken by a hijacker
+  //                          tunnel    he has come out of a tunnel in the last two minutes. Only his own side sees it, and who watches
   //                          snow      it is winter on the map
   //                          near      the camera is as near as it comes: each viewer's own moment
+  //   shot: "1, 3, 6"        the same: it has shot so many vehicles, aircraft and guns. Of the three meshes of this letter the next one takes the place of the last, and if often says nothing everybody has them:
+  //                            marks: { mesh: "m", shot: "1, 3, 6" },
+  //   has: "Upgrade_Name"    the same: it has this upgrade, or its player has. An enemy sees it only where the game shows another weapon for it
   //   stood: 60              the same: it has done nothing for so many seconds, counted from when you have it in sight
   //   part: "!BURNERFX01"    the same by a part of the game's own model: while that one is not shown, and without the ! while it is. Of several with commas one is enough.
   //   moves: "hat"           he does things in a way of his own: who carries a rifle by the movements rifle_hat/run, rifle_hat/stand and so on, and what is not there as usual. Of two such things the upper one goes first.

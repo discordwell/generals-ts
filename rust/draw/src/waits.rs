@@ -52,6 +52,7 @@ impl When {
 }
 
 /// The camera is near a unit when it is as near as the game's own comes, and not any more when it is so far away: between the two it stays as it was.
+/// Measured with the wheel on two maps: at its nearest it is 197 from the middle of the picture, and one notch back 266.
 const COMES: f32 = 215.0;
 const GOES: f32 = 245.0;
 pub fn is_near(eye: Vector, place: Vector, was: bool) -> bool {

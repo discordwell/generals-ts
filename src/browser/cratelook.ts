@@ -1,8 +1,8 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  answersOf, type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw, type W3DModelDrawModuleData,
-  type W3DProjectedShadow, W3DVolumetricShadow, Weather,
+  answersOf, type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, type DrawableInfo, G, type HAnimClass, type HTreeClass, KindOfType, looksOf, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, ModelConditionFlagType, ObjectStatusTypes, PLAIN, PathfindLayerEnum, ofKind, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, showsArms, StealthLookType, TimeOfDay, Vector3, type W3DModelDraw,
+  type W3DModelDrawModuleData, type W3DProjectedShadow, W3DVolumetricShadow, Weather,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
@@ -45,17 +45,6 @@ function statesOf(draw: Drawable): number {
 }
 
 const ARMED = 1 << STATES.findIndex(([name]) => name === 'WEAPONSET_PLAYER_UPGRADE')
-/** What is so for all things that are drawn by the same data: asked once for each. */
-function ofKind(ask: (state: W3DModelDrawModuleData['m_conditionStates'][number]) => boolean): (data: W3DModelDrawModuleData) => boolean {
-  const known = new WeakMap<W3DModelDrawModuleData, boolean>()
-  return data => {
-    let is = known.get(data)
-    if (is === undefined) known.set(data, (is = data.m_conditionStates.some(ask)))
-    return is
-  }
-}
-/** Whether the game's own picture of him is another one behind the upgrade. Some have the upgrade and go on with what they had, though others with the same model do not; and a machine that plays for all tells their enemies nothing of it. */
-const showsArms = ofKind(state => state.m_conditionsYesVec.some(flags => flags.test(ModelConditionFlagType.MODELCONDITION_WEAPONSET_PLAYER_UPGRADE)))
 /** Who is there for a parade wears what all wear, also while he stands. */
 const goesOnParade = ofKind(state => state.m_animations.some(({ m_name }) => MARCH.test(m_name)))
 
