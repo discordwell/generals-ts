@@ -1,7 +1,7 @@
 // The list of a room for more than eight. The game's window has eight rows, so from nine on this lies over them: everybody with his number, color, name and army and whether he is ready, in as many columns as make it easiest to read, as on a
 // stream. Each has the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons below it are the game's own. Names are written by strangers: they are only ever text here.
 
-import { BRUTAL } from '../../engine/large.ts'
+import { BRUTAL_CHOICE } from '../../engine/large.ts'
 import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
 import { textOn } from '../../warmap/lineview.ts'
 import type { Link } from '../link.ts'
@@ -50,7 +50,7 @@ export const COUNTS = [USUAL_SLOTS, 12, 16, 24, 32, 48, SLOTS] as const
 /** What there is to choose, and how a team is called */
 const TEAMS = [0, 2, 4, 8, 16] as const
 const LETTERS = 'ABCDEFGHIJKLMNOP'
-const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['brutal', BRUTAL]] as const
+const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['brutal', BRUTAL_CHOICE]] as const
 
 const make = <K extends keyof HTMLElementTagNameMap>(name: K, className = '', text = ''): HTMLElementTagNameMap[K] => Object.assign(document.createElement(name), { className, textContent: text })
 const choice = (title: string, options: readonly (readonly [value: string, text: string])[]): HTMLSelectElement => {

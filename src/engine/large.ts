@@ -32,6 +32,8 @@ export const Large = { on: false }
  * The name was asked for on 2027-01-01, and so was its place behind Hard.
  */
 export const BRUTAL = 'Brutal'
+/** The same where somebody chooses it. The owner, 2027-01-02: until it beats Hard the menus say "in progress" behind it (docs/levels.md has the numbers). Then this goes away and BRUTAL stands there. */
+export const BRUTAL_CHOICE = `${BRUTAL} (in progress)`
 /** Why it is not itself here, or '' */
 export function whyNoBrutal(rules: number): string {
   if (PlayedBy.engine === '') return 'Brutal is a computer player of the engine in Rust. This page plays the one in TypeScript, and there Brutal plays like Hard. You choose the engine in the settings of the start page.'
