@@ -368,7 +368,7 @@ export class Robot {
   isStopped = false
   private isReloaded = false
   private readonly world: World
-  private readonly machine: Machine
+  readonly machine: Machine
   /** On their way: when they went, and what is in them. */
   private orders: { at: number; sum: number }[] = []
   /** Since then the clock has run for him, his army has been his, and nothing that he has ordered has come. */
