@@ -171,6 +171,8 @@ const LANDED: &str = "die_landed";
 const KINDS: [&str; 3] = ["", "_2", "_3"];
 /// What takes turns with its other kinds at the end of each round
 const TURNS: [&str; 2] = ["stand", "cheer"];
+/// What may have kinds beside that, of which he takes one when he begins: who set off together by one order would else run in step.
+const KINDS_OF_WAY: [&str; 3] = ["panic", "set_off", "dash_off"];
 /// So many seconds behind his shot the next rocket of who has `brace` comes out of the tube into the mouth of his launcher.
 const NEXT_ROCKET: f32 = 0.17;
 /// At this part of `reload` the next rocket is in the mouth of his launcher.
@@ -558,10 +560,10 @@ impl Playing {
         }
     }
 
-    /// The movement of this name. Who falls has one of its kinds by chance, so that three who fall side by side do not lie there as one man three times, and no rocket if he has just fired it. So has who stands, flees or cheers, and never the same one twice running.
+    /// The movement of this name. Who falls has one of its kinds by chance, so that three who fall side by side do not lie there as one man three times, and no rocket if he has just fired it. So has who stands, flees, sets off or cheers, and never the same one twice running.
     fn kind_of(&mut self, name: &str, all: &impl Repertoire) -> Option<usize> {
         let falls = name.starts_with("die_") || matches!(name, "blown_up" | "flail" | "crash");
-        if !falls && !TURNS.contains(&name) && name != "panic" {
+        if !falls && !TURNS.contains(&name) && !KINDS_OF_WAY.contains(&name) {
             return all.find(name);
         }
         let mut kinds: Vec<String> = KINDS.iter().map(|kind| format!("{name}{kind}")).filter(|name| all.find(name).is_some()).collect();
@@ -1162,6 +1164,29 @@ mod tests {
             }
             assert_eq!(names, expected);
         }
+    }
+
+    /// Who folds down his night vision with the first steps: three kinds of it, each on another foot
+    const BY_NIGHT: Man = Man(&[
+        ("stand", 5.0, true, 0.0),
+        ("run", 0.7333, true, 16.0),
+        ("dash_off", 0.6667, false, 14.5),
+        ("dash_off_2", 1.1667, false, 25.5),
+        ("dash_off_3", 0.9, false, 19.6),
+    ]);
+
+    #[test]
+    fn who_set_off_together_by_one_order_do_not_run_in_step() {
+        let run = Doing { states: MOVING, speed: 16.0 / 0.7333, ..Doing::default() };
+        let feet = (0..30).map(|number| {
+            let mut playing = Playing::begin(&Doing { states: 0, speed: 0.0, number, ..run }, &BY_NIGHT);
+            (0..60).for_each(|_| playing.go_on(&Doing { number, ..run }, &BY_NIGHT, STEP));
+            assert_eq!(playing.name, "run");
+            (playing.now.second * 10.0).round() as u32
+        });
+        let mut squad = std::collections::BTreeMap::new();
+        feet.for_each(|second| *squad.entry(second).or_insert(0) += 1);
+        assert!(squad.values().filter(|&&men| men > 4).count() == 3, "{squad:?}");
     }
 
     #[test]

@@ -7,6 +7,7 @@ import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
 import { type Men, PLACE, readMen, SIZE, TURN, wordsOfMen } from '../src/formats/movements.ts'
 import { fitOwnModel, MOST, readOwnModel, type Theirs } from '../src/formats/ownmodel.ts'
+import { traitsIn } from '../src/formats/traits.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 import { CardCount } from '../tools/cardcount.ts'
 import { IdleCard } from '../tools/idlecard.ts'
@@ -477,6 +478,13 @@ test('a man says how he carries what he has, and what brings him another way', (
   assert.equal(armed.slice(0, 36), '\x05\0\0\0angry\0\0\0\x01\0\0\0\xff\xff\xff\xff\x0b\0\0\0angry_rifle\0')
   assert.equal(other.slice(0, 16), '\x05\0\0\0angry\0\0\0\0\0\0\0')
   assert.equal(armed.slice(36), other.slice(16))
+  // What he wears is known by its bit, and by 64 more where it brings him something only by night.
+  const own = readOwnModel(file({ bone: 'hips', extras: { carries: 'rifle' } }), 'man.glb'), traits = traitsIn(['l:1 tubes', 'l:2 bracket'])
+  const wordOf = (way: string): number => {
+    const words = fitOwnModel({ ...own, traits, brings: [{ by: 'l:2', carries: way }] }, theirs, [], men)
+    return words[words.length - words[6]! + 4]!
+  }
+  assert.deepEqual(['pitch', 'night', 'rifle_night', 'midnight'].map(wordOf), [1, 65, 65, 1])
   assert.deepEqual(readOwnModel(file({ extras: { carries: 'bayonet', brings: { 'd:2': 'Bayonet_Hat', armed: 'angry_rifle', 'd:3': 7, 'd:4': '' } } }), 'man.glb').brings, [{ by: 'd:2', carries: 'bayonet_hat' }, { by: 'armed', carries: 'angry_rifle' }])
 })
 

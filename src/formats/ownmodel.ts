@@ -426,8 +426,10 @@ function wordsOfTraits({ traits, asks }: OwnModel, parts: readonly number[], par
 /** The way to carry something of this name. `hat` is that of everybody who holds a hat, and of who carries a bayonet it is `bayonet_hat`. */
 export const wayOf = (carries: string, way: string, { movements }: Pick<Men, 'movements'>): string => (movements.some(({ name }) => name.startsWith(`${carries}_${way}/`)) ? `${carries}_${way}` : way)
 
-/** `When` of rust/draw/src/enhance_men.rs */
-const ARMED = 0xffffffff
+/** `When` of rust/draw/src/enhance_men.rs. So many more for what he wears that has its way only by night. */
+const ARMED = 0xffffffff, BY_NIGHT = 64
+/** The one way that somebody has only by night, `rifle_night` of who carries a rifle */
+const NIGHTLY = /^(\w+_)?night$/
 /** `Man::read` of rust/draw/src/enhance_men.rs: how he carries what he has, and what brings him another way, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
 function wordsOfMan({ carries, brings, traits, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
   const named = bones.filter(({ name }) => MUZZLE.test(name)), ends = named.filter(({ name }) => /\d/.test(name) && !/FX/i.test(name)), far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
@@ -439,7 +441,11 @@ function wordsOfMan({ carries, brings, traits, without }: OwnModel, { rest, size
     // From the bone that it hangs on in the game to the end of the barrel, whose X is that of the barrel in both
     ...hung.map(({ on, end }) => [...turned(back(end.turn), on.turn), ...rotate(back(end.turn), plus(on.place, end.place, -1)), 1]),
   ]
-  const others = brings.map(({ by, carries }) => ({ by: by === 'armed' ? ARMED : traits.findIndex(one => keyOf(one) === by), carries })).filter(({ by }) => by >= 0)
+  const bitOf = (by: string, way: string): number => {
+    const bit = traits.findIndex(one => keyOf(one) === by)
+    return bit >= 0 && NIGHTLY.test(way) ? bit + BY_NIGHT : bit
+  }
+  const others = brings.map(({ by, carries }) => ({ by: by === 'armed' ? ARMED : bitOf(by, carries), carries })).filter(({ by }) => by >= 0)
   const words = [...wordsOfText(carries), others.length, ...others.flatMap(({ by, carries: way }) => [by, ...wordsOfText(wayOf(carries, way, men))]), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
   const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)
   all.set(words)

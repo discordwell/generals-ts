@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::enhance_drive::Drives;
 use crate::format::{Did, Unit, rows};
 use crate::gl;
-use crate::men_play::{Doing, Movement, Part, Playing, Repertoire, state::ARMED};
+use crate::men_play::{
+    Doing, Movement, Part, Playing, Repertoire,
+    state::{ARMED, NIGHT},
+};
 use crate::pose::Pose;
 use crate::poses::Poses;
 use crate::store::{Table, round_up};
@@ -255,7 +258,11 @@ enum When {
     Armed,
     /// He wears one of his choices: its bit in `worn`
     Wears(u32),
+    /// The same, and only while it is night on the map (`state::NIGHT`).
+    WearsByNight(u32),
 }
+/// Behind the bits of `worn`, and in the same order: what somebody wears has its way only by night.
+const BY_NIGHT: u32 = u64::BITS;
 
 /// One of our men as his file has him
 pub struct Man {
@@ -283,8 +290,13 @@ impl Man {
         for _ in 0..count.min(u32::BITS) {
             let (&when, next) = rest.split_first()?;
             let (way, next) = text(next)?;
-            (when == u32::MAX || when < u64::BITS).then_some(())?;
-            brings.push((if when == u32::MAX { When::Armed } else { When::Wears(when) }, way));
+            let when = match when {
+                u32::MAX => When::Armed,
+                _ if when < BY_NIGHT => When::Wears(when),
+                _ if when < 2 * BY_NIGHT => When::WearsByNight(when - BY_NIGHT),
+                _ => return None,
+            };
+            brings.push((when, way));
             rest = next;
         }
         // One that names nothing brings nothing.
@@ -311,10 +323,12 @@ impl Man {
     }
 
     /// Which of `brings` hold for somebody, a bit for each
-    fn way(&self, is_armed: bool, worn: u64) -> u32 {
+    fn way(&self, states: u32, worn: u64) -> u32 {
+        let wears = |bit: u32| worn >> bit & 1 != 0;
         let holds = |when| match when {
-            When::Armed => is_armed,
-            When::Wears(bit) => worn >> bit & 1 != 0,
+            When::Armed => states & ARMED != 0,
+            When::Wears(bit) => wears(bit),
+            When::WearsByNight(bit) => states & NIGHT != 0 && wears(bit),
         };
         self.brings.iter().enumerate().map(|(at, &(when, _))| (holds(when) as u32) << at).sum()
     }
@@ -413,7 +427,7 @@ impl Plays {
     pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, worn: u64, away: u64, poses: &mut Poses) {
         let Did { states, shots, hit, lasts, number } = unit.did();
         let size = man.size;
-        let carries = man.way(states & ARMED != 0, worn);
+        let carries = man.way(states, worn);
         let all = Own { men, can: man.can(men, carries) };
         let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
         let step = before.as_ref().map_or(0.0, |&(step, _)| step);
@@ -702,6 +716,11 @@ mod tests {
         assert_eq!([seen(&all[..60]), seen(&all[60..])], [["stones/stand"], ["rifle/stand"]]);
         assert_eq!(seen(&plays(&armed, [ARMED | fights; 3], 0)), ["rifle/aim"], "who comes into sight armed, or out of a saved game");
         assert_eq!([0, 1 << 2, 1 << 3].map(|worn| seen(&plays(&[(3, "hat")], [0; 3], worn))), [["stones/stand"], ["stones/stand"], ["hat/stand"]]);
+        // What he folds down by night only, and what he wears beside it that leaves him as usual
+        let nightly = [(5, "stones"), (BY_NIGHT + 3, "hat")];
+        let all = plays(&nightly, [0, 0, NIGHT], 1 << 3);
+        assert_eq!([seen(&all[..60]), seen(&all[60..])], [["stones/stand"], ["hat/stand"]]);
+        assert_eq!([0, 1 << 2, 1 << 3 | 1 << 5].map(|worn| seen(&plays(&nightly, [NIGHT; 3], worn))), [["stones/stand"]; 3]);
         // Who has no such word, or one that names nothing
         for none in [&[][..], &[(u32::MAX, "nothing")]] {
             for states in [0, fights] {
