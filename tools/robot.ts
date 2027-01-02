@@ -643,7 +643,9 @@ export class Robot {
       }
       // Whom the button took may have died since, and who was idle may be at work: neither is the button's fault.
       const { mine } = await this.look(), workers = mine.filter(({ role }) => role === 'dozer')
-      if (!workers.some(({ isSelected }) => isSelected) && workers.some(({ isIdle }) => isIdle) && dozers.every(({ id }) => workers.some(it => it.id === id))) {
+      // A worker who has brought supplies and finds no more stands about and is not among those whom the button goes through, until he has had another order: so in the original, and in both engines here.
+      const isListed = await this.ask(() => Engine.G.TheInGameUI!.m_idleWorkers[Engine.G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()]!.length > 0, null)
+      if (isListed && !workers.some(({ isSelected }) => isSelected) && workers.some(({ isIdle }) => isIdle) && dozers.every(({ id }) => workers.some(it => it.id === id))) {
         if (await this.comesLate('the button of the idle worker', now => now.mine.some(({ role, isSelected }) => role === 'dozer' && isSelected))) return false
         this.fault('the button of the idle worker selects nobody', `${mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', ')}; ${await this.ask(() => {
           // What the button goes by: whom the client counts as idle, and whom it has chosen and when.
