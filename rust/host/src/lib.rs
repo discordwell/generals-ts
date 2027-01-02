@@ -147,6 +147,9 @@ pub fn hex(bytes: &[u8]) -> String {
 fn made(words: &Words) -> Result<Setup, String> {
     let (people, computers) = (words.number("people", 2)?, words.number("computers", 0)?);
     let (watchers, teams, side) = (words.number("watchers", 0)?, words.number("teams", 0)?, words.text("side").unwrap_or("-1"));
+    // One for all, or several that take turns: side=2,3
+    let sides: Vec<&str> = side.split(',').collect();
+    let sideOf = |slot: u32| sides[slot as usize % sides.len()];
     let isOriginal = words.text("rules") == Some("original");
     // Computers lead the armies of those who sit there, and they only look: a whole match with everything in it, without people.
     let isLed = words.text("led").is_some();
@@ -157,8 +160,8 @@ fn made(words: &Words) -> Result<Setup, String> {
     }
     let team = |slot: u32| if teams == 0 { -1 } else { (slot % teams) as i32 };
     let slot = |slot: u32| match slot {
-        _ if slot < people && !isLed => format!("HP{slot},0,0,TT,-1,{side},-1,{},1:", team(slot)),
-        _ if slot < count => format!("C{},-1,{side},-1,{}:", levels[slot as usize % levels.len()] as char, team(slot)),
+        _ if slot < people && !isLed => format!("HP{slot},0,0,TT,-1,{},-1,{},1:", sideOf(slot), team(slot)),
+        _ if slot < count => format!("C{},-1,{},-1,{}:", levels[slot as usize % levels.len()] as char, sideOf(slot), team(slot)),
         _ => "X:".into(),
     };
     let slots: String = (0..count.max(8)).map(slot).collect();

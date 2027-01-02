@@ -106,6 +106,9 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   lookAtTraits(own, { bad, odd, good })
   good.push(`${triangles} triangles${worn.length > 0 ? ` with ${worn.join(', ')}, more than with anything else` : ''}, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
   if (triangles > plenty) odd.push(`${triangles} triangles are more than one sees: ${plenty} are plenty.`)
+  // The card goes through those of all traits for each of a kind, also through what he does not wear.
+  const all = own.meshes.reduce((sum, { corners }) => sum + corners.length / 3, 0)
+  if (all > 2 * plenty) odd.push(`With all its traits it has ${all} triangles, and the card goes through all of them for each one that is in sight: ${2 * plenty} are plenty.`)
   const armies = own.materials.filter(({ isArmy }) => isArmy)
   if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(plainName(name))) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
   let turned = 0
