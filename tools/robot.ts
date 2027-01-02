@@ -365,6 +365,12 @@ export class Robot {
       chosen.push(name)
       foes = Math.min(foes, Number(/\((\d+)\)/.exec(name)?.[1] ?? 8) - 1) // The game does not begin with more players than the map has places.
       await this.press('SkirmishMapSelectMenu.wnd:ButtonOK', 30)
+      // A map for more than eight opens "More" with the match of many, over the rows of the armies. Who wants eight closes it.
+      const more = this.game.page.locator('details[open] > summary')
+      if (foes < 8 && (await more.count()) > 0) {
+        await more.first().click()
+        await this.wait(6, 300)
+      }
     }
     chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxPlayerTemplate0', army))
     for (let i = 1; i <= foes; i++) {
