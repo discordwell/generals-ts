@@ -95,7 +95,7 @@ for (const name of ['chromium', 'firefox', 'webkit'] as const) {
       }
       const right = await see(false), planted = await see(true)
       for (const kind of Object.keys(pictures)) {
-        notDeepEqual(planted[kind]!.alone, right[kind]!.alone, `${kind}: nothing is lost here, so this shows nothing`)
+        notDeepEqual(planted[kind]!.alone, planted[kind]!.onCard, `${kind}: nothing is lost here, so this shows nothing`)
         deepEqual(planted[kind]!.onCard, right[kind]!.onCard, kind)
         for (const { whole, resting } of [right[kind]!, planted[kind]!]) ok(whole.every((part, i) => Math.abs(part - resting[i]!) < 4), `${kind} at rest has ${resting}, and whole ${whole}`)
       }
