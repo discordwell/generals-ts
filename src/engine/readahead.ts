@@ -252,7 +252,7 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
   }
 }
 
-/** The crate learns how such a thing looks: in all its states, or only as it does when it is new. */
+/** The crate learns how such a thing looks: in all its states, or only as it does when it is new. Between two steps it may have gone, and the engine draws by itself again. */
 function* teachModels(thing: ThingTemplate, isNew: boolean, known: Set<string>): Generator<true> {
   const scale = thing.getAssetScale(), models: { model: RenderObjClass; data: W3DModelDrawModuleData; state: ModelConditionInfo }[] = []
   for (const data of modelsIn(thing)) for (const state of isNew ? newStates(data) : statesOf(data)) {
@@ -260,17 +260,17 @@ function* teachModels(thing: ThingTemplate, isNew: boolean, known: Set<string>):
     if (known.has(key)) continue
     known.add(key)
     const model = state.readFiles(scale)
-    if (model && Crate.rows!.putsColorIn(model)) models.push({ model, data, state })
+    if (model && Crate.rows?.putsColorIn(model)) models.push({ model, data, state })
   }
   if (models.length === 0) return
   expectArt(new Set(models.flatMap(({ model }) => [...waitingTextures(model)]).map(texture => texture.Get_Full_Path())), pathOfTexture)
   for (const { model, data, state } of models) {
-    if (!Crate.rows!.learn(model, thing, willHold(model, data, state))) continue
+    if (!Crate.rows?.learn(model, thing, willHold(model, data, state))) continue
     yield true
     for (const animation of state.m_animations) {
       const handle = animation.getAnimHandle()
       if (!handle) continue
-      Crate.rows!.learnAnimation(model, handle)
+      Crate.rows?.learnAnimation(model, handle)
       yield true
     }
   }

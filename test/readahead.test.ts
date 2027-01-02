@@ -55,4 +55,10 @@ test('the crate learns what somebody has in all its states, and what he can buil
   comes('house')
   while (readAhead());
   assert.deepEqual(learnt, ['house hit', 'house ruin', 'tank new'])
+  // It broke, and with it the whole game: whoever draws without the crate has nobody to teach.
+  comes('tank')
+  assert.equal(readAhead(), true)
+  Object.assign(Crate, { rows: null })
+  while (readAhead());
+  assert.deepEqual(learnt.slice(3), ['tank hit'])
 })
