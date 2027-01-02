@@ -40,7 +40,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a89ac66a': { places: [{ at: [500, 200], begins: Begins.WITH_BUILDER }], isPlayed: true },
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
   'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
-  '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
+  '3ad580a9': { places: [{ at: [700, 1350], store: [600, 1150] }], isPlayed: true },
   '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14], isPlayed: true },
   '1396fd04': { places: [{ at: [2350, 950] }], isPlayed: true },
   '04468431': { places: [{ at: [700, 250], store: [525, 400], hall: [560, 270] }], isPlayed: true },
@@ -66,7 +66,7 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
   'c57bc868': { places: [{ at: [300, 1200], begins: Begins.WITH_NOTHING }] },
   '87900662': { places: [{ at: [400, 1050], begins: Begins.WITH_BUILDER }] },
-  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_NOTHING, shares: 200 }] },
+  'd3a7bf0a': { places: [{ at: [0, 2223], begins: Begins.WITH_BUILDER, shares: 200 }], isPlayed: true },
   '395811a3': { places: [{ at: [700, 1700] }], isPlayed: true },
   'bdb81029': { places: [{ at: [250, 400], begins: Begins.WITH_NOTHING }] },
   '7ad8224f': { places: [{ at: [667, 139], begins: Begins.WITH_NOTHING, shares: 100 }] },

@@ -11,7 +11,7 @@
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --window         somebody goes and comes back while a window stops the time, and then the host goes before he has read it (--campaign training begins with one)
  *   --late           a friend comes in the middle of the mission
- *   --leaves         the last of them leaves for good: with --armies 2 what he had goes to another one, and a friend who takes his seat leads that army with him
+ *   --leaves         the last of them leaves for good: with --armies 2 what he had goes to another one, and a friend who takes his seat leads that army with him. Not with --save: his name is not in the saved one
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room. The file stays in --out as battle.generals
  *   --battle FILE    they go on with one that was saved so, in place of a mission from its beginning
  *   --robot FILE     a program for the pages, as esbuild makes it: `self.lead(part, people)` in the worker, called when the mission runs, leads that part of the army. It plays until the end, and then the next mission until --missions are done.
