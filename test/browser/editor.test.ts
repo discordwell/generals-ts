@@ -1,12 +1,14 @@
 // The page of the editor (src/browser/page/edit/edit.ts) without an engine: whoever asks it for the lists gets short ones. The mouse and the keys are true ones.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test, type TestContext } from 'node:test'
 import type { Locator, Page } from 'playwright'
 import type { Editor } from '../../src/browser/page/edit/edit.ts'
 import type { Draft } from '../../src/editor/campaignwork.ts'
 import type { Change } from '../../src/editor/doc.ts'
+import { openPack, unpackFile } from '../../src/packs/pack.ts'
 import { startOrSkip } from './start.ts'
 
 const { build } = await import('esbuild')
@@ -33,18 +35,22 @@ declare const THEN: unknown
 declare const NEW: object
 declare const setCount: (...words: unknown[]) => Change[]
 
+const ADDRESS = 'https://editor.test/'
 async function openEditor(context: TestContext, name: 'chromium' | 'firefox', act: (tab: Page, press: (name: string) => Promise<void>) => Promise<void>): Promise<void> {
   const browser = await startOrSkip(context, name, () => ({ chromium, firefox })[name].launch())
   if (!browser) return
   try {
-    const { outputFiles } = await build({ stdin: { contents: page, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', target: 'es2022', write: false, define: { ALIKE: '""' } })
+    const script = async (contents: string): Promise<string> => (await build({ stdin: { contents, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' }, bundle: true, format: 'esm', target: 'es2022', write: false, define: { ALIKE: '"alike.js"' } })).outputFiles[0]!.text
     const tab = await browser.newPage({ viewport: { width: 1280, height: 1000 } }), press = (name: string): Promise<void> => tab.getByRole('button', { name, exact: true }).click()
     tab.setDefaultTimeout(15_000)
     const wrong: string[] = []
     tab.on('pageerror', error => wrong.push(String(error)))
-    await tab.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body { margin: 0; --plate: #222; --edge: #555; --mark: #fc6; --dim: #999; color: #eee }</style><canvas width="1280" height="1000"></canvas>' })) // A browser keeps something only for a page with an address.
-    await tab.goto('http://localhost/')
-    await tab.addScriptTag({ content: outputFiles[0]!.text, type: 'module' })
+    // A browser keeps something only for a page with an address, and what is not for this machine alone has a link for others.
+    await tab.route(`${ADDRESS}**`, async route => route.fulfill(route.request().url().endsWith('alike.js') ? { contentType: 'text/javascript', body: await script(`import ${file('browser/page/edit/alikeworker.ts')}`) } : {
+      contentType: 'text/html', body: '<!doctype html><style>body { margin: 0; --plate: #222; --edge: #555; --mark: #fc6; --dim: #999; color: #eee }</style><canvas width="1280" height="1000"></canvas>',
+    }))
+    await tab.goto(ADDRESS)
+    await tab.addScriptTag({ content: await script(page), type: 'module' })
     await press('Learn it in five minutes')
     await tab.locator('.edit[data-state=open]').waitFor()
     await act(tab, press)
@@ -232,6 +238,15 @@ for (const browser of ['chromium', 'firefox'] as const) {
     await tab.keyboard.type('Z')
     await fillIn(field('By'), 'Nobody')
     assert.match((await draft()).says, /^a{0,2}Za+$/)
+
+    // And from a field straight to the friend who gets it
+    await fillIn(field('In a sentence'), 'Hold the bridge.')
+    const [download] = await Promise.all([tab.waitForEvent('download'), hit(tab, tab.getByRole('button', { name: 'Give it to a friend' }))]), { pack, mistakes } = openPack(await unpackFile(new Uint8Array(readFileSync(await download.path()))))
+    assert.deepEqual([mistakes, pack?.author, pack?.says, pack?.campaign?.missions.size], [[], 'Nobody', 'Hold the bridge.', 2])
+    await tab.locator('dialog').getByText(`${ADDRESS}?pack=sent`).waitFor()
+    await tab.locator('dialog').getByText(download.suggestedFilename()).waitFor()
+    if (process.env.SHOT) await tab.screenshot({ path: process.env.SHOT })
+    await press('Good')
   }))
 
   test(`from field to field with Tab and back: ${browser}`, context => openEditor(context, browser, async (tab, press) => {
