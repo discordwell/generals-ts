@@ -16,6 +16,8 @@ const UNKNOWN: Vector = [0.5, 0.45, 0.38];
 const STRENGTH: f32 = 1.3;
 /// How much of its colour is lost on the way
 const GREY: f32 = 0.3;
+/// Air and sky shine from the sides too: so dark ground throws up more than it has, and snow less. So bright is what comes from there, and so much of all it is.
+const AIR: [f32; 2] = [0.55, 0.5];
 
 /// Texture units of their own, behind those of all others
 pub const COLOURS: u32 = 17;
@@ -53,8 +55,10 @@ fn softly(colour: impl Fn(usize) -> Option<Vector>, cells: [usize; 2]) -> ([usiz
                 count += 1.0;
             }
         }
-        let bright = 0.3 * sum[0] + 0.59 * sum[1] + 0.11 * sum[2];
-        let [r, g, b] = sum.map(|k: f32| (255.0 * (k + (bright - k) * GREY) / count) as u8);
+        let mean = sum.map(|k: f32| k / count);
+        let bright = (0.3 * mean[0] + 0.59 * mean[1] + 0.11 * mean[2]).max(0.02);
+        let shown = (bright + (AIR[0] - bright) * AIR[1]) / bright;
+        let [r, g, b] = mean.map(|k| (255.0 * shown * (k + (bright - k) * GREY)) as u8);
         [r, g, b, 255]
     };
     (size, (0..size[0] * size[1]).map(texel).collect())
@@ -89,7 +93,7 @@ mod tests {
         let [light, ..] = thrown([0.9; 3]);
         let over = |column: usize| points[across + column].map(|k| k as f32 / 255.0 * light);
         let ([r, _, b, _], [.., blue, _]) = (over(0), over(2));
-        assert!(r > 0.5 && r > b + 0.2 && blue > 1.0, "{r} {b} {blue}");
+        assert!(r > 0.5 && r > b + 0.2 && blue > 0.8, "{r} {b} {blue}");
         assert!(points.iter().all(|point| point[..3].iter().all(|&k| k > 90)));
     }
 }
