@@ -322,6 +322,13 @@ void main() {
 #endif
   layer = float(house);
 #ifdef FINE
+  if (isHouse && suns[6].w > 0.) { // `shownBy`, for what is painted in his colour without a picture
+#ifdef EACH_POINT
+    under += .5 * OF_ARMY * houses[house].rgb;
+#else
+    colour.rgb += OF_ARMY * (1. - max(colour.r, max(colour.g, colour.b))) * houses[house].rgb;
+#endif
+  }
 LAIN#endif
 #ifdef TAKES_COLOUR
   vec3 his = houses[house].rgb;
@@ -494,6 +501,7 @@ void main() {
 #else
 #ifdef TAKES_COLOUR
   vec4 c = painted(coordinate.xy);
+  vec3 painting = c.rgb;
 #else
   vec4 c = texture(skin, vec3(coordinate.xy, 0.));
 #endif
@@ -508,6 +516,9 @@ void main() {
   c = vec4(mix(c.rgb * light, snowIn(light), cover), c.a * colour.a);
 #else
   c *= colour;
+#endif
+#if defined(FINE) && defined(TAKES_COLOUR)
+  c.rgb += shownBy(his, hue.rgb, painting, c.rgb);
 #endif
 #endif
 #ifdef DETAIL_SCALE
@@ -621,7 +632,10 @@ pub fn unit_program(traits: Traits) -> Program {
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     build(
         traits,
-        &format!("{}{WHERE}{HEAT}{UNIT}", between("out")).replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("LAIN", enhance_lain::VERTEX),
+        &format!("{}{WHERE}{HEAT}{UNIT}", between("out"))
+            .replace("NOWHERE", IN_FRONT_OF_NOTHING)
+            .replace("LAIN", enhance_lain::VERTEX)
+            .replace("OF_ARMY", enhance_light::OF_ARMY),
         &format!(
             "{}{SHROUD_AT}{}{}{}{PIXEL}",
             between("in"),

@@ -12,9 +12,10 @@ pub fn on_card() -> u32 {
     gl::fields(POINTS, &turf(POINTS))
 }
 
-/// The colour of all meadows of a map
-pub fn middle(meadows: &[[f32; 3]]) -> [f32; 3] {
-    std::array::from_fn(|k| meadows.iter().map(|colour| colour[k]).sum::<f32>() / meadows.len().max(1) as f32)
+/// The colour of all meadows of a map, each with how much of it there is. None where there are none.
+pub fn middle(meadows: impl Iterator<Item = ([f32; 3], f32)>) -> Option<[f32; 3]> {
+    let (sum, all) = meadows.fold(([0.0; 3], 0.0), |(sum, all), (colour, much)| (std::array::from_fn(|k| sum[k] + much * colour[k]), all + much));
+    (all > 0.0).then(|| sum.map(|k| k / all))
 }
 
 /// By night the eye tells no green from another, and under a blue moon each kind of meadow would be a patch of its own, teal or violet, with an edge. So they keep little of what is between them. A bright one gets darker by it and no dark one brighter, for units are found on dark ground.
@@ -25,8 +26,20 @@ pub fn by_night(colour: [f32; 3], middle: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|k| (dim * middle[k] + APART * (colour[k] - dim * middle[k])) * GREEN[k])
 }
 const APART: f32 = 0.45;
+
+/// The tone of a meadow by night for what has stones, flowers or earth in it: its colour at the brightness 1, a little darker, and how far it goes there
+pub fn nightly(middle: [f32; 3], much: f32) -> [f32; 4] {
+    let [r, g, b] = std::array::from_fn(|k| middle[k] * GREEN[k]);
+    let part = 0.92 / (0.3 * r + 0.59 * g + 0.11 * b).max(0.01);
+    [r * part, g * part, b * part, much]
+}
+/// `toned` in enhance_ground.rs
+pub fn toned(colour: [f32; 3], [r, g, b, much]: [f32; 4]) -> [f32; 3] {
+    let bright = 0.3 * colour[0] + 0.59 * colour[1] + 0.11 * colour[2];
+    std::array::from_fn(|k| colour[k] + much * ([r, g, b][k] * bright - colour[k]))
+}
 /// By night units are blue, and are told from a meadow by its colour more than by how bright it is. (tools/draw/outline.ts)
-const GREEN: [f32; 3] = [0.97, 1.04, 0.88];
+const GREEN: [f32; 3] = [0.95, 0.97, 0.86];
 
 /// The colour of a class of grass is as of the others, its third row ends with the layer of the earth below it, as -1 - layer.
 pub fn pixel() -> String {

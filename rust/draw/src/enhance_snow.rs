@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use paint::field::{Field, smooth};
 
 use crate::enhance_desert;
+use crate::enhance_ground;
 use crate::enhance_holes;
 use crate::enhance_wind;
 use crate::gl;
@@ -584,11 +585,12 @@ vec3 spotsOn(vec3 spots, float snow) { return mix(spots, vec3(dot(spots, vec3(.3
 vec3 snowLit(vec3 c, vec3 lean) {
   vec3 n = normalize(up + lean);
   float turned = max(dot(n, sun.xyz), 0.) / max(dot(up, sun.xyz), .2) - 1.;
-  c *= winter[2].w * mix(vec3(1.), vec3(.90, .975, 1.06), clamp(-1.3 * turned, 0., 1.)) * mix(vec3(1.), vec3(1.03, 1., .97), clamp(turned, 0., 1.));
+  c *= winter[2].w * mix(vec3(1.), NIGHTLY ? vec3(.93, .95, .96) : vec3(.90, .975, 1.06), clamp(-1.3 * turned, 0., 1.)) * mix(vec3(1.), vec3(1.03, 1., .97), clamp(turned, 0., 1.));
 #ifndef FINE
   c *= winter[2].rgb;
 #else
-  c *= lightOf(up);
+  // The light of a night is blue enough, and half as much more of it is still seen as snow and no longer as loud as paint. Dark tanks need the other half: on snow as grey as the original's they are found less quickly.
+  c *= NIGHTLY ? sqrt(lightOf(up)) * vec3(1., .985, .96) : lightOf(up);
   vec3 sight = normalize(winter[1].xyz - world), hue = suns[2].rgb;
   c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
   c = mix(c, winter[2].w * clearSnow(), VEIL * veilAt(0.)); // Powder that the wind carries
@@ -638,7 +640,10 @@ vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
 ";
 
 pub fn pixel() -> String {
-    format!("{PIXEL}{}", enhance_holes::READ).replace("STEEPEST", &format!("{STEEPEST:.2}")).replace("VEIL", &format!("{VEIL:.2}"))
+    format!("{PIXEL}{}", enhance_holes::READ)
+        .replace("STEEPEST", &format!("{STEEPEST:.2}"))
+        .replace("VEIL", &format!("{VEIL:.2}"))
+        .replace("NIGHTLY", &format!("(lively[{}].z > 0.)", enhance_ground::MOODS - 1))
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@ const SQUARE: u32 = 4;
 const CELL: u32 = 32;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
-const ROW: u32 = 7;
+const ROW: u32 = 8;
 
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
@@ -156,6 +156,16 @@ impl Class {
     fn kind(&self) -> Option<Kind> {
         KINDS.get((self.kind & 255) as usize).copied()
     }
+    /// How far it goes by night to the colour of the meadows around it (enhance_grass.rs). Below 0 where it does so only on level ground: a stony place in the grass is made of the same tiles as a cliff.
+    fn nightly(&self) -> f32 {
+        match self.kind() {
+            Some(Kind::Grass) => 0.7,
+            Some(Kind::Gravel) => 0.65,
+            Some(Kind::Earth | Kind::Litter) => 0.5,
+            _ if self.is(THEIRS) && self.kind >> 16 == 0 => -0.65,
+            _ => 0.0,
+        }
+    }
     /// For enhance_tiles.rs: where its tile lies, how large it is if it may lie in patches, and how many rows go on through them
     fn place(&self) -> [f32; 4] {
         let ([left, top], rows) = (self.place.map(|k| k as f32), self.kind >> 16);
@@ -166,6 +176,8 @@ impl Class {
 /// src/browser/owngrounds.ts says it of those that are not ours: men have laid it, or there is snow on it.
 const LAID: u32 = 0xff;
 const SNOWED: u32 = 0xfd;
+/// We have none like it: cliffs, rocks, a meadow with more stones than grass
+const THEIRS: u32 = 0xfe;
 /// Men have laid it without an order that one could see.
 const PATCHED: u32 = 255;
 
@@ -258,6 +270,8 @@ pub struct Own {
     /// The tracks in this picture
     pub pressed: Pressed,
     is_night: bool,
+    /// How many cells of the map each class has
+    cells: Vec<usize>,
 }
 
 impl Own {
@@ -324,6 +338,13 @@ impl Own {
                     _ => 0,
                 }
         })
+    }
+
+    pub fn set_cells(&mut self, cells: &[usize]) {
+        self.cells = cells.to_vec();
+        if self.is_night {
+            self.fill_table();
+        }
     }
 
     pub fn set_night(&mut self, is_night: bool) {
@@ -418,25 +439,41 @@ impl Own {
             return;
         }
         let white = self.white();
-        let meadows: Vec<[f32; 3]> = self.classes.iter().filter(|class| class.kind() == Some(Kind::Grass)).map(|class| class.middle).collect();
-        let meadow = enhance_grass::middle(&meadows);
+        let meadows = self.classes.iter().zip(1..).filter(|(class, _)| class.kind() == Some(Kind::Grass));
+        let cells = |number: usize| self.cells.get(number).map_or(0.0, |&cells| cells as f32);
+        // On a map with few meadows what lies beside them is none of theirs.
+        let green = (6.0 * meadows.clone().map(|(_, number)| cells(number)).sum::<f32>() / self.cells.iter().sum::<usize>().max(1) as f32).min(1.0);
+        let meadow = enhance_grass::middle(meadows.map(|(class, number)| (class.middle, cells(number)))).filter(|_| self.is_night);
         let rows: Vec<[f32; 4]> = self
             .classes
             .iter()
             .enumerate()
             .flat_map(|(number, class)| {
                 let place = class.place();
-                let [r, g, b] = if self.is_night && class.kind() == Some(Kind::Grass) { enhance_grass::by_night(class.middle, meadow) } else { class.middle };
+                let nightly = meadow.map_or([0.0; 4], |meadow| enhance_grass::nightly(meadow, class.nightly() * green));
+                let [r, g, b] = match meadow {
+                    Some(meadow) if class.kind() == Some(Kind::Grass) => enhance_grass::by_night(class.middle, meadow),
+                    _ => enhance_grass::toned(class.middle, nightly),
+                };
                 let [u, v, w] = class.tone;
                 if class.kind() == Some(Kind::Snow) || class.is(SNOWED) {
                     let [a, b, c, d] = match self.layer(Kind::Snow) {
                         Some(layer) => enhance_snow::row(layer, number, white, class.is(SNOWED)),
                         None => [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]],
                     };
-                    return [a, b, c, d, pressed(Some(Kind::Snow), false), place, likes(Some(Kind::Snow), class.kind)];
+                    return [a, b, c, d, pressed(Some(Kind::Snow), false), place, likes(Some(Kind::Snow), class.kind), nightly];
                 }
                 let Some((kind, layer)) = class.kind().and_then(|kind| Some((kind, self.layer(kind)?))) else {
-                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.is(LAID)), place, likes(None, class.kind)];
+                    return [
+                        [-1.0, 0.0, number as f32, 0.0],
+                        [-1.0; 4],
+                        [-1.0; 4],
+                        [0.0; 4],
+                        pressed(None, class.is(LAID)),
+                        place,
+                        likes(None, class.kind),
+                        nightly,
+                    ];
                 };
                 // They go only a little way away from the other colour.
                 let back = if kind == Kind::Grass { -1.0 - self.layer(Kind::Earth).unwrap_or(layer) as f32 } else { 0.35 };
@@ -448,6 +485,7 @@ impl Own {
                     pressed(Some(kind), false),
                     place,
                     likes(Some(kind), class.kind),
+                    nightly,
                 ]
             })
             .collect();
@@ -552,9 +590,9 @@ pub const VERTEX: &str = "
 #endif
 ";
 
-/// A class is seven texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
+/// A class is eight texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
 /// enhance_grass.rs says; its place in `lively`, `uneven`, how much of the player's own picture stays, and whether that is
-/// uneven itself and single stones of ours lie on it; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it; `likes`.
+/// uneven itself and single stones of ours lie on it; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it; `likes`; `enhance_grass::nightly`.
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
@@ -617,10 +655,8 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
     soil.colour = mix(soil.colour, kind[1].rgb * clamp(1. + 1.5 * (look.x * 2. - 1.) * kind[0].w, .8, 1.12), stone);
     kept *= 1. - .75 * stone;
     vec3 colour = theirs.colour * max(.15, 1. + 1.7 * live.x * kind[0].w * (look.x * 2. - 1.)) * live.z;
-    // enhance_grass::by_night, for a meadow with flowers or stones: each is as bright as it was, and the tufts of its neighbours go on between them.
-    float night = kind[2].w < 0. ? lively[MOODS - 1].z : 0.;
-    colour = mix(colour, kind[1].rgb * dot(colour, vec3(.3, .59, .11)) / max(dot(kind[1].rgb, vec3(.3, .59, .11)), .02), .7 * night);
-    kept *= 1. - .5 * night;
+    // By night the tufts of its neighbours go on between the flowers of a meadow.
+    if (kind[2].w < 0.) kept *= 1. - .5 * lively[MOODS - 1].z;
     soil.colour = mix(soil.colour, colour, kept);
     soil.lean = soil.lean * (1. + stone) + kept * theirs.lean;
   }
@@ -629,12 +665,19 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   return soil;
 }
 TILES
+/// What stays of the player's own picture takes the tone of a meadow by night, and each of its points is about as bright as it was. Else what has stones or earth in it would be a bright blue patch there, with an edge.
+vec3 toned(vec3 colour, vec4 kind[4]) {
+  if (lively[MOODS - 1].z == 0. || kind[0].z < 0.) return colour;
+  vec4 tone = texelFetch(classes, ivec2(7, int(kind[0].z)), 0);
+  return mix(colour, tone.rgb * dot(colour, vec3(.3, .59, .11)), tone.a < 0. ? -tone.a * smoothstep(.85, .97, up.z) : tone.a);
+}
 // The game's stays where there is none of ours.
 Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown) {
   float kept = kind[3].z * lively[MOODS - 1].x;
   vec3 around;
   Soil theirs;
   if (kind[0].x < 0. || kept > 0.) theirs = theirsAt(tiles, tile, tileRight, tileDown, kind[0].z < 0. ? vec4(0.) : texelFetch(classes, ivec2(5, int(kind[0].z)), 0), kind[0].x < 0. || kind[3].w == 1., around);
+  theirs.colour = toned(theirs.colour, kind);
   if (kind[0].x >= 0.) return ours(kind, kind[0].x, theirs, kept);
   if (kind[0].x > -2.) return theirs;
   return snowOn(theirs, around, ours(kind, -2. - kind[0].x, theirs, 0.));
@@ -688,7 +731,7 @@ Soil leanOurs(vec4 kind[4], float layer, vec3 theirs, float kept) {
 }
 Soil leanSoilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 dx, vec2 dy) {
   float kept = kind[3].z * lively[MOODS - 1].x;
-  vec3 theirs = kind[0].x < 0. || kept > 0. ? textureGrad(tiles, tile, dx, dy).rgb : vec3(0.);
+  vec3 theirs = kind[0].x < 0. || kept > 0. ? toned(textureGrad(tiles, tile, dx, dy).rgb, kind) : vec3(0.);
   if (kind[0].x >= 0.) return leanOurs(kind, kind[0].x, theirs, kept);
   Soil all = Soil(theirs, vec3(0.), .5, 0.);
   if (kind[0].x > -2.) return all;
@@ -809,11 +852,10 @@ mod tests {
     #[test]
     fn only_what_men_have_laid_in_lines_lies_tile_by_tile() {
         let size = |kind| Class { place: [4, 140], size: 128, kind, ..Class::default() }.place();
-        let theirs = 0xfe;
-        assert_eq!(size(theirs), [4.0, 140.0, 128.0, 0.0]);
+        assert_eq!(size(THEIRS), [4.0, 140.0, 128.0, 0.0]);
         assert_eq!(size(LAID), [4.0, 140.0, 0.0, 0.0]);
         assert_eq!(size(LAID | PATCHED << 16), [4.0, 140.0, 128.0, 0.0]);
-        assert_eq!(size(theirs | 5 << 16), [4.0, 140.0, 128.0, 5.0]);
+        assert_eq!(size(THEIRS | 5 << 16), [4.0, 140.0, 128.0, 5.0]);
     }
 
     /// How many quarters of its second kind a cell has at each corner, and which one that is

@@ -938,6 +938,9 @@ pub fn fires(lights: &[Lamp], is_night: bool) -> Vec<Lamp> {
     lights.iter().map(|light| Lamp { diffuse: warm(light.diffuse), ambient: warm(light.ambient), ..*light }).collect()
 }
 
+/// `shownBy`
+pub const OF_ARMY: &str = ".4";
+
 /// That, for the light of all explosions on a place of the ground, and on a unit: it is found by its outline, dark before bright ground.
 const NEAR: [&str; 2] = ["1.2", ".7"];
 
@@ -949,6 +952,10 @@ const SHINE: &str = ".18";
 const REACH: &str = "
 TOGETHER
 bool isNight() { return suns[6].w > 0.; }
+float mostOf(vec3 c) { return max(c.r, max(c.g, c.b)); }
+/// So much of its own light has by night what is painted as `c` in the colour of an army and is `lit` so far: else one does not see whose a vehicle is. All colours alike, but what shines already, as blue does in the light of the
+/// moon, gets no paler by it. It lights nothing around it.
+vec3 shownBy(float his, vec3 colour, vec3 c, vec3 lit) { return isNight() ? OF_ARMY * his * mostOf(c) * max(1. - mostOf(lit), 0.) / max(mostOf(colour), .01) * colour : vec3(0.); }
 /// The light number `which`, the way to it and how strong it still is here: DX8Wrapper::Set_Light_Environment. 0 if it does not reach so far.
 float reach(int which, out vec3 way) {
   vec4 source = lights[which];
@@ -1105,7 +1112,9 @@ vec3 onGround(vec3 light, float beside, float above) {
 
 /// What `UNIT` in shader.rs needs of this file, with all light for each point or with that of the corners
 pub fn lit(is_each: bool) -> String {
-    format!("{}{}", REACH.replace("TOGETHER", TOGETHER), if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) }).replace("NEAR", NEAR[1])
+    format!("{}{}", REACH.replace("TOGETHER", TOGETHER), if is_each { LIT.to_string() } else { LAMPS.replace("SHINE", SHINE) })
+        .replace("NEAR", NEAR[1])
+        .replace("OF_ARMY", OF_ARMY)
 }
 
 /// The same for ground.rs, which has room for so many lights
