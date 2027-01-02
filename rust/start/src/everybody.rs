@@ -1,7 +1,7 @@
 //! Many computers on one map, everybody against everybody, until one is left: how they stand, minute by minute, and what a frame costs.
 
 use crate::plans::Plans;
-use crate::{numberIn, sumOf, wordIn};
+use crate::{numberIn, played::Played, sumOf, wordIn};
 use computer::{AISkirmishPlayerPlaysBrutal, Manner, PlayerPlayerAI};
 use enums::{KindOfType, ObjectID};
 use losses::{Count, Losses};
@@ -156,6 +156,7 @@ pub struct Watch {
     account: Account,
     pairs: Pairs,
     trades: Trades,
+    played: Option<Played>,
 }
 impl Watch {
     pub fn new(words: &[String], w: &mut World) -> Result<Watch, String> {
@@ -182,6 +183,7 @@ impl Watch {
             account: BTreeMap::new(),
             pairs: BTreeMap::new(),
             trades: BTreeMap::new(),
+            played: wordIn(words, "write").map(|out| Played::new(out, w)),
         })
     }
     fn minutes(w: &World) -> f64 {
@@ -209,6 +211,9 @@ impl Watch {
         }
         if let Some(plans) = &mut self.plans {
             plans.frame(w)
+        }
+        if let Some(played) = &mut self.played {
+            played.frame(w)
         }
         if self.beat > 0 && w.frame > 240 * w.steps() && w.frame.is_multiple_of(self.beat * w.steps()) {
             let all: Vec<u8> = self.wasAlive.iter().collect();
@@ -338,7 +343,7 @@ impl Watch {
         std::fs::write(out, &self.things).map_err(|error| error.to_string())
     }
     /// The line of the whole match, which judge/sixtyfour.ts reads
-    pub fn end(&self, w: &World) {
+    pub fn end(&self, w: &World) -> Result<(), String> {
         for line in self.losses.iter().flat_map(Losses::lines) {
             println!("LOSSES {line}")
         }
@@ -372,6 +377,7 @@ impl Watch {
             self.worst.2,
             memory(),
             sumOf(w)
-        )
+        );
+        self.played.as_ref().map_or(Ok(()), Played::end)
     }
 }

@@ -7,11 +7,12 @@
  * `--levels brutal,waits` says the same as `--levels BW`. Each army of `--sides` plays so many games on each map, against those of `--against` in turn, which go on from map to map, and every second game both change places. With
  * `--count 16` they take turns on the places of a map for so many, everybody against everybody, and the one who is left at the end has won for his level. Who has not won when the time is over has not won.
  * If nothing else is said all twelve armies play against all twelve: the three plain ones alone say little of the generals. With `--maps 12` and 6 games each pair of armies meets three times, or so.
+ * `--write FOLDER` writes each battle down second by second, in the lines of judge/watch.ts.
  * `--ways` sets numbers of rust/computer/src/ways.rs, by which Brutal plays, for whoever tries others; those who wait and press keep theirs.
  * `--maps 5` are the first five maps for so many players in the order of their names, `--maps 6-10` the next five, or `--maps "NAME,NAME"`. Armies are those of the rules, 2 to 13, as in ARMIES.
  */
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { rulesOf } from './battles-rules.ts'
 import { ARMIES, LEVELS, middle, NATIONS, places, play, playAll, programOf, ratio, score, share, type Stand, table } from './duel.ts'
@@ -19,7 +20,7 @@ import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
   levels: { type: 'string', default: 'BH' }, maps: { type: 'string', default: '5' }, sides: { type: 'string' }, against: { type: 'string' }, games: { type: 'string', default: '6' }, count: { type: 'string', default: '2' },
-  minutes: { type: 'string', default: '60' }, steps: { type: 'string', default: '60' }, jobs: { type: 'string', default: '8' }, cash: { type: 'string', default: '10000' }, seed: { type: 'string', default: '1' }, long: { type: 'boolean', default: false }, to: { type: 'string' }, ways: { type: 'string' },
+  minutes: { type: 'string', default: '60' }, steps: { type: 'string', default: '60' }, jobs: { type: 'string', default: '8' }, cash: { type: 'string', default: '10000' }, seed: { type: 'string', default: '1' }, long: { type: 'boolean', default: false }, to: { type: 'string' }, ways: { type: 'string' }, write: { type: 'string' },
 } })
 if (!game) throw new Error('usage: node judge/levels.ts <folder of Zero Hour> --levels BH')
 const count = Number(values.count), steps = Number(values.steps)
@@ -34,11 +35,13 @@ const battles = maps.flatMap((map, i) => sides.flatMap((side, j) => Array.from({
   { map, side, his: against[((number >> 1) + i * (games >> 1) + (games < 2 * against.length ? j : 0)) % against.length]!, number }))))
 
 try {
+  if (values.write) mkdirSync(values.write, { recursive: true })
   const done = await playAll(battles, Number(values.jobs), async ({ map, side, his, number }) => {
     // Everybody against everybody: the sides go round too, each level having the same ones.
     const who = count === 2 ? [side, his] : Array.from({ length: count }, (_, i) => against[(i >> 1) % against.length]!)
-    const match = { map, levels: `${one}${other}`, sides: who, seed: Number(values.seed) + (number >> 1), isSwapped: number % 2 === 1, count, steps, minutes: Number(values.minutes), cash: values.cash, words: values.ways ? [`ways=${values.ways}`] : [] }
-    const battle = await play(program, env, match, values.to && join(values.to, `${map.replaceAll(' ', '-')}-${side}-${number}.txt`))
+    const name = `${map.replaceAll(' ', '-')}-${side}-${number}`
+    const match = { map, levels: `${one}${other}`, sides: who, seed: Number(values.seed) + (number >> 1), isSwapped: number % 2 === 1, count, steps, minutes: Number(values.minutes), cash: values.cash, words: [...values.ways ? [`ways=${values.ways}`] : [], ...values.write ? [`write=${join(resolve(values.write), `${name}.jsonl`)}`] : []] }
+    const battle = await play(program, env, match, values.to && join(values.to, `${name}.txt`))
     if (values.long) console.log(`${map}, ${side}, ${number}: ${battle.winner === null ? 'nobody' : [one, other][battle.winner]} after ${battle.minutes} min (sides ${who.join(' ')}, seed ${match.seed}${match.isSwapped ? ', places changed' : ''})`)
     return battle
   })

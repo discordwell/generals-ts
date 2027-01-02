@@ -24,12 +24,14 @@
 //!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.
 //!                          keep=FILE writes the whole state whenever it says how they stand, and from=FILE, with the same other words, goes on from there.
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. sums=no leaves the sums out.
+//!                          write=OUT writes down second by second who stands where and who hurts whom, in the lines of judge/watch.ts (src/played.rs).
 //!                          `sides=2,3`, `levels=BH` and `places=0,1` go round. Levels are those of the menus, and N, W and P for whoever is there to be measured by (src/everybody.rs). judge/sixtyfour.ts plays many such matches, judge/levels.ts holds two levels against each other
 //!
 //!     start where          says where this program lies
 
 mod everybody;
 mod plans;
+mod played;
 
 use everybody::Watch;
 use files::FileSystem;
@@ -190,7 +192,7 @@ fn play(words: &[String]) -> Result<(), String> {
         std::fs::write(out, bytes).map_err(|error| error.to_string())?
     }
     match &watch {
-        Some(watch) => watch.end(&w),
+        Some(watch) => watch.end(&w)?,
         None => println!("{}", standing(&mut w)),
     }
     if isWatched {

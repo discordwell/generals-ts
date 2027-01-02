@@ -82,6 +82,8 @@ Numbers that stood here before, 102:135, were of the three plain armies alone an
 | The one who waits against Medium | 73:20 | 1.43 |
 | The one who presses against Medium | 64:32 | 0.94 |
 
+**How it plays beside people:** with `--write FOLDER` judge/levels.ts writes each battle down second by second: who stands where, in what, who hurts whom and who falls by whom. `node judge/port.ts ... --watch FILE` writes the same lines of a recording of people. So one can ask both the same questions: when the first gun stands, how many gather, when somebody goes out for the first time and with how much, who sits in a house and who walks.
+
 **Before a change of Brutal comes in,** `node judge/gate.ts GAME` holds it against Brutal as it was, and both against these five: Hard, Hard without gifts, the one who waits, the one who presses, and Medium. First in macro mode ([macro.md](macro.md)) and then in whole battles. It comes in when it is better in all together and worse against nobody. `--ways "HOLD:5;HOLD:8,GUARDS:1"` tries numbers in place of those of `ways.rs`, so many sets as one likes, and the best of them goes on to whole battles.
 
 With the three plain armies, 90 battles each, on the first five maps: Brutal against Medium 61:25 (America 13:14), Hard against Medium 89:1, Medium against Easy 90:0.
