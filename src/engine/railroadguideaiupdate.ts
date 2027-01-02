@@ -511,7 +511,7 @@ export class RailroadBehavior extends PhysicsBehavior {
     delta.scale(dot)
 
     // This is a special check so that it wont hurl infantry clear across the map!
-    if (!(victimIsInfantry && theirPhys.getVelocityMagnitude() > 5)) theirPhys.addVelocityTo(delta)
+    if (!(victimIsInfantry && theirPhys.getVelocityMagnitude() > 5)) theirPhys.addVelocityTo(delta, victimIsInfantry)
 
     theirPhys.setAllowToFall(true)
     theirPhys.setAllowBouncing(true)

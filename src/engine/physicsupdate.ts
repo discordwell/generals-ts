@@ -985,10 +985,10 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     }
   }
 
-  /** A fault of the C++: m_velMag stays what it was, if anybody has asked for it since the last update. The picture asks for what is on the screen, so in a network game each player would have another speed. */
-  addVelocityTo(vel: Coord3D | null): void {
+  /** A fault of the C++: m_velMag stays what it was, if anybody has asked for it since the last update. The picture asks for what is on the screen, so in a network game each player would have another speed. `hasAsked`: the logic itself has just asked, and so on every machine. */
+  addVelocityTo(vel: Coord3D | null, hasAsked = false): void {
     if (vel !== null) this.m_vel.add(vel)
-    if (isNetworkGame()) this.m_velMag = INVALID_VEL_MAG
+    if (isNetworkGame() && !hasAsked) this.m_velMag = INVALID_VEL_MAG
   }
 
   setAngles(yaw: number, pitch: number, roll: number): void {
