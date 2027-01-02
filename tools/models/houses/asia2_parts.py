@@ -1,19 +1,24 @@
 # The second half of the Asian towns, on top of asia_parts.py, so that both halves are one town by one hand. Our own drawing throughout: no writing and no real sign. Where a shop has a board, it shows a picture of what it sells (a bowl, a fish, a lamp), as streets have it for people who cannot read.
 #
+# house                          as that of asia_parts.py, with hollow shadows for what is open (`shades`)
+# Building: singe, weather       soot and pits over all of a house that is hit, years of rain on its roofs; `unlit` for a house that is dark by night in the game
+# pierce, fallen, cover          holes without long thorns, heaps of stones and no smooth hills, the rim of a torn roof
 # old, moss, shingled            paint: old plaster that has come off in patches, a roof with moss on it, a roof of round tiles
 # signboard, hanging, gantry     a board with pictures, lit at night; one that stands out from a wall; one that stands on a roof on its frame
 # coolers, duct, turbine         what stands on roofs: a row of large fans in a box, a sheet duct, a round vent
 # comb                           an aerial with many teeth
 # escape                         iron stairs and landings along a wall
 # skirt, slopes                  a roof that goes round a house between two storeys; one with a ridge, which can be torn and sag
-# shutters, tall                 a window with two leaves of wood
+# tall, leaves, panes, plain     a window with two leaves of wood, the leaves alone, several windows in one bay, a bare wall
+# balustrade, horns, posts       of the old way of building
 from houses.asia_parts import *
 from buildings.china_parts import RED, GOLD, lacquer, rubble, specks
 from houses import asia_fits, asia_parts
 from houses.asia2_fits import PARTS
 
 asia_fits.PARTS.update(PARTS)
-HOUSES = dict(cbnaptunit='shutter_house', cbntbuil='town_pagoda', cbnretal01='billboard_store', cbnelecrtl='lamp_corner', cbnapart01='laundry_flats', cbapt01='aerial_flats', cbnretal03='noodle_office', cbnretal04='four_boards', cbngasst='roadside_fuel', cbfwfctry='rocket_works', cbntraist='twin_platform', cbniteclub='violet_club whole damaged ruin rubble held held_damaged', cbngovbuil='red_gate_hall', cbndealers='turntable_cars', cbnaptcom='bridge_flats', cbnhongk01='needle_tower', cbntvstat='dish_tower', cbnsubst='under_street')
+OPEN = 'cbnhongk01', 'cbnsubst'                                         # with soldiers inside these look as without
+HOUSES = {house: how + ' whole damaged ruin rubble held held_damaged' * (house not in OPEN) for house, how in dict(cbnaptunit='shutter_house', cbntbuil='town_pagoda', cbnretal01='billboard_store', cbnelecrtl='lamp_corner', cbnapart01='laundry_flats', cbapt01='aerial_flats', cbnretal03='noodle_office', cbnretal04='four_boards', cbngasst='roadside_fuel', cbfwfctry='rocket_works', cbntraist='twin_platform', cbniteclub='violet_club', cbngovbuil='red_gate_hall', cbndealers='turntable_cars', cbnaptcom='bridge_flats', cbnhongk01='needle_tower', cbntvstat='dish_tower', cbnsubst='under_street').items()}
 UNLIT = 'cbntbuil', 'cbnretal03', 'cbnretal04', 'cbnhongk01'                            # these have no models for the night in the game, and so no light in their windows
 def few(m, g='dg'): return {'whole': [m, f'{m}_g'], 'damaged': [f'{m}_d', f'{m}_{g}'], 'ruin': [f'{m}_e'], 'rubble': [f'{m}_r']}       # a house that has no models of its own for night and snow
 OLD, MOSS, DEEP, TERRA, RUSTY, FROSTED = rgb(168, 160, 142), rgb(92, 104, 84), rgb(52, 86, 76), rgb(158, 104, 86), rgb(126, 76, 58), rgb(178, 180, 174)
@@ -32,17 +37,12 @@ def singe(c, fires, much, seed=51):
     pit = specks(c.P, 5.2, .5 * much, seed + 3, (.14, .5)) + .5 * (cloud(c.P, .9, seed + 4, 2) - .5); c.lay(.6 * up * step(.35, .1, pit), BROKEN * .8); c.lay(.8 * up * step(.0, -.16, pit), DARK * 1.2)
 def weather(c):
     """Years of rain on what is flat: darker fields, dirt along the rims"""
-    flat = (c.N[:, 2] > .8) * (c.P[:, 2] > 7.); k = flat * (.24 * step(.47, .66, cloud(c.P, .085, 61, 3)) + .2 * step(3.4, .2, c.edge + 3.2 * (cloud(c.P, .25, 62, 2) - .5))); c.col = c.col * (1 - k[:, None] * V(.9, 1., 1.06)); c.lies -= flat * (.06 + .26 * step(.44, .7, cloud(c.P, .16, 63, 3)))
-def leant(sh, M, tilt=.41, way=(.66, .75)):
-    """What is quite level keeps its snow only in hard patches, as the drawing has it. So the normals of level faces lean a little, across the sun, whose light stays nearly the same (`leaning` of ../buildings/warfactory_china_parts.py)"""
-    n = np.array(sh.normal, float); flat = n @ M[2, :3] > .965
-    if flat.any(): n[flat] = unit(n[flat] + M[:3, :3].T @ V(way[0] * tilt, way[1] * tilt, 0)); new = copy.copy(sh); new.normal = n; return new
-    return sh
+    flat = (c.N[:, 2] > .8) * (c.P[:, 2] > 7.); k = flat * (.24 * step(.47, .66, cloud(c.P, .085, 61, 3)) + .2 * step(3.4, .2, c.edge + 3.2 * (cloud(c.P, .25, 62, 2) - .5))); c.col = c.col * (1 - k[:, None] * V(.9, 1., 1.06))
 class Building(Building):
     """As of the toolbox; every piece has the weather on it, and when the house is hit, the fire. unlit: no window shines by night"""
     unlit = False
     def add(b, sheets, paint=None, at=None, both=False, fine=1.):
-        coat = b.painter(paint); sheets = [leant(sh, b.lean if at is None else b.lean @ (at if np.shape(at) == (4, 4) else at[0])) for sh in sheets]; much = {'damaged': .5, 'ruin': .74, 'rubble': .62}.get(b.state, 0)
+        coat = b.painter(paint); much = {'damaged': .48, 'ruin': .6, 'rubble': .52}.get(b.state, 0) * (.45 if getattr(coat, '__qualname__', '').startswith(('rooms_', 'block.<locals>.<lambda>')) and not getattr(coat, '__qualname__', '').startswith('block.<locals>.<lambda>.<locals>') else 1)
         @functools.wraps(coat)
         def skin(c):
             coat(c); weather(c); much and singe(c, getattr(b, 'fires', b.soot), much)
@@ -66,10 +66,25 @@ def cover(b, plan, z, high, cuts=(), holes=(), paint=None, edge=None, seed=1, fl
         mid = path[len(path) // 2]
         if np.linalg.norm(np.diff(path, axis=0), axis=1).sum() > 4 and min(np.linalg.norm(left - p, axis=1).min() for p in (path[0], path[-1])) < 6: b.walls(path, (z - 1, z + high), 1.25, closed=False, bites=[(*path[k], 2.5, z) for k in (0, -1)], low=z, paint=edge, seed=seed, fine=flat)
 asia_parts.cover = cover
-def house(*a, **k):
-    """As asia_parts.house, without the threads that are left of a bay where its wall has gone down to the floor: they would hang in the air"""
-    dark = a[0] in UNLIT; Building.unlit = dark
-    b, up = asia_parts.house(*a, **k); Building.unlit = False; b.unlit = dark
+def shades(b, blocks, hurt):
+    """The bodies that throw the shadow. Each ends below its roof: where the sun is low a body that stands out above puts all of the roof into the shade. A house that is open is hollow: a plate for each piece of its walls and one for what is left of its roof, so that the sun falls in"""
+    b.cast = []; most = max(6, 47 / max(1, sum(n in hurt for n in blocks)))                 # so many plates for each open block: all bodies together have a thousand triangles at most
+    for n, k in blocks.items():
+        q, cuts = flatly(k.plan), hurt.get(n, ()); z0, z1 = k.levels[0], k.levels[-1]; size = np.ptp(q, axis=0); low = z0 - (1 if z0 < 1 else 0)
+        if not cuts: c = q.mean(0); b.casts(c + (q - c) * (1 - 1.2 / max(size.min() / 2, 3)), (low, z1 - .5)); continue
+        o = Torn(q, k.levels, cuts, k.seed); gap = max(7., o.long.sum() / most)
+        for i in range(o.n):
+            m = max(1, round(o.long[i] / gap)); w = o.long[i] / m
+            for j in range(m):
+                h = float(np.median(o.top(i, np.linspace(j * w + .2, (j + 1) * w - .2, 7)))) - .5
+                if h < z0 + 2: continue
+                p = [o.P[i] + o.d[i] * u + o.inn[i] * v for u, v in ((j * w, .5), ((j + 1) * w, .5), ((j + 1) * w, 1.1), (j * w, 1.1))]; b.cast.append(solid([np.c_[np.array(p), np.full(4, x)] for x in (low, h)], 0))
+        left = torn_plan(q, [(x, y, torn_at((x, y, r, least), z1 - .5, z1)) for x, y, r, least in cuts], k.seed, .5)
+        if left is not None and len(left) > 2: c = left.mean(0); left = left if len(left) < 20 else left[::2]; b.casts(c + (left - c) * .96, (z1 - 1.3, z1 - .5))
+def house(plot, state, blocks, wounds, *a, **k):
+    """As asia_parts.house, without the threads that are left of a bay where its wall has gone down to the floor: they would hang in the air; and with the shadows of `shades`"""
+    dark = plot in UNLIT; Building.unlit = dark; b, up = asia_parts.house(plot, state, blocks, wounds, *a, **k); Building.unlit = False; b.unlit = dark
+    if state != 'rubble': shades(b, blocks, wounds.get(state, {}))
     for p in b.pieces:
         if getattr(p.paint, '__qualname__', '').startswith('block.'):
             for sh in p.sheets: q = sh.at[sh.tri]; wide = np.ptp(q, axis=1); flat = (wide[..., 2] < 1e-6) & (q[..., 1].max(1) < .5); sh.tri = sh.tri[~flat] if flat.any() else sh.tri
@@ -146,13 +161,13 @@ def m_car(x, y): body = np.maximum(np.abs(x) - .9, np.abs(y + .12) - .2); cab = 
 def m_drop(x, y): r = np.hypot(x, y + .25); return soft_(np.minimum(r - .5, np.maximum(np.abs(x) * 1. + y * .48 - .4, -y - .1))) * (1 - .8 * soft_(np.abs(np.hypot(x - .02, y + .25) - .32) - .05, .04) * (x < -.02) * (y < -.2))
 def m_bolt(x, y): return soft_(np.minimum(np.maximum.reduce([np.abs(x - .1 - y * .45) - .24, -y - .12, y - .85]), np.maximum.reduce([np.abs(x + .1 - y * .45) - .24 * np.clip((y + .9) / 1., 0, 1), y - .12, -.9 - y])))
 MARKS = dict(bowl=m_bowl, fish=m_fish, fan=m_fan, flower=m_flower, lamp=m_lamp, pot=m_pot, leaf=m_leaf, wave=m_wave, shoe=m_shoe, ring=m_ring, sun=m_sun, burst=m_burst, glass=m_glass, car=m_car, drop=m_drop, bolt=m_bolt)
-def signboard(c, u, v, w, h, ground, ink, marks, edge=None, shine=.6, on=None, seed=3, frame=.35):
-    """Painted on a field of w by h: a coloured board with a rim and pictures on it, side by side or one above the other. shine: how bright it is by night."""
+def signboard(c, u, v, w, h, ground, ink, marks, edge=None, shine=.6, on=None, seed=3, frame=.35, back=.12):
+    """Painted on a field of w by h: a coloured board with a rim and pictures on it, side by side or one above the other. shine: how bright it is by night; back: how much of that its ground has."""
     on = field(u, v, 0, w, 0, h) if on is None else on; n = len(marks); tall = h > w; a, size = (w, h / n) if tall else (w / n, h); k = np.clip(np.floor((h - v) / size if tall else u / a), 0, n - 1).astype(int); r = min(a, size) / 2 * .8; cx, cy = (w / 2, h - (k + .5) * size) if tall else ((k + .5) * a, h / 2)
     x, y = (u - cx) / r, (v - cy) / r; pic = np.zeros(len(u)); inks = [ink] if np.ndim(ink) == 1 else ink; hue = np.broadcast_to(np.array(inks, float)[k % len(inks)], c.col.shape)
     for i, m in enumerate(marks): q = k == i; pic[q] = MARKS[m](x[q], y[q])
     c.lay(on, ground, .7); c.lay(.35 * on * step(.6, .1, v / h), ground * .75); pic = pic * on * (np.maximum(np.abs(x), np.abs(y)) < 1.05); c.col = mix(c.col, hue, pic); rim_ = on * step(frame, frame * .7, np.minimum(np.minimum(u, w - u), np.minimum(v, h - v))); c.lay(rim_, edge if edge is not None else np.minimum(ground * 1.5, .84))
-    c.lies = c.lies - on; c.glow = c.glow + mix(np.broadcast_to(ground, hue.shape) * .34, np.minimum(hue * 1.35 + .04, 1), pic) * (shine * on)[:, None]
+    c.lies = c.lies - on; c.glow = c.glow + mix(np.broadcast_to(ground, hue.shape) * back, np.minimum(hue * 1.35 + .04, 1), pic) * (shine * on)[:, None]
 
 
 # ---------------------------------------------------------------- boards that stand free: M has X along the board, Y up, Z out of it
