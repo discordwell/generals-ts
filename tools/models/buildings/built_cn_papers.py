@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 POINTS = 22                                                               # of the drawing, for one unit
-CREAM, RED, CRIMSON, MOSS, OCHRE, NAVY, BROWN, PALE, GREY = (206, 192, 158), (190, 44, 34), (158, 34, 36), (84, 100, 70), (198, 150, 66), (52, 62, 84), (78, 54, 42), (188, 184, 166), (150, 144, 128)
+CREAM, RED, CRIMSON, MOSS, OCHRE, NAVY, BROWN, PALE, GREY = (224, 216, 192), (206, 42, 30), (182, 32, 32), (84, 104, 72), (206, 156, 66), (54, 66, 92), (82, 56, 44), (212, 210, 198), (168, 164, 150)
 
 
 # ---------------------------------------------------------------- what is on a sheet. d: where to draw, w and h: its size in units, g: its chances. Places from its lower left corner
@@ -57,7 +57,7 @@ def sheet(kind, w, h, seed):
     elif kind == 'band': s = Sheet_(w, h, RED, seed); s.signs(h * .3, h * .17, h * .66, int((w - h * .5) / (h * .82)), (232, 214, 170))
     elif kind == 'upright': s = Sheet_(w, h, CRIMSON, seed); s.signs(w * .17, h - w * .9, w * .66, int((h - w * .25) / (w * .825)), (226, 202, 150), down=True)
     elif kind == 'large': s = Sheet_(w, h, CREAM, seed); s.signs(w * .06, h * .3, h * .56, int(w * .92 / (h * .68)), MOSS, 1.2); s.small((w * .06, w * .94), (h * .08, h * .22), BROWN)
-    elif kind == 'notice': s = Sheet_(w, h, (214, 206, 182), seed); s.signs(w * .1, h * .8, h * .14, int(w * .84 / (h * .175)), RED); s.small((w * .09, w * .91), (h * .08, h * .74), (88, 84, 84))
+    elif kind == 'notice': s = Sheet_(w, h, (226, 220, 202), seed); s.signs(w * .1, h * .8, h * .14, int(w * .84 / (h * .175)), RED); s.small((w * .09, w * .91), (h * .08, h * .74), (88, 84, 84))
     elif kind == 'blue': s = Sheet_(w, h, PALE, seed); s.signs(w * .1, h * .57, h * .3, int(w * .86 / (h * .375)), NAVY); s.signs(w * .1, h * .16, h * .3, int(w * .86 / (h * .375)), NAVY)
     else: s = Sheet_(w, h, {'old': (164, 148, 118), 'older': GREY}[kind], seed); s.small((w * .1, w * .9), (h * .1, h * .9), (132, 120, 100), .9)
     return s.im
@@ -84,7 +84,8 @@ CLUSTERS = [
     (16, 11, [('blue', 11.6, 7.2, 7.6, 5.6, 3, (0, 0, .36, 0)), ('three', 6.9, 5.4, 12.2, 8.4, -1.6, (.24, 0, 0, 0)), ('old', 13.2, 2.8, 4.6, 4.4, -7, (0, .4, 0, 0))]),
     (11, 7.6, [('old', 3.6, 4.4, 6, 5.6, -4, (0, 0, 0, .4)), ('large', 6.6, 4, 7.6, 4.8, 2.2, (0, .28, 0, 0)), ('band', 4.6, 1.7, 7.6, 2.2, -2, (0, 0, .3, 0))]),
     (19, 11.8, [('older', 15, 6, 6.4, 8, 4, (0, .3, .2, 0)), ('notice', 9.2, 7.2, 6, 7.6, -3, (0, 0, .3, 0)), ('leader', 3.9, 6.2, 6.4, 9, 2.6, (0, 0, 0, .3)), ('band', 11.6, 3.2, 13, 3., -1.2, (0, .24, 0, 0)), ('works', 14.6, 8.4, 7.2, 4.6, 2, (.2, 0, 0, 0))]),
-    (9.6, 10.4, [('blue', 5.6, 7.4, 6.6, 4.8, -5, (0, 0, .3, 0)), ('worker', 4.2, 4.9, 6.6, 8.8, 2, (.3, 0, 0, 0))])]
+    (9.6, 10.4, [('blue', 5.6, 7.4, 6.6, 4.8, -5, (0, 0, .3, 0)), ('worker', 4.2, 4.9, 6.6, 8.8, 2, (.3, 0, 0, 0))]),
+    (5.6, 7.2, [('notice', 2.8, 3.6, 5, 6.6, 2.4, (0, .26, 0, 0))]), (4.4, 8.6, [('upright', 2.2, 4.3, 3, 8.2, -2, (0, 0, .3, 0))]), (6.8, 5, [('large', 3.4, 2.5, 6.3, 4.4, -2.6, (.3, 0, 0, 0))])]          # the last three are single small sheets for the gaps
 DRAWN = {}
 def cluster(i):
     """(colours, how much of a sheet is there), rows from above, POINTS for a unit; the size in units"""

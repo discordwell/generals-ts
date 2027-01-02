@@ -4,7 +4,7 @@ from buildings.airfield_usa_parts import *
 from buildings import kit as toolbox
 
 PLAN = [(-7.15, -5.25), (-6.05, -5.25), (-6.05, -6.3), (6.05, -6.3), (6.05, -5.25), (7.15, -5.25), (7.15, 5.8), (6.05, 5.8), (6.05, 6.8), (-6.05, 6.8), (-6.05, 5.8), (-7.15, 5.8)]
-TUBE, TUBE_TOP, CASE, LID, BLOCK, PLATE = rgb(98, 118, 84), rgb(120, 138, 102), rgb(126, 138, 114), rgb(206, 198, 166), rgb(218, 208, 182), rgb(138, 135, 126)
+TUBE, TUBE_TOP, CASE, LID, BLOCK, PLATE, DECK, HOSE = rgb(98, 118, 84), rgb(120, 138, 102), rgb(126, 138, 114), rgb(206, 198, 166), rgb(218, 208, 182), rgb(138, 135, 126), rgb(82, 86, 54), rgb(236, 238, 236)
 green, steel, grey = metal(TUBE), metal(IRON), metal(PLATE)
 
 
@@ -78,15 +78,18 @@ def irons(b, line, n=5, long=(.9, 2.4), seed=3, r=.13, low=.25):
     for i in keep[np.linspace(0, len(keep) - 1, n, dtype=int)] if len(keep) else []:
         p, o = P[i] - N[i] * .4, N[i]; side = unit(np.cross(o, V(0, 0, 1))) * g.uniform(-.6, .6) + V(0, 0, g.uniform(-.7, .25)); l = g.uniform(*long); q = [p, p + o * (.45 + .2 * l) + side * l * .1, p + o * (.45 + .55 * l) + side * l * .45, p + o * (.5 + .62 * l) + side * l * 1.05]; b.tube([V(*x[:2], max(x[2], low)) for x in q], r, steel_, 4, fine=.5)
     b.lean = held
-def charred(b, pieces, much=.5, size=.3, seed=11, team=.55, grain=(2.4, .8)):
-    """Black burnt patches with ragged edges over all that these pieces are, in a brown veil. much: 0 to 1, how much of it is black; grain: how fine their edges are frayed, and how far (a fine one makes the picture heavier)."""
-    low = .74 - .4 * much
-    def burnt(paint):
+def burnt(b, pieces, fields, more=None, film=.16, seed=11, team=.55):
+    """Burnt black where a fire was: few large fields with soft edges, each (x, y, z, radius) and a fifth number, how many times as far it goes up as to its sides (1.7). What lies between them stays clean but for a thin grey film. more: f(c), 0 to 1, where else it has burnt."""
+    fields = [(*q, 1.7)[:5] for q in fields]
+    def skin(paint):
         def f(c):
-            paint(c); fine = cloud(c.P, grain[0], seed + 4, 2); m = cloud(c.P * V(1, 1, .6), size, seed, 2) + grain[1] * (fine - .5); keep = 1 - .85 * c.team; k, veil = step(low - .03, low + .2, m) * keep, step(low - .2, low + .05, m) * keep
-            c.col = c.col * (1 - veil[:, None] * V(.17, .21, .25)); c.lay(.93 * k, SOOT * (.6 + 1.1 * fine)[:, None]); c.team = c.team * (1 - team * k); c.bare = np.maximum(c.bare, .8 * k); c.lies -= .9 * k + .3 * veil; c.glow = c.glow * (1 - k)[:, None]
+            paint(c); wide, fine = cloud(c.P, .24, seed, 3) - .5, cloud(c.P, 1.3, seed + 4, 2) - .5; far = np.full(len(c.P), 9.)
+            for x, y, z, r, up in fields: q = c.P - V(x, y, z); q[:, 2] *= np.where(q[:, 2] > 0, 1 / up, 1.2); far = np.minimum(far, np.linalg.norm(q, axis=1) / r)
+            far = far + 1.5 * wide + .22 * fine; k, veil = step(1.08, .62, far), step(1.7, .8, far)
+            if more is not None: m = more(c) + .9 * wide + .3 * fine; k, veil = np.maximum(k, step(.42, .68, m)), np.maximum(veil, step(.15, .55, m))
+            keep = 1 - .85 * c.team; k, veil = k * keep, np.maximum(veil, film) * keep; c.col = c.col * (1 - veil[:, None] * V(.42, .46, .5)); c.lay(.94 * k, SOOT * (.75 + .9 * (fine + .5))[:, None]); c.team = c.team * (1 - team * k); c.bare = np.maximum(c.bare, .8 * k); c.lies -= 2.5 * k + .4 * veil; c.glow = c.glow * (1 - k)[:, None]
         return f
-    for p in pieces: p.paint = burnt(p.paint)
+    for p in pieces: p.paint = skin(p.paint)
 def lining(sheets): return [Sheet(sh.at, -np.asarray(sh.normal, float), sh.flat, sh.tri, sh.edge) for sh in sheets]          # the same body seen from inside
 
 
@@ -121,9 +124,10 @@ def cabinet(b, at, turn, wide, deep, high, drop, z=0., crushed=False):
     if crushed: L = L @ put((.5, .3, .35), turned(('x', 12), ('y', -14), ('z', 16)))
     b.box((-long, long), (-w + .35, w * .25), (-.1, .16), slats, at=[L], w=.08); crushed or b.round([(-.1, .95), (.22, .95), (.22, .68), (.06, .64), (.06, 0)], L @ put((0, w * .62, 0), UP), lambda c: (grey(c), c.lay(step(.7, .6, np.hypot(c.b, c.c)) * (1 - .55 * step(.2, .1, np.abs(np.sin(2 * np.arctan2(c.c, c.b))))), DARK)), 14, w=.07)
 
+def hose(c): c.lay(c.all, HOSE, .8); joints(c, (1.15, c.a + c.b, 0), dark=.3, wide=.13); c.bare = c.all * 1.; c.lies -= 1          # the brightest line at its foot: no dust lies on it
 def boxes(b, z=0., crushed=()):
     for i, q in enumerate((((.65, 6.6), 90, 5.2, 2.85, 5.1, 1.2), ((-2.62, -6.1), -90, 5.25, 2.95, 5.1, 1.2), ((7., -1.55), 0, 3.1, 2.8, 3.3, .35))): cabinet(b, *q, z, i in crushed)
-    b.tube([(-.3, -7.7, z + .42), (3, -7.75, z + .42), (6.2, -7.8, z + .42), (7.7, -7.3, z + .42), (8.3, -6.2, z + .42), (8.35, -4.5, z + .42), (8.3, -2.8, z + .42)], .42, lambda c: (metal(LID * .96)(c), joints(c, (1.1, c.a + c.b, 0), dark=.35, wide=.16)), 7)
+    b.tube([(-.3, -7.7, z + .42), (3, -7.75, z + .42), (6.2, -7.8, z + .42), (7.7, -7.3, z + .42), (8.3, -6.2, z + .42), (8.35, -4.5, z + .42), (8.3, -2.8, z + .42)], .46, hose, 8)
 
 
 def swept(paint, much=.6): return lambda c: (paint(c), setattr(c, 'lies', c.lies - much))          # a floor on which little sand and snow stays, so that it keeps its own grey in the desert
@@ -142,26 +146,35 @@ def plate(b, bites=()):
     for at, turn, half in (((.72, y0), 90, 4.5), ((.72, y1), -90, 4.5), ((x0, 0), 0, 4.52), ((x1, 0), 180, 4.52)): b.add(solid([[(0, y, -1.2), (0, y, .8), (w + .05, y, z + .02), (w + .05, y, -1.2)] for y in (-half, half)], .1), ramp, put((*at, 0), turned(('z', turn))))
 
 
+def charred_rim(c):
+    """How much the wall at the edge of this plate has burnt (`burnt`, more): long black stretches with clean ones between them"""
+    near = np.min([c.x + 11.4, 12.9 - c.x, c.y + 12.15, 12.15 - c.y], 0); return step(2.9, .9, near) * (.5 + 1.7 * (cloud(c.P * V(1, 1, .3), .13, 47, 2) - .42))
+
+
 # ---------------------------------------------------------------- what turns
 HINGE = V(-5.9, 0, 10.2)
-def turntable(b, z=0.):
-    """`b.on` comes before it. A round table, and the two brackets in which the launcher hangs"""
-    def top(c): green(c); q = np.hypot(c.b, c.c); c.lay(.5 * (c.LN[:, 0] > .9), TUBE_TOP); c.lay(.5 * band(3.9, 4.15, q, .07) * (c.LN[:, 0] > .9), DARK); joints(c, (np.pi / 6, np.arctan2(c.c, c.b), 0), dark=.2 * 1., wide=.03)
-    b.round([(0, 4.75), (.75, 4.75), (.95, 4.5), (.95, 0)], put((0, 0, z + 7.1), UP), top, 28, w=.14)
+def turntable(b, z=0., white=None):
+    """`b.on` comes before it. A thick dark plate with six corners and three bold ribs, darker than the block below it, and the two brackets in which the launcher hangs. No sand lies on it, or it would have the colour of the desert. white: this paint is over it, worn off in its middle, and snow lies there."""
+    plan, h = [(-5.15, -3.05), (0, -4.7), (5.15, -3.05), (5.15, 3.05), (0, 4.7), (-5.15, 3.05)], z + 6.95; far = ways([plan])
+    def deck(c): metal(DECK)(c); up = c.LN[:, 2] > .8; c.col = c.col * (1 - .3 * (np.abs(c.LN[:, 2]) < .5) + .16 * up * step(.95, .8, far(np.c_[c.a, c.b])))[:, None]; c.lay(.6 * up * band(.8, 1.02, far(np.c_[c.a, c.b]), .06), DARK); blotch(c, 1.12, .8, .3, 6); c.lies -= .9 if white is None else .3; white is not None and c.lay(up * .8 * step(1.6, 1.1, far(np.c_[c.a, c.b]) + 1.6 * (cloud(c.P, .5, 9, 2) - .5)), white)
+    def rib(c): metal(DECK * 1.3)(c); c.lies -= .9
+    b.stack(plan, [(h, .15), (h + .2, 0), (h + 1.0, 0), (h + 1.2, .2)], deck, w=.16)
+    for x, w in ((-3.1, 3.05), (0, 3.7), (3.1, 3.05)): b.box((x - .48, x + .48), (-w, w), (h + 1., h + 1.62), rib, w=.18)
     for s in (1, -1): y = sorted((s * 2.15, s * 2.95)); b.hull([(-.8, 7.9), (-4.5, 7.5), (-6.75, 9.7), (-6.6, 10.5), (-5.6, 10.85), (-4.9, 10.3)], tuple(y), metal(IRON * 1.15), w=.16, at=put((0, 0, z)))
-    b.box((1.4, 3.3), (-3.6, -2.2), (z + 7.9, z + 9), green, w=.16); b.box((.6, 2.4), (2.3, 3.5), (z + 7.9, z + 8.7), grey, w=.16)
 
 def launcher(b, M, z=0., holes=(), bent=(), tone=(TUBE, TUBE_TOP)):
-    """Four tubes in two frames of the army's colour, on rails, with two rams below. M: how it is raised; holes: (x, y, z, radius) where tubes are torn open, as they lie at rest: below the steel one sees the rocket; bent: numbers of the bars of its frames that are gone; tone: of its tubes, and of their upper sides."""
-    b.on('TURRETEL', True, M @ put((0, 0, z))); x0, x1 = -8.25, 7.45
+    """Four tubes in two frames of the army's colour, on rails, with two rams below. M: how it is raised; holes: (x, y, z, radius) where tubes are torn open, as they lie at rest: below the steel one sees the rocket; bent: what has happened to its frames, `torn` or nothing; tone: of its tubes, and of their upper sides, and a third one that shows in streaks between the ribs and at the ends where the launcher is painted white over it."""
+    b.on('TURRETEL', True, M @ put((0, 0, z))); x0, x1 = -8.25, 7.45; plain, ribs = len(tone) < 3, [x + (x1 - x0) / 2 * s for s, x in ((-1, .4), (0, -2.3), (0, 2.3), (1, -.45))]
     def skin(c):
-        metal(tone[0])(c); c.lay(.45 * (c.LN[:, 2] > .8), tone[1]); joints(c, (40, c.b, 0), dark=.15 * 1., wide=.1); c.lay(.8 * band(5.5, 6.3, c.a), LID)
-    def front(c): metal(LID)(c); q = np.hypot(c.b, c.c); c.lay(.55 * band(.62, .74, q, .05), DARK); c.lay(.8 * (np.abs(c.LN[:, 0]) < .5), DARK)
+        metal(tone[0])(c); c.lay(.45 * (c.LN[:, 2] > .8), tone[1]); joints(c, (40, c.b, 0), dark=.15 * 1., wide=.1); c.lay(.8 * band(5.5, 6.3, c.a), LID if plain else tone[1])
+        if plain: return
+        line = cloud(c.L * V(.10, 2.4, 2.4), 1., 31, 2); near = np.min([np.abs(c.a - x) for x in ribs], 0); across = np.where(np.abs(c.LN[:, 2]) > .6, c.b, c.c); c.lay(np.max([.95 * step(.62, .28, near + .9 * (line - .5)), .85 * np.exp(-((np.abs(across) - .52) / .13) ** 2), .7 * step(.38, .32, line), .9 * step((x1 - x0) / 2 - 1.5, (x1 - x0) / 2 - .9, np.abs(c.a) + 1.2 * (line - .5))], 0), tone[2]); c.lies -= .5
+    def front(c): metal(LID if plain else tone[0])(c); q = np.hypot(c.b, c.c); c.lay(.55 * band(.62, .74, q, .05), DARK); c.lay(.8 * (np.abs(c.LN[:, 0]) < .5), DARK)
     def back(c): steel(c); q = np.hypot(c.b, c.c); c.lay(step(1.02, .9, q) * (1 - .75 * step(.2, .12, np.minimum(np.abs(c.b), np.abs(c.c)))), DARK * .8)
     for h in (14.5, 11.45):
       for mid in ([[put(((x0 + x1) / 2, s * 1.64, h))] for s in (1, -1)] if holes else [[put(((x0 + x1) / 2, s * 1.64, h)) for s in (1, -1)]]):
         first = len(b.pieces); half = (x1 - x0) / 2; r = lambda x, g: [(x, a * (1.41 - g), e * (1.3 - g)) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; b.add(solid([r(-half + .25, 0), r(half - .25, 0)], .26), skin, mid)
-        for x in (-half + .4, -2.3, 2.3, half - .45): b.add(solid([[(x + d, a * 1.5, e * 1.38) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for d in (-.22, .22)], .14), metal(tone[0] * 1.12), mid, fine=.6)
+        for x in ribs: b.add(solid([[(x + d, a * 1.5, e * 1.38) for a, e in ((1, 1), (-1, 1), (-1, -1), (1, -1))] for d in (-.22, .22)], .14), metal(tone[0] * 1.12 if plain else tone[2] * 1.1), mid, fine=.6)
         if any(math.dist(mid[0][1:3, 3], q[1:3]) < 2 + q[3] for q in holes):
             b.add(lining(solid([r(-half + .5, .12), r(half - .3, .12)], .1)), DARK * 1.1, mid, fine=.5); torn(b, first, [(*(b.lean @ V(*q[:3], 1))[:3], q[3]) for q in holes], .9)
             b.round([(-half + 1, .8), (half - 3.4, .8), (half - 2.6, .72), (half - 1.5, .36), (half - 1.1, 0)], mid, metal(LID * 1.05), 12, fine=.6)
@@ -174,5 +187,11 @@ def launcher(b, M, z=0., holes=(), bent=(), tone=(TUBE, TUBE_TOP)):
     b.on('HOUSECOLOR02', True, M @ put((0, 0, z))); frames(b, bent)
 
 def frames(b, bent=()):
+    """Two bands of the army's colour round the tubes. bent `torn`: the near post of the front one is gone with the tube that it held; its upper bar still lies on the far tube and hangs down from it, and nothing of it is left on the near ones."""
+    bars = (((-3.36, 3.36), (15.72, 16.12)), ((-3.36, 3.36), (9.85, 10.25)), ((2.98, 3.38), (9.9, 16.05)), ((-3.38, -2.98), (9.9, 16.05)), ((-.2, .2), (10, 16)), ((-3.1, 3.1), (12.8, 13.15))); d = .46
     for k, x in enumerate((-4.62, 4.22)):
-        d = .46; [b.box((x - d, x + d), *q, army, w=.13) for i, q in enumerate((((-3.36, 3.36), (15.72, 16.12)), ((-3.36, 3.36), (9.85, 10.25)), ((2.98, 3.38), (9.9, 16.05)), ((-3.38, -2.98), (9.9, 16.05)), ((-.2, .2), (10, 16)), ((-3.1, 3.1), (12.8, 13.15)))) if (k, i) not in bent]
+        if k and bent: b.box((x - d, x + d), (.3, 3.36), (9.85, 10.25), army, w=.13); b.box((x - d, x + d), *bars[2], army, w=.13); hanging(b, x, d); continue
+        [b.box((x - d, x + d), *q, army, w=.13) for q in bars]
+def hanging(b, x, d):
+    path = np.array([(x, 3.36, 15.92), (x, 1.2, 15.95), (x + .05, .5, 15.75), (x + .2, .02, 15.05), (x + .45, -.16, 13.9), (x + .95, -.5, 12.7), (x + 1.35, -1.15, 12.05)]); way = unit(np.gradient(path, axis=0)); side = np.array([(1, 0, .0)] * len(path)) + np.linspace(0, 1, len(path))[:, None] ** 2 * V(-.15, .35, .25); up = unit(np.cross(way, side)); up *= np.sign(up[0, 2]); side = unit(np.cross(up, way)) * d
+    ring = [path + a * side + h * up * .2 for a, h in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; b.add([grid(np.stack([p, q]), np.stack([n, n])) for p, q, n in ((ring[0], ring[1], up), (ring[2], ring[3], -up), (ring[1], ring[2], -side / d), (ring[3], ring[0], side / d))] + [face(np.array([r[-1] for r in ring]), way[-1])], army)

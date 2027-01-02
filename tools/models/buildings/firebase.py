@@ -1,19 +1,25 @@
-# America's fire base: a square of sandbags with coils of wire on them, four posts for men in its corners, and in the middle a long howitzer on a block of concrete with the army's colour round its edge, between four sloping shields with two black slots each.
+# America's fire base: a square of sandbags with large pale rings of wire on them, four posts for men in its corners, and in the middle a long howitzer on a block of concrete with the army's colour round its edge, between four sloping shields with two black slots each. In snow its walls are white on top, and so it has files of its own there.
 from PIL import Image, ImageDraw
 from buildings.patriot import *
 
-REPLACES = {s: [f'abfirebase_{k}{n}'.rstrip('_') for n in ('', 's')] for s, k in (('whole', ''), ('damaged', 'd'), ('ruin', 'e'))}
-BAG, YARD_, GUN, EARTH, LINE, ROCK, SHIELD, WIRE_ = rgb(224, 218, 190), rgb(97, 98, 101), rgb(166, 170, 173), rgb(52, 47, 43), rgb(240, 194, 50), rgb(182, 182, 178), rgb(124, 126, 129), rgb(222, 228, 236)
+REPLACES = {f'{w}{s}': [f'abfirebase_{k}{n}'.rstrip('_')] for w, n in (('', ''), ('snow-', 's')) for s, k in (('whole', ''), ('damaged', 'd'), ('ruin', 'e'))}
+BAG, YARD_, GUN, EARTH, LINE, ROCK, SHIELD, WIRE_ = rgb(214, 207, 178), rgb(97, 98, 101), rgb(166, 170, 173), rgb(52, 47, 43), rgb(240, 194, 50), rgb(182, 182, 178), rgb(124, 126, 129), rgb(230, 234, 222)
 LONG, HIGH = 3.1, 1.24                                                  # a sandbag
-gunmetal = swept(metal(GUN))
+gunmetal = swept(metal(GUN)); SNOWS = False                                # whether it stands in snow
 
 
 # ---------------------------------------------------------------- sandbags
-def sack(c, at, high=None):
-    """at: where one is along the row, in bags; high: how high in rows, for those that are only painted"""
+def sack(c, at, high=None, top=None):
+    """at: where one is along the row, in bags; high: how high in rows, for those that are only painted; top: of those that lie on top, how far from the wire, below which they are dark"""
     if high is not None: at = at + .5 * (np.floor(high) % 2)
-    n = np.floor(at); f = np.abs(at - n - .5) * 2; row = np.floor(high) if high is not None else n * 0; tone = chance(n, row, seed=5); c.lay(c.all, mix(np.broadcast_to(BAG * .74, c.col.shape), BAG * 1.06, tone), .95); c.col = c.col * ((1 - .28 * f ** 3) * (1 - .6 * step(.86, 1., f)))[:, None]; c.lies -= .66
-    if high is not None: e = np.abs(high % 1 - .5) * 2; c.col = c.col * ((1 - .28 * e ** 3) * (1 - .6 * step(.74, 1., e)))[:, None]
+    n = np.floor(at); f = np.abs(at - n - .5) * 2; row = np.floor(high) if high is not None else n * 0; tone = chance(n, row, seed=5); joint = step(.86, 1., f); c.lay(c.all, mix(np.broadcast_to(BAG * .74, c.col.shape), BAG * 1.06, tone), .95); c.col = c.col * ((1 - .28 * f ** 3) * (1 - .6 * joint))[:, None]
+    if high is not None: e = np.abs(high % 1 - .5) * 2; joint = np.maximum(joint, step(.74, 1., e)); c.col = c.col * ((1 - .28 * e ** 3) * (1 - .6 * step(.74, 1., e)))[:, None]
+    if top is not None: c.col = c.col * (.88 - .3 * np.exp(-(top / .85) ** 2))[:, None]
+    drift(c, joint)
+def drift(c, joint=0.):
+    """Hardly any sand stays on the bags, or they would be as brown as the desert. Snow lies on them where it can, a little less in their joints."""
+    c.lies += 1.3 * step(.1, .5, c.N[:, 2]) * (1 - .55 * joint) if SNOWS else -.66
+def loose(c): c.lay(c.all, BAG * .94, .95); blotch(c, 1.1, .8, .5, 6); c.col = c.col * (1 - .3 * step(.8, 1.5, np.abs(c.a)))[:, None]; drift(c)
 def row(x, y, z, out, deep, turn=0, shift=0., arc=(-75, 75), cols=4, seed=1):
     """One row of bags along X as a single net, half of it, from x[0] to x[1]: it is pinched where one bag ends. out: 1, -1, the side to which it looks; turn: that tilted upwards, in degrees"""
     g = np.random.default_rng(seed); ends = np.unique(np.clip(np.r_[x[0], np.arange(np.floor(x[0] / LONG) - 1, x[1] / LONG + 2) * LONG + shift * LONG, x[1]], *x)); ends = ends[np.r_[True, np.diff(ends) > .6]]; at = []
@@ -24,47 +30,43 @@ def apart(x, gaps, k, seed=1):
     g = np.random.default_rng(seed); out, at = [], x[0]
     for u, w in sorted(gaps): out.append((at, u - w * k + g.uniform(-.5, .5))); at = u + w * k + g.uniform(-.5, .5)
     return [(a, e) for a, e in out + [(at, x[1])] if e - a > 1.5]
-def bagged(b, x, y, top, thick, places, rows=3, lean=0., gaps=(), seed=1, flat=0):
-    """A wall of sandbags along X with its outer face at -Y: y: its middle; rows modelled outside, two on top, one inside; below those a body on which bags are painted. gaps: where it is open, (place along it, half the width there above); flat: so many of the lowest rows are only painted."""
+def bagged(b, x, y, top, thick, places, rows=3, lean=0., gaps=(), seed=1, flat=0, wire=99.):
+    """A wall of sandbags along X with its outer face at -Y: y: its middle; rows modelled outside, two on top, one inside; below those a body on which bags are painted. gaps: where it is open, (place along it, half the width there above); flat: so many of the lowest rows are only painted; wire: over which line the wire stands."""
     paint = lambda shift: lambda c: sack(c, c.a / LONG - shift); h = thick / 2; level = lambda q: .45 + .55 * q
     for x_ in apart(x, gaps, .8, seed): b.share(solid([[(u, y - h + .35 - lean * .6, -1.2), (u, y + h - .3, -1.2), (u, y + h - .3, top - .5), (u, y - h + .45, top - .5)] for u in x_], .1), lambda c: sack(c, c.a / LONG, (c.c - top + .6) / HIGH), places, fine=.7)
     for u, w in gaps:
-        for n in range(flat, rows): q = w * level((n + .4) / (rows + 1)) + .75; held = b.lean; [[(b.on('body', lean=M), b.sandbags([(u + s * q, y - h + .2), (u + s * q, y + h - .2)], 1, .15 + n * HIGH * .92, BAG, (thick - .4, 1.9, 1.35), seed=n + seed)) for s in (1, -1) if x[0] + 1 < u + s * q < x[1] - 1] for M in places]; b.on('body', lean=held)
+        for n in range(flat, rows): q = w * level((n + .4) / (rows + 1)) + .75; held = b.lean; [[(b.on('body', lean=M), b.sandbags([(u + s * q, y - h + .2), (u + s * q, y + h - .2)], 1, .15 + n * HIGH * .92, loose, (thick - .4, 1.9, 1.35), seed=n + seed)) for s in (1, -1) if x[0] + 1 < u + s * q < x[1] - 1] for M in places]; b.on('body', lean=held)
     for i in range(rows - flat): [b.share(row(x_, y - h + .5 - lean * i / max(rows - 1, 1), top - 1.1 - i * HIGH * .96, -1, .62, 0, .5 * (i % 2), seed=seed + i), paint(.5 * (i % 2)), places, fine=.8) for x_ in apart(x, gaps, level(1 - (i + .6) / (rows + 1)), seed + i)]
-    for i, s in enumerate((-1, 1)): [b.share(row(x_, y + s * h * .48, top - .5, -1, h * .56, 90, .25 + .5 * i, (-88, 88), 4, seed=seed + 5 + i), paint(.25 + .5 * i), places, fine=.8) for x_ in apart(x, gaps, 1, seed + 5 + i)]
+    for i, s in enumerate((-1, 1)): [b.share(row(x_, y + s * h * .48, top - .5, -1, h * .56, 90, .25 + .5 * i, (-88, 88), 4, seed=seed + 5 + i), lambda c, i=i: sack(c, c.a / LONG - .25 - .5 * i, top=np.abs(c.b - wire)), places, fine=.8) for x_ in apart(x, gaps, 1, seed + 5 + i)]
     [b.share(row(x_, y + h - .45, top - 1.15, 1, .55, 0, .5, (-60, 75), 3, seed=seed + 8), paint(.5), places, fine=.6) for x_ in apart(x, gaps, .8, seed + 8)]
 def burst(b, M, u, y, w, seed=1):
     """What lies in such a gap: sand, and bags that have rolled out of it. M: the side of the square."""
-    held = b.lean; g = np.random.default_rng(seed); b.on('body', lean=M); b.heap((float(np.clip(u, -25.4 + w, 25.4 - w)), y + .3, .1), (w, 2.3), 1.5, lambda c: (c.lay(c.all, BAG * .82), blotch(c, 1.12, .8, .4)), seed=seed, n=10)
-    for i in range(round(w * .9)): x0, y0, t = float(np.clip(u + g.uniform(-1.1, 1.1) * w, -24.6, 24.6)), y + g.uniform(-.6, 5.2), g.uniform(0, 6.3); b.on('body', lean=M @ put((x0, y0, .25 + 1.1 * max(0, 1 - math.hypot((x0 - u) / w, (y0 - y) / 2.5))), turned(('x', g.uniform(-18, 18)), ('y', g.uniform(-15, 15)), ('z', math.degrees(t))))); b.sandbags([(-1.7, 0), (1.7, 0)], 1, 0, BAG, (3.3, 1.75, 1.15), seed=i)
+    held = b.lean; g = np.random.default_rng(seed); b.on('body', lean=M); b.heap((float(np.clip(u, -25.4 + w, 25.4 - w)), y + .3, .1), (w, 2.3), 1.5, lambda c: (c.lay(c.all, BAG * .82), blotch(c, 1.12, .8, .4), drift(c)), seed=seed, n=10)
+    for i in range(round(w * .9)): x0, y0, t = float(np.clip(u + g.uniform(-1.1, 1.1) * w, -24.6, 24.6)), y + g.uniform(-.6, 5.2), g.uniform(0, 6.3); b.on('body', lean=M @ put((x0, y0, .25 + 1.1 * max(0, 1 - math.hypot((x0 - u) / w, (y0 - y) / 2.5))), turned(('x', g.uniform(-18, 18)), ('y', g.uniform(-15, 15)), ('z', math.degrees(t))))); b.sandbags([(-1.7, 0), (1.7, 0)], 1, 0, loose, (3.3, 1.75, 1.15), seed=i)
     b.on('body', lean=held)
 
-LENGTH, TALL = 32., 3.25                                                  # the picture of the wire, in units
-def coil(wide=1024, high=104, k=4, seed=8):
-    """The picture of a coil of barbed wire from its side, 32 units long so that one does not see it come again: one wire that runs on in loops, each of another size, here three close together and there one drawn out to a gap, with barbs. Pale above, darker below. Lines thinner than a quarter of a unit are lost from afar."""
+LENGTH, TALL = 32., 4.5                                                   # the picture of the wire, in units
+def coil(wide=1024, high=144, k=4, seed=8):
+    """The picture of barbed wire from its side, 32 units long so that one does not see it come again: one wire that runs on in large open loops, each crossing itself near the ground, no two alike, now close together and now drawn apart, with barbs. It is pale (in snow a cold grey, or it would be lost before white), and a third of a unit thick; a veil beside it that is itself a hole keeps it as thick from afar, where points of the picture are laid together."""
     g = np.random.default_rng(seed); at, x = [], 0.
-    while x < LENGTH:                                                    # loop by loop: how far it goes on, how wide and high it is, where its middle lies
-        go = g.choice([g.uniform(.5, .9), g.uniform(2.1, 3.3), g.uniform(4.2, 5.6)], p=[.26, .46, .28]); at.append((x, g.uniform(1.0, 1.75), g.uniform(1.05, 1.5), 1.6 + g.uniform(-.2, .2), g.uniform(-.4, .4))); x += go
-    q = np.array(at); q[:, 0] *= LENGTH / x; q = np.r_[q, q[:1] + (LENGTH, 0, 0, 0, 0)]; t = np.linspace(0, len(q) - 1, 70 * len(q)); a = np.stack([np.interp(t, np.arange(len(q)), q[:, i]) for i in range(5)]); w = t * 2 * np.pi; u, v = a[0] - a[1] * np.sin(w) + a[4] * np.cos(w), a[3] - a[2] * np.cos(w)
-    im, tone = Image.new('L', (wide * k, high * k)), Image.new('L', (wide * k, high * k), 150); d, e = ImageDraw.Draw(im), ImageDraw.Draw(tone); X, Y = wide * k / LENGTH, high * k / TALL; v = np.clip(v, .14, TALL - .16)
-    def dot(x, y, r, c): [q.ellipse([(x + m - r) * X, (TALL - y - r) * Y, (x + m + r) * X, (TALL - y + r) * Y], fill=f) for m in (-LENGTH, 0, LENGTH) for q, f in ((d, 255), (e, c))]
-    for i in range(len(u)): dot(u[i], v[i], .155, int(118 + 120 * v[i] / TALL * (.75 + .25 * math.sin(w[i]))))
-    for i in range(9, len(u), 23): s = g.uniform(0, np.pi); [dot(u[i] + f * math.cos(s), v[i] + f * math.sin(s), .1, 235) for f in np.linspace(-.36, .36, 7)]
-    small = lambda q: np.asarray(q.resize((wide, high), Image.BOX)) / 255.; return np.dstack([np.clip(WIRE_ * small(tone)[..., None] * 1.3, 0, 1), small(im)])[::-1]
-def wire_on(b, a, e, z, seed=1):
-    """Two rows of it beside each other, in pieces that stand a little higher or lower and lean this way and that. Each looks outwards, and so neither sand nor snow lies on it, and it is bright where the sun is and dark on the other side."""
-    g = np.random.default_rng(seed); a, e = V(*a, z), V(*e, z); long = np.linalg.norm(e - a); way = unit(e - a); side = unit(np.cross(way, (0, 0, 1)))
+    while x < LENGTH: at.append((x, g.uniform(2.5, 3.3), g.uniform(1.7, 2.05), g.uniform(-.8, .8))); x += g.choice([g.uniform(3.2, 3.8), g.uniform(4.7, 5.5), g.uniform(6.2, 7.)], p=[.2, .5, .3])          # loop by loop: how wide and high it is, and how it leans
+    q = np.array(at) * (LENGTH / x, 1, 1, 1); q = np.r_[q, q[:1] + (LENGTH, 0, 0, 0)]; n = 260; t = np.linspace(0, len(q) - 1, n * (len(q) - 1)); at = [np.interp(t, np.arange(len(q)), q[:, i]) for i in range(4)]; w = t * 2 * np.pi; wild = lambda seed: 2 * cloud(np.c_[np.cos(w / (len(q) - 1)) * 9, np.sin(w / (len(q) - 1)) * 9, 0 * w], .9, seed, 2) - 1
+    u, v = at[0] - at[1] * np.sin(w) + at[3] * np.cos(w) + .7 * wild(3), 2.25 + at[2] * np.cos(w) + .4 * wild(4); im, tone = Image.new('L', (wide * k, high * k)), Image.new('L', (wide * k, high * k), 215); d, e = ImageDraw.Draw(im), ImageDraw.Draw(tone); X, Y = wide * k / LENGTH, high * k / TALL
+    def dots(u, v, r, full, c=lambda y: 255): [q.ellipse([(x + m - r) * X, (TALL - y - r) * Y, (x + m + r) * X, (TALL - y + r) * Y], fill=int(f)) for x, y in zip(u, np.clip(v, .17, TALL - .17)) for m in (-LENGTH, 0, LENGTH) for q, f in ((d, full), (e, c(y)))]
+    dots(u, v, .3, 80); dots(u, v, .15, 255, lambda y: 200 + 50 * y / TALL)
+    for i in range(20, len(u), 62): s_ = g.uniform(0, np.pi); f = np.linspace(-.38, .38, 8); dots(u[i] + f * math.cos(s_), v[i] + f * math.sin(s_), .09, 255, lambda y: 235)
+    small = lambda q: np.asarray(q.resize((wide, high), Image.BOX)) / 255.; return np.dstack([np.clip(WIRE_ * (V(.74, .78, .88) if SNOWS else 1.) * small(tone)[..., None] * 1.02, 0, 1), small(im)])[::-1]
+def wire_on(b, a, e, z, seed=1, sags=()):
+    """Two sheets of it that cross each other along the top of the wall, from one of its edges up to above the other: so one sees large rings from every side, and they lie over all its width. It looks upwards, and so it is pale on all four sides, wherever the sun stands; no sand lies on what has holes. In snow it looks to where one sees it from, or it would be white before white. sags: (way along it, half the width) of gaps in the wall over which it hangs down."""
+    g = np.random.default_rng(seed); a, e = V(*a, z), V(*e, z); long = np.linalg.norm(e - a); way = unit(e - a); side = unit(np.cross(way, (0, 0, 1))); look = V(.64, -.64, .42) if SNOWS else V(0, 0, 1); drop = lambda x: -sum(2.1 * max(0., 1 - (abs(x - u) / w) ** 2) for u, w in sags)
     for s in (1, -1):
-        cuts = np.linspace(0, long, max(1, round(long / 9)) + 1); cuts[1:-1] += g.uniform(-2, 2, len(cuts) - 2); u0 = g.uniform(0, 1); nets = []
-        for p, q in zip(cuts, cuts[1:]):
-            if s < 0 and g.uniform() < .4: continue                      # the inner row has gaps
-            low, up = side * (s * .75 + g.uniform(-.3, .3)) + V(0, 0, g.uniform(-.3, .05)), side * (s * 1.25 + g.uniform(-.6, .6)); up = up + V(0, 0, TALL * g.uniform(.86, 1.04)); p_, q_ = a + way * (p - .2), a + way * (q + .2); nets.append((v_lean(b.lean, np.array([[p_ + low, q_ + low], [p_ + up, q_ + up]])), np.broadcast_to(b.lean[:3, :3] @ side, (2, 2, 3)), np.array([[(u0 + s * h / LENGTH, f) for h in (p - .2, q + .2)] for f in (.01, .99)])))
-        if nets: b.wires.append((b.part, *(np.stack(q) for q in zip(*nets))))
+        cuts = np.linspace(0, long, max(1, round(long / 9)) + 1); cuts[1:-1] += g.uniform(-2, 2, len(cuts) - 2); cuts = np.sort(np.concatenate([[x for x in cuts if all(abs(x - u) > w + .8 for u, w in sags)], *[(u - w, u - .4 * w, u + .4 * w, u + w) for u, w in sags]])); ends = [(side * s * (-1.7 + g.uniform(-.2, .2)) + V(0, 0, g.uniform(-.12, .1) + drop(x)), side * s * (1.65 + g.uniform(-.3, .15)) + V(0, 0, 3.05 * g.uniform(.9, 1.) + drop(x))) for x in cuts]; u0 = g.uniform(0, 1)
+        nets = [(v_lean(b.lean, np.array([[a + way * x + end[k] for x, end in ((p, one), (q, other))] for k in (0, 1)])), np.broadcast_to(look, (2, 2, 3)), np.array([[(u0 + h / LENGTH, f) for h in (p, q)] for f in (.01, .99)])) for p, q, one, other in zip(cuts, cuts[1:], ends, ends[1:])]; b.wires.append((b.part, *(np.stack(q) for q in zip(*nets))))
 def strands(b, at, way, n=2, seed=1):
     """Where the wire is torn: its ends hang down into the gap and curl. way: along the wall, into the gap"""
     g = np.random.default_rng(seed); way = V(*way, 0); side = V(-way[1], way[0], 0)
     for _ in range(n):
-        p, s, l = V(*at) + side * g.uniform(-1, 1) + V(0, 0, g.uniform(.8, 2.6)), g.uniform(-.8, .8), g.uniform(.7, 1.25); q = [p - way * 1.2 + V(0, 0, .3), p + way * .7 * l, p + way * 1.7 * l + side * s - V(0, 0, 1.1), p + way * 2.1 * l + side * s * 1.9 - V(0, 0, 2.6), p + way * 1.5 * l + side * s * 2.6 - V(0, 0, 3.3)]; b.tube([V(*x[:2], max(x[2], .5)) for x in q], .12, lambda c: (c.lay(c.all, WIRE_ * .8, .5), setattr(c, 'lies', c.lies - 1)), 3, fine=.4)
+        p, s, l = V(*at) + side * g.uniform(-1, 1) + V(0, 0, g.uniform(.8, 2.6)), g.uniform(-.8, .8), g.uniform(.7, 1.25); q = [p - way * 1.2 + V(0, 0, .3), p + way * .7 * l, p + way * 1.7 * l + side * s - V(0, 0, 1.1), p + way * 2.1 * l + side * s * 1.9 - V(0, 0, 2.6), p + way * 1.5 * l + side * s * 2.6 - V(0, 0, 3.3)]; b.tube([V(*x[:2], max(x[2], .5)) for x in q], .17, lambda c: (c.lay(c.all, WIRE_ * .85, .5), setattr(c, 'lies', c.lies - 1)), 3, fine=.4)
 
 
 # ---------------------------------------------------------------- the yard and the block
@@ -129,16 +131,28 @@ def howitzer(b, lean, sag=0., holes=(), torn_=False):
     b.round([(END - 4.5, .82), (END - 4.4, 1.38), (END - 4, 1.5), (END - .4, 1.42), (END, 1.2), (END, .66), (END - 1.2, .6), (END - 1.2, 0)], at(), brake, 16, w=.08)
     if torn_: torn(b, first, [(*(b.lean @ V(END - .3, -1.3, BORE + .9, 1))[:3], 1.5)], .7)
 
-# What it has suffered. gaps: where the outer wall is open, for each of its four sides (the first looks to -Y, the next to X): (place along it, half the width)
+# What it has suffered. gaps: where the outer wall is open, for each of its four sides (the first looks to -Y, the next to X): (place along it, half the width); walls: where else such a side has burnt, (place along it, radius); burnt, ground: the same for the block with its gun, and for the yard, (x, y, z, radius, how far upwards)
 SIDE = [put((0, 0, 0), about('z', i * 90)) for i in range(4)]
 HURT = {'whole': dict(), 'damaged': dict(gaps={0: [(4, 4.2)], 1: [(-9, 3.6)]}, bites=[(5.9, -6.7, 6.4, 2.8, 1)], shields=[(-4.6, -10.4, 2.4, 2., 1)], cover=[(-2.5, -1.6, 3.8, 1.6)], look=dict(bright=.9), soot=[(4, -24, 2, 9), (24, -9, 2, 9), (5, -7, 5, 7), (-5, -11, 4, 6), (-3, -2, 18, 5), (-22, 15, 1, 8), (13, 9, 0, 8), (-14, -18, 0, 7)]),
-        'ruin': dict(gaps={0: [(-6, 5.), (21, 6)], 1: [(-21, 6), (2, 3.5)], 2: [(-9, 4.5)], 3: [(3, 4)]}, bites=[(6.2, -6.9, 6.6, 1.9, 1), (-9, 6.7, 6.2, 3.2)], shields=[(8.6, 3.6, 2.6, 2.1, 1), (-5.5, -10, 2.4, 2.3, 1)], off=[(1, put((.5, 0, -.2), turned(('y', 9), ('x', 7)))), (2, put((.4, 0, 0), turned(('x', -6))))], cover=[(-3, -1.4, 3.8, 2.3), (2.6, 1.2, 3.4, 1.3)], sag=5, fall=FALL, much=.42, look=dict(bright=.9), soot=[(-6, -23, 2, 9), (22, -21, 2, 10), (24, 3, 2, 7), (5, -6, 3, 7), (-4, -11, 3, 6), (-3, 0, 15, 5), (-9, 23, 2, 8), (-23, -3, 2, 8), (12, 10, 0, 8), (-14, 12, 0, 8), (-14, -15, 0, 8), (14, -1, 18, 5)])}
+        'ruin': dict(gaps={0: [(-6, 5.), (21, 6)], 1: [(-21, 6), (2, 3.5)], 2: [(-9, 4.5)], 3: [(3, 4)]}, walls={0: [(-20, 3.6)], 1: [(-9.5, 3.3), (18, 4.8)], 2: [(8, 4.5)], 3: [(-15, 4.5), (18, 3.8)]}, bites=[(6.2, -6.9, 6.6, 1.9, 1), (-9, 6.7, 6.2, 3.2)], shields=[(8.6, 3.6, 2.6, 2.1, 1), (-5.5, -10, 2.4, 2.3, 1)], off=[(1, put((.5, 0, -.2), turned(('y', 9), ('x', 7)))), (2, put((.4, 0, 0), turned(('x', -6))))], cover=[(-3, -1.4, 3.8, 2.3), (2.6, 1.2, 3.4, 1.3)], sag=5, fall=FALL, look=dict(bright=.9), soot=[(-6, -23, 2, 9), (22, -21, 2, 10), (24, 3, 2, 7), (5, -6, 3, 7), (-4, -11, 3, 6), (-3, 0, 15, 5), (-9, 23, 2, 8), (-23, -3, 2, 8)],
+                     burnt=[(6.2, -6.9, 3, 3.2), (-9, 6.7, 2, 3.6), (8.8, 3.6, 1, 2.8), (-5.5, -10, 1, 3), (-9.5, -4, 2, 3), (-1, -3, 12.4, 2.6), (-3.4, 1.5, 17, 2.6, 1), (9.5, -.6, 19.5, 2.4, 1), (2.5, 9.5, 1, 2.4)], ground=[(-13, -13, 0, 6.5), (12, 11, 0, 7), (14, -13, 0, 6), (-12, 15, 0, 6), (0, -18, 0, 5), (18, 1, 0, 5), (-17, 0, 0, 5.5)])}
+def scars(hurt, near=1.6, r=3.1):
+    """Where the outer walls have burnt: at both ends of each gap, and the larger fields between them"""
+    at = lambda i, u, r, *up: (*(SIDE[i] @ V(np.clip(u, -24.5, 24.5), -25.2, .6, 1))[:3], r, *up); return [at(i, u + s * (w + near), r * (.8 + .06 * w), 1.5) for i, q in hurt.get('gaps', {}).items() for u, w in q for s in (1, -1)] + [at(i, u, r, 1.3) for i, q in hurt.get('walls', {}).items() for u, r in q]
+def split(b, pieces, fields):
+    """Round such a field the cloth of the bags has burst, and pale sand runs out of them."""
+    def skin(paint):
+        def f(c): paint(c); far = np.min([np.linalg.norm(c.P - V(*q[:3]), axis=1) / q[3] for q in fields], 0); n = cloud(c.P * V(1, 1, .8), .5, 51, 2); open_ = step(1.2, .9, far) * (c.P[:, 2] > .4); c.lay(.7 * open_ * step(.64, .72, n), rgb(176, 148, 104))
+        return f
+    for p in pieces: p.paint = skin(p.paint)
 
 def make(state='whole'):
-    b = Building(concrete(BLOCK), state, ('BARBY3' if state == 'ruin' else 'BARBY',), pages=1 + (state != 'whole')); hurt = HURT[state]; gaps = hurt.get('gaps', {}); ruin = state == 'ruin'; raised(b, (), AXLE, 0, 7.5 if ruin else 8.4); toolbox.wire, b.look['wide'] = coil, .28; b.soot = hurt.get('soot', []); b.look |= dict(bright=.94, dusty=.12) | hurt.get('look', {})
+    global SNOWS
+    SNOWS, state = state.startswith('snow-'), state.removeprefix('snow-'); b = Building(concrete(BLOCK), state, ('BARBY3' if state == 'ruin' else 'BARBY',), pages=1 + (state != 'whole')); hurt = HURT[state]; gaps = hurt.get('gaps', {}); ruin = state == 'ruin'; raised(b, (), AXLE, 0, 7.5 if ruin else 8.4); toolbox.wire, b.look['wide'] = coil, .28; b.quality = (84, 74) if b.hurt else b.quality; b.soot = hurt.get('soot', []); b.look |= dict(bright=.94, dusty=.12) | hurt.get('look', {})
     b.slab(box(-25.4, 25.4, -25.2, 25.2), .3, 1.2, yard, fine=.9)
-    for i, side in enumerate(SIDE if b.hurt else [None]): bagged(b, (-26, 26), -24.2, 3.75, 4.1, [side] if b.hurt else SIDE, 3, .55, gaps.get(i, ()), flat=int(ruin)); [burst(b, side, u, -24.2, w, seed=7 * i + n) for n, (u, w) in enumerate(gaps.get(i, ()))]
-    for i, side in enumerate(SIDE): b.on('body', lean=side); [(wire_on(b, (a, -23.9), (e, -23.9), 3.35, 10 * i + n), [strands(b, (u, -23.9, 3.4), (s, 0), 2, 10 * i + n) for u, s in ((a, -1), (e, 1)) if abs(u) < 22]) for n, (a, e) in enumerate(apart((-24.6, 24.6), gaps.get(i, ()), 1.1, i))]
-    b.on('body'); spin = lambda t: put((0, 0, 0), about('z', t)); bagged(b, (9.2, 22.6), 10.6, 3.35, 3.5, [spin(0), spin(180), FLIP, spin(180) @ FLIP], 1, seed=11); bagged(b, (12.2, 22.6), 11., 3.35, 3.5, [spin(90), spin(270), FLIP @ spin(90), FLIP @ spin(270)], 1, seed=21); bags = b.pieces[1:]
-    if ruin: charred(b, bags, .3, size=.14, grain=(.9, .26))
-    middle(b, hurt.get('bites', ()), hurt.get('shields', ()), hurt.get('fall'), hurt.get('off', ())); lean = put((-1.6, 0, 6), turned(('x', 7), ('y', 3))) @ put((1.6, 0, -8.5)) if ruin else np.eye(4); mount(b, lean); howitzer(b, lean, hurt.get('sag', 0), hurt.get('cover', ()), ruin); ruin and charred(b, [p for p in b.pieces if not any(p is q for q in bags) and not p.part.startswith('HOUSECOLOR')], hurt['much'], grain=(1.1, .36)); b.on('body'); return b
+    for i, side in enumerate(SIDE if b.hurt else [None]): bagged(b, (-26, 26), -24.2, 3.75, 4.1, [side] if b.hurt else SIDE, 3, .55, gaps.get(i, ()), flat=int(ruin), wire=-24.); [burst(b, side, u, -24.2, w, seed=7 * i + n) for n, (u, w) in enumerate(gaps.get(i, ()))]
+    for i, side in enumerate(SIDE): b.on('body', lean=side); [(wire_on(b, (a, -24), (e, -24), 3.45, 10 * i + n, [(u - a, w + .8) for u, w in over if a < u < e]), [strands(b, (u, -24.6, 3.4), (s, 0), 2, 10 * i + n) for u, s in ((a, -1), (e, 1)) if abs(u) < 22]) for over in [[q for q in gaps.get(i, ()) if q[1] < 4.8]] for n, (a, e) in enumerate(apart((-25.4, 25.4), [q for q in gaps.get(i, ()) if q not in over], 1.1, i))]
+    b.on('body'); spin = lambda t: put((0, 0, 0), about('z', t)); bagged(b, (9.2, 22.6), 10.6, 3.35, 3.5, [spin(0), spin(180), FLIP, spin(180) @ FLIP], 1, seed=11); bagged(b, (12.2, 22.6), 11., 3.35, 3.5, [spin(90), spin(270), FLIP @ spin(90), FLIP @ spin(270)], 1, seed=21); ground, bags = b.pieces[:1], b.pieces[1:]
+    if b.hurt: fields = scars(hurt, *(() if ruin else (1.2, 2.8))); burnt(b, bags, fields, film=.2 if ruin else .04); split(b, bags, fields)
+    if ruin: burnt(b, ground, hurt['ground'] + [(*q[:3], q[3] * 1.3) for q in fields], film=.55)
+    middle(b, hurt.get('bites', ()), hurt.get('shields', ()), hurt.get('fall'), hurt.get('off', ())); lean = put((-1.6, 0, 6), turned(('x', 7), ('y', 3))) @ put((1.6, 0, -8.5)) if ruin else np.eye(4); mount(b, lean); howitzer(b, lean, hurt.get('sag', 0), hurt.get('cover', ()), ruin); ruin and burnt(b, [p for p in b.pieces if not any(p is q for q in ground + bags) and not p.part.startswith('HOUSECOLOR')], hurt['burnt'], film=.3); b.on('body'); return b

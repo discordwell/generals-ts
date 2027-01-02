@@ -29,12 +29,17 @@ def barrel(b, M, holes=(), fins=(0, 1, 2)):
     b.round([(-.45, 1.1), (-.45, 1.6), (-.3, 1.75), (.3, 1.75), (.45, 1.6), (.45, 1.1)], put((2.1, 0, 0)), collar, 20, w=.06)
     b.on('HOUSECOLOR03', True, M @ put(AXIS))
     def head(c):
-        army(c); q = np.hypot(c.b, c.c); inner = c.LN[:, 0] < -.3; c.lay(inner * .9, STEEL); c.team = c.team * (1 - inner); lens = q < 1.02; c.lay(lens, DARK); c.team = c.team * (1 - lens); eye = step(.74, .66, q) * (c.a > 12.9); c.lay(eye, rgb(168, 60, 52)); c.glow = c.glow + RED * eye[:, None]; c.lies -= 1. * eye; c.rough = c.rough - .4 * eye
-    first = len(b.pieces); b.round([(12.3, .55), (11.75, 2.3), (11.62, 2.62), (11.75, 2.72), (12.4, 2.36), (12.95, 1.7), (13.1, 1.06), (13.42, .98), (13.42, .76), (13.25, .7), (13.3, 0)], put(), head, 22, w=.07); tear(first, 1)
+        army(c); q = np.hypot(c.b, c.c); c.lay(c.a < 11.25, STEEL * .9); c.lay(.55 * (c.LN[:, 0] < -.3) * step(1.5, 1.05, q), DARK); lens = q < 1.02; spot = np.hypot(q - 1.86, 1.86 * ((np.arctan2(c.c, c.b) / (2 * np.pi) * 5 + .25) % 1 - .5) * 2 * np.pi / 5); c.lay(step(.48, .36, spot) * (c.a > 12), DARK * .7);  c.lay(lens, DARK); c.team = c.team * (1 - lens); eye = step(.74, .66, q) * (c.a > 12.9); c.lay(eye, rgb(168, 60, 52)); c.glow = c.glow + RED * eye[:, None]; c.lies -= 1. * eye; c.rough = c.rough - .4 * eye
+    shell = [(10.85, .58), (10.85, .98), (11.2, 1.04), (11.42, 1.7), (11.62, 2.6), (11.75, 2.72), (12.4, 2.36), (12.95, 1.7), (13.1, 1.06), (13.42, .98), (13.42, .76), (13.25, .7), (13.3, 0)]          # closed behind, by a collar into which the barrel goes
+    first = len(b.pieces); b.round(shell, put(), head, 22, w=.07)
+    if holes: dark = [(11.3, .9), (11.5, 1.65), (11.72, 2.52), (12.36, 2.26), (12.9, 1.6), (12.9, .9)]; torn(b, first, [(*(M @ V(*q[:3], 1))[:3], q[3]) for q in holes[1:]], .6, deep=.25, rim=STEEL * .7); b.add(lining(lathe(dark, 22, 0)), DARK * 1.1, put(), fine=.5); b.round([(11.3, .9), (12.9, .9)], put(), STEEL * .7, 12, w=0, fine=.5)
+    if b.state == 'ruin': burnt(b, b.pieces[first:], [(*(M @ put(AXIS) @ V(*q[:3], 1))[:3], q[3], 1) for q in SPOTS], film=.05, team=.9)
     for i in fins:                                                       # each two black blades, out of one edge behind the barrel to two points
         b.on(f'MESH0{i + 1}', True, M @ put(AXIS, about('x', 120 * i)))
         for s in (1, -1): b.hull([(-8.5, -.1), (-5.55, 3.25), (-6.05, .9), (-6.5, -.1)], (-.13, .13), lambda c: (metal(BLACK * .8)(c), c.lay(.55 * step(.26, .1, c.edge), CHROME * .6)), w=.07, at=put(turn=about('x', s * 29)))
 
-WOUND = {'whole': dict(), 'damaged': dict(holes=[(-2.6, -1.2, 16.2, 1.5), (12.1, 2.2, 13.2, 1.7)]), 'ruin': dict(holes=[(-2.9, -.9, 16.2, 2.2), (12., -1.2, 16.8, 2.3)], fins=(1, 2))}
+WOUND = {'whole': dict(), 'damaged': dict(holes=[(-2.6, -1.2, 16.2, 1.5), (12.1, 2.2, 13.2, 1.7)]), 'ruin': dict(holes=[(-2.9, -.9, 16.2, 2.2), (11.9, -1.75, 13.1, 1.5)], fins=(1, 2))}
+SPOTS = [(12., -1.9, -1.9, 1.5), (11.4, 1.6, 1.7, .9), (12.4, .6, 2., .8)]          # where its head has burnt in ruins, along the barrel: at the hole, and two black spots. All the rest keeps the army's colour: one knows it by that
+SCARS = [(-5.6, -.9, 14.3, 2.4, 1.4), (-1.6, -1.9, 8.7, 2.1, 1)]          # and its barrel and table, raised
 def make(state='whole'):
-    b = Building(concrete(BLOCK), state); M = raised(b, ('TURRETEL', 'BARREL01', 'HOUSECOLOR03', 'MESH01', 'MESH02', 'MESH03'), PIVOT, 45, 8.7); hurt = HURT[state]; hurt = hurt | dict(soot=[q for q in hurt.get('soot', ()) if q[2] < 15]); plate(b, EDGES[state]); foot(b, hurt, Z); lean = aslant(hurt, Z); table(b, lean); barrel(b, lean @ M @ rolled(hurt, PIVOT), **WOUND[state]); burn(b, hurt); b.on('body'); return b
+    b = Building(concrete(BLOCK), state); M = raised(b, ('TURRETEL', 'BARREL01', 'HOUSECOLOR03', 'MESH01', 'MESH02', 'MESH03'), PIVOT, 45, 8.7); hurt = HURT[state]; hurt = hurt | {k: [q for q in hurt.get(k, ()) if q[2] < 12] + more for k, more in (('soot', []), ('burnt', SCARS)) if k in hurt}; plate(b, EDGES[state]); foot(b, hurt, Z); lean = aslant(hurt, Z); table(b, lean); barrel(b, lean @ M @ rolled(hurt, PIVOT), **WOUND[state]); burn(b, hurt, Z); b.on('body'); return b
