@@ -3,6 +3,7 @@
 import {
   type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref, waterAtCorners, WW3D,
 } from '../engine/all.ts'
+import { giveBack } from '../engine/giveback.ts'
 import { numberOfLight } from './cratelook.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -20,11 +21,15 @@ const STRETCHED_PICTURE = 0x80000000
 /** When a mark came of which nobody knows it: enhance_holes.rs */
 const LONG_AGO = -1e9
 
-/** A list of words that grows. */
+/** A list of words that grows. Whoever knows how many they will be says so: of a map of 1,800 by 1,800 cells they are 15 million. */
 class Words {
-  u32 = new Uint32Array(1 << 12)
-  f32 = new Float32Array(this.u32.buffer)
+  u32: Uint32Array
+  f32: Float32Array
   length = 0
+  constructor(count = 1 << 12) {
+    this.u32 = new Uint32Array(count)
+    this.f32 = new Float32Array(this.u32.buffer)
+  }
   /** Room for so many. Where they begin. */
   room(count: number): number {
     const at = this.length
@@ -32,6 +37,7 @@ class Words {
     if (this.length > this.u32.length) {
       const more = new Uint32Array(2 * this.length)
       more.set(this.u32.subarray(0, at))
+      giveBack(this.u32.buffer)
       this.u32 = more
       this.f32 = new Float32Array(more.buffer)
     }
@@ -182,7 +188,12 @@ export class GroundTeller {
     const words = new Words()
     words.words([BURNT, marks.length, isNew ? 1 : 0])
     for (const { location, radius, time = LONG_AGO } of marks) words.numbers([location.X, location.Y, location.Z, radius, time])
+    this.pass(words)
+  }
+  /** Nobody needs them behind it. */
+  private pass(words: Words): void {
     this.send(words.take())
+    giveBack(words.u32.buffer)
   }
 
   private tellAll(map: WorldHeightMap): void {
@@ -202,7 +213,7 @@ export class GroundTeller {
     this.isLoose = isLoose(own)
     head.words([OWN, own.length / 12])
     head.words(own)
-    this.send(head.take())
+    this.pass(head)
     for (let y = 0; y < rows - 1; y += STRIP) this.tellCells(map, 0, y, columns - 1, Math.min(rows - 1, y + STRIP))
     this.tellThirds(map, () => true)
   }
@@ -251,13 +262,13 @@ export class GroundTeller {
     const { m_tileNdxes, m_blendTileNdxes } = map
     if (!m_tileNdxes || x0 >= x1 || y0 >= y1) return
     const columns = map.getXExtent(), data = map.getDataPtr()!, orgX = map.getDrawOrgX(), orgY = map.getDrawOrgY()
-    const words = new Words(), more = new Words(), first = this.stretched.size
+    const across = x1 - x0 + 1, corners = Math.ceil((across * (y1 - y0 + 1)) / 4), cells = (x1 - x0) * (y1 - y0)
+    const words = new Words(5 + corners + 4 * cells), more = new Words(), first = this.stretched.size
     words.words([CELLS, x0, y0, x1 - x0, y1 - y0])
-    const across = x1 - x0 + 1
-    const at = words.room(Math.ceil((across * (y1 - y0 + 1)) / 4))
+    const at = words.room(corners)
     const bytes = new Uint8Array(words.u32.buffer, 4 * at)
     for (let y = y0; y <= y1; y++) bytes.set(data.subarray(y * columns + x0, y * columns + x0 + across), (y - y0) * across)
-    let to = words.room(4 * (x1 - x0) * (y1 - y0))
+    let to = words.room(4 * cells)
     const { u32 } = words
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++, to += 4) {
@@ -281,7 +292,8 @@ export class GroundTeller {
       }
     }
     this.sendStretched(more, first)
-    this.send(words.take())
+    giveBack(more.u32.buffer)
+    this.pass(words)
   }
 
   /** A square of the texture as it is, or four places in it that were drawn over a cliff. */
@@ -320,7 +332,7 @@ export class GroundTeller {
       words.words([STRETCHED, first, news])
       for (let i = from; i < count; i++) if (isNew(i)) words.words(u32.subarray(9 * i + 1, 9 * i + 9))
     }
-    this.send(words.take())
+    this.pass(words)
   }
 
   /** Of those in these cells what has changed, and then all of them. */

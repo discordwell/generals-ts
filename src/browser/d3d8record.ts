@@ -98,8 +98,11 @@ export class Recorder {
     while (this.freeLarge.length > 0 && this.freeLarge[0]!.since + WAITS < this.tapes) giveBack(this.freeLarge.shift()!.memory)
     return tape
   }
+  /** More than MOST is on the tape, and no picture is being drawn: then what there is may go. */
+  onFull = (): void => {}
   /** What the crate gets to know: one of TELL, and what its function takes. */
   tellCrate(what: number, number: number, ...parts: (Uint32Array | Float32Array | Uint8Array)[]): void {
+    if (this.bytes > MOST) this.onFull()
     const size = parts.reduce((sum, { byteLength }) => sum + byteLength, 0)
     const { u8 } = this.space(size || 4)
     let to = this.at
@@ -564,6 +567,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
     w[at + 3] = this.backDepth ? 1 : 0
     w[at + 4] = parameters.AutoDepthStencilFormat
     this.begin()
+    this.tape.onFull = () => { if (!this.isInScene) this.handOver() }
   }
   private whole(): void {
     const { viewport, target } = this
@@ -629,6 +633,12 @@ export class RecordingDevice implements IDirect3DDevice8 {
   }
 
   /** What was written goes onto the tape before something is drawn with it. */
+  /** What there is so far, and the tape begins anew. */
+  private handOver(): void {
+    this.flush()
+    this.hand(this.tape.take(null))
+    this.begin()
+  }
   private flush(): void {
     if (this.changed.size === 0) return
     for (const thing of this.changed) thing.send()
@@ -637,11 +647,7 @@ export class RecordingDevice implements IDirect3DDevice8 {
 
   CreateTexture(Width: number, Height: number, Levels: number, Usage: number, Format: D3DFORMAT, Pool: number, pp: Ref<IDirect3DTexture8 | null>): HRESULT {
     if (!usable(Format, Usage)) return D3DERR_NOTAVAILABLE
-    if (this.tape.bytes > MOST) {
-      this.flush()
-      this.hand(this.tape.take(null))
-      this.begin()
-    }
+    if (this.tape.bytes > MOST) this.handOver()
     pp.value = new PlaneTexture(this, 1, Width, Height, 1, Levels, Usage, Format, Pool)
     return D3D_OK
   }
@@ -726,8 +732,15 @@ export class RecordingDevice implements IDirect3DDevice8 {
     w[at + 1] = this.target.index
     w[at + 2] = this.depth ? 1 : 0
   }
-  BeginScene(): HRESULT { return D3D_OK }
-  EndScene(): HRESULT { return D3D_OK }
+  private isInScene = false
+  BeginScene(): HRESULT {
+    this.isInScene = true
+    return D3D_OK
+  }
+  EndScene(): HRESULT {
+    this.isInScene = false
+    return D3D_OK
+  }
   SetViewport(pViewport: { X: number; Y: number; Width: number; Height: number; MinZ: number; MaxZ: number }): HRESULT {
     if (pViewport.X + pViewport.Width > this.target.width || pViewport.Y + pViewport.Height > this.target.height) return D3DERR_INVALIDCALL
     Object.assign(this.viewport, pViewport)
