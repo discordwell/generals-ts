@@ -159,7 +159,7 @@ const KINDS: [&str; 3] = ["", "_2", "_3"];
 /// What takes turns with its other kinds at the end of each round
 const TURNS: [&str; 2] = ["stand", "cheer"];
 /// So many seconds behind his shot the next rocket of who has `brace` comes out of the tube into the mouth of his launcher.
-const NEXT_ROCKET: f32 = 0.46;
+const NEXT_ROCKET: f32 = 0.17;
 /// At this part of `reload` the next rocket is in the mouth of his launcher.
 const LOADED: f32 = 0.78;
 /// Of those who are hit this part flinches: in a crowd under fire not more than one in three at once.
@@ -1210,8 +1210,8 @@ mod tests {
         for number in 0..40 {
             let aims = Doing { states: ATTACKING, number, ..Doing::default() };
             let fired = Doing { shots: 1, ..aims };
-            // Nearly half a second behind the shot the next rocket comes into the mouth.
-            for (after, is_empty) in [(2, true), (8, true), (13, true), (15, false), (29, false), (36, false), (60, false), (130, false)] {
+            // Before the flash is out the next rocket comes into the mouth.
+            for (after, is_empty) in [(2, true), (4, true), (7, false), (15, false), (29, false), (36, false), (60, false), (130, false)] {
                 let mut playing = Playing::begin(&aims, &LAUNCHER);
                 frames(&mut playing, &aims, 30);
                 frames(&mut playing, &fired, after);
