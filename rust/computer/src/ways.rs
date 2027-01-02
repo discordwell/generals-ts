@@ -37,8 +37,8 @@ ways! {
     BOLD = 0.7;
     /// So many may be on their way to capture something.
     CAPTORS = 5.0;
-    /// It attacks with so many times what it knows of an enemy. Hard's teams come one by one, so whoever presses on meets them one by one.
-    CAUTION = 0.01;
+    /// It attacks with so many times what it knows of an enemy, which is half to two thirds of what he has. Against Hard, whose teams come one by one, it makes no difference; against whoever keeps his soldiers together it does.
+    CAUTION = 1.25;
     /// The most supply centers
     CENTERS = 4.0;
     /// The most of them in the first minutes
@@ -48,7 +48,7 @@ ways! {
     /// He who keeps his distance (crews.rs) reckons with it that the others come nearer at this share of their speed at least. They can turn.
     CHASE = 0.0;
     /// Who is out comes home with less than so many times what stands against him.
-    COURAGE = 0.1;
+    COURAGE = 0.6;
     /// How many times more it wants whom an empty seat waits for, and a vehicle for those who walk
     CREW = 4.0;
     /// What one who keeps his distance risks counts so many times what he takes.
@@ -70,7 +70,7 @@ ways! {
     /// When it chooses what to attack: how little guns there frighten it, in money
     FEAR = 1500.0;
     /// The most of those who find what hides, when it looks for the last ones of somebody. 0: it trains none, and forgets a house that hides again.
-    FINDERS = 0.0;
+    FINDERS = 3.0;
     /// Minutes until the first factory for vehicles
     FIRST_FACTORY = 0.9;
     /// What a flame thrower on wheels achieves against what its numbers say
@@ -158,7 +158,7 @@ ways! {
     /// What one who dies of his own shot achieves against what his numbers say
     ONCE = 0.06;
     /// Minutes after which it attacks whatever he has
-    PATIENCE = 4.0;
+    PATIENCE = 60.0;
     /// How much it draws one who keeps his distance to whom he wants to shoot at, for each step that he is too far away
     PULL = 1.0;
     /// A raid is worth so much at least, in money.
@@ -267,7 +267,11 @@ const AMERICA: [(Way, f32); 0] = [];
 const CHINA: [(Way, f32); 0] = [];
 const THE_GLA: [(Way, f32); 1] = [(Way::ESCORT, 0.3)];
 /// By these numbers Brutal played when the two were made. They stay: whoever measures by them asks the same as before.
-const AS_THEN: [(Way, f32); 10] = [
+const AS_THEN: [(Way, f32); 14] = [
+    (Way::CAUTION, 0.01),
+    (Way::COURAGE, 0.1),
+    (Way::PATIENCE, 4.0),
+    (Way::FINDERS, 0.0),
     (Way::LEAVES, 0.0),
     (Way::HOUSES, 0.0),
     (Way::WISE_FROM, 1.3),
