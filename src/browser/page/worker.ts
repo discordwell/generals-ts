@@ -254,9 +254,9 @@ const mayRest = (): boolean => !(G.TheNetwork ?? G.TheLAN ?? guest ?? many) && !
 const rests = (): boolean => rest?.isStill === true && mayRest()
 /** Somebody has touched mouse or keys, or the page is another one than before. He sees what comes of it in the next round, and that one comes now. */
 function touched(): void {
-  const wasResting = rests()
+  const wasCalm = rests() || rest?.isCalm === true
   rest?.touch(performance.now())
-  if (wasResting && isDivided) ownRound()
+  if (wasCalm && isDivided) ownRound()
 }
 /** So many milliseconds may still be read ahead until a picture of the game was shown. What is read goes to the worker that draws, and while that one takes it in nobody sees a picture. */
 let mayRead = Infinity
@@ -338,6 +338,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     }, look => way.send('look', look))
     if (card.hasCrate) installRows(recorder, ours)
     rest = recorder.rest
+    rest.isShow = isInMenu
     way.on<ToEngine['returned']>('returned', used => recorder.back(used))
     way.on<ToEngine['shown']>('shown', ({ pictures, every }) => {
       shown = pictures
@@ -1051,7 +1052,8 @@ function ownRound(): void {
     }
     garbage.look(isReading, isInMenu())
     const stands = still.behind(G.TheGameLogic?.getFrame() ?? -1)
-    const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? untilNext() : Math.max(UNSEEN, untilNext()))) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
+    const turn = rest?.isCalm ? Infinity : now + STEP // Between two frames the camera goes on, if somebody may move it.
+    const next = isUnlimited() ? (stands ? now + STEP / 2 : 0) : pacer.isCoupled() ? due : rules?.isFree ? Math.min(turn, last + (rules.hasNews ? untilNext() : Math.max(UNSEEN, untilNext()))) : Math.min(turn, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const isResting = rests()
     if (isResting) pacer.forgive()
     const wait = !engine || isStill ? UNSEEN / 4 : isResting ? RESTS : next - performance.now()

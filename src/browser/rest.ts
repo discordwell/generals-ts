@@ -11,6 +11,8 @@ export type News = 'none' | 'calm' | 'much'
 
 /** Milliseconds without mouse and keys before anybody looks, and before there are fewer pictures. */
 const LOOKS_BEHIND = 1000, CALM_BEHIND = 10_000
+/** And before the battle behind a menu has fewer, which nobody plays. In 2003 it had 30 from the start. */
+const SHOW_BEHIND = 60_000
 /** So many tapes in a row have to be calm: in a fight there are some between two shots. */
 const STEADY = 30
 /** So many in a row were the same: then the engine has nothing to do either. */
@@ -39,6 +41,9 @@ export class Rest {
   private skips = 0
   private calm = 0
   private nones = 0
+  private isCalmNow = false
+  /** Whether what one sees is only a show. */
+  isShow = (): boolean => false
   /** What was new last, for tools */
   why = ''
   /** What is locked for the next tape is empty: whoever locks it does not fill all of it, and what stood there before would be taken for news. */
@@ -50,13 +55,20 @@ export class Rest {
   }
   private forget(): void {
     this.count = this.calm = this.nones = 0
-    this.isClean = false
+    this.isClean = this.isCalmNow = false
   }
   /** Nothing has changed for so long that the engine need not look more often than some times a second. */
   get isStill(): boolean { return this.nones >= STILL }
+  /** As the last tape was */
+  get isCalm(): boolean { return this.isCalmNow }
 
   /** What is on the tape that is about to be handed over. */
-  look({ w, count, pieces, bytes }: Pick<Recorder, 'w' | 'count' | 'pieces' | 'bytes'>, now: number): News {
+  look(tape: Pick<Recorder, 'w' | 'count' | 'pieces' | 'bytes'>, now: number): News {
+    const news = this.hold(tape, now), is = news === 'much' && now - this.touched >= SHOW_BEHIND && this.isShow() ? 'calm' : news
+    this.isCalmNow = is === 'calm'
+    return is
+  }
+  private hold({ w, count, pieces, bytes }: Pick<Recorder, 'w' | 'count' | 'pieces' | 'bytes'>, now: number): News {
     if (now - this.touched < LOOKS_BEHIND || pieces.length > 1) {
       this.forget()
       return 'much'

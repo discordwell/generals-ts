@@ -77,12 +77,13 @@ Nothing else crosses the cut: the page sends mouse and keys to the engine's work
 
 ## A quiet machine
 
-Where little happens little is done, and nobody waits for anything longer. `src/browser/rest.ts` holds each tape against the one before, word by word, as soon as nobody has touched mouse or keys for a second. Of what it finds there are three:
+Where little happens little is done, and nobody waits for anything longer. `src/browser/rest.ts` holds each tape against the one before, word by word, as soon as nobody has touched mouse or keys for a second. Of what it finds there are four:
 
 | | When | What is done |
 |---|---|---|
 | The same | Behind Escape, and in a menu without a battle behind it | The tape is not handed over and nothing is drawn. After a second the engine looks ten times a second whether something has changed, and the page asks fifteen times a second for a picture |
 | Calm | For a second only clouds, flags, smoke, trees, water and the radar have moved, and nobody has touched anything for ten | 30 pictures a second, as many as in 2003, and the page asks for no more |
+| A show | The battle behind a menu, when nobody has touched anything for a minute | The same 30, whatever happens in it |
 | All else | Somebody goes, turns, shoots, is hit or bursts, the camera moves, or somebody touches something | As ever. No tape is looked at while somebody plays, and in a battle one in thirty |
 
 - **The first tape on which something happens is drawn with the next turn of the screen,** and whoever touches something has the next round of the engine at once. From a click to the picture it takes as long as before: 33 ms in the middle on a rented machine, by turns with a page that never rests.

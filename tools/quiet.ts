@@ -4,6 +4,7 @@
 //
 //   start     the start page, with the folder chosen             menu     the menu with its map behind it        lobby    the settings of a skirmish, which has that map behind it too
 //   rest      a skirmish of two, whose player does nothing        tanks    the same with ten tanks that stand     paused   the same behind Escape
+//   left      the menu a minute after somebody has touched something
 //   covered   the same behind another tab: only with --window     fight    two armies of --army 60 in the middle of the map, in sight
 //
 //   --untouched 12    so many seconds nobody has touched anything before each scene
@@ -182,7 +183,7 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
     await browser.close()
     server.close()
   }
-  if (wants('menu', 'lobby')) {
+  if (wants('menu', 'left', 'lobby')) {
     const game = await open(graphics, { words: ['-nologo'] })
     try {
       await waitFor(game, 'MainMenu.wnd:ButtonSinglePlayer')
@@ -191,6 +192,10 @@ for (let time = 0; time < Number(values.times); time++) for (const graphics of v
       await settle(game)
       const names = namesOfThreads(game)
       if (wants('menu')) say(await measure('menu', graphics, game, names))
+      if (wants('left')) {
+        await sleep(50_000)
+        say(await measure('left', graphics, game, names))
+      }
       if (wants('lobby')) {
         for (const name of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish']) await press(game, name)
         await sleep(4000)

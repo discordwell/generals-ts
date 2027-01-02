@@ -67,6 +67,16 @@ test('whoever moves, shoots or bursts has all pictures, and so has the camera', 
   assert.deepEqual(news.slice(500, 535), Array(35).fill('much'))
   assert.equal(news[545], 'calm')
 })
+test('the battle behind a menu has 30 pictures when nobody has touched anything for a minute, and a game never for that alone', () => {
+  const tape = new Recorder(), moves = (i: number): Scene => ({ units: [{ x: i, pose: 0 }], camera: i })
+  tape.rest.isShow = () => true
+  const news = run(moves, 2000, 0, tape)
+  assert.ok(news.slice(0, 1800).every(it => it === 'much'))
+  assert.ok(news.slice(1830).every(it => it === 'calm') && tape.rest.isCalm)
+  tape.rest.touch(66_000)
+  assert.equal(tape.rest.isCalm, false)
+  assert.equal(last(moves, 2000), 'much')
+})
 test('with a hand on the mouse nobody looks at a tape', () => {
   const tape = new Recorder()
   assert.ok(run(() => ({}), 100, 0, tape).at(-1) === 'none' && tape.rest.isStill)
