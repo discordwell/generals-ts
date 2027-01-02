@@ -264,6 +264,8 @@ export interface Out {
 export interface Offer { slot: number; name: string; units: number }
 /** Milliseconds from one question for them to the next, as long as he has not chosen, and from one word of the host's page about what its computers have to the next. */
 const OFFERS = 10_000
+/** and so long he waits for the answer before he only watches */
+const ANSWERED = 3000
 /** In a room beside another one. */
 export interface Beside {
   main: Main
@@ -445,6 +447,8 @@ export class LANRoom {
     if (room.me < SLOTS && this.m_end && G.TheNetwork?.isInGame() && this.m_currentGame.isGameInProgress()) this.tellEnd(this.m_end.look(room, this.m_currentGame))
     // Whether he has got it is said beside the game, which begins anew either way.
     if (this.m_wants !== null && room.me !== this.m_wants && this.m_lobby.armies === null && room.phase !== 'room') return
+    // Whoever comes to friends hears in a moment which seat is free, and the map is loaded once.
+    if (this.m_mayCome === room.game && crewOf(room) && room.me >= SLOTS && room.phase === 'playing' && this.m_lobby.armies === null && Clock.timeGetTime() - this.m_askedAt < ANSWERED) return
     this.m_wants = null
     if (this.m_nextCrew && room.phase === 'room') {
       if (this.AmIHost()) this.RequestCrew(this.m_nextCrew)
@@ -1302,6 +1306,7 @@ export class LANRoom {
     else startNetworkGame(game, slot, this.m_lobby)
     this.m_without = hasCome && seats[me]!.isLetGo ? 'computer' : null
     this.m_hasCome.clear()
+    G.TheNetwork!.isItsGame = () => this.m_lobby.setup === setup
     G.TheNetwork!.onEvent = event => this.OnEvent(event)
     G.TheNetwork!.onChange = change => this.OnChange(change)
     LANRoomFile.onBegin?.(game)

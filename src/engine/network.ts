@@ -73,6 +73,10 @@ export class Network extends SubsystemInterface {
   private m_sawCRCMismatch = false
   /** The line has said that the game is over, or that it is closed for good. */
   private m_isOver = false
+  /**
+   * Whether what comes over the line is still the game that began here. It comes anew to whoever takes a seat in the middle, also while the map of the one that he has watched still loads here: then its frames are for the one that begins next.
+   */
+  isItsGame: () => boolean = () => true
   /** The logic's random numbers behind its last frame. Whatever the client of this machine takes meanwhile does not count. */
   private readonly m_seed = [0, 0, 0, 0, 0, 0]
   private m_hasSeed = false
@@ -151,7 +155,7 @@ export class Network extends SubsystemInterface {
     this.restoreSeed()
     this.framesDue() // The line has to be asked all the time.
     this.readEvents()
-    if (this.m_isOver) return true // No first frame comes any more, and only a game that has begun can be left.
+    if (this.m_isOver || !this.isItsGame()) return true // No first frame comes any more, and only a game that has begun can be left.
     this.m_nextFrame ??= this.m_line.take(1)
     if (this.m_nextFrame === null) this.m_waits++
     return this.m_nextFrame !== null
@@ -295,13 +299,14 @@ export class Network extends SubsystemInterface {
   private readonly m_back = new Map<number, AheadFrame>()
   /** What `getStanding` was behind such a frame */
   private m_stood: Uint8Array | null = null
+  private take(frame: number): readonly FrameEntry[] | null { return this.isItsGame() ? this.m_line.take(frame) : null }
   /** What has come of the line and the rules do not have yet. */
   ahead(): AheadFrame[] {
     const all: AheadFrame[] = [], { m_line: line } = this, now = Clock.QueryPerformanceCounter(), list = G.TheCommandList!, waiting = list.takeMessages()
     line.due(now, MANY) // The line has to be asked all the time.
     for (let frame = this.m_given = Math.max(this.m_given, this.m_lastFrame); ; all.push(Object.assign(this.m_back.get(frame)!, { wait: line.until!(frame, now) }))) {
       if (!this.m_back.has(++frame)) {
-        const entries = line.take(frame)
+        const entries = this.take(frame)
         if (entries === null) break
         this.RelayCommandsToCommandList(entries)
         this.m_back.set(frame, { frame, messages: list.takeMessages(), wait: 0, asks: (line as Partial<States>).asks?.(frame) ?? null, standing: this.standingNow() })
@@ -332,7 +337,7 @@ export class Network extends SubsystemInterface {
     this.liteupdate()
     if (this.m_localStatus === 'PREGAME' && this.m_isLoaded) this.m_localStatus = 'INGAME'
     if (this.m_localStatus === 'INGAME') {
-      const back = this.m_back.get(this.m_lastFrame + 1), entries = back ? [] : this.m_nextFrame ?? this.m_line.take(this.m_lastFrame + 1)
+      const back = this.m_back.get(this.m_lastFrame + 1), entries = back ? [] : this.m_nextFrame ?? this.take(this.m_lastFrame + 1)
       if (entries === null) return
       this.m_nextFrame = null
       this.m_lastFrame++
@@ -370,7 +375,7 @@ export class Network extends SubsystemInterface {
     if (!this.m_isLoaded) return
     for (let i = 0; i < 6; i++) this.m_seed[i] = RandomValue.theGameLogicSeed[i]!
     this.m_hasSeed = true
-    if (this.m_localStatus !== 'INGAME') return
+    if (this.m_localStatus !== 'INGAME' || !this.isItsGame()) return
     this.m_line.ran(this.m_lastFrame, this.m_CRC)
     this.m_CRC = null
   }

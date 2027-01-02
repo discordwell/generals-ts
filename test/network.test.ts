@@ -50,6 +50,25 @@ test('whoever still waits for the others when the match is over waits no longer,
   }
 })
 
+// A friend who came in the middle of a mission and got a seat while the map still loaded, with which he would have watched, sat at the first frame for ever: the game that had come anew for his seat went to the one without it.
+test('what comes anew over the line while the map still loads is for the game that begins next', () => {
+  const taken: number[] = [], ran: number[] = []
+  const line = { slot: 0, take: (frame: number) => { taken.push(frame); return [] }, due: () => 0, send() {}, leave() {}, events: () => [], loaded() {}, ran: (frame: number) => void ran.push(frame) } as unknown as Line
+  const network = new Network(line, { getConstSlot: () => ({ isHuman: () => true, isOccupied: () => false }) } as unknown as GameInfo, 0)
+  network.loadProgressComplete()
+  let isItsGame = false
+  network.isItsGame = () => isItsGame
+  assert.equal(network.isProgressComplete(), true, 'it begins, so that it can be left')
+  network.update()
+  network.frameDone()
+  assert.ok(network.isInGame() && !network.isFrameDataReady())
+  assert.deepEqual([taken, ran], [[], []])
+  isItsGame = true
+  network.update()
+  network.frameDone()
+  assert.deepEqual([taken, ran], [[1], [1]])
+})
+
 test('an army that stands still hears no orders until its player is back, but he can give up', () => {
   const giveUp = new GameMessage(GameMessage_Type.MSG_SELF_DESTRUCT)
   giveUp.appendBooleanArgument(true)
