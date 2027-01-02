@@ -40,6 +40,8 @@ export interface GuestOptions extends Guest {
   isHosted: boolean
   /** Seconds by which those who watch see it later. */
   late: number
+  /** How long everybody waits for who is gone, each time and in the whole match, and what becomes of his army, as the lists under More have them. Empty: as usual. */
+  wait: string[]
   /** Minutes of each match, after which one after the other gives up. */
   matches: number[]
   /** So many are there before the host starts the first match, and the next ones. */
@@ -444,7 +446,7 @@ class Visitor {
   }
   /** The host chooses the map and the rules. */
   private async settle(): Promise<void> {
-    const { wanted, isOptimized, isHosted, late } = this.options
+    const { wanted, isOptimized, isHosted, late, wait } = this.options
     // Before the map: with it even a page without the engine in Rust gets a room for as many as the map has starts.
     if (isHosted) {
       const more = this.page!.locator('.fold summary')
@@ -462,6 +464,16 @@ class Visitor {
     if (!isThere) throw new Error(`the host has no map ${wanted}`)
     this.startedFor = 0
     if (late > 0) await this.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), late)
+    if (wait.length > 0) {
+      const more = this.page!.locator('.fold summary')
+      await more.click()
+      for (const [i, list] of ['At most so long each time', 'At most so long for one player in the whole match', 'What becomes of his army then'].entries()) {
+        await this.page!.getByLabel(list).selectOption(wait[i]!)
+        await sleep(500)
+      }
+      say({ kind: 'did', what: `has for who is gone: ${(await this.page!.locator('.fold > div').innerText()).replaceAll('\n', ' / ').slice(0, 300)}, ${await this.shot() ?? ''}` })
+      await more.click()
+    }
     say({ kind: 'did', what: `chooses the map ${wanted}${isHosted ? ', and that a machine plays for all' : ''}` })
     await this.readsWhoRuns()
   }
