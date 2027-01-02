@@ -303,7 +303,7 @@ function* teach(isRead: ReadonlySet<ThingTemplate>): Generator<boolean> {
     if (coming && !met.has(coming)) yield* teachModels(coming, true, known)
     if (thing) {
       yield* teachModels(thing, false, known)
-      Crate.rows?.expect(modelsBehind(thing))
+      Crate.rows?.expect([...deadModels(thing), ...modelsBehind(thing)])
       for (const other of [...builtBy(thing), ...namedBy(thing)]) for (const one of [other, ...other.getBuildVariations().map(name => G.TheThingFactory!.findTemplate(name))]) if (one && !met.has(one) && !next.includes(one)) next.push(one)
     }
     if (!thing && !coming) yield false
@@ -347,6 +347,12 @@ function* namedBy(thing: ThingTemplate): Generator<ThingTemplate> {
     const other = thingOf(name)
     if (other) yield other
   }
+}
+/** The models that it has only when it is dead: its heap or its hulk */
+function deadModels(thing: ThingTemplate): string[] {
+  const isHeap = (flags: ModelConditionFlags): boolean => flags.test(ModelConditionFlagType.MODELCONDITION_RUBBLE) && !flags.test(ModelConditionFlagType.MODELCONDITION_REALLY_DAMAGED)
+  const names = (ofHeaps: boolean) => new Set(modelsIn(thing).flatMap(statesOf).filter(state => state.m_conditionsYesVec.some(flags => isHeap(flags) === ofHeaps)).map(state => toLower(state.m_modelName))), alive = names(false)
+  return [...names(true)].filter(name => !alive.has(name))
 }
 /** The models of what it fires, sends and leaves behind, and of what these leave behind, but not of what somebody builds. A piece of debris is no kind of thing: its model alone has a name. */
 function* modelsBehind(thing: ThingTemplate, seen = new Set([thing])): Generator<string> {

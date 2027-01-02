@@ -121,8 +121,8 @@ export function ownFor(ours: ReadonlyMap<string, OwnAddress>, name: string, temp
   return template && !template.isKindOf(KindOfType.KINDOF_INFANTRY) ? ours.get(name + RIDER) : undefined
 }
 
-const HURT = [ModelConditionFlagType.MODELCONDITION_DAMAGED, ModelConditionFlagType.MODELCONDITION_REALLY_DAMAGED, ModelConditionFlagType.MODELCONDITION_RUBBLE]
-/** The models that such a thing has in the place of this one while it is less hurt, the nearest first. All else is the same: hour, weather, upgrades. */
+const HURT = [ModelConditionFlagType.MODELCONDITION_DAMAGED, ModelConditionFlagType.MODELCONDITION_REALLY_DAMAGED]
+/** The models that such a thing has in the place of this one while it is less hurt, the nearest first. All else is the same: hour, weather, upgrades. What is a heap already has none: a house that has fallen would stand there whole. */
 export function lessHurt(template: Pick<ThingTemplate, 'getDrawModuleInfo'> | null, name: string): string[] {
   const modules = template?.getDrawModuleInfo(), found = new Set<string>()
   for (let i = 0; modules && i < modules.getCount(); i++) {
@@ -130,6 +130,7 @@ export function lessHurt(template: Pick<ThingTemplate, 'getDrawModuleInfo'> | nu
     for (const state of data?.m_conditionStates ?? []) if (toLower(state.m_modelName) === name) for (const flags of state.m_conditionsYesVec) {
       for (let step = HURT.findLastIndex(flag => flags.test(flag)); step >= 0; step--) {
         const less = flags.clone()
+        less.set(ModelConditionFlagType.MODELCONDITION_RUBBLE, false)
         HURT.forEach((flag, at) => less.set(flag, at === step - 1))
         found.add(toLower(data!.findBestInfo(less)?.m_modelName ?? ''))
       }

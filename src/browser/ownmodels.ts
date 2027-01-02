@@ -260,7 +260,9 @@ export class OwnModels {
       drawing.dropOwn(one.number)
       return true
     }
-    const before = one.stands === undefined ? until.find(({ address }) => { const ready = this.files.get(address); return ready && this.used.has(ready) && ready.pictures.every(({ texture }) => texture) }) : undefined
+    if (one.stands !== undefined) return false
+    // Only who stands there already: of another one the crate would have to make the simpler forms now, in this picture.
+    const shown = new Set(this.given.values()), before = until.find(({ address }) => { const ready = this.files.get(address); return ready && shown.has(ready) && ready.pictures.every(({ texture }) => texture) })
     if (!before) return false
     one.stands = 0
     const ready = this.files.get(before.address)!

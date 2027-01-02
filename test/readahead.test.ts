@@ -1,7 +1,8 @@
 // Pictures of what stands on the map are read while the game runs, a few in each round. The list of it is made once, and whoever had died by the time his turn came ended the whole game.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Crate, Drawable, G, ModuleData, type RenderObjClass, ThingTemplate, W3DDisplay, W3DModelDraw, readAhead, startReadingAhead } from '../src/engine/all.ts'
+import { lessHurt } from '../src/browser/cratemodels.ts'
+import { Crate, Drawable, G, ModelConditionFlags, ModelConditionFlagType, ModuleData, type RenderObjClass, ThingTemplate, W3DDisplay, W3DModelDraw, readAhead, startReadingAhead } from '../src/engine/all.ts'
 
 test('whoever dies while pictures are still read does not end the game', () => {
   const read: string[] = []
@@ -28,11 +29,22 @@ test('whoever dies while pictures are still read does not end the game', () => {
   assert.deepEqual(read, ['first', 'third'])
 })
 
+const { MODELCONDITION_DAMAGED: DAMAGED, MODELCONDITION_REALLY_DAMAGED: REALLY_DAMAGED, MODELCONDITION_RUBBLE: RUBBLE } = ModelConditionFlagType
+const flagsOf = (...on: number[]): ModelConditionFlags => { const flags = new ModelConditionFlags(); on.forEach(flag => flags.set(flag, true)); return flags }
+
+// On a slow line a hospital that had fallen stood there whole for two seconds, until the file of its heap had come.
+test('ours that is less hurt stands for what is hit, and not for what is a heap already', () => {
+  const states = ([['whole', [flagsOf()]], ['hit', [flagsOf(DAMAGED)]], ['ruin', [flagsOf(REALLY_DAMAGED, RUBBLE)]], ['heap', [flagsOf(RUBBLE)]]] as const).map(([m_modelName, m_conditionsYesVec]) => ({ m_modelName, m_conditionsYesVec }))
+  const findBestInfo = (asked: ModelConditionFlags) => states.find(({ m_conditionsYesVec: [flags] }) => [DAMAGED, REALLY_DAMAGED, RUBBLE].every(flag => flags!.test(flag) === asked.test(flag)))
+  const house = { getDrawModuleInfo: () => ({ getCount: () => 1, getNthData: () => ({ getAsW3DModelDrawModuleData: () => ({ m_conditionStates: states, findBestInfo }) }) }) } as unknown as ThingTemplate
+  assert.deepEqual(states.map(({ m_modelName }) => lessHurt(house, m_modelName)), [[], ['whole'], ['hit', 'whole'], []])
+})
+
 // All that the players of a game can come to have was on the graphics card after a minute, in each state and with each movement: nine parts in ten of it nobody ever saw.
 test('the crate learns what somebody has in all its states, and what he can build as it is new', t => {
-  const learnt: string[] = [], expected: string[] = [], looks = ['new', 'hit', 'ruin']
+  const learnt: string[] = [], expected: string[] = [], looks = { new: flagsOf(), hit: flagsOf(REALLY_DAMAGED, RUBBLE), ruin: flagsOf(RUBBLE) }
   const thing = (name: string, builds: string[] = [], leaves: string[] = []): ThingTemplate => {
-    const states = looks.map(look => ({ m_modelName: `${name} ${look}`, m_animations: [], m_turrets: [], m_weaponRecoilBoneName: [], readFiles: () => ({ name: `${name} ${look}`, Get_Material_Info: () => null, Get_Num_Sub_Objects: () => 0 }) }))
+    const states = Object.entries(looks).map(([look, flags]) => ({ m_modelName: `${name} ${look}`, m_conditionsYesVec: [flags], m_animations: [], m_turrets: [], m_weaponRecoilBoneName: [], readFiles: () => ({ name: `${name} ${look}`, Get_Material_Info: () => null, Get_Num_Sub_Objects: () => 0 }) }))
     const data = { getAsW3DModelDrawModuleData: () => data, getStatesForTimeAndWeather: () => states, findBestInfo: () => states[0], m_okToChangeModelColor: false }
     return Object.assign(Object.create(ThingTemplate.prototype) as ThingTemplate, {
       m_weaponTemplateSets: [], m_buildVariations: [], getName: () => name, getAssetScale: () => 1, friend_getCommandSetString: () => builds.join(), getDrawModuleInfo: () => ({ getCount: () => 1, getNthData: () => data }), getBehaviorModuleInfo: () => ({ getCount: () => 1, getNthData: () => Object.assign(new ModuleData(), { leaves }) }), isBuildableItem: () => name !== 'wreck',
@@ -52,8 +64,8 @@ test('the crate learns what somebody has in all its states, and what he can buil
   startReadingAhead()
   while (readAhead());
   assert.deepEqual(learnt.splice(0), ['builder new', 'builder hit', 'builder ruin', 'house new', 'wreck new'])
-  // All of a wreck's pieces lie there at once, and the files of ours for them came when they had gone again.
-  assert.deepEqual(expected, ['wreck', 'wreck new', 'tower', 'tank', 'wheel'])
+  // All of a wreck's pieces lie there at once, and the files of ours for them came when they had gone again. And what he is when he is dead is there as suddenly.
+  assert.deepEqual(expected, ['builder ruin', 'wreck', 'wreck new', 'tower', 'tank', 'wheel'])
   comes('house')
   while (readAhead());
   assert.deepEqual(learnt, ['house hit', 'house ruin', 'tank new'])
