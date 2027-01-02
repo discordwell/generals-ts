@@ -159,3 +159,5 @@ def goods(kind, a, b, z, seed):
             for s in (c.a, c.b): c.lay(step(.42, .36, np.abs(s)) * .9, DEEP * 1.2); c.col = c.col * (1 - .3 * np.exp(-((np.abs(s) - .5) / .12) ** 2))[:, None]
         c.col = c.col * (1 - .25 * (1 - top) * step(1., 0, c.z - 8.4))[:, None]; c.rough, c.bare = c.all * .95, c.all
     return paint
+
+def various(hurt=False): from vehicles import china_mended, finds; v = make(hurt); china_mended.supplytruck(v); return finds.dealt(v)

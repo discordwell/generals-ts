@@ -181,3 +181,5 @@ def make(hurt=False):
     def toe(c): metal(BRIGHT, BRIGHT * 1.15)(c); joint(c, *(c.c + z for z in (.7, 1.25, 1.8)), wide=.12, deep=.6)
     v.add(solid([[(1, -.02, .1), (1, .22, .1), (-1, .22, .1), (-1, -.02, .1)], [(.62, -.1, -2.1), (.62, .1, -2.1), (-.62, .1, -2.1), (-.62, -.1, -2.1)]], 0), toe)
     return v
+
+def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.nukecannon(make(hurt), hurt); china_mended.nukecannon(v); return finds.dealt(v)

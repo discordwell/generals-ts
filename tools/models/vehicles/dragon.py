@@ -91,3 +91,5 @@ def make(hurt=False):
     v.round([(5.5, .88), (11.9, .88)], gun, jacket, 16)
     drum(v, (1.6, 0, 14.55), (5, 0, 14.55), .5, pale, rings=1, cols=10, rim=False); v.tube([(4.8, 0, 14.5), (5.5, .5, 14.3), (6.2, 1.02, 13.6), (12.9, 1.1, 13.9), (14, .9, 14.25)], .17, STEEL, 5)
     return v
+
+def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.dragon(make(hurt), hurt); china_mended.dragon(v); return finds.dealt(v)

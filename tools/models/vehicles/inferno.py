@@ -134,3 +134,5 @@ def make(hurt=False):
         army(c); x, turn = c.a - .9, np.arctan2(c.b, c.c) * 4 / np.pi; c.lay(band(.25, .75, (x - 16.6) / 1.5 % 1, .07) * band(16.6, 19.6, x, .02) * band(.24, .76, turn % 1, .08), BLACK); c.col = c.col * (1 - .6 * np.max([np.exp(-((x - s) / .11) ** 2) for s in (14.2, 15, 15.8)], 0))[:, None]
     v.gun(a, b, way((12.4, 1.1), (12.6, 1.52), (20.85, 1.52), (21.1, .9)), jacket, bore=0, cols=18)
     return v
+
+def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.inferno(make(hurt), hurt); china_mended.inferno(v); return finds.dealt(v)

@@ -135,3 +135,5 @@ def make(hurt=False):
     def dish(c, q, way): c.lay(c.all, WHITE * 1.2); c.lay(step(.2, .12, np.hypot(q - .62, ((way * 3 / np.pi + .5) % 1 - .5) * np.pi / 3 * q)), DARK); c.col = c.col * (1 - .3 * np.exp(-((q - .36) / .05) ** 2) + .12 * step(.8, .95, q))[:, None]
     tyres(v, {'TIRE01': (6.7, 5.25, 2.4), 'TIRE02': ((6.7, -5.2, 2.46), turned(('x', 4))) if hurt else (6.7, -5.25, 2.4), 'TIRE03': (-6.5, 5.25, 2.4), 'TIRE04': (-6.5, -5.25, 2.4)}, 2.6, 2.8, dish, lugs=13, across=True, dust=LUG * (.75 if hurt else 1))
     return v
+
+def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.rocketbuggy(make(hurt), hurt); gla_mended.rocketbuggy(v); return finds.dealt(v)

@@ -132,3 +132,5 @@ def dish(v, hurt, M=None):
         if hurt and s < 0: continue
         v.tube([V(BOWL(.62) + .1, s * 2.95, 1.75), focus], .31, strut, 6, at=M)
     horn = along(focus + V(.35, 0, -.05), V(-1.5, 0, .2)); v.round([(-.1, 0), (-.1, .42), (.45, .46), (.95, .72), (.95, .55), (.5, .25), (.5, 0)], M @ (hinged(tuple(focus), ('y', -30)) if hurt else np.eye(4)) @ horn, lambda c: (c.lay(c.all, IRON), c.lay(step(.58, .5, np.hypot(c.b, c.c)) * (c.a > .55), BLACK), setattr(c, 'even', .4)), 10, w=.03)
+
+def various(hurt=False): from vehicles import china_mended, finds; v = make(hurt); china_mended.ecm(v); return finds.dealt(v)

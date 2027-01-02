@@ -143,3 +143,5 @@ def make(hurt=False):
     def fire(c): c.lay(c.all, rgb(186, 190, 184)); c.lay(step(2.2, 2.35, c.a), RED * 1.3); c.lay(band(-1.9, -1., c.a, .06), rgb(214, 176, 48)); seam(c, c.a - .2); c.spared = .8
     store(v, put((-9.3, 13.4, 7)), [(-3.6, 0), (-3.5, .5), (-2.4, .95), (2.2, 1), (3.1, .7), (3.6, 0)], fire, tail=(-3.5, -1.9), reach=.5, sweep=.5, cols=12, fin_paint=rgb(150, 40, 30), both=True); pylon(v, (-11, -7.4), 13.4, (7.7, 8.7), .2, dark)
     return v
+
+def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.helix(make(hurt), hurt))

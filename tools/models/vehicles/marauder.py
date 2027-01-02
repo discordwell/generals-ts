@@ -137,3 +137,5 @@ def make(hurt=False):
         v.on(name, turns=True); v.gun(*gun, [(0, .8), (.9, .76)], sooty(9.5, to, to), bore=0, fine=.7)
         v.on(end, turns=True); brake(v, gun, .77, (1.47, 1.15), 3, .78)
     return v
+
+def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.marauder(make(hurt), hurt); gla_mended.marauder(v); return finds.dealt(v)

@@ -89,3 +89,5 @@ def make(hurt=False, nuke=False):
     for y in (4.9, 6.3): pylon(v, (-6.2, -3.6), y, (1.5, 2.35), .1, grey); missile(v, put((-4.9, y, 1.35)), 4.6, .27, rocket, both=True)
 
     return v
+
+def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.mig(make(hurt), hurt))

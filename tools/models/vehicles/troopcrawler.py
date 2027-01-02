@@ -143,3 +143,5 @@ def wheels(v, hurt=False, lugs=13):
     def sooty_(c, q, way): dish(c, q, way); c.col = c.col * (1 - .6 * step(.35, .62, cloud(c.L * V(.3, 1, 1), .5, 52, 2)))[:, None]
     if not hurt: return tyres(v, WHEELS, WHEEL, 2.7, dish, lugs)
     burnt = ('WHEEL02', 'WHEEL06'); tyres(v, {k: q for k, q in WHEELS.items() if k not in burnt}, WHEEL, 2.7, sooty_, lugs); tyres(v, {k: WHEELS[k] for k in burnt}, WHEEL, 2.7, charred, lugs)
+
+def various(hurt=False): from vehicles import china_mended, finds; v = make(hurt); china_mended.troopcrawler(v); return finds.dealt(v)

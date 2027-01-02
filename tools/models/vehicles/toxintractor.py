@@ -145,3 +145,5 @@ def make(hurt=False):
     v.on('TIRE03'); tyres(v, {'TIRE03': (HUB[0], 7.5, HUB[1]), 'TIRE04': (HUB[0], -7.5, HUB[1])}, 5.25, 2.35, dish, lugs=14, slant=10, rim=.55, high=.36, long=.58, deep=.5, dust=BARS * (.8 if hurt else 1))
     v.on('TIRE01'); tyres(v, {'TIRE01': (AXLE[0], 5.1, AXLE[1]), 'TIRE02': ((AXLE[0], -5.1, AXLE[1]), turned(('x', 5))) if hurt else (AXLE[0], -5.1, AXLE[1])}, 2.65, 1.55, dish, rim=.56, high=.1, deep=.3, ribs=3, dust=dust * 1.25)
     return v
+
+def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.toxintractor(make(hurt), hurt); gla_mended.toxintractor(v); return finds.dealt(v)

@@ -3,3 +3,4 @@ from vehicles import bike
 
 REPLACES, DAMAGED = 'uvcombike_f', 'uvcombike_df'
 def make(hurt=False): return bike.make(hurt, '')
+def various(hurt=False): return bike.various(hurt, '')

@@ -84,3 +84,5 @@ def sink(v):
     v.without = []; v.hits = [(x, y, z - SUNK, r, hole) for x, y, z, r, hole in v.hits]
 
 def make(hurt=False): return build('hurt' if hurt else 'whole')
+
+def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.emperor(make(hurt), hurt))

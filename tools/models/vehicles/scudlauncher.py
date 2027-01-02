@@ -166,3 +166,5 @@ def missiles(v, hurt):
     # With more scrap: a second ring, and a head as thick as a barrel that reaches out over the cabs
     v.on('WEAPONC01', set='s2', lifts=AXLE); white = missile(lambda c: (c.lay(c.all, FLAKE), c.lay(.5 * step(.5, .66, cloud(c.P, .5, 12, 3)), BODY * .9), c.lay(band(16.6, 18.5, c.a, .05) * .9, BAND), c.lay(band(17.2, 17.5, c.a, .04) * .6, BLACK)))
     v.round([(12.7, 1.9), (16.5, 1.5), (16.6, 1.3), (18.5, 1.3), (18.7, 2.3), (19.2, 2.3)], line, white, 16, w=.05); v.on('HOUSECOLOR04', set='s2', lifts=AXLE); v.round([(19.15, 0), (19.15, 2.34), (22.5, 1.72), (26, .9), (29.8, .05)], line, missile(painted(37, 1.1, 0)), 16, w=.05)
+
+def various(hurt=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.scudlauncher(make(hurt), hurt); gla_mended.scudlauncher(v); return finds.dealt(v)

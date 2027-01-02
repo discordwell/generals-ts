@@ -14,6 +14,7 @@ def make(hurt=False):
         v.hits = [(12.1, -4.4, 6, 2.7), (-4.9, 6.2, 12.9, 1.8), (-10.8, -2.9, 12.8, 2.6), (-7.2, 5.6, 7.6, 2.6), (-10.4, -7.3, 6.5, 2.6), (5.3, -2.9, 8.3, 1.8), (-6.8, 8, 6.5, 2)]
         v.shots, v.singed = [(12, -3.6, 6.2, .6), (-1.95, 4.95, 11.9, .62), (5.3, -2.6, 8.3, .5)], .22
         hull = put((0, 0, .05), turned(('x', 1.2))); turret = put((-.1, .1, -.1), turned(('x', 2), ('y', -1)))
+    v.leans = dict(hull=hull)                                            # for what it has earned
 
     # The hull: a tub between the tracks, a cab with two slits, a low nose, and a raised place for the turret
     v.on('CHASSIS', lean=hull)
@@ -97,3 +98,5 @@ def make(hurt=False):
     bundle(v, (2, Y, Z), (10.5, Y, Z), .42, 1.18, lambda c: c.lay(c.all, GUN * 1.35, .4), cols=8)
     clasp(v, (8.1, Y, Z), (9, Y, Z), .72, 1.18, lambda c: (c.lay(c.all, np.where((c.LN[:, 0] > .8)[:, None], IRON, BLUE), .45), c.lay((c.LN[:, 0] > .3) * step(.5, .3, c.edge), FLASH * .85)))
     return v
+
+def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.gattling(make(hurt), hurt); china_mended.gattling(v); return finds.dealt(v)

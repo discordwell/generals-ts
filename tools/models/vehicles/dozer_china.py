@@ -156,3 +156,5 @@ def within_(c, corners):
 def sunk_(c, on, x, y, tone=.9):
     """A lid let into a plate that looks up: a dark joint all round, a pale one outside of it."""
     d = rounded(c.x, c.y, (*x, *y), .3); c.lay(.5 * on * band(.12, .5, d, .1), CREAM * 1.1); c.col = c.col * np.where(on > 0, (1 + (tone - 1) * step(.05, -.05, d)) * (1 - .66 * on * step(.2, .06, np.abs(d + .06))), 1)[:, None]
+
+def various(hurt=False): from vehicles import china_mended, finds, ideas; v = make(hurt); china_mended.dozer_china(v); ideas.sunflower(v); return finds.dealt(v)

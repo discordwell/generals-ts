@@ -65,3 +65,5 @@ def make(hurt=False):
     v.tube([(-1.6, 0, 18.4), (-.6, 0, 18.6), (-.4, 0, 19)], .13, IRON * .7)
     guns(v, ('BARREL02', 'BARREL01'), ('HOUSECOLOR04', 'HOUSECOLOR01'), hang=(.1, .9) if hurt else (0, 0), band_=.7 if hurt else 1.4)
     return v
+
+def various(hurt=False): from vehicles import finds, china_mended, rank_finds; v = rank_finds.overlord(make(hurt), hurt); china_mended.overlord(v); return finds.dealt(v)

@@ -21,6 +21,15 @@ BURNS = {0: {}, 1: dict(left=[((-3.2, 7.5), 3, 1.5, -12, 3), ((5.6, 8.2), 1.7, 1
                  behind=[((-4.6, 9.8), 2.6, 1.7, 30, 4), ((3.1, 7.8), 2.2, 1.2, -20, 6)], top=[((-16.6, -3.9), 4, 2.1, 18, 5), ((-9, 4.5), 3.2, 1.3, -8, 9), ((12.6, .6), 3.4, 2.4, 30, 8)])}
 
 
+# 2 January 2027, out of a stranger's second look ("Whose bus is that? I took it for a bus of the town"): a broad strip in the army's colour all round it below its windows, over the plates that scrap brings too, and below the slit of its windscreen.
+def striped(paint, lo=8.3, hi=10.9, seed=91, on=lambda c: step(.35, .6, 1 - np.abs(c.LN[:, 2]))):
+    """This paint, and over it the strip, from `lo` to `hi` up the walls: laid on by hand with a broad brush, worn, and rubbed through here and there. Joints, holes and bolts stay dark in it."""
+    def skin(c):
+        paint(c); way = np.where(np.abs(c.LN[:, 1]) > .5, c.a, c.b); k = on(c) * band(lo, hi, c.c + .1 * np.sin(way * .6 + seed) + .22 * (cloud(c.P, .8, seed, 2) - .5), .07)
+        k = k * step(.06, .16, c.col.mean(1)) * (1 - .85 * step(.66, .74, cloud(c.P * V(.8, .8, 1.4), .8, seed + 2, 3))); c.lay(k, ARMY, team=True); c.col = c.col * (1 + k * (.94 + .24 * cloud(c.P * V(.6, .6, 1), .5, seed + 4, 2) - 1))[:, None]
+    return skin
+
+
 def make(hurt=False, high=False):
     v = Vehicle(coat_)
     if hurt: v.fires, v.singed = [(3.6, 1.6, 15.5, 3.9), (13.4, 3.4, 9.6, 3), (-16.5, -6.6, 8, 3.8), (-3, 6.8, 7.4, 2.4)], .22
@@ -41,8 +50,8 @@ def bus(v, hurt, lean):
 
     # Walls below the belt, with the cuts for the wheels; ahead of the door they draw in
     for s, M in ((1, np.eye(4)), (-1, FLIP)):
-        main = [(-20.3, BELT), (8.6, BELT + .1), (8.6, 6.3), *arch(8.64, 2.95, 3.3, 6.3)[3:], *arch(-9.25, 2.95, 3.3, 6.3), (-19.7, 3.3)]; v.hull(main, (4.7, 6.9), burnt(wall(s, hurt)), at=M, w=.12)
-        fore = [(8.6, 9.95), (15.4, 9.15), (15.4, 4.2), (15, 3.3), *arch(8.64, 2.95, 3.3, 6.3)[:3], (8.6, 6.3)]; v.add(solid([[(x, 4.2, z) for x, z in fore], [(x, 6.9 - (x - 8.6) * .2, z) for x, z in fore]], .12), burnt(wall(s, hurt)), M)
+        main = [(-20.3, BELT), (8.6, BELT + .1), (8.6, 6.3), *arch(8.64, 2.95, 3.3, 6.3)[3:], *arch(-9.25, 2.95, 3.3, 6.3), (-19.7, 3.3)]; v.hull(main, (4.7, 6.9), burnt(striped(wall(s, hurt))), at=M, w=.12)
+        fore = [(8.6, 9.95), (15.4, 9.15), (15.4, 4.2), (15, 3.3), *arch(8.64, 2.95, 3.3, 6.3)[:3], (8.6, 6.3)]; v.add(solid([[(x, 4.2, z) for x, z in fore], [(x, 6.9 - (x - 8.6) * .2, z) for x, z in fore]], .12), burnt(striped(wall(s, hurt))), M)
         for i, (x, z, half, tone, turn) in enumerate(PLATES[s]):
             hang = hinge((-half[0] + .3, 0, half[1] - .3), ('y', 24), ('z', -4)) if hurt and i == 2 and s > 0 else np.eye(4); v.box((-half[0], half[0]), (-.12, .1), (-half[1], half[1]), burnt(riveted(half, tone, 10 * i + s, i == 0)), w=0, at=[M @ put((x, 7, z), about('y', turn)) @ hang])
         v.box((8.35, 8.75), (6.85, 8.1), (9.3, 11.9), lambda c: (c.lay(c.all, rgb(150, 138, 106)), c.lay(step(.5, .8, -c.LN[:, 0]) * step(.15, .3, c.edge), IRON * 1.3, .3)), turn=turned(('y', -6)), w=0, at=[M @ hinge((8.5, 6.9, 9.3), ('x', -9), ('z', 62)) if hurt and s < 0 else M])
@@ -53,7 +62,7 @@ def bus(v, hurt, lean):
         if fallen:
             d = np.min([rounded(c.a, c.c, (lo, hi, 11, 14.7), .2) for lo, hi in (*WINDOWS, (2.8, 6.4))] if abs(c.LN[:, 1]).mean() > .5 else [rounded(c.b, c.c, (-5.6, 5.6, 11, 14.6), .2)], 0); c.lay(.9 * step(.5, .25, d) * step(.36, .5, cloud(c.P, .6, 86, 2)), PALE * 1.1)
         c.lay(np.maximum(step(-.4, -.8, c.LN[:, 1]) * (np.abs(c.LN[:, 0]) < .5), step(.4, .8, c.LN[:, 0]) * (c.a < -15)), BLACK * .7)
-    shell = burnt(shell)
+    shell = burnt(striped(shell))
     # Above the belt: what one sees through the windows, and before it sill, posts and the rail below the roof
     room = lambda z, g: [(AHEAD(z) - .4, Y(z) - g, z), (BEHIND(z) + .5, Y(z) - g, z), (BEHIND(z) + .5, g - Y(z), z), (AHEAD(z) - .4, g - Y(z), z)]; v.add(solid([room(BELT - .2, 1.7), room(ROOF - .1, 1.7)], 0), lambda c: c.lay(c.all, rgb(34, 29, 24), .95), fine=.4); v.add(leaf([(-6.4, BELT), (6.4, BELT), (5, ROOF - .1), (-5, ROOF - .1)], lambda z: BEHIND(z) + .8, 0, .2, '-x', 0), lambda c: c.lay(c.all, BLACK * .4, .95), fine=.3); glass(v, hurt); crew(v, hurt)          # the last: behind the rear window it is dark from side to side
     posts = [[(a, z) for a, z in ((x0, 10.9), (x1, 10.9), (x1, 14.8), (x0, 14.8))] for x0, x1 in ((-11.8, -10.4), (-4.8, -3.4), (1.3, 2.9))]
@@ -69,7 +78,7 @@ def bus(v, hurt, lean):
         for y in (-4.6, 4.6):
             for z in (10.9, 14.4): r = np.hypot(c.b - y * (1 - (z - 10) * .035), c.c - z); c.lay(on_ * step(.36, .28, r), BLACK); c.lay(on_ * step(.2, .12, r), IRON)
         if hurt: shots(c, [(AHEAD(14) + .15, -2.6, 14), (AHEAD(11.3) + .15, .8, 11.3), (AHEAD(11) + .15, 3.9, 11)], .42)
-    v.add(raised(leaf([(-6.3, 10), (6.3, 10), (5.1, 15.1), (-5.1, 15.1)], AHEAD, .25, .6, 'x', .12), .45, lambda n: n[:, 0] > .6), dull(armoured)); v.add(leaf([(-3.6, 13.5), (3.6, 13.5), (3.5, 13.95), (-3.5, 13.95)], AHEAD, .7, .5, 'x', 0), dull(weathered(CREAM, SIDE, .3, 24)))
+    v.add(raised(leaf([(-6.3, 10), (6.3, 10), (5.1, 15.1), (-5.1, 15.1)], AHEAD, .25, .6, 'x', .12), .45, lambda n: n[:, 0] > .6), dull(striped(armoured, 9.9, 11.6, 95, lambda c: step(.1, .3, c.LN[:, 0])))); v.add(leaf([(-3.6, 13.5), (3.6, 13.5), (3.5, 13.95), (-3.5, 13.95)], AHEAD, .7, .5, 'x', 0), dull(weathered(CREAM, SIDE, .3, 24)))
     roof_(v, hurt, burnt); bonnet(v, hurt, burnt); front(v, hurt)
     checker = lambda c: (tread_plate(c, c.b, np.where(np.abs(c.LN[:, 2]) > .6, c.a, c.c), .72, rgb(206, 206, 204) * (1 if fallen else 1.2), rgb(92, 92, 92)), c.lay(.5 * step(.5, .66, cloud(c.P, .5, 31, 2)), RUST))
     sunk = hinge((-20.4, 7, 4.8), ('x', 4)) if hurt else np.eye(4); v.box((-20.75, -20.1), (-7.1, 7.1), (4, 5.7), checker, w=.12, at=[sunk]); v.box((-20.86, -20.6), (-1.55, 1.55), (4.3, 5.35), lambda c: (c.lay(c.all, rgb(206, 208, 204) * 1.3), c.lay(step(.16, .08, c.edge), BLACK), c.lay(.5 * step(.5, .66, cloud(c.P, .8, 32, 2)), RUST)), w=0, at=[sunk])
@@ -106,7 +115,7 @@ def doors(v, hurt, burnt):
             hurt and shots(c, [(-20.3, 1.9, 8.7), (-20.2, 3.2, 6.6)] if s > 0 else [(-20.3, -5.7, 8.8)], .4)
         return paint
     for s in (1, -1):
-        M = hinge((-20.3, s * 6.5, 6.4), ('x', 5), ('z', -9)) if hurt == 2 and s > 0 else np.eye(4); v.add(leaf([(s * .17, 9.5), (s * 6.72, 9.5), (s * 6.78, 5.75), (s * .17, 5.75)], TAIL, .12, .5, '-x'), burnt(door(s)), M)
+        M = hinge((-20.3, s * 6.5, 6.4), ('x', 5), ('z', -9)) if hurt == 2 and s > 0 else np.eye(4); v.add(leaf([(s * .17, 9.5), (s * 6.72, 9.5), (s * 6.78, 5.75), (s * .17, 5.75)], TAIL, .12, .5, '-x'), burnt(striped(door(s))), M)
         v.box((-20.66, -20.2), (-.24, .24), (-.45, .45), IRON * .6, w=0, at=[M @ put((0, s * 6.3, z)) for z in (8.7, 6.5)])
     v.add(leaf([(-6.8, 5.6), (6.8, 5.6), (6.8, 3.4), (-6.8, 3.4)], TAIL, .05, .45, '-x'), weathered(FOOT, FOOT, .3, 27))
     v.box((-1.95, 1.95), (-.1, .12), (-.95, .95), burnt(riveted((1.95, .95), rgb(222, 224, 180) * 1.15, 37)), w=0, at=[put((TAIL(7.4) - .2, -3.5, 7.45), turned(('y', 27), ('z', 90)))])
@@ -155,7 +164,7 @@ def bonnet(v, hurt, burnt):
     def paint(c):
         weathered(SUN * 1.04, SIDE, .8, 41)(c); up = c.LN[:, 2] > .7; t = (c.a - 10) / 5.45
         for s in (1, -1): c.lay(up * step(.2, .1, np.abs(c.b - s * (4.7 - 2.6 * (1 - t)))) * .8, CREAM * 1.08); seam(c, up, c.b - s * (4.45 - 2.6 * (1 - t)), .09, .45)
-        d = rounded(c.a, c.b, (11.3, 14.3, -2.7, 2.7), .15); seam(c, up, d, .1, .6); c.lay(up * step(-.05, -.15, d) * .8, OLIVE * .8); slots(c, up * step(-.2, -.3, d), c.b, c.a - 12.8, (1.7, .85), 5); [c.lay(up * step(.2, .12, np.hypot(c.a - x, np.abs(c.b) - 2.25)), BLACK) for x in (11.8, 13.8)]
+        d = rounded(c.a, c.b, (11.3, 14.3, -2.7, 2.7), .15); seam(c, up, d, .1, .6); c.lay(up * step(-.05, -.15, d) * (1 - .8 * step(.62, .72, cloud(c.P, .8, 97, 3))), ARMY, team=True); slots(c, up * step(-.2, -.3, d), c.b, c.a - 12.8, (1.7, .85), 5); [c.lay(up * step(.2, .12, np.hypot(c.a - x, np.abs(c.b) - 2.25)), BLACK) for x in (11.8, 13.8)]
     v.add(solid([top, [(x, y, z - .35) for x, y, z in top]], .12), burnt(paint), M)
 def front(v, hurt):
     """Two lamps behind bars of chrome, and before them the spare wheel, leaning on the bumper."""
@@ -205,7 +214,7 @@ def scrap(v, hurt, lean, state=0):
             weathered(SUN, rgb(200, 178, 116), .6, 63 + s)(c); side = step(.5, .8, c.LN[:, 1]); d = rounded(c.a, c.c, (-3.2, 4.3, 4.5, 8.3), .3); c.lay(side * step(.05, -.05, d) * .7, rgb(150, 92, 48)); seam(c, side, d, .13, .8); q = rounded(c.a, c.c, (-1.9, 3, 5.6, 7.4), .15); c.lay(side * step(.05, -.05, q), BLACK * .3, .95)
             for x, z in ((-5.1, 8.7), (-5.1, 4.1), (5.3, 8.7), (4.4, 4.1)): r = np.hypot(c.a - x, c.c - z); c.lay(side * step(.48, .4, r), BLACK); c.lay(side * step(.34, .26, r), PALE * 1.3)
         drop = hinge((-19.5, 7.6, 9.4), ('y', 4 if s > 0 else 2)) if hurt else np.eye(4)
-        v.hull([(-20.2, 9.6), (-6.25, 9.6), (-6.25, 6.3), *arch(-9.25, 2.95, low, 6.3)[2:], (-19.9, low)], (7.1, 8.1), burnt(rear), at=M @ drop, w=.14); v.hull([(-6.05, 9.6), (6.9, 9.6), (5.5, 6.4), (5.1, low), (-5.75, low), (-5.9, 5), (-6.05, 6)], (7.1, 8.15), burnt(fore), at=M, w=.14)
+        v.hull([(-20.2, 9.6), (-6.25, 9.6), (-6.25, 6.3), *arch(-9.25, 2.95, low, 6.3)[2:], (-19.9, low)], (7.1, 8.1), burnt(striped(rear, 7.5, 9.9)), at=M @ drop, w=.14); v.hull([(-6.05, 9.6), (6.9, 9.6), (5.5, 6.4), (5.1, low), (-5.75, low), (-5.9, 5), (-6.05, 6)], (7.1, 8.15), burnt(striped(fore, 7.5, 9.9)), at=M, w=.14)
     fallen = lean[2, 3] != 0; v.on('BUSUP02', lean=np.eye(4) if fallen else lean, set='b2'); twist = put((1.4, -.3, -5.5)) @ hinge((18, -8, 3.85), ('y', -13), ('x', 8), ('z', 7)) if fallen else put((-1, 0, .5)) @ hinge((15.5, 0, 5), ('x', 4), ('z', 2)) if hurt else np.eye(4)
     bent_ = {1: hinge((20.6, 0, 7), ('z', -15), ('y', 9)) if fallen else np.eye(4), -1: np.eye(4)}; lost = {(2.75, 9.3, 1), (7.5, 4.6, 1), (7.5, 9.3, -1)} if fallen else set()          # shot down it has dropped to the ground, one half bent, some spikes gone
     old = .58 if fallen else 1
@@ -223,3 +232,5 @@ def scrap(v, hurt, lean, state=0):
 def fenders(v):
     """Mudguards of bent sheet iron over its wheels, which only the bus of the films has."""
     for part, x in (('OBJECT02', 8.64), ('OBJECT03', -9.25)): v.on(part); v.add(guard((x, 2.78), 3.45, (6.6, 7.95), 8, 172), weathered(SUN, SUN * .8, .6, 71), both=True)
+
+def various(hurt=False, high=False): from vehicles import finds, gla_mended, rank_finds; v = rank_finds.battlebus(make(hurt, high), hurt); gla_mended.battlebus(v); return finds.dealt(v)

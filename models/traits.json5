@@ -46,12 +46,33 @@
     "aurora": "avaurora, avaurora_d",
     "stealth fighter": "avstealth, avstealth_d",
     "sentry drone": "avsentry, avsentry_d",
+    "quad cannon": "uvquadcann, uvquadcann_d",
+    "marauder": "uvmarauder, uvmarauder_d",
+    "rocket buggy": "uvrockbug, uvrockbug_d",
+    "toxin tractor": "uvtoxintrk, uvtoxintrk_d",
+    "scud launcher": "uvscudlchr, uvscudlchr_d",
+    "battle bus": "uvbattbus, uvbattbus_d, uvbattbushd",
+    "combat bike": "uvcombike, uvcombike_d, uvcombikeg, uvcombikeg_d, uvcombiketn, uvcombiketn_d, uvcombiketn_a2, uvcombiketn_a2d, uvcombike_f, uvcombike_df",
+    "radar van": "uvradarvan, uvradarvan_d",
+    "bomb truck": "uvbmbtruk, uvbmbtruk_d",
+    "gattling tank": "nvgatttank, nvgatttank_d",
+    "dragon tank": "nvdragon, nvdragon_d",
+    "overlord": "nvovrlrd, nvovrlrd_d",
+    "emperor": "nvovrlrdt, nvovrlrdt_d",
+    "inferno cannon": "nvinferno, nvinferno_d",
+    "nuke cannon": "nvnukecn, nvnukecn_d",
+    "mig": "nvmig, nvmig_d, nvmign, nvmign_d",
+    "helix": "nvhelix, nvhelix_d",
+    "ecm tank": "nvbanshee, nvbanshee_d",
+    "troop crawler": "nvtcrawler, nvtcrawler_d",
+    "China's dozer": "nvconstdoz_a, nvconstdoz_ad",
+    "supply truck": "nvssupplytk, nvssupplytk_d",
     "technical": "uvtechtrck, uvtechtrck_d, uvtechjeep, uvtechjeep_d, uvtechvan, uvtechvan_d",
 
     "America's soldiers": "ranger, missile defender, pathfinder, pilot, officer, biohazard, secret service",
     "China's soldiers": "red guard, tank hunter, minigunner, hacker, commissar",
     "the GLA's soldiers": "rebel, tunnel defender, stinger soldier, terrorist, worker",
-    "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone",
+    "vehicles that rise": "crusader, humvee, battlemaster, scorpion, technical, paladin, laser tank, tomahawk, avenger, microwave tank, comanche, raptor, aurora, stealth fighter, sentry drone, quad cannon, marauder, rocket buggy, toxin tractor, scud launcher, battle bus, combat bike, gattling tank, dragon tank, overlord, emperor, inferno cannon, nuke cannon, mig, helix",
   },
 
   // For each word of above, or for a file, what its things may have. Who is in several gets the lines of all; of two lines for the same mesh the upper one counts.
@@ -355,6 +376,109 @@
     "sentry drone": {
       "collar and ball": { mesh: "b:1", often: "1 in 5" },
       "straw hat": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "quad cannon": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "carpet": { mesh: "e:1", often: "1 in 25" },
+      "armchair": { mesh: "i:1", often: "1 in 25" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "marauder": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "hen": { mesh: "f:1", often: "1 in 25" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "rocket buggy": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "horns": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "toxin tractor": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "horns": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "fins of a jet": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "scud launcher": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "row of shells": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "battle bus": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "1 in 2" } },
+      "horns": { mesh: "h:2", often: { heroic: "1 in 2" } },
+    },
+    "combat bike": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "fins of a jet": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "radar van": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+      "nest": { mesh: "i:1", often: "1 in 8" }, // of a bird, in the dish
+    },
+    "bomb truck": {
+      "mended": { mesh: "a", often: "in turns" }, // a piece of another vehicle
+      "workshop": { mesh: "b", often: "in turns" },
+    },
+    "gattling tank": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "dragon tank": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "overlord": {
+      "own fender": { mesh: "a:1", often: "in turns" },
+      "fender in primer": { mesh: "a:2", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "emperor": {
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "inferno cannon": {
+      "own fender": { mesh: "a:1", often: "in turns" },
+      "fender in primer": { mesh: "a:2", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "nuke cannon": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "mig": {
+      "red nose": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "helix": {
+      "silk flower": { mesh: "h:1", often: { heroic: "all" } },
+    },
+    "ecm tank": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "spare links": { mesh: "b:1", often: "1 in 9" },
+    },
+    "troop crawler": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+    },
+    "China's dozer": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
+      "sunflower": { mesh: "i:1", often: "1 in 8" },
+    },
+    "supply truck": {
+      "plate in primer": { mesh: "a:1", often: "1 in 8" },
     },
   },
 }

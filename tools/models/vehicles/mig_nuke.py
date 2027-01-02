@@ -3,3 +3,5 @@ from vehicles import mig
 
 REPLACES, DAMAGED = 'nvmign', 'nvmign_d'
 def make(hurt=False): return mig.make(hurt, nuke=True)
+
+def various(hurt=False): from vehicles import finds, rank_finds; return finds.dealt(rank_finds.mig(make(hurt), hurt))
