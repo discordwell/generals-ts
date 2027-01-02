@@ -38,10 +38,13 @@ Paint is a colour or one of `concrete`, `plaster`, `clay`, `bricks`, `metal`, `c
 - **Roofs first.** From above one sees them and little of walls: large calm fields with a light edge, few things on them that throw a shade. The army's colour where the game has it, 1.2 to 1.5 times as much.
 - **Nothing thinner than .3 units** where it is to be seen, nor a pattern narrower than one unit: it flickers.
 - **The damaged one has another outline from above,** since a dark hole in a dark roof is not seen: a roof that sags, a fence that is bent. Beside that it is hit in two or three places, each with a source: a corner broken off, a hole with what lies below, black beside it and clean paint elsewhere. The ruin is this building's own: what it was known by still stands or lies there.
+- **Snow as a soft veil.** On whatever is quite level the drawing leaves only flakes of it, with hard edges. With `EVENLY = True` in a building's program (`evenly.py`) it lies there as its paint says, c.lies, and the picture of the light stays as it is. As much as lies in winter, so much sand lies in the desert: steel that has to look like steel keeps a third at most.
 - **8,000 to 14,000 triangles, 20,000 at most;** 700 KB at most. `b.quality = (78, 70)` writes the pictures of a burnt one a third smaller, and nobody sees it.
 - **Where units roll on it** (an airfield), the plate lies as high as the game's, holes of blasts are painted and not dug, and rubble lies beside the way. How much snow and sand lie on it says `strewn` (`airfield_usa_plate.py`): a thin frost between the traces of the wheels, more along its walls; `foot` lays a bank against its side, or that is a black wedge where the ground falls away. While it is built the plate is a part of the scaffold's model in the game: `airfield_usa_site.py` puts ours there.
 
 ## America's buildings
+
+**The command center** is `command_usa.py`, with its door and its dish in `command_usa_door.py` and `command_usa_radar.py`. `command_usa_parts.py` has `crest` (the made-up arms on America's boards), `cloth` (a limp flag that the game's bones wave), `snapped` (an aerial with a bend), `scorched` (soot that leaves the army's colour full and dark), `blasts` (craters that run together in one burnt field) and `frosted` (bare steel on which little sand or snow stays, `c.holds`).
 
 **America's war factory** is four models of the game, each with a program of its own: `warfactory_usa` the house, `warfactory_usa_door` the gate of three plates, `warfactory_usa_crane` the crane, and two belts, which stay the game's since their picture runs. They share `warfactory_parts.py`, from which others may take:
 

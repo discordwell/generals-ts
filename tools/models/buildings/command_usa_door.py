@@ -2,6 +2,7 @@
 # The game's bone lies at rest where the door is open, so it is made there, and the game lifts it.
 from buildings.command_usa import *
 
+EVENLY = False
 REPLACES = {'whole': ['abbtcmdhq_a7'], 'damaged': ['abbtcmdhq_a7d'], 'ruin': ['abbtcmdhq_a7e']}
 LOW, HIGH = 1.3, 21.3
 SUNK = {'whole': -21.8, 'damaged': -22.9, 'ruin': -.4}                    # so deep it lies where the game's bone is at rest

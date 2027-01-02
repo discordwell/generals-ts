@@ -13,6 +13,9 @@ def shielded(x, y): return np.maximum(np.maximum(np.abs(x) - 3.6, y - 3.9 + .35 
 def badge(c, on, x, y):
     """The shield of the house: black, a white star, a pale rim. In every army's colour the same"""
     d = shielded(x, y); c.lay(on * step(.25, .1, d), rgb(206, 204, 190)); c.lay(on * step(-.2, -.35, d), BLACK); c.lay(on * step(.06, -.06, star(x, y - .45, 2.65)), rgb(238, 236, 224)); c.lies -= on * step(.3, 0, d)
+def burnt_half(c, on, x, y):
+    """The half of a shield that looks ahead: its paint has burnt off in hard shreds, down to black steel with a brown rim"""
+    d = x * .9 + y * .22 - 1.05 + 2.6 * (cloud(c.P, .32, 12, 3) - .5); c.lay(.8 * on * step(-.5, -.3, d), rgb(104, 76, 52)); c.lay(.96 * on * step(-.12, .1, d), SOOT * .6); c.lies -= on * step(-.4, 0, d)
 def crest(c, on, x, y, r=4.6):
     """The painted board: a shield full of coloured rays, blue to the left and red to the right, and a golden star in relief before them. Made up; it is nobody's sign"""
     x, y = x / r * 4.6, y / r * 4.6; d = np.maximum(np.maximum(np.abs(x) - 4.5, y - 4.1 - .1 * np.abs(x)), np.abs(x) * .76 - (y + 5.3) * .65); v = y - .25; a = np.arctan2(x, v) / (np.pi / 5); k = np.floor(a + .5).astype(int) % 10; off = np.abs((a + .5) % 1 - .5); gap = (.5 - off) * np.pi / 5 * np.hypot(x, v)
@@ -32,28 +35,39 @@ def hits(P, cell, share, size=(.45, 1.1), seed=1):
     q = P / cell; low = np.floor(q - .5); best = np.full(len(P), 9.)
     for k in range(8): i = low + (k & 1, k >> 1 & 1, k >> 2); *at, there, s = chance(i, seed); d = np.linalg.norm(q - i - .5 - (np.stack(at, -1) - .5) * .5, axis=1) * cell / (size[0] + (size[1] - size[0]) * s); best = np.where(there < share, np.minimum(best, d), best)
     return best
-def scorched(paint, fires, clouds=.5, struck=.3, seed=3, cell=6.5, colour=.4):
-    """The same paint after a fire. fires: (x, y, z, radius, rise): black at its heart, paler and ragged outwards, drawn up `rise` times as high as it is wide. clouds: how dark the thin soot everywhere else is. struck: in so many of its places a shell has hit: a black hole, a pale chipped ring. colour: how much of the soot the army's colour takes. Where it is black no snow lies and nothing shines"""
+def scorched(paint, fires, clouds=.5, struck=.3, seed=3, cell=6.5):
+    """The same paint after a fire. fires: (x, y, z, radius, rise): black at its heart, paler and ragged outwards, drawn up `rise` times as high as it is wide. clouds: how dark the thin soot everywhere else is. struck: in so many of its places a shell has hit: a black hole, a pale chipped ring. The army's colour stays full and burns in hard patches, brown and then black, as paint on steel does: thinned by soot it is milky. Where it is black no snow lies and nothing shines"""
     def skin(c):
-        paint(c); P = c.P; n = cloud(P * (1, 1, .34), .2, seed, 3) - .5; f = cloud(P * (1, 1, .5), .8, seed + 5, 2) - .5; d = np.full(len(P), 9.); keep = 1 - (1 - colour) * c.team
+        paint(c); P = c.P; n = cloud(P * (1, 1, .34), .2, seed, 3) - .5; f = cloud(P * (1, 1, .5), .8, seed + 5, 2) - .5; d = np.full(len(P), 9.); own, his = c.col.copy(), c.team.copy()
         for x, y, z, r, rise in fires: u = P - V(x, y, z); h = u[:, 2]; d = np.minimum(d, np.sqrt(u[:, 0] ** 2 + u[:, 1] ** 2 + np.where(h > 0, h / rise, h * 1.25) ** 2) / r)
-        d = d + 1.35 * n + .45 * f; wide = clouds * step(-.02, .24, cloud(P * (1, 1, .55), .1, seed + 9, 3) - .5 + .3 * f); c.lay(wide * keep, SOOT); c.lay(.42 * step(1.45, .8, d) * keep, rgb(62, 53, 45)); black = step(1.08, .5, d); c.lay(.95 * black * keep, SOOT * .45)
+        d = d + 1.35 * n + .45 * f; wide = clouds * step(-.02, .24, cloud(P * (1, 1, .55), .1, seed + 9, 3) - .5 + .3 * f); c.lay(wide, SOOT); c.lay(.42 * step(1.45, .8, d), rgb(62, 53, 45)); black = step(1.08, .5, d); c.lay(.95 * black, SOOT * .45)
         if struck: h = hits(P, cell, struck, seed=seed) + .7 * f; c.lay(.6 * band(.8, 1.4, h, .1), WALL * .84); c.lay(.9 * step(.95, .75, h), DARK * .55)
+        q = np.minimum(1.35 * d, 1.25 - 3.2 * (cloud(P * (1, 1, .7), .3, seed + 13, 2) - .58)) + .5 * (cloud(P, 1.5, seed + 11, 2) - .5); burnt = mix(own * .86, own * V(.5, .36, .24), .95 * step(1.12, 1.02, q)); burnt = mix(burnt, SOOT * .55, .96 * step(.86, .76, q)) * (1 - .3 * wide)[:, None]; on = step(.3, .6, his); c.col = mix(c.col, burnt, on); c.team = np.maximum(c.team, his * on)
         c.lies -= 1.1 * step(1.1, .75, d) + .6 * wide; c.glow = c.glow * (1 - step(1.15, .9, d))[:, None]
     return skin
+def slabs(c, size, seed):
+    """Broken plates, no two alike: how far each place is from the next crack, and five numbers from 0 to 1 that belong to its plate"""
+    q = np.c_[c.x, c.y] / size; low = np.floor(q); best, other, who = np.full(len(q), 9.), np.full(len(q), 9.), np.zeros((len(q), 2))
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1): cell = low + (i, j); u, v, *_ = chance(np.c_[cell, cell[:, 0] * 0], seed); d = np.hypot(*(q - cell - .5 - (np.c_[u, v] - .5) * .9).T); near = d < best; other = np.where(near, best, np.minimum(other, d)); who[near] = cell[near]; best = np.minimum(best, d)
+    return (other - best) * size, chance(np.c_[who, who[:, 0] * 0 + 5], seed)
 def blasts(c, craters):
-    """On the ground round each crater (x, y, radius): a black ring, its rays ragged, earth and dust thrown out, cracks that run away from it through the plates"""
+    """Where shells have struck the yard, (x, y, radius) of each hole: one burnt field round all that lie near each other, uneven, its plates broken to pieces of which some show clean concrete; a few short rays, each torn off somewhere; earth thrown out"""
+    if not craters: return
+    heat = sum(np.exp(-(np.hypot(c.x - x, c.y - y) / (2.15 * r)) ** 2) for x, y, r in craters); broad, fine = cloud(c.P, .13, 7, 2) - .5, cloud(c.P, .5, 8, 3) - .5; edge = heat + 1.1 * broad * step(0, .22, heat) + .3 * fine
+    ray = np.zeros(len(c.x))
     for i, (x, y, r) in enumerate(craters):
-        u, v = c.x - x, c.y - y; q, a = np.hypot(u, v) / r, np.arctan2(v, u); ray = men.noise(np.c_[np.cos(a) * 2.2, np.sin(a) * 2.2, a * 0 + i * 3.7], 1., i) + .6 * men.noise(np.c_[np.cos(a) * 6.5, np.sin(a) * 6.5, a * 0 + i * 1.3], 1., i + 4) - .8; d = q - 1.5 * ray - .9 * (cloud(c.P, .5, 7 + i, 3) - .5)
-        c.lay(.5 * step(3.6, 2.2, d), rgb(98, 83, 63)); c.lay(.95 * step(2.5, 1.35, d), SOOT * .45); g = np.random.default_rng(40 + i)
-        for t, long in zip(np.arange(5) * 2 * np.pi / 5 + g.uniform(-.4, .4, 5), g.uniform(2.4, 4.2, 5)): w = (a - t - .34 * (cloud(c.P, .28, 20 + i, 2) - .5) + np.pi) % (2 * np.pi) - np.pi; c.col = c.col * (1 - .55 * np.exp(-(w * q * r / .15) ** 2) * (q > .9) * step(long, long - .6, q))[:, None]
-        c.lies -= step(2.7, 1.9, d)
+        g = np.random.default_rng(40 + i); u, v = c.x - x, c.y - y; q, a = np.hypot(u, v) / r, np.arctan2(v, u)
+        for t, long, wide in zip(g.uniform(0, 2 * np.pi, 7), g.uniform(1.5, 2.7, 7), g.uniform(.1, .26, 7)): off = np.abs((a - t + .5 * fine + np.pi) % (2 * np.pi) - np.pi); ray = np.maximum(ray, step(wide, wide * .4, off) * step(long, long - .5, q) * (q > .8) * step(-.06, .1, fine + .6 * broad))
+    crack, (tone, clean, *_) = slabs(c, 2.3, 5); broken = step(.3, .5, edge)
+    c.lay(.42 * step(.04, .3, edge), rgb(98, 83, 63)); c.lay(np.maximum(step(.3, .62, edge) * (.62 + .33 * step(-.16, .1, fine)), .75 * ray), SOOT * .6); c.lay(.5 * broken * (clean > .72) * step(.1, .35, crack), rgb(120, 106, 84))
+    c.col = c.col * ((1 + .55 * broken * (tone - .5)) * (1 - .72 * broken * np.exp(-(crack / .17) ** 2)))[:, None]; c.lies -= 1.1 * step(.16, .42, edge) + .5 * ray
 
 
 # ---------------------------------------------------------------- what breaks
-def crater(b, x, y, r, top, paint, seed=1, n=7):
+def crater(b, x, y, r, top, paint, seed=1, n=None):
     """The broken plates round a hole in a slab whose upper side is `top`: each is thrown up at its inner end; earth and pieces in the hole"""
-    g = np.random.default_rng(seed); dark = lambda c: (paint(c), c.lay(1. * (c.LN[:, 2] < .7), rgb(92, 80, 64)), c.lay(.85 * step(r * 1.45, r * .95, np.hypot(c.x - x, c.y - y) + 2 * (cloud(c.P, .5, 4, 2) - .5)), SOOT * .6))
+    g, n = np.random.default_rng(seed), n or 4 + round(r * .7); dark = lambda c: (paint(c), c.lay(1. * (c.LN[:, 2] < .7), rgb(92, 80, 64)), c.lay(.85 * step(r * 1.45, r * .95, np.hypot(c.x - x, c.y - y) + 2 * (cloud(c.P, .5, 4, 2) - .5)), SOOT * .6))
     for i in range(n):
         if g.uniform() < .2: continue
         t = (i + g.uniform(-.2, .2)) * 2 * np.pi / n; long, wide = r * g.uniform(.5, .85), r * g.uniform(.34, .46); b.add(solid([np.c_[np.array([(0, -.8 * wide), (long, -wide * g.uniform(.9, 1.25)), (long * g.uniform(.8, 1.1), wide), (0, .7 * wide)]), np.full(4, z)] for z in (-.8, 0)], 0), dark, put((x + math.cos(t) * r * .98, y + math.sin(t) * r * .98, top), None) @ put((0, 0, 0), turned(('z', math.degrees(t)))) @ put((long, 0, .12), turned(('y', g.uniform(12, 27)))) @ put((-long, 0, 0)))
@@ -109,10 +123,23 @@ def torn(b, rows, cols, at, holes, paint, inner, mid, seed=5, **k):
 
 # ---------------------------------------------------------------- snow and sand
 def frosted(paint):
-    """The same paint, and snow lies on slopes too: on the upper half of round roofs and arches, not only on what is level. But as much as lies there in winter, so much sand lies there in the desert: on steel, which has to shine, a little less. What its paint keeps bare stays so"""
-    def skin(c): paint(c); most = np.where(c.rough < .7, .64 + .2 * step(.72, .92, c.N[:, 2]), .9); c.lies = c.lies + (c.lies > -.05) * (most * step(.42, .66, c.N[:, 2]) - .8 * step(.55, .92, c.N[:, 2]))
+    """The same paint, and snow lies on slopes too: on the upper half of round roofs and arches, not only on what is level. But as much as lies there in winter, so much sand lies there in the desert. Concrete takes it, bare steel two thirds of it, and what has to shine says itself how much lies where: c.holds. What its paint keeps bare stays so"""
+    def skin(c): paint(c); up = c.N[:, 2]; most = c.holds if hasattr(c, 'holds') else np.where(c.rough > .74, 1., .66); c.lies = c.lies + step(-.3, 0, c.lies) * (.9 * step(.42, .66, up) - .8 * step(.55, .92, up)); c.lies = np.minimum(c.lies, most - (most < 1) * .9 * step(.55, .92, up))
     return skin
 def drift(b, path, paint, high=1.4, wide=4., z=1., seed=3, gap=5.):
     """What the wind has laid at the foot of a wall: sand on a dry map, and deep snow in winter, since it lies best on a slope. path: along the wall, the open side to its right; where it ends it runs out"""
     p = flatly(path); long = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; s = np.linspace(0, long[-1], max(3, int(long[-1] / gap) + 1)); g = np.random.default_rng(seed); at = np.stack([np.interp(s, long, p[:, k]) for k in (0, 1)], -1); d = unit(np.gradient(at, axis=0)); out = np.c_[d[:, 1], -d[:, 0]]
     k = g.uniform(.62, 1.15, len(s)) * np.clip(np.minimum(s, long[-1] - s) / gap / 1.3, .05, 1) ** .6; net = np.array([np.c_[at + out * (wide * t * k)[:, None], z - .06 + high * k * h] for t, h in ((-.12, 1.02), (.2, .74), (.5, .36), (.8, .09), (1.1, -.1))]); b.add(sheet_up(net), lambda c: (paint(c), c.lay(.55 * step(.05, .7, (c.z - z) / high), rgb(176, 156, 118)), np.add(c.lies, .5, out=c.lies)), **{'fine': .7, 'at': None, **{}})
+
+
+# ---------------------------------------------------------------- what hangs, leans and has snapped
+def cloth(b, bones, up, high, limp=0., n=13, rows=7):
+    """The flag on the game's bones, its edge tied along the pole, which looks along `up`. bones: as with the toolbox's `flag`. limp: how deep its folds hang, in units; a limp one is drawn together towards its end, and its end is torn. Beside it, away from the sun, the body that throws its shadow, for the drawing takes none from what hangs on bones"""
+    names, at = [k for k in bones if k], [V(*p) for p in bones.values()]; x = np.r_[0, np.cumsum([np.linalg.norm(q - p) for p, q in zip(at, at[1:])])]; s = np.linspace(0, x[-1], n); t = s / x[-1]; up = unit(V(*up)); out = unit(np.cross(at[-1] - at[0], up)); g = np.random.default_rng(6); lines = []
+    for v in np.linspace(-1, 1, rows): end = s * (1 - (.03 + .2 * g.uniform()) * min(limp, 1)); mid = np.stack([np.interp(end, x, [p[k] for p in at]) for k in range(3)], -1); lines.append(mid + np.outer(v * (1 - .3 * min(limp, 1) * t ** .7), up) * high / 2 + np.outer(.5 * np.sin(t * 7) * t + limp * np.cos(v * 7.3 + .9 * t) * np.minimum(.25 + t, 1), out))
+    net = np.array(lines); hold = np.stack([np.interp(s, [(x[i] + x[i + 1]) / 2 for i in range(len(names))], np.eye(len(names))[k]) for k in range(len(names))], -1); held = b.part; b.on(names[0]); normal = men.normals(net, False); normal = normal * np.sign((normal @ out).sum())
+    both = [Sheet(q.at.copy(), q.normal, q.flat, q.tri, q.edge) for q in (grid(net, normal * m) for m in (1, -1))]; b.add(both, army); b.on(held); b.without += names[1:]; b.cloths.append((names, at[:-1], [(q, np.tile(hold, (rows, 1))) for q in both]))
+    P = [net[:, i] for i in (0, n // 2, n - 1)]; b.cast.append(solid([[q[0] + out * (1.1 + w), q[-1] + out * (1.1 + w), q[-1] + out * (1.3 + w), q[0] + out * (1.3 + w)] for q, w in zip(P, (0, limp, limp))], 0))
+def snapped(b, a, e, kink=.5, off=(0, 0, 0), r=.42, paint=None):
+    """An aerial that a blast has bent over: from its foot `a` to its tip `e`, broken at the share `kink` of its length, which lies so far beside the straight line"""
+    a, e = V(*a), V(*e); m = a + (e - a) * kink + V(*off); pale = rgb(150, 150, 144) if paint is None else paint; b.tube([a, a + (m - a) * .9, m], [r, r * .9, r * .7], pale, 5, fine=.4); b.tube([m, m + (e - m) * .1, e], [r * .7, r * .6, r * .4], pale, 4, fine=.4)
