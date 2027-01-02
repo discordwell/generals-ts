@@ -1,7 +1,7 @@
 // The store of our own models (docs/own-models.md): a branch that holds nothing else, `models-built`, one commit without a parent, each file under the sum of its content. main has the list of them, models/store.json, and pages fetch a file by its sum. So
 // hundreds of houses weigh nothing in the history, in a clone's folder or in the download, and a version that is out finds its own files as long as it is out. Models lie there packed, and only this program and the page that fetches them know of it.
 //
-//   node tools/models/store.ts put GAME FILE...   looks at these files of models/ (sizes, words.ts, whose pictures they are), puts them onto the branch, and writes the list. GAME holds both games. Nothing is pushed when one of them is not right
+//   node tools/models/store.ts put GAME FILE...   looks at these files of models/ (sizes, words.ts, whose pictures they are, whether the table of traits fits on them), puts them onto the branch, and writes the list. GAME holds both games. Nothing is pushed when one of them is not right
 //   node tools/models/store.ts get [FOLDER]       puts all that is in the list into a folder, models/ if none is named, for --models and for whoever makes more of them
 //   node tools/models/store.ts pack               packs anew what does not lie there as `put` packs it today, and writes the list
 //   node tools/models/store.ts armies             packs the models that main has in models/ itself, those that do not lie there yet: pages fetch them from there, and as they are in the commit where one is missing
@@ -132,7 +132,8 @@ function look(name: string, content: Buffer): Stored {
   limit(MOST.house, 'a house in one of its states')
   const model = readOwnModel(content, name), pictures = picturesBeside(model)
   for (const picture of model.pictures) if (!('beside' in picture)) known(picture.bytes)
-  return { ...one, replaces: model.replaces, ...(pictures.length && { pictures }), ...(model.carries && { isMan: true }), ...(model.treads.length && { treads: model.treads }) }
+  const traits = model.traits.map(({ letter, number, shares: [share] }) => `${letter}:${number}${share === undefined ? '' : `/${Math.round(1 / share)}`}`)
+  return { ...one, replaces: model.replaces, ...(pictures.length && { pictures }), ...(model.carries && { isMan: true }), ...(model.treads.length && { treads: model.treads }), ...(traits.length && { traits }) }
 }
 
 async function putAll(game: string, paths: readonly string[]): Promise<string[]> {
@@ -152,7 +153,9 @@ async function putAll(game: string, paths: readonly string[]): Promise<string[]>
   if (wrong.push(...together) > 0 || fresh.length === 0) return wrong
 
   // All of these bring the whole engine.
-  const [{ startGame }, { wordsOn }, { whoseIs }, { weigh }] = await Promise.all([import('./game.ts'), import('./words.ts'), import('./whose.ts'), import('./onmap.ts')])
+  const [{ startGame }, { wordsOn }, { whoseIs }, { weigh }, { modelsIn, TABLE, tableIn }, { checkTable }] = await Promise.all([import('./game.ts'), import('./words.ts'), import('./whose.ts'), import('./onmap.ts'), import('./table.ts'), import('../../src/formats/traitstable.ts')])
+  const { table, mistakes } = tableIn()
+  for (const { line, text } of [...mistakes, ...checkTable(table, modelsIn(models, list))]) wrong.push(`${TABLE}, line ${line}: ${text}.`)
   startGame(game)
   for (const { name, isMan } of fresh) {
     const content = contents.get(name)!, own = name.endsWith('.glb') ? readOwnModel(content, name) : null

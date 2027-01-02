@@ -84,7 +84,7 @@ file as it always was. A head that makes no sense is an error, and the game's ow
   and carry none of these files. Whoever plays without the internet sees the game's own houses.
 - **One program writes it,** `tools/models/store.ts`. Several may do so in the same minute: who pushes says from which state of the branch he began, and if that is no longer the one he begins anew. What `main`, `built`, `stable`, the download or a page for relays names stays, and for a day
   what none of them names any more. The rest goes.
-- **Nothing is pushed unseen.** Before it `put` looks at each model as `check.ts` does, and holds each picture against all pictures of both games. In `models/towns/` a house in one of its states has at most 500 KB before it is packed (most need far less: a castle or a stadium is what the number is for), a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
+- **Nothing is pushed unseen.** Before it `put` looks at each model as `check.ts` does, whether the lines of `models/traits.json5` fit on them, and holds each picture against all pictures of both games. A house and its lines land together: alone, one with `p:1 boards` in it would have its boards up everywhere. In `models/towns/` a house in one of its states has at most 500 KB before it is packed (most need far less: a castle or a stadium is what the number is for), a picture that houses share 1.5 MB and 1,024 points on a side, and the houses that
   stand on one map 24 MB with all their states and pictures. It says in words what is wrong.
 
       node tools/models/store.ts put GAME models/towns/*        looks, pushes, and writes the list, which is then committed
@@ -140,7 +140,7 @@ traits: {
 - **`kind: "Rock"`** is for a model that several things of the game have: the one whose name has this in it always has this thing of its letter, as the man who throws stones a stone, and who is called otherwise draws as ever.
 - **`when: "parked"`, `part: "!BURNERFX01"`, `stood: 60`** and whatever else stands in `src/formats/conditions.ts`: [only while something is so](#only-while-something-is-so).
 - **`node tools/models/forty.ts KIND`** draws forty of a kind side by side as the dice give them, standing and under way, near by and from where one plays, in half a minute and without a file of the game. `forty.ts KIND "face 3, ace"` draws forty who all have these.
-- **`node tools/models/forty.ts --check`** says by the line what is wrong in the table: a name without a mesh, what nobody can ever have, two that ask for each other, more than one for each. `check.ts` says it for one file, which traits have no line, and how many faces one has at most who wears what goes together.
+- **`node tools/models/forty.ts --check`** says by the line what is wrong in the table: a name without a mesh, what nobody can ever have, two that ask for each other, more than one for each. It knows the houses of the store too, by `models/store.json`, which has the letters of their meshes. `check.ts` says it for one file, which traits have no line, and how many faces one has at most who wears what goes together.
 - The page gets the lines of each file with its list of models (`models.json`), and lays them over the names when the file comes (`src/formats/traitstable.ts`). In a folder for `--models` a `traits.json5` of its own may lie. A pack has one too ([pack-brand.md](pack-brand.md)).
 
 ### Only while something is so

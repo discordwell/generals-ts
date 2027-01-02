@@ -25,6 +25,8 @@ export interface Stored {
   pictures?: string[]
   isMan?: boolean
   treads?: OwnTread[]
+  /** The letters before the names of its meshes, each once, as `b:1/12`: who checks the table of traits has not the file */
+  traits?: string[]
 }
 export const readStore = (path = join(root, LIST)): Stored[] => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Stored[] : [])
 /** A line for each, so that two who add something do not get in each other's way. */

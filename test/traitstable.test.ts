@@ -1,11 +1,10 @@
 // models/traits.json5 is written by people who make models, and the same file comes with a pack of a stranger. It has to do what its comments say, and a mistake in it has to be told by its line.
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { type OwnMesh, readOwnModel } from '../src/formats/ownmodel.ts'
+import type { OwnMesh } from '../src/formats/ownmodel.ts'
 import { type Drawn, keyOf, settle, traitOf, traitsIn, wornBy } from '../src/formats/traits.ts'
 import { byTable, checkTable, linesFor, readTraitsTable, sharesOf, withTable } from '../src/formats/traitstable.ts'
+import { modelsIn, tableIn } from '../tools/models/table.ts'
 
 const TABLE = `{
   kinds: { soldier: "man_a", "men": ["soldier", "man_b"] },
@@ -122,8 +121,11 @@ colours: {},`)
 })
 
 test('our own table fits on our own models', () => {
-  const folder = join(import.meta.dirname, '../models'), { table, mistakes } = readTraitsTable(readFileSync(join(folder, 'traits.json5'), 'utf8'))
+  const { table, mistakes } = tableIn()
   assert.deepEqual(mistakes, [])
-  const files = readdirSync(folder).filter(name => name.endsWith('.glb')).map(name => [name, readOwnModel(readFileSync(join(folder, name)), name).traits] as const)
-  assert.deepEqual(checkTable(table, new Map(files)), [])
+  assert.deepEqual(checkTable(table, modelsIn()), [])
+  // The houses of the maps lie elsewhere, and the list of the store knows their names and letters.
+  const houses = readTraitsTable('kinds: { "inn": "inn-whole, inn-damaged, inn-ruin" }, traits: { "inn": { boards: { mesh: "p:1", often: "all", part: "POLE" }, sign: { mesh: "q:1" } } }').table
+  const store = ['whole', 'damaged'].map(state => ({ name: `towns/inn-${state}.glb`, sum: '', size: 1, replaces: [`inn ${state}`], traits: ['p:1', 'b:1/12'] }))
+  assert.deepEqual(checkTable(houses, modelsIn(import.meta.dirname, store)).map(({ text }) => text), ['inn: there is no model inn-ruin', 'sign: no mesh of inn is called q:1'])
 })

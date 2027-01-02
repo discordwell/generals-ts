@@ -16,7 +16,7 @@ import { FrameWriter } from '../draw/intake.ts'
 import { alone, MOVING, words } from './alone.ts'
 import type { Cell } from './show.ts'
 import { ShowPage } from './showpage.ts'
-import { calledWith, TABLE, tableIn, traitsFor } from './table.ts'
+import { calledWith, modelsIn, TABLE, tableIn, traitsFor } from './table.ts'
 import { viewOf } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { thing: { type: 'string', default: '' }, rank: { type: 'string', default: 'recruit' }, count: { type: 'string', default: '40' }, folder: { type: 'string' }, men: { type: 'string' }, out: { type: 'string', default: '.audit/forty' }, check: { type: 'boolean', default: false } } })
@@ -32,7 +32,7 @@ const read = (file: string): OwnModel => readOwnModel(readFileSync(join(folder, 
 
 if (rank < 0) end(`There are the ranks ${RANK_NAMES.join(', ')}.`)
 if (values.check) {
-  const files = new Map(readdirSync(folder).filter(name => name.endsWith('.glb')).map(name => [name, read(name).traits]))
+  const files = modelsIn(folder)
   const wrong = [...mistakes, ...checkTable(table, files)], silent = [...files].filter(([file, traits]) => traits.length > 0 && !traitsFor(table, file).traits).map(([file]) => file.replace(/\.glb$/, ''))
   for (const { line, text } of wrong) console.log(`WRONG: ${TABLE}, line ${line}: ${text}`)
   if (silent.length > 0) console.log(`The table says nothing of these, and their traits are as the names of their meshes say: ${silent.join(', ')}`)

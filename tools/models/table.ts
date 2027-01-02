@@ -1,11 +1,13 @@
 // The table of traits (models/traits.json5) as the tools have it: that of a folder with models, or of the pack in whose assets/ they lie, or else ours.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { wordOf } from '../../src/formats/conditions.ts'
-import type { Trait } from '../../src/formats/traits.ts'
+import { readOwnModel } from '../../src/formats/ownmodel.ts'
+import { type Drawn, type Trait, traitsIn } from '../../src/formats/traits.ts'
 import { linesFor, readTraitsTable, type TableSaid, type TraitLine, type TraitsTable } from '../../src/formats/traitstable.ts'
+import { readStore, type Stored } from './list.ts'
 
 export const TABLE = 'traits.json5'
 const OURS = fileURLToPath(new URL('../../models', import.meta.url))
@@ -13,6 +15,14 @@ const OURS = fileURLToPath(new URL('../../models', import.meta.url))
 export function tableIn(folder = OURS): { table: TraitsTable; mistakes: TableSaid[] } {
   const isOfPack = existsSync(join(folder, '../pack.json5')), own = join(folder, isOfPack ? '..' : '', TABLE)
   return readTraitsTable(existsSync(own) ? readFileSync(own, 'utf8') : isOfPack ? 'traits: {}' : readFileSync(join(OURS, TABLE), 'utf8'))
+}
+/** All models that a table may name, and what the names of their meshes say: those of the folder and of its towns/, and with ours those of the store */
+export function modelsIn(folder = OURS, store: readonly Stored[] = folder === OURS ? readStore() : []): Map<string, readonly Drawn[]> {
+  const lying = ['', 'towns'].map(below => join(folder, below)).filter(below => existsSync(below)).flatMap(below => readdirSync(below).filter(name => name.endsWith('.glb')).map(name => join(below, name)))
+  return new Map([
+    ...store.filter(({ replaces }) => replaces).map(({ name, traits = [] }) => [basename(name), traitsIn(traits)] as const),
+    ...lying.map(path => [basename(path), readOwnModel(readFileSync(path), path).traits] as const),
+  ])
 }
 /** For one file, as the page gets it */
 export function traitsFor(table: TraitsTable, file: string): { traits?: TraitLine[] } {
