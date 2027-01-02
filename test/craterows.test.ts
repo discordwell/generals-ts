@@ -74,3 +74,11 @@ test('the crate has the camera again behind somebody who draws without one', () 
   DX8Wrapper.D3DDevice = was
   assert.deepEqual(heard, ['view 7', 'turn', 'turn'])
 })
+
+// On a map of grass alone the lamps of all vehicles went out while the smoke of a tank that had started hung in the air: what one sees through waits for the effects then, and nobody had asked for them.
+test('the effects have their turn also when the game has none, since only the crate knows what else hangs in the air', () => {
+  const turns: number[] = [], rows = new CrateRows({ tellCrate() {}, turn: (stage: number) => void turns.push(stage) } as unknown as Recorder)
+  Object.assign(rows, { effects: { isEmpty: true } })
+  rows.turn(Stage.EFFECTS)
+  assert.deepEqual(turns, [Stage.EFFECTS])
+})

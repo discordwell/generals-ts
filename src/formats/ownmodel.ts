@@ -284,7 +284,6 @@ const turned = ([ax, ay, az, aw]: Turn, [bx, by, bz, bw]: Turn): number[] => [aw
 const back = ([x, y, z, w]: Turn): number[] => [-x!, -y!, -z!, w!]
 const plus = (a: Vector, b: Vector, k = 1): number[] => a.map((value, i) => value + k * b[i]!)
 
-/** Which bone each of the file's hangs on in the drawing, and for one of our men where all of his lie at rest. */
 /** What belongs to a trait and lies within so many steps of the aerial that all have, such as a strip of cloth at its tip, bends with that one. */
 const TIED = 3
 /** `Corner::side` of rust/draw/src/enhance_own.rs for each corner of a mesh: a track or a tyre on the left or the right, and whether it is a track (`TRACK` of enhance_drive.rs), or an aerial, how high the corner is over its foot and how long it is (enhance_aerial.rs). */
@@ -302,6 +301,7 @@ function sidesOf({ meshes, treads }: OwnModel, mesh: OwnMesh, scale: number): (c
   return long === 0 ? () => 0 : v => (3 | (parts(heights[v]! - foot) << 2) | (long << 17)) >>> 0
 }
 
+/** Which bone each of the file's hangs on in the drawing, and for one of our men where all of his lie at rest. */
 interface Laid { bone(number: number, mesh: string): number; rest: { turn: number[]; place: number[] }[] | null; size: number }
 
 /** For each bone of ours the number of the game's that has its name, or -1, and whether that one lies somewhere else */

@@ -172,11 +172,11 @@ export class CrateRows implements Rows {
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
     if (stage === Stage.EFFECTS) {
       const { isEmpty } = this.effects
-      if (isEmpty && !this.hasEffects && !(Crate.ground as CrateGround | null)?.isLoose) return // Once it is told that none are left. What is thrown up out of snow and sand only the crate knows.
-      if (!isMirror() && (!isEmpty || this.hasEffects)) {
+      if (!isMirror() && (!isEmpty || this.hasEffects)) { // Once it is told that none are left.
         this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
         this.hasEffects = !isEmpty
       }
+      // The turn comes all the same: what is thrown up out of snow and sand, and the smoke of engines, only the crate knows.
     } else if (isMirror() || stage === Stage.GROUND || (!this.hasRows && stage !== Stage.BRIDGES)) return
     DX8Wrapper.Apply_View()
     this.tape.turn(stage, WW3D.Get_Sync_Time())

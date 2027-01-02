@@ -23,6 +23,8 @@ const ROUGH: f32 = 0.012;
 const MOST: f32 = 0.8;
 /// Who has gone farther than this in a frame has not driven there.
 const LEAP: f32 = 12.0;
+/// A shorter one, such as a stump, is as stiff as one of this length.
+const SHORT: f32 = 4.0;
 
 /// The aerials of a model, which all bend alike
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -71,9 +73,9 @@ impl Whip {
             *self = Whip { was: Some((middle, None)), ..Whip::default() };
             return [0.0; 4];
         }
-        let last = last.unwrap_or(step);
+        let (last, long) = (last.unwrap_or(step), (aerial.long * scale).max(SHORT));
         for k in 0..2 {
-            self.pace[k] -= PULL * (step[k] - last[k]) / (aerial.long * scale);
+            self.pace[k] -= PULL * (step[k] - last[k]) / long;
         }
         for _ in 0..frames.min(8) {
             self.way += speed;
@@ -93,11 +95,12 @@ impl Whip {
     }
 }
 
-/// At the end of `find` of shader.rs: a corner goes aside by the square of its height over the foot, and as much lower as keeps the aerial as long as it is.
+/// At the end of `find` of shader.rs: a corner goes aside by the square of its height over the foot, and as much lower as keeps the aerial as long as it is. In a room a picture may show what comes after the newest frame, and there too the tip stays within `MOST`.
 pub const BENT: &str = "
   if ((side & 3u) == 3u) {
     vec4 bends = uintBitsToFloat(texelFetch(men, ivec2((unit.x & 255u) * 3u + 1u, unit.x >> 8), 0));
     vec2 bend = mix(bends.zw, bends.xy, eye.w);
+    bend *= .8 / max(length(bend), .8);
     float high = float((side >> 2) & 32767u) / 64., part = high * 64. / float(side >> 17);
     vec3 lower = rotate(turn, vec3(0., 0., 2. / 3. * part * part * dot(bend, bend)));
     spot += high * uintBitsToFloat(row(unit.x, 3u).w) * (vec3(bend * part, 0.) - lower);
@@ -154,6 +157,22 @@ mod tests {
         let waits = whip.go_on(&HIGH, [50.0, 0.0, 0.0], LEVEL, 1.0, 0);
         assert_eq!(waits, [row[0], row[1], row[0], row[1]]);
         assert_eq!(whip.go_on(&HIGH, [500.0, 0.0, 0.0], LEVEL, 1.0, 1), [0.0; 4]);
+    }
+
+    #[test]
+    fn however_it_is_shaken_and_however_slow_the_pictures_are_it_stays_in_its_bounds_and_comes_to_rest() {
+        let mut dice = paint::field::Dice::new(7);
+        for scale in [0.0, 0.2, 1.0, 3.0] {
+            let (mut whip, mut x) = (Whip::default(), 0.0);
+            for _ in 0..3000 {
+                x += dice.between(-11.0, 11.0);
+                let angle = dice.between(-3.0, 3.0);
+                let row = whip.go_on(&HIGH, [x, -x, 0.0], [0.0, 0.0, angle.sin(), angle.cos()], scale, dice.between(0.0, 20.0) as u32);
+                assert!(row.chunks(2).all(|tip| tip[0].hypot(tip[1]) <= MOST), "{row:?}");
+            }
+            let rests = (0..200).map(|_| whip.go_on(&HIGH, [x, -x, 0.0], LEVEL, scale, 1)).last().unwrap();
+            assert!(rests.iter().all(|k| k.abs() < 0.01), "{rests:?}");
+        }
     }
 
     #[test]

@@ -542,10 +542,8 @@ impl Scene {
     /// What each of our men does in this frame
     fn play(&mut self, clock: u32, units: &[Unit]) {
         self.plays.begin(clock, self.frames.number());
-        let mut drives = false;
         for group in &self.frames.groups {
             if let Some(moved) = self.ours.moved(group.model) {
-                drives = true;
                 group.all().for_each(|at| self.plays.drive(self.frames.id(at), self.frames.unit(at), self.frames.row(at), &moved));
             }
             let (Some(men), Some(man)) = (&self.men, self.ours.man(group.model)) else { continue };
@@ -563,9 +561,7 @@ impl Scene {
                 self.plays.go_on(men, man, unit, self.frames.row(at), way, self.frames.worn(at), away, &mut self.poses);
             }
         }
-        if drives {
-            self.plays.forget(|id| self.frames.has(id));
-        }
+        self.plays.forget(|id| self.frames.has(id));
         let (first, room) = self.frames.rows();
         self.plays.send(first, room);
     }
