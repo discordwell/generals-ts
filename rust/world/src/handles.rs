@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::fmt;
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use xfer::State;
 
 /// The upper bits of a reference say which class the row is of, the lower ones where it lies among those of its class.
@@ -77,13 +77,16 @@ impl<T> Idx<T> {
         Idx(self.0, PhantomData)
     }
 }
-/// The classes above each that a world has known.
-static ABOVE: [OnceLock<&'static [u16]>; CLASSES] = [const { OnceLock::new() }; CLASSES];
+/// Of each class a bit for every class below it that a world has known. It is asked for nearly each reference in each step, so that is one look.
+static BELOW: [[AtomicU64; CLASSES / 64]; CLASSES] = [const { [const { AtomicU64::new(0) }; CLASSES / 64] }; CLASSES];
 pub(crate) fn knows(class: u16, above: &'static [u16]) {
-    ABOVE[class as usize].get_or_init(|| above);
+    for above in above {
+        BELOW[*above as usize][class as usize / 64].fetch_or(1 << (class % 64), Relaxed);
+    }
 }
+#[inline(always)]
 fn isBelow(class: u16, above: u16) -> bool {
-    ABOVE[class as usize].get().is_some_and(|all| all.contains(&above))
+    BELOW[above as usize][class as usize / 64].load(Relaxed) >> (class % 64) & 1 != 0
 }
 #[cold]
 #[inline(never)]
