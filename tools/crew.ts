@@ -333,7 +333,8 @@ try {
     await sleep(1500)
     for (const it of all) {
       const now = await it.now()
-      check(chosen.every((id, seat) => now.chosen[seat]!.length === 1 && now.chosen[seat]![0] === id), `${it.name} sees whom each has chosen: ${JSON.stringify(now.chosen.slice(0, people))}`)
+      // A mob is chosen with all who belong to it.
+      check(chosen.every((id, seat) => now.chosen[seat]!.includes(id)) && JSON.stringify(now.chosen) === JSON.stringify((await host.now()).chosen), `${it.name} sees whom each has chosen: ${JSON.stringify(now.chosen.slice(0, people))}`)
     }
     for (const it of all) await it.shot('chosen')
     await sleep(Number(values.seconds) * 1000)
