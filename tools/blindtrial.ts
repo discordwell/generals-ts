@@ -191,7 +191,8 @@ try {
     // The time is another one. Left out is what each game finds out anew, whatever its steps: which files it has read, and how much of the better graphics the card bears.
     const plain = (match: Match, letter: string): string[] => match.shows.replaceAll(`Leave ${letter}`, 'Leave').replace(/\d\d:\d\d · [\d:]+ · \d+ fps/g, 'the clock').split('\n')
     const [a, b] = [plain(A, 'A'), plain(B, 'B')], told = [...a.filter(line => !b.includes(line)), ...b.filter(line => !a.includes(line))]
-    console.log(told.length === 0 ? `  what the page shows, says and keeps is the same in both: ${a.length} lines` : `  DIFFERENT, to be looked at:\n${told.map(line => `    ${line.slice(0, 300)}`).join('\n')}`)
+    console.log(told.length === 0 ? `  what the page shows, says and keeps is the same in both: ${a.length} lines` : `  only in one of them:\n${told.map(line => `    ${line.slice(0, 300)}`).join('\n')}`)
+    hold(told.length === 0, 'the page shows, says or keeps something in one of them that it does not in the other')
     await shot(`round-${round}-both-played`)
     hold(!/thought/.test(await page.locator('.blind').innerText()), 'it is told before the answer')
     // It likes A, then B, then cannot tell.

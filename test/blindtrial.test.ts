@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { G, GAME_SKIRMISH, Pro } from '../src/engine/all.ts'
 import { byChance, type Count, counted, isTooSmall, sayCount, sayRound, throwDice } from '../src/browser/page/dice.ts'
 
 test('the dice give each letter half of the rounds, and no round says anything of the next one', () => {
@@ -40,4 +41,29 @@ test('a round in which a match did not have its steps does not count', () => {
   const slow = sayRound('B', { A: ran(900, 0), B: ran(400, 500) })
   assert.ok(!slow.isGood)
   assert.match(slow.words, /But not all the time, so this round does not count/)
+})
+
+// It began with 60 while the map was loading, and once more with 30 behind it: that took two seconds longer, and the console said so, in one of the two matches alone.
+test('a match that is held at 30 steps is never begun with 60, neither while its map is loading nor behind it', async () => {
+  Object.assign(globalThis, { location: { search: '?cores=8' } }) // With fewer processors nothing is begun early.
+  const { RustLogic } = await import('../src/rust/logic.ts')
+  const before = { ...G }, { repairs } = Pro, info = {}
+  const begun = (most: number): number[] => {
+    const steps: number[] = []
+    const logic = { m_isWaitingForOthers: true, isInSkirmishGame: () => true, isInReplayGame: () => false, isInMultiplayerGame: () => false, isInSinglePlayerGame: () => false, isInShellGame: () => false, isInGame: () => true, isLoadingMap: () => true, getFrame: () => 0, getGameMode: () => GAME_SKIRMISH } as Partial<NonNullable<typeof G.TheGameLogic>>
+    Object.assign(G, { TheGameLogic: logic, TheGameInfo: info, TheSkirmishGameInfo: info, TheCrew: null, TheNetwork: null, TheScriptEngine: {}, TheGameState: {} })
+    const note = (): void => void steps.push(rust.steps)
+    const rust = { most, steps: 0, isApart: true, hasGivenUp: false, mission: null, exports: { play_expect() {}, play_begun: () => 1 }, end() {}, put() {}, run: (work: () => void) => work(), orGiveUp: (work: () => void) => work(), handed: note, prepare: note }
+    ;(RustLogic.prototype as unknown as { hook(this: object): void }).hook.call(rust)
+    logic.onMapChosen!()
+    logic.onMapLoaded!()
+    return steps
+  }
+  try {
+    Pro.repairs = 8
+    assert.deepEqual([begun(30), begun(60)], [[30, 30], [60, 60]])
+  } finally {
+    Object.assign(G, before)
+    Pro.repairs = repairs
+  }
 })

@@ -317,14 +317,14 @@ export class RustLogic {
     if (this.hasGivenUp) return logic.UPDATE()
     if (!this.hasHooks) this.hook()
     if (beginsNow(logic, this.frame) || (isCrew() && this.frame === -1 && this.prepared?.network === G.TheNetwork && isOurs(logic))) {
-      this.steps = Math.min(this.most, stepsOf(logic))
+      this.steps = stepsOf(logic, this.most)
       this.begin(logic)
     }
     if (this.loaded && isOurs(logic)) this.orGiveUp(() => this.beginLoaded(logic))
     // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
     else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
       this.bringEverybody(logic)
-      this.steps = Math.min(this.most, stepsOf(logic))
+      this.steps = stepsOf(logic, this.most)
       withPayloads(logic, () => this.beginOrGiveUp(logic, null))
     }
     this.isChanged = false
@@ -336,7 +336,7 @@ export class RustLogic {
     if (this.hasGivenUp || logic.m_isWaitingForOthers) return
     if (this.frame !== -1) this.end()
     if (isOurs(logic)) {
-      this.steps = Math.min(this.most, stepsOf(logic))
+      this.steps = stepsOf(logic, this.most)
       this.beginOrGiveUp(logic, this.mission)
     }
     this.prepared = null
@@ -477,7 +477,7 @@ export class RustLogic {
     // Where the rules have a thread of their own both engines load the map at once. What Rust does not know yet, the scripts and the sounds of the page, comes with `prepare`.
     logic.onMapChosen = () => {
       if (!this.isApart || processors < BOTH_AT_ONCE || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
-      this.steps = stepsOf(logic)
+      this.steps = stepsOf(logic, this.most)
       this.end()
       this.put(this.handed(logic, this.mission, true))
       this.run(() => this.exports.play_expect(this.threads, this.isApart))
@@ -485,7 +485,7 @@ export class RustLogic {
     }
     logic.onMapLoaded = () => {
       if (!logic.m_isWaitingForOthers || !isSaidToBeOurs(logic) || this.hasGivenUp || !(beginsThere(logic) || this.mission)) return
-      this.steps = Math.min(this.most, stepsOf(logic))
+      this.steps = stepsOf(logic, this.most)
       const orGiveUp = (act: () => void): void => (G.TheNetwork ? act() : this.orGiveUp(act))
       orGiveUp(() => {
         this.prepare(logic, this.mission)

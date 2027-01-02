@@ -69,8 +69,8 @@ function settingsOf(game: GameInfo): string {
 export const beginsThere = (logic: GameLogic): boolean => (logic.getFrame() === 1 || logic.m_isWaitingForOthers || logic.isLoadingMap()) && G.TheGameInfo !== null && (
   logic.isInSkirmishGame() ? G.TheGameInfo === G.TheSkirmishGameInfo : logic.isInMultiplayerGame() || logic.isInReplayGame() && G.TheRecorder!.getGameMode() !== GAME_SINGLE_PLAYER
 )
-/** So many steps of the game a second: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
-export const stepsOf = (logic: GameLogic): number => (beginsThere(logic) || isCrew()) && Pro.repairs !== 0 ? 60 : 30
+/** So many steps of the game a second, `most` at most: in Optimized an order is taken up in half the time. A game that goes over as it stands keeps the 30 of this engine. */
+export const stepsOf = (logic: GameLogic, most: number): number => (beginsThere(logic) || isCrew()) && Pro.repairs !== 0 ? Math.min(60, most) : 30
 
 /** What the game has made of its map: how high each point is */
 function handGround(to: Bytes): void {
