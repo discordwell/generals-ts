@@ -365,6 +365,17 @@ test('on a line that the letters of a match need the models are asked for behind
   })
 })
 
+// Some of the game's hit tanks have no headlights, or call the chassis by another name. Ours did not fit on them, and turned into the game's for as long as its hit form took to come.
+test('a whole one of ours stands for a hit one whose parts have other names', () => {
+  const part = (name: string, isSolid: boolean, size = 3) => ({ name, bone: 0, isSkin: false, isSeen: true, isSolid, size }), hull = file({ names: ['hull', 'lamp'] })
+  const own = readOwnModel(hull)
+  for (const mesh of own.meshes) Object.assign(mesh, { links: null, weights: null, bone: -1 })
+  const before: Theirs = { ...theirs, parts: [part('HULL', true), part('LAMP', true), part('DISH', true)] }, hit: Theirs = { ...theirs, parts: [part('WRECK', true), part('DISH', true), part('SMOKE', false)] }
+  assert.equal(fitOwnModel(own, before, [])[3], 0b011)
+  assert.throws(() => fitOwnModel(own, hit, []), /hangs on no bone/)
+  assert.equal(fitOwnModel(own, hit, [], null, false, before.parts.map(({ name }) => name))[3], 0b001, 'what was the game\'s before stays, and so does what shines')
+})
+
 // Our tank was hit, turned into the game's old one, and then into our hit one.
 test('what is hit goes on as it was until its next form has come, and if that takes long it is the game\'s', async t => {
   const names = ['whole.glb', 'hit.glb', 'lost.glb'], files = Object.fromEntries(names.slice(0, 2).map((name, i) => [name, file({ corners: Array.from({ length: 3 * (i + 1) }, (_, k) => k % 3) })]))

@@ -88,7 +88,7 @@ class Picture {
   }
 }
 export type Beside = Pick<Larger, 'pack' | 'simplify' | 'letGo'>
-interface Ready { model: OwnModel; pictures: Picture[]; /** Of its own pictures together */ points: number; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
+interface Ready { model: OwnModel; pictures: Picture[]; /** Of its own pictures together */ points: number; /** The parts of the game's model on which it lies */ on?: readonly string[]; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
 
 export class OwnModels {
   private readonly gl: WebGL2RenderingContext
@@ -218,6 +218,7 @@ export class OwnModels {
           } catch (error) {
             console.warn(`${wish.address} has its traits as the names of its meshes say: ${(error as Error).message}`)
           }
+          ready.on = wish.parts.map(({ name }) => name)
           one.words = fitOwnModel(model, wish, this.skinsOf(ready, drawing), this.men, wish.isAlways)
           if (beside && one.words[1]! > SMALL_SHAPE) {
             this.due++
@@ -264,7 +265,7 @@ export class OwnModels {
     one.stands = 0
     const ready = this.files.get(before.address)!
     try {
-      const words = fitOwnModel(byTable(ready.model, before.traits ?? [], one.wish.thing), one.wish, this.skinsOf(ready, drawing))
+      const words = fitOwnModel(byTable(ready.model, before.traits ?? [], one.wish.thing), one.wish, this.skinsOf(ready, drawing), null, false, ready.on)
       if (!drawing.setOwn(one.number, words)) return false
       one.stands = performance.now()
       this.given.set(one.number, ready)
