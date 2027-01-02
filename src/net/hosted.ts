@@ -173,6 +173,11 @@ export class HostedLine {
   private now = 0
   /** Milliseconds without a word from the host. The time in which this page was busy itself does not count. */
   private lostFor = 0
+  /**
+   * So many milliseconds more it may say nothing until its first word. A match goes over to a machine while it runs (goesover.ts), and that one keeps what the guests say until all are there and it leads. For somebody far away the line itself takes
+   * five ways there and back: who gave it up just then would begin anew with all of that.
+   */
+  waitsForFirst = 0
   private sentAt = -Infinity
   private pingAt = -Infinity
   private readonly pings = new Map<number, number>()
@@ -246,7 +251,8 @@ export class HostedLine {
     if (this.now > 0) this.lostFor += Math.min(now - this.now, ROUND)
     this.now = now
     if (this.closed) return
-    if (this.line && this.lostFor > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop('nothing has come for too long')
+    const more = this.setup ? 0 : this.waitsForFirst
+    if (this.line && this.lostFor > SILENT + more && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT) + more) this.drop('nothing has come for too long')
     if (!this.line && now >= this.triesAt) this.open()
     if (!this.isOpen) return
     const isDue = this.blocks.some(({ at }) => now - at > this.roundTrip + AGAIN)

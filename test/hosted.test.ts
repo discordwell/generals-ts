@@ -5,6 +5,7 @@ import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import type { Connect, TransportEvents } from '../src/net/client.ts'
 import { MOST as MOST_OF_SETS } from '../src/engine/changes.ts'
 import { downHosted, HOSTED, HostedLine, newsBlock, upHosted, type DownHosted, type News } from '../src/net/hosted.ts'
+import { GOES_OVER } from '../src/net/runs.ts'
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 const text = (word: string): Uint8Array => new TextEncoder().encode(word)
@@ -40,7 +41,8 @@ test('a page and the host write the same bytes', () => {
 })
 
 /** A line to an invented host: what goes there, and a way to answer. */
-function trial(): { line: HostedLine; sent: () => ReturnType<typeof fromBytes<any>>[]; answer: (packet: DownHosted) => void; open: () => void; breakOff: () => void; ways: number[] } {
+/** `count`: addresses at which there may be a machine: two with two relays, and one in the download. */
+function trial(count = 2): { line: HostedLine; sent: () => ReturnType<typeof fromBytes<any>>[]; answer: (packet: DownHosted) => void; open: () => void; breakOff: () => void; ways: number[] } {
   const packets: Uint8Array[] = [], ways: number[] = []
   let events: TransportEvents
   const way = (number: number): Connect => now => {
@@ -48,7 +50,7 @@ function trial(): { line: HostedLine; sent: () => ReturnType<typeof fromBytes<an
     ways.push(number)
     return { most: 0x4000, repeats: 2, send: bytes => packets.push(bytes), close() {} }
   }
-  const line = new HostedLine([way(0), way(1)], new Uint8Array(16))
+  const line = new HostedLine([way(0), way(1)].slice(0, count), new Uint8Array(16))
   return { line, ways, sent: () => packets.splice(0).map(bytes => fromBytes(upHosted, bytes)), answer: packet => events.packet(toBytes(downHosted, packet)), open: () => events.opened(), breakOff: () => events.closed() }
 }
 
@@ -138,6 +140,23 @@ test('a page whose host is gone knows it, and one that was only busy itself does
   assert.equal(line.isLost, true)
   answer({ heard: 0 })
   assert.equal(line.isLost, false)
+})
+test('a page whose match goes over to one machine does not give its line up while that one waits for the others', () => {
+  for (const isUnderWay of [false, true]) {
+    const { line, answer, open, breakOff } = trial(1), drops: string[] = []
+    if (isUnderWay) line.waitsForFirst = 2 * GOES_OVER.opens
+    // 300 ms there and back: the line itself takes a second and a half, the relay waits two at most for the lines of all, and then the first word is on its way.
+    for (let now = 1000; now < 2500; now += 20) line.step(now)
+    open()
+    for (let now = 2500; now < 4300; now += 20) line.step(now)
+    assert.equal(line['turn'], isUnderWay ? 1 : 2)
+    if (!isUnderWay) continue
+    answer({ news: { first: 0, list: [toBytes(newsBlock, { kind: 'setup', match: 1, me: 1, steps: 60, letters: 30, settings: '', players: [], across: 1, wide: 1, high: 1 })] } })
+    line.onDrop = why => drops.push(why)
+    for (let now = 4300; now < 7100; now += 20) line.step(now)
+    assert.deepEqual(drops, ['nothing has come for too long'], 'once it has answered it is missed as soon as any other')
+    breakOff()
+  }
 })
 test('when another program has the match behind the same line the page says once more who it is, and gives again what nobody has confirmed', () => {
   const { line, sent, answer, open, ways } = trial()

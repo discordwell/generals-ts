@@ -9,6 +9,7 @@ import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
 import { HostedLine, type HostedPlayer, type HostedScore } from '../net/hosted.ts'
 import { reached } from '../net/reach.ts'
+import { GOES_OVER } from '../net/runs.ts'
 import type { LineEvent } from '../net/line.ts'
 import { seeThroughRust } from '../rust/fog.ts'
 import { RustLogic } from '../rust/logic.ts'
@@ -190,8 +191,8 @@ export class GuestMatch {
       this.onBegin(Math.max(...setup.players.map(({ slot }) => slot)) + 1, new Map(setup.players.filter(({ isComputer }) => !isComputer).map(({ slot, name }) => [slot, name])))
     }
     // What this page has worked out itself until now goes on until the first picture of the match is here, and then everything stays where it stands.
-    if (this.isUnderWay) {
-      this.isUnderWay = false
+    if (this.wasUnderWay) {
+      this.wasUnderWay = false
       this.starts = () => begins(() => {
         this.twins.isUnderWay = true
         goOnOverLine(game, me?.slot ?? -1, line)
@@ -218,7 +219,11 @@ export class GuestMatch {
   }
 
   /** This page has worked the match out itself until now, and another machine leads it from here on (src/net/goesover.ts). Said before the first `update`. */
-  isUnderWay = false
+  set isUnderWay(is: boolean) {
+    this.wasUnderWay = is
+    this.hosted.waitsForFirst = is ? 2 * GOES_OVER.opens : 0
+  }
+  private wasUnderWay = false
   private starts: (() => void) | null = null
   private begins(): void {
     Outfit.told = id => this.twins.outfitOf(id)

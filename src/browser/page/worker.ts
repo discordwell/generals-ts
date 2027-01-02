@@ -623,7 +623,7 @@ function openLines(rooms: Rooms): void {
       if (usual instanceof RustLogic) usual.letsGo()
       running.m_logicElsewhere = own.logic
     }
-    if (!own.isUnderWay) own.onStart()
+    if (!room.isUnderWay) own.onStart()
     own.onEnd = () => {
       if (guest !== own) return
       guest = null

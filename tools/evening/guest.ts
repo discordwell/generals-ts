@@ -183,6 +183,7 @@ class Visitor {
     })
     page.on('pageerror', error => say({ kind: 'trouble', what: `the page: ${String(error).slice(0, 300)}` }))
     page.on('console', message => {
+      if (/^The line to the match/.test(message.text())) say({ kind: 'did', what: message.text().slice(0, 200) })
       if (message.type() === 'error' && !/ERR_NAME_NOT_RESOLVED|favicon/.test(message.text())) say({ kind: 'trouble', what: `the page's console: ${message.text().slice(0, 300)}` })
     })
     page.on('dialog', dialog => void dialog.accept().catch(() => {}))
@@ -366,7 +367,12 @@ class Visitor {
       // It has gone over to one machine while it ran: src/net/goesover.ts.
       this.engine = news.engine
       say({ kind: 'match', game, place: me, engine: news.engine })
-      say({ kind: 'did', what: `shows from now on what one machine says of match ${game}` })
+      // For whoever asks why somebody has stood still just then: whether nothing had come, or it was here and not yet shown.
+      const when = await this.ask(() => {
+        const { letters, hosted } = (self as unknown as { guest?: { letters: { since: number; fullest: number; ran: number; newest: number } | null; hosted: { triesAt: number; roundTrip: number; turn: number } } }).guest ?? {}, now = performance.now()
+        return letters && hosted ? `his line was opened ${Math.round(now - hosted.triesAt)} ms before, ${hosted.turn} times in all, ${Math.round(hosted.roundTrip)} ms there and back; the first letter came ${Math.round(now - letters.since)} ms before; ${letters.ran} frames of ${letters.newest} letters shown, ${letters.fullest} new things in the fullest` : ''
+      }, null)
+      say({ kind: 'did', what: `shows from now on what one machine says of match ${game}${when && `: ${when}`}` })
     }
     this.isPlaying = place === 'match'
     if (place === 'match') {
@@ -489,7 +495,8 @@ class Visitor {
       const at = this.deeds.findIndex(({ at }) => second >= at)
       // Whoever still catches up is not struck by the next thing at once.
       if (at >= 0 && closed - frame < 30) return this.suffer(this.deeds.splice(at, 1)[0]!)
-      if (flips.length > 0 && second >= flips[0]!) {
+      // Who shows what one machine says has no game of his own in which a bit could turn: the engine would end itself.
+      if (flips.length > 0 && news.engine !== 'server' && second >= flips[0]!) {
         const seed = [7, 3][flips.length % 2]
         flips.shift()
         await this.ask(seed => {
