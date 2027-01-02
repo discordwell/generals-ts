@@ -3,7 +3,7 @@ name: Safari itself
 on:
   push:
     branches: [main]
-    paths: ['tools/guests/safari.ts', '.github/workflows/safari.yml', 'src/browser/page/full.ts']
+    paths: ['tools/guests/safari.ts', '.github/workflows/safari.yml', 'judge/hiddentab.ts']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,8 +27,10 @@ jobs:
         run: |
           soon() { perl -e 'alarm 20; exec @ARGV' "$@" || echo "$(date -u +%T) NOT DONE: $1 $2 $3" >> hidden; }
           (node judge/hiddentab.ts 8123 | while read -r line; do echo "$(date -u +%T) $line"; done >> hidden) & sleep 2
-          soon open -a "$BROWSER" http://localhost:8123/; sleep 45
-          echo Another page > /tmp/other.html; soon open -a "$BROWSER" /tmp/other.html; sleep 420
+          # `open` waits for ever there for a browser that came with the machine and was never opened.
+          go() { case "$BROWSER" in Safari) soon open -a Safari "$1";; Firefox) /Applications/Firefox.app/Contents/MacOS/firefox "$1" > /dev/null 2>&1 & ;; *) "/Applications/$BROWSER.app/Contents/MacOS/$BROWSER" --no-first-run "$1" > /dev/null 2>&1 & ;; esac; }
+          go http://localhost:8123/; sleep 45
+          echo Another page > /tmp/other.html; go file:///tmp/other.html; sleep 420
           echo "$(date -u +%T) and now its window is put away" >> hidden
           soon osascript -e "tell application \"System Events\" to set value of attribute \"AXMinimized\" of window 1 of process \"$BROWSER\" to true"; sleep 90
           soon screencapture -x -t jpg screen.jpg
