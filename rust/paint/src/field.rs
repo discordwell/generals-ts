@@ -52,15 +52,12 @@ pub struct Field {
     pub points: Vec<f32>,
 }
 
-/// To which seed each point lies nearest, how far that and the next one are, in seeds
+/// To which seed each point lies nearest
 pub struct Cells {
-    pub near: Field,
-    pub next: Field,
+    /// So much farther away is the next one, in seeds
+    pub gap: Field,
     /// A number from 0 to 1 for each seed
     pub whose: Field,
-    /// From the seed to the point
-    pub across: Field,
-    pub along: Field,
 }
 
 impl Field {
@@ -198,28 +195,26 @@ impl Field {
             })
             .collect();
         let empty = || Field::flat(size, 0.0);
-        let mut cells = Cells { near: empty(), next: empty(), whose: empty(), across: empty(), along: empty() };
+        let mut cells = Cells { gap: empty(), whose: empty() };
         for at in 0..size * size {
             let (pushed_x, pushed_y) = push.map_or((0.0, 0.0), |(x, y, times)| (times * x.points[at], times * y.points[at]));
             let x = ((at % size) as f32 + 0.5) * across as f32 / size as f32 + pushed_x;
             let y = ((at / size) as f32 + 0.5) * down as f32 / size as f32 + pushed_y;
             let (left, below) = (x.floor(), y.floor());
-            let (mut near, mut next, mut whose, mut to) = (9.0f32, 9.0f32, 0.0, [0.0; 2]);
+            let (mut near, mut next, mut whose) = (9.0f32, 9.0f32, 0.0);
             for k in 0..9 {
                 let (i, j) = ((k % 3) as f32 - 1.0, (k / 3) as f32 - 1.0);
                 let [u, v, name] = seeds[(below + j).rem_euclid(down as f32) as usize % down * across + (left + i).rem_euclid(across as f32) as usize % across];
                 let (dx, dy) = (x - left - i - u, y - below - j - v);
                 let far = (dx * dx + dy * dy).sqrt();
                 if far < near {
-                    (next, near, whose, to) = (near, far, name, [dx, dy]);
+                    (next, near, whose) = (near, far, name);
                 } else if far < next {
                     next = far;
                 }
             }
-            cells.near.points[at] = near;
-            cells.next.points[at] = next;
+            cells.gap.points[at] = next - near;
             cells.whose.points[at] = whose;
-            [cells.across.points[at], cells.along.points[at]] = to;
         }
         cells
     }

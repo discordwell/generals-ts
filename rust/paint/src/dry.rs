@@ -114,13 +114,13 @@ impl Brush {
         let [push_x, push_y] = [43, 44].map(|seed| self.clouds(9, 4, 0.5, seed));
         let [large, small] =
             [(15, 45, 0.35), (37, 46, 0.5)].map(|(across, seed, push)| Field::cells(self.size, across, across, 0.9, seed, Some((&push_x, &push_y, push))));
-        let crack = |cells: &crate::field::Cells, at: usize, wide: f32| 1.0 - smooth(0.0, wide, cells.next.points[at] - cells.near.points[at]);
+        let crack = |cells: &crate::field::Cells, at: usize, wide: f32| 1.0 - smooth(0.0, wide, cells.gap.points[at]);
         for at in 0..self.size * self.size {
             let hard = 1.0 - loose.points[at];
             let deep = crack(&large, at, 0.075) * hard;
             let fine = crack(&small, at, 0.10) * hard * smooth(0.55, 0.9, hard) * smooth(0.3, 0.7, small.whose.points[at]);
             // The edge of a plate has dried first, and curls up a little.
-            let curl = (1.0 - smooth(0.05, 0.4, large.next.points[at] - large.near.points[at])) * hard;
+            let curl = (1.0 - smooth(0.05, 0.4, large.gap.points[at])) * hard;
             let plate = (large.whose.points[at] - 0.5) * hard;
             sheet.height.points[at] = 0.35 * wide.points[at] + 0.03 * dust.points[at] + 0.05 * plate + 0.05 * curl - 0.22 * deep - 0.07 * fine;
             sheet.value.points[at] = 0.09 * grain.points[at] + 0.11 * dust.points[at] + 0.14 * wide.points[at] + 0.09 * plate - 0.34 * deep - 0.14 * fine;

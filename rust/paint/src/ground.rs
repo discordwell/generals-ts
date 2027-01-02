@@ -261,10 +261,12 @@ impl Brush {
     fn snow(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
         let (wide, cushions) = (self.clouds(2, 1, 0.5, 111), self.clouds(6, 2, 0.35, 112));
-        let [push_x, push_y] = [113, 114].map(|seed| self.clouds(3, 2, 0.4, seed));
         let packed = self.clouds(3, 3, 0.45, 115).map(|k| smooth(-0.15, 0.6, k));
         // The wind has cut steps into it, long ones and between them short ones, and none of them goes far.
-        let (steps, small) = (self.waves(13.0, [&push_x, &push_y], 2.2), self.waves(33.0, [&push_y, &push_x], 2.0));
+        let (steps, small) = {
+            let [push_x, push_y] = [113, 114].map(|seed| self.clouds(3, 2, 0.4, seed));
+            (self.waves(13.0, [&push_x, &push_y], 2.2), self.waves(33.0, [&push_y, &push_x], 2.0))
+        };
         let [broken, torn] = [(6, 16, 116), (14, 40, 120)].map(|(across, down, seed)| self.stretched(across, down, 2, seed).map(|k| smooth(0.0, 0.5, k)));
         let (powder, grain) = (self.clouds(60, 3, 0.7, 117), self.grain(118));
         for at in 0..self.size * self.size {
@@ -312,7 +314,7 @@ impl Brush {
         let grain = self.grain(138);
         for at in 0..self.size * self.size {
             let is_cracked = smooth(0.70, 0.75, hash((cracks.whose.points[at] * 9999.0) as u32, 3, 140));
-            let crack = (1.0 - smooth(0.0, 0.022, cracks.next.points[at] - cracks.near.points[at])) * is_cracked;
+            let crack = (1.0 - smooth(0.0, 0.022, cracks.gap.points[at])) * is_cracked;
             let pit = smooth(0.75, 1.1, fine.points[at]);
             sheet.height.points[at] = 0.12 * wide.points[at] - 0.12 * crack - 0.10 * pit + 0.02 * fine.points[at];
             sheet.value.points[at] = 0.22 * wide.points[at] + 0.20 * grain.points[at] + 0.11 * fine.points[at]
@@ -333,7 +335,7 @@ impl Brush {
         let (rough, grain) = (self.clouds(110, 2, 0.7, 146), self.grain(149));
         for at in 0..self.size * self.size {
             let is_filled = hash((cracks.whose.points[at] * 9999.0) as u32, 4, 147);
-            let edge = cracks.next.points[at] - cracks.near.points[at];
+            let edge = cracks.gap.points[at];
             let filled = (1.0 - smooth(0.010, 0.018, edge)) * smooth(0.70, 0.75, is_filled);
             let open = (1.0 - smooth(0.0, 0.010, edge)) * smooth(0.35, 0.3, is_filled);
             let stain = smooth(0.35, 0.95, worn.points[at]);
