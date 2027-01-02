@@ -5,7 +5,7 @@
 
 import {
   AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type Object as Thing, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList,
-  SkirmishGameInfo, SlotState, Squad, isNetworkGame, lookForOwn, orderToBytes, Party, partnersOn,
+  SkirmishGameInfo, SlotState, Squad, isNetworkGame, lookForOwn, makeRoomForMatch, orderToBytes, Party, partnersOn,
 } from './all.ts'
 import type { Line } from '../net/line.ts'
 
@@ -431,7 +431,7 @@ export function setCrewMission({ campaign, mission, difficulty, rankPoints }: Cr
  * Begins a mission over a line for all who sit in the room. The mission itself is the same as when one plays it alone: GameLogic has the mode of a single player. `game` is the room, of which the mission knows nothing.
  */
 export function startCrewGame(game: GameInfo, localSlot: number, line: Line, mission: CrewMission): void {
-  if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  makeRoomForMatch()
   G.TheNetwork?.destroy()
   if (!setCrewMission(mission)) throw new Error('there is no such mission')
 

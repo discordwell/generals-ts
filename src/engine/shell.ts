@@ -141,6 +141,7 @@ export class Shell extends SubsystemInterface {
     const TheGlobalData = G.TheWritableGlobalData!
     // we don't want any of this to show if we're loading straight into a file
     if (TheGlobalData.m_initialFile !== '' || !G.TheGameLogic) return
+    if (G.TheNetwork?.hasGame()) return // Not in the C++: whoever is in a match, or about to be, would have the map of the menu in the place of its own.
     if (useShellMap && TheGlobalData.m_shellMapOn) {
       // we're already in a shell game, return
       if (G.TheGameLogic.isInGame() && G.TheGameLogic.getGameMode() === GAME_SHELL) return

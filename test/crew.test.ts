@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import {
-  CommandList, Coord3D, Crew, G, type GameInfo, GameMessage, GameMessage_Type, MSG_CAMERA_FINISHED, MSG_POPUP_READ, MSG_POPUP_VOTE, Network, type Object as Thing, type ObjectID, orderFromBytes, orderToBytes, type Player, crewOf, type ScriptAction, ScriptAction_ScriptActionType, Squad, startCrewGame, withHandOf,
+  CommandList, Coord3D, Crew, G, type GameInfo, GameMessage, GameMessage_Type, MessageStream, MSG_CAMERA_FINISHED, MSG_POPUP_READ, MSG_POPUP_VOTE, Network, type Object as Thing, type ObjectID, orderFromBytes, orderToBytes, type Player, crewOf, type ScriptAction, ScriptAction_ScriptActionType, Squad, startCrewGame, withHandOf,
 } from '../src/engine/all.ts'
 import type { FrameEntry, Line } from '../src/net/line.ts'
 import { CREW, GAME, PARTS, SLOTS } from '../src/net/protocol.ts'
@@ -248,15 +248,15 @@ test('in any other game nobody can say what only a crew can', () => {
 })
 
 test('a mission of several begins with the chances that it has for one alone, and not with those of the room', () => {
-  const { TheGameLogic, TheCampaignManager, TheScriptEngine, TheDisplay, TheWritableGlobalData, TheMessageStream } = before, seats = [0, 1], nothing = (): void => {}
+  const { TheGameLogic, TheCampaignManager, TheScriptEngine, TheDisplay, TheWritableGlobalData, TheMessageStream, TheCommandList } = before, seats = [0, 1], nothing = (): void => {}
   const manager = { setCampaign: nothing, setCampaignAndMission: nothing, setGameDifficulty: nothing, setRankPoints: nothing, getRankPoints: () => 0, getCurrentMap: () => 'field.map', getCurrentMission: () => ({}), getCurrentCampaign: () => ({ isChallengeCampaign: () => false }) }
   Object.assign(G, {
-    TheGameLogic: { isInGame: () => false }, TheCampaignManager: manager, TheScriptEngine: { setGlobalDifficulty: nothing }, TheDisplay: { isMoviePlaying: () => false }, TheWritableGlobalData: {}, TheMessageStream: { appendMessage_GameMessage_Type: (type: GameMessage_Type) => new GameMessage(type) },
+    TheGameLogic: { isInGame: () => false }, TheCampaignManager: manager, TheScriptEngine: { setGlobalDifficulty: nothing }, TheDisplay: { isMoviePlaying: () => false }, TheWritableGlobalData: {}, TheMessageStream: new MessageStream(), TheCommandList: new CommandList(),
   })
   const game = { seed: 77, setSeed(seed: number) { this.seed = seed }, getConstSlot: (slot: number) => ({ isHuman: () => seats.includes(slot), isOccupied: () => seats.includes(slot), getName: () => '', getColor: () => 0 }), getSlot: () => ({ setIP: nothing }), setLocalIP: nothing, startGame: nothing }
   startCrewGame(game as unknown as GameInfo, 0, { send: nothing } as unknown as Line, { campaign: 'x', mission: 'y', difficulty: 1, rankPoints: 0, armies: 1, side: -1 })
   assert.equal(game.seed, 0)
-  Object.assign(G, { TheGameLogic, TheCampaignManager, TheScriptEngine, TheDisplay, TheWritableGlobalData, TheMessageStream })
+  Object.assign(G, { TheGameLogic, TheCampaignManager, TheScriptEngine, TheDisplay, TheWritableGlobalData, TheMessageStream, TheCommandList })
 })
 
 test('the room: the mission, who does what, a mouse, and a friend who comes in the middle', () => {

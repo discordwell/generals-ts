@@ -76,6 +76,8 @@ function armies(): Armies {
 
 /** Milliseconds that somebody has nothing to do before the battle behind the list is loaded, and that the picture stands still for it at most */
 const CALM = 2000, LOADS = 30_000
+/** Whether he has nothing to do but wait. Not while a match runs or is counted in: whoever watches may be in it in the next moment, and the battle would be loaded in front of his match, or in its place. */
+export const onlyWaits = ({ phase, values, seats, host, me }: Room): boolean => phase === 'room' && !values.get('timer') && (me === host || me >= SLOTS || seats[me]!.isReady)
 
 export class ManySeats {
   /** Whoever waits in a room for many does so for half an hour. So the battle behind the menu goes on there, which a page that comes by a link leaves out at first to be there sooner. */
@@ -120,8 +122,8 @@ export class ManySeats {
   }
   /** It takes the page some seconds, in which no button answers: so only when he has nothing to do but wait, and the picture of before stays. */
   private showBattle(): void {
-    const room = G.TheLAN!.getRoom()!, waits = room.me === room.host || room.me >= SLOTS || room.seats[room.me]!.isReady, now = performance.now()
-    this.waitsSince = waits ? Math.min(this.waitsSince, now) : Infinity
+    const now = performance.now()
+    this.waitsSince = onlyWaits(G.TheLAN!.getRoom()!) ? Math.min(this.waitsSince, now) : Infinity
     if (!this.hasBattle || now - this.waitsSince < CALM) return
     this.hasBattle = false
     this.stillSince = now

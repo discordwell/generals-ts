@@ -436,12 +436,25 @@ export function goOnOverLine(game: GameInfo, localSlot: number, line: Line): voi
   if (G.TheRecorder!.m_file !== null) G.TheRecorder!.stopRecording() // As far as this page has worked it out itself.
 }
 
+/** In front of a game over a line: what runs here ends at once, and what has only been asked for does not happen any more: another game, such as the battle behind the menu, would take its map, and an end would be that of this one. */
+export function makeRoomForMatch(): void {
+  for (const list of [G.TheMessageStream!, G.TheCommandList!]) {
+    for (let msg = list.getFirstMessage(), next; msg; msg = next) {
+      next = msg.next()
+      if (msg.getType() === GameMessage_Type.MSG_NEW_GAME || msg.getType() === GameMessage_Type.MSG_CLEAR_GAME_DATA) msg.destroy()
+    }
+  }
+  const logic = G.TheGameLogic!
+  if (logic.isInGame()) logic.clearGameData(false)
+  logic.m_startNewGame = false
+}
+
 /**
  * Begins a game over a line, as LANAPI::OnGameStart does. The settings are the same on all machines. Only which slot is the player's own differs, and it is said by the numbers in place of addresses:
  * slot 0 has 1, and so on, and somebody who watches has 0.
  */
 export function startNetworkGame(game: GameInfo, localSlot: number, line: Line): void {
-  if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
+  makeRoomForMatch()
   G.TheNetwork?.destroy()
 
   for (let i = 0; i < MAX_SLOTS; ++i) if (game.getConstSlot(i)!.isHuman()) game.getSlot(i)!.setIP(i + 1)
