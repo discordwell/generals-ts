@@ -114,6 +114,8 @@ A map of the host's own goes to the relay as soon as it is chosen, so that the m
 | Lines opened behind the last frame, as it was first | 0.7 | 1.2 | 2.7 | 3.1 |
 | Lines opened before it | 0.7 | 0.9 | 0.9 | 1.1 |
 
+Eight pages over the same lines stood for 0.6 to 1.1 s. In a war of two people and six hard computers (`tools/hostedroom.ts --over --computers 6`, no way to the relay) it was 0.8 and 0.9 s in the seventh minute and 1.5 and 1.1 in the fifteenth, with some 670 things on the map each time and a state of 0.8 MB; the machine had come as far as the players seven seconds after the second time that somebody was out of step.
+
 ## Going back
 
 When something has gone wrong with a game all the same, the host lets it go on from the last full minute: a fault that ends every engine at the same frame, an army that a computer has wasted, or an evening on which everything has fallen down at once. It may still be running or have come to its end. `src/net/saves.ts` has what is needed.

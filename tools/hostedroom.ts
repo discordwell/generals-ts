@@ -309,7 +309,19 @@ try {
     }, Number(values.minutes) * 30_000))
     let begun = (): void => {}
     const hasBegun = new Promise<void>(done => (begun = done)), over = match > 1 ? null : values.over ? hasBegun.then(() => goesOver(players)) : values.dies ? hasBegun.then(() => dies(players)) : null
-    await Promise.all([first.play(match, 1 + match, false, () => void (runs(), begun())), second.play(match, 2 + match, true, () => {}, over), over])
+    const plays = Promise.all([first.play(match, 1 + match, false, () => void (runs(), begun())), second.play(match, 2 + match, true, () => {}, over), over])
+    if (Number(values.computers) > 0 && values.over) {
+      // The computers fight on for an hour after both have lost. What counts is that it goes on.
+      plays.catch(() => {})
+      await over
+      const ran = (): Promise<number[]> => Promise.all(players.map(({ game }) => game.evaluate<number>('guest.letters.ran'))), before = await ran()
+      await sleep(60_000)
+      const frames = (await ran()).map((now, i) => now - before[i]!)
+      console.log(`${frames.every(count => count > 1500) ? 'yes' : 'NO'}: in the minute behind it the pages have shown ${frames.join(' and ')} frames`)
+      for (const host of hosts) host.kill()
+      process.exit(frames.every(count => count > 1500) ? 0 : 1)
+    }
+    await plays
     for (const player of players) for (const [what, { count, first }] of player.robot.faults) player.say(`${count} times: ${what} (first: ${first})`)
   }
   if (values.twins) {
