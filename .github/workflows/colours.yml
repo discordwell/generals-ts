@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   safari:
+    # One with Apple's own processor: as models.yml says, one with Intel's has no graphics card, and WebGL is lost there. Then the page says so, and nothing is wrong with the colours.
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -22,6 +23,7 @@ jobs:
       # The answers are notes of the run, which one reads without an account.
       - shell: bash
         run: |
+          echo "::notice title=machine::$(uname -m), macOS $(sw_vers -productVersion), Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)"
           (node tools/models/colours.ts --serve 8123 --once > said 2>&1; echo $? > ended) & sleep 30
           perl -e 'alarm 20; exec @ARGV' open -a Safari http://localhost:8123/ || true
           for i in $(seq 60); do [ -e ended ] && break; sleep 5; done

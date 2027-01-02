@@ -87,8 +87,8 @@ async function tryPoint(gl: WebGL2RenderingContext, how: ImageBitmapOptions): Pr
   gl.deleteFramebuffer(frame)
   gl.deleteTexture(texture)
   picture.close()
-  // Without an alpha nothing was read at all: the card is away.
-  return point[3]! > 0 && POINT.some((part, i) => Math.abs(part - point[i]!) > 16)
+  if (point[3] === 0) throw new Error('the card is away') // Nothing was read at all, so the next picture asks once more.
+  return POINT.some((part, i) => Math.abs(part - point[i]!) > 16)
 }
 
 let pen: OffscreenCanvasRenderingContext2D | null = null
@@ -106,7 +106,7 @@ function pointsOf(picture: ImageBitmap): Uint8ClampedArray<ArrayBuffer> {
 /** `mayLose`: its file has an alpha. */
 export async function unpack(gl: WebGL2RenderingContext, source: Blob, mayLose: boolean, smaller: Smaller = {}): Promise<Unpacked> {
   const how = { ...AS_IT_IS, ...smaller }, way = 'resizeWidth' in smaller ? 1 : 0
-  const solid = mayLose && await (loses[way] ??= tryPoint(gl, { ...how, ...(way && { resizeWidth: 2, resizeHeight: 2 }) }).catch(() => false)) ? await withoutAlpha(new Uint8Array(await source.arrayBuffer())) : null
+  const solid = mayLose && await (loses[way] ??= tryPoint(gl, { ...how, ...(way && { resizeWidth: 2, resizeHeight: 2 }) }).catch(() => { loses[way] = undefined; return false })) ? await withoutAlpha(new Uint8Array(await source.arrayBuffer())) : null
   if (!solid) return createImageBitmap(source, how)
   const colours = await createImageBitmap(solid, how), { width, height } = colours, points = pointsOf(colours), alpha = pointsOf(await createImageBitmap(source, { ...how, premultiplyAlpha: 'premultiply' }))
   for (let i = 3; i < points.length; i += 4) points[i] = alpha[i]!

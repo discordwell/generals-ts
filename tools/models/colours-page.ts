@@ -45,6 +45,7 @@ async function see(count: number, isPlanted: boolean): Promise<Seen> {
       const since = performance.now()
       row.push(look(await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...size }), since))
     }
+    if (gl.isContextLost()) throw new Error('This browser has lost WebGL, so nothing can be said of the colours')
     rows.push(row)
   }
   return { rows, isSecondWay }
