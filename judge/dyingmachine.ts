@@ -5,6 +5,7 @@
  *   node judge/dyingmachine.ts <folder of Zero Hour, with Generals in ZH_Generals> [--away 20,60,150,300] [--kills 4] [--silent] [--computers 8] [--map Meridian]
  *
  * --silent: each time the whole machine is gone without a word, as when it loses its power or its network: nobody says that a line is over
+ * --sleeps 1300,1650,1800,4000: it does not die but stands still for so many milliseconds, as when whoever rents it out takes its processors away. Nobody stands much longer than that, or than until the other one has taken over, and two never lead for long.
  *
  * A new line costs him five ways there and back: TCP, TLS, the question whether anybody is there, WebSocket and his first word. So he keeps the one that he has, and one way there and back with half of another one is enough.
  */
@@ -22,11 +23,13 @@ import { WebSocketLine } from '../tools/relay/websocket.ts'
 import { withOurMaps } from './ourmaps.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  silent: { type: 'boolean', default: false }, away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
+  silent: { type: 'boolean', default: false }, sleeps: { type: 'string', default: '' }, away: { type: 'string', default: '20,60,150,300' }, kills: { type: 'string', default: '4' }, computers: { type: 'string', default: '8' }, map: { type: 'string', default: 'Meridian' }, port: { type: 'string', default: '8140' },
 } })
 if (!given) throw new Error('usage: node judge/dyingmachine.ts <folder of Zero Hour> [--away 20,60,150,300] [--kills 4], see the head of this file')
 /** Milliseconds beside the way: the other machine has to notice it, to be told by more than half of the guests, and to make the first letters. */
-const WORKS = 700, NOTICES = values.silent ? 1500 : 0
+const WORKS = 700, DUMB = 1500, NOTICES = values.silent ? DUMB : 0
+/** And for so long both may say that they lead, when the first one wakes: it has to ask the other one, and the relay counts its last word for three and a half seconds. */
+const BOTH = 4500
 const PORT = Number(values.port), MACHINES = [PORT + 1, PORT + 2], aways = values.away.split(',').map(Number)
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), place = join(root, 'build/dyingmachine')
 const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', FAST: '1' }
@@ -88,6 +91,11 @@ class Side {
     const child = this.child = spawn(program, [...words, `port=${MACHINES[this.i]}`, `key=${key}`, `save=${join(place, `save-${this.i}`)}`, `maps=${join(root, 'maps')}`, `other=127.0.0.1:${MACHINES[1 - this.i]}`], { env, stdio: ['ignore', 'pipe', 'inherit'] })
     children.add(child)
     child.stdout.setEncoding('utf8').on('data', (more: string) => { this.said += more })
+  }
+  async sleeps(milliseconds: number): Promise<void> {
+    for (const child of [this.child!, this.calls]) child.kill('SIGSTOP')
+    await sleep(milliseconds)
+    for (const child of [this.child!, this.calls]) child.kill('SIGCONT')
   }
   async kill(): Promise<void> {
     if (values.silent) {
@@ -158,7 +166,25 @@ const guests = aways.map((away, i) => {
 await until('letters for everybody', 60, () => guests.every(({ letters }) => letters > 30))
 await until('the second machine', 60, () => sides[1]!.said.includes('follows match'))
 let first = 0
-for (let i = 0; i < Number(values.kills); ++i) {
+for (const time of values.sleeps.split(',').filter(Boolean).map(Number)) {
+  await sleep(8000 + Math.random() * 3000)
+  for (const guest of guests) guest.longest = 0
+  let both = 0
+  await sides[first]!.sleeps(time)
+  const watches = setInterval(() => { if (machines.stands.every(stand => stand?.match === match)) both += 20 }, 20)
+  await sleep(10_000)
+  clearInterval(watches)
+  const stands = machines.stands.map(stand => stand?.match === match), isOther = stands[1 - first] === true
+  console.log(`asleep for ${time} ms: ${guests.map(({ away, longest, drops }) => `${away} ms away stood for ${longest.toFixed(0)} ms${drops.length > 0 ? ` (${drops.splice(0).join(', ')})` : ''}`).join('; ')}. ${isOther ? 'The other one leads now' : 'It leads still'}, both did for ${both} ms after that`)
+  for (const { away, longest } of guests) {
+    const most = Math.max(Math.min(time, DUMB) + 1.5 * away + WORKS, time < DUMB + 500 ? DUMB + 3 * away + WORKS : 0)
+    if (longest > most) faults.push(`asleep for ${time} ms: whoever is ${away} ms away stood for ${longest.toFixed(0)} ms, and not for ${most} at most`)
+  }
+  if (stands[0] === stands[1]) faults.push(`asleep for ${time} ms: ${stands[0] ? 'both lead' : 'none leads'} ten seconds later`)
+  if (both > BOTH) faults.push(`asleep for ${time} ms: both led for ${both} ms, and not for ${BOTH} at most`)
+  if (isOther) first = 1 - first
+}
+for (let i = 0; i < (values.sleeps ? 0 : Number(values.kills)); ++i) {
   await sleep(8000 + Math.random() * 3000)
   const usual = guests.map(guest => guest.longest)
   for (const guest of guests) {

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { test } from 'node:test'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import { downHosted, HOSTED, upHosted, type UpHosted } from '../src/net/hosted.ts'
+import { fromMachine } from '../src/net/machines.ts'
+import { GUEST, SAID } from '../tools/relay/called.ts'
 import { type Far, Frames, type FromFar, leadOn, type Leads } from '../tools/relay/goeson.ts'
+import { PlayingMachines } from '../tools/relay/machines.ts'
+import type { WebSocketLine } from '../tools/relay/websocket.ts'
 
 const FIRST = 'GET /play/x HTTP/1.1\r\n\r\n', ANSWER = 'HTTP/1.1 101 Switching Protocols\r\n\r\n', CLOSE = Buffer.from([0x88, 0])
 /** A frame as a machine sends it, or with a mask as a page does. */
@@ -99,4 +105,59 @@ test('a guest whose line takes nothing for a moment does not lose it: the machin
   from.came(frame(new Uint8Array(60_000)))
   guest.emit('drain')
   assert.deepEqual([waits, guest.isGone], [[true, false], false])
+})
+
+test('the first machine has only slept and the second one lets nobody in: he says to each who he is, and is with the first one again', async () => {
+  const guest = new Guest(), [one, other] = [new Machine(), new Machine()], turns = [one, other, one]
+  let count = 0
+  leadOn(guest as unknown as Socket, () => Buffer.from(FIRST), () => ({ leads: turns[count]!.leads, isOther: count++ > 0 }))
+  const letter = frame(new Uint8Array(200).fill(3)), anew = (): number => guest.got.filter(bytes => bytes[0] === 0x82 && bytes.length < 20 && fromBytes(downHosted, bytes.subarray(2)).anew).length
+  one.from.came(Buffer.concat([Buffer.from(ANSWER), letter]))
+  for (const from of [one, other]) {
+    from.from.gone()
+    await wait(80)
+    guest.emit('data', hello)
+    // The second one answers and closes the door without a word.
+    if (from === one) other.from.came(Buffer.concat([Buffer.from(ANSWER), CLOSE]))
+  }
+  assert.deepEqual([count, anew(), guest.isGone, String(one.heard.at(-1)), String(other.heard.at(-1))], [3, 2, false, String(hello), String(hello)])
+  one.from.came(Buffer.concat([Buffer.from(ANSWER), letter, CLOSE]))
+  one.from.gone()
+  assert.deepEqual([String(guest.got.at(-2)), guest.isGone], [String(letter), true], 'whom a machine that knows him sends away is not led on')
+})
+
+test('a machine that has slept finds the lines of its guests closed, and of two that lead the one with the guests counts', { timeout: 20_000 }, async () => {
+  const lineOf = (): WebSocketLine & { isClosed: boolean; sent: Buffer[] } => Object.assign(Object.create(null), { isClosed: false, sent: [], send(this: { sent: Buffer[] }, bytes: Uint8Array) { this.sent.push(Buffer.from(bytes)) }, close(this: { isClosed: boolean }) { this.isClosed = true } })
+  const [one, other] = ['a', 'b'].map(secret => ({ secret, line: lineOf() }))
+  const machines = new PlayingMachines(['a', 'b'].map(secret => `call:${createHash('sha256').update(secret).digest('hex')}`).join('+'), '')
+  for (const machine of [one!, other!]) {
+    machines.comes(undefined, machine.line)
+    machine.line.onMessage!(Buffer.from(machine.secret))
+  }
+  const say = (machine: typeof one, match: string, here: number): void => machine!.line.onMessage!(Buffer.concat([Uint8Array.of(SAID), toBytes(fromMachine, { kind: 'state', match, seconds: 9, here, isOver: false, back: 0 })]))
+  /** Opens the line that the relay has asked this machine for. */
+  const opens = (machine: typeof one): ReturnType<typeof lineOf> => {
+    const asked = machine!.line.sent.filter(bytes => bytes[0] === GUEST).at(-1)!, near = lineOf()
+    machines.comes(asked.subarray(1).toString('hex'), near)
+    near.onMessage!(Buffer.from(ANSWER))
+    return near
+  }
+  const guest = Object.assign(new Guest(), { setNoDelay() {}, setTimeout() {} })
+  say(one, 'abc-1', 1)
+  say(other, '', 0)
+  machines.take({ url: `/play/abc-1/${'0'.repeat(33)}`, headers: {}, httpVersion: '1.1' } as IncomingMessage, guest as unknown as Socket, Buffer.alloc(0), '')
+  const near = opens(one)
+  for (let i = 0; i < 20; ++i) {
+    await wait(100)
+    say(other, '', 0)
+  }
+  assert.equal(near.isClosed, true)
+  opens(other)
+  say(other, 'abc-1', 1)
+  // It wakes and has not seen yet that they are gone.
+  say(one, 'abc-1', 1)
+  const ordersOf = (machine: typeof one): number => machine!.line.sent.filter(bytes => bytes[0] === SAID).length, had = [one, other].map(ordersOf)
+  machines.save('abc-1')
+  assert.deepEqual([one, other].map((machine, i) => ordersOf(machine) - had[i]!), [0, 1])
+  machines.close()
 })

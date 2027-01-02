@@ -79,7 +79,8 @@ function saysWho(frame: Buffer): boolean {
  */
 export function leadOn(guest: Socket, first: (host: string) => Buffer, next: () => { leads: Leads; isOther: boolean } | null): void {
   const up = new Frames()
-  let far: Far | null = null, isOver = false, isAnswered = false, hasToSay = false, waits: Buffer[] = [], turns: number[] = []
+  // `isNew`: this machine has said nothing to him yet, and may not let him in.
+  let far: Far | null = null, isOver = false, isAnswered = false, isNew = false, hasToSay = false, waits: Buffer[] = [], turns: number[] = []
   const end = (): void => {
     isOver = true
     far?.close()
@@ -90,7 +91,8 @@ export function leadOn(guest: Socket, first: (host: string) => Buffer, next: () 
     if (!to) return end()
     const down = new Frames()
     let head: Buffer | null = Buffer.alloc(0), isGone = false
-    if (to.isOther && isAnswered) {
+    isNew ||= to.isOther
+    if (isNew && isAnswered) {
       hasToSay = true
       waits = []
       guest.write(ANEW)
@@ -109,7 +111,12 @@ export function leadOn(guest: Socket, first: (host: string) => Buffer, next: () 
           head = null
         }
         let isFull = false
-        for (const frame of down.take(bytes)) isFull = !guest.write(frame)
+        for (const frame of down.take(bytes)) {
+          const kind = frame[0]! & 15
+          if (isNew && kind === CLOSE) continue
+          if (kind === BINARY) isNew = false
+          isFull = !guest.write(frame)
+        }
         if (isFull && line.waits) {
           line.waits(true)
           guest.once('drain', () => line.waits!(false))
@@ -120,7 +127,7 @@ export function leadOn(guest: Socket, first: (host: string) => Buffer, next: () 
         isGone = true
         far = null
         // It has sent him away itself, or he has never got through to it.
-        if (down.hasClosed || !isAnswered) return end()
+        if (down.hasClosed && !isNew || !isAnswered) return end()
         const now = performance.now()
         turns = [...turns.filter(at => now - at < WITHIN), now]
         if (turns.length > TIMES) return end()

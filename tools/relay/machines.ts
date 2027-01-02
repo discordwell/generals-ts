@@ -128,7 +128,9 @@ class Machine {
   /** The line of a guest there */
   lead(first: (host: string) => Buffer, from: FromFar): Far {
     const gone = (): void => {
-      if (this.guests.delete(gone)) from.gone()
+      if (!this.guests.delete(gone)) return
+      far.close()
+      from.gone()
     }
     this.guests.add(gone)
     const far = this.way.lead(first, {
@@ -146,9 +148,9 @@ class Machine {
     }
   }
   get isDumb(): boolean { return performance.now() - this.heardAt > DUMB }
-  /** All of its guests are led on. */
+  /** All of its guests are led on. Perhaps it only sleeps: when it wakes their lines are closed, and it sees that nobody is there any more. */
   isGone(): void { for (const gone of [...this.guests]) gone() }
-  get hasGuests(): boolean { return this.guests.size > 0 }
+  get guestsHere(): number { return this.guests.size }
   private hear(bytes: Uint8Array): void {
     this.heardAt = performance.now()
     const said = fromBytes(fromMachine, bytes)
@@ -247,14 +249,16 @@ class Pair {
   }
   /** When both say so the one with the people is right: the other one has had no line, and has not heard yet that they have gone on without it. */
   leads(match: string): Machine | undefined {
-    return this.machines.filter(({ state }) => state?.match === match).sort((a, b) => b.state!.here - a.state!.here)[0]
+    return this.machines.filter(({ state }) => state?.match === match).sort((a, b) => b.guestsHere - a.guestsHere || b.state!.here - a.state!.here)[0]
   }
   /** As long as a machine is there something comes from it many times a second, or each second where it has no guests. */
   look(): void {
-    for (const machine of this.machines) if (machine.hasGuests && machine.isDumb && this.machines.some(other => !other.isDumb)) machine.isGone()
+    for (const machine of this.machines) if (machine.guestsHere > 0 && machine.isDumb && this.machines.some(other => !other.isDumb)) machine.isGone()
   }
-  /** Where a guest goes on whose line to this one has broken off. It says itself when it is gone, and then the other one leads in a moment. */
-  behind(last: Machine): Machine {
+  /** Where a guest of this match goes on whose line to this one has broken off. It says itself when it is gone, and then the other one leads in a moment. Or it lets nobody in, since the first one has only slept and leads still. */
+  behind(match: string, last: Machine): Machine {
+    const lead = this.leads(match)
+    if (lead && !lead.isDumb) return lead
     return last.state && !last.isDumb ? last : this.machines.find(machine => machine !== last && !machine.isQuiet) ?? last
   }
   /**
@@ -493,7 +497,7 @@ export class PlayingMachines implements Machines, Streams {
     const first = (host: string): Buffer => Buffer.concat([Buffer.from(`GET /play/${name} HTTP/${httpVersion}\r\nhost: ${host}\r\n${kept.join('')}x-forwarded-for: ${address}\r\n\r\n`), head])
     let last: Machine | null = null
     leadOn(socket, first, () => {
-      const to = last ? this.pairOf(match!)?.behind(last) : machine, isOther = last !== null && to !== last
+      const to = last ? this.pairOf(match!)?.behind(match!, last) : machine, isOther = last !== null && to !== last
       last = to ?? null
       return to ? { leads: (first, from) => to.lead(first, from), isOther } : null
     })

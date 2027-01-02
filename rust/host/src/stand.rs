@@ -44,7 +44,7 @@ const AGAIN: Duration = Duration::from_secs(30);
 /// For so long at once it hears only the first one.
 const BUSY: Duration = Duration::from_millis(100);
 /// So long a guest waits at the door of a machine that still hears the first one. His relay may have known earlier that that one is gone.
-const WAITS: Duration = Duration::from_millis(500);
+const WAITS: Duration = Duration::from_millis(200);
 
 /// What comes of a match that this machine has and does not lead
 enum Followed {
