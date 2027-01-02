@@ -515,6 +515,15 @@ It has passed when nobody is thrown out without coming back, no two games part, 
 machines against each other, and the time of each frame against the one before. Only what the plan does to somebody is his own affair. `--plant thrown`, `stop` and `bit` put a fault into the evening that it has to find.
 
 In `build/evening/NAME` lie the table, all texts that came up with who has read them, and a picture of each that matters. `--draw N` guests draw with the processor, the others only count what they would draw. Out of the guests' networks no way leads but to the rooms, so nothing of it asks anybody else's machine.
+Where the pages work the match out, somebody who plays on for fifteen seconds without a sum of his game is a fault too, for nobody knows then whether he is in step; a clock that creeps, a frame in three seconds, is one standstill and not three.
+
+`--rooms server` puts the rooms on a machine of their own, where a program plays the match for all ([hosted.md](hosted.md)), and `--rooms https://A,https://B` goes to an evening that stands already with two relays and two such machines ([evening.md](evening.md)). `--crowd 56` has so many more come who have no page
+(`tools/crowd.ts`), so that sixty-four fit on few machines: eight pages take some four processors and 15 GB when none of them draws. They are judged by their letters: two seconds without one, while their line is whole, are a standstill. `--late 180` lets those who watch see the match three minutes late, `--press` has the host press
+his buttons in the middle of it, and for a war there are `--orders` and `--calm`, which puts the guests' troubles into its midst. `--part 1/3` with `--socket` spreads the pages over several machines.
+
+**A rented machine can spoil all of this.** The table says for each one how long work waited there for a processor, and how much of its time the computer below it gave to others (the eighth number in the first line of `/proc/stat`). Above 40 and 2 percent its standstills say nothing for the game, and nothing against it. What is
+taken is seen only while the machine works, and it changes within minutes, so it is measured in the evening itself and not before it.
+
 The page is the one that is handed out: tools see its engine since they write a word into its window before it begins (`hasEyes` in `src/browser/page/engine.ts`). All is in real time: where work waits for a processor for much of the time the table says so, and a standstill may be the machine's.
 
 ## Tried by robots
