@@ -43,13 +43,14 @@ def cannon_yard(b):
 def drop_yard(b): fence(b, [(7.8, -32.7), (-32.6, -32.7), (-32.6, 32.5), (31.3, 32.5), (31.3, -10)], gap=32); lamp(b, -31.6, 31.3, -45)
 
 # ---------------------------------------------------------------- the scaffold: (part, x, y, z), and the plate below it: (part, x, y, height)
-BLOCKS = dict(command=[('BOX02', (-63.9, 56.6), (-41.1, 18), (0, 50.4)), ('BOX71', (-56.7, 44.6), (-67.4, -13.2), (0, 31.2)), ('BOX68', (-56.7, 44.6), (12.5, 66.8), (0, 31.2)), ('BOX04', (11.5, 49.7), (-67, -28.8), (0, 92.1))],
-    barracks=[('BOX11', (-55.8, 57.4), (-44.7, 45.7), (0, 14.8)), ('BOX10', (6, 47.7), (6.7, 38.6), (14.8, 24.3)), ('BOX05', (-43.9, -2), (7.4, 38.4), (14.8, 23.1)), ('BOX04', (-44.9, -1.3), (-36.5, -4.2), (14.8, 23.9))],
-    factory=[('BOX04', (-48.7, 55.5), (-65.1, 5.3), (0, 42.8)), ('BOX05', (-48.9, 55.3), (5, 59.7), (0, 15.9)), ('BOX10', (-28.7, 3.2), (5, 25), (16, 31.1)), ('BOX06', (-38.4, 11), (25, 51.6), (16, 50.7))],
+HUT, SMALL = dict(k=.75, bay=10.4), dict(k=.5, bay=7.6, storey=9.8)          # finer bars for what is small
+BLOCKS = dict(command=[('BOX02', (-63.9, 56.6), (-41.1, 18), (0, 50.4), dict(bay=15)), ('BOX71', (-56.7, 44.6), (-67.4, -13.2), (0, 31.2), dict(bay=15)), ('BOX68', (-56.7, 44.6), (12.5, 66.8), (0, 31.2), dict(bay=15)), ('BOX04', (11.5, 49.7), (-67, -28.8), (0, 92.1))],
+    barracks=[('BOX11', (-55.8, 57.4), (-44.7, 45.7), (0, 14.8), dict(k=.8, bay=13)), ('BOX10', (6, 47.7), (6.7, 38.6), (14.8, 24.3), HUT), ('BOX05', (-43.9, -2), (7.4, 38.4), (14.8, 23.1), HUT), ('BOX04', (-44.9, -1.3), (-36.5, -4.2), (14.8, 23.9), HUT)],
+    factory=[('BOX04', (-48.7, 55.5), (-65.1, 5.3), (0, 42.8)), ('BOX05', (-48.9, 55.3), (5, 59.7), (0, 15.9)), ('BOX10', (-28.7, 3.2), (5, 25), (16, 31.1), HUT), ('BOX06', (-38.4, 11), (25, 51.6), (16, 50.7), HUT)],
     supply=[('BOX02', (-50, 54.6), (-.8, 45.4), (0, 41.1)), ('BOX68', (-39, 43.8), (-59.2, 4.7), (0, 20.4)), ('BOX04', (1.7, 20.6), (-56.8, -35.5), (0, 36.2))],
-    power=[('BOX04', (-25.8, 25), (-31.9, 33), (0, 8.7)), ('BOX06', (-20.9, 7.2), (-11.3, 32.7), (9.1, 28.6)), ('BOX11', (-21.4, 6.4), (-30.8, -16.3), (9.1, 28.5)), ('BOX10', (9.3, 22.7), (15.3, 30.7), (9.1, 16)), ('BOX05', (-20.3, -12.5), (20.9, 29.3), (28.6, 44.1))],
-    patriot=[('BOX01', (-10.2, 21.7), (-18, 12.4), (0, 24.5), dict(bay=40, storey=30, k=1.5))], drop=[('BOX01', (-30.2, 29.7), (-30.8, 30.7), (0, 24.5), dict(bay=30, storey=30, k=1.5))],
-    airfield=[(part, *at, dict(row='dim')) for part, *at in (('BOX02', (-41, 41.1), (8.7, 76.8), (0, 30.5)), ('BOX72', (-113.3, -42.7), (-75.9, 8.5), (0, 30.5)), ('MESH04', (-43, 34), (-72.3, 7.6), (0, 16)), ('BOX68', (34.4, 115.4), (-73.2, 7.6), (0, 16)), ('BOX04', (-88, -61.7), (18.9, 43.1), (0, 69.1)))],
+    power=[('BOX04', (-25.8, 25), (-31.9, 33), (0, 8.7), SMALL), ('BOX06', (-20.9, 7.2), (-11.3, 32.7), (9.1, 28.6), SMALL), ('BOX11', (-21.4, 6.4), (-30.8, -16.3), (9.1, 28.5), SMALL), ('BOX10', (9.3, 22.7), (15.3, 30.7), (9.1, 16), SMALL), ('BOX05', (-20.3, -12.5), (20.9, 29.3), (28.6, 44.1), SMALL)],
+    patriot=[('BOX01', (-10.2, 21.7), (-18, 12.4), (0, 24.5), dict(bay=40, storey=30, k=1.4, every=1, rays=True))], drop=[('BOX01', (-30.2, 29.7), (-30.8, 30.7), (0, 24.5), dict(bay=30, storey=30, k=1.4, every=1))],
+    airfield=[(part, *at, dict(row='dim', bay=16.5)) for part, *at in (('BOX02', (-41, 41.1), (8.7, 76.8), (0, 30.5)), ('BOX72', (-113.3, -42.7), (-75.9, 8.5), (0, 30.5)), ('MESH04', (-43, 34), (-72.3, 7.6), (0, 16)), ('BOX68', (34.4, 115.4), (-73.2, 7.6), (0, 16)), ('BOX04', (-88, -61.7), (18.9, 43.1), (0, 69.1)))],
     strategy=[(f'OBJECT{n}', x, y, (0, 25.1), dict(storey=26)) for n, x, y in (('01', (0, 64.5), (19.2, 41.6)), ('02', (0, 64.5), (-3.5, 19.2)), ('07', (0, 64.5), (-26.3, -3.5)), ('08', (0, 64.5), (-48.7, -26.3)), ('12', (-64.3, 0), (19.2, 41.6)), ('11', (-64.3, 0), (-3.5, 19.2)), ('10', (-64.3, 0), (-26.3, -3.5)), ('09', (-64.3, 0), (-48.7, -26.3)))],
     cannon=[('BOX72', (-.6, 68.5), (-31.8, 35), (.4, 27.4)), ('BOX71', (-56.8, -1), (8.2, 35), (0, 39.1)), ('BOX02', (-56.8, -.9), (-31.8, 8.9), (1.3, 51.7))])
 FAR = dict(command=dict(far=(0, 3)))                        # the command center stands with its tower behind, and one looks at that through two other blocks
@@ -69,7 +70,8 @@ def scaffolds(b, name):
     if name == 'airfield': b.on('MESH02'); tarmac = importlib.import_module('buildings.airfield_usa_plate').tarmac; [b.floor(area_(*x, *y), .24, tarmac, fine=.55) for x, y in (((-77, 20), (-66.9, 4.6)), ((20, 110.6), (-66.9, 4.6)), ((-36.7, 25.9), (4.6, 61.8)))]
     if name == 'cannon':                                                 # its plate with the black shaft
         own = importlib.import_module('buildings.particle_cannon_site').make('whole').pieces
-        for p in own: p.fine *= .6
+        def unlit(paint): return lambda c: (paint(c), setattr(c, 'glow', c.glow * 0))
+        for p in own: p.fine *= .6; p.paint = unlit(p.paint)               # its rings shine in the finished house only: while it is built it has no power
         b.pieces += own
 
 # ---------------------------------------------------------------- where the parts lie before they move: (how far along x, y, z) from where they stand, turned before that by degrees about z, y, x
@@ -124,7 +126,7 @@ REPLACES = {state: models for state, (models, *_) in STATES.items()}
 
 def make(state='barracks_yard', standing=False):
     """standing: as it is in the end, to look at"""
-    name, kind, *winter = state.split('_'); kind = kind.rstrip('0123456789'); lies = STATES[state][1]; b = Site(state, {'yard': BESIDE.get(name, 'BOX09'), 'scaffold': SNOW.get(name, '') if winter else '', 'crane': ''}[kind].split(), keep=['OBJECT01', *['OBJECT01C'] * (name == 'supply')] if kind == 'crane' else [], snow=bool(winter))
+    name, kind, *winter = state.split('_'); kind = kind.rstrip('0123456789'); lies = STATES[state][1]; b = Site(state, {'yard': BESIDE.get(name, 'BOX09'), 'scaffold': SNOW.get(name, '') if winter else '', 'crane': ''}[kind].split(), keep=['OBJECT01', *['OBJECT01C'] * (name == 'supply')] if kind == 'crane' else [], snow=bool(winter)); b.turned(-135 if name in ('command', 'factory') else -45)          # the game's PlacementViewAngle
     if kind == 'yard': b.on('LINE03'); b.hang = 'LINE03', BONE.get(name, (4.92, 2.66, 0)); YARDS[name](b, **(dict(lit=STATES[state][2]) if name == 'patriot' else {})); b.cast or b.casts(area_(-1, 1, -1, 1), (.2, 1))
     elif kind == 'scaffold': scaffolds(b, name); part = BLOCKS[name][0]; b.hang = None; x, y, z = (sum(q) / 2 for q in part[1:4]); x, y, z = v_lean(lying(*lies.get(part[0], ())), np.array([(x, y, z)]))[0]; b.casts(area_(x - 1, x + 1, y - 1, y + 1), (z, z + 1))          # its bars throw no shadow, as the game's do not: it would lie as a net over the house. This one stays below the ground or inside them
     else: x, y, turn, _ = CRANES[name]; stands = at_(x, y, turn); crane(b, stands @ put((0, 0, -21.53 if name == 'airfield' else 0)))          # the airfield's stands deeper, so that it is no higher than the tower
