@@ -8,6 +8,10 @@ import { G, TXTextureClass, TileData, type WorldHeightMap } from '../src/engine/
 type Colour = readonly [red: number, green: number, blue: number]
 /** What the crate is told of a ground of this name whose tile looks like that: its kind, how much of its picture stays, and its rows */
 function told(name: string, colourAt: (column: number, row: number) => Colour): { kind: number; kept: number; rows: number } {
+  const word = wordsOf(name, colourAt)[3]!
+  return { kind: word & 255, kept: (word >> 8 & 255) / 255, rows: word >>> 16 }
+}
+function wordsOf(name: string, colourAt: (column: number, row: number) => Colour): Uint32Array {
   G.TheTerrainTypes = { findTerrain: () => null } as unknown as typeof G.TheTerrainTypes
   const tile = new TileData(), ground = new TXTextureClass()
   for (let at = 0; at < 64 * 64; at++) {
@@ -17,8 +21,7 @@ function told(name: string, colourAt: (column: number, row: number) => Colour): 
   tile.updateMips()
   Object.assign(ground, { name, firstTile: 0, numTiles: 1, width: 1 })
   ground.positionInTexture.x = ground.positionInTexture.y = 4
-  const word = ownGrounds({ m_textureClasses: [ground], m_numTextureClasses: 1, getSourceTile: () => tile } as unknown as WorldHeightMap)[3]!
-  return { kind: word & 255, kept: (word >> 8 & 255) / 255, rows: word >>> 16 }
+  return ownGrounds({ m_textureClasses: [ground], m_numTextureClasses: 1, getSourceTile: () => tile } as unknown as WorldHeightMap)
 }
 /** A colour that is a little lighter here and darker there */
 const grainy = ([red, green, blue]: Colour) => (column: number, row: number): Colour => {
@@ -44,4 +47,13 @@ test('slabs that the rules call rocks are paving, and a heap of stones is gravel
   const stones = grainy([150, 140, 120]), slabs = (column: number, row: number): Colour => (column % 21 < 3 || (row + 7 * Math.floor(column / 21)) % 18 < 3 ? [90, 70, 40] : stones(column, row).map(k => 0.9 * 150 + 0.1 * k) as unknown as Colour)
   assert.equal(told('Rocks', slabs).kind, LAID)
   assert.equal(told('Rocks', stones).kind, KINDS.indexOf('gravel'))
+})
+
+// Over snow and paving that stay the player's own no light came from below, and aircraft were black there.
+test('of each ground the crate knows the middle colour, also where ours does not lie', () => {
+  const snowy = (column: number, row: number): Colour => (Math.floor(column / 8) % 3 === Math.floor(row / 8) % 2 ? [90, 80, 60] : [225, 230, 240])
+  for (const [name, colourAt] of [['Cobble', grainy([140, 140, 140])], ['SnowPatchy', snowy], ['CliffRock', grainy([150, 140, 120])]] as const) {
+    const middle = new Float32Array(wordsOf(name, colourAt).buffer, 16, 3)
+    assert.ok(middle.every(k => k > 0.3 && k < 1), `${name}: ${middle.join()}`)
+  }
 })

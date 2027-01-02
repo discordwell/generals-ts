@@ -268,6 +268,17 @@ mod native {
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::counts;
 
+/// A small picture that is soft between its points and ends at its edges
+pub fn soft([width, height]: [u32; 2], points: &[[u8; 4]]) -> u32 {
+    let texture = create_texture();
+    bind_texture(TEXTURE_2D, texture);
+    tex_storage_2d(TEXTURE_2D, 1, RGBA8, width, height);
+    fill_texture(TEXTURE_2D, 0, 0, 0, 0, width, height, RGBA, UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(points));
+    for (name, value) in [(TEXTURE_MIN_FILTER, LINEAR), (TEXTURE_MAG_FILTER, LINEAR), (TEXTURE_WRAP_S, CLAMP_TO_EDGE), (TEXTURE_WRAP_T, CLAMP_TO_EDGE)] {
+        tex_parameteri(TEXTURE_2D, name, value);
+    }
+    texture
+}
 /// Four fields of numbers that go on with their other side, `size` by `size`, with all smaller levels
 pub fn fields(size: usize, points: &[[u8; 4]]) -> u32 {
     let texture = create_texture();

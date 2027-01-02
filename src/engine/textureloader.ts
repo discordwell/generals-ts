@@ -21,6 +21,7 @@
 // Everything is loaded at once, as in the original without thumbnails: its thread and the queues for it would have nothing to do. Left out with them: thumbnails, and textures of cubes and
 // volumes, and Load_Surface_Immediate, which only Font3D asks for. A file is read once and not twice.
 
+import { RTS } from './basetype.ts'
 import { D3D8, D3DLOCKED_RECT, D3DPOOL_MANAGED, type IDirect3DTexture8 } from './d3d8.ts'
 import {
   BitmapHandlerClass, DX8Wrapper, DX8_ErrorCode, FileFactoryFile, G, Get_Bytes_Per_Pixel, Get_Valid_Texture_Format, Get_WW3D_Format, MissingTexture, WW3D, type TextureClass,
@@ -99,6 +100,25 @@ class Targa_Image {
     image.bpp = Get_Bytes_Per_Pixel(image.format)
     return image
   }
+}
+
+/** Which size a packed picture gets, and how many of its largest levels are left out for it. */
+export function Fit_Compressed(orig_w: number, orig_h: number, orig_mip_count: number): { width: number; height: number; skipped: number } {
+  // Destination size will be the next power of two square from the larger width and height...
+  Validated_Texture_Size(orig_w, orig_h)
+  // If the size doesn't match, try and see if texture reduction would help... (mainly for cases where loaded texture is larger than hardware limit)
+  if (width.value !== orig_w || height.value !== orig_h) {
+    // The first game takes the next smaller level, whatever its shape. In Zero Hour what is longer than eight times its width has nothing in it, so there the stream of a hacker has a wider picture.
+    if (RTS.GENERALS && orig_mip_count > 1) return { width: orig_w, height: orig_h, skipped: 1 }
+    for (let i = 1; i < orig_mip_count; ++i) {
+      const w = Math.max(orig_w >> i, 4)
+      const h = Math.max(orig_h >> i, 4)
+      Validated_Texture_Size(w, h)
+      if (width.value === w && height.value === h) break
+      Validated_Texture_Size(orig_w, orig_h)
+    }
+  }
+  return { width: width.value, height: height.value, skipped: 0 }
 }
 
 /** Figure out correct reduction: as often as asked for, while both sides are longer than the shortest that is allowed, and leave the lowest level. */
@@ -189,22 +209,12 @@ class TextureLoadTaskClass {
     const orig_h = dds_file.Get_Height(0)
     const orig_mip_count = dds_file.Get_Mip_Level_Count()
 
-    // Destination size will be the next power of two square from the larger width and height...
-    Validated_Texture_Size(orig_w, orig_h)
-    // If the size doesn't match, try and see if texture reduction would help... (mainly for cases where loaded texture is larger than hardware limit)
-    if (width.value !== orig_w || height.value !== orig_h) {
-      for (let i = 1; i < orig_mip_count; ++i) {
-        const w = Math.max(orig_w >> i, 4)
-        const h = Math.max(orig_h >> i, 4)
-        Validated_Texture_Size(w, h)
-        if (width.value === w && height.value === h) break
-        Validated_Texture_Size(orig_w, orig_h)
-      }
-    }
-    this.Width = width.value
-    this.Height = height.value
+    const fit = Fit_Compressed(orig_w, orig_h, orig_mip_count)
+    this.Width = fit.width
+    this.Height = fit.height
     this.Format = Get_Valid_Texture_Format(dds_file.Get_Format(), this.Texture.Is_Compression_Allowed())
     this.Set_Reduction(Get_Reduction(orig_w, orig_h, orig_mip_count), orig_mip_count)
+    this.Reduction += fit.skipped
 
     // If texture wants all mip levels, take as many as the file contains (not necessarily all)
     // Otherwise take as many mip levels as the texture wants, not to exceed the count in file...

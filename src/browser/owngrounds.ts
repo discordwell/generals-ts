@@ -193,6 +193,8 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
   classes.forEach((tile, i) => {
     let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : LAID
     const at = 12 * i
+    // Of those that stay the player's own too: what flies over them has light from there (enhance_below.rs).
+    if (tile.positionInTexture.x > 0) numbers.set(lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), [-1, 0, 1])[0], at + 4)
     if (tile.positionInTexture.x > 0 && (SOWN.test(tile.name) || PAVED.test(tile.name))) {
       words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, (kind | (rowsOf(map, tile) || (kind === LAID ? PATCHED : 0)) << 16) >>> 0], at)
       return

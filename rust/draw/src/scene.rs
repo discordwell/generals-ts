@@ -6,6 +6,7 @@ use paint::puff::Kind;
 
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
+use crate::enhance_below;
 use crate::enhance_curves::Bent;
 use crate::enhance_desert;
 use crate::enhance_green::{Green, Hour};
@@ -1087,6 +1088,11 @@ impl Scene {
         // Also before there is one: the shore leaves colours on this unit, and the card draws nobody who looks for numbers there.
         gl::active_texture(gl::TEXTURE0 + shader::PLAYS);
         gl::bind_texture(gl::TEXTURE_2D, self.plays.table.as_ref().map_or(0, |table| table.texture));
+        let ground = self.ground.as_ref().map_or([0; 2], |ground| [ground.below.texture, ground.corners]);
+        for (unit, texture) in [enhance_below::COLOURS, enhance_below::HEIGHTS].into_iter().zip(ground) {
+            gl::active_texture(gl::TEXTURE0 + unit);
+            gl::bind_texture(gl::TEXTURE_2D, texture);
+        }
         self.bind_skin(shader::SHROUD, SHROUD);
     }
 
@@ -1632,6 +1638,8 @@ impl Scene {
             shroud,
             ground: self.ground.as_ref().map_or([0.0; 4], |ground| [ground.head.border as f32, ground.head.cell, ground.head.step, 0.0]),
             lying: enhance_lain::colour(self.ground.as_ref().and_then(|ground| ground.sand)),
+            below_place: self.ground.as_ref().map_or([0.0; 4], |ground| ground.below.place),
+            below_light: self.ground.as_ref().map_or([0.0; 4], |ground| enhance_below::thrown(ground.winter.clear(ground.light()))),
         };
         for (light, to) in lights.iter().zip(picture.lights.chunks_exact_mut(3)) {
             // DX8Wrapper::Set_Light_Environment

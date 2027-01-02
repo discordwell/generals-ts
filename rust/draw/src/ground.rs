@@ -28,6 +28,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use crate::enhance::{Enhance, Without};
+use crate::enhance_below::{self, Below};
 use crate::enhance_desert;
 use crate::enhance_green::{self, Land};
 use crate::enhance_ground::{self, Dust, Evidence, Own};
@@ -271,6 +272,7 @@ pub struct Ground {
     programs: [[[[[Option<Program>; 3]; 2]; 3]; 3]; 3],
     pub own: Own,
     pub winter: Winter,
+    pub below: Below,
     /// The colour of this map's sand, if it has any
     pub sand: Option<Vector>,
     /// `enhance_desert::desert`
@@ -336,6 +338,7 @@ impl Ground {
                 WET => {
                     ground.wet = from.words(ground.heights.len().div_ceil(4))?.iter().flat_map(|word| word.to_le_bytes()).collect();
                     gl::delete_texture(ground.shore);
+                    ground.below.free();
                     ground.shore = enhance_shore::on_card(&ground.wet[..ground.heights.len()], &ground.heights, [ground.head.columns, ground.head.rows]);
                 }
                 _ => return None,
@@ -368,6 +371,7 @@ impl Ground {
             Some(mut old) => {
                 old.holes.clear();
                 old.cold.free();
+                old.below.free();
                 for texture in [old.corners, old.cells, old.stretched.texture, old.shore] {
                     gl::delete_texture(texture);
                 }
@@ -410,6 +414,7 @@ impl Ground {
             programs,
             own,
             winter,
+            below: Below::default(),
             sand: None,
             desert: 0.0,
             sandy: Rc::default(),
@@ -587,7 +592,17 @@ impl Ground {
             }
             self.winter.begin(&self.head, &self.heights, self.sand.map(|_| enhance_desert::Form::new(self.sandy.clone(), self.desert)), snow);
             self.roads.look_again();
+            self.below.free();
         }
+        if self.below.texture == 0 {
+            self.below = self.look_below();
+        }
+    }
+
+    fn look_below(&self) -> Below {
+        let wide = self.head.columns as usize - 1;
+        let is_wet = |cell: usize| self.wet.get(cell + cell / wide).is_some_and(|&wet| wet != 0);
+        Below::of(|cell| if is_wet(cell) { Some(enhance_below::WATER) } else { self.own.colour(upper_class(&self.own_cells[cell])) }, &self.head)
     }
 
     /// Between four corners, at a place of the map

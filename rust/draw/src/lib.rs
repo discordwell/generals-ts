@@ -4,6 +4,7 @@
 pub mod band;
 pub mod effects;
 pub mod enhance;
+pub mod enhance_below;
 pub mod enhance_curves;
 pub mod enhance_desert;
 pub mod enhance_drive;

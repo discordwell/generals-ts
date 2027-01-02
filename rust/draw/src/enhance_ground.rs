@@ -327,6 +327,11 @@ impl Own {
         (left + column * CELL % size) | (top + size - CELL - row * CELL % size) << 16
     }
 
+    /// The middle of all its points, if the page has said it
+    pub fn colour(&self, number: u32) -> Option<[f32; 3]> {
+        self.class(number).map(|class| class.middle).filter(|&middle| middle != [0.0; 3])
+    }
+
     /// The class of the tile that lies at this point of the texture, 0 if it is none
     pub fn class_at(&self, column: u32, row: u32) -> u32 {
         self.whose.get((row / SQUARE * ACROSS + column / SQUARE) as usize).map_or(0, |&class| class as u32)

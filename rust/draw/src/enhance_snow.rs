@@ -92,30 +92,7 @@ impl Cold {
         const STEP: usize = 4;
         let size = [columns, rows].map(|count| (count as usize).div_ceil(STEP));
         let points: Vec<[u8; 4]> = (0..size[0] * size[1]).map(|at| [snowy[STEP * (at / size[0]) * columns as usize + STEP * (at % size[0])]; 4]).collect();
-        let texture = gl::create_texture();
-        gl::bind_texture(gl::TEXTURE_2D, texture);
-        gl::tex_storage_2d(gl::TEXTURE_2D, 1, gl::RGBA8, size[0] as u32, size[1] as u32);
-        gl::fill_texture(
-            gl::TEXTURE_2D,
-            0,
-            0,
-            0,
-            0,
-            size[0] as u32,
-            size[1] as u32,
-            gl::RGBA,
-            gl::UNSIGNED_BYTE,
-            points.as_ptr().cast(),
-            size_of_val(&points[..]),
-        );
-        for (name, value) in [
-            (gl::TEXTURE_MIN_FILTER, gl::LINEAR),
-            (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
-            (gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE),
-            (gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE),
-        ] {
-            gl::tex_parameteri(gl::TEXTURE_2D, name, value);
-        }
+        let texture = gl::soft(size.map(|size| size as u32), &points);
         // The first corner lies in the middle of the first texel.
         let [wide, high] = size.map(|size| 1.0 / (STEP * size) as f32);
         let first = border as f32 + 0.5 * STEP as f32;

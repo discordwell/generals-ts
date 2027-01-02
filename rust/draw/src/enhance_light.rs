@@ -1035,6 +1035,9 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
   }
   // What is turned to the sun is a little brighter than it was, what is turned away a little darker.
   there *= .8 + .45 * max(dot(n, suns[set].xyz), 0.);
+  // enhance_below.rs
+  light += below * max(-n.z, 0.);
+  there += below * min(max(-uneven.z, 0.), max(-3. * n.z, 0.));
   // As bright as the original on average, also where that is as bright as it can get
   light = colour.rgb * light + sum;
   return clamp(light, 0., 1.) * (colour.rgb * there + sum) / max(light, .004);

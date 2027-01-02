@@ -1,6 +1,7 @@
 //! The programs of the graphics card. They compute what the fixed functions of Direct3D 8 do with the states that the game sets (src/browser/d3d8shaders.ts writes the same formulas for each state), but find
 //! place, turn and bones by themselves, for thousands of units in one call.
 
+use crate::enhance_below;
 use crate::enhance_drive;
 use crate::enhance_lain;
 use crate::enhance_light;
@@ -120,6 +121,9 @@ pub struct Picture {
     pub ground: [f32; 4],
     /// The colour of the sand that lies on things: enhance_lain.rs
     pub lying: [f32; 4],
+    /// Where the colours of the ground are, and how much light it throws up: enhance_below.rs
+    pub below_place: [f32; 4],
+    pub below_light: [f32; 4],
 }
 
 macro_rules! block {
@@ -127,7 +131,7 @@ macro_rules! block {
         "layout(std140) uniform Picture {
   vec4 camera[4]; vec4 screen; vec4 eye; vec4 right; vec4 up;
   vec4 suns[21]; vec4 houses[96]; vec4 lights[192];
-  vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground; vec4 lying;
+  vec4 shade; vec4 sunPlace; vec4 shroudPlace; vec4 ground; vec4 lying; vec4 belowPlace; vec4 belowLight;
 };
 // The same steps in the same order as in src/browser/d3d8shaders.ts, so that what lies on something that this one has drawn has the same depth.
 vec4 seen(vec3 spot) {
@@ -284,6 +288,7 @@ void main() {
   turned = n;
   tinted = vec4(tint, sized);
   lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, now4.z); // LIT
+  below = fromBelow(spot);
 #else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
   uint strongest = now4.z;
@@ -468,6 +473,7 @@ flat VARYING uvec2 lamps;
 VARYING vec3 under;
 VARYING vec3 own;
 flat VARYING vec4 tinted; // and how bright its size makes it
+VARYING vec3 below; // enhance_below.rs
 #else
 VARYING vec3 paint;
 #endif
@@ -616,7 +622,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );
     gl::use_program(number);
-    for (unit, name) in (0..).zip(SAMPLERS).chain([(WALLS, "walls")]) {
+    for (unit, name) in (0..).zip(SAMPLERS).chain([(WALLS, "walls"), (enhance_below::COLOURS, "belowColours"), (enhance_below::HEIGHTS, "belowHeights")]) {
         let place = gl::uniform(number, name);
         if place >= 0 {
             gl::uniform1i(place, unit as i32);
@@ -635,7 +641,7 @@ pub fn unit_program(traits: Traits) -> Program {
     let between = |way: &str| BETWEEN.replace("VARYING", way);
     build(
         traits,
-        &format!("{}{WHERE}{HEAT}{UNIT}", between("out"))
+        &format!("{}{WHERE}{HEAT}{}{UNIT}", between("out"), if traits.0 & EACH_POINT != 0 { enhance_below::VERTEX } else { "" })
             .replace("NOWHERE", IN_FRONT_OF_NOTHING)
             .replace("LAIN", enhance_lain::VERTEX)
             .replace("OF_ARMY", enhance_light::OF_ARMY),
