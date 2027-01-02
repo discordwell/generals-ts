@@ -14,6 +14,21 @@ A computer player can be Easy, Medium, Hard or Brutal. What makes one stronger i
 - **The sight:** these scripts ask what an enemy has and how much of it stands in a place, and their superweapons and generals' powers go to where his buildings are worth the most, all without a look through the fog. By the rules Optimized with more than eight players their armies go only for what they have seen; what the scripts ask stays.
 - **Brutal** is not the original's. Only the engine in Rust has it, by the rules Optimized (`rust/computer/src/brutal.rs`); anywhere else it plays like Hard and is given what Hard is given, and whoever chooses it there reads so.
 
+## How much stronger each one is
+
+Won of 100, by the rules Optimized, on 2 January 2027 at `5a0473899`, before repairs number 11. Behind each number stands how far it may be off by chance: in two of three cases it is less.
+
+| | One against one | In wars of sixteen, eight of each level |
+|---|---:|---:|
+| **Hard against Medium** | 97 ± 1 (278:5, 5 open after an hour) | 77 ± 4 (99:29) |
+| **Medium against Easy** | 99 ± 1 (285:2, 1 open) | 95 ± 2 (122:6) |
+
+- **One against one:** all twelve armies against all twelve on twelve maps for two, both seats, 288 battles each. Hard has won after 14 minutes in the middle, Medium after 9. Every army wins at least 21 of its 24 battles, and on every map too the higher level is far ahead.
+  `node judge/levels.ts GAME --levels HM --maps 12 --games 2`
+- **In wars of sixteen** everybody is against everybody, so one level cannot beat the other: each army is there twice, once for each level, and the one of the two that lives longer has won, or that has more when 40 minutes are over. 16 wars each on two of our maps, all twelve armies. Alive at the end were 60 of 128 Hard ones and 13 Medium ones, and 51 Medium ones and no Easy one.
+  Between Hard and Medium less is settled there than in a duel, since a strong neighbour counts as much as one's own level. `node judge/melee.ts GAME --map Reedwater --count 16 --levels HM --sides 2,2,3,3,4,4 --seeds 1-8 --minutes 40 --pairs -- deal=yes steps=30`
+- **In wars of 64,** 32 of each, it goes the same way: of two such wars 59 Hard ones and 46 Medium ones lived after ten minutes, 51 and 15 after twenty, 35 and 2 after thirty.
+
 # Brutal
 
 ## What it may, and what not
@@ -211,7 +226,7 @@ In the first table both rows take their wells as soon as they can. On the open m
 
 Brutal thinks once a second, each at a moment of its own. Among two and eight most of it is choosing what to buy, and among 64 two fifths of it is looking at who can be seen. What is added to it may not make 64 of them dearer than 64 of Hard.
 
-With the three plain armies, 90 battles each, on the first five maps: Brutal against Medium 61:25 (America 13:14), Hard against Medium 89:1, Medium against Easy 90:0.
+With the three plain armies, 90 battles on the first five maps, Brutal won 61:25 against Medium (America 13:14).
 
 In games of sixteen, eight of each level, each against all, it is much weaker than Hard. Sixteen games on four maps, on beginnings by which nothing had been chosen; of 128 of each level were alive after
 
