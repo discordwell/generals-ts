@@ -91,7 +91,7 @@ function packOfPage(): PackPage | null {
   return address !== '' ? new PackPage(address) : words.get('pack') === 'mine' ? ownPack() : null
 }
 function ownPack(): OwnPack {
-  const own = new OwnPack()
+  const own = new OwnPack(() => finder.games)
   own.onShown = () => {
     packFile = null
     showPack()

@@ -10,6 +10,8 @@ import type { MapData, Thing } from '../src/editor/map.ts'
 import { readMap, writeMap } from '../src/editor/mapfile.ts'
 import { startMap } from '../src/editor/start.ts'
 import { type GameMap, readMap as readFile } from '../src/formats/map.ts'
+import { printArchive, theirsIn } from '../src/browser/page/edit/theirprints.ts'
+import type { Files } from '../src/packs/pack.ts'
 import { Chance } from '../tools/maps/shape.ts'
 
 const fileOf = (name: string): Uint8Array => readFileSync(new URL(`../maps/${name}/${name}.map`, import.meta.url))
@@ -69,4 +71,27 @@ test('a map with nothing on it is known by its words', () => {
 test('a map of ours or one that somebody begins anew is never stopped', () => {
   for (const name of ['Cinder Lake', 'Meridian', 'Lantern City']) assert.deepEqual(behind(readFile(fileOf(name))), [], name)
   for (const seed of [1, 2, 3, 4]) for (const hills of [0, 0.5, 1] as const) assert.deepEqual(behind(readFile(writeMap(fresh(seed, hills)))), [], `${seed} ${hills}`)
+})
+
+/** An archive as the game has them, with files of these names */
+function archive(files: readonly (readonly [name: string, bytes: Uint8Array])[]): Blob {
+  const text = new TextEncoder(), heads = files.reduce((sum, [name]) => sum + 9 + name.length, 16), head = new DataView(new ArrayBuffer(heads))
+  new Uint8Array(head.buffer).set(text.encode('BIGF'))
+  head.setUint32(8, files.length)
+  let at = 16, from = heads
+  for (const [name, { length }] of files) {
+    head.setUint32(at, from)
+    head.setUint32(at + 4, length)
+    new Uint8Array(head.buffer).set(text.encode(name), at + 8)
+    at += 9 + name.length
+    from += length
+  }
+  return new Blob([head.buffer, ...files.map(([, bytes]) => bytes as Uint8Array<ArrayBuffer>)])
+}
+test('a pack that somebody has put together by hand is told which of its maps are the game\'s', async () => {
+  const source = archive([['maps\\reedwater\\reedwater.map', fileOf('Reedwater')], ['maps\\reedwater\\map.str', new Uint8Array(9)], ['maps\\whitehorn\\whitehorn.map', fileOf('Whitehorn')]])
+  const all = new TheirMaps(await printArchive({ path: 'Maps.big', size: source.size, time: 0, source: source as File }, 'generals'))
+  const maps = new Map([['Mine/Mine.map', writeMap(fresh(5, 0.5))], ['Ford/Ford.map', fileOf('Reedwater')], ['Ford/map.str', new Uint8Array(4)]] as const)
+  const said = await theirsIn(maps as Files, async map => all.behind(printOf(readFile(map))))
+  assert.deepEqual(said.map(({ file, text }) => [file, /"reedwater" from Generals/.test(text)]), [['maps/Ford/Ford.map', true]])
 })

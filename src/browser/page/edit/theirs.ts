@@ -1,7 +1,8 @@
 // The page's side of alikeworker.ts
 
 import type { Games } from '../folders.ts'
-import type { FromAlike, TheirMap, ToAlike } from './alikeworker.ts'
+import type { FromAlike, ToAlike } from './alikeworker.ts'
+import type { TheirMap } from './theirprints.ts'
 
 /** The name of the script of alikeworker.ts */
 declare const ALIKE: string

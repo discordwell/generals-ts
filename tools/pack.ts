@@ -8,12 +8,15 @@
  *                                                    pack and put with --game GAME write into the file what the names in rules and events mean: then whoever has the game in another language can play it too
  *   node tools/pack.ts unpack FILE FOLDER            the folder again, which must not be there yet
  */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, openAsBlob, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { sha256 } from '../src/formats/sha256.ts'
 import { readShelf, SHELF, shelve, weightOf } from '../src/packs/address.ts'
 import { brandIn } from '../src/packs/brand.ts'
+import { TheirMaps, printOf } from '../src/editor/alike.ts'
+import { readMap } from '../src/formats/map.ts'
+import { printArchive, theirsIn } from '../src/browser/page/edit/theirprints.ts'
 import { type Files, LARGEST, NAMES, namesFile, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
 
 /** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
@@ -48,6 +51,16 @@ async function withNames(files: Files, game: string, generals: boolean): Promise
   return mistakes.length > 0 ? null : own.set(NAMES, namesFile(names))
 }
 
+/** The maps in it that are the game's: nobody gives those to others (docs/campaigns.md). */
+async function whose(files: Files, game: string): Promise<Said[]> {
+  const maps = new Map([...files].flatMap(([path, bytes]) => /^maps\/.*\.map$/i.test(path) ? [[path.slice('maps/'.length), bytes]] : []))
+  if (maps.size === 0) return []
+  const archives = readdirSync(game, { recursive: true, encoding: 'utf8' }).filter(path => /(^|[\\/])maps(zh)?\.big$/i.test(path))
+  const prints = await Promise.all(archives.map(async path => printArchive({ path, size: statSync(join(game, path)).size, time: 0, source: await openAsBlob(join(game, path)) as File }, /zh\.big$/i.test(path) ? 'zeroHour' : 'generals')))
+  const theirs = new TheirMaps(prints.flat())
+  return theirsIn(maps, async map => theirs.behind(printOf(readMap(map))))
+}
+
 const shown = ({ file, line, text }: Said, kind = ''): string => `${file}:${line}: ${kind}${text}`
 
 async function check(path: string, game: string | undefined, generals: boolean): Promise<boolean> {
@@ -66,7 +79,9 @@ async function check(path: string, game: string | undefined, generals: boolean):
   const mark = { address: '', version: pack.version, sum: sumOf(files) }, set = compile(pack.set, { mark, files: new Set(pack.assets.keys()), names: pack.names }), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
   for (const word of set.mistakes) console.error(shown(inFile(word)))
   for (const word of set.notes) console.error(shown(inFile(word), 'note: '))
-  if (set.mistakes.length > 0) return false
+  const kept = await whose(files, game)
+  for (const said of kept) console.error(shown(said))
+  if (set.mistakes.length > 0 || kept.length > 0) return false
   const refused = set.list === '' ? null : whyNot(set.list)
   if (refused !== null) throw new Error(`nobody else would take it: ${refused}`)
   for (const { title, sides, what } of differences(set.list || 'B1**')) console.log(`  ${title}${sides.length === 0 ? '' : ` (${sides.join(', ')})`}: ${what.join(', ')}`)
@@ -79,7 +94,7 @@ async function main(): Promise<void> {
   const end = (isFine: boolean): void => void (process.exitCode = isFine ? 0 : 1)
   if (what === 'check' && from) end(await check(from, to, generals))
   else if (what === 'pack' && from) {
-    const all = filesOf(from), { mistakes } = openPack(all), files = game === undefined || mistakes.length > 0 ? all : await withNames(all, game, generals)
+    const all = filesOf(from), { mistakes: wrong } = openPack(all), mistakes = [...wrong, ...game === undefined ? [] : await whose(all, game)], files = game === undefined || mistakes.length > 0 ? all : await withNames(all, game, generals)
     for (const said of mistakes) console.error(shown(said))
     if (files === null) return void end(false)
     if (mistakes.length === 0) {
@@ -89,7 +104,7 @@ async function main(): Promise<void> {
     }
     end(mistakes.length === 0)
   } else if (what === 'put' && from && to) {
-    const all = filesOf(from), { pack, mistakes } = openPack(all), said: Said[] = [...mistakes], at = join(to, SHELF), files = game === undefined || !pack ? all : await withNames(all, game, generals)
+    const all = filesOf(from), { pack, mistakes } = openPack(all), said: Said[] = [...mistakes, ...game === undefined ? [] : await whose(all, game)], at = join(to, SHELF), files = game === undefined || !pack ? all : await withNames(all, game, generals)
     if (files === null) return void end(false)
     const brand = pack && brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message }))
     for (const one of said) console.error(shown(one))

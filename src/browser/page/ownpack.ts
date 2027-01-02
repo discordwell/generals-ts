@@ -2,9 +2,12 @@
 // each time he presses Play, and what is wrong with it stands there by file and line. Nothing of it leaves his machine but to those who come into his room.
 
 import { brandIn } from '../../packs/brand.ts'
-import { LARGEST, openPack, packFile, type Said, sumOf, unpackFile } from '../../packs/pack.ts'
+import { LARGEST, openPack, type Pack, packFile, type Said, sumOf, unpackFile } from '../../packs/pack.ts'
 import { PackPage } from './brand.ts'
+import { Theirs } from './edit/theirs.ts'
+import { theirsIn } from './edit/theirprints.ts'
 import { button } from './fault.ts'
+import type { Games } from './folders.ts'
 import { showSaid } from './sets.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -64,11 +67,18 @@ export function dropped(items: readonly DataTransferItem[]): Promise<Source | nu
 
 export class OwnPack extends PackPage {
   private source: Source | null = null
-  /** It is tried out of the editor, and cannot go out to others: so the game has no rooms. */
+  /** A map in it is one of the game's, and cannot go out to others. A room would give it to everybody, so the game has none. */
   staysHere = false
+  /** The editor has said so of the one that is tried. */
+  private isTheirs = false
+  private declare readonly games: () => Games
+  private theirs: Theirs | null = null
   /** The page shows it: main.ts */
   onShown = (): void => {}
-  constructor() { super('mine') }
+  constructor(games: () => Games) {
+    super('mine')
+    this.games = games
+  }
   override async open(shown: () => void): Promise<void> {
     await null // The page is not whole yet.
     shown()
@@ -76,7 +86,7 @@ export class OwnPack extends PackPage {
 
   async take(source: Source, staysHere = false): Promise<void> {
     this.source = source
-    this.staysHere = staysHere
+    this.staysHere = this.isTheirs = staysHere
     await this.read(true)
   }
   /** Null when it cannot be played, and then he reads why. */
@@ -91,6 +101,9 @@ export class OwnPack extends PackPage {
       if (pack) {
         const brand = brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message })), file = packFile(files)
         ;({ name } = pack)
+        const kept = this.isTheirs ? [] : await this.whose(pack)
+        said.push(...kept)
+        this.staysHere = this.isTheirs || kept.length > 0
         this.version = { version: pack.version, file: '', size: file.length, sum: sumOf(files) }
         this.shelf = { name, author: pack.author, says: pack.says, for: pack.for, on: pack.on, colors: brand.colors, logo: null, title: null, versions: [this.version] }
         this.pictures = { logo: pack.assets.get(brand.logo) ?? null, title: pack.assets.get(brand.title) ?? null }
@@ -104,6 +117,17 @@ export class OwnPack extends PackPage {
     }
     showSaid(name, why, said)
     return null
+  }
+
+  /** Of the maps in it those that are the game's, as far as his own copy says. The first time it takes some seconds. */
+  private async whose({ maps }: Pack): Promise<Said[]> {
+    const games = this.games()
+    if (!games.generals || ![...maps.keys()].some(path => /\.map$/i.test(path))) return []
+    const theirs = this.theirs ??= new Theirs(games)
+    return theirsIn(maps, map => theirs.behind(map)).catch(error => {
+      console.warn('Nobody has compared its maps with those of the game.', error)
+      return []
+    })
   }
 
   private pick(isFolder: boolean): HTMLInputElement {

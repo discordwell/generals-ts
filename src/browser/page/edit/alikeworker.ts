@@ -3,15 +3,13 @@
 import { type Print, printOf, TheirMaps } from '../../../editor/alike.ts'
 import { readMap } from '../../../formats/map.ts'
 import type { Game, GameFile, Games } from '../folders.ts'
-import { isOwn, tableOf } from '../mods.ts'
+import { isOwn } from '../mods.ts'
+import { type Printed, printArchive, type TheirMap } from './theirprints.ts'
 
-/** A map of the game by its folder */
-export interface TheirMap { readonly game: Game; readonly folder: string }
 /** First the player's games, and then maps as their files are. What is on `besides` too does not count. */
 export type ToAlike = { games: Games } | { id: number; map: Uint8Array; besides: Uint8Array | null }
 export type FromAlike = { id: number; behind: TheirMap[] } | { id: number; why: string }
 
-type Printed = TheirMap & { readonly print: Print }
 /** Another number, and the prints that lie there are made anew. */
 const FORM = 1
 
@@ -25,20 +23,10 @@ async function store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return (await done(request)).transaction('archives', mode).objectStore('archives')
 }
 
-async function pieceOf({ path, source }: GameFile, from: number, size: number): Promise<Uint8Array> {
-  const to = from + size
-  if (typeof source !== 'string') return new Uint8Array(await source.slice(from, to).arrayBuffer())
-  const answer = await fetch(`${source}?${from}-${to}`)
-  if (!answer.ok) throw new Error(`${path}: status ${answer.status}`)
-  return new Uint8Array(await answer.arrayBuffer())
-}
 async function printsOf(archive: GameFile, game: Game): Promise<Printed[]> {
   const key = [FORM, game, archive.path, archive.size, archive.time], kept = await store('readonly').then(all => done(all.get(key) as IDBRequest<Printed[] | undefined>)).catch(() => undefined)
   if (kept) return kept
-  const made: Printed[] = []
-  for (const { name, offset, size } of await tableOf(archive) ?? []) {
-    if (/\.map$/i.test(name)) made.push({ game, folder: name.split('\\').at(-2) ?? '', print: printOf(readMap(await pieceOf(archive, offset, size))) })
-  }
+  const made = await printArchive(archive, game)
   // A private window keeps nothing, and then they are made each time.
   await store('readwrite').then(all => done(all.put(made, key))).catch(console.warn)
   return made
