@@ -345,8 +345,10 @@ export const complained: Scenes = {
     const car = strong(put(me, kind, 0, 0, 0)), plane = strong(put(enemy, copter(), 0, 200))
     for (let i = 0; i < 3; i++) car.getContain()!.addToContain(put(me, unit(t => kindOf(t, K.KINDOF_INFANTRY) && weaponsOf(t).some(weapon => isAgainst(weapon, Anti.WEAPON_ANTI_AIRBORNE_VEHICLE))), -90, -90))
     run(60)
+    // The aircraft has shot at it, and it has turned against that one by itself: it looks aside again when the order comes.
+    const from = Math.fround(Math.atan2(plane.getPosition()!.y - car.getPosition()!.y, plane.getPosition()!.x - car.getPosition()!.x) - Math.PI / 2)
+    car.setOrientation(from)
     attack(car, plane)
-    const from = car.getOrientation()
     let turned = 0
     run(200, () => {
       turned = max(turned, abs(car.getOrientation() - from))
