@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { type BrowserContext, chromium, firefox, type Page, webkit, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../src/engine/large.ts'
+import type { GuestMatch } from '../../src/guest/match.ts'
 import { SLOTS } from '../../src/net/protocol.ts'
 import { makeEyes, type Eyes } from '../eyes.ts'
 import { Robot, type Seat } from '../robot.ts'
@@ -49,6 +50,8 @@ export interface GuestOptions extends Guest {
   flips: number[]
   /** He is thrown out so many seconds after the start, and does not come back: a fault that has to be found. */
   thrown: number | null
+  /** He opens the link so many times more, each time when he has been in the match for a while. */
+  often: number
 }
 
 export type Saying = { at: number } & (
@@ -104,6 +107,8 @@ class Enough extends Error {}
 const WIDTH = 800, HEIGHT = 600
 /** Bytes that one notices on a thin line */
 const FETCHED = 30_000
+/** Milliseconds that somebody is in a match before he opens its link again (--often) */
+const LOOKS = 15_000
 /** Texts that somebody has to read come with a picture: those of the page, of boxes, of the window for who is gone, and the lines of the game and of the room. */
 const IMPORTANT = /^(page, |message|line of)|Box\.wnd|Disconnect/
 const MOST_PICTURES = 80
@@ -460,6 +465,20 @@ class Visitor {
     if (await line.waitFor({ timeout }).then(() => true, () => false)) say({ kind: 'did', what: `reads: ${(await this.page!.locator('.shield').innerText()).replaceAll('\n', ' ')}` })
   }
 
+  private comesAgain = 0
+  private isInSince = 0
+  /** Whether he sees the match at all hangs on what comes first when he opens the link, in milliseconds. So he does it again and again, every second time as somebody whom nobody knows. */
+  private async openAgain(): Promise<void> {
+    this.isInSince ||= Date.now()
+    if (Date.now() - this.isInSince < LOOKS) return
+    this.isInSince = 0
+    const ran = await this.ask(() => (self as unknown as { guest?: GuestMatch }).guest?.letters?.ran ?? 0, null), all = await this.ask(() => Engine.G.TheNetwork?.getLastFrame() ?? 0, null)
+    const isIn = ran > 0 && Math.abs(all - ran) < 90
+    say({ kind: isIn ? 'did' : 'trouble', what: isIn ? `sees the match, and opens the link again, for the ${++this.comesAgain}. time` : `thrown out: sees a dead picture, with ${all} frames and ${ran} of them out of letters` })
+    if (!isIn) this.comesAgain++
+    if (this.comesAgain % 2 === 0) await this.page!.evaluate(() => localStorage.clear())
+    await this.visit(this.options.link)
+  }
   private async during(news: News, isWatching: boolean): Promise<void> {
     const { number, matches, flips, thrown } = this.options, { game, frame, closed } = news, second = frame / 30
     if (news.end !== '' && this.ended !== news.end) {
@@ -489,6 +508,7 @@ class Visitor {
         return this.leave()
       }
     }
+    if (isWatching && this.comesAgain < this.options.often) return this.openAgain()
     if (isWatching || closed - frame > 90) return
     const length = (matches[game - 1] ?? 3) * 60
     // One after the other gives up, and the host is left.

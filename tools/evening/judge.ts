@@ -259,6 +259,7 @@ export function faultsOf(evening: Evening): Fault[] {
     const texts = of(came, 'text')
     const parted = texts.find(({ text }) => text.text.startsWith('Your game went another way'))
     if (parted) fault('parted', `reads "${parted.text.text}"`)
+    if (texts.some(({ text }) => text.text.includes('The match goes on without this page'))) fault('thrown out', 'looks at a dead picture: "The match goes on without this page."')
     for (const { text } of texts) if (text.where === 'one click') fault('thrown out', `would have been out by one click: ${text.text}`)
     const stopped = texts.find(({ text }) => /stopped with an error|does not start|Cannot read/.test(text.text))
     if (stopped) fault('stopped', `reads "${stopped.text.text}"`)

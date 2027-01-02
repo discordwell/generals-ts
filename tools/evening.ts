@@ -31,6 +31,7 @@
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Player 3>Remove@70' in the list of players, with the names as they stand there. More than once for several
 //   --moves 'name@90' so many seconds after it the first guest's computer is gone, and he comes from another one: with his name, which the host has to confirm, or with his 'own link'
 //   --leave 90        so many seconds after it he goes for good, and somebody else is the host
+//   --often 10        whoever comes late into the match opens the link so many times more, each time when he has seen it for a while, and a dead picture is a fault. With --rooms server or page
 //   --late 60         those who watch, and whoever has lost where a machine plays, see the match so many seconds later
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
 //   --judge           only judges what lies in that folder
@@ -61,7 +62,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '1' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, orders: { type: 'string', default: '0' }, calm: { type: 'string', default: '0' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, orders: { type: 'string', default: '0' }, calm: { type: 'string', default: '0' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, often: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -254,7 +255,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: isServer && plant !== 'over', late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer || isRelay ? map : MAP, isHosted: isServer && plant !== 'over', late: Number(values.late), often: guest.comes === null ? Number(values.often) : 0, isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
         door: line < 0 ? null : { names: standing.length > 0 ? standing.map(({ hostname }, i): [string, string] => [hostname, `${network.address(line)}:${ports[i]}`]) : [[NAME, `${network.address(line)}:${GUESTS_PORT}`]], key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: number !== 1 ? [] : plant === 'bit' ? [50] : plant === 'over' ? [50, 75] : [], thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
