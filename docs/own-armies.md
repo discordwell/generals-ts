@@ -149,6 +149,18 @@ Everything else is the one table above, which is the same for all. In this order
 of his own. In China 3, which is narrow, he begins on the other side of the first one's base, near the town. In China 2 his place decides: three robots with the third one's base behind the other two won after 80,486 frames, and with it to the west, where two of the enemies come together, they had lost nearly everything after 120,000. All five were won so by three
 robots on Normal, after 59,591, 80,486, 22,978, 58,589 and 101,182 frames, and nobody was without an army at any time.
 
+**What China's five say of their player,** as an example of the table above:
+
+| Mission | For each | By what all have together | To one of them | The first one's alone |
+|---|---|---|---|---|
+| 1 | money by how hard it is | lost when nobody has anything left | the listening posts, as one team | |
+| 2 | money, rank, two sciences | what the four enemies send: against so many men, tanks, cannons, buildings of all of you | the guards of each post that is freed; what flies in after twelve minutes; on Easy and Normal somebody who builds, whenever one of you has lost one | the base in the middle. The plant beside it belongs to none of you, and the mission is lost for all when it falls |
+| 3 | money | lost when nobody has anything left; five tanks, five men or four aircraft of all of you call out those who hunt them | on Easy four tanks, one after the other | |
+| 4 | money, on Easy and Normal mines, the shells for the nuclear cannons: each command center researches them, since the map gives the button to all | lost when so many of a wave get through | | the base with which it begins |
+| 5 | money | two silos, a third one and an Internet Center each call out an answer, and so do three units near a base | pilots who are freed | the radar. The others research theirs for 500 |
+
+So three small armies meet what one large one meets: whoever has the third silo of all brings the answer on all.
+
 ## In the engines
 
 `src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Whether two belong together the containers ask `areTogether`, and the tunnels lie with the first of the party (`keeperOfTunnels`). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
