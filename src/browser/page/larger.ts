@@ -1,6 +1,7 @@
 // One of the workers that have larger pictures in the place of the game's: from the set of enlarged pictures on the net (art.ts), and what is not in it or does not come it makes itself, on the player's machine and for him alone.
 // What it has made it keeps in the browser's storage, so it is made once. src/browser/larger.ts asks.
 
+import { giveBack } from '../../engine/giveback.ts'
 import type { ArtPicture } from '../artform.ts'
 import { isLayer, pointsOf, putMark, takeMark, withColour } from '../artpoints.ts'
 import { apart, cutsOf, type Sheet, together } from '../cuts.ts'
@@ -60,14 +61,14 @@ link.on<Tools>('tools', given => {
 })
 link.on<ToLarger['ask']>('ask', order => void answer(order).catch(failed(order.id)))
 link.on<ToLarger['simplify']>('simplify', ({ id, words }) => void (program ??= start()).then(crate => {
-  put(crate, new Uint8Array(words))
+  move(crate, new Uint8Array(words))
   const less = taken(crate, crate.simplify_own())
   send('simpler', { id, words: less.buffer }, [less.buffer])
 }).catch(error => {
   console.warn('A model is not simplified here:', error)
   send('simpler', { id, words: new ArrayBuffer(0) })
 }))
-link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
+link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id)).then(() => giveBack(letter.points))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {
   if (order.kind === Kind.BAR) return send('missing', order.id)
@@ -97,7 +98,7 @@ function unpack(picture: ArtPicture, { colour, format }: ToLarger['ask']): Promi
   const next = lastUnpacked.then(async () => {
     const crate = await (program ??= start()), { width, height } = picture, points = await pointsOf(picture)
     if (colour) withColour(points, colour)
-    put(crate, new Uint8Array(points.buffer))
+    move(crate, new Uint8Array(points.buffer))
     return { width, height, format, bytes: taken(crate, crate.pack_picture(width, height, formOf(format))) }
   }).catch(error => (console.warn('A picture of the set cannot be read:', error), null))
   lastUnpacked = next
@@ -129,7 +130,7 @@ async function make(letter: ToLarger['make']): Promise<void> {
   if (kept) return hand(order.id, kept)
   const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
   const pack = (points: Uint8Array): Uint8Array<ArrayBuffer> => {
-    put(crate, points)
+    move(crate, points)
     return taken(crate, crate.pack_picture(scale * width, scale * height, form))
   }
   let bytes: Uint8Array<ArrayBuffer>
@@ -137,6 +138,7 @@ async function make(letter: ToLarger['make']): Promise<void> {
   else if (cuts.length > 0) {
     const { sheet, places } = apart(own, cuts), large = await enlarge(crate, card, sheet, scale, RGBA, order.kind)
     bytes = pack(together({ width: scale * sheet.width, height: scale * sheet.height, points: large }, places, cuts, scale, width, height).points)
+    giveBack(large.buffer)
   } else if (isLayer(order.colour)) {
     const mark = takeMark(own.points), large = await enlarge(crate, card, own, scale, RGBA, order.kind)
     putMark(large, mark, width, height, scale)
@@ -153,13 +155,13 @@ const PIECE = { card: 384, processor: 256 }
 /** The larger one, or nothing. Between two pieces the crate does what others ask of it. */
 async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, kind: Kind): Promise<Uint8Array<ArrayBuffer>> {
   const isOnCard = card !== null && !card.isLost
-  put(crate, points)
+  move(crate, points)
   const count = crate.begin_larger(width, height, scale, kind, isOnCard ? PIECE.card : PIECE.processor)
   for (let number = 0; number < count; number++) {
     if (isOnCard) {
       const size = crate.see_piece(number), wide = size & 0x3fff, high = size >> 14 & 0x3fff
       const large = await card.run(taken(crate, wide * high), wide, high, size >> 28)
-      put(crate, large)
+      move(crate, large)
       crate.take_piece(number, card.scale)
     } else {
       crate.draw_piece(number)
@@ -187,6 +189,12 @@ function put({ memory, room }: Exports, ...parts: Uint8Array[]): void {
     new Uint8Array(memory.buffer).set(part, at) // It is another one when it had to grow.
     at += part.length
   }
+}
+
+/** Nobody here needs them any more. */
+function move(crate: Exports, points: Uint8Array): void {
+  put(crate, points)
+  giveBack(points.buffer)
 }
 
 async function start(): Promise<Exports> {
@@ -251,7 +259,7 @@ async function read(order: ToLarger['ask']): Promise<Kept | null> {
     ?? (DEVELOPMENT ? await fetch(placeOf(order)).then(answer => (answer.ok ? answer.blob() : null)).catch(() => null) : null)
   if (!file || file.size <= HEAD) return null
   const all = await file.arrayBuffer(), [width, height, format, length] = new Uint32Array(all, 0, 4) as unknown as [number, number, number, number]
-  return length === all.byteLength - HEAD ? { width, height, format, bytes: new Uint8Array(all.slice(HEAD)) } : null // Else the browser has ended in the middle.
+  return length === all.byteLength - HEAD ? { width, height, format, bytes: new Uint8Array(all, HEAD) } : null // Else the browser has ended in the middle.
 }
 async function write(order: ToLarger['ask'], { width, height, format, bytes }: Kept): Promise<void> {
   const own = await open(), head = new Uint8Array(new Uint32Array([width, height, format, bytes.length]).buffer)

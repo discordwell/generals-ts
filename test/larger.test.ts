@@ -6,7 +6,7 @@ import { Larger, type LargerWorkers, type Source } from '../src/browser/larger.t
 /** A card that does nothing and says what was asked of it. Its numbers have the names of WebGL. */
 function silentCard(): { card: Card; calls: [name: string, ...words: unknown[]][] } {
   const calls: [string, ...unknown[]][] = []
-  const answers: Record<string, unknown> = { getExtension: { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c }, isContextLost: false, drawingBufferHeight: 900 }
+  const answers: Record<string, unknown> = { getExtension: { COMPRESSED_RGBA_BPTC_UNORM_EXT: 0x8e8c }, isContextLost: false, drawingBufferHeight: 900, getSyncParameter: 'SIGNALED' }
   const gl = new Proxy({}, {
     get: (_, name: string) => /^[A-Z]/.test(name) || name === 'drawingBufferHeight' ? answers[name] ?? name : (...words: unknown[]) => {
       calls.push([name, ...words])
@@ -48,6 +48,30 @@ test('no larger picture is made for a weak card: it gets what is there, and the 
   }
 })
 
+test('while a map is loaded no picture is made larger, and behind it those that are still there', () => {
+  const { card, calls } = silentCard(), asked: number[] = [], made: number[] = []
+  let stops = 0
+  const workers = { send: (kind: string, letter: { id: number; order?: { id: number } }) => void (kind === 'ask' ? asked.push(letter.id) : made.push(letter.order!.id)), expect() {}, stop: () => ++stops > 0 } as unknown as LargerWorkers
+  const larger = Larger.on(card, workers, () => {})!
+  const textures = [1, 2, 3].map(sum => ({ width: 64, height: 64, name: { sum }, source: { sum: [sum, 0], colour: 0, wanted: null, larger: null } as Source }) as unknown as Texture)
+  larger.setStep(1)
+  for (const texture of textures) larger.of(texture, texture.source!, false)
+  const [gone, making, waiting] = asked as [number, number, number], isRead = (): number => calls.filter(([name]) => name === 'readPixels').length
+  for (const id of [gone, making]) larger.missing(id)
+  for (let i = 0; i < 4; i++) larger.work()
+  assert.deepEqual(made, [gone, making])
+  larger.hold(true)
+  larger.missing(waiting)
+  textures[0]!.name = null
+  const before = isRead()
+  for (let i = 0; i < 4; i++) larger.work()
+  assert.deepEqual([stops, isRead(), larger.hasWork], [1, before, false], 'nothing is read back for the net, and no picture is drawn for it')
+  larger.hold(false)
+  for (let i = 0; i < 6; i++) larger.work()
+  assert.deepEqual(made, [gone, making, making, waiting])
+  assert.equal(larger.waiting, 2)
+})
+
 test('whoever goes back to the original’s picture has the room of the larger ones again after a while, and gets them anew when he wants them', context => {
   let now = 1000
   context.mock.method(performance, 'now', () => now)
@@ -57,11 +81,10 @@ test('whoever goes back to the original’s picture has the room of the larger o
   const source = { sum, colour: 0, wanted: null, larger: null as WebGLTexture | null }, texture = { width: 64, height: 64, name: { its: 'own' }, source } as unknown as Texture, skin = { the: 'skin' } as unknown as WebGLTexture
   card.live.add(texture as unknown as { forget(): void })
   const come = (): void => {
-    const picture = { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] }
     larger.setStep(1)
     larger.of(texture, source, false)
     larger.onBound(skin)
-    for (const id of asked.splice(0)) larger.there({ id, picture })
+    for (const id of asked.splice(0)) larger.there({ id, picture: { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] } })
     while (larger.hasWork && !(source.larger && swapped.length > 0)) larger.work()
   }
   larger.addSkin(1, [texture], skin, [], 2)
@@ -87,7 +110,7 @@ test('what is still on its way when somebody goes back to the original’s pictu
   context.mock.method(performance, 'now', () => now)
   const { card, calls } = silentCard(), asked: number[] = [], packed: unknown[] = []
   const larger = Larger.on(card, { send: (kind: string, { id }: { id: number }) => void (kind === 'ask' && asked.push(id)), expect() {} } as unknown as LargerWorkers, () => {})!
-  const picture = { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] }, things = [1, 2, 3].map(() => pictured(64)), skin = {} as WebGLTexture
+  const picture = () => ({ width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] }), things = [1, 2, 3].map(() => pictured(64)), skin = {} as WebGLTexture
   const count = (what: string): number => calls.filter(([name]) => name === what).length
   const look = (): void => {
     for (const { texture, source } of things) larger.of(texture, source, false)
@@ -99,23 +122,23 @@ test('what is still on its way when somebody goes back to the original’s pictu
   look()
   assert.equal(asked.length, 5)
   // One has come and waits for its turn, one is being read back from the card, one still has to be, and of the skin one of two layers is on the card.
-  larger.there({ id: asked[3]!, picture })
+  larger.there({ id: asked[3]!, picture: picture() })
   larger.work()
   larger.missing(asked[1]!)
   larger.work()
-  larger.there({ id: asked[0]!, picture })
+  larger.there({ id: asked[0]!, picture: picture() })
   larger.missing(asked[2]!)
   larger.pack({}, 64, 64, [], name => packed.push(name))
   larger.setStep(0)
   now += 11_000
   larger.setStep(0)
   assert.deepEqual([larger.waiting, count('createTexture') - count('deleteTexture'), count('createBuffer') - count('deleteBuffer')], [1, 0, 0], 'only what is packed for our own models')
-  for (const id of asked.slice(0, 5)) larger.there({ id, picture })
+  for (const id of asked.slice(0, 5)) larger.there({ id, picture: picture() })
   const before = asked.length
   larger.setStep(1)
   look()
   assert.equal(asked.length, before + 5)
-  for (const id of asked.slice(before)) larger.there({ id, picture })
+  for (const id of asked.slice(before)) larger.there({ id, picture: picture() })
   for (let i = 0; i < 10; i++) larger.work()
   assert.ok(things.every(({ source }) => source.larger) && larger.waiting === 1)
 })

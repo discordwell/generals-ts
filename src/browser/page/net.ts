@@ -72,7 +72,7 @@ export class GpuNet {
   private readonly pipelines: Record<'first' | 'bend' | 'keep' | 'weigh' | 'plain' | 'join' | 'last', Gpu>
   private rows = 16
   /** Whoever waits for the card so long leaves it to the game for as long again, times this. */
-  rest = 3
+  rest = 1
   isLost = false
 
   /** Null where there is no WebGPU. */

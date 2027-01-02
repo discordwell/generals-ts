@@ -1,6 +1,7 @@
 // Larger pictures in the place of the game's own, in the worker that draws. This is the one place that decides which picture is bound. Each texture that is seen in the world and stems from a file is asked for once, of
 // workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
 
+import { giveBack } from '../engine/giveback.ts'
 import { Large, nameOf, type Sum } from './artform.ts'
 import type { Cut } from './cuts.ts'
 import type { Card, Texture } from './d3d8resources.ts'
@@ -43,8 +44,12 @@ export interface FromLarger {
   /** The simpler forms of a model. */
   simpler: { id: number; words: ArrayBuffer }
 }
+/** What is only packed, or drawn, needs none. */
+export const needsNet = ({ scale, kind }: ToLarger['ask']): boolean => scale > 1 && kind !== Kind.BAR
 export interface LargerWorkers {
   send<K extends keyof ToLarger>(kind: K, data: ToLarger[K], transfer?: Transferable[]): void
+  /** The one with the net ends, and nobody answers what it was asked to make. False: it has other things to do too, and goes on. */
+  stop(): boolean
   /** The game has this picture now, and will show it before long. */
   expect(sum: [number, number], large: Large): void
   /**
@@ -150,6 +155,10 @@ export class Larger {
   private readonly reliefs = new Map<string, Uint8Array>()
   private readonly wanted = new Map<number, Wanted>()
   private toRead: Wanted[] = []
+  /** What the net is making, and what it shall make when it may again */
+  private readonly making = new Map<number, Wanted>()
+  private readonly later: Wanted[] = []
+  private isHeld = false
   /** Who waits for the simpler forms of a model of our own */
   private readonly forms = new Map<number, (less: Uint32Array | null) => void>()
   private reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
@@ -302,7 +311,8 @@ export class Larger {
     this.rising.clear()
     this.bytes = this.coming = 0
     this.wanted.clear()
-    this.toRead.length = this.reading.length = this.toSend.length = 0
+    this.toRead.length = this.reading.length = this.toSend.length = this.later.length = 0
+    this.making.clear()
     this.skins.clear()
     this.skinOf.clear()
     this.programs = this.frame = null
@@ -336,6 +346,8 @@ export class Larger {
     for (const { order, square } of [...this.wanted.values()]) if (order.scale > 1 || square) this.drop(order.id, true)
     const isWanted = ({ order }: Wanted): boolean => this.wanted.has(order.id), { gl } = this.card
     this.toRead = this.toRead.filter(isWanted)
+    this.later.length = 0 // All of these are for the net.
+    this.making.clear()
     this.toSend = this.toSend.filter(({ wanted }) => isWanted(wanted))
     this.reading = this.reading.filter(({ wanted, buffer, sync }) => {
       if (isWanted(wanted)) return true
@@ -377,10 +389,23 @@ export class Larger {
     if (this.workers.isWeak && wanted.order.scale > 1 && wanted.order.kind !== Kind.BAR) return this.drop(wanted.order.id, true)
     // That makes room on the card at once: nobody waits for it behind the pictures of the net.
     if (wanted.order.scale === 1) this.toRead.unshift(wanted)
-    else this.toRead.push(wanted)
+    else (this.isHeld && needsNet(wanted.order) ? this.later : this.toRead).push(wanted)
+  }
+  /** While a map is loaded or a film is shown nobody makes a picture larger: a third of a gigabyte of memory, and a processor or a part of the card, are for the game then. What was in sight before it mostly is not any more. */
+  hold(is: boolean): void {
+    if (is === this.isHeld) return
+    this.isHeld = is
+    if (!is) return void this.toRead.push(...this.later.splice(0))
+    const before = this.toRead.splice(0)
+    if (this.workers.stop()) {
+      before.push(...this.making.values())
+      this.making.clear()
+    }
+    for (const wanted of before) if (wanted.target.isGone()) this.drop(wanted.order.id, true); else this.make(wanted)
   }
   failed(id: number): void {
     const wanted = this.wanted.get(id)
+    this.making.delete(id)
     if (wanted?.order.kind !== Kind.BAR) return this.drop(id, true)
     // The frame is not the game's own, but that of a mod: it is made larger as any other window is.
     this.drop(id)
@@ -400,6 +425,7 @@ export class Larger {
   }
   there({ id, picture }: FromLarger['there']): void {
     const wanted = this.wanted.get(id)
+    this.making.delete(id)
     if (!wanted) return
     const { square, target } = wanted
     // A square has to be filled, and all layers of one texture are as large as each other, or it stays as it is.
@@ -471,21 +497,28 @@ export class Larger {
   private takeRead(): void {
     const { gl } = this.card
     while (this.reading.length > 0 && gl.getSyncParameter(this.reading[0]!.sync, gl.SYNC_STATUS) === gl.SIGNALED) {
-      const { wanted: { order, width, height }, buffer, sync } = this.reading.shift()!, points = new Uint8Array(4 * width * height)
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
-      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, points)
-      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+      const { wanted, buffer, sync } = this.reading.shift()!, { order, width, height } = wanted, isMade = needsNet(order)
+      if (this.isHeld && isMade) this.later.push(wanted)
+      else {
+        const points = new Uint8Array(4 * width * height)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer)
+        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, points)
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null)
+        if (isMade) this.making.set(order.id, wanted)
+        this.workers.send('make', { order, width, height, points: points.buffer }, [points.buffer])
+      }
       gl.deleteBuffer(buffer)
       gl.deleteSync(sync)
-      this.workers.send('make', { order, width, height, points: points.buffer }, [points.buffer])
     }
   }
 
+  /** All levels of a picture lie in one piece of memory. */
+  private sent(): void { giveBack(this.toSend.shift()!.picture.levels[0]?.buffer) }
   /** A piece of the next larger picture, and how many bytes it had. */
   private send(): number {
     const now = this.toSend[0]!, { wanted: { order: { id }, target, layer }, picture } = now, { gl } = this.card
     if (target.isGone() || target.isLost) {
-      this.toSend.shift()
+      this.sent()
       this.drop(id, true)
       return 0
     }
@@ -516,7 +549,7 @@ export class Larger {
     now.row = 0
     now.parts.shift()
     if (now.parts.length > 0) return piece.length
-    this.toSend.shift()
+    this.sent()
     this.drop(id)
     if (--target.missing === 0) {
       const { width } = now.wanted

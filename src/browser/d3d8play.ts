@@ -6,6 +6,7 @@ import {
   type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
 } from '../engine/d3d8.ts'
 import { formatInfo } from '../engine/d3dformat.ts'
+import { giveBack } from '../engine/giveback.ts'
 import { ref } from '../engine/ref.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
@@ -274,7 +275,10 @@ export class Player {
       delete this.buffers[number]
       delete this.pictures[number]
     }
-    this.give({ words: reel.tape.words, pieces: reel.tape.pieces })
+    const { words, pieces, time } = reel.tape
+    if (time) return this.give({ words, pieces })
+    // Of a map that loads: the engine is in the middle of it, hears nobody, and would find them only behind it.
+    for (const memory of [words, ...pieces]) giveBack(memory)
   }
 
   /** The loading screen stands until the next picture comes, and is drawn again until then: what this one has freed may be in it. */
@@ -362,6 +366,7 @@ export class Player {
           const from = w[at + 4]!
           if (w[at] === TELL.RESTART) {
             this.larger?.dropSkins()
+            this.larger?.hold(true) // Until the next picture that is none of a loading screen
             this.flat.clear()
           }
           this.crate?.take(w[at]!, w[at + 1]!, pieces[w[at + 3]!]!.u8.subarray(from, from + w[at + 2]!))
@@ -549,6 +554,7 @@ export class Player {
     const { larger } = this
     if (this.isHeld) return
     larger?.setStep(picturesOf(this.enhance))
+    larger?.hold(this.tape?.time?.isAtOnce === true)
     this.play(phase, false, camera)
     if (this.isHeld) return
     this.device!.Present(null, null, null, null)
@@ -611,6 +617,7 @@ export class Player {
   /** For a tool that only waits: the crate learns all that it would from the next picture, and nothing is drawn. Where a processor draws, a picture takes seconds. */
   skip(): void {
     const reel = this.now, { crate, larger } = this
+    larger?.hold(reel?.tape.time?.isAtOnce === true)
     if (this.isHeld || !crate || !reel?.view || !this.viewport.Width) return
     larger?.setStep(picturesOf(this.enhance))
     const { f, view, projection, clock } = reel

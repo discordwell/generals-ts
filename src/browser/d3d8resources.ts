@@ -10,6 +10,7 @@ import {
   type IDirect3DTexture8, type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, type RECT,
 } from '../engine/d3d8.ts'
 import { type FormatInfo, formatInfo, formatPitch, formatRows, knownFormat, packRow, unpackDXT, unpackRow } from '../engine/d3dformat.ts'
+import { giveBack } from '../engine/giveback.ts'
 import type { Ref } from '../engine/ref.ts'
 
 import type { Larger, Source } from './larger.ts'
@@ -193,6 +194,7 @@ abstract class Buffer extends Resource {
   free(): void {
     if (this.name) this.card.gl.deleteBuffer(this.name)
     this.forget()
+    giveBack(this.memory.u8.buffer)
   }
   forget(): void {
     this.name = null
@@ -425,6 +427,7 @@ export class Surface implements IDirect3DSurface8 {
   /** The card has everything: a later Lock reads it back, which a picture in blocks does not allow. */
   letGo(): void {
     if (!this.memory || this.dirty) return
+    giveBack(this.memory.u8.buffer)
     this.memory = null
     this.drawn = true
   }
@@ -575,6 +578,8 @@ export class Surface implements IDirect3DSurface8 {
     if (this.store) gl.deleteRenderbuffer(this.store)
     this.ownDepth?.free()
     this.card.live.delete(this)
+    giveBack(this.memory?.u8.buffer)
+    this.memory = null
     this.forget()
   }
   forget(): void {
