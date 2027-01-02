@@ -433,3 +433,21 @@ test('whoever gives many orders in a pause does not stop the room when the match
   assert.deepEqual([company.room.phase, company.room.seats.slice(0, 3).map(({ isLetGo }) => isLetGo)], ['playing', [false, false, false]])
   assert.ok(company.isSame() && company.frames().every(ran => ran > 100), `${company.frames()}`)
 })
+
+// His name stood in the room, nobody could sit down there, and the next match had an army of his that nobody led.
+test('the place of somebody who was sent away is free behind a match that has gone on from before that', () => {
+  const company = new Company(3, { size: 20_000, watch: 0 }), places = (): string[] => company.room.seats.slice(0, 3).map(({ kind, name, isOut }) => `${kind} ${name} ${isOut}`)
+  company.begin()
+  company.wait(130)
+  company.tell({ kind: 'remove', id: company.room.seats[2]!.id, isForGood: false })
+  company.wait(2)
+  back(company)
+  company.wait(25)
+  assert.deepEqual([company.room.phase, places()], ['playing', ['player P0 false', 'player P1 false', 'player P2 true']])
+  company.tell({ kind: 'end', game: company.room.game })
+  company.wait(2)
+  assert.deepEqual(places(), ['player P0 false', 'player P1 false', 'open  false'])
+  company.reload(2)
+  company.wait(2)
+  assert.equal(company.robots[2]!.client.room!.me, 2)
+})

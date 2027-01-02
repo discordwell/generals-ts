@@ -390,6 +390,24 @@ test('what somebody has said who has left the game is no reason to tell the othe
   assert.deepEqual([told(evening)[0], told(evening)[2]], [0, 0])
 })
 
+// The state lay there, his page took itself for healed by what it had answered before, and the relay waited for ever that he goes on from it, and told him nothing more.
+test('whoever is out of step once more before the first time is over is told so again, and is back', () => {
+  const evening = new Evening(3), wrong = evening.robots[1]!, { client } = wrong, events = client.events.bind(client)
+  wrong.partsAt = wrong.states.length + 70
+  let isFirst = true
+  client.events = () => {
+    const all = events()
+    if (isFirst && all.some(({ kind }) => kind === 'differs')) {
+      isFirst = false
+      client.again([])
+    }
+    return all
+  }
+  evening.wait(40)
+  assert.deepEqual([isFirst, wrong.took.length], [false, 1])
+  assert.ok(evening.isSame())
+})
+
 // Page and relay count how often he has begun the game anew, and what comes from a page that counts otherwise is taken for older: of a longer game he got no more frames than fit on the line at once.
 test('whoever wants to see the rest of the game while the relay is away sees all of it when that is there again', () => {
   const evening = new Evening(3), [first, , late] = evening.robots as [Robot, Robot, Robot]

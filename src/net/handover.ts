@@ -29,6 +29,8 @@ const KEPT = 10_000
 const FRESH = 10 * FRAMES_PER_SECOND
 /** So long nobody waits for somebody who runs what has come since his state. */
 const TAKES_UP = 10_000
+/** When somebody out of step has all of a state for so long and does not go on from it, his page takes itself for healed: it had an answer to an older word of his. He is told anew with his next word that is another one. */
+const NOT_TAKEN = 10_000
 /** So long whoever has given a wrong one is not asked again, if there is anybody else. */
 const NOT_ASKED = 60_000
 /** So long whoever gets a state gets nothing else. */
@@ -76,6 +78,8 @@ interface Flow {
   since: number
   state: State
   freight: Freight
+  /** When all of it was there. */
+  overAt: number
 }
 
 export class Handover {
@@ -149,13 +153,20 @@ export class Handover {
       if (place !== null) game.ask(place)
     }
     for (const [member, { freight }] of this.flows) if (!members.includes(member) || !this.lacks(member) || (freight.isOver && !this.needs(member))) this.flows.delete(member) // Whoever has come back by himself would get no frames as long as it goes.
+    for (const [member, flow] of this.flows) {
+      if (!member.isParted || !flow.freight.isOver) continue
+      flow.overAt = Math.min(flow.overAt, now)
+      if (now - flow.overAt < NOT_TAKEN) continue
+      this.flows.delete(member)
+      member.partedAt = null
+    }
     for (const member of members) {
       const state = this.flows.has(member) || !this.needs(member) ? null : this.stateFor(member, now)
       if (!state) continue
       state.usedAt = now
       if (state.sum === null) continue
       member.tell({ kind: 'state', game: game.number, frame: state.frame, sum: state.sum, at: state.at, before: state.before })
-      this.flows.set(member, { delivery: ++member.deliveries, since: now, state, freight: new Freight(state.store, state.size) })
+      this.flows.set(member, { delivery: ++member.deliveries, since: now, state, freight: new Freight(state.store, state.size), overAt: Infinity })
     }
   }
   private begin({ frame, at }: { frame: number; at: number }, now: number): State {

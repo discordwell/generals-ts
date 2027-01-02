@@ -942,6 +942,8 @@ export class RelayRoom {
     this.parted = []
     this.doubted.clear()
     this.giveLater()
+    // Of whoever was sent away a match that has gone on from before that still had the name and the army. The next one shall not have them.
+    for (const { place, kind } of this.slots) if (kind === 'player' && !this.members.some(({ seat }) => seat.place === place)) this.slots[place] = this.vacant(place)
     this.seatThoseLeftOut()
     if (this.members.some(({ beside }) => beside !== '') && startsIn(this.values) === '') this.values.set(STARTS, String(Math.round(this.neighbours!.date(now) + NEXT)))
     this.changeSetup()
