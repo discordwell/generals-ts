@@ -16,7 +16,7 @@ RUIN = dict(soot=[(3, 3, 1, 16), (17, 15, 2, 12), (-21, 2, 3, 12), (9, -20, 3, 1
 WRECKED = [((-12.6, -15.6, -.5), (-8.4, -17.6, 6.6)), ((17.4, -9.4, -.3), (-5.6, -11.8, 9.2)), ((14.2, 17.2, -.6), (7.4, 6.4, 14.6)), ((-12.4, 11.4, -1.), (-20.2, 13.4, 16.0))]
 
 
-RIM = lambda way: 33.6 + 2.4 * (cloud(np.c_[np.cos(np.ravel(way)), np.sin(np.ravel(way)), 0 * np.ravel(way)], 1.7, 5, 3) - .5) * 2
+RIM = lambda way: 33.2 + 8 * (cloud(np.c_[np.cos(np.ravel(way)), np.sin(np.ravel(way)), 0 * np.ravel(way)], 1.9, 5, 3) - .5)
 def ground(x, y):
     """A flat heap: level inside, higher along the foot of the walls. Inside nowhere below 1.4: the map comes through what is lower, since it rises by steps of .625 under a building too"""
     x, y = np.asarray(x, float), np.asarray(y, float); P = np.c_[np.ravel(x), np.ravel(y), 0 * np.ravel(x)]; far = np.hypot(P[:, 0], P[:, 1]); way = np.arctan2(P[:, 1], P[:, 0]); rim = RIM(way) - 6
@@ -38,9 +38,9 @@ def canopy(hurt):
 def crates(b, hurt):
     """Rockets in the middle: crates, tubes laid over them, boxes in the army's colour"""
     z = 1.; black = .25 * bool(hurt); fallen = bool(hurt.get('fallen'))
-    b.crate((-2.2, -5.2, z), (5.6, 4.6, 3.9), 12); b.crate((3.4, 7.4, z), (5.2, 5.2, 4.1), -24); b.crate((-2.6, 7.2, z), (4.6, 4.4, 3.6), 8)
-    if not fallen: b.crate((3.1, 7.1, z + 4.1), (4.4, 4.2, 3.8), -12); [rocket(b, p, q, .78, c) for p, q, c in (((-6.6, -4.0, 5.7), (4.6, -6.0, 5.7), OLIVE), ((-5.6, -6.0, 5.7), (4.4, -3.4, 7.0), OLIVE * .8))]
-    else: b.crate((8.8, 1.2, z + .4), (4.4, 4.2, 3.8), 31); rocket(b, (-7, 2.4, 2.0), (2.2, 6.0, 5.4), .78); rocket(b, (4, -9.5, 2.), (-5.5, -8, 2.2), .78, OLIVE * .8)
+    b.crate((-2.2, -5.2, z), (5.6, 4.6, 3.9), 12, OLD); b.crate((3.4, 7.4, z), (5.2, 5.2, 4.1), -24, OLD); b.crate((-2.6, 7.2, z), (4.6, 4.4, 3.6), 8, OLD)
+    if not fallen: b.crate((3.1, 7.1, z + 4.1), (4.4, 4.2, 3.8), -12, OLD); [rocket(b, p, q, .78, c) for p, q, c in (((-6.6, -4.0, 5.7), (4.6, -6.0, 5.7), OLIVE), ((-5.6, -6.0, 5.7), (4.4, -3.4, 7.0), OLIVE * .8))]
+    else: b.crate((8.8, 1.2, z + .4), (4.4, 4.2, 3.8), 31, OLD); rocket(b, (-7, 2.4, 2.0), (2.2, 6.0, 5.4), .78); rocket(b, (4, -9.5, 2.), (-5.5, -8, 2.2), .78, OLIVE * .8)
     [ammo(b, p, t, size, tilt, black) for p, t, size, tilt in (((4.9, -1.4, z), 38, (3.6, 2.9, 2.5), None), ((9.6, -7.4, z), -28, (3.6, 2.9, 2.5), None), ((-16.8, 6.2, z + .4), 64, (3.6, 2.9, 2.5), None), ((-8.4, -12.4, z + .1), 15, (3.2, 2.7, 2.2), None))[2 * fallen:]]
     if fallen: ammo(b, (15.5, -3.6, z), 70, tilt=(0, 24), burnt=.5)
 def poles(b, hurt):
@@ -53,20 +53,19 @@ def poles(b, hurt):
 ROPE = rgb(190, 172, 126)
 def trodden(c):
     """Inside it is darker: many feet, and the shade of the net"""
-    far = np.hypot(c.x, c.y); m = step(21, 15, far + 5 * (cloud(c.P, .2, 31, 2) - .5)); c.col = c.col * (1 - .20 * m)[:, None]; c.lies -= .2 * m
+    far = np.hypot(c.x, c.y); m = step(21, 15, far + 5 * (cloud(c.P, .2, 31, 2) - .5)); c.col = c.col * (1 - .20 * m)[:, None]; c.snow = frozen(c) * (1 - .45 * m) * step(.5, .8, c.N[:, 2])
 
 def make(state='whole'):
     lighter_pictures(82); hurt = dict(whole=CALM, damaged=HURT, ruin=RUIN)[state]; b = Building(clay(), state, hidden=['PLANE01', 'OILTANK01']); b.soot = list(hurt.get('soot', [])); b.look |= dict(bright=dict(whole=.95, damaged=.83, ruin=1.)[state]); fallen = bool(hurt.get('fallen')); bites = hurt.get('bites', []); lay = canopy(hurt)
-    at = lambda x, y: float(ground(x, y)); burnt = lambda c: (trodden(c), fading(c, RIM), hurt and cinders(c, [(x, y, r * .8) for x, y, z, r in b.soot if z < 5])); dirt = soil(more=burnt); earth(b, ground, (-33, 33), (-33, 33), 2.2, paint=dirt, fine=.9); apron(b, dirt, 37, RIM, 21.); clods(b, at, RIM, 60, (.8, 2.0), (.78, 1.04))
+    at = lambda x, y: float(ground(x, y)); burnt = lambda c: (trodden(c), fading(c, RIM), hurt and swept(c, cinders(c, [(x, y, r * .8) for x, y, z, r in b.soot if z < 5]))); dirt = soil(more=burnt, calm=1.05, crack=.78); earth(b, ground, (-33, 33), (-33, 33), 2.2, paint=dirt, fine=.9); apron(b, dirt, 39, RIM, 21.); clods(b, at, RIM, 26, (.5, 1.1), (.74, .98))
     def left(x, y): d = min([math.hypot(x - q[0], y - q[1]) / q[2] for q in bites] or [9.]); return 9. if d > 1.15 else (1.2 if fallen else 2.4) + 7 * max(d - .55, 0)
     for i, (path, rows) in enumerate(BOWS): sacks(b, path, lambda t, rows=rows: rows if .2 < t < .78 else rows - 1, at, seed=3 + i, left=left, rake=.27)
     if hurt: loose(b, [(x + r * .8 * math.cos(a), y + r * .8 * math.sin(a), 57 * a) for x, y, r in bites for a in np.arange(3 if not fallen else 5) * 1.9 + x], at)
     lay_sacks(b); crates(b, hurt); poles(b, hurt); holes = hurt.get('holes', [])
     rough = lambda u, v: 6.8 * (cloud(np.c_[np.ravel(u) * 30, np.ravel(v) * 30, np.ravel(u) * 0], .33, 9, 2).reshape(np.shape(u)) - .5); men_ = lambda u, v: np.min([np.hypot(*(lay(np.ravel(u), np.ravel(v))[:, :2] - q).T) for q in SOLDIERS], 0).reshape(np.shape(u)) - 3.4; torn = (lambda u, v: np.minimum(np.min([(np.hypot(u - x, v - y) - r) * 30 for x, y, r in holes], 0) - rough(u, v), men_(u, v) if fallen else 9.)) if hurt else None          # where it has come down it is open round each soldier
     rim = (lambda t: min(abs((t - q + 2) % 4 - 2) - w for q, w in hurt['rim'])) if hurt else None
-    net(b, lay, torn=torn, rim=rim, burnt=(.6 if not fallen else .4) if hurt else 0., both=bool(hurt), open_=.66 if fallen else .8, **(dict(clean=1., hem=1.8, rags=.62, colours=[rgb(84, 106, 34), rgb(128, 124, 50), rgb(54, 56, 30), rgb(150, 128, 74)]) if fallen else {})); net_cast(b, lay); [torn_cast(b, [(b_[0], b_[-1])], thick=.35) for b_ in b.poles]
+    net(b, lay, torn=torn, rim=rim, burnt=(.6 if not fallen else .4) if hurt else 0., open_=.44 if hurt else lambda u, v: .50 + .14 * step(.26, .18, np.abs(np.hypot(u - .5, v - .5) - .28)), n=20 if fallen else 13, **(dict(hem=1.8) if fallen else {})); net_cast(b, lay); [torn_cast(b, [(b_[0], b_[-1])], thick=.35) for b_ in b.poles]
     for path, rows in BOWS:
         q = rounder(path, 1)
         for p, e in zip(q, q[1:]): h = min(left(*((p + e) / 2)), rows) * 1.36 + 1.4; d = unit(e - p); o = V(-d[1], d[0]) * 1.3; b.casts([p + o, p - o, e - o, e + o], (0, h))
-    if not fallen: b.round([(0, 0), (.2, .6), (1.3, .55), (1.7, .2), (1.75, 0)], put((0, .6, 18.1 if not hurt else 17.4), UP), lambda c: (metal(IRON, 3)(c), c.lay(step(1.3, 1.1, c.a), rgb(40, 34, 32)), setattr(c, 'bare', c.all), setattr(c, 'glow', c.glow + np.outer(step(1.3, 1.1, c.a), (.7, .12, .07)))), 9, w=.08)
     return b

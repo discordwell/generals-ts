@@ -8,16 +8,26 @@
 #   slide    a heap of it that has come down, with clods
 #   cinders  paint for where it has burnt, level or steep
 #   apron    the same earth strewn thinly round it, until it is lost between clods on the map
-#   fading   darkens both towards their rim
-#   net      a camouflage net with real holes, which hangs through between its poles and has a hem in the army's colour; it can be torn
+#   fading   makes both as calm and as pale as sand towards their rim
+#   scar     paint for a slope that has burnt: one or two large soft burns
+#   frozen   how much snow lies on trodden earth; any paint may say it itself, as `c.snow`
+#   holed    any picture with holes on flat pieces: crumbs, nets, leaves
+#   net      a camouflage net, a picture with holes, which hangs through between its poles and has a hem in the army's colour; it can be torn
 #   net_cast its shadow, without a hole
 #   ammo     a box of sheet steel with a lid, in the army's colour
 #   rocket   a rocket or a launcher's tube that lies somewhere
+import json, struct
 from buildings.gla_parts import *
 
-SACKS = [rgb(188, 172, 124), rgb(164, 154, 110), rgb(206, 186, 136), rgb(150, 146, 110), rgb(194, 166, 110)]                         # hemp, each another age
-SAND = rgb(188, 152, 104)
-LEAVES = [rgb(92, 104, 40), rgb(142, 126, 62), rgb(80, 74, 40), rgb(166, 136, 82)]                                                  # the cloth in a net
+SACKS = [rgb(172, 166, 130), rgb(160, 156, 120), rgb(180, 172, 136), rgb(152, 150, 118), rgb(170, 160, 122)]                         # hemp, each another age
+SAND = rgb(188, 154, 104)
+LEAVES = [rgb(118, 122, 46), rgb(98, 108, 42), rgb(136, 126, 60), rgb(84, 84, 42)]                                                  # the cloth in a net
+
+
+def lying(c, a, rule=toolbox.lying):
+    """Where snow and sand come to lie: by the rule of the toolbox, or where a paint has said it itself, `c.snow`, from 0 to 1. Snow lies there as closed as it says, sand as a film of a third at most"""
+    own = getattr(c, 'snow', None); return rule(c, a) if own is None else np.where(np.isnan(own), rule(c, a), np.clip(own, 0, 1))
+toolbox.lying = lying
 
 
 def rounder(path, times=2):
@@ -31,36 +41,44 @@ def burnt_at(b, p):
 
 
 # ---------------------------------------------------------------- sandbags
-def sack(size, seed):
-    """One sandbag, its middle at 0, its length along X: 40 triangles, open below, where no one looks"""
-    l, d, h = size; g = np.random.default_rng(seed); a = np.radians((-32, 18, 64, 116, 162, 212)); round_ = lambda q: np.sign(q) * np.abs(q) ** .84; rows = []
-    for x, wide, high in ((-.5, .40, .26), (-.39, .88, .78), (g.uniform(-.06, .06), 1, 1), (.39, .88, .78), (.5, .40, .26)): k = g.uniform(.95, 1.05); rows.append(np.c_[np.full(6, x * l), round_(np.cos(a)) * d / 2 * wide * k, round_(np.sin(a)) * h / 2 * high * k])
-    return soft(np.array(rows))
-def hemp(size, tone, seed, burnt=0., low=0.):
-    """Coarse cloth, full of sand: bright where it bulges, dark where two of them touch, sewn up at one end"""
+LONG = (.80, 1.16, .94, 1.30, 1.04, .88)                                 # how long each kind of sack is beside the others: no two that lie beside each other are alike
+def sack(size, who):
+    """One sandbag, its middle at 0, its length along X: 40 triangles, open below, where no one looks. It is limp: its ends hang down over those below, and it is full at one end and slack at the other"""
+    l, d, h = size; g = np.random.default_rng(40 + who); a = np.radians((-34, 14, 60, 118, 164, 214)); round_ = lambda q: np.sign(q) * np.abs(q) ** .9; rows = []; slack = g.uniform(-.16, .16); off = g.uniform(-.10, .10)
+    for x, wide, high in ((-.5, .52, .50), (-.33, .93, .92), (off, 1, 1), (.33, .93, .92), (.5, .52, .50)):
+        k = 1 + slack * x * 2; y, z = round_(np.cos(a)) * d / 2 * wide * k, round_(np.sin(a)) * h / 2 * high * k; rows.append(np.c_[np.full(6, x * l), y + .07 * d * np.sin(3 * x + who), z - .30 * h * (2 * x) ** 2])
+    sheets = soft(np.array(rows))
+    for sh in sheets: sh.normal = unit(sh.normal + V(0, 0, .25))          # its light is softer than its form, and snow finds more hold
+    return sheets
+def hemp(size, tone, seed, burnt=0., low=0., top=False):
+    """Coarse cloth, full of sand: it bulges softly, a little darker below and where two of them touch, with a crease or two and sewn up at one end"""
     l, d, h = size
     def paint(c):
-        u, v, w = c.a / l * 2, c.c / h * 2, np.abs(c.b) / d * 2; c.lay(c.all, tone, .95); blotch(c, 1.08, .9, .5, seed); c.col = c.col * (1 + .14 * step(.2, 1, v) - .56 * step(.0, -.75, v) - .52 * step(.78, 1.0, np.abs(u)) - .10 * band(.66, .72, u, .03) - .12 * low)[:, None]
+        u, v = c.a / l * 2, (c.c + .30 * h * (c.a / l * 2) ** 2) / h * 2; c.lay(c.all, tone, .95); blotch(c, 1.07, .92, .5, seed); fold = cloud(np.c_[c.a * .5, c.c * 2.2, c.b * .5], 1., seed + 5, 2)
+        c.col = c.col * (1 + .10 * step(.1, .9, v) - .40 * step(.10, -.85, v) - .30 * step(.74, 1.0, np.abs(u)) + .22 * (fold - .5) - .10 * band(.72, .78, u, .03) - .10 * low - .25 * top * step(.55, .95, c.N[:, 2]))[:, None]
         if burnt: n = cloud(c.L, .55, seed + 3, 3); c.lay(burnt * step(.72 - .5 * burnt, .86 - .5 * burnt, n + .1 * v), ASH * 1.1)
-        c.bare = c.all * (.55 + .4 * burnt); c.lies -= .25 + .5 * burnt
+        c.bare = c.all * (.7 + .25 * burnt); c.snow = (.68 if top else .40) * step(.32, .62, c.N[:, 2]) * (1 - .9 * burnt)          # snow lies on the upper row, and a little on the shoulders of those below
     return paint
-def sacks(b, path, rows, ground=None, size=(3.7, 3.0, 1.62), foot=1.35, seed=1, rake=.5, left=None, smooth=2, deep=.35, level=None):
-    """A wall of sandbags along a path. rows: how many lie on each other, a number or f(t), t from 0 to 1 along it. ground: f(x, y), what it stands on. foot: so much wider the lowest row is. rake: so many bags each row is shorter than the one below it at both ends. left: f(x, y) -> how many rows are left there, where it has been hit. level: all rows begin at this height, and where the ground is higher they run into it.
+def sacks(b, path, rows, ground=None, size=(3.5, 3.0, 1.72), foot=1.35, seed=1, rake=.5, left=None, smooth=2, deep=.35, level=None, wave=.34):
+    """A wall of sandbags along a path. rows: how many lie on each other, a number or f(t), t from 0 to 1 along it. ground: f(x, y), what it stands on. foot: so much wider the lowest row is. rake: so many bags each row is shorter than the one below it at both ends. left: f(x, y) -> how many rows are left there, where it has been hit. level: all rows begin at this height, and where the ground is higher they run into it. wave: so much its courses rise and sink: no row is straight, and each bag lies as those below it let it.
     All bags that lie alike, and are burnt alike, share one of a few pictures. `lay_sacks(b)` has to follow."""
-    P = rounder(path, smooth); g = np.random.default_rng(seed); way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; whole = way[-1]; l, d, h = size; pitch, up = l * .93, h * .84; most = rows if callable(rows) else lambda t: rows; n = int(math.ceil(max(most(t) for t in np.linspace(0, 1, 40)))); kinds = b.__dict__.setdefault('sacked', {})
+    P = rounder(path, smooth); g = np.random.default_rng(seed); way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; whole = way[-1]; l, d, h = size; up = h * .79; most = rows if callable(rows) else lambda t: rows; n = int(math.ceil(max(most(t) for t in np.linspace(0, 1, 40)))); kinds = b.__dict__.setdefault('sacked', {}); heave = lambda s, r: wave * min(r + .6, 3) / 3 * (2.2 * (float(cloud(np.array([[s * .11, seed * 3.1, r * .22]]), 1., 5, 2)[0]) - .5) * 1.6)
     for r in range(n):
-        at = np.arange(l / 2 + rake * r * l + (r % 2) * l * .5 * (rake == 0), whole - l / 2 - rake * r * l + .6, pitch); at = at + (whole - at[0] - at[-1]) / 2 if len(at) else at
-        for s in at:
-            t = s / whole; x, y = (np.interp(s, way, P[:, k]) for k in (0, 1)); e = V(*(np.interp(min(s + 1, whole), way, P[:, k]) - np.interp(max(s - 1, 0), way, P[:, k]) for k in (0, 1)))
+        start, end = rake * r * l, whole - rake * r * l; who, room = [], 0.
+        while room < end - start - .4 * l: k = int(g.integers(len(LONG))); k = (k + 1) % len(LONG) if who and who[-1] == k else k; who.append(k); room += LONG[k] * l * .90          # unlike bags, one after the other, until the row is full
+        if not who: continue
+        k = (end - start) / room; s = start
+        for w in who:
+            long = LONG[w] * l * .90 * k; s, mid = s + long, s + long / 2; t = mid / whole; x, y = (np.interp(mid, way, P[:, q]) for q in (0, 1)); e = V(*(np.interp(min(mid + 1, whole), way, P[:, q]) - np.interp(max(mid - 1, 0), way, P[:, q]) for q in (0, 1)))
             if r >= most(t) + .01 or left is not None and r >= left(x, y) + g.uniform(-.5, .5): continue
-            z = ((ground(x, y) if ground else 0) if level is None else level) - deep + (r + .5) * up
+            z = ((ground(x, y) if ground else 0) if level is None else level) - deep + (r + .5) * up + heave(mid, r)
             if level is not None and z + up / 2 < ground(x, y) - .2: continue
-            top = r + 1 >= most(t); wide = foot + (1 - foot) * r / max(n - 1, 1); j = g.uniform(-1, 1, 5)
-            M = put((x + .2 * j[0], y + .2 * j[1], z), turned(('x', 5 * j[2]), ('y', 5 * j[3]), ('z', math.degrees(math.atan2(e[1], e[0])) + (11 if top else 6) * j[4]))) @ np.diag([1 + .05 * j[1], wide * (1 + .07 * j[0]), 1 + .07 * j[3], 1]); char = int(round(2 * burnt_at(b, (x, y, z)))); kind = (0 if r == 0 else 2 if top else 1, int(g.integers(5)), char); kinds.setdefault((kind, size), []).append(M)
+            top = r + 1 >= most(t); wide = foot + (1 - foot) * r / max(n - 1, 1); j = g.uniform(-1, 1, 6); lean = math.degrees(math.atan2(heave(mid + 1, r) - heave(mid - 1, r), 2)); out = V(-e[1], e[0]) / np.hypot(*e) * .26 * j[5]
+            M = put((x + out[0], y + out[1], z), turned(('x', 7 * j[2]), ('y', -lean + (9 if top else 6) * j[3]), ('z', math.degrees(math.atan2(e[1], e[0])) + (12 if top else 7) * j[4]))) @ np.diag([k * 1.03, wide * (1 + .09 * j[0]), 1 + .10 * j[1], 1]); char = int(round(2 * burnt_at(b, (x, y, z)))); kinds.setdefault(((0 if r == 0 else 2 if top else 1, w, char), size), []).append(M)
 def lay_sacks(b):
     """Once, when all `sacks` and `loose` are said: each kind of bag with all its places"""
-    for ((row, who, char), size), places in sorted(b.__dict__.pop('sacked', {}).items(), key=lambda q: q[0]): b.add(sack(size, who), hemp(size, SACKS[who], 7 * who + row, char / 2, row == 0), places, fine=1.25)
-def loose(b, places, ground=None, size=(3.7, 3.0, 1.62), seed=5, flat=.62):
+    for ((row, who, char), size), places in sorted(b.__dict__.pop('sacked', {}).items(), key=lambda q: q[0]): one = (size[0] * LONG[who], *size[1:]); b.add(sack(one, who), hemp(one, SACKS[(2 * who + row) % len(SACKS)], 7 * who + row, char / 2, row == 0, row == 2), places, fine=1.25)
+def loose(b, places, ground=None, size=(3.5, 3.0, 1.72), seed=5, flat=.62):
     """Sacks that have rolled away: (x, y, degrees). They have lost some of their sand and lie flat."""
     g = np.random.default_rng(seed); kinds = b.__dict__.setdefault('sacked', {})
     for i, (x, y, turn) in enumerate(places): z = (ground(x, y) if ground else 0) + size[2] * .26; kinds.setdefault(((2, i % 5, int(round(2 * burnt_at(b, (x, y, z))))), size), []).append(put((x, y, z), turned(('x', g.uniform(-9, 9)), ('y', g.uniform(-7, 7)), ('z', turn))) @ np.diag([1.04, 1.1, flat, 1]))
@@ -89,12 +107,12 @@ def gaps(at, size, seed):
     for d in np.stack(np.meshgrid((-1, 0, 1), (-1, 0, 1)), -1).reshape(-1, 2):
         j = i + d; k = tuple((j % n).T); p = j + spots[k] - q; far = (p * p).sum(1); new = far < best; next_ = ~new & (far < second); other = np.where(new[:, None], mine, np.where(next_[:, None], p, other)); second = np.where(new, best, np.where(next_, far, second)); mine = np.where(new[:, None], p, mine); best = np.where(new, far, best); who = np.where(new, luck[k], who)
     return (second - best) / np.maximum(2 * np.linalg.norm(other - mine, axis=1), 1e-6) * size, who
-def soil(base=SAND, seed=4, crack=.70, stones=.5, more=None):
-    """Dry earth out of a deep hole: crumbs and grain, a few deep cracks, each of another width, which end somewhere, fine ones that branch off them, and pale stones. Darker and finer towards its foot, where the dust of the map lies on it. more: f(c), painted over it."""
+def soil(base=SAND, seed=4, crack=.70, stones=.5, more=None, calm=1.):
+    """Dry earth out of a deep hole: crumbs and grain, a few deep cracks, each of another width, which end somewhere, fine ones that branch off them, and pale stones. Darker and finer towards its foot, where the dust of the map lies on it. more: f(c), painted over it. calm: how strong its grain and its spots are, 1 as on a heap just dug."""
     def paint(c):
-        P, at = c.P, unrolled(c.P); n = lambda size, k, deep=2: cloud(P, size, seed + k, deep); c.lay(c.all, base, .95); blotch(c, 1.10, .90, .10, seed); blotch(c, 1.07, .92, .33, seed + 2); up = c.N[:, 2]; loose_ = step(.36, .56, n(.15, 30))          # where it is loose there are crumbs, elsewhere it is baked and has cracks
-        c.col = c.col * (1 + 1.35 * (n(2.6, 5, 2) - .5) + .34 * (n(1.1, 33) - .5) + .22 * (n(.5, 31) - .5) - .06 * step(.9, .6, up))[:, None]; wild = np.stack([n(1.1, k) - .5 for k in (41, 42)], -1)
-        for size, k, tone, dark in ((1.7, 40, .30, .16), (.95, 43, .30, .10)): gap, who = gaps(at + .9 * size * wild, size, seed + k); c.col = c.col * (1 + (.35 + .65 * loose_) * (tone * (who - .5) - dark * step(.22, .02, gap) * (who > .35)))[:, None]
+        P, at = c.P, unrolled(c.P); n = lambda size, k, deep=2: cloud(P, size, seed + k, deep); c.lay(c.all, base, .95); blotch(c, 1 + .10 * calm, 1 - .10 * calm, .10, seed); blotch(c, 1 + .07 * calm, 1 - .08 * calm, .33, seed + 2); up = c.N[:, 2]; loose_ = step(.36, .56, n(.15, 30))          # where it is loose there are crumbs, elsewhere it is baked and has cracks
+        c.col = c.col * (1 + calm * (.95 * (n(2.6, 5, 2) - .5) + .34 * (n(1.1, 33) - .5) + .22 * (n(.5, 31) - .5)) - .04 * step(.9, .6, up))[:, None]; wild = np.stack([n(1.1, k) - .5 for k in (41, 42)], -1)
+        for size, k, tone, dark in ((1.7, 40, .30, .16), (.95, 43, .30, .10)): gap, who = gaps(at + .9 * size * wild, size, seed + k); c.col = c.col * (1 + calm * (.35 + .65 * loose_) * (tone * (who - .5) - dark * step(.22, .02, gap) * (who > .35)))[:, None]
         bend = at + np.stack([n(.6, k, 3) - .5 for k in (21, 22)], -1) * 2.4; gap, _ = gaps(bend, 5.6, seed); wide = .25 * step(.42, .68, n(.13, 8)) * (.45 + 1.1 * n(.8, 9)) * (1 - .3 * step(.9, .6, up)); k = step(wide + .08, wide * .5, gap) * step(.05, .11, wide); lip = np.exp(-((gap - wide - .24) / .18) ** 2) * step(.08, .2, wide); c.col = c.col * (1 + .10 * lip - crack * k)[:, None] * (1 - np.outer(k, (0, .04, .10)))
         gap, _ = gaps(bend, 2.6, seed + 1); wide = .12 * step(.46, .66, n(.17, 18)); c.col = c.col * (1 - .52 * crack * step(wide + .05, wide * .4, gap) * step(.03, .08, wide))[:, None]
         gap, who = gaps(at + .6 * wild, 1.5, seed + 3); there = stones * (who > .88) * step(.10, .26, gap) * step(.42, .56, n(.16, 9)); c.col = c.col * (1 - .35 * stones * (who > .88) * step(.16, .04, gap))[:, None]; c.lay(there, base * (1.02 + 1.6 * (who - .84))[:, None] * V(1.03, 1.05, 1.1))
@@ -109,62 +127,72 @@ def clods(b, high, rim, n=70, size=(.9, 2.5), within=(.70, 1.04), seed=2, base=S
     for i, q in enumerate(places):
         if not q: continue
         g = np.random.default_rng(seed + i); a = np.arange(6) * np.pi / 3 + g.uniform(-.2, .2, 6); ring = lambda r, z: np.c_[np.cos(a) * r, np.sin(a) * r, np.full(6, z)] * g.uniform(.8, 1.1, 6)[:, None]; net = np.array([ring(.52, -.3), ring(.46, .16), np.tile((.04, .02, .40), (6, 1))])
-        def skin(c, i=i): c.lay(c.all, (base * .80, base * .92, base * 1.02, mix(base, CHAR, .8))[i], .95); c.col = c.col * (1 + .5 * (cloud(c.L, 3.1, seed + i, 3) - .5) + .12 * step(.1, .35, c.c))[:, None]; c.lies += .2 * (c.N[:, 2] > .5)
+        def skin(c, i=i): c.lay(c.all, (base * .92, base * .99, base * 1.05, mix(base, CHAR, .6))[i], .95); c.col = c.col * (1 + .5 * (cloud(c.L, 3.1, seed + i, 3) - .5) + .12 * step(.1, .35, c.c))[:, None]; c.lies += .2 * (c.N[:, 2] > .5)
         b.add(soft(np.concatenate([net, net[:, :1]], 1)), skin, q, fine=1.6)
 
 def fading(c, rim):
-    """Towards its rim, f(angle) -> radius, strewn earth is thinner and darker: no pale disc lies on the map"""
-    far = step(.66, 1., np.hypot(c.x, c.y) / rim(np.arctan2(c.y, c.x))); c.col = c.col * (1 - .13 * far * step(2.5, 1., c.z))[:, None] * (1 - np.outer(far, (0, .05, .10)))
+    """Towards its rim, f(angle) -> radius, strewn earth gets as calm and as pale as the sand on which it ends: nothing darker than that lies like a plate on the map"""
+    far = step(.60, .88, np.hypot(c.x, c.y) / rim(np.arctan2(c.y, c.x))) * step(3.5, 1.6, c.z); c.col = mix(c.col, SAND * V(.95, .91, .84) * (1 + .22 * (cloud(c.P, .9, 51, 2) - .5))[:, None], .25 * far); c.lies += .2 * far; c.glow = c.glow + c.col * NIGHTLY * far[:, None]
+def frozen(c, much=.62):
+    """How much snow lies on trodden earth: in soft patches, and the earth shows between them. Quite white it was a plate on the map"""
+    return .10 + much * step(.40, .64, .6 * cloud(c.P, .13, 61, 2) + .4 * cloud(c.P, .5, 62, 2))
+def swept(c, k): c.snow = c.snow * (1 - .8 * k)                          # k: how much of it has burnt there
+def scar(c, burns, seed=7):
+    """One or two large burns on a slope, each from where it began to where it is lost: (x, y, radius there, x, y, radius here). Black and broken open in the middle, then brown, and it fades out softly. Nothing lies on it: sand and snow come in patches, and with those a burnt hill looks like a camouflage cloth"""
+    k = np.zeros(len(c.x)); rough = .95 * (cloud(c.P, .12, seed, 2) - .5) + .40 * (cloud(c.P, .45, seed + 1, 2) - .5)
+    for x, y, r, u, v, e in burns:
+        d = V(u - x, v - y); t = np.clip(((c.x - x) * d[0] + (c.y - y) * d[1]) / max(d @ d, 1e-6), 0, 1); far = np.hypot(c.x - x - t * d[0], c.y - y - t * d[1]) / (r + (e - r) * t); k = np.maximum(k, (1 - .62 * t ** 1.3) * step(1.35, .15, far + rough))
+    core = step(.38, .90, k); c.col = c.col * (1 - .66 * step(0, .70, k))[:, None] * (1 - np.outer(k, (0, .05, .09))); c.lay(.90 * core, ASH * V(1, .92, .82) * (.35 + .75 * cloud(c.P, 1.1, seed + 2, 2))[:, None]); c.col = c.col * (1 + step(.1, .5, k) * (1.5 * (cloud(c.P * (1, 1, 1.6), .75, seed + 12, 3) - .5)))[:, None]
+    clod, who = gaps(c.P[:, :2] + .8 * np.stack([cloud(c.P, .6, seed + j, 2) - .5 for j in (3, 4)], -1), 1.7, seed + 5); c.lay(.55 * step(.75, 1., k) * (who > .74) * step(.10, .34, clod), SAND * .50); c.lies -= 1.3 * step(.06, .30, k); c.snow = c.snow * step(.34, .06, k); c.bare = np.maximum(c.bare, .6 * k); return k          # in its middle lumps of raw earth lie open in the black
 def cinders(c, spots, seed=7, flecks=.45):
     """`ashes` for what is not level: on a slope lies no scrap, there the earth is burnt black in crumbs, with the raw earth between them"""
     steep = step(.93, .80, c.N[:, 2]); was = c.col.copy(); k = ashes(c, spots, seed, flecks); way = np.arctan2(c.y, c.x + 4) * 15; raw = step(.50, .66, cloud(np.c_[way, c.z * .8, way * 0], 1.0, seed + 31, 3)); black = ASH * (.55 + .8 * cloud(c.P, 1.9, seed + 32, 2))[:, None]; c.col = mix(c.col, mix(was, mix(black, was * .9, raw), .95 * k), steep); c.bare = c.all * .55; return k
 def slide(b, at, r, high, n=10, seed=1, base=SAND):
     """Earth that has slid down and lies in a heap, with clods in it. r: one number, or (along x, along y)"""
     b.heap(at, r, high, soil(base * .84, seed, .2, 1.), seed, 14); litter(b, at, r, n, (.9, 2.6), (base * .58, base * .80, mix(base, CHAR, .7)), high, seed + 3, thick=.75)
-def apron(b, paint, half, rim, inner, z=(1.35, 1.1), pieces=12, n=640, seed=6, low=lambda a: 0 * a):
-    """Earth strewn round what `earth` has thrown up. Towards `rim`, f(angle) -> radius, it comes apart into clods and crumbs, fewer and fewer, until the map is free: a picture with holes, in the place of that of the toolbox's wire. half: half the side of the picture; inner: how far from the middle it begins, below the other; z: how high it lies there and at its end; low: f(angle), how much of that is taken away, where units walk over it. The map rises and falls by steps of .625 even where the game has made it level, so below .7 it comes through."""
-    q = ((np.arange(n) + .5) / n * 2 - 1) * half; X, Y = np.meshgrid(q, q); P = np.c_[X.ravel(), Y.ravel(), np.full(n * n, z[1])]; c = toolbox.Canvas(np.eye(4), P, np.broadcast_to(up_, P.shape).copy(), np.full(n * n, 9.)); paint(c); col = toolbox.light(b, c, np.full(n * n, .96)); far = np.hypot(c.x, c.y) / rim(np.arctan2(c.y, c.x)) + .30 * (cloud(P, .16, seed, 2) - .5) + .12 * (cloud(P, .6, seed + 1, 2) - .5); there = step(.86, .79, far)          # what `earth` has under it has to go below the map before that, or its cut edge is seen between the crumbs
-    for size, k, from_, most in ((2.3, 0, .82, .98), (1.25, 3, .86, 1.04), (.75, 5, .90, 1.09)): gap, who = gaps(P[:, :2] + .7 * size * (np.stack([cloud(P, 1.3 / size, seed + k + j, 2) for j in (11, 12)], -1) - .5), size, seed + k); there = np.maximum(there, step(.0, .05, 1 - step(from_ - .1, most, far) - who) * step(.05 * size, .15 * size, gap))
-    picture = np.dstack([col.reshape(n, n, 3) * (1 - .22 * step(.9, .2, blur_(there.reshape(n, n), 1.4)))[..., None], there.reshape(n, n)]); toolbox.wire = lambda: picture
+def apron(b, paint, half, rim, inner, z=(1.35, 1.1), pieces=12, n=768, seed=6, low=lambda a: 0 * a, closed=.84, ends=1.12, pale=SAND * V(.93, .89, .80)):
+    """Earth strewn round what `earth` has thrown up. It is closed as far as `closed` of `rim`, f(angle) -> radius; from there on it comes apart into crumbs, fewer and smaller the further out, each by itself, until at `ends` the map is free; and the further out, the more it is as pale as sand. half: half the side of its picture; inner: how far from the middle it begins, below the other; z: how high it lies there and at its end; low: f(angle), how much of that is taken away, where units walk over it. The map rises and falls by steps of .625 even where the game has made it level, so below .7 it comes through."""
+    q = ((np.arange(n) + .5) / n * 2 - 1) * half; X, Y = np.meshgrid(q, q); P = np.c_[X.ravel(), Y.ravel(), np.full(n * n, z[1])]; c = toolbox.Canvas(np.eye(4), P, np.broadcast_to(up_, P.shape).copy(), np.full(n * n, 9.)); paint(c); far = np.hypot(c.x, c.y) / rim(np.arctan2(c.y, c.x)) + .24 * (cloud(P, .20, seed, 2) - .5); there = step(closed + .01, closed - .03, far); grain = c.all * 0
+    for size, k, from_, most in ((1.0, 0, closed - .02, ends - .12), (.70, 3, closed, ends - .04), (.50, 5, closed + .02, ends)):          # crumbs of three sizes: the larger ones end first
+        gap, who = gaps(P[:, :2] + .8 * size * (np.stack([cloud(P, 1.2 / size, seed + k + j, 2) for j in (11, 12)], -1) - .5), size, seed + k); t = np.clip((far - from_) / (most - from_), 0, 1); on = (who > .12 + .89 * t ** .72) * step(size * (.04 + .15 * t), size * (.10 + .17 * t), gap); there = np.maximum(there, on); grain = np.where(on > .5, who, grain)
+    c.col = mix(c.col, pale * (.90 + .20 * grain)[:, None], .75 * step(closed - .06, closed + .12, far)); col = toolbox.light(b, c, np.full(n * n, .96)); picture = np.dstack([col.reshape(n, n, 3), there.reshape(n, n)]); pieces_ = []
     for i in range(pieces):
-        a = np.array([i, i + 1]) * 2 * np.pi / pieces; u = np.stack([np.cos(a), np.sin(a)], 1); r = np.ravel(rim(a)) * 1.1 / math.cos(np.pi / pieces); at = np.stack([np.c_[u * inner, z[0] - low(a)], np.c_[np.clip(u * r[:, None], -half * .995, half * .995), z[1] - low(a)]]); b.wires.append(('body', at, up_, (at[..., :2] + half) / (2 * half)))
-blur_ = men.blur
+        a = np.array([i, i + 1]) * 2 * np.pi / pieces; u = np.stack([np.cos(a), np.sin(a)], 1); r = np.ravel(rim(a)) * (ends + .03) / math.cos(np.pi / pieces); at = np.stack([np.c_[u * inner, z[0] - low(a)], np.c_[np.clip(u * r[:, None], -half * .995, half * .995), z[1] - low(a)]]); pieces_.append((at, np.broadcast_to(up_, at.shape), (at[..., :2] + half) / (2 * half)))
+    snow = getattr(c, 'snow', None); holed(b, picture, pieces_, (frozen(c) if snow is None else snow).reshape(n, n))
 
 
-# ---------------------------------------------------------------- a net
-def web(seed, wide=34., size=3.0, line=.40, open_=.80):
-    """f(u, v) -> above 0 where there is cloth: a net into which strips are knotted, so that holes of any shape are left between them; some are closed. (u, v) from 0 to wide"""
-    n = int(wide / size) + 3; g = np.random.default_rng(seed); p = (np.stack(np.meshgrid(np.arange(n), np.arange(n), indexing='ij'), -1).reshape(-1, 2) - .5 + g.uniform(-.38, .38, (n * n, 2))) * size; hole = g.uniform(0, 1, n * n) < open_
-    def f(u, v):
-        q = np.stack([u, v], -1).reshape(-1, 2); q = q + np.stack([cloud(np.c_[q, q[:, :1] * 0], .5, seed + k, 2) - .5 for k in (3, 4)], -1) * 1.5; d = np.linalg.norm(q[:, None] - p[None], axis=-1); k = np.argsort(d, axis=1)[:, :3]; i = np.arange(len(q)); a = p[k[:, 0]]
-        gap = np.min([((d[i, k[:, m]] ** 2 - d[i, k[:, 0]] ** 2) / (2 * np.linalg.norm(p[k[:, m]] - a, axis=1))) for m in (1, 2)], 0); return np.where(hole[k[:, 0]], line - gap, .6).reshape(np.shape(u))
-    return f
-def clipped(P, f, tri):
-    """Triangles cut off where f, a number at each corner, is below 0. Out: places with more corners, triangles"""
-    P, more, out, n = list(P), {}, [], len(P)
-    def cut(i, j):
-        k = (min(i, j), max(i, j))
-        if k not in more: t = f[k[0]] / (f[k[0]] - f[k[1]]); t = min(max(t, .06), .94); more[k] = len(P); P.append(P[k[0]] * (1 - t) + P[k[1]] * t)
-        return more[k]
-    for t in tri:
-        ring = []
-        for i, j in zip(t, np.roll(t, -1)):
-            if f[i] > 0: ring.append(i)
-            if (f[i] > 0) != (f[j] > 0): ring.append(cut(i, j))
-        out += [(ring[0], ring[k], ring[k + 1]) for k in range(1, len(ring) - 1)]
-    return np.array(P), np.array(out)
-def net(b, lay, side=32.4, hem=1.35, seed=2, gap=.95, torn=None, burnt=0., both=False, colours=LEAVES, rim=None, open_=.8, clean=.25, rags=1., **k):
-    """A square net. lay(u, v) -> its places (x, y, z), u and v from 0 to 1. hem: how wide the strip of the army's colour is that is sewn round it. torn(u, v): above 0 where it is still there. rim(t): the same along the hem, t from 0 to 4 round it. open_: how many of its holes are open. both: also seen from below. clean: so little snow and sand lie on it, 0 to 1: when it is down sand would make it as brown as the ground. rags: above which number of a soft noise a piece of the hem's cloth hangs in it, 1: none."""
-    n = int(side / gap) + 1; g = np.random.default_rng(seed); u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing='ij'); free = np.zeros((n, n)); free[1:-1, 1:-1] = 1; u, v = u + free * g.uniform(-.25, .25, u.shape) / n, v + free * g.uniform(-.25, .25, u.shape) / n; f = web(seed, side, open_=open_)(u * side, v * side)
-    if torn: f = np.minimum(f, torn(u, v))
-    i = np.arange(n * n).reshape(n, n); a, c, d, h = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(); odd = np.add(*np.indices((n - 1, n - 1))).ravel() % 2 == 0
-    flat, tri = clipped(np.stack([u, v], -1).reshape(-1, 2), f.ravel(), np.concatenate([np.stack([a, c, h], 1)[odd], np.stack([a, h, d], 1)[odd], np.stack([a, c, d], 1)[~odd], np.stack([c, h, d], 1)[~odd]])); place = lambda q: lay(q[:, 0], q[:, 1]); e = .004; norm = lambda q: (lambda w: w * np.where(w[:, 2:] < 0, -1, 1))(unit(np.cross(place(q + (e, 0)) - place(q - (e, 0)), place(q + (0, e)) - place(q - (0, e)))))
-    def leaf(c):
-        q = cloud(c.P, .16, seed + 1, 2); w = cloud(c.P, .34, seed + 2, 2); c.lay(c.all, colours[0], .95); [c.lay(m, col) for m, col in ((step(.50, .53, q), colours[1]), (step(.56, .59, w), colours[2]), (step(.60, .63, cloud(c.P, .27, seed + 5, 2)), colours[3]))]
-        c.col = c.col * (.56 + .68 * cloud(c.P, 1.3, seed + 7, 2))[:, None]; c.lay(burnt * step(.34, .50, cloud(c.P, .22, seed + 9, 3)), ASH * .8); rags < 1 and c.lay(step(rags, rags + .03, cloud(c.P, .24, seed + 20, 2)), ARMY, team=True); c.lies -= clean; c.bare = c.all * .5
-    at, no = place(flat), norm(flat); sheet_ = lambda s, lift: Sheet(at + no * lift, no * s, flat * side, tri); b.add([sheet_(1, 0)] + ([sheet_(-1, -.05)] if both else []), leaf, **{'fine': .9, **k})
+# ---------------------------------------------------------------- what has holes
+def finished(path, much, facts):
+    """The file once more, with two things that the toolbox does not write for what has holes. By night it gets `much` of its own colour: the drawing lights the map's own ground more then than anything that stands on it, and strewn earth lay there as a dark plate. And `facts`, a small picture, says how much snow lies on it, red, and how rough it is, green"""
+    q = open(path, 'rb').read(); n = struct.unpack('<I', q[12:16])[0]; J, out = json.loads(q[20:20 + n]), bytearray(q[28 + n:]); kind, a = toolbox.men.webp(facts, 90); J['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=len(a))); out.extend(a); out.extend(bytes(-len(out) % 4)); J['buffers'][0]['byteLength'] = len(out)
+    J['images'].append(dict(mimeType=kind, bufferView=len(J['bufferViews']) - 1)); J['textures'].append(dict(extensions=dict(EXT_texture_webp=dict(source=len(J['images']) - 1))))
+    for m in J['materials']:
+        if m['name'] == 'wire': m['pbrMetallicRoughness'] |= dict(metallicRoughnessTexture=dict(index=len(J['textures']) - 1), roughnessFactor=1); m |= dict(emissiveTexture=m['pbrMetallicRoughness']['baseColorTexture'], emissiveFactor=much)
+    text = json.dumps(J, separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
+    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
+NIGHTLY = V(.115, .095, .09)                                              # so much of its own colour it gets by night
+def holed(b, picture, pieces, snow=1.):
+    """Four-cornered pieces that show a picture with holes: (rows of points, which go up with v; red, green, blue, alpha), and for each piece its places, normals, (u, v), all (2, 2, ..). snow: how much of it stays on them, one number or one for each point. No sand of the map's lies there, and they throw no shadow. All such pictures of a building come side by side into the one that the toolbox has for the wire of fences, when its file is written."""
+    if not hasattr(b, 'holed'): b.holed = []; write = toolbox.write; toolbox.write = lambda path, *k: (lambda facts: (write(path, *k), finished(path, NIGHTLY.tolist(), facts)))(side_by_side(b))
+    b.holed.append((picture, pieces, snow))
+def side_by_side(b):
+    W, H = sum(q[0].shape[1] for q in b.holed), max(q[0].shape[0] for q in b.holed); sheet, facts, x = np.zeros((H, W, 4)), np.zeros((H // 8, W // 8, 3)) + V(0, .7, 0), 0
+    for q, pieces, snow in b.holed: h, w = q.shape[:2]; sheet[:h, x:x + w] = q; sheet[h:, x:x + w, :3] = q[..., :3].mean((0, 1)); facts[:h // 8, x // 8:(x + w) // 8, 0] = np.broadcast_to(snow, (h, w)).reshape(h // 8, 8, w // 8, 8).mean((1, 3)); at, no, uv = (np.stack(k) for k in zip(*pieces)); b.wires.append(('body', at, no, np.clip(uv, .5 / w, 1 - .5 / w) * (w / W, h / H) + (x / W, 0))); x += w
+    toolbox.wire = lambda: sheet; return facts
+def cloth(U, V_, side, seed, open_, size=1.25):
+    """Strips and leaves knotted into a net, for each place of it: above 0 where there is cloth, and a chance for each leaf. open_: how much is hole, one number or one for each place. They are small and lie evenly, so that what stands below is seen whole"""
+    q = np.c_[U.ravel(), V_.ravel()] * side; P = np.c_[q, q[:, :1] * 0]; bent = q + np.stack([cloud(P, .55, seed + k, 2) - .5 for k in (3, 4)], -1) * 1.7; joint, who = gaps(bent * (1, 1.25), size, seed); wide = np.ravel(open_) * np.ones(len(q)); clump = .16 * (cloud(P, .30, seed + 9, 2) - .5)
+    f = np.where(who > wide + clump, np.minimum(joint, .3) + .02, -.02 - np.minimum(joint, .3)); return f.reshape(U.shape), who.reshape(U.shape)
+def net(b, lay, side=32.4, hem=1.35, seed=2, torn=None, burnt=0., colours=LEAVES, rim=None, open_=.50, n=13, dots=512, bright=1.):
+    """A square net. lay(u, v) -> its places (x, y, z), u and v from 0 to 1. hem: how wide the strip of the army's colour is that is sewn round it. torn(u, v): above 0 where it is still there. rim(t): the same along the hem, t from 0 to 4 round it. open_: how much of it is hole, a number or f(u, v). n: so many pieces on each side; dots: points of its picture"""
+    q = (np.arange(dots) + .5) / dots; U, W = np.meshgrid(q, q); P = lay(U.ravel(), W.ravel()); f, who = cloth(U, W, side, seed, open_(U, W) if callable(open_) else open_)
+    if torn: f = np.minimum(f, np.asarray(torn(U, W)).reshape(U.shape) * .5)
+    flat = np.c_[U.ravel() * side, W.ravel() * side, U.ravel() * 0]; k = (.70 * cloud(flat, .17, seed + 1, 2) + .30 * who.ravel()); col = np.array(colours)[np.digitize(k, (.43, .53, .60))] * (.80 + .42 * cloud(flat, 1.4, seed + 7, 2))[:, None] * (.86 + .28 * who.ravel())[:, None]
+    if burnt: m = (burnt * step(.36, .52, cloud(flat, .20, seed + 9, 3)))[:, None]; col = col * (1 - m) + m * ASH * .8
+    e = .004; norm = lambda q: (lambda w: w * np.where(w[:, 2:] < 0, -1, 1))(unit(np.cross(lay(q[:, 0] + e, q[:, 1]) - lay(q[:, 0] - e, q[:, 1]), lay(q[:, 0], q[:, 1] + e) - lay(q[:, 0], q[:, 1] - e)))); picture = np.dstack([np.clip(col * bright, 0, 1).reshape(dots, dots, 3), step(-.04, .05, f)])
+    at = np.stack(np.meshgrid(np.linspace(.006, .994, n + 1), np.linspace(.006, .994, n + 1)), -1); places, no = lay(at[..., 0].ravel(), at[..., 1].ravel()).reshape(n + 1, n + 1, 3), norm(at.reshape(-1, 2)).reshape(n + 1, n + 1, 3); holed(b, picture, [(places[i:i + 2, j:j + 2], no[i:i + 2, j:j + 2], at[i:i + 2, j:j + 2]) for i in range(n) for j in range(n)], .22)
     # Its hem: a strip along each side, which hangs down a little outside
-    m = 17; t = np.linspace(0, 1, m); w = hem / side
+    m = 17; t = np.linspace(0, 1, m); w = hem / side; place = lambda q: lay(q[:, 0], q[:, 1])
     for q in range(4):
         row = lambda into: (lambda s: [np.stack([s, 0 * s + into], -1), np.stack([0 * s + 1 - into, s], -1), np.stack([1 - s, 0 * s + 1 - into], -1), np.stack([0 * s + into, 1 - s], -1)][q])(into + t * (1 - 2 * into) if into > 0 else t); out = row(0); in_ = row(w); A, B_ = place(out), place(in_); n_ = norm(np.clip(out, .01, .99)); down = A + unit((A - B_) * (1, 1, 0)) * .15 - up_ * .55
         keep = np.array([rim is None or (rim(q + (x + y) / 2) > 0) for x, y in zip(t, t[1:])]); strip = grid(np.stack([B_ + n_ * .10, A + n_ * .10, down]), np.stack([n_, unit(n_ + unit((A - B_) * (1, 1, 0)) * .5), unit((A - B_) * (1, 1, 0) + up_ * .3)])); col = strip.tri.min(1) % m; col = np.where(strip.tri.max(1) % m == 0, m - 2, np.min(strip.tri % m, 1)); strip.tri = strip.tri[keep[np.clip(col, 0, m - 2)]]
@@ -177,6 +205,7 @@ def net_cast(b, lay, n=7, thick=.5):
 
 
 # ---------------------------------------------------------------- what lies there
+OLD = rgb(138, 118, 92)                                                  # the wood of crates that have stood outside for years
 def ammo(b, at, turn=0, size=(3.6, 2.9, 2.5), tilt=None, burnt=0.):
     """A steel box with a lid and two latches, in the army's colour."""
     x, y, h = size
