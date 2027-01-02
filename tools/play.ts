@@ -78,6 +78,7 @@ import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
 import { lookAtFight, middleOfMap, orderMen, placeArmies, placeHackers, placeMen, sumsOf, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
+import { Kept } from './kept.ts'
 import { Snapshot } from './laptop/heap.ts'
 import { keepNoAnswers } from './noanswers.ts'
 import { serve } from './page.ts'
@@ -426,7 +427,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
 }
 
 export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isFolderChosen = browser !== 'chromium', isAsPlayed = false, hertz, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, kept, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, isFolderChosen ? null : resolve(games), maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs), kept && resolve(kept))
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, isFolderChosen ? null : resolve(games), maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs), kept ? new Kept(kept, { lays: !more.isCardIdle }) : undefined)
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
