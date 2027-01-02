@@ -405,8 +405,10 @@ class Visitor {
       if (news.isReady || Date.now() - this.readyAt < 4000) return
       await this.hands(robot => robot.press('LanGameOptionsMenu.wnd:ButtonStart').catch(() => {})) // The match may begin just now.
       const picture = this.readyAt === 0 ? '' : await this.shot()
+      const isFirst = this.readyAt === 0
       this.readyAt = Date.now()
-      return say({ kind: 'did', what: picture === '' ? 'is ready' : `is ready once more, ${picture}` })
+      say({ kind: 'did', what: picture === '' ? 'is ready' : `is ready once more, ${picture}` })
+      return isFirst ? this.readsWhoRuns(1000) : undefined
     }
     const wanted = people[next === 1 ? 0 : 1], waited = Date.now() - this.enteredAt > patience * 1000
     if (news.ready < news.there || (news.there < wanted && !(waited && news.there > 1))) return
@@ -441,9 +443,12 @@ class Visitor {
     this.startedFor = 0
     if (late > 0) await this.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), late)
     say({ kind: 'did', what: `chooses the map ${wanted}${isHosted ? ', and that a machine plays for all' : ''}` })
-    // Who runs the match, where the room says it: src/net/runs.ts.
+    await this.readsWhoRuns()
+  }
+  /** Who runs the match, and who stands by, where the room says it: src/net/runs.ts. */
+  private async readsWhoRuns(timeout = 5000): Promise<void> {
     const line = this.page!.locator('.shield').getByText(/^Runs on /)
-    if (await line.waitFor({ timeout: 5000 }).then(() => true, () => false)) say({ kind: 'did', what: `reads: ${(await this.page!.locator('.shield').innerText()).replaceAll('\n', ' ')}` })
+    if (await line.waitFor({ timeout }).then(() => true, () => false)) say({ kind: 'did', what: `reads: ${(await this.page!.locator('.shield').innerText()).replaceAll('\n', ' ')}` })
   }
 
   private async during(news: News, isWatching: boolean): Promise<void> {
