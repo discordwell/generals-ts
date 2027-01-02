@@ -142,7 +142,7 @@ impl SupplyCenterDockUpdate {
     }
 }
 
-/// ActionManager::canTransferSuppliesAt. Unlike the other commands, this one is allowed in the fog.
+/// ActionManager::canTransferSuppliesAt. Unlike the other commands, this one is allowed in the fog, but not where his player has never been.
 pub fn canTransferSuppliesAt(w: &W, obj: Obj, transferDest: Obj) -> bool {
     let isFinished = |it: Obj| !w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
     let Some(truck) = Object::getSupplyTruckAI(w, obj) else { return false };
@@ -154,7 +154,13 @@ pub fn canTransferSuppliesAt(w: &W, obj: Obj, transferDest: Obj) -> bool {
     let isEmpty = warehouse.is_some_and(|it| w[it].m_boxesStored == 0 || Object::getRelationship(w, transferDest, obj) == Relationship::ENEMIES);
     let isForeign =
         center.is_some() && (SupplyTruckInterface::getNumberBoxes(w, truck) == 0 || Object::getPlayerIndex(w, transferDest) != Object::getPlayerIndex(w, obj));
-    (warehouse.is_some() || center.is_some()) && !isEmpty && !isForeign && SupplyTruckInterface::isAvailableForSupplying(w, truck)
+    let isUnknown = || {
+        Object::getControllingPlayer(w, obj).map(|player| &w[player]).is_some_and(|player| {
+            player.m_playerType == PlayerType::PLAYER_HUMAN
+                && Object_getShroudedStatus(w, transferDest, player.m_playerIndex) == ObjectShroudStatus::OBJECTSHROUD_SHROUDED
+        })
+    };
+    (warehouse.is_some() || center.is_some()) && !isEmpty && !isForeign && SupplyTruckInterface::isAvailableForSupplying(w, truck) && !isUnknown()
 }
 
 /// computeRelativeCost: how far it is for him, if he can go there at all

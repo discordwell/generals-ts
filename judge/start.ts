@@ -5,7 +5,7 @@
  *   skirmish SETTINGS                    a skirmish with the settings as they stand in the head of a recording: US=1;M=07maps/...;S=...
  *                                        R1: behind the eighth slot is a large battle (src/engine/large.ts),
  *                                        P...: there or behind it are rules of src/engine/prorules.ts
- *   mission CAMPAIGN MISSION LEVEL RANK  a mission of a campaign or of the Generals Challenge, by the names in Campaign.ini. LEVEL is 0, 1 or 2
+ *   mission CAMPAIGN MISSION LEVEL RANK ARMIES  a mission of a campaign or of the Generals Challenge, by the names in Campaign.ini. LEVEL is 0, 1 or 2. ARMIES 2: for two people, each with an army of his own (docs/own-armies.md)
  *   map LEVEL PATH                       a map for one player that belongs to no campaign, by its path among the game's files
  *   load FILE.sav                        a saved game
  */
@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
   AvailableGameInfo, File_access, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, GameDifficulty, GameMessage_Type, GameSlot, InitRandom, LOGICFRAMES_PER_SECOND, ParseAsciiStringToGameInfo,
-  SaveCode, SkirmishGameInfo, SlotState, XferDisk, mountFolder,
+  Party, partnersOn, SaveCode, SkirmishGameInfo, SlotState, XferDisk, mountFolder,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 
@@ -22,7 +22,7 @@ export function start(what: string): void {
   const argument = rest.join(' ')
   if (kind === 'replay') replay(argument)
   else if (kind === 'skirmish') skirmish(argument)
-  else if (kind === 'mission') mission(rest[0]!, rest[1]!, Number(rest[2] ?? 1), Number(rest[3] ?? 0))
+  else if (kind === 'mission') mission(rest[0]!, rest[1]!, Number(rest[2] ?? 1), Number(rest[3] ?? 0), Number(rest[4] ?? 1))
   else if (kind === 'map') singlePlayer(rest.slice(1).join(' '), Number(rest[0]), 0)
   else if (kind === 'load') load(argument)
   else throw new Error(`cannot start "${what}"`)
@@ -57,13 +57,14 @@ function skirmish(settings: string): void {
 }
 
 /** ScoreScreen.cpp, startNextCampaignGame */
-function mission(campaign: string, name: string, level: number, rankPoints: number): void {
+function mission(campaign: string, name: string, level: number, rankPoints: number, armies: number): void {
   const manager = G.TheCampaignManager!
   manager.setCampaignAndMission(campaign, name)
   if (!manager.getCurrentMission()) throw new Error('there is no such mission')
   manager.setGameDifficulty(level as GameDifficulty)
   manager.setRankPoints(rankPoints)
   const map = manager.getCurrentMap()
+  Party.next = partnersOn(map, Array.from({ length: armies - 1 }, () => ({ name: 'Second', color: -1, side: -1 })))
   if (manager.getCurrentCampaign()!.isChallengeCampaign()) {
     const general = G.TheChallengeGenerals!.getPlayerGeneralByCampaignName(manager.getCurrentCampaign()!.m_name)!
     const templateNum = G.ThePlayerTemplateStore!.getTemplateNumByName(general.getPlayerTemplateName())

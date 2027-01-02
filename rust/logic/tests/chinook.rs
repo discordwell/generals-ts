@@ -156,6 +156,7 @@ fn it_fetches_supplies_when_it_has_come_out() {
         let (center, _) = (f.put(b"Center", 1, 300.0, 300.0), f.put(b"Store", 0, 700.0, 300.0));
         let ship = f.put(b"Ship", 1, 300.0, 300.0);
         let player = f.w.the::<PlayerList>().getNthPlayer(1);
+        f.w[player].m_playerType = PlayerType::PLAYER_COMPUTER; // who knows where the store is
         f.w[player].m_money.m_money = 0;
         f.w.now(center, |w| {
             let exit = Object::getObjectExitInterface(w, center).unwrap();
@@ -167,6 +168,37 @@ fn it_fetches_supplies_when_it_has_come_out() {
         let once = f.w[player].m_money.m_money;
         f.until(60, "and again", |w| w[player].m_money.m_money > once);
         assert!(once <= 400 && once.is_multiple_of(100), "{game:?}: {once} for four boxes")
+    }
+}
+
+/// A person's trucks went by themselves to stores in the dark, where he had never been: the original lets them go into the fog, but no farther than he knows the map. A computer knows all of it.
+#[test]
+fn a_person_s_trucks_know_only_the_stores_that_he_has_seen() {
+    let things = THINGS.replace("Object Man\n", "Object Man\n  VisionRange = 150\n  ShroudClearingRange = 150\n");
+    for (game, kind, hasSeen) in GAMES.into_iter().flat_map(|game| {
+        [(PlayerType::PLAYER_HUMAN, false), (PlayerType::PLAYER_HUMAN, true), (PlayerType::PLAYER_COMPUTER, false)].map(|(kind, hasSeen)| (game, kind, hasSeen))
+    }) {
+        let mut f = field(game, &things);
+        let player = f.w.the::<PlayerList>().getNthPlayer(1);
+        f.w[player].m_playerType = kind;
+        f.w[player].m_money.m_money = 0;
+        let (center, _) = (f.put(b"Center", 1, 300.0, 300.0), f.put(b"Store", 0, 700.0, 300.0));
+        if hasSeen {
+            // He is not there any more when it is asked: what one has seen once lies in the fog, and that is enough.
+            let man = f.put(b"Man", 1, 700.0, 360.0);
+            (0..f.steps).for_each(|_| logic::update(&mut f.w));
+            f.w.now(man, |w| TheGameLogic_destroyObject(w, man))
+        }
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        let ship = f.put(b"Ship", 1, 300.0, 300.0);
+        f.w.now(center, |w| {
+            let exit = Object::getObjectExitInterface(w, center).unwrap();
+            ExitInterface::exitObjectViaDoor(w, exit, ship, ExitDoorType::DOOR_1)
+        });
+        let truck: Idx<SupplyTruckAIUpdate> = f.w[ship].m_ai.unwrap().cast();
+        (0..40 * f.steps).for_each(|_| logic::update(&mut f.w));
+        let (boxes, goes) = (f.w[truck].m_numberBoxes, f.w[player].m_money.m_money > 0);
+        assert_eq!(boxes > 0 || goes, hasSeen || kind == PlayerType::PLAYER_COMPUTER, "{game:?}, {kind:?}, has seen it: {hasSeen}")
     }
 }
 

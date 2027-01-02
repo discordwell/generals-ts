@@ -453,6 +453,7 @@ fn workers_bring_as_much_in_both_orders() {
         let depot = s.put("Depot", 2, 0.0, -740.0);
         let workers = [-60.0, 0.0, 60.0].map(|x| s.put("Worker", 2, x, -820.0));
         let him = s.w.the::<PlayerList>().getNthPlayer(2);
+        s.w[him].m_playerType = PlayerType::PLAYER_COMPUTER; // who knows where the warehouse is
         let money = s.w[him].m_money.countMoney();
         s.w.now_nobody(|w| {
             economy::onBuildComplete(w, depot);
