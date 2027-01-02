@@ -5,7 +5,7 @@
 //   node tools/netpages.ts --write
 //
 // FOLDER as for tools/play.ts. --lines makes the line of each player as bad as this: milliseconds there and back / packets lost of a hundred. The last one goes for the rest too. Linux alone, with sudo (tools/netns.ts).
-// --rust 1: with ?rust, on so many threads. --rules optimized: or original, and without it what a room has from the start. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. Without --shots nothing is drawn, as on a machine whose graphics card
+// --rust 1: with ?rust, on so many threads. --rust 1,0: the second page has only the engine in TypeScript, as an old browser, and then that one has to play in the whole room. --rules optimized: or original, and without it what a room has from the start. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. Without --shots nothing is drawn, as on a machine whose graphics card
 // costs no time. --drawn: each picture with the processor, as the table had it. --draw new,old,new: in which pages a worker of its own draws, and in which the engine's (?draw=old). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
 
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -231,7 +231,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
   try {
     for (const [i, browser] of places.entries()) {
       const link = `${address}${i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}#${ticket}`
-      const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], rust: values.rust, link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
+      const game = await openGame(folder, { ...options, browser, draw: values.draw.split(',')[i], rust: values.rust?.split(',')[i] ?? values.rust, link, line: `ws://${network?.address(i) ?? '127.0.0.1'}:${port}/line` })
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
       if (i === 0) await game.ask(() => Engine.enterRoom(''))
@@ -256,7 +256,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       if (await game.ask(isWatching)) return
       if (!(await game.ask(chooseUnit))) throw new Error('nobody to move')
     }))
-    if (values.rust && values.rust !== '0') console.log(`  ${await games[0]!.ask(() => (globalThis as unknown as { rust: { steps: number } }).rust.steps)} steps a second`)
+    if (values.rust && !values.rust.split(',').includes('0')) console.log(`  ${await games[0]!.ask(() => (globalThis as unknown as { rust: { steps: number } }).rust.steps)} steps a second`)
     await sleep(1500)
     for (const game of games) {
       if (await game.ask(isWatching)) continue
@@ -293,7 +293,13 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
     const differs = (await Promise.all(games.map(game => game.ask(() => seen.differs)))).find(frame => frame !== null)
     if (differs !== undefined) process.exitCode = 1
     const played = await games[0]!.ask(() => `${Engine.Pro.repairs === 0 ? 'Original' : 'Optimized'}, ${(globalThis as { rust?: { steps: number } }).rust?.steps ?? 30} steps a second`)
-    console.log(`${values.rust === undefined ? 'TypeScript' : 'Rust'}, by the rules ${played}`)
+    const engines = await Promise.all(games.map(game => game.ask(() => (Engine.G.TheGameEngine!.m_logicElsewhere as { isPlaying?: boolean } | null)?.isPlaying ? 'Rust' : 'TypeScript')))
+    console.log(`${engines.join(' and ')}, by the rules ${played}`)
+    const wanted = values.rust === undefined || values.rust.split(',').includes('0') ? 'TypeScript' : 'Rust'
+    if (engines.some(engine => engine !== wanted)) {
+      process.exitCode = 1
+      console.log(`WRONG: in this room ${wanted} has to play`)
+    }
     console.log(differs === undefined ? 'The relay has compared the checksums of all every 100 frames: no difference' : `DIFFERENT from frame ${differs}`)
     if (values.shots) {
       mkdirSync(values.shots, { recursive: true })

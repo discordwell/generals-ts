@@ -267,6 +267,14 @@ export class Robot {
     this.did.set(what, (this.did.get(what) ?? 0) + 1)
   }
 
+  /** On a full machine a key or a click may need longer from the page to the engine than he waits. What has come a second and a half later was not lost, and is counted by itself. */
+  private async comesLate(what: string, has: (now: Look) => boolean): Promise<boolean> {
+    await this.wait(6, 1500)
+    if (!has(await this.look())) return false
+    this.count(`late: ${what}`)
+    return true
+  }
+
   fault(what: string, details = ''): void {
     const known = this.faults.get(what)
     if (known) return void known.count++
@@ -636,6 +644,7 @@ export class Robot {
       // Whom the button took may have died since, and who was idle may be at work: neither is the button's fault.
       const { mine } = await this.look(), workers = mine.filter(({ role }) => role === 'dozer')
       if (!workers.some(({ isSelected }) => isSelected) && workers.some(({ isIdle }) => isIdle) && dozers.every(({ id }) => workers.some(it => it.id === id))) {
+        if (await this.comesLate('the button of the idle worker', now => now.mine.some(({ role, isSelected }) => role === 'dozer' && isSelected))) return false
         this.fault('the button of the idle worker selects nobody', `${mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', ')}; ${await this.ask(() => {
           // What the button goes by: whom the client counts as idle, and whom it has chosen and when.
           const { G } = Engine, ui = G.TheInGameUI!, me = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
@@ -685,6 +694,10 @@ export class Robot {
     await this.use(button)
     const pressed = await this.look()
     if (pressed.pendingPlace !== button.thing) {
+      if (await this.comesLate('a button to build', now => now.pendingPlace === button.thing)) {
+        await this.cancel()
+        return false
+      }
       if (pressed.mine.some(({ id }) => id === builder.id)) this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}; the button ${JSON.stringify(pressed.buttons.find(({ thing }) => thing === button.thing) ?? 'is gone')}, before ${button.x},${button.y} for ${button.cost}; waits for a place: ${pressed.pendingPlace || 'nothing'}, command: ${pressed.pendingCommand || 'none'}; chosen anew at ${await this.ask(() => Engine.G.TheInGameUI!.m_frameSelectionChanged, null)}, now ${pressed.frame}`)
       this.refuse(button.thing, 2000)
       return false
@@ -829,7 +842,7 @@ export class Robot {
     const selected = seen.mine.filter(({ isSelected }) => isSelected)
     if (selected.length === 0) {
       const alive = this.army(seen).filter(({ id }) => army.some(other => other.id === id))
-      if (!isGroup && alive.length > 0) this.fault('the key for all units selects nobody', alive.map(who).join(', '))
+      if (!isGroup && alive.length > 0 && !(await this.comesLate('the key for all units', now => now.mine.some(({ isSelected }) => isSelected)))) this.fault('the key for all units selects nobody', alive.map(who).join(', '))
       this.lastAttack = now.frame
       return false
     }

@@ -125,6 +125,8 @@ const folder = resolve(given)
 const isForMany = ({ people, computers }: Pick<PlayerOptions, 'people' | 'computers'>): boolean => people + computers > USUAL_SLOTS
 values.rust ??= USUAL === 'rust' ? '1' : '0'
 const isRust = values.rust !== '0'
+// Seats in Node set their own engine and do not ask the room, as a page does (src/engine/room.ts): two different ones part from the first frame, and that says nothing.
+if (new Set(values.rust.split(',').map(one => one === '0')).size > 1) throw new Error('a room in which one has the engine in Rust and another has it not: tools/netpages.ts --rust 1,0')
 
 // One player, in a process of its own on his own line
 

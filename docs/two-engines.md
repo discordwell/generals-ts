@@ -50,7 +50,7 @@ States that go from one machine to another ([multiplayer.md](multiplayer.md)) ar
 
 ## Tools
 
-`tools/play.ts`, `robot.ts`, `netrobot.ts`, `netpages.ts` and all that open the page by `openGame` play the usual engine, as a player does. `--rust 1` is the one in Rust on one thread, `--rust 0` the one in TypeScript, and `netrobot.ts --rust 1,0` a room of both. What compares the engine in TypeScript with the original always plays that one (`judge/port.ts`, `judge/pictures.ts`).
+`tools/play.ts`, `robot.ts`, `netrobot.ts`, `netpages.ts` and all that open the page by `openGame` play the usual engine, as a player does. `--rust 1` is the one in Rust on one thread, `--rust 0` the one in TypeScript, and `netpages.ts --rust 1,0` a room with one page of each. What compares the engine in TypeScript with the original always plays that one (`judge/port.ts`, `judge/pictures.ts`).
 
 F10 and the file of a fault (`tools/fault.ts`) go by the engine that had the frames: of a game in Rust the file has how it began, all orders and the sums (`src/rust/history.ts`), and `rust/x run line again` plays it natively.
 
