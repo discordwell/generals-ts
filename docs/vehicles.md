@@ -179,6 +179,23 @@ A dying vehicle throws two to seven pieces, which turn over in the air for two s
 - **Which vehicle throws which is in the rules of the game and not in the names:** the Scorpion throws what is called `avpowtruck_d2` to `_d4`, and nobody else does, so in ours its own turret flies. Technicals throw the pieces of the Rocket buggy, trains those of the tanker.
 - One sees them against fire and sand and only for a moment: an outline that one knows and as much light as the game's had count, and nothing else. What is half black looks like a hole in the picture.
 
+## Chunks that fly
+
+When something explodes the game throws a handful of small models into the air, which turn, bounce once or twice, lie there for a moment and sink away. No object of a map has them: the rules of the explosions name them. Those that are thrown by all kinds of things, 67 in all, come from one program:
+
+    python3 tools/models/vehicles/debris.py FOLDER [NAME ...]
+
+makes `FOLDER/NAME.glb` under the name of the game's model, and `FOLDER/debris.webp`, **the one picture of 256 points that all of them share** ([own-models.md](own-models.md), "Pictures that several models share"): `models/` may hold such pictures as well as the store. So a chunk is a file of 2 to 6 KB, and the card has one picture for all.
+
+- **`ALL` at its end has a line for each:** the shape, and how large it is along x, y and z. `fit` brings the shape to that size. What belongs to a house is a piece of wall (`chunk`, `corner`, `fan`), a pillar (`pier`) or a steel beam (`beam`); to a tank, an aircraft or a bomb a piece of a barrel (`gun`) or armour (`armoured`); to a car a wheel (`rolled`), a door (`panel`) or a piece one knows a car by, with a lamp, a grille, the arch of a wheel (`corner_of_car`, `bonnet`, `pillar`).
+  **Sheet and armour break along sharp folds.** `folded` takes flat pieces, each by its corners, joins them where two have a side in common, and gives the others a thick edge. A net that is softly bent (`plate`, `panel`) looks like cloth, so it is only for what is nearly flat.
+  A wall has one or two sides that are whole and wear its plaster; the others are broken, and there one sees what it is made of, paler than its faces. No two sides are quite parallel, or it is a box. Plaster that comes off ends in a ragged line on one side and runs out to the border on the others (`peeled`). Some have irons sticking out.
+- **The picture is made of fields** (`TILES`): plaster, bare wall, what is inside of it, brick, road, car, armour, rust, tin and so on. Each has a function of its name that paints it. A face names its field and lies somewhere on it as large as it is, so no two chunks have the same spot. Soot comes from one side of a field and ends in a ragged edge (`scorch`), so some pieces are black and some nearly clean; a soft shade over a whole side looks like cardboard. `patch` takes the share of the field that it is to cover. A face that has all of its field (`whole`) can have a torn border that is bright, as the scraps do.
+- **Alpha makes holes** in `tin` and `door`, since neither wears the army's colour: a window one sees through, a shot. Never at a border: what it cuts off there hangs in the air. Only who lies on such a field gets a material with `MASK`.
+- **They turn in the air, so every side is closed and painted.** Sheet metal has a front and a back of their own, a hair apart. A face that looks inwards is not drawn, and one sees through the piece. So `check` looks at each before its file is written and refuses it. A picture made without the game's own drawing hides such a fault: one takes the far side of a wheel for the near one.
+- **What is thin lies above 0,** or the ground cuts off a bent corner, and it seems to hang beside the piece.
+- **12 to 80 triangles, no damaged form, no snow:** they live for some seconds. `debris-bare.webp`, a second picture of a few points, is black in its red, or the drawing would lay snow on them in the moment in which they fly off. They are as dark as the game's, or one would not see them against fire and smoke.
+
 ## Small things of the maps
 
 Crates, drums, fences, sandbags, rocks, garden walls, tents and wrecks stand on a map by the hundred, and the oil derrick in nearly each match. They come from `tools/models/things/`, one program for each family, on top of this toolbox:
