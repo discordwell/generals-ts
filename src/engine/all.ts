@@ -1,3 +1,4 @@
+// The client, which everybody plays with, and the rules of the fallback: people play those in rust/. AGENTS.md beside this file says which is which.
 // Files with classes of the game import from here only. A class stands behind its bases, and a file behind what it needs while it loads.
 
 export * from './asciistring.ts'

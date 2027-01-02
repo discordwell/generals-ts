@@ -1,5 +1,7 @@
 # Two threads: the game and its picture
 
+**About the page and its client, which everybody plays with.** "The engine" is the worker in which `src/engine` runs. The rules that people play have a thread of their own beside it: [rust.md](rust.md#in-the-page).
+
 In 2003 the program drew a picture, ran a frame of the logic, drew the next picture. In a battle of thousands a frame takes 20 of the 33 ms that there are, and a picture another 10. In one thread the game then slows down, or few pictures are left,
 and a slow graphics card holds up the game as well. So the picture has a thread of its own: the engine writes down what it would draw, and another worker draws it as often as the screen wants.
 

@@ -1,3 +1,4 @@
+// The fallback: people play these rules in rust/large/src/crowd.rs. Change them there. AGENTS.md beside this file says what may change here.
 // This is ours and not translated: how the units of a large battle keep clear of each other. docs/large-battles.md has the whole.
 
 import { AIStateType, type AIUpdateInterface, type Coord3D, G, KindOfType, MobMemberSlavedUpdate, type Object, ObjectID, OpenContain, PATHFIND_CELL_SIZE_F, PhysicsBehavior, Relationship, SquishCollide } from './all.ts'

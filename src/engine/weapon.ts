@@ -1,3 +1,4 @@
+// The fallback: people play these rules in rust/weapons/src/weapon.rs. Change them there. AGENTS.md beside this file says what may change here.
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.

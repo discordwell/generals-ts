@@ -129,4 +129,4 @@ How cells are kept and searched, how deeds are gathered, how many threads there 
 ## What an engine in one thread needs for it
 
 A list for deeds, two sorts, and the state from before for the few things that somebody changes of himself in a batch in which others look at him: in THINK and REST his status, his place and turn, his speed. The heap falls away. In TypeScript the small fight takes a tenth
-fewer instructions in the fast order than in the exact one. In the engine in `src/engine` some 60 functions have to say what they do to others as a deed.
+fewer instructions in the fast order than in the exact one. The engine in `src/engine` does not have this order. It would take some 60 functions there that say what they do to others as a deed, and nobody is to begin with that by himself: its rules are only the fallback.

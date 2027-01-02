@@ -1,6 +1,6 @@
 # Missions against the original
 
-Written by `node judge/battles.ts <results> --missions --table`. The missions and challenges of the game, and its other maps for one player, are played in the reference (`tools/original`) and in the port
+Written by `node judge/battles.ts <results> --missions --table`. The missions and challenges of the game, and its other maps for one player, are played in the reference (`tools/original`) and in the engine in TypeScript
 with a camera that their scripts move and wait for. In the first round nobody plays; in the others somebody gives orders, whose choices follow from the number. Compared as in `docs/battles.md`, and
 the place of the camera in every frame.
 

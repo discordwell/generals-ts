@@ -1,6 +1,6 @@
 # Two engines on one page
 
-The page has both: the one in Rust (`rust/`, [rust.md](rust.md)) and the one in TypeScript (`src/engine`). This page says which of them has the frames of a game, and what goes from the one to the other.
+The page has both: the one in Rust (`rust/`, [rust.md](rust.md)), which people play, and the one in TypeScript (`src/engine`), the fallback. This page says which of them has the frames of a game, and what goes from the one to the other.
 
 ## Which one plays
 
@@ -59,4 +59,4 @@ F10 and the file of a fault (`tools/fault.ts`) go by the engine that had the fra
 
 ## The day on which everybody plays the engine in Rust
 
-It was one word, `USUAL` in `src/browser/page/which.ts`, and the same word takes it back. Since then `tools/page.ts build` refuses to make a page without the engine in Rust, since all would fall back without a word. And `tools/fallback.ts` asks whoever changes the rules in `src/engine` for a reason in the commit message, since they are only the fallback now. The client there, two thirds of it, stays everybody's.
+It was one word, `USUAL` in `src/browser/page/which.ts`, and the same word takes it back. Since then `tools/page.ts build` refuses to make a page without the engine in Rust, since all would fall back without a word. And `pnpm check` asks whoever changes the rules in `src/engine` for a reason in the commit message, and says where in `rust/` they are played (`tools/fallback.ts`), since they are only the fallback now. The client there, two thirds of it, stays everybody's, and so the folder stays where it is.

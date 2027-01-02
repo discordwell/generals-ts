@@ -1,5 +1,7 @@
 # What the C++ leaves open
 
+**About the engine in TypeScript ("the port" here), whose rules are only a fallback, and about the rules Original in `rust/`, which keep to the same list.** In which order things happen by Optimized, as most people play, says [fast-order.md](fast-order.md).
+
 A C++ program may leave open in which order it does something, or read a value that nobody has set. Two builds of the same source can then play two different games.
 This is the list of all such places that the simulation reaches, and what both sides do there: the port, and the reference that it is held against, GeneralsX with the four patches from `tools/original`.
 `RETAIL_COMPATIBLE_CRC` is 1 there, which brings back some values that nobody has set.

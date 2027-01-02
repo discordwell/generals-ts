@@ -1,3 +1,4 @@
+// The rules in here are the fallback: people play those in rust/partition. Change them there. The rest is the client, which everybody plays with: AGENTS.md beside this file.
 /*
 **	Command & Conquer Generals Zero Hour(tm)
 **	Copyright 2025 Electronic Arts Inc.

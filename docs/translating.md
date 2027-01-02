@@ -1,5 +1,7 @@
 # How the C++ is translated
 
+**About the engine in TypeScript, `src/engine`. Its rules are only a fallback and finished:** people play those in `rust/`, and whoever wants to change a rule reads [rust.md](rust.md).
+
 The source is Electronic Arts' release, `https://github.com/electronicarts/CnC_Generals_Zero_Hour` at `0a05454d8574207440a5fb15241b98ad0b435590`, folder `GeneralsMD` (Zero Hour).
 What differs in `Generals` stands behind one setting, so that both games run on one engine. The reference that the port is held against is
 `https://github.com/fbraz3/GeneralsX` at `fec38713cca42044277636d72a242d8191302779`, at 30 Hz. Where a fix there changes a rule of the game, Electronic Arts' code decides, and the difference is noted here.

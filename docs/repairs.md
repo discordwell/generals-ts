@@ -1,12 +1,14 @@
 # Known faults of the original that are repaired
 
+**Both engines have them up to number 8. A new one goes into `rust/` alone:** the rules in TypeScript are only a fallback, and finished.
+
 In a game by the rules "Optimized", in both games, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. By the rules "Original" all of them are there, as in 2003. All but one, with which nobody can play on: in the Generals Challenge, on the map of the laser general, helicopters that wait to be built count as destroyed, and his script orders new ones for each of them. They double until the game stands still: seen after 37 minutes. By both rules no more than 500 teams of a kind wait now.
 
 A game says the number of its repairs at its head: `F3` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
-and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, from now on
-makes it one higher and asks for the new number there (`Pro.repairs >= 8`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4, 5 and 6 stands [at the end](#the-repairs-of-number-4).
+and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number, for the page and both engines. Whoever adds a repair, or changes what one does,
+makes that number one higher, there and in the file below, and asks for it in Rust (`w.repairs() >= 9`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4, 5 and 6 stands [at the end](#the-repairs-of-number-4).
 
-The engine in Rust has the same number (`REPAIRS` in `rust/rules/src/filerepairs.rs`): it gets that of the game from the page, and asks `w.repairs() >= 4` where a repair is newer than 3. For all up to 3 it asks `w.isOptimized()`.
+The engine in Rust has it in `rust/rules/src/filerepairs.rs`. It gets the number of the game from the page, and asks `w.repairs() >= 4` where a repair is newer than 3, and for all up to 3 `w.isOptimized()`.
 
 TheSuperHackers have repaired some of these in the C++, under the same licence. Of the first list after theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that
 stays. The others are ours, or differ from theirs, as with half a pair and with the bonus that comes and goes.

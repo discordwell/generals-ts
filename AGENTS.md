@@ -2,14 +2,15 @@
 
 This is Generals Unlimited: Command & Conquer Generals and Zero Hour (2003) in a browser, made from the C++ that Electronic Arts published. It plays with the files of the player's own copy, and none of those files are here. [docs/map.md](docs/map.md) says what lies where.
 
-## There are two engines
+## There are two engines, and people play the one in Rust
 
-| | Folder | What it is |
+| | Where | What it is |
 |---|---|---|
-| **Rust** | `rust/` | The engine that everybody plays. **What is new in the game's logic goes here** |
-| TypeScript | `src/engine/` | A translation of the C++, file by file, complete and held against the original in hundreds of battles. Its windows, control bar, sound and the picture of the units are what everybody plays with. Its rules are the fallback for browsers that cannot take the Rust engine ([docs/two-engines.md](docs/two-engines.md)), and a second opinion in tests |
+| **The rules** | `rust/` | How units move, fight, think and earn. Everybody plays these. **A change of the game goes here** |
+| The client | `src/`, all of it but the next row | TypeScript: the page, rooms, files, and in `src/engine/` the windows, control bar, camera, sound and picture of the units. Everybody plays with it, under both engines. It is worked on like everything else |
+| The fallback | the rules in `src/engine/` | The same rules in TypeScript, for browsers that cannot take the Rust engine (for now Safari too) and as a second opinion in tests ([docs/two-engines.md](docs/two-engines.md)). **Finished** |
 
-**The rules in TypeScript are finished. Do not make them faster, tidier or richer.** They are changed for one of two reasons: a game does not start with them any more, or it comes to another state than it should. What the page, the drawing and a room need of its client is another matter: that is everybody's. If you have an idea for the engine, it belongs into `rust/`.
+**Do not make the fallback faster, tidier or richer.** A rule there is changed for one of three reasons: a game does not start with it, it comes to another state than in Rust, or the page needs it. The commit message then says so in a line that begins with `fallback:`, and `pnpm check` asks for that line. `node tools/fallback.ts --list` names these files, and where in `rust/` each of them is played. The folder stays where it is, since the client lives in it.
 
 ## Where to work
 
@@ -20,13 +21,14 @@ This is Generals Unlimited: Command & Conquer Generals and Zero Hour (2003) in a
 | The page, files, sound, input | `src/browser` | [docs/map.md](docs/map.md) |
 | Playing against others, hosting | `src/net`, `tools/relay`, `tools/host` | [docs/multiplayer.md](docs/multiplayer.md) |
 | Maps of our own | `maps`, `tools/maps` | [docs/maps.md](docs/maps.md) |
-| A fault in the TypeScript engine | `src/engine` | [docs/translating.md](docs/translating.md), [docs/repairs.md](docs/repairs.md) |
+| Windows, control bar, camera | `src/engine` | [docs/map.md](docs/map.md), [docs/translating.md](docs/translating.md) |
+| A fault that only the fallback has | `src/engine` | [src/engine/AGENTS.md](src/engine/AGENTS.md) |
 
 ## Try it, check it
 
-- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?engine=ts` plays with the TypeScript engine: [docs/two-engines.md](docs/two-engines.md).
+- `pnpm install`, `pnpm start`, http://localhost:8000/. The world is drawn in Rust; behind the address `?draw=old` has the engine in TypeScript draw it, and `?engine=ts` plays with the fallback: [docs/two-engines.md](docs/two-engines.md).
 - `rust/x check` and `rust/x all` for `rust/`; `pnpm check` and `pnpm test` for the rest.
-- `node judge/port.ts FOLDER recording.rep` plays a recording without a screen. [docs/compared.md](docs/compared.md) says how it is held against the original. Whoever changes a rule plays the battles again.
+- `node judge/port.ts FOLDER recording.rep` plays a recording in the fallback, without a screen. [docs/compared.md](docs/compared.md) says how it is held against the original. Whoever changes a rule plays the battles again.
 
 ## What always holds
 

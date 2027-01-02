@@ -1,8 +1,10 @@
 # Large battles
 
-What "Rules: Optimized" means in a skirmish and in a room, beside the known faults that are repaired ([repairs.md](repairs.md)): thousands of units. "Original" is the game of 2003 bit for bit, with its limits and its faults. None of this is translated. `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs.
+What "Rules: Optimized" means in a skirmish and in a room, beside the known faults that are repaired ([repairs.md](repairs.md)): thousands of units. "Original" is the game of 2003 bit for bit, with its limits and its faults. None of this is translated.
 
-The engine in Rust has all of this in the crate `large`, in files of the same names, and with it every game that is not Original. Ways, places of groups and places to shoot from are the same there, node by node, but where two ways cost the same. The crowd goes by the same numbers and rules, but all look at the same moment and are then moved together
+**People play it in the crate `rust/large`: change it there.** `src/engine/large*.ts` has the same for the fallback and is finished (`largeground.ts` is `ground.rs`, and so on; `largepath.ts` is `taut.rs`); `Large.on` (`src/engine/large.ts`) says whether the running game has them; with the original's rules none of this code runs, in either engine.
+
+Ways, places of groups and places to shoot from are the same in both, node by node, but where two ways cost the same. In Rust the crowd goes by the same numbers and rules, but all look at the same moment and are then moved together
 ([fast-order.md](fast-order.md)), so it is the same as a whole and not unit by unit. What differs on purpose: who waits for a way gets it side by side with many others, and where two of them choose the same place to shoot from the one who has waited longer gets it, and the other one chooses again. What an order counts of who goes through which gate is
 worked out anew in each frame in which somebody asks.
 
@@ -33,19 +35,21 @@ To try it: `node judge/many.ts <folder> --scene block --count 2000 --large` with
 
 ## Paths
 
+Files named here, in "Groups" and in "The crowd" lie in `rust/large/src`.
+
 The original searches the map anew for each unit, 5,000 cells a frame for all together, and its queue holds 511. Here the ground is searched once and for all, and a unit only reads off its way.
 
-- **The ground** (`largeground.ts`). For each kind of mover (surfaces of its locomotor, whether it crushes fences, how many cells wide it is) a cell is closed or costs something: a step 10 or 14 as in the
+- **The ground** (`ground.rs`). For each kind of mover (surfaces of its locomotor, whether it crushes fences, how many cells wide it is) a cell is closed or costs something: a step 10 or 14 as in the
   original, more beside a wall, a little more beside a building, more on a cliff. A building of which nothing stands yet is closed for new ways, but not for who is on his way already. The map is cut into tiles of 16 by 16 cells, a bridge is a sheet of tiles of its own. Where two tiles touch, each open stretch of at most 8 cells is a gate.
   Each tile knows for each of its gates the direction and the cost from every cell: small flow fields toward gates, not toward goals, so one set serves all goals of all units.
   All kinds are made at the start of a game. When cells change (a building, a bridge, a wall) only the tiles whose cells or gates differ are made anew, before that kind of mover gets its next path: a third of a millisecond.
-- **The way** (`largetrace.ts` searches, `largepath.ts` makes the corners, `largeway.ts` is what units ask). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
+- **The way** (`trace.rs` searches, `taut.rs` makes the corners, `way.rs` is what units ask). For the goals in a square of 8 by 8 cells one search over the gates gives the cost from every gate, a few thousand steps for the whole map. It is kept until the ground changes. A unit
   takes the gate that is cheapest from its cell, follows the fields from gate to gate, and the line is pulled taut: straight wherever the ground allows it at no higher cost. The result is a `Path` like the original's,
   whole, with corners only, and what draws or saves a path stays as it is. It costs less than a tenth of a millisecond, and with a new goal half of one.
   In Rust a search looks toward the tile from which somebody asks (A*, with what the way would cost over open ground), so it meets a strip of the map and not all of it. Of ways that cost the same it takes the one to the gate with the lower number: what comes of it is the same from wherever somebody has
   asked before, and may be another way than in TypeScript, as long. A search is kept until something changes that it has reached. Whoever goes into a building from more than 50 cells away has the way up to its wall read off the ground too, and only from there on the original's search goes over the cells.
 - **It looks at the ground and not at units.** How units pass each other is the crowd's matter. Only near its start and near its end the way of somebody who goes alone or is stuck goes around those who stand there.
-- **Following it** (`largefollow.ts`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
+- **Following it** (`follow.rs`). A unit aims at the next corner, and a few cells before it at a point behind it. Corners that it has passed are taken from the path, so it never turns back. If something was built
   on the way, or the unit was pushed behind a wall, the path is made anew from where it is.
 - **The queue** grows and forgets nobody. It gives out so many ways in each frame that all who wait have theirs within half a second. The original lets a unit that asks twice within three frames stand for a second or two. Here a new order of the player does not count for that.
   In Rust the first four of a step search together, then eight, and so on, and no more begin once 2,500 cells have been looked at the original's way (at 60 steps a second). Who stands in closed ground looks at up to 30,000, and sixty-four of those at once made single steps of most of a second. Cells are counted and not time, so every machine stops at the same one.
@@ -54,7 +58,7 @@ The original searches the map anew for each unit, 5,000 cells a frame for all to
 
 ## Groups
 
-`largegroup.ts` gives each unit of an order a `LargeOrder`, which is saved with it.
+`group.rs` gives each unit of an order a `LargeOrder`, which is saved with it.
 
 - **Places.** Each unit gets a place of its own in a block around the goal, wider than deep. The places are found by going outward from the goal, so nobody stands behind a wall that is near. Who is in front gets a place in
   front, who is on the left one on the left: ways do not cross. In front is what lies deepest by the way, not in a straight line, so nobody has to pass through those who have arrived. A formation keeps its offsets.
@@ -79,7 +83,7 @@ waiting came, 496 were there after 5,400 frames in place of 382. Of 2,000 half a
 
 In the original two that touch each other stop, one asks for a new way or is sent aside with one, and with a thousand of them nobody gets anywhere. Here nobody asks for a way because somebody stands in it.
 
-- **Who stands where** (`LargeCrowd` in `largecrowd.ts`): places, sizes, speeds and sides of all that walks or drives lie in arrays of numbers, sorted into squares, as they were at the end of the last frame. Whoever moves
+- **Who stands where** (`Crowd` in `crowd.rs`): places, sizes, speeds and sides of all that walks or drives lie in arrays of numbers, sorted into squares, as they were at the end of the last frame. Whoever moves
   reads these and none of the others' objects. Who is on his way and gets on counts as going where he wants to, also while he turns or waits for a moment (`GOING`): the others follow him and do not go around him. So it does not matter whose turn comes first, and a look at the neighbours costs next to nothing.
 - **Steering** (`steer`, from `AIUpdateInterface.doLocomotor`). The way gives the point to drive to. The unit looks how long eleven directions around it stay free of the others, as fast as they drive now, and takes the best: straight on if
   that is free for a second and a half or as far as the unit still has to go, else a little to the side, rather to the right, and rather on the side that it has taken already. How fast it goes depends on who is in front. Its locomotor does the rest as in the original, so a tank

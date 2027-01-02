@@ -16,7 +16,7 @@
   "scripts": {
     "start": "node tools/page.ts serve",
     "build": "node tools/page.ts build",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && node tools/fallback.ts",
     "test": "node --test \"test/**/*.test.ts\""
   },
   "devDependencies": {

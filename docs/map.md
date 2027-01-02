@@ -1,6 +1,8 @@
 # How the code works
 
-Generals Unlimited is the C++ of the game, translated file by file: `GameLogic.cpp` and `GameLogic.h` are `src/engine/gamelogic.ts`, with the same names of classes, functions and fields inside. Whoever knows the original finds everything at once, and a comment in the original's words is the original's.
+Generals Unlimited has the rules of the game twice. **People play those in `rust/`** ([rust.md](rust.md)): how units move, fight, think and earn is changed there. Those in `src/engine` are a fallback for browsers that cannot take the Rust engine, and finished ([two-engines.md](two-engines.md)). Everything else in `src` everybody plays with, under both: the page, and in `src/engine` too the windows, the control bar, the camera, the sound and the picture of the units.
+
+Both are the C++ of the game, with its names of classes, functions and fields: `Weapon.cpp` is `rust/weapons/src/weapon.rs`, and `ControlBar.cpp` is `src/engine/controlbar.ts`. Whoever knows the original finds everything at once, and a comment in the original's words is the original's.
 What the original asked of Windows, DirectX and its libraries is asked here through a few small files, and the browser answers.
 
 ## Folders
@@ -19,7 +21,7 @@ The parts of `src` and `tools`:
 
 | Folder | What is in it |
 |---|---|
-| `src/engine` | The game: its rules, its computer players, its windows and its drawing. It knows no browser and no Node |
+| `src/engine` | The client, which everybody plays with: windows, control bar, camera, and what is seen and heard of each thing. And the rules of the fallback: `node tools/fallback.ts --list` names them, and where in `rust/` each is played. It knows no browser and no Node |
 | `src/formats` | The formats of its files: archives (`big.ts`), models (`w3d.ts`), textures (`dds.ts`, `tga.ts`), texts (`csf.ts`), films (`bink.ts`), compression, sound, and maps (`map.ts`), which it also writes: whatever is not changed stays the same to the byte |
 | `src/net` | Games against each other: the player's line, the relay's rooms and the list of the open ones, without Node and without a browser ([multiplayer.md](multiplayer.md)) |
 | `src/seen` | What a host tells a player who is sent only what he can see ([seen-only.md](seen-only.md)), for rooms whose matches a machine plays ([hosted.md](hosted.md)) |
@@ -44,7 +46,7 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 |---|---|
 | `pnpm start` | builds the page and serves it on this machine, anew at each load |
 | `pnpm build` | writes `dist/` |
-| `pnpm check` | checks the types |
+| `pnpm check` | checks the types, and asks for a reason where a rule of the fallback was changed |
 | `pnpm test` | runs the tests. Those in `test/browser` need `pnpm exec playwright install chromium firefox webkit` once |
 | `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
 | `node tools/film.ts` | makes a film out of matches that were played ([film.md](film.md)) |
@@ -71,7 +73,7 @@ engine's worker draws by itself.
 3. **Drawing.** Still in there, `TheDisplay.DRAW()` draws the state that the last logic frame has left: `w3ddisplay.ts`, for the world `w3dview.ts` and the scene (`w3dscene.ts`), for the windows `ingameui.ts` and `gamewindowmanager.ts`.
    All of it ends in `dx8wrapper.ts`, which calls Direct3D 8 (`src/engine/d3d8.ts`), and that is `src/browser/d3d8.ts` here.
 4. **Orders.** `MessageStream.propagateMessages()` hands each message to a row of translators: windows, key map, hot keys, placing a building, selection, camera, orders. `GameClient.init()` has their list. A right click on the ground becomes `MSG_DO_MOVETO` in `commandxlat.ts`. What is left lies on `TheCommandList`.
-5. **Logic.** `GameLogic.update()` (`gamelogic.ts`) runs the scripts, carries out the orders (`gamelogicdispatch.ts`), wakes the modules of the objects that are due, then the computer players, path finding and who sees whom, takes dead objects away, and counts one frame on.
+5. **Logic.** This step is the fallback's: for the engine in Rust `src/rust/logic.ts` hands over the orders here and takes back what has become of everybody, and the order within its frame is [fast-order.md](fast-order.md). In TypeScript `GameLogic.update()` (`gamelogic.ts`) runs the scripts, carries out the orders (`gamelogicdispatch.ts`), wakes the modules of the objects that are due, then the computer players, path finding and who sees whom, takes dead objects away, and counts one frame on.
 6. The messages of the window come last: the engine reads them when `GameEngine.update()` is done, as in the C++.
 
 With more than 30 pictures a second, `FramePacer` (`framepacer.ts`) puts pictures between two frames of the logic. The logic does not notice.
@@ -111,15 +113,15 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 
 ## Where to begin reading
 
-- The order of a frame: `GameEngine.update()`, `GameClient.update()`, `GameLogic.update()`.
-- A whole path through the game: a right click in `commandxlat.ts`, the order in `gamelogicdispatch.ts`, `aigroup.ts`, `aistatemachine.ts`, `aipathfind.ts`, and `locomotor.ts` for each step.
-- A shot: `weapon.ts`, `activebody.ts` for the damage, `fxlist.ts` for what is seen of it.
-- The shortest program that runs the engine: `judge/port.ts` with `judge/start.ts`.
+- The order of a frame: `GameEngine.update()` and `GameClient.update()` for the client, and for the rules `rust/logic/src/lib.rs`.
+- A whole path through the game: a right click in `src/engine/commandxlat.ts`, the order in `rust/orders`, then `rust/ai/src/aigroup.rs`, `rust/ai/src/aistatemachine.rs`, the way in `rust/paths` and `rust/large`, and `rust/moving/src/locomotor.rs` for each step.
+- A shot: `rust/weapons/src/weapon.rs`, `rust/damage/src/activebody.rs` for the damage, `src/engine/fxlist.ts` for what is seen of it.
+- The shortest program that runs the fallback: `judge/port.ts` with `judge/start.ts`.
 - All variables that the whole engine shares are fields of `G` in `globals.ts`: `G.TheGameLogic`. `all.ts` is the order in which the files load.
 
 ## The other pages for whoever works on it
 
-- [translating.md](translating.md): how C++ becomes TypeScript here. [order.md](order.md): what is settled where the C++ leaves an order open.
+- [translating.md](translating.md): how C++ became TypeScript, for the client and the fallback. [order.md](order.md): what is settled where the C++ leaves an order open.
 - [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md), [pro-rules.md](pro-rules.md) and [balance.md](balance.md): what is ours in the rules. [limits.md](limits.md): how many units there can be at full speed. [packs.md](packs.md), [events.md](events.md) and [pack-brand.md](pack-brand.md): games that people make out of this one, what happens in them, and how they look. [packs-inside.md](packs-inside.md): what whoever writes a rule keeps to for their sake.
 - [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it. [two-engines.md](two-engines.md): which engine plays, and what goes from the one to the other. [safari.md](safari.md): what Safari does otherwise, and how to ask it.
 - [players.md](players.md): how somebody writes a player, a program that sees what a person would see and plays whole matches without a picture.
