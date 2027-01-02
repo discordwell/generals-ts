@@ -22,13 +22,22 @@ const STRIKE: u32 = 30;
 const WIDE: i32 = 4;
 /// Two moments are two when they lie so many seconds or so many squares apart.
 const APART: (u32, i32) = (20, 8);
+/// Two armies come near each other: so many seconds nobody shoots, all in one picture from high above, and so long it is counted what comes of it
+const QUIET: usize = 3;
+const MEETS: i32 = 3;
+const CLASH: u32 = 8;
 
+/// A soldier: his number, by which he looks as he does (src/engine/outfit.ts), what he is, his rank and his place
+type Man = (u32, String, u32, Real, Real);
 /// Of a square in one second
 #[derive(Default, Clone)]
 struct Here {
     /// Who can fight, by player, and those of them who walk
     units: BTreeMap<u8, u32>,
+    /// The same by sides, each called by the first player who is on it
+    sides: BTreeMap<u8, u32>,
     soldiers: BTreeMap<u8, u32>,
+    men: Vec<Man>,
     shots: u32,
     /// Of them those of soldiers
     rifles: u32,
@@ -47,9 +56,13 @@ impl Here {
         for (player, count) in &other.units {
             *self.units.entry(*player).or_default() += count
         }
+        for (side, count) in &other.sides {
+            *self.sides.entry(*side).or_default() += count
+        }
         for (player, count) in &other.soldiers {
             *self.soldiers.entry(*player).or_default() += count
         }
+        self.men.extend_from_slice(&other.men);
         self.shots += other.shots;
         self.rifles += other.rifles;
         self.fallen += other.fallen;
@@ -59,7 +72,7 @@ impl Here {
         self.launches += other.launches
     }
     /// Units in all, and those who do not belong to the one who has the most here
-    fn sides(&self) -> (u32, u32) {
+    fn players(&self) -> (u32, u32) {
         sidesOf(&self.units)
     }
 }
@@ -84,6 +97,8 @@ struct Moment {
     all: Here,
     /// The second in which the most health is taken
     peak: u32,
+    /// Where there are few of them, those of the beginning
+    men: Vec<Man>,
 }
 
 pub fn find(game: &mut Match, last: u32, every: u32, many: usize, states: Option<&Path>, out: Option<&Path>) -> std::result::Result<(), String> {
@@ -132,12 +147,28 @@ pub fn find(game: &mut Match, last: u32, every: u32, many: usize, states: Option
     }
     lines += &say("where the most fight", &all, many, |it| it.units.1 as f32 * (1.0 + it.all.shots as f32).sqrt());
     lines += &say("where the most fall within ten seconds", &all, many, |it| it.all.fallen as f32);
+    // Both armies stand there and nobody has shot yet: what a battle looks like before it is smoke.
+    let mut meet: Vec<Moment> = Vec::new();
+    for at in QUIET..seconds.len() {
+        for (square, _) in seconds[at].iter().filter(|(_, here)| here.shots > 0) {
+            let before = at - QUIET;
+            let isQuiet = (before..at).all(|at| around(&seconds[at], *square, MEETS).shots == 0);
+            let (all, others) = sidesOf(&around(&seconds[at - 1], *square, MEETS).sides);
+            if isQuiet && others > 0 {
+                let mut it = moment(&seconds, before, *square, MEETS, QUIET as u32 + CLASH, begun);
+                it.units = (all, others);
+                meet.push(it)
+            }
+        }
+    }
+    lines += &say("where two armies meet", &meet, many, |it| it.units.1 as f32 * (it.all.shots as f32).sqrt());
     // Near by, and nobody in a tank who would hide them
     let mut near: Vec<Moment> = Vec::new();
     for at in 0..seconds.len() {
         for (square, _) in seconds[at].iter().filter(|(_, here)| here.rifles > 0) {
-            let it = moment(&seconds, at, *square, NEAR, NEARLY, begun);
+            let mut it = moment(&seconds, at, *square, NEAR, NEARLY, begun);
             if it.soldiers.1 >= 3 && it.soldiers.0 <= 24 && it.units.0 <= it.soldiers.0 + 3 {
+                it.men = around(&seconds[at], *square, NEAR).men;
                 near.push(it)
             }
         }
@@ -163,19 +194,25 @@ pub fn find(game: &mut Match, last: u32, every: u32, many: usize, states: Option
     out.map_or(Ok(()), |out| std::fs::write(out, lines).map_err(|error| format!("{}: {error}", out.display())))
 }
 
-fn moment(seconds: &[Second], at: usize, square: Square, around: i32, long: u32, begun: u32) -> Moment {
+/// All that is in these squares
+fn around(second: &Second, square: Square, far: i32) -> Here {
+    let mut all = Here::default();
+    for y in -far..=far {
+        for x in -far..=far {
+            if let Some(here) = second.get(&(square.0 + x, square.1 + y)) {
+                all.add(here)
+            }
+        }
+    }
+    all
+}
+
+fn moment(seconds: &[Second], at: usize, square: Square, far: i32, long: u32, begun: u32) -> Moment {
     let mut all = Here::default();
     let (mut units, mut soldiers, mut peak, mut most) = ((0, 0), None, at, 0.0);
     for (number, second) in seconds.iter().enumerate().skip(at).take(long as usize) {
-        let mut now = Here::default();
-        for y in -around..=around {
-            for x in -around..=around {
-                if let Some(here) = second.get(&(square.0 + x, square.1 + y)) {
-                    now.add(here)
-                }
-            }
-        }
-        let sides = now.sides();
+        let now = around(second, square, far);
+        let sides = now.players();
         units = (units.0.max(sides.0), units.1.max(sides.1));
         soldiers.get_or_insert(sidesOf(&now.soldiers));
         if now.harm > most {
@@ -183,7 +220,7 @@ fn moment(seconds: &[Second], at: usize, square: Square, around: i32, long: u32,
         }
         all.add(&now)
     }
-    Moment { second: begun + at as u32, square, units, soldiers: soldiers.unwrap_or_default(), all, peak: begun + peak as u32 }
+    Moment { second: begun + at as u32, square, units, soldiers: soldiers.unwrap_or_default(), all, peak: begun + peak as u32, men: Vec::new() }
 }
 
 /// As a table for the eye, and a line of JSON for each
@@ -211,12 +248,14 @@ fn say(what: &str, all: &[Moment], many: usize, worth: impl Fn(&Moment) -> f32) 
             middle(it.square.1),
             it.peak * 30
         );
+        let men: Vec<String> = it.men.iter().map(|(id, name, rank, x, y)| format!("[{id},\"{name}\",{rank},{x:.0},{y:.0}]")).collect();
         lines += &format!(
-            "{{\"what\":\"{what}\",\"from\":{},\"x\":{},\"y\":{},\"units\":{units},\"others\":{others},\"shots\":{shots},\"fallen\":{fallen},\"value\":{value},\"razed\":{razed},\"launched\":{launches},\"peak\":{}}}\n",
+            "{{\"what\":\"{what}\",\"from\":{},\"x\":{},\"y\":{},\"units\":{units},\"others\":{others},\"shots\":{shots},\"fallen\":{fallen},\"value\":{value},\"razed\":{razed},\"launched\":{launches},\"peak\":{},\"men\":[{}]}}\n",
             it.second * 30,
             middle(it.square.0),
             middle(it.square.1),
-            it.peak * 30
+            it.peak * 30,
+            men.join(",")
         );
         taken.push(it);
         if taken.len() == many {
@@ -279,12 +318,20 @@ fn listen(w: &mut World, second: &mut Second) {
     }
 }
 fn count(w: &W, second: &mut Second) {
+    let list = w.the::<PlayerList>();
+    let all = 0..list.getPlayerCount() as u8;
+    let areFriends = |a: u8, b: u8| a == b || list.getRelationship(a, b) == Relationship::ALLIES;
+    let firsts: Vec<u8> = all.clone().map(|it| all.clone().find(|first| areFriends(it, *first)).unwrap_or(it)).collect();
     for obj in allObjects(w).filter(|obj| !w[*obj].isEffectivelyDead() && isUnit(w, *obj)) {
         let Some(player) = Object::getControllingPlayer(w, obj) else { continue };
         let pos = w[obj].getPosition();
         let here = second.entry(squareOf(pos.x, pos.y)).or_default();
         *here.units.entry(w[player].m_playerIndex).or_default() += 1;
+        *here.sides.entry(firsts[w[player].m_playerIndex as usize]).or_default() += 1;
         if Object::isKindOf(w, obj, KindOfType::KINDOF_INFANTRY) {
+            let name = text::shown(Object::getTemplate(w, obj).getName()).to_string();
+            let rank = w[obj].m_experienceTracker.m_currentLevel.0 as u32;
+            here.men.push((w.getID(obj).0 as u32, name, rank, pos.x, pos.y));
             *here.soldiers.entry(w[player].m_playerIndex).or_default() += 1
         }
     }

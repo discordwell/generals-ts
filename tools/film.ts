@@ -1,11 +1,12 @@
 // A film out of matches that were played. A match can be played again bit by bit, so each picture of it can be taken, however long that takes: 60 a second with everything that the better graphics have, also on a machine without a graphics card.
 //
 //   node tools/film.ts moments GAME FILM.json MATCH [-- minutes=30 states=FOLDER]   where in this match the most fight and fall, natively (rust/film)
-//   node tools/film.ts scout GAME FILM.json MATCH [--stills 12] [--only soldiers] [-- minutes=30]     the best of them as pictures, from the usual height and from the highest, FOLDER/MATCH-036000-high.jpg, and of a few soldiers from near by. --only: those of the lists with this word in their names
+//   node tools/film.ts scout GAME FILM.json MATCH [--stills 12] [--only soldiers] [-- minutes=30]     the best of them as pictures, from the usual height and from the highest, FOLDER/MATCH-036000-high.jpg, and of a few soldiers from near by. --wears "ace, hat": only soldiers among whom one has such a thing (models/traits.json5). --only: those of the lists with this word in their names
 //   node tools/film.ts states GAME FILM.json         how each match stood when a cut begins
 //   node tools/film.ts shoot GAME FILM.json CUT [--part 1/4] [--stills 10] [--size 1920x1080] [--enhance 324] [--card] [--threads 4]    the pictures of a cut, or a part of them, as FOLDER/CUT-1of4.mp4, and what is heard as FOLDER/CUT.heard.json
 //                                                    --patience 900: so many seconds the first picture waits for larger textures that the machine has to make itself
 //                                                    --stills: only so many, from its beginning to its end, as FOLDER/CUT-0007.jpg, for whoever looks for a good moment
+//                                                    --original: once more with the pictures of the original, FOLDER/CUT-original-1of1.mp4, for a cut with "sweep"
 //   node tools/film.ts join GAME FILM.json [--megabytes 24] [--still 12] [--size 1280x720] [--rate 30] [--out FILM.mp4]    all parts and the sound one behind the other, as large as it may be, and beside it the picture at second 12, FILM.jpg, for where the film stands still
 //   node tools/film.ts all GAME FILM.json               one after the other, for a machine that is quick enough: with --card on a Mac
 //
@@ -31,6 +32,8 @@ import { BEST } from '../src/browser/page/settings.ts'
 import { beginFilm, beginPictures, drawFilm, goOnFilm, type Heard, hearFilm, type Ordered, stepFilm } from './film/inside.ts'
 import { settledSlots } from './film/slots.ts'
 import { mix, RATE } from './film/sound.ts'
+import { command, modelsOf, numbersOf, setStage, type Stage, standing, wornOf } from './film/stage.ts'
+import { SWEEP, type Sweep } from './film/sweep.ts'
 import { type Point, type View, viewAt } from './film/way.ts'
 import { type Game, openGame } from './play.ts'
 
@@ -45,6 +48,10 @@ interface Cut {
   show?: [from: number, to: number]
   /** How loud it is: 1, or less where it is so near that it drowns what comes before */
   volume?: number
+  /** Nobody has played it: a scene that is set for the camera (tools/film/stage.ts). Then `from` is 0, and the camera's places are beside the middle of the scene. */
+  stage?: Stage
+  /** Shot a second time with --original, and a line goes over the picture that has the original on its left: [second of the cut, share of the picture on its left] */
+  sweep?: Sweep
 }
 /** Something that is a film already, such as the map of a war (tools/warmap.ts): from this second of it on, so many times as fast. It has no sound but that of what follows, which is heard before it is seen. */
 interface Clip { name: string; clip: string; from: number; seconds: number; speed?: number }
@@ -57,10 +64,11 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values: options, positionals: [what, folder, script, name] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     part: { type: 'string', default: '1/1' }, stills: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, enhance: { type: 'string', default: '324' }, card: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' },
-    art: { type: 'string' }, patience: { type: 'string', default: '900' }, megabytes: { type: 'string', default: '24' }, still: { type: 'string', default: '2' }, rate: { type: 'string', default: '60' }, only: { type: 'string', default: '' }, out: { type: 'string' },
+    original: { type: 'boolean', default: false }, art: { type: 'string' }, patience: { type: 'string', default: '900' }, megabytes: { type: 'string', default: '24' }, still: { type: 'string', default: '2' }, rate: { type: 'string', default: '60' }, only: { type: 'string', default: '' }, wears: { type: 'string', default: '' }, out: { type: 'string' },
   },
 })
 if (!what || !folder || !script) throw new Error('usage: node tools/film.ts moments | scout | states | shoot | join | all GAME FILM.json, see the head of this file')
+if (options.original) options.enhance = '000'
 const root = fileURLToPath(new URL('..', import.meta.url)), game = resolve(folder), home = dirname(resolve(script)), film = JSON.parse(readFileSync(script, 'utf8')) as Film
 const [width, height] = options.size.split('x').map(Number) as [number, number]
 const FRAMES = 30, PICTURES = 60, WARM = 8
@@ -70,15 +78,17 @@ const engine = createHash('sha256').update(readdirSync(join(root, 'rust'), { rec
 /**
  * The page goes on where the native match stands, so its engine has to be of just the same source: what rust/x takes for a page otherwise may be an hour older or newer. And the crate that draws: a page without it draws by the old code, and says so in a line.
  */
-function build(): void {
-  const made = join(root, 'build/rust/web.film'), taken = join(root, 'build/rust/web.taken')
+function build(isSet: boolean): void {
+  const made = join(root, `build/rust/${isSet ? 'draw' : 'web'}.film`), taken = join(root, 'build/rust/web.taken')
   if (existsSync(made) && readFileSync(made, 'utf8') === engine) return
   const make = (crate: string, more: NodeJS.ProcessEnv = {}): void => {
     if (spawnSync(join(root, 'rust/x'), ['wasm', crate], { env: { ...process.env, FAST: '1', ...more }, stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error(`${crate} cannot be built for the page`)
   }
-  for (const crate of ['drawpage', 'web']) make(crate)
+  // Where the engine in TypeScript plays, as in a scene that is set, only the crate that draws has to fit.
+  if (isSet) make('drawpage', { EXACT: '1' })
+  else for (const crate of ['drawpage', 'web']) make(crate)
   // Behind a colon stands what its source has otherwise (tools/rust/built.ts).
-  if (existsSync(taken) && readFileSync(taken, 'utf8').includes(':')) make('web', { EXACT: '1' })
+  if (!isSet && existsSync(taken) && readFileSync(taken, 'utf8').includes(':')) make('web', { EXACT: '1' })
   writeFileSync(made, engine)
 }
 const stateOf = (cut: Cut): string => join(home, 'states', engine, cut.match, `${String(cut.from - warmOf(cut)).padStart(6, '0')}.state`)
@@ -90,16 +100,26 @@ function fileOf(name: string): string {
   if (!existsSync(file)) writeFileSync(join(home, `${name}.settings`), `US=1;SR=0;SC=${cash};O=N;M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;S=${slots}${':X'.repeat(roomFor(slots) - slots.split(':').length)}:;`)
   return existsSync(file) ? file : join(home, `${name}.settings`)
 }
+/** What its pictures are called */
+const shotOf = ({ name }: Cut, isOriginal = options.original): string => (isOriginal ? `${name}-original` : name)
 const heardOf = (cut: Cut): string => join(home, `${cut.name}.heard.json`)
 const cutsOf = (wanted = name): Cut[] => film.cuts.filter(isCut).filter(cut => !wanted || cut.name === wanted)
 const { art } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { art: string[] }
 
-async function open(match: MatchOfFilm, size: { width: number; height: number }): Promise<Game> {
+/** `isSet`: the engine that plays is the one in TypeScript, which a tool can put things into. What is seen is the same. */
+async function open(match: MatchOfFilm, size: { width: number; height: number }, isSet: boolean): Promise<Game> {
   const said = new Set<string>()
   const opened = await openGame(game, {
-    ...size, held: true, isDrawn: true, rust: options.threads, enhance: options.enhance, hasCard: options.card, art: options.art ?? art[0], settings: BEST,
+    ...size, held: true, isDrawn: true, rust: isSet ? '0' : options.threads, enhance: options.enhance, hasCard: options.card, art: options.art ?? art[0], settings: BEST,
     skirmish: { ...match, speed: FRAMES, rules: RULES_LARGE_BATTLES }, armies: null, ...(roomFor(match.slots) > 8 && { asked: { armies: '64' } }),
-    onMessage: text => void (said.size < 40 && !said.has(text) && (said.add(text), console.log(`[page] ${text.slice(0, 600)}`))),
+    onMessage: text => {
+      // From then on the better graphics are off, and a film of them shows none.
+      if (/draws by itself now|without the crate that draws/.test(text)) process.exitCode = 1
+      if (said.size < 40 && !said.has(text)) {
+        said.add(text)
+        console.log(`[page] ${text.slice(0, 600)}`)
+      }
+    },
   })
   while (!(await opened.evaluate<boolean>('times.ready > 0'))) await new Promise(done => setTimeout(done, 200))
   return opened
@@ -111,7 +131,7 @@ async function first(opened: Game, { slots, colours }: MatchOfFilm): Promise<voi
   // One by one: a game begins when the worker that draws has said that its first picture is ready, and that letter comes between two steps.
   let frame = 0
   for (let i = 0; i < 600 && frame < 2; i++) {
-    await opened.evaluate(`(() => { const middle = Engine.G.TheTacticalView.getPosition_void(); film.step({ x: middle.x, y: middle.y, high: 1, turn: 0, down: film.usualDown }) })()`)
+    await opened.evaluate(`(() => { const middle = Engine.G.TheTacticalView.getPosition_void(); film.step({ x: middle.x, y: middle.y, high: 1, turn: 0, down: film.usualDown, above: 0 }) })()`)
     frame = await opened.frame()
   }
   if (frame < 2) throw new Error(`the match has not begun: frame ${frame}`)
@@ -142,7 +162,7 @@ const statesIn = (folder: string): number[] => readdirSync(folder).filter(file =
 /** From the last state before it that is there, such as one of those that a scout has left. */
 function states(): void {
   for (const cut of cutsOf('')) {
-    if (existsSync(stateOf(cut))) continue
+    if (cut.stage || existsSync(stateOf(cut))) continue
     const folder = dirname(stateOf(cut)), step = cut.from - warmOf(cut)
     mkdirSync(folder, { recursive: true })
     const before = statesIn(folder).findLast(it => it < step)
@@ -167,6 +187,8 @@ interface Camera {
   game: Game
   usualDown: number
   goOn(state: Uint8Array, step: number, ordered: Ordered[]): Promise<void>
+  /** In the place of goOn */
+  set(stage: Stage): Promise<void>
   /** Of the whole state as it is now, as rust/film says it */
   sum(): Promise<string>
   step(view: View): Promise<void>
@@ -178,8 +200,8 @@ interface Camera {
   heard(): Promise<Buffer>
   close(): Promise<void>
 }
-async function camera(match: MatchOfFilm): Promise<Camera> {
-  build()
+async function camera(match: MatchOfFilm, isSet = false): Promise<Camera> {
+  build(isSet)
   // The page asks for the state here, and brings each picture.
   let state: Uint8Array = new Uint8Array(), brought = Buffer.alloc(0)
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
@@ -190,7 +212,7 @@ async function camera(match: MatchOfFilm): Promise<Camera> {
   }
   const server = createServer((request, response) => void answer(request, response).catch(error => response.writeHead(500).end(String(error))))
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
-  const address = `http://localhost:${(server.address() as AddressInfo).port}/`, begun = performance.now(), game = await open(match, { width, height })
+  const address = `http://localhost:${(server.address() as AddressInfo).port}/`, begun = performance.now(), game = await open(match, { width, height }, isSet)
   const close = async (): Promise<void> => {
     await game.close()
     server.close()
@@ -206,6 +228,17 @@ async function camera(match: MatchOfFilm): Promise<Camera> {
       async goOn(from, step, ordered) {
         state = from
         await game.ask(goOnFilm, { address, step, ordered })
+        await game.evaluate('void film.heard()')
+      },
+      async set(stage) {
+        const models = await game.ask(modelsOf, stage.troops.map(({ thing }) => thing))
+        let last = Math.max(10_000, await game.evaluate<number>('Engine.G.TheGameLogic.m_nextObjID'))
+        const numbers = stage.troops.map((troop, i) => {
+          const own = numbersOf(troop, troop.thing, models[i]!, last)
+          last = own.at(-1) ?? last
+          return own
+        })
+        await game.ask(setStage, { ...stage, numbers })
         await game.evaluate('void film.heard()')
       },
       sum: () => game.evaluate<string>("(rust.exports.play_sum() >>> 0).toString(16).padStart(8, '0')"),
@@ -228,7 +261,7 @@ async function camera(match: MatchOfFilm): Promise<Camera> {
     throw error
   }
 }
-const RAW = ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`, '-r', String(PICTURES), '-i', 'pipe:0']
+const RAW = ['-f', 'rawvideo', '-pix_fmt', 'bgr0', '-s', `${width}x${height}`, '-r', String(PICTURES), '-i', 'pipe:0']
 async function still(picture: Uint8Array, file: string): Promise<void> {
   const into = encoder(...RAW, '-frames:v', '1', '-q:v', '2', join(home, file))
   await into.take(picture)
@@ -242,13 +275,25 @@ async function scout(name: string): Promise<void> {
     mkdirSync(folder, { recursive: true })
     native(false, 'moments', fileOf(name), `states=${folder}`, 'every=10', `out=${list}`, ...passed)
   }
-  type Moment = Record<'from' | 'x' | 'y' | 'units' | 'others' | 'shots' | 'fallen' | 'value' | 'razed' | 'launched' | 'peak', number> & { what: string }
+  type Moment = Record<'from' | 'x' | 'y' | 'units' | 'others' | 'shots' | 'fallen' | 'value' | 'razed' | 'launched' | 'peak', number> & { what: string; men: [number: number, thing: string, rank: 0 | 1 | 2 | 3, x: number, y: number][] }
   const all = readFileSync(list, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Moment).filter(({ what }) => what.includes(options.only)), it = await camera(settled(name)), states = statesIn(folder)
+  // With --wears those in which there is somebody who has one of these things: one looks at him, and at each only once.
+  const wanted = options.wears.split(',').map(word => word.trim()).filter(word => word !== ''), things = wanted.length === 0 ? [] : [...new Set(all.flatMap(({ men }) => men.map(([, thing]) => thing)))], models = await it.game.ask(modelsOf, things), met = new Set<number>()
+  const chosen = wanted.length === 0 ? all : all.flatMap(moment => {
+    for (const [number, thing, rank, x, y] of moment.men) {
+      const has = met.has(number) ? [] : wornOf(number, thing, models[things.indexOf(thing)]!, rank).filter(name => wanted.includes(name))
+      if (has.length === 0) continue
+      met.add(number)
+      return [{ ...moment, x, y, what: `${moment.what}, ${thing} ${number} with ${has.join(', ')}` }]
+    }
+    return []
+  })
+  if (wanted.length > 0) console.log(`${chosen.length} of ${all.length} moments have somebody with ${wanted.join(' or ')}`)
   try {
-    for (const { what, from, x, y, ...counts } of all.slice(0, Number(options.stills ?? 12))) {
+    for (const { what, from, x, y, men: _, ...counts } of chosen.slice(0, Number(options.stills ?? 12))) {
       const at = what.includes('superweapons') ? counts.peak + FRAMES : from + 5 * FRAMES, begins = states.findLast(state => state <= at - 3 * FRAMES)
       if (begins === undefined) continue
-      const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`, near: View = { x, y, high: 1, turn: 0, down: it.usualDown }
+      const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`, near: View = { x, y, high: 1, turn: 0, down: it.usualDown, above: 0 }
       await it.goOn(readFileSync(join(folder, `${String(begins).padStart(6, '0')}.state`)), begins, orderedIn(name, begins, at + FRAMES))
       // Three seconds are enough for smoke.
       await it.pass(near, at - 3 * FRAMES - begins)
@@ -271,19 +316,23 @@ async function shoot(cut: Cut): Promise<void> {
   const [part, parts] = options.part.split('/').map(Number) as [number, number], count = Math.round(cut.seconds * PICTURES)
   const stills = options.stills && new Set(Array.from({ length: Number(options.stills) }, (_, i) => Math.round(((count - 1) * i) / Math.max(1, Number(options.stills) - 1))))
   const from = Math.floor((count * (part - 1)) / parts), to = Math.floor((count * part) / parts), isWanted = (picture: number): boolean => picture >= from && picture < to && (!stills || stills.has(picture))
-  const into = stills ? null : encoder(...RAW, ...COLOURS, ...CLOSE, join(home, `${cut.name}-${part}of${parts}.mp4`))
+  const into = stills ? null : encoder(...RAW, ...COLOURS, ...CLOSE, join(home, `${shotOf(cut)}-${part}of${parts}.mp4`))
   const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`, warm = warmOf(cut)
-  const begins = cut.from - warm, ends = cut.from + Math.ceil(cut.seconds * FRAMES), ordered = orderedIn(cut.match, begins, ends)
+  const begins = cut.from - warm, ends = cut.from + Math.ceil(cut.seconds * FRAMES), ordered = cut.stage ? [] : orderedIn(cut.match, begins, ends)
+  const way = cut.camera.map(point => (cut.stage ? { ...point, x: point.x + cut.stage.at[0], y: point.y + cut.stage.at[1] } : point))
   let next = from, drawn = 0, since = 0, last: Buffer | null = null, sum = ''
   /** From the state before the cut up to its end, with each picture from `next` on. */
   const run = async (): Promise<void> => {
-    const it = await camera(settled(cut.match))
+    const it = await camera(cut.stage ? film.matches[cut.match]! : settled(cut.match), cut.stage !== undefined)
     try {
-      await it.goOn(readFileSync(stateOf(cut)), begins, ordered)
-      console.log(`${cut.name}: the state is there after ${passed()}`)
+      if (cut.stage) await it.set(cut.stage)
+      else await it.goOn(readFileSync(stateOf(cut)), begins, ordered)
+      console.log(`${cut.name}: ${cut.stage ? 'the scene is set' : 'the state is there'} after ${passed()}`)
       let isFirst = true
       for (let frame = -warm; frame < cut.seconds * FRAMES && (2 * frame < to || part === parts); frame++) {
-        await it.step(viewAt(cut.camera, (frame + 1) / FRAMES, it.usualDown))
+        for (const one of cut.stage?.commands ?? []) if (Math.round(one.at * FRAMES) === frame) await it.game.ask(command, one)
+        await it.step(viewAt(way, (frame + 1) / FRAMES, it.usualDown))
+        if (cut.stage && stills && frame % FRAMES === 0) console.log(`${cut.name}, second ${frame / FRAMES}: ${await it.game.ask(standing)}`)
         for (const half of [0, 1]) {
           // The first step that a page draws has not all of its light yet, so it is the one before the first that is wanted.
           const number = 2 * frame + half, isAhead = number < next && number >= next - 2, isAgain = last !== null && number === next - 1
@@ -301,15 +350,15 @@ async function shoot(cut: Cut): Promise<void> {
           // The first one waits for all that is new to the page.
           since ||= performance.now()
           if (into) await into.take(picture)
-          else await still(picture, `${cut.name}-${String(number).padStart(4, '0')}.jpg`)
+          else await still(picture, `${shotOf(cut)}-${String(number).padStart(4, '0')}.jpg`)
           last = picture
           next = number + 1
           if (++drawn % 50 === 0) console.log(`${cut.name} ${options.part}: ${drawn} of ${to - from} pictures after ${passed()}`)
         }
         await it.game.check()
       }
-      if (part === parts && !stills) writeFileSync(heardOf(cut), await it.heard())
-      if (part === parts) sum = await it.sum()
+      if (part === parts && !stills && !options.original) writeFileSync(heardOf(cut), await it.heard())
+      if (part === parts && !cut.stage) sum = await it.sum()
     } finally { await it.close().catch(() => {}) }
   }
   // A browser that draws by the processor needs some gigabytes, and a full machine may take it away in the middle. All is as it was on a new page, and it goes on.
@@ -318,13 +367,13 @@ async function shoot(cut: Cut): Promise<void> {
       await run()
       break
     } catch (error) {
-      if (left === 0 || !/closed|crashed/.test(String(error))) throw error
+      if (left === 0 || !/closed|crashed|event "worker"/.test(String(error))) throw error
       console.log(`${cut.name}: the browser is gone after ${drawn} pictures and ${passed()}, and comes again: ${String(error).split('\n')[0]}`)
     }
   }
   if (drawn > 1) console.log(`${cut.name} ${options.part}: ${drawn} pictures, ${((performance.now() - since) / (drawn - 1) / 1000).toFixed(2)} s each, ${passed()} in all`)
   await into?.end()
-  if (part !== parts) return
+  if (part !== parts || cut.stage) return
   // A film shows what has happened in the match, or it is none of it.
   const [, its] = /^step \d+: (\w+)$/m.exec(native(true, 'sum', fileOf(cut.match), String(ends), `from=${stateOf(cut)}`)) ?? []
   if (sum === its) return console.log(`${cut.name}: behind step ${ends} the page stands where the match stands, ${sum}`)
@@ -361,6 +410,12 @@ function soundOf(cuts: readonly (Cut | Clip)[]): Float32Array {
   return all
 }
 
+/** All parts of a cut that have been shot, in their order */
+function partsOf(name: string): string[] {
+  const files = readdirSync(home).filter(file => file.startsWith(`${name}-`) && /^\d+of\d+\.mp4$/.test(file.slice(name.length + 1))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), many = Number(/of(\d+)\.mp4$/.exec(files[0] ?? '')?.[1])
+  if (files.length === 0 || files.length !== many) throw new Error(`${name}: there are ${files.length} parts of ${many || 'none'}`)
+  return files
+}
 const CLOSE = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '12']
 async function joined(): Promise<void> {
   const cuts = film.cuts, parts = cuts.flatMap(cut => {
@@ -370,12 +425,16 @@ async function joined(): Promise<void> {
       if (spawnSync('ffmpeg', words, { stdio: 'inherit' }).status !== 0) throw new Error(`${cut.clip} cannot be read`)
       return [file]
     }
-    const { name } = cut, files = readdirSync(home).filter(file => file.startsWith(`${name}-`) && /-\d+of\d+\.mp4$/.test(file)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), many = Number(/of(\d+)\.mp4$/.exec(files[0] ?? '')?.[1])
-    if (files.length === 0 || files.length !== many) throw new Error(`${name}: there are ${files.length} parts of ${many || 'none'}`)
-    if (!cut.show) return files
-    const { from, long } = shownOf(cut), all = join(home, `${name}.txt`), file = `${name}-shown.mp4`
-    writeFileSync(all, files.map(file => `file '${join(home, file)}'\n`).join(''))
-    if (spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', all, '-vf', `trim=${from}:${from + long},setpts=PTS-STARTPTS`, ...CLOSE, join(home, file)], { stdio: 'inherit' }).status !== 0) throw new Error(`${name} cannot be cut`)
+    const { name } = cut, files = partsOf(name)
+    if (!cut.show && !cut.sweep) return files
+    const { from, long } = shownOf(cut), file = `${name}-shown.mp4`, listed = (name: string): string[] => {
+      const all = join(home, `${name}.txt`)
+      writeFileSync(all, partsOf(name).map(file => `file '${join(home, file)}'\n`).join(''))
+      return ['-f', 'concat', '-safe', '0', '-i', all]
+    }
+    const shown = `trim=${from}:${from + long},setpts=PTS-STARTPTS`
+    const words = cut.sweep ? [...listed(name), ...listed(shotOf(cut, true)), '-filter_complex', SWEEP(cut.sweep, [width, height], PICTURES, shown)] : [...listed(name), '-vf', shown]
+    if (spawnSync('ffmpeg', ['-v', 'error', '-y', ...words, ...CLOSE, join(home, file)], { stdio: 'inherit' }).status !== 0) throw new Error(`${name} cannot be cut`)
     return [file]
   })
   const long = cuts.reduce((sum, cut) => sum + shownOf(cut).long, 0), out = resolve(options.out ?? join(home, 'film.mp4')), list = join(home, 'parts.txt'), sound = join(home, 'sound.wav')

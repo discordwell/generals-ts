@@ -11,16 +11,18 @@ export interface Point {
   high: number
   /** Degrees to the left from north */
   turn: number
-  /** Degrees down from the horizon. Nothing said: as a player's camera */
+  /** Degrees down from the horizon. Nothing said: as a player's camera. Below 0 it looks up at something in the air. */
   down?: number
+  /** How high above the ground that lies what it looks at */
+  above?: number
 }
 export type View = Required<Omit<Point, 'at'>>
 
-const PARTS = ['x', 'y', 'high', 'turn', 'down'] as const
+const PARTS = ['x', 'y', 'high', 'turn', 'down', 'above'] as const
 
 /** The place on the way through these points after so many seconds. Two points are a straight line at one pace; with more the camera neither stops nor bends sharply at any of them. Before the first and behind the last point it goes on as it came. */
 export function viewAt(points: readonly Point[], seconds: number, usualDown: number): View {
-  const all = points.map(point => ({ ...point, down: point.down ?? usualDown }))
+  const all = points.map(point => ({ ...point, down: point.down ?? usualDown, above: point.above ?? 0 }))
   const one = all[0]!
   if (all.length === 1) return one
   const next = Math.min(all.length - 1, Math.max(1, all.findIndex(({ at }) => at > seconds) < 0 ? all.length - 1 : all.findIndex(({ at }) => at > seconds)))

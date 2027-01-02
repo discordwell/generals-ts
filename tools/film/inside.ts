@@ -60,7 +60,7 @@ export function beginFilm({ seed, colours }: { seed: number; colours: (number | 
 
   const view = G.TheTacticalView as import('../../src/engine/all.ts').W3DView, eye = new Vector3(), target = new Vector3(), place = new Coord3D()
   const usual = G.TheWritableGlobalData!.m_maxCameraHeight, usualDown = G.TheWritableGlobalData!.m_cameraPitch
-  let now: View = { x: 0, y: 0, high: 1, turn: 0, down: usualDown }, ground = 0
+  let now: View = { x: 0, y: 0, high: 1, turn: 0, down: usualDown, above: 0 }, ground = 0
   /** The ground below the middle of the picture, and some way around it: the camera does not follow each hump. */
   const groundAt = (x: number, y: number): number => {
     let sum = 0
@@ -68,8 +68,8 @@ export function beginFilm({ seed, colours }: { seed: number; colours: (number | 
     return sum / 81
   }
   view.buildCameraTransform = transform => {
-    const down = (now.down * Math.PI) / 180, turn = (now.turn * Math.PI) / 180, high = now.high * usual, back = high / Math.tan(down)
-    target.Set(now.x, now.y, ground)
+    const down = (now.down * Math.PI) / 180, turn = (now.turn * Math.PI) / 180, high = now.high * usual, back = (high - now.above) / Math.tan(down)
+    target.Set(now.x, now.y, ground + now.above)
     eye.Set(now.x + back * Math.sin(turn), now.y - back * Math.cos(turn), ground + high)
     transform.Make_Identity()
     transform.Look_At(eye, target, 0)
@@ -162,10 +162,10 @@ export function beginPictures({ enhance }: { enhance: number }): void {
   const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
   choose(enhance)
   Object.assign(player, { enhance, strength: 1, draw() {} })
+  // Nothing goes to the canvas: each picture is read where the card has it. On the way to the canvas some came out upside down, for now and then the browser hung our own picture into it (2 January 2027).
+  Object.assign(player.device!, { Present: () => 0 })
   const coming = turns.coming
   turns.next = () => null
-  const own = OffscreenCanvas.prototype.transferToImageBitmap
-  let paper: OffscreenCanvasRenderingContext2D | null = null, bytes: Uint8ClampedArray<ArrayBuffer> | null = null
   const larger = (): boolean => (player.larger?.hasWork ?? false)
   Object.assign(self, {
     shootFilm: {
@@ -181,16 +181,8 @@ export function beginPictures({ enhance }: { enhance: number }): void {
         const wanted = (): Wanted[] => [...(player.larger as unknown as { wanted: Map<number, Wanted> } | null)?.wanted.values() ?? []].filter(({ square, order }) => square !== null || order.scale > 1)
         const waiting = (): number => wanted().length + (player.crate?.waiting ?? 0)
         const show = (): void => {
-          OffscreenCanvas.prototype.transferToImageBitmap = function () {
-            const picture = own.call(this)
-            paper ??= new OffscreenCanvas(picture.width, picture.height).getContext('2d', { willReadFrequently: true })!
-            paper.drawImage(picture, 0, 0)
-            bytes = paper.getImageData(0, 0, picture.width, picture.height).data as Uint8ClampedArray<ArrayBuffer>
-            return picture
-          }
           Object.assign(player, { enhance, strength: 1 })
           draw.call(player, phase)
-          OffscreenCanvas.prototype.transferToImageBitmap = own
         }
         const work = (): void => (player.device as import('../../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger(); i++) player.larger!.work() })
         // What a picture shows for the first time it asks for, and only the next one has it. Of what the crate waits for it takes a little in with each picture: so it is drawn again also while something else has not come yet.
@@ -204,7 +196,8 @@ export function beginPictures({ enhance }: { enhance: number }): void {
             await sleep(5)
           } while ((wanted().length > 0 || larger()) && performance.now() < Math.min(now + AGAIN, end))
         }
-        const answer = await fetch(address, { method: 'POST', body: bytes! })
+        // Row by row from the top, blue first
+        const answer = await fetch(address, { method: 'POST', body: player.read().pixels })
         if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
         const missing = wanted().map(({ width, height, order: { sum: [low, high], scale, kind } }) => `${(high >>> 0).toString(16).padStart(8, '0')}${(low >>> 0).toString(16).padStart(8, '0')} ${width}x${height} times ${scale}, kind ${kind}`)
         return [...missing, ...Array.from({ length: player.crate?.waiting ?? 0 }, () => 'of the crate')]
