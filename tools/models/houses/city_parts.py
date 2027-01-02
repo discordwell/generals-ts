@@ -1,6 +1,7 @@
 # What the large buildings of modern cities share, on top of the toolbox (../buildings/kit.py): their names by state, glass that mirrors a calm sky, fronts of floors, what stands on their roofs, and how they break.
 from buildings import kit
 from buildings.kit import *
+from houses.only_held import inside
 
 def ears(loops):
     """Triangles of a shape with holes: the outline against the clock, the holes with it. Each hole is joined at its rightmost corner to what it sees to the right of it; then one ear after the other comes off."""
@@ -42,8 +43,8 @@ BAGS = ['SNDBG', 'SNDBG1', 'SNDBG2', 'SNDBG11 '] + [f'SNDBG{i:02}' for i in rang
 WORD = dict(whole='', damaged='d', ruin='e', rubble='r')
 box = lambda x0, x1, y0, y1: [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
-FIVE, FOUR = ' whole damaged held ruin rubble', ' whole damaged ruin rubble'
-HOUSES = dict(cbhigh02='city_towers' + FIVE, cbhigh01='city_towers' + FIVE, cbeurocnd='city_towers' + FIVE, cbhigh02_tr='city_towers whole damaged', cbeuropkg='city_garage' + FIVE, cbcnvstr01='city_shop' + FIVE, cbairport='city_airport' + FIVE, cbthotel03='city_hotel' + FIVE, cmoceancen='city_harbour' + FOUR,
+FOUR = ' whole damaged ruin rubble'
+HOUSES = dict(cbhigh02='city_towers' + FOUR, cbhigh01='city_towers' + FOUR, cbeurocnd='city_towers' + FOUR, cbhigh02_tr='city_towers whole damaged', cbeuropkg='city_garage' + FOUR, cbcnvstr01='city_shop' + FOUR, cbairport='city_airport' + FOUR, cbthotel03='city_hotel' + FOUR, cmoceancen='city_harbour' + FOUR,
               cbstadside='city_stadium' + FOUR, cbstadend='city_stadium' + FOUR, cbstadgate='city_stadium' + FOUR, cbstadfield='city_stadium' + FOUR, cbstadgoal='city_stadium whole damaged ruin')            # which program makes which house, and its states (make.py)
 
 def names(model, state, weather=('', 'n', 's', 'sn'), fort=True):
@@ -224,18 +225,18 @@ def ribbon(u_of, wall, bay, low, high, lit=.4, seed=1, bar=.35, pier=None, side=
     return paint
 
 def held(b):
-    """A house that is hit and has soldiers in it: a file of its own, since the plates in the army's colour that the game lays round it would hang in the air where its corner is gone. b.strips: (outline, height, what is gone there, and where the roof has sunk: f(x, y), by how much)."""
-    b.replaces = [n for n in b.replaces if n.endswith('g') or n.endswith('gd')]; b.keep = [k for k in b.keep if k not in ('HOUSECOLOR', 'HOUSECOLOR01')]
-    for plan, z, cuts, *down in b.strips:
-        torn = runs(plan, cuts) if cuts else None
-        for path in [plan] if torn is None else torn:
-            q = flatly(path); q = np.r_[q, q[:1]] if torn is None and down else q; q = np.concatenate([a + (e - a) * np.linspace(0, 1, max(1, round(np.linalg.norm(e - a) / 9)), endpoint=False)[:, None] for a, e in zip(q, q[1:])] + [q[-1:]]) if down else q; sheets = moulding(q, [(-4.5, 0), (0, 0), (0, .5), (-4.5, .5)], torn is None and not down)
-            for s in sheets if down else (): s.at = s.at - np.c_[s.at[:, :2] * 0, down[0](s.at[:, 0], s.at[:, 1])]
-            b.add(sheets, army, put((0, 0, z)), fine=.5)
+    """What soldiers bring who sit in a house that is hit: its band in the army's colour, for the game's own plates would hang in the air where its corner is gone. Seen only then (only_held.py). b.strips: (outline, height, what is gone there, and where the roof has sunk: f(x, y), by how much)."""
+    b.keep = [k for k in b.keep if k not in ('HOUSECOLOR', 'HOUSECOLOR01')]
+    with inside(b):
+        for plan, z, cuts, *down in b.strips:
+            torn = runs(plan, cuts) if cuts else None
+            for path in [plan] if torn is None else torn:
+                q = flatly(path); q = np.r_[q, q[:1]] if torn is None and down else q; q = np.concatenate([a + (e - a) * np.linspace(0, 1, max(1, round(np.linalg.norm(e - a) / 9)), endpoint=False)[:, None] for a, e in zip(q, q[1:])] + [q[-1:]]) if down else q; sheets = moulding(q, [(-4.5, 0), (0, 0), (0, .5), (-4.5, .5)], torn is None and not down)
+                for s in sheets if down else (): s.at = s.at - np.c_[s.at[:, :2] * 0, down[0](s.at[:, 0], s.at[:, 1])]
+                b.add(sheets, army, put((0, 0, z)), fine=.5)
 def finished(build, state):
-    b = build(state if state != 'held' else 'damaged')
-    if state == 'held': held(b)
-    elif state == 'damaged' and getattr(b, 'strips', None): b.replaces = [n for n in b.replaces if not (n.endswith('g') or n.endswith('gd'))]
+    b = build(state)
+    if state == 'damaged' and getattr(b, 'strips', None): held(b)
     return roomy(b)
 def roomy(b):
     """What is done with each house at its end: where it has burnt no snow lies, nor dust."""

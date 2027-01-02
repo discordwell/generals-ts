@@ -1,0 +1,11 @@
+// What models/traits.json5 has to say for the large houses of modern cities when they are hit and soldiers are inside (city_parts.py, `held`): the mesh `p:1 boards`, here the band in the army's colour, is seen while the game shows the pole of its flag, or, at the hotel, which has none, its own plates in that colour.
+{
+  kinds: {
+    "city houses with a band": "cbhigh01-damaged, cbhigh02-damaged, cbeurocnd-damaged, cbeuropkg-damaged, cbcnvstr01-damaged, cbairport-damaged, cbthotel03-damaged",
+  },
+  traits: {
+    "city houses with a band": {
+      "band": { mesh: "p:1", often: "all", part: "POLE, HOUSECOLOR03" },
+    },
+  },
+}
