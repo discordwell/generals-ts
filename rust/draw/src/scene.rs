@@ -87,6 +87,14 @@ impl View {
         let camera = [row(right, WIDE), row(up, WIDE * width as f32 / height as f32), depth, row(forward, 1.0)];
         View { camera, eye, phase, right, time, up, spare: 0.0, place: [0.0, 0.0, 0.0, 1.0], viewport: [0, 0, width, height] }
     }
+    /// How many points of the picture a step of the world is at a distance of 1, across or up, whichever is more
+    fn points(&self) -> f32 {
+        let [across, up] = [0, 1].map(|k| {
+            let [x, y, z, _] = self.camera[k];
+            dot([x, y, z], [x, y, z]).sqrt() * self.viewport[2 + k] as f32 * 0.5
+        });
+        if across > up { across } else { up }
+    }
 }
 
 /// What the map and the hour say, the same for many pictures. All in fours, as `Picture` has them.
@@ -1431,8 +1439,7 @@ impl Scene {
         // How much larger something is in the picture than its size over its distance
         let wide =
             view.camera[0..2].iter().map(|row| dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt()).fold(0.0, |a, b| if b > a { b } else { a });
-        // How many points of the picture a step of the world is at a distance of 1
-        let points = wide * view.viewport[2] as f32 * 0.5;
+        let points = view.points();
         let [x, y, z, _] = self.sun_place();
         let (shapes, ours) = (&mut self.shapes, &self.ours);
         let step = self.enhance.shapes;
@@ -1877,6 +1884,20 @@ mod tests {
         let mut items = [1, 2, 2].map(|triangle| Item { place: [0.0, 0.0, 0.5], turn: 7, triangle, ..Item::default() });
         layers(&mut items, &mut Vec::new());
         assert_eq!(items.map(|item| item.layer), [0, 1, 1]);
+    }
+
+    /// By it a unit gets its form, and on a wide screen it was nearly twice what it is.
+    #[test]
+    fn a_step_of_the_world_is_as_many_points_as_it_covers() {
+        let at = |seen: [f32; 4], k: usize, size: i32| (seen[k] / seen[3] + 1.0) * 0.5 * size as f32;
+        for size in [[1920, 1080], [900, 1440]] {
+            let view = View::look([0.0, -100.0, 0.0], [0.0; 3], size, 1.0, 0.0);
+            let seen = |place: Vector| view.camera.map(|row| dot([row[0], row[1], row[2]], place) + row[3]);
+            for (place, k) in [([1.0, 0.0, 0.0], 0), ([0.0, 0.0, 1.0], 1)] {
+                let covers = at(seen(place), k, size[k]) - at(seen([0.0; 3]), k, size[k]);
+                assert!((covers - view.points() / 100.0).abs() < 1e-3, "{covers} and {}", view.points() / 100.0);
+            }
+        }
     }
 
     /// The view for which tracks are pressed, before a picture, has no time.
