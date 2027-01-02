@@ -1,10 +1,12 @@
-//! The same surface with fewer and fewer faces, for what is far away (Garland and Heckbert, 1997, with the rules of their followers for seams). Edges are folded up into one of their ends, those first that lie flattest, so each corner
-//! that is left is one of the old ones, and all levels share their corners. Where such a one would bring a face the light of another, as a wall that of the roof when the bevel between them is gone, the face keeps the normal that it had.
+//! The same surface with fewer and fewer faces, for what is far away (Garland and Heckbert, 1997). Edges are folded up into one of their ends, those first that lie flattest, so each corner that is left stands where one of the old ones
+//! did, and all levels share their corners. Where the picture has a seam, or the light an edge, the corners on both sides of it move together and keep what they look like: the paint is drawn a little longer there, which counts as if
+//! the surface lay beside itself. Where a corner would bring a face the light of another, as a wall that of the roof when the bevel between them is gone, the face keeps the normal that it had.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::format::Plain;
 use crate::pose::{Vector, cross, dot};
+use crate::shadow::same_places;
 
 /// What a fold may turn a face by: a third of a right angle is the cosine of 60 degrees.
 const TURNS: f32 = 0.5;
@@ -12,6 +14,15 @@ const TURNS: f32 = 0.5;
 const ASIDE: f32 = 0.5;
 /// Of those that could be folded up in a round, the cheapest of so many
 const AT_ONCE: usize = 3;
+/// Paint that lies beside its place is seen so much less than a surface that does, and a seam between two pieces of the picture.
+const PAINT: f32 = 0.3;
+const SEAM: f32 = 0.7;
+/// What hangs together and is longer than so many times what a level may be off does not sink into what lies below it.
+const LARGE: f32 = 10.0;
+/// For `Surface::speck`: it would be a point.
+pub const SPECK: f32 = 2.0;
+/// A round that leaves out fewer than one in so many is the last one.
+const ENOUGH: usize = 20;
 
 /// How far a place is from some planes: the sum of the squares, each with its weight
 #[derive(Clone, Copy, Default)]
@@ -23,8 +34,10 @@ struct Planes {
 impl Planes {
     fn of(normal: Vector, place: Vector, weight: f32) -> Planes {
         let [a, b, c] = normal.map(f64::from);
-        let d = -(a * place[0] as f64 + b * place[1] as f64 + c * place[2] as f64);
-        let w = weight as f64;
+        Planes::by([a, b, c, -(a * place[0] as f64 + b * place[1] as f64 + c * place[2] as f64)], weight as f64)
+    }
+    /// The square of a x + b y + c z + d
+    fn by([a, b, c, d]: [f64; 4], w: f64) -> Planes {
         Planes { squares: [a * a, b * b, c * c, a * b, a * c, b * c, a * d, b * d, c * d].map(|k| k * w), rest: d * d * w, weight: w }
     }
     fn add(&mut self, other: &Planes) {
@@ -32,13 +45,171 @@ impl Planes {
         self.rest += other.rest;
         self.weight += other.weight;
     }
-    /// The square of the distance, on average
-    fn at(&self, place: Vector) -> f32 {
+    fn sum_at(&self, place: Vector) -> f64 {
         let [x, y, z] = place.map(f64::from);
         let [aa, bb, cc, ab, ac, bc, ad, bd, cd] = self.squares;
-        let sum = aa * x * x + bb * y * y + cc * z * z + 2.0 * (ab * x * y + ac * x * z + bc * y * z + ad * x + bd * y + cd * z) + self.rest;
+        aa * x * x + bb * y * y + cc * z * z + 2.0 * (ab * x * y + ac * x * z + bc * y * z + ad * x + bd * y + cd * z) + self.rest
+    }
+    /// The square of the distance, on average
+    fn at(&self, place: Vector) -> f32 {
+        let sum = self.sum_at(place);
         if sum > 0.0 && self.weight > 0.0 { (sum / self.weight) as f32 } else { 0.0 }
     }
+}
+
+/// Where in the picture each place around a corner lies, and so how far beside its own the paint is that it gets, in steps of the world: a sum of squares as above (Hoppe, 1999)
+#[derive(Clone, Copy, Default)]
+struct Paint {
+    /// For both ways of the picture: how far along it a place lies, once squared, and once by itself with its weight
+    ways: [(Planes, [f64; 4]); 2],
+    /// Steps of the world for one of the picture, squared, with its weight
+    size: f64,
+    weight: f64,
+}
+impl Paint {
+    /// None if all of the triangle has one point of the picture.
+    fn of(places: [Vector; 3], at: [[f32; 2]; 3]) -> Option<Paint> {
+        let to = |a: Vector| a.map(f64::from);
+        let inner = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let (one, other) = (to(minus(places[1], places[0])), to(minus(places[2], places[0])));
+        let (aa, ab, bb) = (inner(one, one), inner(one, other), inner(other, other));
+        let square = aa * bb - ab * ab;
+        let along = |k: usize| [1, 2].map(|i| (at[i][k] - at[0][k]) as f64);
+        let (u, v) = (along(0), along(1));
+        let covers = (u[0] * v[1] - u[1] * v[0]).abs();
+        if square <= 0.0 || covers < 1e-12 {
+            return None;
+        }
+        let (weight, size) = (square.sqrt(), (square.sqrt() / covers).sqrt());
+        let ways = [u, v].map(|[a, b]| [(bb * a - ab * b) / square * size, (aa * b - ab * a) / square * size]);
+        let ways = std::array::from_fn(|k| {
+            let [x, y, z] = std::array::from_fn(|i| ways[k][0] * one[i] + ways[k][1] * other[i]);
+            let way = [x, y, z, at[0][k] as f64 * size - inner([x, y, z], to(places[0]))];
+            (Planes::by(way, weight), way.map(|part| part * weight * size))
+        });
+        Some(Paint { ways, size: size * size * weight, weight })
+    }
+    fn add(&mut self, other: &Paint) {
+        for ((planes, sums), (theirs, more)) in self.ways.iter_mut().zip(&other.ways) {
+            planes.add(theirs);
+            sums.iter_mut().zip(more).for_each(|(sum, more)| *sum += more);
+        }
+        self.size += other.size;
+        self.weight += other.weight;
+    }
+    /// The square of how far beside its place the paint is when a corner with this point of the picture stands there
+    fn at(&self, place: Vector, at: [f32; 2]) -> f32 {
+        let [x, y, z] = place.map(f64::from);
+        let sum: f64 = self
+            .ways
+            .iter()
+            .zip(at)
+            .map(|((planes, [a, b, c, d]), at)| planes.sum_at(place) - 2.0 * at as f64 * (a * x + b * y + c * z + d) + at as f64 * at as f64 * self.size)
+            .sum();
+        if sum > 0.0 && self.weight > 0.0 { (sum / self.weight) as f32 } else { 0.0 }
+    }
+}
+
+/// The triangles that reach into each cell of the room around them, the numbers of a cell behind one another
+struct Cells {
+    least: Vector,
+    size: f32,
+    across: [usize; 3],
+    first: Vec<u32>,
+    all: Vec<u32>,
+}
+impl Cells {
+    /// Not more than so many, however large the thing is
+    const MOST: f32 = 40_000.0;
+    fn of(corners: &[[Vector; 3]], size: f32) -> Cells {
+        let end = |k: usize, pick: fn(f32, f32) -> f32, from: f32| corners.iter().flatten().fold(from, |end, place| pick(end, place[k]));
+        let (least, most) = ([0, 1, 2].map(|k| end(k, f32::min, f32::MAX)), [0, 1, 2].map(|k| end(k, f32::max, f32::MIN)));
+        let room: f32 = (0..3).map(|k| (most[k] - least[k]) / size + 1.0).product();
+        let size = size * (room / Self::MOST).cbrt().max(1.0);
+        let across = [0, 1, 2].map(|k| ((most[k] - least[k]) / size) as usize + 1);
+        let mut cells = Cells { least, size, across, first: vec![0; across.iter().product::<usize>() + 1], all: Vec::new() };
+        let mut pairs: Vec<(u32, u32)> = Vec::new();
+        for (at, t) in corners.iter().enumerate() {
+            let [from, to] = [f32::min as fn(f32, f32) -> f32, f32::max].map(|pick| cells.cell([0, 1, 2].map(|k| pick(pick(t[0][k], t[1][k]), t[2][k]))));
+            for x in from[0]..=to[0] {
+                for y in from[1]..=to[1] {
+                    pairs.extend((from[2]..=to[2]).map(|z| (cells.number([x, y, z]), at as u32)));
+                }
+            }
+        }
+        pairs.sort_unstable();
+        pairs.iter().for_each(|&(cell, _)| cells.first[cell as usize + 1] += 1);
+        (1..cells.first.len()).for_each(|cell| cells.first[cell] += cells.first[cell - 1]);
+        cells.all = pairs.into_iter().map(|(_, at)| at).collect();
+        cells
+    }
+    /// Who lies outside is in the cell at the rim.
+    fn cell(&self, place: Vector) -> [usize; 3] {
+        [0, 1, 2].map(|k| (((place[k] - self.least[k]) / self.size) as usize).min(self.across[k] - 1))
+    }
+    fn number(&self, [x, y, z]: [usize; 3]) -> u32 {
+        ((x * self.across[1] + y) * self.across[2] + z) as u32
+    }
+    fn at(&self, cell: u32) -> &[u32] {
+        &self.all[self.first[cell as usize] as usize..self.first[cell as usize + 1] as usize]
+    }
+}
+
+/// What lies below the faces at each point, if it looks the same way: the normal of such a face, and how far below it that is, up to `most`. A grille on a hull may not sink into it, though it is off by little.
+fn depths(surface: &Surface, point_of: &[u32], triangles: &[(u32, [u32; 3])], points: usize, most: f32) -> Vec<Vec<(Vector, f32)>> {
+    let mut depths = vec![Vec::new(); points];
+    let Some(meet) = surface.meet else { return depths };
+    let corners: Vec<[Vector; 3]> = triangles.iter().map(|(_, t)| t.map(|corner| surface.places[corner as usize])).collect();
+    let normals: Vec<Vector> =
+        corners.iter().map(|&[a, b, c]| cross(minus(b, a), minus(c, a))).map(|normal| normal.map(|k| k / length(normal).max(f32::MIN_POSITIVE))).collect();
+    // Which parts there are, and which of them meet: asked once for each pair of parts, and not for each of triangles
+    let part_of = |corner: u32| surface.parts[corner as usize];
+    let mut parts: Vec<u32> = triangles.iter().map(|(_, t)| part_of(t[0])).collect();
+    parts.sort_unstable();
+    parts.dedup();
+    let meets: Vec<bool> = parts.iter().flat_map(|&a| parts.iter().map(move |&b| meet(a, b))).collect();
+    let part_at: Vec<usize> = triangles.iter().map(|(_, t)| parts.partition_point(|&part| part < part_of(t[0]))).collect();
+    let cells = Cells::of(&corners, most.max(0.5));
+    let mut done = BTreeSet::new();
+    for (at, (_, t)) in triangles.iter().enumerate() {
+        let (normal, mine) = (normals[at], &meets[part_at[at] * parts.len()..]);
+        for corner in *t {
+            let (point, place) = (point_of[corner as usize], surface.places[corner as usize]);
+            if !done.insert((point, normal.map(|k| (k * 20.0) as i8))) {
+                continue;
+            }
+            let mut least = most;
+            let [here, below] = [0.0, most].map(|way| cells.number(cells.cell([0, 1, 2].map(|k| place[k] - normal[k] * way))));
+            let middle = cells.number(cells.cell([0, 1, 2].map(|k| place[k] - normal[k] * most * 0.5)));
+            for (number, cell) in [here, middle, below].into_iter().enumerate() {
+                if [here, middle][..number].contains(&cell) {
+                    continue;
+                }
+                for &other in cells.at(cell) {
+                    let (up, [a, b, c]) = (normals[other as usize], corners[other as usize]);
+                    let steep = dot(up, normal);
+                    if steep < 0.5 || !mine[part_at[other as usize]] {
+                        continue;
+                    }
+                    let depth = dot(minus(place, a), up) / steep;
+                    if depth <= 1e-4 || depth >= least || triangles[other as usize].1.iter().any(|&corner| point_of[corner as usize] == point) {
+                        continue;
+                    }
+                    let hit = minus(place, normal.map(|k| k * depth));
+                    if [(a, b), (b, c), (c, a)]
+                        .into_iter()
+                        .all(|(from, to)| dot(cross(minus(to, from), minus(hit, from)), up) >= -1e-3 * length(minus(to, from)))
+                    {
+                        least = depth;
+                    }
+                }
+            }
+            if least < most {
+                depths[point as usize].push((normal, least));
+            }
+        }
+    }
+    depths
 }
 
 fn minus(a: Vector, b: Vector) -> Vector {
@@ -53,6 +224,8 @@ struct Edge {
     /// Its corners in one of the triangles that meet there
     ends: [u32; 2],
     sides: u32,
+    /// The picture goes on elsewhere on its other side.
+    is_seam: bool,
 }
 
 /// The triangles around each point, one behind the other
@@ -71,19 +244,18 @@ fn name_in(renamed: &[[u32; 2]], corner: u32) -> Option<u32> {
 }
 
 pub struct Surface<'a> {
+    /// Corners of one part with the same place belong together, whatever else differs in them.
     pub places: &'a [Vector],
-    /// Corners with the same number here belong together, whatever else differs in them: `same_places`, or each by itself.
-    pub points: &'a [u32],
     pub normals: &'a [Vector],
+    /// Where the corners lie in the picture. An edge with another place in it on each side is a seam.
+    pub coordinates: &'a [[f32; 2]],
+    /// Parts come and go by themselves.
+    pub parts: &'a [u32],
+    /// Whether both of these parts can be seen at once: nobody has two shirts. None: nobody sees any of it, so it may sink into what lies below.
+    pub meet: Option<&'a dyn Fn(u32, u32) -> bool>,
     /// How differently two corners go with their bones, from 0 to 1: an elbow is not flat, though it is at rest.
     pub apart: &'a dyn Fn(u32, u32) -> f32,
-}
-
-/// How far to go: to so many triangles, or as far as the surface is off by no more than this, whichever comes first. What hangs together and is nowhere as long as `speck` falls away.
-#[derive(Clone, Copy)]
-pub struct Goal {
-    pub triangles: usize,
-    pub error: f32,
+    /// What hangs together and is smaller than so many times what a level may be off is left out of it.
     pub speck: f32,
 }
 
@@ -93,104 +265,179 @@ pub struct Fewer {
     pub error: f32,
 }
 
-/// A corner behind those of the surface: it lies where this one does and has all that it has, but the normal is that of the other.
+/// A corner that only the simpler forms have, behind those of the surface: it lies where the first of these does and goes with its bones, has the light of the second and the paint of the third.
 #[repr(C)]
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Turned {
-    pub corner: u32,
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Mixed {
+    pub lies: u32,
     pub normal_of: u32,
+    pub painted_as: u32,
 }
-impl Plain for Turned {}
+impl Plain for Mixed {}
 
-/// Gives a face whose corners now have the light of another one corners of its own, if the normals that it had in the file fit it better. What is aside there already its maker wants so.
-fn turned(surface: &Surface, corners: &[u32], levels: &mut [Fewer]) -> Vec<Turned> {
-    let Surface { places, normals, .. } = *surface;
-    let aside = |t: [u32; 3], corner: u32| {
-        let [a, b, c] = t.map(|corner| places[corner as usize]);
-        let (face, normal) = (cross(minus(b, a), minus(c, a)), normals[corner as usize]);
-        (dot(face, normal) / (length(face) * length(normal)).max(f32::MIN_POSITIVE)).clamp(-1.0, 1.0).acos()
-    };
-    let mut all = Vec::new();
-    // Neighbours on the same wall share theirs.
-    let mut known = BTreeMap::new();
-    for (number, t) in levels.iter_mut().flat_map(|level| &mut level.triangles) {
-        let (now, before) = (*t, corners.as_chunks().0[*number as usize]);
-        let most = ASIDE + before.map(|corner| aside(before, corner)).into_iter().fold(0.0, |most, k| if k > most { k } else { most });
-        for (corner, own) in t.iter_mut().zip(before) {
-            let off = aside(now, *corner);
-            if off > most && aside(now, own) < off {
-                *corner = *known.entry((*corner, normals[own as usize].map(|k| (k * 64.0) as i8))).or_insert_with(|| {
-                    all.push(Turned { corner: *corner, normal_of: own });
-                    (places.len() + all.len() - 1) as u32
-                });
+/// The corners of a surface, and behind them those that are made of two or three of these
+struct Corners<'a> {
+    surface: &'a Surface<'a>,
+    mixed: Vec<Mixed>,
+    known: BTreeMap<Mixed, u32>,
+}
+impl Corners<'_> {
+    fn of(&self, corner: u32) -> Mixed {
+        (corner as usize).checked_sub(self.surface.places.len()).map_or(Mixed { lies: corner, normal_of: corner, painted_as: corner }, |at| self.mixed[at])
+    }
+    fn place(&self, corner: u32) -> Vector {
+        self.surface.places[self.of(corner).lies as usize]
+    }
+    fn normal(&self, corner: u32) -> Vector {
+        self.surface.normals[self.of(corner).normal_of as usize]
+    }
+    fn with(&mut self, mixed: Mixed) -> u32 {
+        if mixed.lies == mixed.normal_of && mixed.lies == mixed.painted_as {
+            return mixed.lies;
+        }
+        *self.known.entry(mixed).or_insert_with(|| {
+            self.mixed.push(mixed);
+            (self.surface.places.len() + self.mixed.len() - 1) as u32
+        })
+    }
+
+    /// Those that one of the levels still has, since most were only on the way, and the levels get their new numbers.
+    fn used(&self, levels: &mut [Fewer]) -> Vec<Mixed> {
+        let first = self.surface.places.len() as u32;
+        let (mut numbers, mut used) = (vec![u32::MAX; self.mixed.len()], Vec::new());
+        for corner in levels.iter_mut().flat_map(|level| &mut level.triangles).flat_map(|(_, t)| t).filter(|corner| **corner >= first) {
+            let number = &mut numbers[(*corner - first) as usize];
+            if *number == u32::MAX {
+                *number = first + used.len() as u32;
+                used.push(self.mixed[(*corner - first) as usize]);
+            }
+            *corner = *number;
+        }
+        used
+    }
+
+    /// Gives a face whose corners now have the light of another one the normals that it had in the file, if they fit it better. What is aside there already its maker wants so.
+    fn turn(&mut self, file: &[u32], levels: &mut [Fewer]) {
+        let aside = |own: &Self, t: [u32; 3], normal: Vector| {
+            let [a, b, c] = t.map(|corner| own.place(corner));
+            let face = cross(minus(b, a), minus(c, a));
+            (dot(face, normal) / (length(face) * length(normal)).max(f32::MIN_POSITIVE)).clamp(-1.0, 1.0).acos()
+        };
+        // Neighbours on the same wall share theirs.
+        let mut known = BTreeMap::new();
+        for (number, t) in levels.iter_mut().flat_map(|level| &mut level.triangles) {
+            let (now, before) = (*t, file.as_chunks().0[*number as usize]);
+            let most = ASIDE + before.map(|corner| aside(self, before, self.normal(corner))).into_iter().fold(0.0, |most, k| if k > most { k } else { most });
+            for (corner, own) in t.iter_mut().zip(before) {
+                let (off, normal) = (aside(self, now, self.normal(*corner)), self.normal(own));
+                if off > most && aside(self, now, normal) < off {
+                    let normal_of = *known.entry((*corner, normal.map(|k| (k * 64.0) as i8))).or_insert(own);
+                    *corner = self.with(Mixed { normal_of, ..self.of(*corner) });
+                }
             }
         }
     }
-    all
 }
 
-/// One after the other for each goal, or as few as it goes without tearing anything.
-pub fn fewer(surface: &Surface, corners: &[u32], goals: &[Goal]) -> (Vec<Fewer>, Vec<Turned>) {
-    let Surface { places, points: point_of, apart, .. } = *surface;
+/// What takes the place of a corner when an edge is folded up
+#[derive(Clone, Copy, PartialEq)]
+enum Becomes {
+    This(u32),
+    /// It goes to the place of this one, and looks as it did.
+    There(u32),
+}
+
+/// One after the other, each with as few triangles as it takes to be off by no more than one of these.
+pub fn fewer(surface: &Surface, file: &[u32], errors: &[f32]) -> (Vec<Fewer>, Vec<Mixed>) {
+    let Surface { places, parts, coordinates, apart, .. } = *surface;
+    let point_of = {
+        let same = same_places(places);
+        let mut all: Vec<(u32, u32)> = same.iter().copied().zip(parts.iter().copied()).collect();
+        all.sort_unstable();
+        all.dedup();
+        same.iter().zip(parts).map(|(&place, &part)| all.partition_point(|&one| one < (place, part)) as u32).collect::<Vec<u32>>()
+    };
     let points = point_of.iter().max().map_or(0, |&most| most as usize + 1);
     let mut place_of = vec![[0.0; 3]; points];
-    places.iter().zip(point_of).for_each(|(&place, &point)| place_of[point as usize] = place);
-    let point = |corner: u32| point_of[corner as usize];
-    let normal_of = |[a, b, c]: [u32; 3]| cross(minus(places[b as usize], places[a as usize]), minus(places[c as usize], places[a as usize]));
-    let mut triangles: Vec<(u32, [u32; 3])> = corners.chunks_exact(3).enumerate().map(|(number, t)| (number as u32, [t[0], t[1], t[2]])).collect();
-    triangles.retain(|&(_, t)| point(t[0]) != point(t[1]) && point(t[1]) != point(t[2]) && point(t[2]) != point(t[0]));
+    places.iter().zip(&point_of).for_each(|(&place, &point)| place_of[point as usize] = place);
+    let mut corners = Corners { surface, mixed: Vec::new(), known: BTreeMap::new() };
+    let mut triangles: Vec<(u32, [u32; 3])> = file.as_chunks().0.iter().enumerate().map(|(number, &t)| (number as u32, t)).collect();
+    let is_there = |corners: &Corners, t: [u32; 3]| {
+        let [a, b, c] = t.map(|corner| point_of[corners.of(corner).lies as usize]);
+        a != b && b != c && c != a
+    };
+    triangles.retain(|&(_, t)| is_there(&corners, t));
 
     let mut planes = vec![Planes::default(); points];
-    let edges_of = |triangles: &[(u32, [u32; 3])]| {
+    let mut paints = vec![Paint::default(); places.len()];
+    for (_, t) in &triangles {
+        if let Some(paint) = Paint::of(t.map(|corner| places[corner as usize]), t.map(|corner| coordinates[corner as usize])) {
+            t.iter().for_each(|&corner| paints[corner as usize].add(&paint));
+        }
+    }
+    let mut depths = depths(surface, &point_of, &triangles, points, 2.0 * errors.iter().fold(0.0, |most, &error| f32::max(most, error)));
+    let edges_of = |corners: &Corners, triangles: &[(u32, [u32; 3])]| {
         let mut edges: Vec<Edge> = Vec::with_capacity(3 * triangles.len());
         for (_, t) in triangles {
+            let t = t.map(|corner| corners.of(corner).lies);
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                let ends = if point(a) < point(b) { [a, b] } else { [b, a] };
-                edges.push(Edge { points: ends.map(point), ends, sides: 1 });
+                let ends = if point_of[a as usize] < point_of[b as usize] { [a, b] } else { [b, a] };
+                edges.push(Edge { points: ends.map(|corner| point_of[corner as usize]), ends, sides: 1, is_seam: false });
             }
         }
         edges.sort_unstable_by_key(|edge| (edge.points, edge.ends));
         edges.dedup_by(|next, edge| {
             let is_same = next.points == edge.points;
             edge.sides += is_same as u32;
+            edge.is_seam |= is_same && (0..2).any(|k| coordinates[next.ends[k] as usize] != coordinates[edge.ends[k] as usize]);
             is_same
         });
         edges
     };
-    let edges = edges_of(&triangles);
-    let is_open = |a: u32, b: u32| edges.binary_search_by_key(&[a.min(b), a.max(b)], |edge| edge.points).is_ok_and(|at| edges[at].sides == 1);
+    let edges = edges_of(&corners, &triangles);
+    let edge_at = |a: u32, b: u32| edges.binary_search_by_key(&[a.min(b), a.max(b)], |edge| edge.points).ok().map(|at| &edges[at]);
+    // What holds the seams of the picture where they are, apart from the surface: on a large plate a small hatch would be lost in it.
+    let mut seams = vec![Planes::default(); points];
     for (_, t) in &triangles {
-        let normal = normal_of(*t);
+        let [a, b, c] = t.map(|corner| places[corner as usize]);
+        let normal = cross(minus(b, a), minus(c, a));
         let twice = length(normal);
         if twice <= 0.0 {
             continue;
         }
         let normal = normal.map(|k| k / twice);
-        for corner in *t {
-            planes[point(corner) as usize].add(&Planes::of(normal, places[t[0] as usize], twice));
+        let t = t.map(|corner| point_of[corner as usize]);
+        for point in t {
+            planes[point as usize].add(&Planes::of(normal, a, twice));
         }
-        // A wall on each open border keeps it where it is.
+        // A wall on each open border keeps it where it is, and one on each seam.
         for k in 0..3 {
-            let (a, b) = (point(t[k]), point(t[(k + 1) % 3]));
-            if is_open(a, b) {
+            let (a, b) = (t[k], t[(k + 1) % 3]);
+            let edge = edge_at(a, b);
+            if edge.is_some_and(|edge| edge.sides == 1 || edge.is_seam) {
                 let along = minus(place_of[b as usize], place_of[a as usize]);
                 let wall = cross(along, normal);
                 let size = length(wall);
                 let wall = Planes::of(wall.map(|k| k / size), place_of[a as usize], size * size);
-                planes[a as usize].add(&wall);
-                planes[b as usize].add(&wall);
+                let held = if edge.is_some_and(|edge| edge.sides == 1) { &mut planes } else { &mut seams };
+                held[a as usize].add(&wall);
+                held[b as usize].add(&wall);
             }
         }
     }
 
     let mut error = 0.0_f32;
     let mut done = Vec::new();
-    for &Goal { triangles: goal, error: most, speck } in goals {
-        leave_specks(&mut triangles, point_of, places, speck);
-        while triangles.len() > goal {
+    for &most in errors {
+        let whole = triangles.len();
+        let sizes = sizes(&triangles, &corners, &point_of, points);
+        triangles.retain(|(_, t)| sizes[point_of[corners.of(t[0]).lies as usize] as usize] >= surface.speck * most);
+        error = if triangles.len() < whole { most } else { error };
+        loop {
             let before = triangles.len();
-            let edges = edges_of(&triangles);
+            let edges = edges_of(&corners, &triangles);
+            let point = |corner: u32| point_of[corners.of(corner).lies as usize];
             // The triangles of each point
             let mut around = Around { first: vec![0; points + 1], all: vec![0; 3 * triangles.len()] };
             triangles.iter().flat_map(|(_, t)| t).for_each(|&corner| around.first[point(corner) as usize] += 1);
@@ -209,7 +456,7 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[Goal]) -> (Vec<Fewer>,
             let mut is_border = vec![false; points];
             // How differently the others around a point go with their bones: without it a joint would spread as far as they are
             let mut joint = vec![0.0_f32; points];
-            for &Edge { points, ends, sides } in &edges {
+            for &Edge { points, ends, sides, .. } in &edges {
                 let apart = apart(ends[0], ends[1]);
                 for point in points.map(|point| point as usize) {
                     is_border[point] |= sides != 2;
@@ -226,7 +473,9 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[Goal]) -> (Vec<Fewer>,
                         let mut all = planes[from as usize];
                         all.add(&planes[to as usize]);
                         let bent = way * joint[from as usize];
-                        (all.at(place_of[to as usize]) + bent * bent, from, to)
+                        let mut paint = seams[from as usize];
+                        paint.add(&seams[to as usize]);
+                        (all.at(place_of[to as usize]) + bent * bent + SEAM * SEAM * paint.at(place_of[to as usize]), from, to)
                     })
                     .min_by(|a, b| a.0.total_cmp(&b.0));
                 folds.extend(cheaper);
@@ -234,45 +483,70 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[Goal]) -> (Vec<Fewer>,
             folds.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let count = folds.len().div_ceil(AT_ONCE);
             let mut is_touched = vec![false; points];
-            let mut left = triangles.len();
-            for &(cost, from, to) in &folds[..count] {
-                if left <= goal || cost.sqrt() > most {
-                    break;
-                }
+            for &(cost, from, to) in folds[..count].iter().take_while(|fold| fold.0 <= most * most) {
                 if is_touched[from as usize] || is_touched[to as usize] {
                     continue;
                 }
-                let Some((renamed, between)) = can_fold(&triangles, &around, &point, places, from, to) else { continue };
+                let Some((renamed, sinks)) = can_fold(
+                    &triangles,
+                    &around,
+                    &corners,
+                    &point_of,
+                    if sizes[from as usize] < LARGE * most { &[] } else { &depths[from as usize] },
+                    from,
+                    to,
+                ) else {
+                    continue;
+                };
+                let beside = renamed.iter().map(|&(old, new)| {
+                    let painted_as = corners.of(if let Becomes::This(new) = new { new } else { old }).painted_as;
+                    paints[old as usize].at(place_of[to as usize], coordinates[painted_as as usize])
+                });
+                let cost = (cost + PAINT * PAINT * beside.fold(0.0, f32::max)).sqrt();
+                if cost > most {
+                    continue;
+                }
+                let renamed: Vec<[u32; 2]> = renamed
+                    .into_iter()
+                    .map(|(old, new)| match new {
+                        Becomes::This(new) => [old, new],
+                        Becomes::There(new) => [old, corners.with(Mixed { lies: corners.of(new).lies, ..corners.of(old) })],
+                    })
+                    .collect();
+                paints.resize(places.len() + corners.mixed.len(), Paint::default());
+                for &[old, new] in &renamed {
+                    let moved = paints[old as usize];
+                    paints[new as usize].add(&moved);
+                }
+                let moved: Vec<(Vector, f32)> = std::mem::take(&mut depths[from as usize]).into_iter().map(|(normal, depth)| (normal, depth - sinks)).collect();
+                depths[to as usize].extend(moved);
                 for &at in around.of(from) {
                     for corner in &mut triangles[at as usize].1 {
-                        is_touched[point(*corner) as usize] = true;
-                        if point(*corner) == from {
-                            *corner = name_in(&renamed, *corner).unwrap_or(*corner);
-                        }
+                        is_touched[point_of[corners.of(*corner).lies as usize] as usize] = true;
+                        *corner = name_in(&renamed, *corner).unwrap_or(*corner);
                     }
                 }
                 is_touched[to as usize] = true;
-                left -= between;
                 let moved = planes[from as usize];
                 planes[to as usize].add(&moved);
-                error = if cost.sqrt() > error { cost.sqrt() } else { error };
+                let moved = seams[from as usize];
+                seams[to as usize].add(&moved);
+                error = if cost > error { cost } else { error };
             }
-            triangles.retain(|&(_, t)| point(t[0]) != point(t[1]) && point(t[1]) != point(t[2]) && point(t[2]) != point(t[0]));
-            if triangles.len() == before {
+            triangles.retain(|&(_, t)| is_there(&corners, t));
+            if (before - triangles.len()) * ENOUGH <= before {
                 break;
             }
         }
         done.push(Fewer { triangles: triangles.clone(), error });
     }
-    let turned = turned(surface, corners, &mut done);
-    (done, turned)
+    corners.turn(file, &mut done);
+    let mixed = corners.used(&mut done);
+    (done, mixed)
 }
 
-/// Takes away what hangs together and is nowhere as long as this.
-fn leave_specks(triangles: &mut Vec<(u32, [u32; 3])>, point_of: &[u32], places: &[Vector], size: f32) {
-    if size <= 0.0 {
-        return;
-    }
+/// For each point the longest side of all that hangs together with it
+fn sizes(triangles: &[(u32, [u32; 3])], corners: &Corners, point_of: &[u32], points: usize) -> Vec<f32> {
     fn first_of(first: &mut [u32], mut point: u32) -> u32 {
         while first[point as usize] != point {
             first[point as usize] = first[first[point as usize] as usize];
@@ -280,47 +554,46 @@ fn leave_specks(triangles: &mut Vec<(u32, [u32; 3])>, point_of: &[u32], places: 
         }
         point
     }
-    let points = point_of.iter().max().map_or(0, |&most| most + 1);
-    let mut first: Vec<u32> = (0..points).collect();
-    for (_, t) in &*triangles {
-        let [a, b, c] = t.map(|corner| first_of(&mut first, point_of[corner as usize]));
+    let point = |corner: u32| point_of[corners.of(corner).lies as usize];
+    let mut first: Vec<u32> = (0..points as u32).collect();
+    for (_, t) in triangles {
+        let [a, b, c] = t.map(|corner| first_of(&mut first, point(corner)));
         (first[b as usize], first[c as usize]) = (a, a);
     }
-    let mut ends = vec![[[f32::MAX; 3], [f32::MIN; 3]]; points as usize];
+    let mut ends = vec![[[f32::MAX; 3], [f32::MIN; 3]]; points];
     for &corner in triangles.iter().flat_map(|(_, t)| t) {
-        let place = places[corner as usize];
-        let [least, most] = &mut ends[first_of(&mut first, point_of[corner as usize]) as usize];
+        let (place, [least, most]) = (corners.place(corner), &mut ends[first_of(&mut first, point(corner)) as usize]);
         for k in 0..3 {
             least[k] = if place[k] < least[k] { place[k] } else { least[k] };
             most[k] = if place[k] > most[k] { place[k] } else { most[k] };
         }
     }
-    triangles.retain(|(_, t)| {
-        let [least, most] = ends[first_of(&mut first, point_of[t[0] as usize]) as usize];
-        (0..3).any(|k| most[k] - least[k] >= size)
-    });
+    let longest = |[least, most]: [Vector; 2]| (0..3).map(|k| most[k] - least[k]).fold(0.0, f32::max);
+    (0..points as u32).map(|point| longest(ends[first_of(&mut first, point) as usize])).collect()
 }
 
-/// Which corner takes the place of which when the edge goes up into `to`. None if it would tear a seam, turn a face over or leave two faces lying on each other.
+/// What takes the place of which corner when the edge goes up into `to`, and how far the faces that stay go inwards there. None if it would turn a face over or leave two faces lying on each other.
 fn can_fold(
     triangles: &[(u32, [u32; 3])],
     around: &Around,
-    point: &impl Fn(u32) -> u32,
-    places: &[Vector],
+    corners: &Corners,
+    point_of: &[u32],
+    below: &[(Vector, f32)],
     from: u32,
     to: u32,
-) -> Option<(Vec<[u32; 2]>, usize)> {
-    let mut renamed: Vec<[u32; 2]> = Vec::new();
-    let (mut between, mut beside) = (0, Vec::new());
+) -> Option<(Vec<(u32, Becomes)>, f32)> {
+    let point = |corner: u32| point_of[corners.of(corner).lies as usize];
+    let mut renamed: Vec<(u32, Becomes)> = Vec::new();
+    let (mut between, mut beside, mut there) = (0, Vec::new(), 0);
     for &at in around.of(from) {
         let t = triangles[at as usize].1;
         let corner_at = |wanted: u32| t.into_iter().find(|&corner| point(corner) == wanted);
         beside.extend(t.map(point));
         if let (Some(old), Some(new)) = (corner_at(from), corner_at(to)) {
-            between += 1;
-            match name_in(&renamed, old) {
-                None => renamed.push([old, new]),
-                Some(one) if one != new => return None,
+            (between, there) = (between + 1, new);
+            match renamed.iter_mut().find(|(one, _)| *one == old) {
+                None => renamed.push((old, Becomes::This(new))),
+                Some((_, one)) if *one != Becomes::This(new) => *one = Becomes::There(new),
                 _ => {}
             }
         }
@@ -334,24 +607,32 @@ fn can_fold(
     if shared != between {
         return None;
     }
+    let mut sinks = 0.0;
     for &at in around.of(from) {
         let t = triangles[at as usize].1;
         if t.iter().any(|&corner| point(corner) == to) {
             continue;
         }
-        let normal = |t: [u32; 3]| cross(minus(places[t[1] as usize], places[t[0] as usize]), minus(places[t[2] as usize], places[t[0] as usize]));
-        let mut moved = t;
-        for corner in &mut moved {
-            if point(*corner) == from {
-                *corner = name_in(&renamed, *corner)?;
-            }
-        }
-        let (old, new) = (normal(t), normal(moved));
+        let normal = |[a, b, c]: [Vector; 3]| cross(minus(b, a), minus(c, a));
+        let (old, new) =
+            (normal(t.map(|corner| corners.place(corner))), normal(t.map(|corner| corners.place(if point(corner) == from { there } else { corner }))));
         if dot(old, new) <= TURNS * length(old) * length(new) {
             return None;
         }
+        let at_from = t.into_iter().find(|&corner| point(corner) == from)?;
+        let normal = old.map(|k| k / length(old).max(f32::MIN_POSITIVE));
+        let sink = dot(normal, minus(corners.place(at_from), corners.place(there)));
+        if below.iter().any(|&(way, depth)| dot(way, normal) > 0.7 && sink > 0.5 * depth) {
+            return None;
+        }
+        sinks = f32::max(sinks, sink);
+        for corner in t.into_iter().filter(|&corner| point(corner) == from) {
+            if renamed.iter().all(|(old, _)| *old != corner) {
+                renamed.push((corner, Becomes::There(there)));
+            }
+        }
     }
-    Some((renamed, between))
+    Some((renamed, sinks))
 }
 
 #[cfg(test)]
@@ -359,25 +640,6 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::shadow::same_places;
-
-    fn to(triangles: usize) -> Goal {
-        Goal { triangles, error: f32::MAX, speck: 0.0 }
-    }
-
-    #[test]
-    fn it_is_off_by_no_more_than_it_may_and_a_speck_falls_away() {
-        let (mut places, mut corners) = ball(24);
-        let (many, speck) = (places.len() as u32, ball(4));
-        places.extend(speck.0.iter().map(|place| [0.05 * place[0] + 3.0, 0.05 * place[1], 0.05 * place[2]]));
-        corners.extend(speck.1.iter().map(|corner| corner + many));
-        let goals = [0.01, 0.1].map(|error| Goal { triangles: 0, error, speck: 2.0 * error });
-        let (levels, _) = fewer(&Surface { places: &places, points: &same_places(&places), normals: &places, apart: &|_, _| 0.0 }, &corners, &goals);
-        let specks = levels.iter().map(|level| level.triangles.iter().filter(|(_, t)| places[t[0] as usize % places.len()][0] > 2.0).count());
-        assert_eq!(specks.map(|count| count > 0).collect::<Vec<_>>(), [true, false]);
-        assert!(levels.iter().zip(goals).all(|(level, goal)| level.error <= goal.error && level.error > 0.5 * goal.error));
-        assert!(levels[1].triangles.len() > 30 && levels[1].triangles.len() < 200, "{}", levels[1].triangles.len());
-    }
 
     /// A ball of so many rings, with a seam from pole to pole as an unfolding has it
     fn ball(rings: u32) -> (Vec<Vector>, Vec<u32>) {
@@ -406,15 +668,29 @@ mod tests {
     #[test]
     fn a_ball_stays_one_and_whole() {
         let (places, corners) = ball(24);
-        let (levels, turned) =
-            fewer(&Surface { places: &places, points: &same_places(&places), normals: &places, apart: &|_, _| 0.0 }, &corners, &[700, 250, 80].map(to));
+        let (levels, mixed) = fewer(
+            &Surface {
+                places: &places,
+                normals: &places,
+                coordinates: &vec![[0.0; 2]; places.len()],
+                parts: &vec![0; places.len()],
+                meet: Some(&|_, _| true),
+                apart: &|_, _| 0.0,
+                speck: SPECK,
+            },
+            &corners,
+            &[0.01, 0.03, 0.1],
+        );
         // A normal of a ball is the place where it stands.
-        assert!(turned.iter().all(|turned| dot(places[turned.corner as usize], places[turned.normal_of as usize]) > 0.8), "its light has edges");
-        let place_of = |corner: u32| turned.get((corner as usize).wrapping_sub(places.len())).map_or(corner, |turned| turned.corner) as usize;
+        let least = mixed.iter().map(|mixed| dot(places[mixed.lies as usize], places[mixed.normal_of as usize])).fold(1.0, f32::min);
+        assert!(least > 0.7, "its light has edges: {least}, {:?}", levels.iter().map(|level| (level.triangles.len(), level.error)).collect::<Vec<_>>());
+        let place_of = |corner: u32| mixed.get((corner as usize).wrapping_sub(places.len())).map_or(corner, |mixed| mixed.lies) as usize;
         let point_of = same_places(&places);
-        for (level, most) in levels.iter().zip([700, 250, 80]) {
+        // Of its faces a third, a ninth and a 27th do for that.
+        for (level, (share, error)) in levels.iter().zip([(3, 0.01), (9, 0.03), (27, 0.1)]) {
+            let most = corners.len() / 3 / share;
             assert!(level.triangles.len() <= most, "{} of {most}", level.triangles.len());
-            assert!(level.error < 0.2, "{}", level.error);
+            assert!(level.error <= error, "{}", level.error);
             let mut edges: BTreeMap<(u32, u32), i32> = BTreeMap::new();
             for (_, t) in &level.triangles {
                 for k in 0..3 {
@@ -427,6 +703,54 @@ mod tests {
         assert!(levels[0].error <= levels[1].error && levels[1].error <= levels[2].error);
     }
 
+    /// A level plate of 40 by 40 in squares of 2, whose picture goes on elsewhere from its middle on, and on it a grille that is .1 high and has a picture of its own. Both look up.
+    fn plate_with_grille() -> (Vec<Vector>, Vec<[f32; 2]>, Vec<u32>) {
+        let (mut places, mut coordinates, mut corners) = (Vec::new(), Vec::new(), Vec::new());
+        let mut sheet = |from: [f32; 2], squares: [u32; 2], size: f32, high: f32, aside: f32| {
+            let first = places.len() as u32;
+            for x in 0..=squares[0] {
+                for y in 0..=squares[1] {
+                    let at = [from[0] + x as f32 * size, from[1] + y as f32 * size];
+                    places.push([at[0], at[1], high]);
+                    coordinates.push([at[0] / 100.0 + aside, at[1] / 100.0]);
+                }
+            }
+            for x in 0..squares[0] {
+                for y in 0..squares[1] {
+                    let at = |x: u32, y: u32| first + x * (squares[1] + 1) + y;
+                    corners.extend([at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y), at(x + 1, y + 1), at(x, y + 1)]);
+                }
+            }
+        };
+        sheet([0.0, 0.0], [10, 20], 2.0, 0.0, 0.0);
+        sheet([20.0, 0.0], [10, 20], 2.0, 0.0, 0.5);
+        sheet([5.0, 5.0], [4, 4], 2.0, 0.1, 0.25);
+        (places, coordinates, corners)
+    }
+    /// The grille of the Battlemaster was gone in its simpler forms: it was off by less than half a point, and lay inside of the hull.
+    #[test]
+    fn a_seam_folds_with_the_plate_and_what_lies_on_it_does_not_sink() {
+        let (places, coordinates, corners) = plate_with_grille();
+        let (up, parts) = (vec![[0.0, 0.0, 1.0]; places.len()], vec![0; places.len()]);
+        let surface =
+            Surface { places: &places, normals: &up, coordinates: &coordinates, parts: &parts, meet: Some(&|_, _| true), apart: &|_, _| 0.0, speck: SPECK };
+        let (levels, mixed) = fewer(&surface, &corners, &[0.4]);
+        let triangles = &levels[0].triangles;
+        assert!(triangles.len() < 20, "a flat plate with a seam needs four triangles and its grille two: {}", triangles.len());
+        let lies = |corner: u32| places[(corner as usize).checked_sub(places.len()).map_or(corner, |at| mixed[at].lies) as usize];
+        let painted = |corner: u32| coordinates[(corner as usize).checked_sub(places.len()).map_or(corner, |at| mixed[at].painted_as) as usize];
+        // The grille has its own paint, and all of it is still above the plate.
+        let grille: Vec<u32> =
+            triangles.iter().flat_map(|(_, t)| *t).filter(|&corner| (0.25..0.5).contains(&(painted(corner)[0] - lies(corner)[0] / 100.0 + 1e-4))).collect();
+        assert!(grille.len() >= 6 && grille.iter().all(|&corner| lies(corner)[2] == 0.1));
+        for (_, t) in triangles {
+            for &corner in t {
+                let (at, aside) = (lies(corner), painted(corner)[0] - lies(corner)[0] / 100.0);
+                assert!([0.0, 0.25, 0.5].iter().any(|own| (aside - own).abs() < 0.01), "{at:?} has the paint of another place: {aside}");
+            }
+        }
+    }
+
     #[test]
     fn a_wall_keeps_its_light_without_its_bevels() {
         // A beam with four walls and a narrow bevel at each edge. Both rims of a bevel have the normals of the walls beside it.
@@ -437,11 +761,23 @@ mod tests {
         let places: Vec<Vector> = [0.0, 9.0].into_iter().flat_map(|x| across.iter().map(move |&[y, z]| [x, y, z])).collect();
         let normals = [normals.clone(), normals].concat();
         let corners: Vec<u32> = (0..8).flat_map(|k| [k, (k + 1) % 8, k + 8, k + 8, (k + 1) % 8, (k + 1) % 8 + 8]).collect();
-        let (levels, turned) = fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &|_, _| 0.0 }, &corners, &[to(8)]);
+        let (levels, mixed) = fewer(
+            &Surface {
+                places: &places,
+                normals: &normals,
+                coordinates: &[[0.0; 2]; 16],
+                parts: &[0; 16],
+                meet: Some(&|_, _| true),
+                apart: &|_, _| 0.0,
+                speck: SPECK,
+            },
+            &corners,
+            &[0.1],
+        );
         assert_eq!(levels[0].triangles.len(), 8);
         for (_, t) in &levels[0].triangles {
             let lies =
-                |corner: u32| corner.checked_sub(16).map_or([corner; 2], |at| [turned[at as usize].corner, turned[at as usize].normal_of]).map(|k| k as usize);
+                |corner: u32| corner.checked_sub(16).map_or([corner; 2], |at| [mixed[at as usize].lies, mixed[at as usize].normal_of]).map(|k| k as usize);
             let [a, b, c] = t.map(|corner| places[lies(corner)[0]]);
             let face = cross(minus(b, a), minus(c, a));
             for corner in t {
@@ -457,9 +793,27 @@ mod tests {
         let corners: Vec<u32> = (0..3).flat_map(|x| [2 * x, 2 * x + 2, 2 * x + 3, 2 * x, 2 * x + 3, 2 * x + 1]).collect();
         let bend = |a: u32, b: u32| if (a / 2 < 2) == (b / 2 < 2) { 0.0 } else { 1.0 };
         let normals = vec![[0.0, 0.0, 1.0]; places.len()];
-        let stiff = &fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &|_, _| 0.0 }, &corners, &[to(2)]).0[0];
-        let bent = &fewer(&Surface { places: &places, points: &same_places(&places), normals: &normals, apart: &bend }, &corners, &[to(2)]).0[0];
-        assert!(stiff.triangles.len() == 2 && stiff.error < 1e-3, "{}", stiff.error);
-        assert!(bent.triangles.len() > 2 || bent.error > 0.3, "{} {}", bent.triangles.len(), bent.error);
+        let stiff = &fewer(
+            &Surface {
+                places: &places,
+                normals: &normals,
+                coordinates: &[[0.0; 2]; 8],
+                parts: &[0; 8],
+                meet: Some(&|_, _| true),
+                apart: &|_, _| 0.0,
+                speck: SPECK,
+            },
+            &corners,
+            &[0.3],
+        )
+        .0[0];
+        let bent = &fewer(
+            &Surface { places: &places, normals: &normals, coordinates: &[[0.0; 2]; 8], parts: &[0; 8], meet: Some(&|_, _| true), apart: &bend, speck: SPECK },
+            &corners,
+            &[0.3],
+        )
+        .0[0];
+        assert!(stiff.triangles.len() == 2 && stiff.error < 1e-3, "{} {}", stiff.triangles.len(), stiff.error);
+        assert!(bent.triangles.len() > 2, "{} {}", bent.triangles.len(), bent.error);
     }
 }

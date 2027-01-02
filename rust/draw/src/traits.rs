@@ -151,6 +151,12 @@ impl Traits {
     pub fn show(&self, hidden: &mut Hidden) {
         self.parts.iter().for_each(|part| hidden[part.number as usize / 32] &= !(1 << (part.number % 32)));
     }
+    /// Whether somebody may show both of these parts
+    pub fn meet(&self, a: u32, b: u32) -> bool {
+        let of = |number: u32| self.parts.iter().filter(move |part| part.number == number).map(|part| part.of_trait);
+        let is_everybody_s = |number: u32| of(number).next().is_none();
+        is_everybody_s(a) || is_everybody_s(b) || of(a).any(|a| of(b).any(|b| a == b || self.all[a as usize].letter != self.all[b as usize].letter))
+    }
     /// Which of the shapes with shifts this part is, from 1 on, or 0
     pub fn shifted(&self, number: u32) -> usize {
         self.shifts.iter().position(|(shape, _)| *shape == number).map_or(0, |at| at + 1)
@@ -260,6 +266,7 @@ mod tests {
             hidden[1]
         };
         assert_eq!([1, 2, 4, 8].map(hidden), [1 << 9, 1 << 9, 1 << 9, 1 << 8]);
+        assert!(traits.meet(40, 3) && !traits.meet(40, 41));
         assert_eq!([40, 41, 3].map(|number| traits.shifted(number)), [1, 0, 0]);
         traits.shifts_at = 7;
         let table = traits.shift_table();

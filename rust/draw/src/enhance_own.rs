@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 use crate::enhance_aerial::{AERIAL, Aerial, aerial};
 use crate::enhance_curves::{Span, on_bone, turned_back};
 use crate::enhance_drive::{KIND, LEFT, Moved, Sides, sides};
-use crate::enhance_fewer::{Fewer, Goal, Surface, Turned, fewer};
+use crate::enhance_fewer::{self, Fewer, Mixed, Surface, fewer};
 use crate::enhance_men::{Hung, Man, Men};
-use crate::enhance_shapes::{LEVELS, OFF};
+use crate::enhance_shapes::LEVELS;
 use crate::enhance_windows::{Face, Wall, walls};
 use crate::enhance_worn::Piece;
 use crate::format::{Hidden, Plain, rows};
@@ -23,10 +23,11 @@ use crate::traits::Traits;
 
 /// The first level that is ours, how many there are of them, and how many of all
 pub const OURS: usize = LEVELS;
-const FEWER: usize = 4;
+const FEWER: usize = 5;
 pub const ALL: usize = OURS + FEWER;
-/// Of the triangles of the file, in each of our levels
-const SHARES: [usize; FEWER] = [1, 3, 9, 27];
+/// How far off each of our levels behind the first one may be, in steps of the world, and how far the one that a unit gets, in points of the picture: from where one plays nobody can tell it from the full one.
+const ERRORS: [f32; FEWER - 1] = [0.05, 0.1, 0.2, 0.4];
+const OFF: f32 = 0.8;
 
 /// `Material::marks`: its picture says where the colour of the army lies.
 pub const ARMY: u32 = 1;
@@ -42,8 +43,10 @@ pub const SOFT: u32 = 16;
 /// What belongs to a trait, a card on a helmet, and is smaller than so many times what a level may be off, nobody sees from there: it would be a point or two.
 const SPECK: f32 = 2.0;
 /// How far off what throws the shadow may be, in steps of the world, and in points of the picture. A shadow has no paint and a soft edge, and the card works out each wall of it: three for two triangles.
-const SHADES: [f32; FEWER] = [0.1, 0.2, 0.4, 0.8];
+const SHADES: [f32; 4] = [0.1, 0.2, 0.4, 0.8];
 const SHADE_OFF: f32 = 2.5;
+/// It is made out of this one of the simpler forms, which is off by no more than the first of `SHADES`.
+const LEAN: usize = 1;
 /// Nobody misses the shadow of a handle on a hull: what hangs together and is smaller than so many times as much throws none.
 const SHADE_SPECK: f32 = 5.0;
 
@@ -144,7 +147,7 @@ impl<'a> Words<'a> {
 /// The levels behind the first one, and the corners that they have beside those of the file
 struct Simpler {
     levels: Vec<Fewer>,
-    turned: Vec<Turned>,
+    mixed: Vec<Mixed>,
     /// What throws the shadow: `Words::shades`
     shades: Vec<Fewer>,
 }
@@ -183,42 +186,58 @@ impl Words<'_> {
     /// Fewer and fewer faces, without the first level, which has all
     fn fewer(&self) -> Simpler {
         let (seen, _) = self.split();
-        let goals = SHARES.map(|share| seen.len() / 3 / share);
         let apart = |a: u32, b: u32| {
             let (a, b) = (a as usize, b as usize);
             let hold = |v: usize, bone: u8| (0..4).filter(|&k| self.bones[v][k] == bone).map(|k| self.weights[v][k] as u32).sum::<u32>();
             let both: u32 = (0..4).map(|k| (self.weights[a][k] as u32).min(hold(b, self.bones[a][k]))).sum();
             1.0 - both as f32 / 255.0
         };
-        let goals: Vec<Goal> = goals[1..].iter().map(|&triangles| Goal { triangles, error: f32::MAX, speck: 0.0 }).collect();
-        let (levels, turned) = fewer(&Surface { places: self.places, points: &same_places(self.places), normals: self.normals, apart: &apart }, seen, &goals);
-        Simpler { levels, turned, shades: self.shades() }
+        let meet = |a: u32, b: u32| a == b || self.traits.meet(a, b);
+        let surface = Surface {
+            places: self.places,
+            normals: self.normals,
+            coordinates: self.coordinates,
+            parts: self.parts,
+            meet: Some(&meet),
+            apart: &apart,
+            speck: enhance_fewer::SPECK,
+        };
+        let (levels, mixed) = fewer(&surface, seen, &ERRORS);
+        let shades = self.shades(&levels[LEAN], &mixed);
+        Simpler { levels, mixed, shades }
     }
     /// What throws the shadow, one for each of `SHADES`: the body that the file brings for it, or else what is seen. Each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there, and an aerial none either: its shadow would stand straight beside it.
-    fn shades(&self) -> Vec<Fewer> {
-        let (seen, body) = self.split();
+    fn shades(&self, lean: &Fewer, mixed: &[Mixed]) -> Vec<Fewer> {
+        let lies = |corner: u32| (corner as usize).checked_sub(self.places.len()).map_or(corner, |at| mixed[at].lies);
+        let seen: Vec<u32> = lean.triangles.iter().flat_map(|(_, t)| t.map(lies)).collect();
+        let (_, body) = self.split();
         let (same, of) = (same_places(self.places), |corner: u32| (self.parts[corner as usize], self.bones[corner as usize][0]));
         let is_stiff = |t: &&[u32; 3]| t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0]));
         let bends = |t: &&[u32; 3]| self.sides[t[0] as usize] & KIND == AERIAL;
         // Of all corners with one place the first one stands for all: there is no light and no paint, so there are no seams either.
         let mut first = BTreeMap::new();
-        let stiff = if body.is_empty() { seen } else { body }.as_chunks().0.iter().filter(|t| is_stiff(t) && !bends(t)).flatten();
+        let stiff = if body.is_empty() { &seen[..] } else { body }.as_chunks().0.iter().filter(|t| is_stiff(t) && !bends(t)).flatten();
         let corners: Vec<u32> = stiff.map(|&corner| *first.entry((of(corner), same[corner as usize])).or_insert(corner)).collect();
-        let points: Vec<u32> = (0..self.places.len() as u32).collect();
-        let (mut shades, turned) = fewer(
-            &Surface { places: self.places, points: &points, normals: self.normals, apart: &|_, _| 0.0 },
-            &corners,
-            &SHADES.map(|error| Goal { triangles: 0, error, speck: SHADE_SPECK * error }),
-        );
+        let parts: Vec<u32> = (0..self.places.len() as u32).map(|corner| of(corner).0 << 8 | of(corner).1 as u32).collect();
+        let surface = Surface {
+            places: self.places,
+            normals: self.normals,
+            coordinates: &vec![[0.0; 2]; self.places.len()],
+            parts: &parts,
+            meet: None,
+            apart: &|_, _| 0.0,
+            speck: SHADE_SPECK,
+        };
+        let (mut shades, mixed) = fewer(&surface, &corners, &SHADES);
         for corner in shades.iter_mut().flat_map(|shade| &mut shade.triangles).flat_map(|(_, t)| t) {
-            *corner = (*corner as usize).checked_sub(self.places.len()).map_or(*corner, |at| turned[at].corner);
+            *corner = (*corner as usize).checked_sub(self.places.len()).map_or(*corner, |at| mixed[at].lies);
         }
         shades
     }
     /// The same out of `less`. None if it is not there or not of this file.
     fn known(&self) -> Option<Simpler> {
         let (&count, rest) = self.less.split_first()?;
-        let (turned, mut rest) = rows::<Turned>(rest, count as usize)?;
+        let (mixed, mut rest) = rows::<Mixed>(rest, count as usize)?;
         let own = self.places.len() as u32;
         let count = own + count;
         let mut all = (1..FEWER + SHADES.len()).map(|_| {
@@ -231,7 +250,7 @@ impl Words<'_> {
         });
         let levels = all.by_ref().take(FEWER - 1).collect::<Option<_>>()?;
         let shades = all.collect::<Option<_>>()?;
-        turned.iter().all(|turned| turned.corner.max(turned.normal_of) < own).then(|| Simpler { levels, turned: turned.to_vec(), shades })
+        mixed.iter().all(|mixed| mixed.lies.max(mixed.normal_of).max(mixed.painted_as) < own).then(|| Simpler { levels, mixed: mixed.to_vec(), shades })
     }
     /// The walls that these triangles of `shades` throw, part by part
     fn walls(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner]) -> BTreeMap<u32, Vec<Edge>> {
@@ -251,9 +270,9 @@ impl Words<'_> {
 
 /// What takes longest of all that a new model needs, its simpler forms, for whoever works it out beside the one who draws (rust/drawpage/src/larger.rs): words that come behind those of the model.
 pub fn less_of(words: &[u32]) -> Option<Vec<u32>> {
-    let Simpler { levels, turned, shades } = Words::read(words)?.fewer();
-    let mut all = vec![turned.len() as u32];
-    all.extend(crate::format::words(&turned));
+    let Simpler { levels, mixed, shades } = Words::read(words)?.fewer();
+    let mut all = vec![mixed.len() as u32];
+    all.extend(crate::format::words(&mixed));
     for Fewer { triangles, error } in levels.into_iter().chain(shades) {
         all.extend([error.to_bits(), triangles.len() as u32]);
         all.extend(triangles.iter().flat_map(|&(number, [a, b, c])| [number, a, b, c]));
@@ -475,12 +494,11 @@ impl Ours {
         let along = |v: usize| sides.and_then(|sides| sides.along.get((side_of(v) & KIND).wrapping_sub(LEFT) as usize).copied()).unwrap_or(0.0);
         let simpler = self
             .fewer
-            .entry(sum_of(&[crate::format::words(own.places), crate::format::words(own.normals), own.corners]))
+            .entry(sum_of(&[crate::format::words(own.places), crate::format::words(own.normals), own.parts, own.corners]))
             .or_insert_with(|| own.known().unwrap_or_else(|| own.fewer()));
-        let mut corners = Vec::with_capacity(own.places.len() + simpler.turned.len());
-        for (v, normal_of) in
-            (0..own.places.len()).map(|v| (v, v)).chain(simpler.turned.iter().map(|turned| (turned.corner as usize, turned.normal_of as usize)))
-        {
+        let mut corners = Vec::with_capacity(own.places.len() + simpler.mixed.len());
+        let file = (0..own.places.len()).map(|v| [v; 3]);
+        for [v, normal_of, painted_as] in file.chain(simpler.mixed.iter().map(|mixed| [mixed.lies, mixed.normal_of, mixed.painted_as].map(|v| v as usize))) {
             let [one, others @ ..] = std::array::from_fn::<_, 4, _>(|k| {
                 let (bone, weight) = (own.bones[v][k], own.weights[v][k]);
                 let pose = rest.get(bone as usize).filter(|_| weight > 0 || k == 0)?;
@@ -493,7 +511,7 @@ impl Ours {
                     place,
                     normal: normal.map(|k| (k * 32767.0) as i16),
                     bone,
-                    coordinates: own.coordinates[v],
+                    coordinates: own.coordinates[painted_as],
                     detail: [along(v), own.traits.shifted(own.parts[v]) as f32],
                     diffuse: [255; 4],
                     ambient: [255; 3],
@@ -616,8 +634,7 @@ impl Ours {
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
         let own = self.known.get(&model).filter(|own| own.is_ready && (own.is_always || step > 0 && !self.is_away) && (own.man.is_none() || own.is_moving))?;
-        let off = OFF[(step as usize).clamp(1, OFF.len()) - 1];
-        Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
+        Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= OFF).unwrap_or(0))
     }
 
     /// Which of its shadows, among the levels that are ours: `points` as above
@@ -674,7 +691,7 @@ impl Ours {
     }
     /// The walls of its shadow, part by part, for a level by `shade`
     pub fn walls(&self, model: usize, level: usize) -> &[Piece] {
-        self.known.get(&model).map_or(&[], |own| &own.walls[level - OURS])
+        self.known.get(&model).and_then(|own| own.walls.get(level - OURS)).map_or(&[], Vec::as_slice)
     }
     /// The pieces of each material
     pub fn pieces(&self, model: usize, level: usize) -> &[Vec<Piece>] {
@@ -843,7 +860,7 @@ mod tests {
             all.extend([0; 12]);
             all.extend([side; 12]);
             all.extend(corners);
-            Words::read(&all).unwrap().shades().iter().map(|shade| shade.triangles.len()).collect::<Vec<_>>()
+            Words::read(&all).unwrap().fewer().shades.iter().map(|shade| shade.triangles.len()).collect::<Vec<_>>()
         };
         assert!(thrown(0)[0] > 0);
         assert_eq!(thrown(AERIAL), [0; SHADES.len()]);
