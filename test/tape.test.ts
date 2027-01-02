@@ -5,7 +5,7 @@ import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { hearOfProgram } from '../src/browser/newprograms.ts'
 import { Stage } from '../src/engine/crate.ts'
-import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
+import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCMP_EQUAL, D3DCMP_LESSEQUAL, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DRS_ZFUNC, D3DRS_ZWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -154,6 +154,40 @@ test('the mark of a blast lies over the sand that the wind has carried onto a ro
   player.take(recorder.take({ frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
   player.draw(1)
   assert.deepEqual(drawn, ['draw', 'sand', 'draw', 'draw', 'draw'])
+})
+
+test('a river is seen through the clear rim of another one that lies a little higher: water writes its depth, which the mirror needs, only when all of it has its colours', () => {
+  const { gl } = new IdleCard()
+  let colours = true, depth = true, isEqual = false
+  gl.colorMask = red => { colours = red }
+  gl.depthMask = is => { depth = is }
+  gl.depthFunc = how => { isEqual = how === gl.NEVER + D3DCMP_EQUAL - 1 }
+  const canvas = { width: 100, height: 100, getContext: () => gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  const drawn: string[] = []
+  player.crate = {
+    open: () => ({}), air: () => null, close() {}, beginWater: () => void drawn.push('marks'), endWater: () => void drawn.push('mirror'),
+    drawGround: (part: number) => void drawn.push(`${part}${colours ? ' colours' : ''}${depth ? ' depth' : ''}${isEqual ? ' equal' : ''}`),
+  } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const draw = (part: number): void => tell(OP.GROUND, part, 0, 0, 0, 0)
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  tell(OP.RENDERSTATE, D3DRS_ZFUNC, D3DCMP_LESSEQUAL)
+  tell(OP.RENDERSTATE, D3DRS_ZWRITEENABLE, 0)
+  recorder.water(null)
+  draw(1)
+  draw(2)
+  tell(OP.RENDERSTATE, D3DRS_ZFUNC, D3DCMP_EQUAL) // As the shroud over a river leaves it. The first piece must not find it when it comes again.
+  recorder.water(0)
+  draw(3)
+  recorder.done()
+  player.take(recorder.take({ frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+  player.draw(1)
+  assert.deepEqual(drawn.splice(0), ['1 colours', '2 colours', '3 colours equal'])
+  player.enhance = 0x324
+  player.draw(1)
+  assert.deepEqual(drawn, ['1 colours', '2 colours', 'marks', '1 depth', '2 depth', 'mirror', '3 colours equal'])
 })
 
 test('what the crate copies out of a picture, for hot air, comes from the one into which it draws, also when a picture was read back before', () => {

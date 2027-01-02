@@ -10,6 +10,7 @@ use std::cell::{Cell, OnceCell};
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_snow::{self, Cold};
+use crate::enhance_water;
 use crate::format::Light as Lamp;
 use crate::gl;
 use crate::pose::{Vector, cross};
@@ -833,31 +834,23 @@ vec2 onPicture(vec3 place, out float distance) {
   distance = dot(o, said[2]);
   return (.5 + .5 * vec2(dot(o, said[0]), dot(o, said[1]) * said[10].w) / distance) * said[9].zw + said[9].xy;
 }
-/// The slope of ripples of many lengths, none of which goes the way of another
-vec2 slopeAt(vec2 at, float time) {
-  vec2 slope = vec2(0.);
-  at += 2.5 * vec2(sin(at.y * .071 + time * .31), sin(at.x * .083 - time * .27));
-  float turn = .4, number = .35, speed = 1.1;
-  for (int i = 0; i < 7; i++) {
-    vec2 way = vec2(cos(turn), sin(turn));
-    slope += way * cos(dot(way, at) * number + time * speed);
-    turn += 2.399;
-    number *= 1.43;
-    speed *= 1.19;
-  }
-  return slope;
-}
+WAVES
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   float distance = numbers.x / (numbers.y - texelFetch(second, at, 0).r), below = far(texelFetch(third, at, 0));
   vec2 middle = (gl_FragCoord.xy - said[9].xy) / said[9].zw * 2. - 1.;
   vec3 forward = said[2].xyz / length(said[2].xyz), sight = forward + said[4].xyz * middle.x * said[4].w + said[5].xyz * middle.y * said[5].w;
   vec3 place = said[3].xyz + sight * distance;
+  // How far a 400th of the picture reaches on the water, to the side and ahead
+  vec3 side = said[4].xyz - sight * (said[4].z / sight.z), ahead = said[5].xyz - sight * (said[5].z / sight.z);
+  float wide = distance * said[4].w / 200.;
+  wide *= wide * (dot(side, side) + dot(ahead, ahead));
   sight = normalize(sight);
   // Along the shore, where it is shallow, there is less of all this.
   float deep = clamp((below - distance) * -sight.z * .4, 0., 1.);
-  vec2 slope = slopeAt(place.xy, said[3].w) * clamp(1.3 - distance * .0015, .3, 1.);
-  vec3 n = normalize(vec3(-.022 * slope, 1.)), way = reflect(sight, n);
+  float rough;
+  vec2 lean = leanAt(place.xy, said[3].w, wide, rough);
+  vec3 n = normalize(vec3(-.013 * lean * clamp(1.3 - distance * .0015, .3, 1.), 1.)), way = reflect(sight, n);
   way.z = max(way.z, .02);
   float part = 0., step = 2.5, gone = 0.;
   vec3 seen = vec3(0.);
@@ -885,8 +878,7 @@ void main() {
   }
   float steep = 1. - max(dot(-sight, n), 0.);
   part *= mix(.3, .8, steep * steep) * deep * more.x;
-  vec3 fine = normalize(vec3(-.05 * slope, 1.));
-  vec3 glint = said[7].rgb * pow(max(dot(fine, normalize(normalize(said[6].xyz + vec3(0., 0., 1e-4)) - sight)), 0.), 180.) * deep * more.x;
+  vec3 glint = said[7].rgb * glintOf(normalize(said[6].xyz + vec3(0., 0., 1e-4)) - sight, lean, rough) * deep * more.x;
   glint *= texture(fourth, (place.xy - said[8].xy) * said[8].zw).rgb;
   pixel = vec4(seen * part + .8 * glint, part);
   if (said[11].w > 0.) pixel = iceOver(pixel, place, (below - distance) * -sight.z, glint);
@@ -907,7 +899,7 @@ fn passes() -> Passes {
         }
         Pass { program, place: gl::uniform(program, "numbers"), more: gl::uniform(program, "more") }
     };
-    let mirror = pass(&[&MIRRORED.replace("ICE", enhance_snow::ICE)]);
+    let mirror = pass(&[&MIRRORED.replace("WAVES", &enhance_water::waves()).replace("ICE", enhance_snow::ICE)]);
     Passes {
         mirror_said: gl::uniform(mirror.program, "said"),
         mirror,

@@ -1403,7 +1403,8 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     } else gl.disable(gl.BLEND)
     const write = rs[D3DRS_COLORWRITEENABLE]!
     // A format without alpha reads as 1, which Clear has written.
-    gl.colorMask((write & 1) !== 0, (write & 2) !== 0, (write & 4) !== 0, (write & 8) !== 0 && this.target.info.channels![3][1] > 0)
+    if (this.water) gl.colorMask(false, false, false, false)
+    else gl.colorMask((write & 1) !== 0, (write & 2) !== 0, (write & 4) !== 0, (write & 8) !== 0 && this.target.info.channels![3][1] > 0)
     // There is a second picture in that framebuffer, and only the crate has something for it.
     if (this.isInstead) this.masks?.colorMaskiOES(1, false, false, false, false)
   }
@@ -1446,13 +1447,27 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
   }
   private shore = 0
 
-  /** What is drawn now is the surface of water: it writes its depth and marks itself in the stencil buffer, for the better light. */
+  /** What is drawn now is the surface of water once more, without its colours: it writes its depth and marks itself in the stencil buffer, for the better light. */
   get isWater(): boolean { return this.water }
   set isWater(is: boolean) {
     this.water = is
-    this.dirty |= DIRTY_DEPTH | DIRTY_STENCIL
+    this.dirty |= DIRTY_DEPTH | DIRTY_STENCIL | DIRTY_BLEND
   }
   private water = false
+
+  /** What is given back sets all but matrices, constants and lights as it is now, so that the same commands can come twice. */
+  remember(): () => void {
+    const { indices, baseVertex } = this, rs = this.rs.slice(), tss = this.tss.slice(), textures = [...this.textures], streams = this.streams.map(stream => ({ ...stream })), shader = this.shader.handle, pixel = this.pixel?.handle ?? 0
+    return () => {
+      rs.forEach((value, state) => this.SetRenderState(state, value))
+      tss.forEach((value, at) => this.SetTextureStageState(at >> 5, at & 31, value))
+      textures.forEach((texture, stage) => this.SetTexture(stage, texture))
+      streams.forEach(({ buffer, stride }, number) => this.SetStreamSource(number, buffer, stride))
+      this.SetIndices(indices, baseVertex)
+      this.SetVertexShader(shader)
+      this.SetPixelShader(pixel)
+    }
+  }
 
   private setStencil(): void {
     const { gl, rs } = this

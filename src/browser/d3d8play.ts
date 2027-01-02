@@ -58,8 +58,8 @@ export interface CrateHere {
   darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null
   /** What clear air leaves of the light on roads and rain of their colour, red, green and blue. Null: all of it. */
   air(enhance: number): readonly number[] | null
-  /** The surface of water comes next. False: its step does nothing with it. */
-  beginWater(enhance: number): boolean
+  /** The surface of water comes next, for its depth alone. */
+  beginWater(): void
   /** Water has been drawn, with its depth and with marks in the stencil buffer: it mirrors what stands around it. */
   endWater(view: Float32Array): void
   /** The world comes into the picture itself. */
@@ -713,6 +713,8 @@ export class Player {
     let isDarkened = false, isLeftOut = false
     /** The crate has tracks of its own, and the original's are left out. */
     let areOurs = false
+    /** Sets all as it was where the commands of the water begin, and says where that is */
+    let again: (() => number) | null = null
     const { enhance } = this, card = device as Device | null, onlyPrograms = card!.onlyPrograms, crate = onlyPrograms ? null : this.crate
     if (!isUnseen && reel.hasTracks && crate && card) card.lendCard(() => crate.pressTracks(this.viewOf(isCameraMoving ? this.camera : f.subarray(reel.view, reel.view + 16), f.subarray(reel.projection, reel.projection + 16), phase, 0), enhance, this.strength))
     if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
@@ -890,10 +892,26 @@ export class Player {
           break
         case OP.WATER:
           if (w[at] === 1) {
-            if (card!.isInstead) card!.lendCard(() => { card!.isWater = crate!.beginWater(enhance) })
+            if (card!.isInstead && (enhance & 15) >= 4) {
+              const from = next, wasWorld = world, wasWho = who, wasBeside = isBeside, recall = card!.remember()
+              again = () => {
+                recall()
+                world = wasWorld
+                isWorldSet = false
+                who = wasWho
+                isBeside = wasBeside
+                return from
+              }
+            }
           } else if (card!.isWater) {
             card!.isWater = false
             card!.lendCard(() => crate!.endWater(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0))))
+          } else if (again) {
+            // All of it once more, for its depth. With the depth at once the clear rim of one river would hide another one that flows below it, and one would see the bare ground there.
+            card!.lendCard(() => crate!.beginWater())
+            card!.isWater = true
+            next = again()
+            again = null
           }
           break
         case OP.PAINTED: {
