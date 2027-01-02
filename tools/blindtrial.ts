@@ -202,7 +202,7 @@ try {
     hold(says.includes(`In ${which} the game thought 60 times`), 'the page names the wrong one')
     if (answer === which) sixty++
     await shot(`round-${round}-answered`)
-    await button('Next round').click()
+    await page.getByRole('button', { name: /^(Next|One more) round$/ }).click()
   }
   for (const [steps, seen] of seenWith) if (seen.length) console.log(`${steps} steps: ${seen.length} clicks, seen after ${middle(seen)} ms in the middle, ${Math.round(seen.reduce((sum, ms) => sum + ms, 0) / seen.length)} in the mean, 95 of 100 within ${middle(seen, 0.95)}`)
   for (const [steps, loaded] of loadedWith) console.log(`${steps} steps: loaded in ${loaded.toSorted((a, b) => a - b).map(ms => (ms / 1000).toFixed(1)).join(' ')} s`)

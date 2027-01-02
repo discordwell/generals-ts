@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { byChance, type Count, counted, sayCount, sayRound, throwDice } from '../src/browser/page/dice.ts'
+import { byChance, type Count, counted, isTooSmall, sayCount, sayRound, throwDice } from '../src/browser/page/dice.ts'
 
 test('the dice give each letter half of the rounds, and no round says anything of the next one', () => {
   const rounds = Array.from({ length: 20_000 }, throwDice), share = (list: boolean[]): number => list.filter(Boolean).length / list.length
@@ -23,6 +23,13 @@ test('the count says how much of it is luck', () => {
   assert.match(sayCount({ sixty: 1, thirty: 0, neither: 0 }), /^You preferred 60 in 1 of 1\. That can be luck: play 5 rounds or more\.$/)
   assert.match(sayCount({ sixty: 5, thirty: 1, neither: 2 }), /^You preferred 60 in 5 of 6\. 2 times you could not tell\. .* 22 of 100/)
   assert.match(sayCount({ sixty: 1, thirty: 9, neither: 0 }), /^You preferred 30 in 9 of 10\. That is hardly luck\.$/)
+})
+
+test('whoever could not tell three times has answered, but not when he plainly prefers one', () => {
+  assert.ok(!isTooSmall({ sixty: 0, thirty: 0, neither: 2 }))
+  assert.equal(sayCount({ sixty: 0, thirty: 0, neither: 3 }), "3 times you could not tell. Then the difference is too small for you to feel, and that's good to know.")
+  assert.match(sayCount({ sixty: 2, thirty: 1, neither: 3 }), /^You preferred 60 in 2 of 3\. 3 times you could not tell\. Then the difference is too small/)
+  assert.ok(!isTooSmall({ sixty: 9, thirty: 0, neither: 3 }))
 })
 
 test('a round in which a match did not have its steps does not count', () => {

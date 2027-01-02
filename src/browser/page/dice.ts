@@ -36,13 +36,20 @@ export function byChance(same: number, rounds: number): number {
 }
 /** With fewer rounds even the same answer each time is luck. */
 const ENOUGH = 5
-export function sayCount({ sixty, thirty, neither }: Count): string {
-  const rounds = sixty + thirty, [steps, same] = sixty >= thirty ? [60, sixty] : [30, thirty]
+/** Parts of a hundred, and what of a count may be luck in the same */
+const LUCK = 5, chanceOf = ({ sixty, thirty }: Count): number => Math.round(byChance(Math.max(sixty, thirty), sixty + thirty) * 100)
+/** Whoever has said so many times that he could not tell, and does not plainly prefer one of them, has answered too. */
+const TIMES = 3
+export const isTooSmall = (count: Count): boolean => count.neither >= TIMES && chanceOf(count) > LUCK
+export function sayCount(count: Count): string {
+  const { sixty, thirty, neither } = count, rounds = sixty + thirty, [steps, same] = sixty >= thirty ? [60, sixty] : [30, thirty]
   const untold = neither === 0 ? '' : ` ${neither === 1 ? 'Once' : `${neither} times`} you could not tell.`
-  if (rounds === 0) return untold.trim()
-  const chance = Math.round(byChance(same, rounds) * 100)
-  const luck = rounds < ENOUGH ? `That can be luck: play ${ENOUGH} rounds or more.` : chance <= 5 ? 'That is hardly luck.' : `That can be luck: whoever only guesses gets there in ${chance} of 100 tries.`
-  return `You preferred ${steps} in ${same} of ${rounds}.${untold} ${luck}`
+  // 2027-01-02: asked for in these words.
+  const answer = isTooSmall(count) ? " Then the difference is too small for you to feel, and that's good to know." : ''
+  if (rounds === 0) return `${untold}${answer}`.trim()
+  const chance = chanceOf(count)
+  const luck = rounds < ENOUGH ? `That can be luck: play ${ENOUGH} rounds or more.` : chance <= LUCK ? 'That is hardly luck.' : `That can be luck: whoever only guesses gets there in ${chance} of 100 tries.`
+  return `You preferred ${steps} in ${same} of ${rounds}.${untold}${answer || ` ${luck}`}`
 }
 
 /** Seconds from the click to the picture in which the unit moves, in a match alone: tools/blindtrial.ts */

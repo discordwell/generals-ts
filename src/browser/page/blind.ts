@@ -1,7 +1,7 @@
 // A blind trial, for whoever asks whether 60 steps of the rules a second play better than 30: two matches, A and B, the same but for that. ?blind in the address. The browser's own dice say which is which, anew for each round, and no one is told
 // before he has answered: it stands neither on the screen nor in the address, the title, the console or the storage. What he has answered stays in this browser.
 
-import { type Count, counted, type Letter, LETTERS, NONE, type Pairing, type Ran, sayCount, sayRound, throwDice } from './dice.ts'
+import { type Count, counted, type Letter, isTooSmall, LETTERS, NONE, type Pairing, type Ran, sayCount, sayRound, throwDice } from './dice.ts'
 import { button } from './fault.ts'
 import { ofBrowser } from './kept.ts'
 import { sureButton } from './sure.ts'
@@ -18,7 +18,7 @@ export function bindBlind(area: HTMLElement, play: (match: Pairing, letter: stri
   choices.className = 'choices'
   ends.className = 'answers'
   said.role = 'status'
-  about.textContent = 'Two matches, A and B. They are the same, but in one the game thinks 60 times a second, and in the other 30 times. Play each as long as you like, go back and forth, then say which one felt better.'
+  about.textContent = 'Two matches, A and B. They are the same, but in one the game thinks 60 times a second, and in the other 30 times. Play each as long as you like, go back and forth, then say which one felt better. Order units about, and mind how soon they answer.'
 
   let sixty = throwDice(), seed = 0, ran = new Map<Letter, Ran>(), count: Count = { ...NONE, ...ofBrowser.read<Count>(KEY) }
   const kept = ofBrowser.read<Record<string, string>>(CHOICE) ?? {}
@@ -39,8 +39,10 @@ export function bindBlind(area: HTMLElement, play: (match: Pairing, letter: stri
       const now = await play({ steps: letter === sixty ? 60 : 30, seed, army: army.value, foes: Number(foes.value) }, letter)
       for (const one of matches) one.disabled = false
       const before = ran.get(letter) ?? { 30: 0, 60: 0 }
-      if (now && now[30] + now[60] > 0) ran.set(letter, { 30: before[30] + now[30], 60: before[60] + now[60] })
+      const hasRun = now !== null && now[30] + now[60] > 0
+      if (hasRun) ran.set(letter, { 30: before[30] + now[30], 60: before[60] + now[60] })
       show()
+      if (!hasRun && !ran.has(letter)) said.textContent = `You left ${letter} before it had begun, so it does not count yet. Play it once more.`
       start.focus()
     })
     start.className = 'main'
@@ -51,8 +53,8 @@ export function bindBlind(area: HTMLElement, play: (match: Pairing, letter: stri
     const { isGood, words } = sayRound(sixty, Object.fromEntries(ran) as Record<Letter, Ran>)
     if (isGood) ofBrowser.set(KEY, JSON.stringify(count = counted(count, sixty, which)))
     pair.hidden = choices.hidden = true
-    const next = button('Next round', begin)
-    next.className = 'main'
+    const isAnswered = isTooSmall(count), next = button(isAnswered ? 'One more round' : 'Next round', begin)
+    next.className = isAnswered ? '' : 'main'
     const result = document.createElement('p')
     result.textContent = `${isGood ? which === null ? '' : `You preferred ${which === sixty ? 60 : 30}. ` : ''}${words}`
     said.textContent = sayCount(count)

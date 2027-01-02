@@ -81,7 +81,7 @@
   .fault button, .beside button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
   .clock { pointer-events: none }
   .clock:empty { display: none }
-  .beside:has(> .leave) ~ .clock { top: 2rem }
+  #stage:has(.leave) :is(.fault, .clock) { top: 2rem }
   .beside:not(:has(> :not([hidden], .fold), > .fold > div > :not([hidden], .alsothere))) { display: none }
   .beside label { display: flex; align-items: center; gap: .5rem; accent-color: var(--mark) }
   .beside { align-items: center; justify-content: flex-end }

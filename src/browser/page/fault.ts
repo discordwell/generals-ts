@@ -98,7 +98,9 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   corner.hidden = true
   const words = document.createElement('span')
   const save = button(`${SAVE} (${KEY})`, () => void keep('link'))
-  corner.append(words, save, more)
+  // How many steps a match of the blind trial has stands in the file.
+  const isSecret = start.paired !== undefined
+  corner.append(words, ...(isSecret ? [] : [save]), more)
   canvas.after(corner)
   // What is done here is not for the game.
   for (const kind of ['mousedown', 'wheel'] as const) corner.addEventListener(kind, event => event.stopPropagation())
@@ -173,6 +175,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
     if (event.code !== KEY) return
     event.preventDefault()
     event.stopImmediatePropagation()
+    if (isSecret) return
     if (event.type === 'keydown' && !event.repeat) void keep('key')
   }
   for (const kind of ['keydown', 'keyup'] as const) addEventListener(kind, keyDown, { capture: true })

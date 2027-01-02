@@ -498,7 +498,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   if (given.pack) await packs.open(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address, given.pack.before)
   focus(true)
   if (trial) skirmish = trialSkirmish()
-  if (paired) skirmish = pairedSkirmish(paired)
+  if (paired) {
+    skirmish = pairedSkirmish(paired)
+    G.TheMouse!.setPosition(width / 2, height / 2) // Until it is heard of it would lie in the corner, and push the camera off for as long as that takes: another way each time.
+  }
   if (hasSold && !recording) Elsewhere.play = name => {
     engine = null
     void settled().then(() => link.send('as sold', name))

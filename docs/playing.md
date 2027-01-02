@@ -76,7 +76,7 @@ By the rules "Optimized" the game works out 60 steps a second, and the original 
 There are two matches, A and B, alike in map, armies, computers and pictures, and only one of them has 60 steps. Play both, go back and forth with "Leave A" and "Leave B" or by the game's own menu, and say which one felt better. Then the page says which was which, draws lots anew for the next round, and counts. It needs Chrome, Edge or Firefox, since Safari has the older engine.
 The letters are drawn by your browser, and nothing of it is sent to anybody. Nothing of these matches is kept: neither their recordings nor what you save in them.
 
-What there is to feel is the time from a click until the unit moves: alone about 42 ms with 60 steps, and 73 with 30. Times, speeds and damage are the same ([seconds.md](seconds.md)), and so is how smoothly everything moves, since pictures are made between the steps in both.
+What there is to feel is the time from a click until the unit moves: alone about 42 ms with 60 steps, and 74 with 30, in the mean of ten matches each. Single matches had 25 to 58 and 60 to 92, so in some rounds there is hardly anything to feel: play several. Times, speeds and damage are the same ([seconds.md](seconds.md)), and so is how smoothly everything moves, since pictures are made between the steps in both.
 `node tools/blindtrial.ts <folder of the game>` has a robot play it, and measures that.
 
 ## Rules and maps

@@ -260,7 +260,8 @@ for (const kind of ['keydown', 'mousedown', 'mousemove', 'wheel', 'contextmenu']
 function openSettings(): void {
   // A game that runs stays with its folder and its engine.
   element('change').hidden = element('start').hidden
-  element('engine').hidden = element('start').hidden || !canTakeRust
+  element('engine').hidden = element('start').hidden || !canTakeRust || isBlindTrial
+  dialog.querySelector('[name=pictures]')!.parentElement!.hidden = isBlindTrial // Both matches have 60 pictures a second.
   const channels = channelsOfMachine()
   for (const option of dialog.querySelector<HTMLSelectElement>('[name=speakers]')!.options) option.hidden = option.disabled = CHANNELS[option.value as Layout] > channels
   dialog.showModal()
