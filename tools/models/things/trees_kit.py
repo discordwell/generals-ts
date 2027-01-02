@@ -126,12 +126,12 @@ class Tree:
         out = unit(out); right = unit(np.cross(up, out)); up = np.cross(out, right); S = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)]) * .5; back = np.array([(1, 0, 1, 0), (0, 1, 0, 1)][flip]) * -bend + bend / 2
         P = np.asarray(middle, float) + S[:, :1] * wide * right + S[:, 1:] * high * up + back[:, None] * out
         self.add(P, [light(p) for p in P], self.page.uv(part, (.5 - S[:, 0]) if flip else (.5 + S[:, 0]), .5 + S[:, 1]), [shade(p) for p in P], [(0, 1, 3), (1, 2, 3)] if flip == 0 else [(0, 1, 2), (0, 2, 3)])
-    def strip(self, path, side, wide, part, light, shade, flip=False, droop=0):
-        """A sheet along a path, as a bough or a frond: two corners for each place, or three with `droop`, which lets its sides hang from its middle."""
+    def strip(self, path, side, wide, part, light, shade, flip=False, droop=0, share=None):
+        """A sheet along a path, as a bough or a frond: two corners for each place, or three with `droop`, which lets its sides hang from its middle. `share`: so much of the picture's breadth each place has; without it all of it, squeezed where the sheet is narrow."""
         path = np.asarray(path, float); k = len(path); P, N, uv, C, T = [], [], [], [], []; rows = (-1, 0, 1) if droop else (-1, 1); r = len(rows)
         for i in range(k):
             ahead = unit(path[min(i + 1, k - 1)] - path[max(i - 1, 0)]); s = unit(np.asarray(side, float) - ahead * np.dot(side, ahead)); over = np.cross(ahead, s); over = over if over[2] > 0 else -over; w = wide if np.isscalar(wide) else wide[i]
-            for j in rows: p = path[i] + s * j * w / 2 - over * abs(j) * droop * w / 2; P.append(p); N.append(light(p)); C.append(shade(p)); uv.append(self.page.uv(part, .5 + (-j if flip else j) * .5, i / (k - 1)))
+            for j in rows: p = path[i] + s * j * w / 2 - over * abs(j) * droop * w / 2; P.append(p); N.append(light(p)); C.append(shade(p)); uv.append(self.page.uv(part, .5 + (-j if flip else j) * .5 * (share[i] if share is not None else 1), i / (k - 1)))
         for i in range(k - 1):
             for j in range(r - 1): a, b = i * r + j, (i + 1) * r + j; T += [(a, a + 1, b), (b, a + 1, b + 1)]
         self.add(P, N, uv, C, T)
@@ -202,8 +202,8 @@ def afar(make, near, middle, light='green', start=1.1, scale=2.0, tries=32, turn
     return t
 
 # ---------------------------------------------------------------- a palm
-def frond(seed, width=64, height=512, pairs=46, colour=(.62, .74, .36), tip=(.86, .88, .48), rib=(.72, .70, .42), lean=.95, torn=.06, thick=.075, dim=1., loose=.10):
-    """A frond of a palm, its stem below: a rib and leaves on both sides that lie forward"""
+def frond(seed, width=64, height=512, pairs=46, colour=(.62, .74, .36), tip=(.86, .88, .48), rib=(.72, .70, .42), lean=.95, torn=.06, thick=.075, dim=1., loose=.10, folded=(1, 1)):
+    """A frond of a palm, its stem below: a rib and leaves on both sides that lie forward. `folded`: how bright its left and its right half are; if one lies in the other's shade, it is no cut paper."""
     r = np.random.default_rng(seed); c = Canvas(width, height); tall = height / width; y = lambda t: (2 * t - 1) * tall * .99; colour, tip = np.asarray(colour), np.asarray(tip)
     c.faces([(-.07, y(0), .1), (.07, y(0), .1), (.05, y(.5), .12), (-.05, y(.5), .12), (.012, y(.97), .1), (-.012, y(.97), .1)], [(0, 1, 2), (0, 2, 3), (3, 2, 4), (3, 4, 5)], [np.asarray(rib) * q * dim for q in (.7, .9, 1, .8, 1.1, 1.0)])
     for i in range(pairs):
@@ -212,15 +212,25 @@ def frond(seed, width=64, height=512, pairs=46, colour=(.62, .74, .36), tip=(.86
             if r.random() < torn: continue
             a = lean * mix(.78, 1.25, t) + r.normal(0, loose); room = .97 / max(math.cos(a), .2); long = min(room, 1.25 * mix(.55, 1, smooth(0, .3, t)) * (1 - .62 * smooth(.62, 1, t))) * r.uniform(.84, 1.0); d = np.array([s * math.cos(a), math.sin(a), r.uniform(-.25, .05)])
             long = min(long, (tall * .995 - y(t)) / max(d[1], .1)); tone = mix(colour, tip, smooth(.2, 1, t) * .7 + .3 * r.random()) * r.uniform(.72, 1.12) * dim; leaf(c, (0, y(t) + r.normal(0, .02), .05 + .002 * i), d, (-s * .25, 0, 1), long, thick * r.uniform(.8, 1.2) * 1.5, tone, fold=.5, steps=5, blunt=.62, rib=.16)
+    f = c.done(); f[..., :3] = (f[..., :3] * np.where(np.arange(width) < width / 2, folded[0], folded[1])[None, :, None]).clip(0, 255); return f
+
+def fan(seed, width=132, height=200, rays=17, colour=(.42, .42, .12), tip=(.72, .66, .24), rib=(.66, .60, .30), start=.46, ragged=.30):
+    """A leaf of a fan palm, its stem below: bare up to `start`, and then stiff rays that part halfway out into two points, which hang; the outer ones reach back, and each ends where it likes. Closed and round it would look like a mushroom."""
+    r = np.random.default_rng(seed); c = Canvas(width, height); tall = height / width; y = lambda t: (2 * t - 1) * tall * .99; colour, tip = np.asarray(colour), np.asarray(tip); hub = np.array([0, y(start)])
+    c.faces([(-.045, y(0), .1), (.045, y(0), .1), (.03, y(start), .12), (-.03, y(start), .12)], [(0, 1, 2), (0, 2, 3)], [np.asarray(rib) * q for q in (.6, .8, 1, .75)])
+    for i in range(rays):
+        q = 2 * i / (rays - 1) - 1; a = q * 2. + r.normal(0, .06); d = np.array([math.sin(a), math.cos(a)]); far = .05; s = 1 if i % 2 else -1
+        while far < 3 and abs((hub + d * far)[0]) < .97 and abs((hub + d * far)[1]) < tall * .985: far += .02
+        far = min(far, 1.25 - .35 * q * q) * r.uniform(1 - ragged, 1) * (.6 if r.random() < .10 else 1); way = unit(d + np.array([.30 * d[0], -.35]) * r.uniform(.3, 1)); tone = mix(colour, tip, r.random()) * r.uniform(.62, 1.15)
+        leaf(c, (*(hub - d * .02), .09 + .04 * s), (*d, 0), (-.6 * s * d[1], .6 * s * d[0], 1), far * .80, .088, tone * .92, fold=.6, steps=5, blunt=1.25, rib=.2)
+        for e in (-1, 1): w = way + np.array([-way[1], way[0]]) * e * .10; leaf(c, (*(hub + d * (far * .58 - .05)), .10 + .04 * s), (*w, -.3), (-.5 * d[0], 0, 1), far * r.uniform(.36, .50), .045, tone * 1.08, fold=.4, steps=4, blunt=.8, rib=.1)
     return c.done()
 
-def fan(seed, width=64, height=512, rays=19, colour=(.42, .42, .12), tip=(.72, .66, .24), rib=(.66, .60, .30), start=.36):
-    """A leaf of a fan palm, its stem below: bare up to `start`, and then a fan of stiff rays, each with a point of its own"""
-    r = np.random.default_rng(seed); c = Canvas(width, height); tall = height / width; y = lambda t: (2 * t - 1) * tall * .99; colour, tip = np.asarray(colour), np.asarray(tip); foot = np.array([0, y(start)])
-    c.faces([(-.10, y(0), .1), (.10, y(0), .1), (.07, y(start), .12), (-.07, y(start), .12)], [(0, 1, 2), (0, 2, 3)], [np.asarray(rib) * q for q in (.6, .8, 1, .75)])
-    for i in range(rays):
-        q = 2 * i / (rays - 1) - 1; a = q * 1.9; d = np.array([math.sin(a), max(math.cos(a), -.4) * 4.6]); d *= min(1, .96 / max(abs(d[0]), .05)) if abs(d[0]) > .96 else 1; d *= r.uniform(.86, 1.0); long = float(np.hypot(*d)); long = min(long, (tall * .99 - foot[1]) / max(d[1] / long, .05)); way = d / np.hypot(*d)
-        leaf(c, (*foot, .05 + .1 * (i % 2)), (*way, 0), (-.5 * q, 0, 1), long, .13 + .05 * (1 - abs(q)), mix(colour, tip, r.random()) * r.uniform(.68, 1.12), fold=.6, steps=6, blunt=1.15, rib=.2)
+def beard(seed, width=132, height=104, count=46, colour=(.46, .36, .25), tip=(.82, .70, .52)):
+    """Old fronds that hang below the crown of a palm, side by side, their ends torn. Above is where they grow."""
+    r = np.random.default_rng(seed); c = Canvas(width, height); w = width / height
+    for i in range(count):
+        x = w * .92 * (2 * (i + .5) / count - 1) + r.normal(0, .03); long = r.uniform(1.1, 1.95) * (1 - .25 * abs(x / w)); leaf(c, (x * .78, .97, r.uniform(-.2, .2)), unit((x * .10 + r.normal(0, .07), -1, r.uniform(-.1, .1))), (r.normal(0, .7), 0, 1), long, .062 * r.uniform(.7, 1.4), mix(colour, tip, r.random()) * r.uniform(.45, 1.15), fold=.4, steps=4, blunt=.55, rib=.1)
     return c.done()
 
 def arch(foot, turn, long, first, last, steps=3, sway=0.):

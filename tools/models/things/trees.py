@@ -10,22 +10,24 @@ from trees_leafy import LEAF_TREES, broadleaf, crowns, leafy
 from trees_needle import CONIFERS, pines, spruces
 
 def palms():
-    """Leaves of two palms, dark green fronds and yellow green fans, of each those in the light above and those in the shade below; dry and burnt ones; two trunks"""
-    page = Page(); green, gold = dict(colour=(.24, .34, .11), tip=(.54, .58, .22), rib=(.58, .55, .28)), dict(colour=(.40, .41, .12), tip=(.70, .66, .24), rib=(.60, .52, .27)); below = lambda look: {k: tuple(.55 * q for q in v) for k, v in look.items()}
-    dry = dict(pairs=24, torn=.25, loose=.25, lean=1.15, colour=(.40, .28, .16), tip=(.58, .44, .27), rib=(.36, .25, .15)); burnt = dict(pairs=26, loose=.2, torn=.45, colour=(.17, .15, .13), tip=(.25, .21, .17), rib=(.20, .17, .14))
-    for i, (name, field) in enumerate((('green', frond(3, **green)), ('green below', frond(5, **below(green))), ('gold', fan(11, **gold)), ('gold below', fan(13, **below(gold))), ('dry', frond(7, **dry)), ('burnt', frond(9, **burnt)))): page.put(name, 68 * i, 0, field)
+    """Leaves of two palms, dark green fronds and yellow green fans, of each those in the light above and those in the shade below; dry ones that hang; burnt ones; two trunks"""
+    page = Page(); green, gold = dict(colour=(.30, .41, .15), tip=(.64, .69, .31), rib=(.64, .61, .34), folded=(1.14, .78)), dict(colour=(.48, .55, .18), tip=(.88, .88, .38), rib=(.66, .58, .32)); below = lambda look: {k: v if k == 'folded' else tuple(.62 * q for q in v) for k, v in look.items()}
+    burnt = dict(pairs=26, loose=.2, torn=.45, colour=(.17, .15, .13), tip=(.25, .21, .17), rib=(.20, .17, .14))
+    page.put('green', 0, 0, frond(3, **green)).put('green below', 68, 0, frond(5, **below(green))).put('gold', 136, 0, fan(11, **gold)).put('gold below', 136, 204, fan(13, **below(gold))).put('beard', 136, 408, beard(3)).put('burnt', 340, 0, frond(9, **burnt))
     return page.put('bark', 420, 0, bark(4, 40, 512, (.36, .29, .22), rough=.95, across=True, scale=5), True).put('soot', 472, 0, bark(5, 40, 512, (.17, .15, .13), rough=.5, across=True, scale=5), True)
 
-def palm(page, seed, size=1., leaves='green', high=54.5, long=17.4, upper=6, lower=7, hanging=6):
-    """`leaves` are green, gold or burnt. A smaller one is the same in all its parts."""
-    t = Tree(page); r = np.random.default_rng(seed); top = np.array([-3.6, 0, high]); is_burnt = leaves == 'burnt'; wood, above, below = ('soot', leaves, leaves) if is_burnt else ('bark', leaves, leaves + ' below'); ones = lambda p: (1, 1, 1)
+def palm(page, seed, size=1., leaves='green', high=54.5, long=17.4, upper=6, lower=7, hanging=6, flared=.36):
+    """`leaves` are green, gold or burnt. A smaller one is the same in all its parts. Those with fans have few, on long stems and as uneven as they come. `flared`: how far the old fronds stand off below."""
+    t = Tree(page); r = np.random.default_rng(seed); top = np.array([-3.6, 0, high]); is_burnt, is_fan = leaves == 'burnt', leaves == 'gold'; wood, above, below = ('soot', leaves, leaves) if is_burnt else ('bark', leaves, leaves + ' below'); ones = lambda p: (1, 1, 1)
     t.tube([(0, 0, -.5), (.2, 0, 3.5), (-.6, 0, high * .5), top - (0, 0, .4)], [1.55, 1.0, .82, .78], wood, 5); t.tube([top - (0, 0, 2.2), top + (0, 0, 1.2)], [1.5, .5], wood, 4, along=(0, .1))
     def light(p): q = p - top + (0, 0, 7); return unit(unit(q) + (0, 0, .55))
     for k, (n, first, last, share, part) in enumerate(((upper, (.80, 1.15), (-.85, -.45), .94, above), (lower, (.10, .45), (-1.25, -.95), .92, below))):
         for j in range(n):
             if is_burnt and r.random() < .42: continue
-            a = 2 * math.pi * (j + r.uniform(-.2, .2)) / n + k * .45; path = arch(top + (0, 0, .6 - .9 * k), a, long * share * r.uniform(.88, 1.06), r.uniform(*first) - .5 * is_burnt, r.uniform(*last) - .35 * is_burnt, 3, r.normal(0, .25)); roll = r.normal(0, .35); side = np.array([-math.sin(a), math.cos(a), 0]) * math.cos(roll) + np.array([0, 0, math.sin(roll)]); t.strip(path, side, [2.0, 7.0, 12.0, 10.0] if leaves == 'gold' else [4.4, 7.4, 6.8, 3.6], part, light, ones, flip=r.random() < .5)
-    for j in range(0 if is_burnt else hanging): a = 2 * math.pi * (j + r.uniform(-.25, .25)) / hanging; d = np.array([math.cos(a), math.sin(a), 0]); m = top + d * 2.9 - (0, 0, 5.0); t.sheet(m, d + (0, 0, .25), (d[0] * -.25, d[1] * -.25, -1), 5.4, r.uniform(9, 11.5), 'dry', 0, light, ones)
+            a = 2 * math.pi * (j + r.uniform(-.2, .2) * (1.6 if is_fan else 1)) / n + k * .45; reach = long * share * r.uniform(*((.80, 1.22) if is_fan else (.88, 1.06))); begins, ends = (r.uniform(*first) + (.15 if k else r.uniform(-.45, .25)), r.uniform(*last) + r.uniform(.15, .75)) if is_fan else (r.uniform(*first) - .5 * is_burnt, r.uniform(*last) - .35 * is_burnt)
+            path = arch(top + (0, 0, .6 - .9 * k), a, reach, begins, ends, 3, r.normal(0, .25)); roll = r.normal(0, .5 if is_fan else .35); side = np.array([-math.sin(a), math.cos(a), 0]) * math.cos(roll) + np.array([0, 0, math.sin(roll)]); broad = np.array([.08, .52, 1, .84])
+            t.strip(path, side, broad * 14.5 if is_fan else [4.4, 7.4, 6.8, 3.6], part, light, ones, flip=r.random() < .5, share=broad if is_fan else None)
+    for j in range(0 if is_burnt else hanging): a = 2 * math.pi * (j + r.uniform(-.2, .2)) / hanging; d = np.array([math.cos(a), math.sin(a), 0]); off = r.uniform(.8, 1.3) * flared; tall = r.uniform(10, 13.5); t.sheet(top + d * (1 + tall * .5 * off) - (0, 0, 1.2 + tall * .5), d + (0, 0, off), (d[0] * -off, d[1] * -off, 1), 6.2, tall, 'beard', 0, light, ones, flip=j % 2)
     t.P = [p * size for p in t.P]; return t
 
 GOLD = [(1, .90, .31), (1, .86, .29), (.97, .92, .32)]      # one for each bough in turn; the picture has redder and greener leaves among them
@@ -35,11 +37,12 @@ class Kind:
     def __init__(self, family, seed, covers, make, middle=(0, 0, 21), light='green', is_bare=False, **says): self.family, self.seed, self.covers, self.make, self.middle, self.light, self.is_bare, self.says = family, seed, covers, make, middle, light, is_bare, says
 
 def tall_palm(seed, covers, size=1., **more): return Kind('trees-palm', seed, covers, lambda page, seed, far=None: palm(page, seed, size, **more), middle=(-3 * size, 0, 32 * size), without=['BRANCHES'])
+def fan_palm(seed, covers, size): return tall_palm(seed, covers, size, leaves='gold', upper=5, lower=4, long=17., flared=.42)
 
 FAMILIES = {'trees-leaf': broadleaf, 'trees-crown': crowns, 'trees-fir': spruces, 'trees-palm': palms, 'trees-pine': pines}
 ALL = {
     'ptdogwod03': Kind('trees-leaf', 31, 6170, leafy(GOLD), hue=(.03, .06, .08), loose=.5, afar=2.3),
-    'ptpalm01': tall_palm(4, 3700), 'ptpalm02': tall_palm(7, 3700), 'ptpalm04': tall_palm(4, 2250, size=.765, leaves='gold'), 'ptpalm03': tall_palm(7, 2110, size=.73, leaves='gold'),
+    'ptpalm01': tall_palm(4, 3700), 'ptpalm02': tall_palm(7, 3700), 'ptpalm04': fan_palm(34, 2250, .765), 'ptpalm03': fan_palm(50, 2110, .755),
     'ptpalm01_b': tall_palm(4, 2180, leaves='burnt'), 'ptpalm03_b': tall_palm(4, 1240, size=.755, leaves='burnt'),
 }
 ALL.update({name: Kind(*words, **says) for name, (words, says) in (CONIFERS | LEAF_TREES).items()})      # the conifers: trees_needle.py; the other leaf trees: trees_leafy.py
