@@ -7,6 +7,7 @@ import { sha256 } from '../formats/sha256.ts'
 import { through } from '../formats/zip.ts'
 import { giveBack } from '../engine/giveback.ts'
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
+import { wordsOfTree } from '../formats/owntree.ts'
 import { byTable, type TraitLine } from '../formats/traitstable.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
@@ -19,6 +20,8 @@ import type { Larger } from './larger.ts'
 export interface OwnWish extends Theirs { address: string; men: string | null; isAlways?: boolean; pictures?: Readonly<Record<string, string>>; traits?: readonly TraitLine[]; thing?: string; until?: readonly Pick<OwnWish, 'address' | 'traits'>[] }
 /** One that nobody has asked for yet */
 export type OwnFile = Pick<OwnWish, 'address' | 'pictures'>
+/** Of a kind of tree for which we have a file. `offset`: wordsOfTree */
+export type TreeWish = Required<OwnFile> & { offset: [number, number, number] }
 /** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. `isBegun`: somebody has had it. `stands`: since when another form of ours stands there, and 0 when none shall any more. */
 interface Waiting { number: number; wish: OwnWish; words?: Uint32Array; less?: Uint32Array | null; isBegun?: boolean; stands?: number }
 
@@ -117,6 +120,9 @@ export class OwnModels {
   /** With Original nobody sees them, so their pictures are not on the card, and the crate draws the game's own: until they are unpacked again. */
   private away: 'gone' | 'coming' | 'there' | null = null
   private readonly wishes: Waiting[] = []
+  /** The kinds of trees of the map that wait for their file, by their numbers, and those files that the crate has: they stand all over the map, so their pictures never rest. */
+  private readonly trees = new Map<number, TreeWish>()
+  private readonly planted = new Set<Ready>()
   /** So many files and pictures are on their way, and so many models wait for the pictures of others to go to the card. */
   private due = 0
   private queued = 0
@@ -149,6 +155,12 @@ export class OwnModels {
 
   /** The crate has got this model of the game, for which we have one. */
   want(number: number, wish: OwnWish): void { this.wishes.push({ number, wish }) }
+  /** The map has these kinds of trees, and no longer those of before. Null: the game's own stays. */
+  wantTrees(kinds: readonly (TreeWish | null)[]): void {
+    this.trees.clear()
+    this.planted.clear()
+    kinds.forEach((wish, kind) => wish && this.trees.set(kind, wish))
+  }
   /** Debris and wrecks are there all at once and are gone again in seconds, so their files come ahead: one at a time, and only while nothing else is on its way and no letter of a match is late. Nothing of them goes to the card before somebody has one. */
   expect(files: readonly OwnFile[]): void { if (!savesData()) this.ahead.push(...files) }
   private fetchAhead(): void {
@@ -166,6 +178,7 @@ export class OwnModels {
     this.seenAt = Infinity
     this.unpacked.clear()
     this.given.clear()
+    this.wantTrees([])
     const before = new Set([...this.pictures(), ...this.shared.values()])
     // What the game before this one did not need either goes. Over an evening with all armies that would be all there are.
     for (const [address, ready] of this.files) if (ready && !this.used.has(ready) && !this.fresh.has(ready)) this.files.delete(address)
@@ -194,7 +207,10 @@ export class OwnModels {
     this.seenAt = isSeen ? Math.min(this.seenAt, performance.now()) : Infinity
     if (isBetter && this.away) return this.comeBack(drawing)
     for (const picture of this.pictures()) if (picture.packed) this.change(picture, drawing)
-    if (isBetter) this.rest(drawing, isThere)
+    if (isBetter) {
+      this.rest(drawing, isThere)
+      this.plant(drawing)
+    }
     const begun = performance.now()
     let hasChanged = false
     for (const one of this.wishes) if (isBetter || one.wish.isAlways) {
@@ -280,6 +296,27 @@ export class OwnModels {
     }
   }
 
+  /** Trees of ours whose files have come take the place of the game's. They come while the map loads, all at once: one is some kilobytes, and a family has one picture. */
+  private plant(drawing: Drawing): void {
+    for (const [kind, wish] of this.trees) {
+      const { address, offset } = wish, ready = this.files.get(address)
+      if (ready === undefined) void this.fetch(wish)
+      if (!ready) continue
+      if (!this.isUnpacked(ready, address)) {
+        this.queued++
+        continue
+      }
+      this.trees.delete(kind)
+      try {
+        const [skin] = this.skinsOf(ready, drawing)
+        if (!drawing.setOwnTree(kind, wordsOfTree(ready.model, skin!, offset))) throw new Error('There is no such kind.')
+        this.planted.add(ready)
+      } catch (error) {
+        console.warn(`${address} is not shown: ${(error as Error).message}`)
+      }
+    }
+  }
+
   /** Whether all its pictures are on the card or can go there. Those that are not are unpacked when it is their turn. */
   private isUnpacked(ready: Ready, address: string): boolean {
     const rest = ready.pictures.filter(({ bitmap, texture }) => !bitmap && !texture)
@@ -312,6 +349,7 @@ export class OwnModels {
     const now = performance.now()
     if (now - this.askedAt < ASKS) return
     this.askedAt = now
+    for (const { pictures } of this.planted) for (const picture of pictures) picture.seenAt = now
     for (const [number, { pictures }] of this.given) if (isThere(number)) for (const picture of pictures) {
       picture.seenAt = now
       if (picture.isResting && !this.changing.has(picture) && this.changing.size < UNPACKED) this.resize(picture, false)

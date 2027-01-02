@@ -26,7 +26,8 @@ sight, without vertices: the shader finds out by numbers alone where each one is
 come in the shader; the shroud is drawn over it afterwards, since it darkens what lies on the ground too.
 
 **Trees** (`trees.rs`), bushes and high grass are told once: their kinds and where each one stands. Of those in sight one call draws a kind, and the wind is eleven ways to sway, three numbers for each picture. Only what falls, is pushed aside
-or makes room for a building is told again. The dark spots below them are laid on the ground cell by cell without vertices.
+or makes room for a building is told again. The dark spots below them are laid on the ground cell by cell without vertices. With the better graphics a kind can have a mesh and a picture of our own ([own-models.md](own-models.md#trees)), near by and for afar, drawn with a program
+of its own; the worker that draws fetches them while the map loads, and until they are there, and for every other kind, all is as it was.
 
 **Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
 processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. Which triangles meet at an edge is settled as there, with the holes that this leaves in some meshes. How far a volume

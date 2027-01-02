@@ -183,7 +183,6 @@ impl Green {
             gl::use_program(programs.shade.number);
             gl::uniform4fv(programs.shade.said, &[way[0], way[1], way[2], [thrown[0], thrown[1], 0.0, 0.0]]);
             gl::active_texture(gl::TEXTURE0);
-            gl::bind_texture(gl::TEXTURE_2D, trees.skin);
             trees.draw_wood(&self.seen);
             gl::use_program(programs.litter.number);
             for (kind, wide) in trees.wood() {

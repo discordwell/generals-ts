@@ -24,6 +24,7 @@ interface Exports {
   set_ground(): number
   set_trees(): number
   set_tree_skin(texture: number): void
+  set_own_tree(kind: number): number
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
@@ -160,6 +161,11 @@ export class Drawing {
   }
   /** The game's own stands there again. */
   dropOwn(model: number): void { this.crate.drop_own(model) }
+  /** A tree of our own in the place of this kind, as wordsOfTree (src/formats/owntree.ts) has it. False: there is no such kind any more. */
+  setOwnTree(kind: number, words: Uint32Array): boolean {
+    this.put(words)
+    return this.crate.set_own_tree(kind) !== 0
+  }
   /** A model of our own is seen from now on since its programs are there, and the picture that has begun is an old one. */
   showOurs(): boolean { return this.crate.show_ours() !== 0 }
   /** Somebody in the newest frame has this model. */

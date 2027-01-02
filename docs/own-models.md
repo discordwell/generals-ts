@@ -33,7 +33,7 @@ Our files lie in the folder `models/`, one `.glb` for each, and the houses of th
 - **Where snow, dust and mud stay:** `lies`, beside `replaces`, with the value `red`: the red of the metal and roughness picture says it, 1 all and 0 nothing. Of sand and dust so much stays. Of snow it says where: closed on a house above .5, a frost with a frayed edge at .2 to .4, none at .1; on all that is no house a frost, a third of it at most.
 - **Where shots start** is a bone of the game's. The end of the barrel has to lie there.
 - **Materials, up to eight:** colour, normals (OpenGL, green is up), metal and roughness, and shade in the red of that picture if the material also names it as occlusion. Each can be a picture or a plain number. Pictures are PNG, JPEG or WebP in the file
-  itself, or beside it. What is as rough as cloth, rubber or soot, .9 and more, has no gloss in the sun, so black stays black there; what is smoother than .5 has all of it. `alphaMode` MASK makes holes. BLEND is for an edge that runs out on the ground, such as the earth at the end of a bridge: whoever has it is drawn in his turn like everybody, so behind him one sees only what came before, and that is the ground. Not taken: colours of corners, a second unfolding.
+  itself, or beside it. What is as rough as cloth, rubber or soot, .9 and more, has no gloss in the sun, so black stays black there; what is smoother than .5 has all of it. `alphaMode` MASK makes holes. BLEND is for an edge that runs out on the ground, such as the earth at the end of a bridge: whoever has it is drawn in his turn like everybody, so behind him one sees only what came before, and that is the ground. Not taken: colours of corners (only [trees](#trees) have them), a second unfolding.
 - **Pictures that several models share** lie beside them as files of their own, and each model names them: `images[].uri` is `desert-walls.webp`, a plain name and no way to another folder (Blender: export as glTF Separate, or change the file with a program). Such a
   picture is fetched once and is on the graphics card once, however many houses have it: for the card twelve houses of a town with one set of walls and roofs are one house. In a pack each model has its pictures inside.
 - **What shines by night,** windows and lamps: `emissiveTexture` and `emissiveFactor` of the material (Blender: Emission). It is added to the light when it is night on the map, and by day nobody sees it, unless the material says `always` in its extras (Blender: a custom property of it): `always: 0.5` gives half of that light by day too, as the eye
@@ -98,6 +98,24 @@ file as it always was. A head that makes no sense is an error, and the game's ow
 - **The models of the armies lie there packed as well,** though the files themselves are in `models/` here: half as many bytes for everybody who plays with us. GitHub hands out a `.glb` of a commit as it is. What is packed is called by git's own number of the file, its first 16 letters, which every commit has, so there is no list of them. A page asks the line of
   its host first, where only who is in the house gets one, then for the packed form, and where that is missing for the file in its commit. `node tools/models/store.ts armies` packs what `main` has and the branch has not.
 - **Other models than ours** on a page of one's own: `models` in `package.json` is the address of the branch, with a `/` at its end.
+
+## Trees
+
+Leaf trees, firs, bushes and high grass are not drawn as units are but all of a kind in one call ([rust-draw.md](rust-draw.md)), since a map has up to 32,000 of them. A file for one of these has `tree` in the extras of its scene, beside `replaces`, and no bones:
+
+- **Two objects, `near` and `far`.** About 120 triangles near by, 40 at most for afar; the reader refuses more than 400 and 120. Each tree changes from one to the other at a size of its own, when a unit of length has about 2 points of the picture, so no line goes through a wood. Both have to cover as many points and have the same
+  colour there, or one sees them change.
+- **What costs is not the triangles but the points that the card works out:** each sheet with leaves costs all of its surface, its holes too, and so does what stands behind it. `trees.py` says how many that are for each point that the tree covers. The boards of the game's own have 3 to 5, and ours should have no more.
+- **Never larger than the game's, and never more points covered,** seen from where one plays and from all sides: units stand behind trees.
+- **One picture, which lies beside the file,** 512 by 512 points for a whole family of kinds. The colour of the corners is multiplied with it: a pale leaf becomes gold or green by it, and what lies deep in the crown dark. Its alpha is 255 for wood; for leaves it is the number of their clump, from 0 to 9, and each clump sways a little by itself.
+- **Normals** look away from the middle of the crown and not from the sheet, so the crown is lit as a round thing.
+- **In `tree`:** `cuts`, below how much alpha a point is a hole, for the picture and then for each of its smaller forms, so that as large a share of it stays leaf (else a tree grows thicker or thinner with distance); `fine`, so many points of the picture lie along a unit of length; `hue`, how far red, green and blue of one tree may be from those of the next, as parts of 1; `loose`,
+  how much the clumps sway by themselves.
+- **What comes for nothing:** each tree is turned by an angle of its own, every second one is its own mirror image, and each is a little slimmer, lower and more aslant than the next (`grown` in `rust/draw/src/trees.rs`). So a kind needs one crown. It sways, falls, makes room, burns and loses its snow as the game's does, and throws the shade of its own leaves.
+- **Palms** are ordinary models in Zero Hour, and so are ours: a part with the name of the game's, and no `tree`.
+
+`python3 tools/models/things/trees.py FOLDER` makes them; `trees_kit.py` beside it has the toolbox: it paints a picture out of single leaves, builds crowns, firs and palms, looks at them without the game and measures them. A further kind of a family is a line there: `--choose NAME` looks at forty crowns from all sides and says which
+has the fewest gaps.
 
 ## No two quite alike
 

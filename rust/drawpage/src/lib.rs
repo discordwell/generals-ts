@@ -287,6 +287,12 @@ pub extern "C" fn set_trees() -> bool {
     with(|scene, block| scene.trees.get_or_insert_default().tell(block).is_some())
 }
 
+/// A tree of our own in the place of this kind: what `Trees::take_own` takes
+#[unsafe(no_mangle)]
+pub extern "C" fn set_own_tree(kind: usize) -> bool {
+    with(|scene, block| scene.trees.as_mut().is_some_and(|trees| trees.take_own(kind, block).is_some()))
+}
+
 /// The texture with the pictures of all trees, which somebody else keeps
 #[unsafe(no_mangle)]
 pub extern "C" fn set_tree_skin(texture: u32) {
@@ -302,21 +308,19 @@ pub extern "C" fn set_tree_skin(texture: u32) {
 pub extern "C" fn draw_ground(part: usize) {
     with(|scene, block| {
         let Some((turn, rest)) = rows::<Turn>(block, 1) else { return };
-        let (turn, is_cold, is_clear) = (&turn[0], scene.is_cold(), scene.is_clear());
-        match (part, &mut scene.ground, &mut scene.trees) {
-            (0..=2, Some(ground), _) => {
+        let turn = &turn[0];
+        match (part, &mut scene.ground) {
+            (0..=2, Some(ground)) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
                 // Only the cells are lit by them.
                 let lights = if part == 0 { scene.frames.on_their_way(lights, turn.phase) } else { lights.to_vec() };
                 ground.draw([ground::Part::Cells, ground::Part::Thirds, ground::Part::Bare][part], turn, &lights, scene.enhance);
             }
-            (3, _, Some(trees)) => {
+            (3, _) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
-                trees.is_sampled = scene.light.is_sampled();
-                (trees.is_cold, trees.is_clear) = (is_cold, is_clear);
-                trees.draw(turn, sways);
+                scene.draw_trees(turn, sways);
             }
-            (4, ..) => scene.shade_trees(turn),
+            (4, _) => scene.shade_trees(turn),
             _ => {}
         }
     });

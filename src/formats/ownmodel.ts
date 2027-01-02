@@ -4,6 +4,7 @@
 import { bitsOfAsks, type Condition, partsOf } from './conditions.ts'
 import { Glb, type Gltf, type GltfTexture } from './glb.ts'
 import { type Men, wordsOfText } from './movements.ts'
+import { treeIn, type TreeFacts } from './owntree.ts'
 import { type Drawn, keyOf, settle, traitOf, traitsIn, withoutLetter } from './traits.ts'
 
 /** What has to be known of the game's model. */
@@ -59,6 +60,8 @@ export interface OwnMesh {
   weights: Uint8Array | null
   /** -1 if it hangs on none */
   bone: number
+  /** Four bytes for each corner, or null. Only trees have them: owntree.ts */
+  colours?: Uint8Array | null
   corners: Uint32Array
 }
 /** What a vehicle presses into the ground, in units of the map: how wide a tread or a tyre is, how far the middles of both sides are apart, how long a link is, and how far ahead its last axle stands, the chains behind all tyres */
@@ -85,6 +88,8 @@ export interface OwnModel {
   /** By what one of its kind differs from another: `settle` of traits.ts */
   traits: Drawn[]
   pictures: OwnPicture[]
+  /** It is a tree, and goes to rust/draw/src/trees.rs: owntree.ts */
+  tree?: TreeFacts | null
 }
 /** In the file itself, or beside it under this name: then several models may share it, and it is on the card once. */
 export type OwnPicture = { type: string; bytes: Uint8Array<ArrayBuffer> } | { beside: string }
@@ -146,9 +151,9 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
   countAll(json)
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; needs?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; brings?: unknown; needs?: unknown; lies?: unknown; tread?: unknown; treads?: unknown; tree?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), together: false, asks: [], bones: [], materials: [], meshes: [], traits: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', brings: said.flatMap(({ brings }) => Object.entries(typeof brings === 'object' ? brings ?? {} : {})).flatMap(([by, way]) => listOf(way).slice(0, 1).map(carries => ({ by: by.trim().toLowerCase(), carries }))), treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), together: false, asks: [], bones: [], materials: [], meshes: [], traits: [], pictures: [], tree: treeIn(said) }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -218,7 +223,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
       if (order.length % 3 || up.length !== from.length || (at && at.length !== 2 * count) || order.some(corner => corner >= count)) throw new Error(`The corners of '${name}' do not fit together.`)
       if (triangles > MOST.triangles || corners > MOST.corners) throw new Error(`It has too many faces: ${MOST.triangles} triangles and ${MOST.corners} corners are the most.`)
       if (order.length === 0) continue
-      const made: OwnMesh = { name, trait: traitOf(name), material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), corners: Uint32Array.from(order) }
+      const made: OwnMesh = { name, trait: traitOf(name), material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), colours: attributes.COLOR_0 === undefined ? null : Uint8Array.from(glb.numbers(attributes.COLOR_0, 'VEC4').values, value => Math.round(255 * value)), corners: Uint32Array.from(order) }
       let held: { joints: Float64Array; weights: Float64Array } | null = null
       if (skin) {
         if (attributes.JOINTS_0 === undefined || attributes.WEIGHTS_0 === undefined) throw new Error(`'${name}' has an armature, and its corners hang on no bone.`)

@@ -1155,7 +1155,20 @@ impl Scene {
             let Green { windows, lit, .. } = &mut self.green;
             windows.of((group.model, is_ours), group.all().map(|at| self.frames.unit(at)), walls, &self.skins, lit);
         }
+        if let Some(trees) = &mut self.trees {
+            trees.dress(self.enhance.shapes > 0 && !self.ours.is_away, |number| self.skins.get(&number).map_or(0, |skin| skin.texture));
+        }
         ground.grown = Pressed { texture: self.green.draw(self.trees.as_ref(), &mut self.tracks, ground, view, way, sun), way };
+    }
+
+    /// The trees as `turn` sees them, with those of our own where the better graphics have them.
+    pub fn draw_trees(&mut self, turn: &ground::Turn, sways: &[f32]) {
+        let (is_cold, is_clear) = (self.is_cold(), self.is_clear());
+        let Some(trees) = &mut self.trees else { return };
+        trees.is_sampled = self.light.is_sampled();
+        (trees.is_cold, trees.is_clear) = (is_cold, is_clear);
+        trees.dress(self.enhance.shapes > 0 && !self.ours.is_away, |number| self.skins.get(&number).map_or(0, |skin| skin.texture));
+        trees.draw(turn, sways);
     }
 
     /// The shade of trees, over the ground and its roads

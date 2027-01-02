@@ -7,7 +7,7 @@ import { type CrateHere, VIEW_WORDS } from './d3d8play.ts'
 import { TELL, TOLD } from './d3d8tape.ts'
 import { collectNow } from './garbage.ts'
 import { COMPARES, picturesOf } from './larger.ts'
-import { type OwnFile, type Beside, OwnModels, type OwnWish } from './ownmodels.ts'
+import { type OwnFile, type Beside, OwnModels, type OwnWish, type TreeWish } from './ownmodels.ts'
 import { OwnGrounds, OwnPuffs } from './ownpaint.ts'
 
 export class CratePlayer implements CrateHere {
@@ -74,7 +74,8 @@ export class CratePlayer implements CrateHere {
     if (what === TELL.AHEAD) return this.models.expect(JSON.parse(new TextDecoder().decode(bytes)) as OwnFile[])
     this.isNew = true
     if (what === TELL.OWN) return this.models.want(number, JSON.parse(new TextDecoder().decode(bytes)) as OwnWish)
-    const name = TOLD[what]! as Exclude<(typeof TOLD)[number], 'set_own' | 'expect_own'>
+    if (what === TELL.OWN_TREES) return this.models.wantTrees(JSON.parse(new TextDecoder().decode(bytes)) as (TreeWish | null)[])
+    const name = TOLD[what]! as Exclude<(typeof TOLD)[number], 'set_own' | 'expect_own' | 'set_own_tree'>
     if (name !== TOLD[TELL.RESTART]) {
       return void this.with(drawing => {
         drawing.tell(name, number, bytes)

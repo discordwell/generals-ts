@@ -3,8 +3,10 @@
 import {
   DX8Wrapper, G, GroundPart, MAX_GLOBAL_LIGHTS, Matrix3D, ShaderClass, type TTree, type TTreeType, TextureClass, TILE_PIXEL_EXTENT, type TreeRows, Vector3, type W3DTreeBuffer, W3DToppleState,
 } from '../engine/all.ts'
+import type { OwnAddress } from './cratemodels.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
+import type { TreeWish } from './ownmodels.ts'
 
 const KINDS = 0, LIGHT = 1, ROWS = 2
 /** Words of a Tree */
@@ -94,6 +96,8 @@ function writeTree(trees: W3DTreeBuffer, tree: TTree, foot: number, words: Uint3
 /** What w3dtreebuffer.ts asks in place of drawing them itself. */
 export class CrateTrees implements TreeRows {
   private readonly tape: Recorder
+  /** The addresses of our own trees, by the names of the game's models: docs/own-models.md */
+  private readonly ours: ReadonlyMap<string, OwnAddress>
   /** What the crate knows already */
   private texture: TextureClass | null = null
   private version = -1
@@ -105,7 +109,10 @@ export class CrateTrees implements TreeRows {
   private breeze = -1
   private light = new Float32Array(0)
 
-  constructor(tape: Recorder) { this.tape = tape }
+  constructor(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()) {
+    this.tape = tape
+    this.ours = ours
+  }
 
   tell(trees: W3DTreeBuffer): void {
     const isNew = trees.m_version !== this.version || trees.m_treeTexture !== this.texture || trees.m_numTreeTypes !== this.kinds
@@ -115,6 +122,8 @@ export class CrateTrees implements TreeRows {
       this.kinds = trees.m_numTreeTypes
       this.told.length = this.feet.length = 0
       this.tape.tellCrate(TELL.TREES, 0, Uint32Array.of(KINDS, this.kinds), ...trees.m_treeTypes.slice(0, this.kinds).map(type => kindOf(trees, type)))
+      const own = trees.m_treeTypes.slice(0, this.kinds).map((type): TreeWish | null => this.ownOf(type))
+      if (own.some(wish => wish !== null)) this.tape.tellCrate(TELL.OWN_TREES, 0, new TextEncoder().encode(JSON.stringify(own)))
     }
     this.tellLight()
     if (this.breeze !== trees.m_curSwayVersion) {
@@ -125,6 +134,12 @@ export class CrateTrees implements TreeRows {
     if (told.length < count) this.tellTrees(trees, told.length, count)
     if (trees.m_anythingChanged && !isNew) for (let i = 0; i < count; i++) if (told[i] !== trees.m_trees[i]!.treeType) this.tellTrees(trees, i, i + 1)
     for (const i of trees.m_movingTrees) this.tellTrees(trees, i, i + 1)
+  }
+
+  /** Where a tree of ours lies that takes the place of this kind, and how far the game moves its own: `m_offset` */
+  private ownOf({ m_data, m_mesh, m_offset }: TTreeType): TreeWish | null {
+    const own = m_mesh ? this.ours.get(m_data.m_modelName.toLowerCase()) : undefined
+    return own ? { address: own.address, pictures: own.pictures ?? {}, offset: [m_offset.X, m_offset.Y, m_offset.Z] } : null
   }
 
   private tellTrees(trees: W3DTreeBuffer, from: number, to: number): void {

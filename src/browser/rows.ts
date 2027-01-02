@@ -221,7 +221,7 @@ export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress
   Crate.renew = () => installRows(tape, ours)
   Crate.rows = new CrateRows(tape, ours)
   Crate.ground = new CrateGround(tape)
-  Crate.trees = new CrateTrees(tape)
+  Crate.trees = new CrateTrees(tape, ours)
   Crate.tracks = new CrateTracks(tape, ours)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
 }
