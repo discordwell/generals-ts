@@ -2,14 +2,14 @@
 
 import {
   D3DCLEAR_TARGET, D3DDEVTYPE_HAL, D3DDISPLAYMODE, D3DFMT_A8R8G8B8, D3DLOCK_READONLY, D3DBOX, D3DCUBEMAP_FACE_POSITIVE_X, D3DLIGHT8, D3DLOCKED_BOX, D3DLOCKED_RECT, D3DMATERIAL8, D3DPOINTER, D3DPRESENT_PARAMETERS, D3DRECT, D3DTSS_TCI_CAMERASPACEPOSITION, D3DTSS_TEXCOORDINDEX, D3DTS_TEXTURE0,
-  D3DRS_STENCILMASK, D3DTS_PROJECTION, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
+  D3DRS_STENCILMASK, D3DTS_PROJECTION, D3DTS_TEXTURE2, D3DTS_VIEW, D3DTS_WORLD, D3DVIEWPORT8, type IDirect3DBaseTexture8, type IDirect3DCubeTexture8, type IDirect3DDevice8, type IDirect3DIndexBuffer8, type IDirect3DSurface8, type IDirect3DTexture8,
   type IDirect3DVertexBuffer8, type IDirect3DVolumeTexture8, D3DGAMMARAMP, POINT, RECT,
 } from '../engine/d3d8.ts'
 import { formatInfo } from '../engine/d3dformat.ts'
 import { giveBack } from '../engine/giveback.ts'
 import { ref } from '../engine/ref.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
-import { makeLayers, type Texture } from './d3d8resources.ts'
+import { makeLayers, type Texture, VertexBuffer } from './d3d8resources.ts'
 import type { Cut } from './cuts.ts'
 import { Kind, Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
@@ -115,6 +115,8 @@ class Reel {
   hasWorld = false
   /** There are tracks of vehicles in it, if only the original's. */
   hasTracks = false
+  /** What is written of the surfaces of its water, and how the second picture lies on them: where these commands stand */
+  readonly waves: number[] = []
   readonly freed: number[] = []
   constructor(tape: Tape) {
     this.tape = tape
@@ -130,6 +132,9 @@ class Reel {
     })
   }
 }
+
+/** Words of a vertex of water (XYZ, normal, colour, two places in its pictures), and from which one on these places stand. A place that goes farther than this from tape to tape did not flow there. */
+const WATER_WORDS = 11, FLOWS = 7, FLOWN = 0.25
 
 /** Into which textures a tape draws, and which of them it wipes before it draws there or looks at them: so nobody needs what was in them. */
 function targetsOf({ w, tape: { count } }: Reel): { drawn: Set<number>; wiped: Set<number> } {
@@ -266,9 +271,35 @@ export class Player {
     this.before = this.now
     this.now = reel
     this.look(reel)
+    this.waves.clear()
+    const was = this.before?.waves ?? []
+    if (was.length === reel.waves.length) reel.waves.forEach((at, i) => { if (this.before!.w[was[i]! - 1] === reel.w[at - 1]) this.waves.set(at, was[i]!) })
     reel.freed.push(...this.owed)
     this.owed.length = 0
     if (this.isReset) this.isHeld = this.isReset = false
+  }
+  /** For each of the waves of this tape the same one in the tape before */
+  private readonly waves = new Map<number, number>()
+  /** Where the place of a picture on water is on its way, and not where the tape has it */
+  private flow(at: number, to: Float32Array, o: number, phase: number): void {
+    const was = this.waves.get(at), { before, now } = this
+    if (was === undefined || phase >= 1) return
+    const size = now!.w[at + 2]!, from = before!.pieces[before!.w[was + 3]!]!.f32.subarray(before!.w[was + 4]! >> 2)
+    if (before!.w[was + 2] !== size || size % (4 * WATER_WORDS) !== 0) return
+    for (let i = 0; i < size >> 2; i += WATER_WORDS) {
+      for (let k = i + FLOWS; k < i + WATER_WORDS; k++) {
+        const way = to[o + k]! - from[k]!
+        if (Math.abs(way) < FLOWN) to[o + k] = to[o + k]! - way * (1 - phase)
+      }
+    }
+  }
+  /** The same for a picture that lies on it as the camera sees it: how far it has gone in the world, for column `k`. */
+  private drift(at: number, k: number, phase: number): number {
+    const was = this.waves.get(at), { before, now } = this
+    if (was === undefined || phase >= 1 || !before!.view || !now!.view) return 0
+    const place = ({ f, view }: Reel, at: number): number => f[view + 12]! * f[at + 1 + k]! + f[view + 13]! * f[at + 5 + k]! + f[view + 14]! * f[at + 9 + k]! + f[at + 13 + k]!
+    const way = place(now!, at) - place(before!, was)
+    return Math.abs(way) < FLOWN ? way * (phase - 1) : 0
   }
   private leave(reel: Reel): void {
     if (this.rehearsed && this.rehearsed.reel !== reel) this.rehearsed.reel.freed.push(...reel.freed.splice(0)) // That one may still need it.
@@ -291,7 +322,7 @@ export class Player {
 
   private look(reel: Reel): void {
     const { w, pieces, tape: { count } } = reel
-    let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0
+    let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0, isWater = false
     const isMost = (): void => {
       if (seen > most) {
         most = seen
@@ -393,7 +424,10 @@ export class Player {
         case OP.DONE: reel.hasWorld = true; break
         case OP.TRACKS: reel.hasTracks = true; break
         case OP.PLACE: if (reel.tape.time) this.places.add(w[at]!, at + 1); break
+        case OP.WATER: isWater = w[at] === 1; break
+        case OP.WRITEDYNAMIC: if (isWater && this.buffers[w[at]!] instanceof VertexBuffer) reel.waves.push(at); break
         case OP.TRANSFORM:
+          if (isWater && w[at] === D3DTS_TEXTURE2) reel.waves.push(at)
           if (w[at] === D3DTS_PROJECTION) projection = at + 1
           if (w[at] !== D3DTS_VIEW) break
           isMost()
@@ -694,6 +728,7 @@ export class Player {
           if (!(dirtyTextures & (1 << i))) continue
           const at = textureAt[i]!
           this.m.set(f.subarray(at, at + 16))
+          if (this.waves.has(at - 1)) for (let k = 0; k < 2; k++) this.m[12 + k] = this.m[12 + k]! + this.drift(at - 1, k, phase)
           device.SetTransform(D3DTS_TEXTURE0 + i, isMain && isCameraMoving && generated[i] ? multiply(this.correction, this.m, this.product) : this.m)
         }
         dirtyTextures = 0
@@ -917,7 +952,8 @@ export class Player {
     if (size > 256) pointer.u8.set(piece.u8.subarray(from, from + size), to)
     else if (((size | to) & 3) === 0) for (let i = 0; i < size >> 2; i++) pointer.u32[(to >> 2) + i] = piece.u32[(from >> 2) + i]!
     else for (let i = 0; i < size; i++) pointer.u8[to + i] = piece.u8[from + i]!
-    if (who === 0 || !this.way(who, phase)) return
+    if (who === 0) return this.flow(at, pointer.f32, to >> 2, phase)
+    if (!this.way(who, phase)) return
     const { f32 } = pointer, m = this.m3, stride = w[at + 7]! >> 2
     for (let o = to >> 2; o < (to + size) >> 2; o += stride) {
       const x = f32[o]!, y = f32[o + 1]!, z = f32[o + 2]!

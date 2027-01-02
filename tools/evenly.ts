@@ -8,7 +8,8 @@
 //   --window          with a window, on the screen of this machine. It takes the focus
 //   --rate 240        "Frame rate" of the settings: 30, 60, or 240 for the highest
 //   --only march,battle   march: a few drive and the camera goes to and fro. battle: 1,000 against 1,000, in the thick of it. after: as the battle, from when most of it is over
-//   --patience 90     so many seconds at most it waits before each scene until the page has made its larger pictures
+//   --patience 30     so many seconds at most it waits before each scene until the page has made its larger pictures
+//   --hold            no picture gives way, whatever it costs: for whoever asks what 120 take beside 60. --profile: which functions of the worker that draws take the most of it
 //   --army 1000  --threads 4  --size 1440x900  --enhance 324  --map NAME
 //   --each FILE       for each picture a line with tabs: milliseconds, which moment of the game it shows, turns of the screen that it stood, what is on, where the camera is
 //
@@ -25,11 +26,11 @@ import { lookAtFight, middleOfMap, placeArmies } from './armies.ts'
 import { howEvenly, middleOf, picturesSeen, watchPictures } from './evenly/pictures.ts'
 import { below, threadsOf } from './laptop/processes.ts'
 import { kindsOf, orderMany, placeMany } from './many.ts'
-import { type Game, openGame } from './play.ts'
+import { describeProfile, type Game, openGame } from './play.ts'
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
   card: { type: 'boolean', default: false }, takes: { type: 'string', default: '4' }, screen: { type: 'string', default: '120' }, window: { type: 'boolean', default: false }, rate: { type: 'string', default: '240' }, only: { type: 'string', default: 'march,battle' }, army: { type: 'string', default: '1000' },
-  threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, enhance: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert' }, seconds: { type: 'string', default: '40' }, each: { type: 'string' }, patience: { type: 'string', default: '90' },
+  threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, enhance: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert' }, seconds: { type: 'string', default: '40' }, each: { type: 'string' }, patience: { type: 'string', default: '30' }, hold: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false },
 } })
 if (!folder) throw new Error('usage: node tools/evenly.ts FOLDER [options], see the head of this file')
 if (values.each) mkdirSync(dirname(values.each), { recursive: true })
@@ -80,9 +81,11 @@ for (const name of values.only.split(',')) {
     const isMaking = (): Promise<boolean> => painter.evaluate(() => { const { player } = self as unknown as { player: { crate: { waiting: number } | null; larger: { hasWork: boolean; waiting: number } | null } }; return (player.crate?.waiting ?? 0) + (player.larger?.waiting ?? 0) > 0 || player.larger?.hasWork === true })
     for (let calm = 0, end = performance.now() + 1000 * Number(values.patience); calm < 6 && performance.now() < end; await sleep(1000)) calm = (await isMaking()) ? 0 : calm + 1
     console.log(`${name}: begins ${a((performance.now() - opened) / 1000)} s after the page${(await isMaking()) ? ', which still makes larger pictures: what the processors do counts for little' : ''}`)
+    if (values.hold) await painter.evaluate(() => void Object.defineProperty((self as unknown as { even: object }).even, 'turns', { get: () => 1, set() {} }))
     await watchPictures(painter)
     await game.evaluate('void (globalThis.sparedWas = [], setInterval(() => sparedWas.push([performance.timeOrigin + performance.now(), globalThis.spared ?? "0", globalThis.rust?.steps ?? 30]), 250))')
     const offset = await painter.evaluate(() => performance.timeOrigin + (self as unknown as { clock(): { engineBehind: number } }).clock().engineBehind), frame = await game.frame(), begun = performance.now(), had = spent()
+    const profile = values.profile ? game.profile(seconds - 2, true) : null
     const others = scene.meanwhile?.(game, begun + 1000 * seconds)
     for (const [i, took] of takes.entries()) {
       if (i > 0 && !values.card) await painter.evaluate(took => void ((self as unknown as { card: { takes: number } }).card.takes = took), took)
@@ -106,6 +109,7 @@ for (const name of values.only.split(',')) {
   gave way: ${gone.length === 0 ? 'nothing' : gone.slice(0, 30).join('; ')}; at the end ${Math.round(1000 / turn / seen.at(-1)!.turns)} pictures, graphics ${seen.at(-1)!.enhance.toString(16)}`)
     const parts = [...now].map(([thread, { name, milliseconds }]) => ({ name, part: (milliseconds - (had.get(thread)?.milliseconds ?? 0)) / passed / 10 })).filter(({ part }) => part >= 2).sort((a, b) => b.part - a.part)
     if (parts.length > 0) console.log(`  of a processor: ${parts.map(({ name, part }) => `${name} ${a(part)} %`).join(', ')}`)
+    if (profile) console.log(describeProfile((await profile)!, seconds - 2, 30))
     if (values.each) appendFileSync(values.each, seen.map(({ at, moment, camera, enhance, turns }) => [name, a(at - first), a(moment), turns, enhance.toString(16), ...camera.map(a)].join('\t') + '\n').join(''))
     isRed ||= speed < 99 || right < 0.97
     await game.check()
