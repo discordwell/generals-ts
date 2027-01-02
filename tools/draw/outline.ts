@@ -1,5 +1,5 @@
 // How quickly a player finds a unit and knows it, in numbers: once with the original's graphics and once with the better ones (docs/better-graphics.md). Every unit that can be built, each model once, stands on the ground of a map, seen
-// from as far as one plays, in the real game.
+// from as far as one plays, in the real game. What lies on the ground, mines and crates and rings, tools/draw/lying.ts counts.
 //
 //   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--models FOLDER] [--out .audit/outline]
 //
