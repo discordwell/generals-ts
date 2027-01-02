@@ -769,7 +769,7 @@ fn among_many_money_becomes_an_army() {
 /// Where nobody was beaten for hours the money of the strongest made armies of thousands, until no machine could play them any more. On a full map it trains what its scripts want and no more.
 #[test]
 fn among_many_money_makes_no_army_larger_on_a_full_map() {
-    for (others, grows) in [(1000, true), (8100, false)] {
+    for (others, grows) in [(1000, true), (6100, false)] {
         let mut s = among((FAST, 30), 9);
         let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
         s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;

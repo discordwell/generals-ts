@@ -72,7 +72,8 @@ const BRUTAL: Growth = Growth { earning: Earning { from: 2, share: 0.5, ..HARD.e
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
 /// With more units than that on the whole map it trains only what its scripts want. Where nobody is beaten for hours the money of the strongest would make armies of thousands, and at some time no machine could play them any more.
-const MOST_UNITS: u32 = 8000;
+/// An ordinary war of sixty-four has 4,000 to 5,000 at its height. With 8,000 the clock of one that lasted four hours was just too slow on eight processors of 4.3 GHz.
+const MOST_UNITS: u32 = 6000;
 /// The same for one more factory of each kind, one more building at the same time, and one more superweapon
 const ANOTHER_FACTORY: u32 = 10000;
 const ANOTHER_SITE: u32 = 20000;
