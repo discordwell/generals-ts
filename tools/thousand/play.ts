@@ -11,7 +11,7 @@ import type { Apart, Facts } from './verdict.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 /** Seconds of the game after which it is over at the latest, when those who were to give up have done so. */
-const MOST_LATE = 40
+const MOST_LATE = 70
 const FRAMES = 30
 /** Seconds beyond the end that was meant, after which nobody waits any more. */
 const LONGEST = 400

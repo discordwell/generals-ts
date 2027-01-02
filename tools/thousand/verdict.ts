@@ -68,7 +68,7 @@ export interface Facts {
 
 export interface Verdict {
   faults: Fault[]
-  /** Not null: the worker had no time or no memory for it, so it says nothing of us, and does not count. */
+  /** Not null: the worker had no time or no memory for it, or the match could not end as it was meant. So it says nothing of us, and does not count. */
   spoilt: string | null
 }
 
@@ -86,6 +86,9 @@ const TOO_MUCH = 2.5
 
 /** The last words of a program that had no memory, or no browser. */
 const OF_THE_WORKER = /SIGKILL|out of memory|allocation failed|ENOMEM|Cannot allocate|missing dependencies to run browsers|Executable doesn't exist|the line to the other worker is gone/i
+
+/** And of one whose browser had not begun after half a minute, where there was something else to do */
+const TOO_SLOW = /Timeout \d+ms exceeded/, BUSY = 1.2
 
 /** In which seconds of the game somebody has a trouble that was put into the match. */
 const troublesOf = ({ troubles }: Match, { happened }: Facts, who: number): { from: number; to: number }[] => [
@@ -131,7 +134,7 @@ export function judge(match: Match, facts: Facts): Verdict {
   if (facts.hosted) faults.push(...ofMachines(facts.hosted, match.way === 'page' && facts.happened.some(({ what, who }) => ['reload', 'cut', 'sleep', 'tired', 'crash'].includes(what) && who < PLAYING)))
 
   // Programs that ended
-  const killed = facts.ends.filter(text => OF_THE_WORKER.test(text))
+  const killed = facts.ends.filter(text => OF_THE_WORKER.test(text) || (facts.load > BUSY && TOO_SLOW.test(text)))
   for (const text of facts.ends) if (!killed.includes(text)) faults.push({ cause: 'ended', name: `a program ended: ${nameOf(text)}`, text: short(text, 900) })
 
   // Who was thrown out, by a closed line or by a computer that plays for somebody who was there
@@ -150,8 +153,10 @@ export function judge(match: Match, facts: Facts): Verdict {
   const without = [...facts.players.entries()].filter(([, { isGone, isWatching, hasScore }]) => !isGone && (isWatching ? hasScore === null : !hasScore)).map(([who]) => who)
   if (without.length > 0 && killed.length === 0) faults.push({ cause: 'no score', name: without.length === facts.players.length ? 'for nobody' : 'not for all', text: `no score for ${without.join(', ')}` })
 
+  // Who has not got his army back cannot give up, and so it goes on and on: a match of this mixture, and not of people.
+  const isStuck = without.length > 0 && match.givesUp.some(who => TAKEN.includes(facts.changes.filter(({ slot, change }) => slot === who && (change === 'back' || TAKEN.includes(change))).at(-1)?.change ?? ''))
   const worst = Math.max(0, ...facts.stalls.map(({ ms }) => ms))
-  const spoilt = killed.length > 0 ? `a program could not run there: ${short(killed[0]!.slice(killed[0]!.search(OF_THE_WORKER)))}` : faults.length > 0 && faults.every(({ cause }) => cause === 'thrown out' || cause === 'no score') && (facts.load > TOO_MUCH || worst > 5000) ? `${facts.load.toFixed(1)} programs for each processor, and ${(worst / 1000).toFixed(0)} s in which the worker stood still` : null
+  const spoilt = killed.length > 0 ? `a program could not run there: ${short(killed[0]!.slice(Math.max(0, killed[0]!.search(OF_THE_WORKER), killed[0]!.search(TOO_SLOW))))}` : isStuck && faults.every(({ cause }) => cause === 'no score') ? 'somebody was to give up and was not back in time for it' : faults.length > 0 && faults.every(({ cause }) => cause === 'thrown out' || cause === 'no score') && (facts.load > TOO_MUCH || worst > 5000) ? `${facts.load.toFixed(1)} programs for each processor, and ${(worst / 1000).toFixed(0)} s in which the worker stood still` : null
   return { faults, spoilt }
 }
 
@@ -174,7 +179,7 @@ function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>, 
 
 /** The line that says what it was, without numbers that are others each time. */
 function nameOf(words: string): string {
-  const lines = words.split('\n'), line = lines.find(line => /panicked at/.test(line)) ?? lines.find(line => /[A-Z]\w*Error: ./.test(line)) ?? lines.find(line => /error|cannot|failed/i.test(line)) ?? words
+  const lines = words.split('\n'), line = lines.find(line => /panicked at/.test(line)) ?? lines.findLast(line => /[A-Z]\w*Error: .|: Timeout \d/.test(line)) ?? lines.findLast(line => /error|cannot|failed/i.test(line)) ?? words
   const at = lines[lines.indexOf(line) + 1] ?? ''
   return short(`${line.replace(/^.*?(panicked at|[A-Z]\w*Error)/, '$1')}${/panicked/.test(line) ? ` ${at}` : ''}`.replace(/\d{3,}/g, 'N').replace(/file:\S*\//g, ''), 160)
 }

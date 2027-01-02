@@ -12,7 +12,7 @@ import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
 import { type Dump, dumpOf } from './netdump.ts'
 import { HostedRobot } from './hostedplayer.ts'
-import { GIVES_UP, keepSlow, type PlayerOptions, type Report, type Saying, type Taken, Takings } from './netplayer.ts'
+import { GIVES_UP, GIVES_UP_AGAIN, keepSlow, type PlayerOptions, type Report, type Saying, type Taken, Takings } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
@@ -31,7 +31,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
   const files: News['files'] = [], takings = new Takings(), orders: Taken[] = []
   let drawn = RandomValue.TheJudgeLogicDraws
   let text = '', drawnBy = '', dump: Dump | null = null, person: Person | null = null, last = wanted
-  let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, hasGivenUp = false, isPausing = false, pausesUntil = 0, askedAt = 0
+  let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
   const send = client.send.bind(client), take = client.take.bind(client), tell = client.tell.bind(client), sums: [frame: number, sum: number][] = []
@@ -112,8 +112,8 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     ranAt = begun
     isTold = false
     if (report.caughtUp && client.slot >= 0 && pace > 0) speak()
-    if (frame >= givesUp && !hasGivenUp) {
-      hasGivenUp = true
+    if (frame >= givesUp) {
+      givesUp = frame + GIVES_UP_AGAIN
       client.send(GIVES_UP)
     }
     if (frame >= leaves) {

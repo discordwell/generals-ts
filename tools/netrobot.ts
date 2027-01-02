@@ -832,7 +832,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards. A page that was loaded again does not say that it has one, and a light one sees none.
     const hasSeenAll = (i: number): boolean => places[i] !== 'light' && !tookStates.has(i) && !(isPage(places[i]!) && eventsFor(i, scene.reload).length > 0)
     const [whole, ...wholes] = [...lines.keys()].filter(i => reports[i] && !reports[i].hasLeft && hasSeenAll(i))
-    for (const i of wholes) if (changesOf(i) !== changesOf(whole!)) different.push(`${i} has other changes than ${whole}: ${changesOf(i)}`)
+    // Where a machine plays each hears of them when they come, and nobody has all.
+    for (const i of values.hosted ? [] : wholes) if (changesOf(i) !== changesOf(whole!)) different.push(`${i} has other changes than ${whole}: ${changesOf(i)}`)
     // In the first game nobody who watches is told that it is won: for him it ends when all have left.
     const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' && (i < people || report.over) ? [report.over] : [])))
     if (ends.size > 1 && !values.hosted) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)

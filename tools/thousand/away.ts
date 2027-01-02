@@ -10,13 +10,15 @@
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { cpus } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { cpus, tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { PlayerOptions } from '../../judge/netplayer.ts'
+import { buildIn } from '../rust/node-logic.ts'
 import { haveEngine } from './engine.ts'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -64,7 +66,7 @@ export function serve(port: number, folder: string, key: string, isReady = (port
       let hello: Hello
       try { hello = JSON.parse(text) as Hello } catch { return void socket.destroy() }
       if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line')) return void socket.destroy()
-      if (hello.kind === 'ask') return void socket.end(`${processorHere()}\n`)
+      if (hello.kind === 'ask') return void socket.end(`${processorHere()}\t${engineHere()}\n`)
       if (hello.kind === 'line') {
         const name = `${hello.of} ${hello.id}`, take = waiting.get(name)
         waiting.delete(name)
@@ -115,18 +117,27 @@ export function processorHere(): string {
   const about = readFileSync('/proc/cpuinfo', 'utf8'), of = (name: string): string => new RegExp(`^${name}\\s*: (.*)$`, 'm').exec(about)?.[1] ?? '?'
   return `${of('vendor_id').replace(/^Genuine|^Authentic/, '')} ${of('cpu family')}/${of('model')}`
 }
-/** The processor at the other end of the tunnel, or null when nobody is there. */
+const engineHere = (): string => buildIn(join(root, 'build/rust'))
+/** The processor at the other end of the tunnel, or null when nobody is there, or has another engine: two builds may have the same number (tools/rust/built.ts) and come to different games. */
 export const askPeer = (port: number, key: string): Promise<string | null> => new Promise(done => {
   const line = connect(port, '127.0.0.1', () => line.write(`${JSON.stringify({ key, kind: 'ask' } satisfies Hello)}\n`))
   line.setTimeout(5000, () => line.destroy())
   line.on('error', () => {}).on('close', () => done(null))
-  firstLine(line, done)
+  firstLine(line, said => {
+    const [processor, engine] = said.split('\t') as [string, string]
+    done(engine === engineHere() ? processor : null)
+  })
 })
 
 /** In the place of the player's own program: says what he says, and ends when he does. `lead` are the words before a command that shall run in his network. */
 export async function sitAway(port: number, seat: Seat, words: string[], lead: string[], key: string): Promise<never> {
-  const relay = new URL(seat.options.address), control = connect(port, '127.0.0.1')
+  const { hostname, port: relay } = new URL(seat.options.address), place = join(tmpdir(), `away-${process.pid}`)
   console.log(JSON.stringify({ pid: process.pid }))
+  // A program in the network of the player has the one end of each of his lines, and this one here the other. It is there before the first one: a page does not wait for a line until a program has begun.
+  const inside = spawn(lead[0]!, [...lead.slice(1), process.execPath, import.meta.filename, 'lead', place, hostname, relay], { stdio: ['pipe', 'pipe', 'inherit'] })
+  await once(inside.stdout!, 'data')
+  process.on('exit', () => rmSync(place, { force: true }))
+  const control = connect(port, '127.0.0.1')
   control.write(`${JSON.stringify({ key, kind: 'seat', seat, words } satisfies Hello)}\n`)
   createInterface(control).on('line', text => {
     const said = JSON.parse(text) as { open?: number; of?: string; error?: string; exit?: number | null }
@@ -134,15 +145,9 @@ export async function sitAway(port: number, seat: Seat, words: string[], lead: s
     else if ('exit' in said) process.exit(said.exit ?? 1)
     else if (said.open === undefined) console.log(text)
     else {
-      // A program in the network of the player has the one end, and this one here the other.
-      const inside = spawn(lead[0]!, [...lead.slice(1), process.execPath, import.meta.filename, 'lead', relay.hostname, relay.port], { stdio: ['pipe', 'pipe', 'inherit'] }), line = connect(port, '127.0.0.1')
-      line.setNoDelay(true)
+      const line = connect(port, '127.0.0.1')
       line.write(`${JSON.stringify({ key, kind: 'line', of: said.of!, id: said.open } satisfies Hello)}\n`)
-      line.pipe(inside.stdin!)
-      inside.stdout!.pipe(line)
-      for (const stream of [line, inside.stdin!, inside.stdout!]) stream.on('error', () => {})
-      line.on('close', () => inside.kill())
-      inside.on('exit', () => line.destroy())
+      joined(line, connect(place))
     }
   })
   return new Promise(() => void control.on('error', () => {}).on('close', () => {
@@ -174,11 +179,9 @@ if (process.argv[1] === import.meta.filename) {
   if (what === 'serve') serve(Number(words[0]), resolve(words[1]!), keyHere())
   else if (what === 'sit') sit(words[0]!, resolve(words[1]!), values)
   else if (what === 'lead') {
-    const line = connect(Number(words[1]), words[0]!)
-    line.setNoDelay(true)
-    line.on('error', () => process.exit(1)).on('close', () => process.exit())
-    for (const end of [process.stdin, process.stdout]) end.on('error', () => process.exit())
-    process.stdin.pipe(line)
-    line.pipe(process.stdout)
+    const [place, host, port] = words as [string, string, string]
+    createServer(line => joined(line, connect(Number(port), host))).listen(place, () => console.log('here'))
+    // It ends with the one that has begun it.
+    process.stdin.on('end', () => process.exit()).on('error', () => process.exit()).resume()
   } else throw new Error('usage: node tools/thousand/away.ts serve PORT FOLDER | sit NAME FOLDER')
 }

@@ -93,8 +93,9 @@ export function matchOf(night: string, number: number): Match {
   }
   const reloads = one(), cut = people > 1 ? (reloads + 1 + dice.below(people - 1)) % people : reloads
   const troubles: Match['troubles'] = { reload: away(reloads, [1, 2, 4, 10]) }
+  // Whoever is tired is so from a second on that his program counts, and it would begin anew when his page is loaded again.
   const more: [Trouble, number, () => string][] = [
-    ['cut', 30, () => away(cut, [3, 5, 8, 15, 25])], ['sleep', 8, () => away(cut, [3, 15, 35])], ['snip', 10, () => `${one()}:${dice.one([10, 20, 45])}`], ['tired', 8, () => `${one()}:${time(40)}+40`], ['slower', 8, () => `${one()}:2`],
+    ['cut', 30, () => away(cut, [3, 5, 8, 15, 25])], ['sleep', 8, () => away(cut, [3, 15, 35])], ['snip', 10, () => `${one()}:${dice.one([10, 20, 45])}`], ['tired', 8, () => `${(reloads + 1 + dice.below(people - 1)) % people}:${time(40)}+40`], ['slower', 8, () => `${one()}:2`],
     ['watch', 10, () => String(dice.one([1, time()]))], ['crash', 5, () => `${time(5)}+${dice.one([1, 5])}`], ['pause', 6, () => `${time(10)}+${dice.one([5, 10])}`], ['cheat', 5, () => `${one()}:${time(20)}+20`],
   ]
   for (let count = dice.one([0, 1, 1, 2]); count > 0; count--) {

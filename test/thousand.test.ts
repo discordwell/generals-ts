@@ -54,7 +54,14 @@ test('the worker is to blame where it has no memory or no time, but never for a 
   const noScore = fine().players.map(player => ({ ...player, hasScore: false }))
   assert.notEqual(judge(match, fine({ ends: ['1 in frame 400: SIGKILL, '], players: noScore })).spoilt, null)
   assert.notEqual(judge(match, fine({ load: 4, players: noScore })).spoilt, null)
+  const late = ['2 in frame 0: 1, page.waitForEvent: Timeout 30000ms exceeded while waiting for event "worker"']
+  assert.notEqual(judge(match, fine({ load: 2, ends: late, players: noScore })).spoilt, null)
+  assert.equal(judge(match, fine({ load: 0.3, ends: late, players: noScore })).spoilt, null)
   assert.equal(judge(match, fine({ load: 4, apart: [apart(1)], players: noScore })).spoilt, null)
+})
+test('somebody whose army is not his again cannot give up, and nobody is to blame that the match does not end', () => {
+  const players = fine().players.map(player => ({ ...player, hasScore: false, hereAt: null }))
+  assert.match(judge({ ...match, givesUp: [2] }, fine({ players, changes: [{ slot: 2, change: 'computer', at: 60 }] })).spoilt ?? '', /give up/)
 })
 test('a match follows from its night and its number, and in each somebody loads his page again', () => {
   for (let number = 1; number <= 200; number++) {

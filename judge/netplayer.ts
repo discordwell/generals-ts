@@ -238,6 +238,8 @@ function gameOf(settings: string): SkirmishGameInfo {
 /** MSG_SELF_DESTRUCT, and nobody gets what he has, in the bytes of src/engine/networkorders.ts */
 export const GIVES_UP = Uint8Array.of(138, 17, 98, 2, 0)
 
+/** Frames */
+export const GIVES_UP_AGAIN = 150
 /** Something stood in this frame. Two who have got the same of it have the same `sum`. Between it and the frame `before` he has got nothing. 0: he has not had all of them, or there was none. */
 export interface Taken { frame: number; before: number; sum: number }
 /** Says of each frame that an engine takes what stood in it. */
@@ -331,8 +333,8 @@ export async function untilAgreed(line: Client, options: PlayerOptions, say: (sa
 
 /** The engine has to stand already, but for a light one. */
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
-  const { every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity, givesUp = Infinity } = options
-  let { last } = options
+  const { every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity } = options
+  let { last, givesUp = Infinity } = options
   const flips = [...options.flips ?? []].sort((a, b) => a - b)
   let sent = 0, got = 0
   const quiet = new Silence(), still = new Silence()
@@ -386,7 +388,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let network = G.TheNetwork
   const draws = network && new Draws()
   let dump = null as Dump | null, person = null as Person | null
-  let hasLeft = false, hasGivenUp = false, isOver = false, isPausing = false, isTold = false
+  let hasLeft = false, isOver = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
@@ -610,8 +612,9 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice. Two players have different bits.
         if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) elsewhere.rest(), say({ kind: 'flipped', frame, what: elsewhere.spoil((seed + 100 * slot) * 100000 + frame) })
         speak()
-        if (frame >= givesUp && !hasGivenUp) {
-          hasGivenUp = true
+        // While a computer leads his army nothing counts that he says, so he says it again.
+        if (frame >= givesUp) {
+          givesUp = frame + GIVES_UP_AGAIN
           line.send(GIVES_UP)
         }
         if (frame >= leaves) {
