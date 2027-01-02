@@ -620,7 +620,7 @@ export abstract class Texture extends Resource implements IDirect3DBaseTexture8 
   /** If it is a picture from a file of the game: larger.ts. */
   source: Source | null = null
   private how: CardFormat | null = null
-  private lod = 0
+  lod = 0
   /** 1 a plane, 2 a cube, 3 a volume, as in the key of a program */
   abstract readonly kind: 1 | 2 | 3
 
