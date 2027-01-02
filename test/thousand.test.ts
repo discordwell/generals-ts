@@ -2,11 +2,12 @@
 
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { connect, type Socket } from 'node:net'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { constants, createDeflateRaw } from 'node:zlib'
 import { matchOf } from '../tools/thousand/mixture.ts'
-import { unpacking } from '../tools/thousand/away.ts'
+import { serve, unpacking } from '../tools/thousand/away.ts'
 import { oneLine, type Line } from '../tools/thousand/sum.ts'
 import { type Apart, type Facts, judge } from '../tools/thousand/verdict.ts'
 
@@ -106,4 +107,22 @@ test('what was said over a tunnel is heard to the last whole piece when it break
   unpacked.end(whole.subarray(0, whole.length - 6))
   await ends
   assert.deepEqual(heard.slice(0, 2), ['one', 'two'])
+})
+test('a machine whose own matches are over lets those come back who sat there', async () => {
+  const key = 'k'.repeat(40)
+  let others!: ReturnType<typeof serve>
+  const port = await new Promise<number>(ready => { others = serve(0, '/nowhere', key, ready) })
+  const over = others.last(), call = (what: object): Socket => {
+    const line = connect(port, '127.0.0.1')
+    line.write(`${JSON.stringify({ key, ...what })}\n`)
+    return line
+  }
+  const nobodyNew = await call({ kind: 'ask' }).toArray()
+  assert.equal(nobodyNew.length, 0)
+  const said: string[] = [], line = call({ kind: 'seat', seat: { place: 'node', options: {} }, words: ['--eval', 'process.exit(7)'] })
+  await once(createInterface(line.pipe(unpacking())).on('line', text => said.push(text)), 'close')
+  line.destroy()
+  others.close()
+  await over
+  assert.ok(said.some(text => text.includes('"exit":7')), said.join())
 })

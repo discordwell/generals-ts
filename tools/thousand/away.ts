@@ -33,6 +33,8 @@ export const GONE = 'the line to the other worker is gone'
 export const TUNNEL = 'tunnel'
 /** Milliseconds: after so many it has stood, and so many lie between two questions. */
 const STOOD = 2000, ASKS = 250
+/** So long after somebody has left, or has asked whether he may come, he is still waited for. The longest way of loading a page again in the mixture has ten seconds. */
+const COMES_BACK = 60_000
 /** What a player says, half a megabit a second where his page calls for each frame, goes home packed: a line upwards from a home has hardly more, and his own line is in the same tunnel. */
 const PACKED = { flush: constants.Z_SYNC_FLUSH }
 /** Gives what has come also when the line breaks off in the middle of it: whoever hears then says that it is gone, and does not end with an error of his own. */
@@ -66,15 +68,16 @@ function joined(one: Socket, other: Socket): void {
 }
 
 /** Players for others. */
-export function serve(port: number, folder: string, key: string, isReady = (port: number): void => console.log(`players for others sit here, port ${port}`)): { last(): Promise<void> } {
+export function serve(port: number, folder: string, key: string, isReady = (port: number): void => console.log(`players for others sit here, port ${port}`)): { last(): Promise<void>; close(): void } {
   const waiting = new Map<string, (line: Socket) => void>()
-  let seats = 0, here = 0, isOver = false
+  let seats = 0, here = 0, isOver = false, isClosed = false, lastAt = -Infinity
   const server = createServer(socket => {
     socket.on('error', () => {})
     firstLine(socket, text => {
       let hello: Hello
       try { hello = JSON.parse(text) as Hello } catch { return void socket.destroy() }
-      if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line' && hello.kind !== 'echo')) return void socket.destroy()
+      if (!isKey(hello.key, key) || (isOver && hello.kind === 'ask')) return void socket.destroy()
+      lastAt = Date.now()
       if (hello.kind === 'echo') return void socket.pipe(socket)
       if (hello.kind === 'ask') return void socket.end(`${processorHere()}\t${engineHere()}\t${loadHere()}\n`)
       if (hello.kind === 'line') {
@@ -102,6 +105,7 @@ export function serve(port: number, folder: string, key: string, isReady = (port
     here++
     socket.on('close', () => {
       here--
+      lastAt = Date.now()
       child?.kill(seat.place === 'node' ? 'SIGKILL' : 'SIGTERM')
       relay.close()
       for (const line of open) line.destroy()
@@ -118,11 +122,17 @@ export function serve(port: number, folder: string, key: string, isReady = (port
   }
   // Another one of us on the same machine has it already, and takes them.
   server.on('error', error => console.error(`nobody of the others can sit here: ${error.message}`))
-  /** Nobody comes any more, and those who are here play to their end. */
-  return { async last() {
-    isOver = true
-    while (here > 0) await new Promise(done => setTimeout(done, 500))
-  } }
+  /** No new match comes any more, and those that are on are played to their end: who loads his page again comes back. */
+  return {
+    async last() {
+      isOver = true
+      while (!isClosed && (here > 0 || Date.now() - lastAt < COMES_BACK)) await new Promise(done => setTimeout(done, 500))
+    },
+    close() {
+      isClosed = true
+      server.close()
+    },
+  }
 }
 
 /** Whose processor it is, and its family and model, as the system says it. */
