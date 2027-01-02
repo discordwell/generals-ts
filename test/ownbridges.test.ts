@@ -30,7 +30,7 @@ function bridge(from: Vector3, to: Vector3): W3DBridge {
 }
 /** Ours, with its way where the game has it: what lies between these two along X */
 const piece = (name: string, from: number, to: number): OwnMesh => ({
-  name, trait: null, material: 0, places: new Float32Array([from, -10, 0, to, -10, 0, to, 10, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), coordinates: new Float32Array(6), links: null, weights: null, bone: -1, corners: new Uint32Array([0, 1, 2]),
+  name, trait: null, material: 0, places: new Float32Array([from, -10, 0, to, -10, 0, to, 10, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), coordinates: new Float32Array(6), links: null, weights: null, shift: [0, 0], bone: -1, corners: new Uint32Array([0, 1, 2]),
 })
 const own: OwnModel = {
   replaces: [], treads: [], without: [], keep: [], carries: '', brings: [], together: false, asks: [], traits: [], bones: [], pictures: [],
