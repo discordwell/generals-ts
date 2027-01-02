@@ -63,7 +63,7 @@ const server = createServer((request, response) => {
       const lines = (${compare.toString()})(seen, ${JSON.stringify(right)}), bad = lines.filter(line => line.includes('OTHERS')).length, step = ['STEP BY STEP, IN A WORKER', ...await there(), 'IN THE PAGE', ...await steps()]
       const ms = at => (seen.rows.reduce((sum, row) => sum + row[at].ms, 0) / names.length).toFixed(1)
       document.title = bad ? bad + ' of ' + names.length + ' have other colours than in Chromium' : 'all ' + names.length + ' as in Chromium'
-      document.querySelector('pre').textContent = [document.title, 'the second way whole, at rest: ' + seen.isSecondWay, 'ms for a picture: ' + ms(0) + ' whole, ' + ms(1) + ' at rest; the browser alone ' + ms(2) + ', ' + ms(3), ...step, ...lines].join('\\n')
+      document.querySelector('pre').textContent = [document.title, 'the second way whole, at rest: ' + seen.isSecondWay, 'ms for a picture: ' + ms(0) + ' whole, ' + ms(1) + ' at rest; the browser alone ' + ms(2) + ', ' + ms(3), ...lines.filter(line => line.includes('OTHERS')), ...step, ...lines.filter(line => !line.includes('OTHERS'))].join('\\n')
     }).catch(error => { document.title = document.querySelector('pre').textContent = String(error) }).then(() => fetch('/said', { method: 'POST', body: document.querySelector('pre').textContent + '\\n' + navigator.userAgent }))</script>` : ''}`)
 })
 await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))

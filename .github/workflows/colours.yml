@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   safari:
-    # One with Apple's own processor: as models.yml says, one with Intel's has no graphics card, and WebGL is lost there. Then the page says so, and nothing is wrong with the colours.
+    # These Macs have no graphics card of their own, and Safari refuses there to put a picture onto one that it has unpacked itself. So this is also the trial of what happens when the card gives no answer.
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
