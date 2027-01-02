@@ -6,6 +6,7 @@ import { sha256 } from '../formats/sha256.ts'
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
 import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
+import { collect } from './garbage.ts'
 import type { Larger } from './larger.ts'
 
 /** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, those of the pictures that lie beside it by
@@ -22,6 +23,8 @@ const sumOf = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
   globalThis.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('') : sha256(bytes)
 /** The houses of a map are many files, and nobody waits for them: they come behind the first picture of the game that somebody sees, so many milliseconds, and so many at a time. */
 const BEHIND = 2000, AT_ONCE = 2
+/** So many models have their pictures unpacked and wait for their turn. A picture has 4 to 16 MB of points then, a model has three, and with a battle thirty models come. */
+const UNPACKED = 3
 
 /** One for each picture, however many models have it. */
 class Picture {
@@ -36,12 +39,19 @@ class Picture {
   /** Goes up when its textures are given back. */
   round = 0
 
+  private coming: Promise<void> | null = null
+
   constructor(bytes: Uint8Array<ArrayBuffer>, type: string) { this.source = new Blob([bytes], { type }) }
-  async unpack(): Promise<this> {
+  /** Once, whoever asks. */
+  unpack(): Promise<void> { return (this.coming ??= this.make().finally(() => (this.coming = null))) }
+  private async make(): Promise<void> {
     const bitmap = await createImageBitmap(this.source, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
     if (Math.max(bitmap.width, bitmap.height) > MOST.picture) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
     this.bitmap = bitmap
-    return this
+  }
+  drop(): void {
+    this.bitmap?.close()
+    this.bitmap = null
   }
 }
 interface Ready { model: OwnModel; pictures: Picture[]; /** Out of a pack: also with the original's graphics */ isAlways: boolean }
@@ -59,14 +69,18 @@ export class OwnModels {
   private seenAt = Infinity
   /** So many files of the store are on their way. */
   private coming = 0
+  /** Those whose pictures are being unpacked, or are and have not gone to the card yet */
+  private readonly unpacked = new Set<Ready>()
   /** Of these somebody has had one in this game. */
   private readonly used = new Set<Ready>()
   /** With Original nobody sees them, so their pictures are not on the card, and the crate draws the game's own: until they are unpacked again. */
   private away: 'gone' | 'coming' | 'there' | null = null
   /** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. */
   private readonly wishes: { number: number; wish: OwnWish; words?: Uint32Array; less?: Uint32Array | null }[] = []
-  /** How many files are on their way. */
-  waiting = 0
+  /** So many files and pictures are on their way, and so many models wait for the pictures of others to go to the card. */
+  private due = 0
+  private queued = 0
+  get waiting(): number { return this.due + this.queued }
   private last = SKINS
   /** The movements of our men. Null: they are on their way, or of no use. */
   private men: Men | null | undefined
@@ -87,9 +101,10 @@ export class OwnModels {
   want(number: number, wish: OwnWish): void { this.wishes.push({ number, wish }) }
   /** It begins anew, and with it the numbers of its models. */
   restart(): void {
-    this.wishes.length = 0
+    this.wishes.length = this.queued = 0
     this.hasMen = false
     this.seenAt = Infinity
+    this.unpacked.clear()
     const before = new Set([...this.pictures(), ...this.shared.values()])
     // What the game before this one did not need either goes. Over an evening with all armies that would be all there are.
     for (const [address, ready] of this.files) if (ready && !this.used.has(ready)) this.files.delete(address)
@@ -102,8 +117,7 @@ export class OwnModels {
     for (const [address, picture] of this.shared) if (!kept.has(picture)) this.shared.delete(address)
     for (const picture of before) if (!kept.has(picture)) {
       this.free(picture)
-      picture.bitmap?.close()
-      picture.bitmap = null
+      picture.drop()
     }
   }
   private *pictures(isOfAll = true): Generator<Picture> { for (const ready of this.files.values()) if (ready && (isOfAll || !ready.isAlways)) yield* ready.pictures }
@@ -112,6 +126,7 @@ export class OwnModels {
    * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. True if there was something.
    * Without `isBetter` the graphics are the original's, and only what a pack brings is looked at. `isSeen`: somebody will see this picture, and it is none that is drawn behind the loading screen. */
   look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true, isBetter = true, isSeen = true): boolean {
+    this.queued = 0
     this.seenAt = isSeen ? Math.min(this.seenAt, performance.now()) : Infinity
     if (isBetter && this.away) return this.comeBack(drawing, beside?.pack ?? null)
     for (const picture of this.pictures()) if (picture.packed) this.change(picture, drawing)
@@ -126,11 +141,15 @@ export class OwnModels {
       ready.isAlways ||= wish.isAlways ?? false
       try {
         if (!one.words) {
+          if (!this.isUnpacked(ready, wish.address)) {
+            this.queued++
+            continue
+          }
           one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men, wish.isAlways)
           if (beside) {
-            this.waiting++
+            this.due++
             beside.simplify(one.words, less => {
-              this.waiting--
+              this.due--
               one.less = less
             })
             return false
@@ -149,6 +168,26 @@ export class OwnModels {
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
       }
     }
+    return false
+  }
+
+  /** Whether all its pictures are on the card or can go there. Those that are not are unpacked when it is their turn. */
+  private isUnpacked(ready: Ready, address: string): boolean {
+    const rest = ready.pictures.filter(({ bitmap, texture }) => !bitmap && !texture)
+    if (rest.length === 0) return true
+    if (this.unpacked.has(ready) || this.unpacked.size >= UNPACKED) return false
+    this.unpacked.add(ready)
+    this.due++
+    void Promise.all(rest.map(picture => picture.unpack())).catch((error: unknown) => {
+      if (this.files.get(address) === ready) this.files.set(address, null)
+      this.unpacked.delete(ready)
+      this.failed.add(address)
+      console.warn(`${address} is not shown: ${(error as Error).message}`)
+    }).finally(() => {
+      this.due--
+      const wanted = new Set(this.pictures())
+      for (const picture of rest) if (!wanted.has(picture)) picture.drop() // Its game is over.
+    })
     return false
   }
 
@@ -203,7 +242,7 @@ export class OwnModels {
   /** Without them, or if they cannot be read, the game's own model stays. */
   private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>): Promise<void> {
     const isOfStore = sumIn(address) !== null
-    this.waiting++
+    this.due++
     if (isOfStore) this.coming++
     try {
       await read(await this.get(address.split(' ')))
@@ -211,8 +250,9 @@ export class OwnModels {
       this.failed.add(address)
       console.warn(`${address} is not shown: ${(error as Error).message}`)
     } finally {
-      this.waiting--
+      this.due--
       if (isOfStore) this.coming--
+      if (this.due === 0) collect() // To read a model makes much that nobody needs then, and this worker makes little else.
     }
   }
   private fetchMen(address: string): Promise<void> {
@@ -223,11 +263,11 @@ export class OwnModels {
     this.files.set(address, null)
     return this.bytes(address, async bytes => {
       const model = readOwnModel(bytes, address)
-      const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type).unpack())))
-      // One that others have too went while the last of them was on its way: with the end of a game, with "Original", or with the card.
-      for (let gone; (gone = pictures.find(({ bitmap, texture }) => !bitmap && !texture));) await gone.unpack()
+      const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type))))
       model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
-      this.files.set(address, { model, pictures, isAlways: false })
+      const ready = { model, pictures, isAlways: false }
+      this.files.set(address, ready)
+      this.isUnpacked(ready, address) // Somebody wants it: if there is room it begins now.
     })
   }
   /** A picture that lies beside models, once for all of them */
@@ -235,7 +275,7 @@ export class OwnModels {
     if (!address) return Promise.reject(new Error(`the picture ${name} does not lie beside it`))
     const there = this.shared.get(address), coming = there ? Promise.resolve(there) : this.sharing.get(address)
     if (coming) return coming
-    const comes = this.get(address.split(' ')).then(bytes => new Picture(bytes, pictureSize(bytes)?.type ?? '').unpack()).then(picture => {
+    const comes = this.get(address.split(' ')).then(bytes => new Picture(bytes, pictureSize(bytes)?.type ?? '')).then(picture => {
       this.shared.set(address, picture)
       return picture
     }).finally(() => this.sharing.delete(address))
@@ -246,6 +286,7 @@ export class OwnModels {
   /** The numbers of its pictures in this crate. */
   private skinsOf(ready: Ready, drawing: Drawing, pack: Larger['pack'] | null): number[] {
     this.used.add(ready)
+    this.unpacked.delete(ready)
     return ready.pictures.map(picture => this.give(picture, drawing, pack))
   }
   /** It is on the card from now on, if it was not, and the crate knows it by this number. */
@@ -261,8 +302,7 @@ export class OwnModels {
       gl.generateMipmap(gl.TEXTURE_2D)
       if (finer) gl.texParameterf(gl.TEXTURE_2D, finer.TEXTURE_MAX_ANISOTROPY_EXT, 4)
       pack?.(texture, bitmap.width, bitmap.height, this.filters, packed => void (picture.packed = packed), () => picture.round !== round)
-      bitmap.close()
-      picture.bitmap = null
+      picture.drop()
     }
     drawing.addTexture(picture.number, picture.texture!, 0, this.filters)
     return picture.number

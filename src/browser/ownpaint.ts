@@ -3,12 +3,14 @@
 import { Drawing } from '../rust/drawing.ts'
 import { linkTo } from './link.ts'
 import { KINDS } from './owngrounds.ts'
+import { hasLittleMemory } from './page/graphics.ts'
 import { PUFFS } from './ownpuffs.ts'
 
 /** Points on a side */
 export const SIZE = 1024
 const LEVELS = Math.log2(SIZE) + 1
-const WORKERS = 2
+/** Each has up to 95 MB while it paints, in the moment in which a game that is loaded takes the most. */
+const WORKERS = hasLittleMemory ? 1 : 2
 /** One that enhance_ground.rs binds anew for each draw */
 const UNIT = 10
 
