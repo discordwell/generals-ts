@@ -88,7 +88,15 @@ Numbers that stood here before, 102:135, were of the three plain armies alone an
 
 With the three plain armies, 90 battles each, on the first five maps: Brutal against Medium 61:25 (America 13:14), Hard against Medium 89:1, Medium against Easy 90:0.
 
-In games of sixteen, eight of each level, it is much weaker than Hard: in sixteen games on two maps (`--count 16 --maps Meridian,Whitehorn`) 26 of 128 were alive after thirty minutes, and 75 of 128 of Hard. Those who live have about 46 buildings each, and Hard 67. Most of those who fall do so between minute 6 and 10. That was before it had guns from its first minute on. With them about twice as many live after twenty minutes: 15 of 48, and 8 of 48 in the same games without, on four maps (`node judge/melee.ts GAME --levels BH --count 16 -- falls=yes` and `--falls 10` say how each stood and fell).
+In games of sixteen, eight of each level, each against all, it is much weaker than Hard. Sixteen games on four maps, on beginnings by which nothing had been chosen; of 128 of each level were alive after
+
+| | 10 min | 15 | 20 | 30 |
+|---|---:|---:|---:|---:|
+| Brutal | 106 | 76 | 55 | 33 |
+| Brutal without early guns and oil, in the same games | 79 | 47 | 29 | 19 |
+| Hard | 127 | 122 | 113 | 81 |
+
+After twenty minutes eight Brutal ones together have a fifth of all buildings and have earned a quarter of all money. What they die of then: Hard has 7,700 a minute from oil, markets and hackers after a quarter of an hour, which it has begun with the money of its scripts, and Brutal a third of that. `node judge/melee.ts GAME --map Meridian --count 16 --levels BH --sides 2,2,3,3,4,4 --seeds 1-4 --minutes 30 --to FOLDER --falls 10 -- steps=30 falls=yes deal=yes` plays such games, and tells how each level stands from minute to minute and how the first ten fell.
 
 **So it is not yet what it is meant to be,** which is eight of ten against Hard. It is being worked on. What one sees when it loses with America: its soldiers take as much as they cost, and by the tenth minute Hard has earned some 75,000 and Brutal some 40,000, besides the 57,000 or so that Hard has from its scripts. But more money for what earns is not the answer by itself: with one more who gathers at each supply center America won 3 of 40 battles in place of 7, with three more none, and a larger share of its money for income changes nothing. Nor do an earlier factory, earlier guns, waiting for a larger army, or not sending anybody alone to where the last one fell.
 
