@@ -209,6 +209,15 @@ impl PartitionManager {
         }
     }
 
+    /// Behind a new border, in the middle of a frame of the fast order: everybody can be found from then on, and not only when the frame is over. `at`: where each stands, by the place of his row.
+    /// At the end of the frame `sort` does what it does for whoever has just come, also for what is fixed.
+    pub(crate) fn fill(&mut self, threads: &Threads, at: &[(Real, Real)]) {
+        for (set, columns) in self.sets.iter_mut().enumerate() {
+            self.isSorted[set] = true;
+            columns.sort(set as u32, &self.cells, threads, &self.standing, &self.entries, |it| (at[it.place()].0, at[it.place()].1, MOVED));
+            *columns.hasChanged.get_mut() = true
+        }
+    }
     /// All into the columns, by all threads. What is fixed only when some of it has come, gone or moved.
     fn sort(&mut self, w: &World) {
         let (threads, mut fixed) = (&w.threads, Vec::new());

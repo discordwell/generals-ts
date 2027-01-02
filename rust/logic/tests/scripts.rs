@@ -329,6 +329,35 @@ fn what_somebody_sees_when_the_border_changes_his_player_sees_for_good() {
     }
 }
 
+/// The first script of a mission gives the map another border, and by Optimized that is in the frame in which a train looks for the cars that stand behind it. It found nobody, made cars of its own, and those for which the
+/// mission waits never came. By Original the border comes a frame before.
+#[test]
+fn whoever_looks_around_in_the_frame_in_which_the_border_changes_finds_the_others() {
+    for (order, steps) in GAMES.into_iter().filter(|(order, _)| *order != Order::Exact) {
+        let mut w = with(order, steps, vec![], vec![]);
+        let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+        map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }, ICoord2D { x: 100, y: 150 }];
+        logic::newMap(&mut w, ground::TerrainLogic::new(map));
+        let kind = w.rules::<Rules>().TheThingFactory.iter().next().unwrap().0;
+        let [me, other] = [300.0, 320.0].map(|x| {
+            w.now_nobody(|w| {
+                let it = TheThingFactory_newObject(w, kind, None);
+                setPosition(&mut w.be(it), &Coord3D { x, y: 300.0, z: 0.0 });
+                it
+            })
+        });
+        let finds = |w: &mut World| w.ask(|w| getClosestObject(w, Around::Thing(me), 50.0, DistanceCalculationType::FROM_CENTER_2D, |_| true)).map(|it| it.0);
+        logic::update(&mut w);
+        assert_eq!(finds(&mut w), Some(other), "{order:?}");
+        for border in [1, 0] {
+            w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, border));
+            assert_eq!(finds(&mut w), Some(other), "{order:?}: in the frame of border {border}");
+            logic::update(&mut w);
+            assert_eq!(finds(&mut w), Some(other), "{order:?}: behind it")
+        }
+    }
+}
+
 /// By the rules Original nobody knows what is hidden from him between a new border of the map and the next round of all. Whoever is on his way into a house in the dark goes on in that frame.
 #[test]
 fn nothing_is_hidden_in_the_frame_in_which_the_border_changes() {

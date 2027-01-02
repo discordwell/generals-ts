@@ -242,6 +242,7 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
         }
     }
     *p = new;
+    let all: Vec<Obj> = here.iter().map(|it| it.0).collect();
     for (it, everSeen) in here {
         registerObject(w, it);
         *w.the_mut::<PartitionManager>().sight.everSeen(it) = everSeen;
@@ -250,6 +251,16 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
         let status = &mut w[it].m_privateStatus;
         *status = if isIn { *status & !OFF_MAP } else { *status | OFF_MAP };
         Pathfinder_addObjectToPathfindMap(w, it)
+    }
+    // By the original's order nobody finds anybody until the frame is over. In the fast one a mission's first script comes in the frame in which its train looks for the cars behind it.
+    if !w.isExact() {
+        let mut at = vec![(0.0, 0.0); all.iter().map(|it| it.place() + 1).max().unwrap_or(0)];
+        for it in &all {
+            let pos = w[*it].getPosition();
+            at[it.place()] = (pos.x, pos.y)
+        }
+        let threads = w.threads();
+        w.the_mut::<PartitionManager>().fill(&threads, &at)
     }
     let p = w.the_mut::<PartitionManager>();
     for (cell, players) in fogged.into_iter().enumerate().filter(|(_, players)| !players.isEmpty()) {

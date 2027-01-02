@@ -7,7 +7,7 @@ Two to four people play a mission with one army. All see and order the same unit
 1. Make a room (MULTIPLAYER, NETWORK or ONLINE) and press **Campaign together** beside the window. Choose the campaign, the mission and how hard it is. Nobody has to have played the missions before it. With "Online" the room stands in the list for everybody.
 2. Send the link of the room to the others. Everybody needs his own copy of the game, as always.
 3. Write beside each name what he does, if you like: "Army", "Base", "Everything". These are words and no locks: everybody can still order everything. You can change them while you play.
-   **Rules** are Original, the game as it was. Optimized has its known faults repaired and answers quicker, but not every mission has been played to its end by it. For now the first mission of Zero Hour's USA cannot be won by Optimized: its train comes without the cars that take the soldiers.
+   **Rules** are Original, the game as it was. Optimized has its known faults repaired and answers quicker, but not every mission has been played to its end by it.
 4. When all have pressed Accept, start.
 
 **While you play** you see where the others point with their mouse, in their color and with their name. Whom they have chosen has corners in that color, and their groups have their numbers in it. Your own groups on the keys 1 to 0 are yours alone. Enter writes to the others.
@@ -89,8 +89,8 @@ So locks never helped, and where there is a base they did harm as soon as its on
 **How far it has been tried** (1 January 2027, rules Original, two seats). Every mission of both games and 63 battles of the Challenge for 4,000 to 6,000 frames, two to three minutes, or until the mission was over: with the engine in Rust all seats came to the same. What comes later in a mission has been seen only where robots have played on:
 
 - without a page: USA 1, 2, 3 and 5, the training, China 3, GLA 1, 2 and 5 of Zero Hour and two battles of the Challenge were won, and seven others were played until the robots had no more time or had lost, all the same in both engines;
-- in two real pages to the end: USA 1 and 2 of Zero Hour, one after the other in one room. The first game and the Challenge have been in real pages for their first minutes only.
+- in two real pages to the end: USA 1 and 2 of Zero Hour, one after the other in one room, and China 1, where one gave 1,716 orders to the army and the other 166 to the base. The first game and the Challenge have been in real pages for their first minutes only.
 
-By the rules Optimized, with the engine in Rust alone: every mission of Zero Hour for 4,000 frames or until it was over, all seats the same. Robots that have learned a mission by Original have won USA 2, USA 5 and GLA 1 by Optimized too, and lost USA 3 and China 3. The first game and the Challenge have not been tried by these rules.
+By the rules Optimized, with the engine in Rust alone: every mission of both games and 29 battles of the Challenge for 4,000 frames or until it was over, all seats the same. Robots that have learned a mission by Original have won USA 2, USA 5 and GLA 1 by Optimized too, and lost USA 3 and China 3. Two in real pages have won USA 1 and 2, one after the other.
 
 In the first game the engine in TypeScript parts from the one in Rust in China 5 and one mission of the GLA, within some two minutes, and in China 5 for one who plays alone too. Why is not known yet. A room plays with one engine, so nobody in it notices.
