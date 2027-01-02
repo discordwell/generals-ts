@@ -642,7 +642,7 @@ let toldBeside = 'null'
 /** Of matches beside this one, for whoever is out of it, and of the first room for whoever is in one of them. */
 function tellBeside(isPlaying: boolean): void {
   const lan = G.TheLAN, room = lan?.getRoom() // Null until the menu is there, though the relay has answered.
-  const now: BesideNow | null = room ? { out: isPlaying ? lan!.getOut() : null, beside: lan!.getBeside(), offers: lan!.getOffers(), latecomers: lan!.letsLatecomersPlay(), isHost: room.me === room.host, isPlaying, starts: isPlaying || room.main || lan!.isMany() ? null : lan!.startTime() } : null, text = JSON.stringify(now)
+  const now: BesideNow | null = room ? { out: isPlaying ? lan!.getOut() : null, beside: lan!.getBeside(), offers: lan!.getOffers(), latecomers: PlayedBy.engine !== '' || lan!.isHosted() ? lan!.letsLatecomersPlay() : null, isHost: room.me === room.host, isPlaying, starts: isPlaying || room.main || lan!.isMany() ? null : lan!.startTime() } : null, text = JSON.stringify(now)
   if (text !== toldBeside) link.send('beside', now)
   toldBeside = text
 }

@@ -14,8 +14,8 @@ export interface BesideNow {
   beside: Beside | null
   /** He has come in the middle of a match, and can take one of these. Null: he cannot, or has chosen. */
   offers: readonly Offer[] | null
-  /** Whether whoever comes late can. */
-  latecomers: boolean
+  /** Whether whoever comes late can. Null: never, since the engine in TypeScript cannot go on from the state of another one. */
+  latecomers: boolean | null
   isHost: boolean
   isPlaying: boolean
   /** When the next match of a room for up to eight begins, by the clock of the relay's machine. Those for more have it in their list. */
@@ -124,7 +124,7 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
     }), { className: 'main' })), onlyWatch)
     armies.dataset.slots = slots
     for (const [i, offer] of offers.entries()) write(armies.children[i]!, offerWords(offer))
-    late.hidden = !now || beside !== null || now.isPlaying
+    late.hidden = !now || now.latecomers === null || beside !== null || now.isPlaying
     lates.checked = now?.latecomers ?? false
     lates.disabled = !now?.isHost
     if (out) {

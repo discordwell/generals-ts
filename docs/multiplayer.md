@@ -240,7 +240,7 @@ A room has the eight slots of the original until its host says another number (`
 another than before.
 
 - **The link stays the ordinary one.** The lists of the engine are as long as they are from its beginning (`src/engine/many.ts`), so a page is made for eight or for 64. The start page asks the relay, `/SIGN/room/CODE`, and hears with the word
-  for whether somebody gets in how many can play there. When a room grows while people are in it each page begins its engine anew by itself, in some five seconds, and comes back to its seat by its token (`onOtherSize` in `src/engine/room.ts`).
+  for whether somebody gets in how many can play there and, from a host who has given a name, whose room it is: the page says so before the folder is chosen. When a room grows while people are in it each page begins its engine anew by itself, in some five seconds, and comes back to its seat by its token (`onOtherSize` in `src/engine/room.ts`).
 - **Who can play:** the engine in Rust alone has room for so many, and only the rules Optimized. Somebody whose browser cannot run it is named to the host and cannot be ready. Where a machine plays for all ([hosted.md](hosted.md)) his page
   only shows the match, and he can.
 - **The list** is the page's own (`src/browser/page/manyroom.ts`) and lies over the eight rows of the game's window. Everybody stays at the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons are the

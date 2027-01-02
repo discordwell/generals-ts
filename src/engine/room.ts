@@ -210,7 +210,8 @@ function rustOf(room: Room): string {
   return others.every(engine => engine === first) ? first : ''
 }
 /** Whether somebody who watches could play the next game. Nothing in the window of the original says how. */
-const hasPlaceFor = ({ phase, me, seats }: Room): boolean => phase === 'room' && me >= SLOTS && seats.some(({ kind, place }) => kind === 'open' && place < SLOTS)
+const hasPlaceFor = (room: Room): boolean => room.phase === 'room' && room.me >= SLOTS && hasOpen(room)
+const hasOpen = ({ seats }: Room): boolean => seats.some(({ kind, place }) => kind === 'open' && place < SLOTS)
 /** Which of the two games a room in the list is for. */
 export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')
 
@@ -538,8 +539,13 @@ export class LANRoom {
   }
   private sayWhoWatches(old: Room | null): void {
     if (this.isMany()) return // The list has room for it.
-    const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ id }) => id))
-    for (const { place, name, id } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(id)) this.sayOf('watches', `${name} watches.`)
+    const room = this.m_room!, before = new Map(old?.seats.map(({ id, place }) => [id, place]))
+    // The host's friend is in none of the rows, and nobody else would tell him why.
+    const isFull = room.phase === 'room' && room.me === room.host && !hasOpen(room)
+    for (const { place, name, id } of room.seats) {
+      if (place < SLOTS || place === room.me || (before.get(id) ?? 0) >= SLOTS) continue
+      this.sayOf('watches', isFull && !before.has(id) ? `${name} can only watch: all places are taken. Open one, or choose a larger map.` : `${name} watches.`)
+    }
   }
 
   private lookAtLine(): void {
@@ -1242,6 +1248,7 @@ export class LANRoom {
     }
 
     this.m_hasEnginesToSay = true
+    if (!old && phase === 'room' && me >= SLOTS && !hasPlaceFor(this.m_room!)) this.say('All places are taken, so you watch. The host can open another one.')
     if (hasPlaceFor(this.m_room!) && !(old && (old.me < SLOTS || hasPlaceFor(old)))) this.say(this.isMany() ? 'A place is free. Press Play to take it.' : 'A place is free. To play, open its list and choose your name.')
 
     lanUpdateSlotList()

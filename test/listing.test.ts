@@ -6,6 +6,7 @@ import { Looker } from '../src/net/looker.ts'
 import type { Connection } from '../src/net/member.ts'
 import { GAME, LISTED, PROTOCOL, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
+import { Rooms } from '../tools/relay/rooms.ts'
 
 /** Somebody at the relay who hears nothing. */
 class Guest {
@@ -91,4 +92,19 @@ test('whoever has the link of a room is told before he loads anything whether he
   const other = relay.list.at(-1)!.code
   alone.tell({ kind: 'start', isWithout: false })
   assert.equal(relay.entryOf(other), 'late')
+})
+
+test('whoever has the link of a room reads whose it is, unless the host has given no name or has locked it', () => {
+  const rooms = new Rooms(), { relay } = rooms, answerFor = (name: string, isLocked = false): string => {
+    const host = new Guest(relay, '', name, 'house 0')
+    relay.step(200)
+    const { code } = relay.list.at(-1)!
+    if (isLocked) host.tell({ kind: 'lock', is: true })
+    const answer = rooms.entryFor({ url: `/ab/room/${code}`, headers: {}, socket: {} } as never)
+    host.tell({ kind: 'bye' })
+    return answer
+  }
+  assert.equal(answerFor('Zoë & Co'), `open 8 - ${encodeURIComponent('Zoë & Co')}`)
+  assert.equal(answerFor('Zoë', true), 'locked 8')
+  assert.equal(answerFor('Player'), 'open 8')
 })

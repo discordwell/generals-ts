@@ -105,7 +105,7 @@ test('a word of the game\'s list stands nowhere: not in a name, not in what some
   assert.deepEqual(seen, ['[***] ***, he says', '[***] ***, he says'])
 })
 
-test('whoever watches is told once when a place is free in which he could play, and not when he has just left his own', () => {
+test('whoever watches is told once when a place is free in which he could play, and not when he has just left his own, and why he has none', () => {
   const said: string[] = [], free = 'A place is free. To play, open its list and choose your name.'
   const after = (old: Partial<Room> | null, now: Partial<Room>): string[] => {
     said.length = 0
@@ -123,6 +123,22 @@ test('whoever watches is told once when a place is free in which he could play, 
   assert.deepEqual(after(null, open), [free])
   assert.deepEqual(after({ ...open, me: 0 }, open), [])
   assert.deepEqual(after(taken, { ...open, phase: 'playing' }), [])
+  assert.deepEqual(after(null, taken), ['All places are taken, so you watch. The host can open another one.'])
+})
+
+test('the host reads why somebody who comes can only watch, and not when a player has gone to watch', () => {
+  const said: string[] = [], { room } = roomOf(0, player(0, 'A')), closed: Seat = { ...emptySeat(1), kind: 'closed' }
+  const { m_room } = room as unknown as { m_room: Room }, sayWhoWatches = (old: Seat[], now: Seat[], me = 0): string[] => {
+    said.length = 0
+    Object.assign(room, { say: (word: string) => void said.push(word), m_said: new Map(), m_room: { ...m_room, me, seats: now } })
+    ;(room as unknown as { sayWhoWatches(old: Room): void }).sayWhoWatches({ ...m_room, me, seats: old })
+    return [...said]
+  }
+  const a = player(0, 'A'), b = { ...player(1, 'B'), id: 7 }, late = { ...b, place: SLOTS }
+  assert.deepEqual(sayWhoWatches([a, closed], [a, closed, late]), ['B can only watch: all places are taken. Open one, or choose a larger map.'])
+  assert.deepEqual(sayWhoWatches([a, b], [a, closed, late]), ['B watches.'])
+  assert.deepEqual(sayWhoWatches([a, emptySeat(1)], [a, emptySeat(1), late]), ['B watches.'])
+  assert.deepEqual(sayWhoWatches([a, closed, late], [a, closed, late]), [])
 })
 
 test('a host who starts while his map is on its way to somebody need not press again', t => {

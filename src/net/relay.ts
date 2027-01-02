@@ -235,6 +235,7 @@ export class Relay {
   }
   /** Whether somebody is missing in the match of this room whom whoever has this token could be. */
   missingFor(code: string, token: string): Missing { return this.rooms.get(code)?.room.missingFor(token) ?? '' }
+  hostsNameIn(code: string): string { return this.rooms.get(code)?.room.hostsName ?? '' }
   /** Somebody who has loaded nothing yet says that he was playing there, by this name. `address` as in open. */
   givePass(code: string, token: string, word: string): boolean { return this.rooms.get(code)?.room.givePass(token, word) ?? false }
   claim(code: string, token: string, name: string, address: string, now: number): Answer { return this.rooms.get(code)?.room.claim(token, name, address, now) ?? 'nobody' }

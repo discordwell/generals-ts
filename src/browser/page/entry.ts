@@ -1,7 +1,7 @@
 // Whether somebody gets into the room of his link, asked before anything is loaded. Hundreds may have the link of an evening, and most come too late: each of them would load the game, choose a folder and read only then that the room is
 // full, and all of it over the line of whoever hosts.
 
-import { USUAL_SLOTS } from '../../net/protocol.ts'
+import { MOST, USUAL_SLOTS } from '../../net/protocol.ts'
 import type { Entry } from '../../net/room.ts'
 import { codeOfLink, forgetLastRoom, hasSeat, knownWord, lastRoom } from './room.ts'
 
@@ -14,6 +14,15 @@ const WORDS: Readonly<Record<Entry, string>> = {
   open: '', watch: 'All places are taken. You can watch.', late: 'A match is on. You can watch it.', take: 'A match is on. You can take over the army of a computer, or watch.', full: 'This room is full. You can join here as soon as somebody leaves.', locked: 'This room is locked. Ask the host to unlock it.', none: 'This room is gone. Ask for a new link.',
 }
 const SHUT: ReadonlySet<Entry> = new Set(['full', 'locked', 'none'])
+/** 2027-01-01, the lead for the owner: the page behind a friend's link looked like everybody's, so the one line says whose room it is, in these words. The name is as the relay has it, and a stranger has written it. */
+export const invited = (name: string): string => `You are invited to ${name === '' ? 'a friend' : name}'s room.`
+function nameIn(word: string): string {
+  try {
+    return decodeURIComponent(word).slice(0, MOST.player)
+  } catch {
+    return ''
+  }
+}
 
 export class Door {
   /** One line for the start page, or ''. */
@@ -47,12 +56,12 @@ export class Door {
     const [last = ''] = this.isWanted() && codeOfLink() === '' ? (await lastRoom()).split('#') : []
     const code = codeOfLink() || last, { isStrange } = this, seat = knownWord(code)
     if (code === '' || !this.isWanted()) return this.hear('open')
-    const [answer = '', slots, missing] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { ...(seat && { headers: { seat } }), cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
+    const [answer = '', slots, missing, host = ''] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { ...(seat && { headers: { seat } }), cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
     this.isAsking = false
     if (!this.isWanted()) return
     this.isMissing = missing === 'missing' && last === ''
     if (isStrange || last !== '') this.isForMany = Number(slots) > USUAL_SLOTS
-    if (last === '') return this.hear(isStrange && answer in WORDS ? answer as Entry : 'open', true)
+    if (last === '') return isStrange && answer in WORDS ? this.hear(answer as Entry, true, invited(nameIn(host))) : this.hear('open', true)
     if (answer === 'none') forgetLastRoom()
     this.canGoBack = answer in WORDS && answer !== 'none'
     this.changed()
@@ -62,11 +71,11 @@ export class Door {
     this.isMissing = false
     this.hear('open')
   }
-  private hear(entry: Entry, isAnswer = false): void {
+  private hear(entry: Entry, isAnswer = false, invitation = ''): void {
     const { line } = this
     this.canGoBack = false
-    this.line = WORDS[entry]
     this.isShut = SHUT.has(entry)
+    this.line = [this.isShut ? '' : invitation, WORDS[entry]].filter(Boolean).join(' ')
     if (isAnswer || this.line !== line) this.changed()
   }
 }

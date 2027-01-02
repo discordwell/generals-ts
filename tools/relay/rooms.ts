@@ -127,7 +127,8 @@ export class Rooms {
     if (pass !== undefined) return relay.givePass(code, token, String(pass)) ? 'yes' : 'no'
     // Whoever sits at this machine hosts, and comes into his own rooms always.
     const entry = relay.entryOf(code)
-    return `${entry !== 'none' && this.isOwner(request) ? 'open' : entry} ${relay.slotsOf(code)} ${relay.missingFor(code, token)}`.trim()
+    const said = `${entry !== 'none' && this.isOwner(request) ? 'open' : entry} ${relay.slotsOf(code)}`, missing = relay.missingFor(code, token), host = entry === 'locked' ? '' : relay.hostsNameIn(code)
+    return [said, ...host === '' ? missing === '' ? [] : [missing] : [missing || '-', encodeURIComponent(host)]].join(' ')
   }
   /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. `played`: the folder for the matches that the program beside this relay plays. */
   keepIn(disk: Disk, played = ''): number {

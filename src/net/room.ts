@@ -1633,6 +1633,11 @@ export class RelayRoom {
   }
   /** The same while another one plays it. Not where the host has chosen Anti-maphack: there the room says whose computer it is, and that he could see everything, and it shall be nobody else's too. Where each page has worked it out until now all have had it. */
   mayFollow(token: string): boolean { return this.mayPlay(token) && (this.isMany || this.wentOverAt !== null) }
+  /** As somebody who has only the link may read it. '': he has given none, or it is hidden. */
+  get hostsName(): string {
+    const host = this.members.find(({ seat }) => seat.place === this.host)
+    return !host || this.nameless.has(host.token) || /^Player( \d+)?$/.test(host.seat.name) ? '' : host.seat.name
+  }
   get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   /** The word in hexadecimal digits, and what its window shows. It shows the whole map: so when one of those who know the word has an army himself it is late, whatever he has asked for, and it is where nobody may watch. */
   get streamed(): (Streamed & { key: string }) | null {
