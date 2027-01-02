@@ -2,6 +2,8 @@
 // gives each write into a buffer that the card still uses a whole new one (ANGLE's BufferMtl.mm).
 //
 //   node tools/cardtrial.ts [--seconds 15] [--only NAME,NAME] [--limit 4]
+//   node tools/cardtrial.ts --row 16   the net again and again, as when a game begins, and what the process that draws has in each second
+//   node tools/cardtrial.ts --shown 2880x1800      a worker that draws pictures of this size for the page, and nothing else: what those take that are on their way to the screen, for which no page has a count
 //   node tools/cardtrial.ts --net      the net that makes pictures larger, by WebGPU: with the largest picture of the game at once, and with a piece as the page gives it one
 //   node tools/cardtrial.ts --table    whether the card brings a table of whole numbers over into a larger one, as `Table::grow_on` of rust/draw/src/store.rs asks it to
 //   node tools/cardtrial.ts --battle 64 [--seconds 120]      the battle of tools/cardbattle.ts through the crate that draws, whose build has to be there: what is kept by the count of the page, and by the system
@@ -15,7 +17,7 @@ import { CardGuard, inside } from './cardguard.ts'
 import { partsOf, treeOf } from './laptop/inside.ts'
 import { built } from './rust/built.ts'
 
-const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, programs: { type: 'string', default: '0' }, net: { type: 'boolean', default: false }, table: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
+const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, programs: { type: 'string', default: '0' }, net: { type: 'boolean', default: false }, row: { type: 'string' }, shown: { type: 'string' }, table: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
 
 /** Runs in the page. Each gives back what is to be done in a picture. */
 const TRIALS = `
@@ -218,6 +220,109 @@ window.trials = {
     }
     return () => drawn(gl)
   },
+  'sheets: 8 pictures in one array of 1024 by 1024, whose levels the card makes, 45 MB by count': gl => {
+    program(gl, true)
+    large(gl, MB)
+    const points = random(1 << 16)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture())
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, gl.RGBA8, 1024, 1024, 8)
+    for (let layer = 0; layer < 8; layer++) for (let row = 0; row < 1024; row += 16) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, row, layer, 1024, 16, 1, gl.RGBA, gl.UNSIGNED_BYTE, points)
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY)
+    return () => drawn(gl)
+  },
+  'sheets: the same by a whole layer at once, packed, with its levels, 11 MB by count': gl => {
+    program(gl, true)
+    large(gl, MB)
+    const format = gl.getExtension('EXT_texture_compression_bptc')?.COMPRESSED_RGBA_BPTC_UNORM_EXT ?? gl.getExtension('WEBGL_compressed_texture_astc').COMPRESSED_RGBA_ASTC_4x4_KHR, points = new Uint8Array(1 << 20)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture())
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 11, format, 1024, 1024, 8)
+    for (let layer = 0; layer < 8; layer++) for (let level = 0, size = 1024; size > 0; level++, size >>= 1) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, layer, size, size, 1, format, points.subarray(0, 16 * Math.ceil(size / 4) ** 2))
+    return () => drawn(gl)
+  },
+  'sheets: 8 of 2880 by 1800 that are drawn into and read in each picture, 166 MB by count': gl => {
+    large(gl, MB)
+    const all = Array.from({ length: 8 }, () => {
+      const texture = gl.createTexture(), frame = gl.createFramebuffer()
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2880, 1800)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+      return { texture, frame }
+    })
+    return () => {
+      all.forEach(({ frame }, i) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+        gl.bindTexture(gl.TEXTURE_2D, all[(i + 7) % 8].texture)
+        drawn(gl)
+      })
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      drawn(gl)
+    }
+  },
+  'sheets: two depths of 2880 by 1800, 41 MB by count': gl => {
+    large(gl, MB)
+    const all = Array.from({ length: 2 }, () => {
+      const frame = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+      const texture = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH24_STENCIL8, 2880, 1800)
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.TEXTURE_2D, texture, 0)
+      return frame
+    })
+    return () => {
+      for (const frame of all) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+        gl.enable(gl.DEPTH_TEST)
+        gl.clear(gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+        drawn(gl)
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      drawn(gl)
+    }
+  },
+  'sheets: two colours and a depth of 1440 by 900 with four samples, 62 MB by count': gl => {
+    large(gl, MB)
+    const frame = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+    for (const [format, place] of [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.RGBA8, gl.COLOR_ATTACHMENT0 + 1], [gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT]]) {
+      const store = gl.createRenderbuffer()
+      gl.bindRenderbuffer(gl.RENDERBUFFER, store)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, 1440, 900)
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, store)
+    }
+    return () => {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, frame)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      drawn(gl)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame)
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
+      gl.blitFramebuffer(0, 0, 1440, 900, 0, 0, 1440, 900, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+    }
+  },
+  'sheets: a table of 2048 by 1536 times four numbers that grew by 8 MB six times, 50 MB by count': gl => {
+    large(gl, MB)
+    gl.getExtension('EXT_color_buffer_float')
+    const rows = new Uint32Array(2048 * 4 * 64), frame = gl.createFramebuffer()
+    let old = null
+    for (let high = 256; high <= 1536; high += 256) {
+      const texture = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, 2048, high)
+      if (old) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame)
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, old, 0)
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, 2048, high - 256)
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0)
+        gl.deleteTexture(old)
+      }
+      for (let row = high - 256; row < high; row += 64) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, 2048, 64, gl.RGBA_INTEGER, gl.UNSIGNED_INT, rows)
+      old = texture
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    return () => drawn(gl)
+  },
   'five times as many pictures as the screen shows': (gl, show) => { large(gl, MB); return () => { for (let i = 0; i < 4; i++) { drawn(gl); show() } drawn(gl) } },
 }
 window.begin = async (name, seconds) => {
@@ -307,6 +412,72 @@ if (options.table) {
     await page.evaluate(() => (window as unknown as { card: { device: { destroy(): void } } }).card.device.destroy())
     await new Promise(done => setTimeout(done, 4000))
     console.log(`without its device: ${guard.text}\n  ${await inside()}`)
+    guard.end()
+    await browser.close()
+  }
+} else if (options.row) {
+  const net = readFileSync(new URL('../rust/enlarge/textures.net', import.meta.url)).toString('base64'), script = await scriptOf(`import { GpuNet } from '../src/browser/page/net.ts'; Object.assign(window, { GpuNet })`)
+  const guard = new CardGuard(Number(options.limit) * 1e9, why => {
+    console.log(why)
+    process.exit(3)
+  })
+  const { browser, page } = await open(), seen: string[] = []
+  await page.route('http://localhost/', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
+  await page.goto('http://localhost/')
+  await page.addScriptTag({ content: script })
+  const watch = setInterval(() => seen.push((guard.now.graphics / 1e6).toFixed(0)), 1000)
+  const took = await page.evaluate(async ({ net, all }) => {
+    const { GpuNet } = window as unknown as { GpuNet: typeof import('../src/browser/page/net.ts').GpuNet }, card = await GpuNet.open(Uint8Array.from(atob(net), letter => letter.charCodeAt(0)).buffer)
+    if (!card) throw new Error('no WebGPU here')
+    card.rest = 0
+    const begun = performance.now(), sums = new Map<number, number>()
+    let isSame = true
+    for (let i = 0; i < all; i++) {
+      const [wide, high] = [[384, 384], [288, 384], [144, 144], [384, 208]][i % 4] as [number, number]
+      const sum = (await card.run(Uint8Array.from({ length: 4 * wide * high }, (_, i) => 128 + 90 * Math.sin((i >> 2) % wide / 9) * Math.cos((i >> 2) / wide / 13)), wide, high, 0)).reduce((sum, part) => (31 * sum + part) | 0, 0)
+      isSame &&= (sums.get(i % 4) ?? sum) === sum
+      sums.set(i % 4, sum)
+    }
+    return { took: performance.now() - begun, isSame, sums: [...sums.values()] }
+  }, { net, all: Number(options.row) })
+  clearInterval(watch)
+  console.log(`${options.row} pictures through the net in ${(took.took / 1000).toFixed(1)} s, ${took.isSame ? 'the same one comes out the same each time' : 'AND THE SAME ONE DOES NOT COME OUT THE SAME EACH TIME'} (${took.sums.join(' ')}): ${guard.text}; each second, MB, ${seen.join(' ')}\n  ${await inside()}`)
+  guard.end()
+  await browser.close()
+} else if (options.shown) {
+  const [width, height] = options.shown.split('x').map(Number) as [number, number]
+  const WORKER = `
+    onmessage = ({ data: { way, width, height, canvas } }) => {
+      const own = canvas ?? new OffscreenCanvas(width, height), gl = own.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false })
+      let n = 0
+      const step = () => {
+        gl.clearColor(n++ % 60 / 60, 0.4, 0.2, 1)
+        gl.clear(gl.COLOR_BUFFER_BIT)
+        if (way === 'bitmap') { const picture = own.transferToImageBitmap(); postMessage(picture, [picture]) }
+        requestAnimationFrame(step)
+      }
+      step()
+    }`
+  for (const way of ['nothing', 'bitmap', 'direct']) {
+    const guard = new CardGuard(Number(options.limit) * 1e9, why => {
+      console.log(why)
+      process.exit(3)
+    })
+    const browser = await chromium.launch({ channel: 'chromium', args: CARD[process.platform] ?? [] }), page = await browser.newPage({ viewport: { width: width / 2, height: height / 2 }, deviceScaleFactor: 2 })
+    await page.setContent(`<style>body { margin: 0 } canvas { width: ${width / 2}px; height: ${height / 2}px; display: block }</style><canvas width=${width} height=${height}></canvas>`)
+    await page.evaluate(({ way, width, height, source }) => {
+      if (way === 'nothing') return
+      const canvas = document.querySelector('canvas')!, worker = new Worker(URL.createObjectURL(new Blob([source])))
+      if (way === 'direct') {
+        const own = canvas.transferControlToOffscreen()
+        return worker.postMessage({ way, canvas: own }, [own])
+      }
+      const screen = canvas.getContext('bitmaprenderer')!
+      worker.onmessage = ({ data }) => screen.transferFromImageBitmap(data as ImageBitmap)
+      worker.postMessage({ way, width, height })
+    }, { way, width, height, source: WORKER })
+    await new Promise(done => setTimeout(done, 1000 * seconds))
+    console.log(`${way}, ${options.shown}, a picture has ${(4 * width * height / 1e6).toFixed(1)} MB: ${guard.text}; Chromium's own count ${await counted(browser)}\n  ${await inside()}`)
     guard.end()
     await browser.close()
   }

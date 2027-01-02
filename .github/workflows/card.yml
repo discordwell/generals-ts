@@ -26,8 +26,11 @@ jobs:
           say node tools/cardtrial.ts --seconds 20 --limit 4 --only 'as it was'
           echo "::notice title=card::$(ps -axo command | grep -c '[t]ype=gpu-process') processes that draw are left"
           say node tools/cardtrial.ts --net
+          say node tools/cardtrial.ts --row 24
+          say node tools/cardtrial.ts --shown 2880x1800
           say node tools/cardtrial.ts --battle 64 --seconds 20 --programs 80
           # A note holds four thousand letters.
           say node tools/cardtrial.ts --seconds 10 --only 'nothing but,buffer'
           say node tools/cardtrial.ts --seconds 10 --only 'kept: the same,kept: a table'
+          say node tools/cardtrial.ts --seconds 10 --only 'sheets: '
           say node tools/cardtrial.ts --seconds 10 --only 'pictures of'

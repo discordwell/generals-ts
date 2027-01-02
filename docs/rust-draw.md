@@ -132,7 +132,8 @@ says for each of these minutes what is kept and what was sent, by who made it. `
 `tools/longevening.ts` says what each of several games in one page leaves there. A branch pushed as `card` tries the battle of boxes on a Mac of GitHub's (`.github/workflows/card.yml`).
 
 The process that draws has more than the page counts. On GitHub's Mac (Chromium 161, `tools/cardtrial.ts --only kept` and `--battle 64 --programs 80`): 70 MB before anything is drawn; what is kept takes as much as the page says, packed pictures too, but
-a thousand small ones with all their levels twice as much; the largest buffer lies once more in ordinary memory, and only that one; a program takes an eighth of a megabyte. Besides, ANGLE lets go of old buffers only after 64 MB of new ones
+a thousand small ones with all their levels twice as much; the largest buffer lies once more in ordinary memory, and only that one; a depth with stencil takes twice its count, since Metal has
+none of 24 bits; a program takes an eighth of a megabyte; and of the pictures on their way to the screen there are seven or eight, 150 MB at 2880 by 1800 (`--shown`). Besides, ANGLE lets go of old buffers only after 64 MB of new ones
 (`mtl_buffer_manager.h`). Where the processor draws it is another sum: SwiftShader keeps a packed picture that has been drawn with as it is and unpacked beside it, five times as much, or nine for DXT1. `tools/cardmemory.ts --inside` says with each minute what
 Chromium itself counts there.
 
