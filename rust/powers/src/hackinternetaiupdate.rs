@@ -112,8 +112,9 @@ impl HackInternetAIUpdate {
             // While he goes out of somebody's way he neither unpacks nor hacks.
             Self::stopsCounting(w, this, w.getFrame());
         }
+        let lay = AIUpdateInterface::liesStill(w, this.up());
         let sleep = AIUpdateInterface::update(w, this.up());
-        if AIUpdateInterface::liesStill(w, this.up()) {
+        if lay && AIUpdateInterface::liesStill(w, this.up()) {
             return w.dozes(UPDATE_SLEEP_FOREVER);
         }
         // Whom something pushes just after his last step brakes in each turn until he stands: so he wakes as long as he moves.

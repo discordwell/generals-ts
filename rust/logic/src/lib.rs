@@ -37,7 +37,7 @@ use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
 use weapons::{ObjectWeapons, WeaponStoreState, isPossible};
-use world::{Class, Done, Order, PHASE_PHYSICS, Sees, World};
+use world::{Class, Difference, Done, Order, PHASE_PHYSICS, Sees, World};
 use xfer::State;
 
 fn fill() {
@@ -347,6 +347,16 @@ pub fn seen(w: &mut World) -> u64 {
         w.the::<PlayerList>().m_players.iter().for_each(|player| w[*player].m_money.countMoney().put(&mut all));
         all.iter().fold(0, |sum: u64, byte| (sum ^ *byte as u64).wrapping_mul(0x100_0000_01b3))
     })
+}
+
+/// What is another where somebody dozes: when he has his next turn; what a hacker counts, as the frame in which he is done in place of the turns until then; when he would brake, which each order to walk sets anew; and a speed that is worked
+/// out when somebody asks for it
+const MAY_DIFFER: [&str; 5] = ["nextCallFrame", "sleepTill", "framesRemaining", "donutTimer", "velMag"];
+/// In what one game is another than the same one in which nobody dozes (`World::isThorough`): in nothing, in the whole state
+pub fn partedFrom(one: &World, thorough: &World) -> Vec<Difference> {
+    let mut state = Vec::new();
+    thorough.put_state(&mut state);
+    one.differencesBut(&state, 100_000, &MAY_DIFFER).unwrap_or_default()
 }
 
 /// Somebody shows this game who has not seen it so far, since it came as the state of another machine: what was said once of the looks of a thing, and holds, is said once more.

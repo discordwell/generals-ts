@@ -5,6 +5,7 @@
 mod field;
 
 use ai::{AIUpdateInterfaceMembers, AssaultTransportAIUpdate};
+use damage::ActiveBodyMembers;
 use enums::*;
 use field::{FAST, Field, field};
 use math::basetype::Coord3D;
@@ -357,6 +358,80 @@ fn the_dead_lie_still_and_nobody_can_tell() {
         let left = each.last().unwrap().1;
         assert!(left < 50, "{left} are left");
         assert!(fewer * 5 < turns * 4, "{fewer} turns in place of {turns}")
+    }
+}
+
+/// Who dies while he turns to face something stops turning in the first turn of his death, and only then can a tank push him aside: nobody dozes before he has had it.
+#[test]
+fn who_dies_while_he_turns_is_pushed_aside() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let [asleep, awake] = [false, true].map(|isThorough| {
+            let mut f = field((FAST, steps, threads), GAME);
+            f.w.isThorough = isThorough;
+            paths::newMap(&mut f.w);
+            for (i, j) in [(0, 1), (1, 0)] {
+                f.w.the_mut::<PlayerList>().setPlayerRelationship(i, j, Relationship::ENEMIES)
+            }
+            let all: Vec<Obj> = (0..4).map(|i| f.put(b"Soldier", 1, 500.0 + 30.0 * i as Real, 500.0)).collect();
+            let tank = f.put(b"Crusher", 0, 440.0, 503.0);
+            f.w.now_nobody(|w| AIGroup_groupMoveToPosition(w, &[tank], &Coord3D { x: 900.0, y: 503.0, z: 0.0 }, false, PLAYER));
+            for it in &all {
+                f.w.now(*it, |w| {
+                    let ai = w.mine(w[*it].m_ai.unwrap());
+                    AIUpdateInterface::aiFacePosition(w, ai, &Coord3D { x: 300.0, y: 500.0, z: 0.0 }, CommandSourceType::CMD_FROM_AI)
+                })
+            }
+            (0..steps / 6).for_each(|_| logic::update(&mut f.w));
+            let turns = |it: &&Obj| f.w[f.w[**it].m_ai.unwrap()].m_locomotorGoalType == AIUpdateInterface_LocoGoalType::ANGLE;
+            assert!(
+                all.iter().filter(turns).count() > 1,
+                "nobody turns: {:?}",
+                all.iter().map(|it| f.w[f.w[*it].m_ai.unwrap()].m_locomotorGoalType).collect::<Vec<_>>()
+            );
+            for it in &all {
+                f.w.now(*it, |w| Object_kill(w, *it))
+            }
+            let before: Vec<Coord3D> = all.iter().map(|it| *f.w[*it].getPosition()).collect();
+            let mut frames = Vec::new();
+            let mut pushed = 0;
+            for _ in 0..3 * steps {
+                logic::update(&mut f.w);
+                let far = |(it, before): (&Obj, &Coord3D)| f.w.isThere(*it) && (f.w[*it].getPosition().x - before.x).abs() > 1.0;
+                pushed = all.iter().zip(&before).filter(|it| far(*it)).count().max(pushed);
+                frames.push(logic::seen(&mut f.w))
+            }
+            assert!(pushed > 1, "{pushed} were pushed");
+            frames
+        });
+        assert!(asleep == awake, "{steps} steps a second: another game from step {:?} on", asleep.iter().zip(&awake).position(|(a, b)| a != b))
+    }
+}
+
+/// An upgrade gives all tanks of a player more health, and wrecks too: one that lies still is dead again in the next step, as in the original, and nobody goes on shooting at it.
+#[test]
+fn who_is_dead_stays_dead_when_he_is_given_health() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let [asleep, awake] = [false, true].map(|isThorough| {
+            let mut f = field((FAST, steps, threads), GAME);
+            f.w.isThorough = isThorough;
+            let it = f.put(b"Soldier", 1, 500.0, 500.0);
+            (0..steps).for_each(|_| logic::update(&mut f.w));
+            f.w.now(it, |w| Object_kill(w, it));
+            let mut frames = Vec::new();
+            for step in 0..steps {
+                if step == steps / 2 {
+                    f.w.now(it, |w| {
+                        let body = Object::getActiveBody(w, it).unwrap();
+                        ActiveBody::setMaxHealth(w, it, body, 200.0, MaxHealthChangeType::FULLY_HEAL)
+                    })
+                }
+                logic::update(&mut f.w);
+                frames.push((logic::seen(&mut f.w), f.w[it].isEffectivelyDead()))
+            }
+            frames
+        });
+        assert_eq!(asleep, awake, "{steps} steps a second");
+        assert!(asleep.iter().filter(|(_, isDead)| !isDead).count() <= 1 && asleep.last().unwrap().1, "{steps} steps a second: {asleep:?}")
     }
 }
 

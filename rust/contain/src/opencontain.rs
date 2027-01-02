@@ -168,7 +168,8 @@ impl OpenContain {
         // we need to monitor changes in the art and position
         Self::monitorConditionChanges(w, this);
         let me = w.me();
-        if w[this].m_doorCloseCountdown != 0 {
+        let isDoorOpen = w[this].m_doorCloseCountdown != 0;
+        if isDoorOpen {
             // for now, OpenContain assumes at most one door
             w[this].m_doorCloseCountdown -= 1;
             if w[this].m_doorCloseCountdown == 0 {
@@ -186,8 +187,8 @@ impl OpenContain {
             });
             return UPDATE_SLEEP_NONE;
         }
-        // Nobody is inside or comes, no door is open, and the model is the one that it knows: that is so until somebody comes or its object looks another way.
-        if w[this].m_doorCloseCountdown == 0 && w[this].m_containList.is_empty() { w.dozesBeside(UPDATE_SLEEP_FOREVER) } else { UPDATE_SLEEP_NONE }
+        // Nobody is inside or comes, no door is open, and the model is the one that it knows: that is so until somebody comes or its object looks another way. In the turn in which it shuts the door it does not know that yet.
+        if !isDoorOpen && w[this].m_containList.is_empty() { w.dozesBeside(UPDATE_SLEEP_FOREVER) } else { UPDATE_SLEEP_NONE }
     }
     /// Check to see if our internal knowledge of the artwork matches the current state of the model being displayed. When changes occur (a new damage state) we will want to redeploy all our occupants to be at new fire points that
     /// are reflected in the new artwork

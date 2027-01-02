@@ -210,7 +210,14 @@ impl ActiveBody {
             evaluateVisualCondition(&mut w[obj].m_modelCondition, state)
         }
         // mark the bit according to our health. (if our AI is dead but our health improves, it will still re-flag this bit in the AIDeadState every frame.)
-        w[obj].setEffectivelyDead(isDead)
+        let hasRisen = !isDead && w[obj].isEffectivelyDead();
+        w[obj].setEffectivelyDead(isDead);
+        // That one dozes when he lies still.
+        if let Some(ai) = w[obj].m_ai.filter(|_| hasRisen) {
+            let mut him = w.be(obj);
+            let ai = him.mine(ai);
+            him.rouse(ai)
+        }
     }
 
     /// A closed fault: the heat of a microwave tank cooks soldiers. Of a building with men it hurt the walls a little, and all the men through them.

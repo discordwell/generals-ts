@@ -85,8 +85,10 @@ impl AIUpdateInterface {
         loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         update: Some(|w, this| {
             let this = this.cast();
+            let lay = Self::liesStill(w, this);
             let sleep = Self::update(w, this);
-            if Self::liesStill(w, this) { w.dozes(UPDATE_SLEEP_FOREVER) } else { sleep }
+            // This turn has left him as he was, and so would each further one. In the first one after his death he still has to forget where he was going or turning.
+            if lay && Self::liesStill(w, this) { w.dozes(UPDATE_SLEEP_FOREVER) } else { sleep }
         }),
         phase: Some(world::PHASE_INITIAL),
         // who is held in a building goes on

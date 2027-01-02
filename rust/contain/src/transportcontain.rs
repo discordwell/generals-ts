@@ -128,7 +128,9 @@ impl TransportContain {
         if !w[this].m_payloadCreated {
             w.then(rank::MAKE, me, move |w| Self::createPayload(w, this.idx()))
         }
-        if data::<TransportContainModuleData>(w, this.idx()).m_healthRegen != 0.0 {
+        // An empty one leaves no deed, which would do nothing and still give whoever does something behind it other random numbers: when it dozes there is none.
+        let heals = data::<TransportContainModuleData>(w, this.idx()).m_healthRegen != 0.0;
+        if heals && !Contain::getContainedItemsList(w, this.up().idx()).is_empty() {
             w.then(rank::DAMAGE, me, move |w| Self::healRiders(w, this.idx()))
         }
         OpenContain::update(w, this.up()) // extend

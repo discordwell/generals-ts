@@ -633,11 +633,15 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
                     }
                 }
             }
-            if let Some(fourth) = &mut fourth
-                && logic::seen(&mut fourth.world) != logic::seen(&mut first.world)
-            {
-                println!("{seed}: step {step}, another one when nobody dozes");
-                return Err("PARTED");
+            if let Some(fourth) = &mut fourth {
+                // To hold all of it against the other one takes as long as many steps.
+                let isAnother = logic::seen(&mut fourth.world) != logic::seen(&mut first.world);
+                let parted = if isAnother || step % 300 == 0 { logic::partedFrom(&first.world, &fourth.world) } else { Vec::new() };
+                if isAnother || !parted.is_empty() {
+                    println!("{seed}: step {step}, another one when nobody dozes:");
+                    parted.iter().take(12).for_each(|it| println!("  {} {}: {}: {} and {}", it.part, it.whose, it.field, it.mine, it.its));
+                    return Err("PARTED");
+                }
             }
             let sum = first.sum();
             for (other, what) in [(&second, "with four threads, from the end"), (&third, "from the state of the first")] {

@@ -58,6 +58,47 @@ Object House
   End
 End
 ";
+const HEALERS: &str = "
+Object Ambulance
+  KindOf = VEHICLE SELECTABLE TRANSPORT
+  VisionRange = 100
+  Geometry = BOX
+  GeometryMajorRadius = 15
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 300
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = TransportContain ModuleTag_04
+    Slots = 3
+    AllowInsideKindOf = INFANTRY
+    HealthRegen%PerSec = 25
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Hospital
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 200
+  Geometry = BOX
+  GeometryMajorRadius = 30
+  GeometryMinorRadius = 20
+  GeometryHeight = 20
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = HealContain ModuleTag_02
+    ContainMax = 10
+    AllowInsideKindOf = INFANTRY
+    TimeForFullHeal = 2000
+  End
+End
+";
 const CAVES: &str = "
 GameData
   MaxTunnelCapacity = 10
@@ -111,6 +152,24 @@ fn nobody_can_tell_that_an_empty_house_dozes() {
             assert!(logic::seen(&mut asleep.0.w) == logic::seen(&mut awake.0.w), "{steps} steps a second, step {step}")
         }
         assert!(both.iter_mut().all(|(f, [house, _], ..)| f.w.ask(|w| inside(w, *house)) == 4))
+    }
+}
+
+/// Who has nothing to do leaves no deed, also when he is given each of his turns: one that does nothing is still counted, and whoever does something of the same rank behind it gets other random numbers than where the first one dozes.
+#[test]
+fn who_has_nothing_to_do_leaves_no_deed() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let mut f = field((FAST, steps, threads), &format!("{THINGS}{HEALERS}"));
+        f.w.isThorough = true;
+        paths::newMap(&mut f.w);
+        for (i, name) in [&b"House"[..], b"Ambulance", b"Hospital"].into_iter().enumerate() {
+            f.put(name, 1, 400.0 + 200.0 * i as Real, 600.0);
+        }
+        (0..2 * steps).for_each(|_| logic::update(&mut f.w));
+        f.w.watch_it(true);
+        (0..2 * steps).for_each(|_| logic::update(&mut f.w));
+        let deeds = f.w.watch.take().unwrap().deeds;
+        assert!(deeds.values().all(|(alone, told)| alone + told == 0), "{steps} steps a second, by batch and rank: {deeds:?}")
     }
 }
 

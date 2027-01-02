@@ -216,9 +216,7 @@ fn compare(worlds: [World; 2], from: u32, last: u32, late: u32, areDozing: bool)
                 // All that there is every ten seconds of thirty frames, and what can be seen in each step
                 let (isSame, isWhole) = (logic::seen(&mut one) == logic::seen(&mut other), one.frame % 300 == 0);
                 if one.frame >= from && (!isSame || isWhole) {
-                    let mut state = Vec::new();
-                    other.put_state(&mut state);
-                    let all = one.differencesBut(&state, 100_000, &MAY_DIFFER).unwrap_or_default();
+                    let all = logic::partedFrom(&one, &other);
                     if !isSame || !all.is_empty() {
                         let (mine, its) = (looks(&mut one), looks(&mut other));
                         let differ = mine.iter().zip(&its).filter(|(a, b)| a != b).take(8);
@@ -245,9 +243,6 @@ fn compare(worlds: [World; 2], from: u32, last: u32, late: u32, areDozing: bool)
         }
     })
 }
-/// What is another where somebody dozes: when he has his next turn; what a hacker counts, as the frame in which he is done in place of the turns until then; when he would brake, which each order to walk sets anew; and a speed that is worked
-/// out when somebody asks for it
-const MAY_DIFFER: [&str; 5] = ["nextCallFrame", "sleepTill", "framesRemaining", "donutTimer", "velMag"];
 /// How each thing looks, in words
 fn looks(w: &mut World) -> Vec<String> {
     w.ask(|w| {
