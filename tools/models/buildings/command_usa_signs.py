@@ -1,8 +1,7 @@
 # America's command center for three of its generals: our house (command_usa.py) with one word more. Each has a large sign painted on the yard before the hangar, flat, since bulldozers drive over it, and a small landmark at the far corner of the yard, where it hides nothing of the sign.
-# A sign is one bold shape filled with the army's colour, with a dark edge and one pale mark, or from where one plays it is a grey plate. The shapes are made up here and are nobody's: `wing`, an aircraft from above; `beam`, a lozenge with a ray that bursts in its middle; `star`, a star of eight unlike points.
+# A sign is one bold shape filled with the army's colour, with a dark edge and one pale mark, or from where one plays it is a grey plate. The shapes are made up here and are nobody's: `wing`, an aircraft from above; `beam`, a pointed kite with a black beam right across it, from edge to edge, that bursts in its middle; `star`, a star of eight unlike points.
 from buildings import command_usa
 from buildings.command_usa import *
-from buildings.patriot_parts import torn
 
 LETTER = {'wing': 'a', 'beam': 'l', 'star': 's'}
 STATES = {who + end: (who, form) for who in LETTER for end, form in (('', 'whole'), ('_damaged', 'damaged'), ('_ruin', 'ruin'))}
@@ -19,23 +18,28 @@ def tinted(c, m):
 # ---------------------------------------------------------------- signs: ahead (into the hangar, which is up on the screen) and to the side, 0 in the middle
 both = lambda half: half + [(u, -v) for u, v in half[::-1] if v]
 JET = both([(13.6, 0), (12.3, .8), (9.4, 1.5), (5.6, 2.1), (3.6, 3.), (-3.4, 9.9), (-6.6, 10.), (-5.4, 3.5), (-7.8, 3.3), (-11.4, 6.9), (-13.4, 6.8), (-12.2, 2.1), (-13.4, 1.3), (-12.8, 0)])
-LOZENGE = both([(11.6, 0), (10.8, 1.2), (1.1, 9.1), (-1.1, 9.1), (-10.8, 1.2), (-11.6, 0)])
+KITE = both([(13.2, 0), (-4.2, 10.3), (-11.4, 0)])
 BURST = [(r * 1.04 * math.cos(t), r * .98 * math.sin(t)) for r, t in zip((16.2, 11.2, 15.6, 11., 14.4, 11, 15.6, 11.2) * 2, np.radians(np.arange(16) * 22.5))]
 def canopy(u, v, more=0.): return step(.1, -.1, np.hypot((u - 6.4) / (2.5 + more), v / (.95 + more)) - 1)
-def ray(u, v, more=0.):
-    """A straight ray that ends in a flash of eight thin points"""
-    u = u - 2.6; out = np.maximum(np.abs(v) - .62, np.maximum(u, -12 - u))
-    for k in range(8): t = math.radians(45 * k); x, y, long = u * math.cos(t) + v * math.sin(t), np.abs(v * math.cos(t) - u * math.sin(t)), (3.1, 4.3)[k % 2]; out = np.minimum(out, np.maximum(-x, y - .78 * (1 - x / long)))
-    return step(.1 + more, more - .1, out)
+def beam_(c, u, v):
+    """Black and broad, from one edge to the other, a little aslant, with a pale core; in the middle it bursts into short points"""
+    t = math.radians(18); x, y = (u + 2.2) * math.cos(t) - v * math.sin(t), v * math.cos(t) + (u + 2.2) * math.sin(t); out = np.abs(x) - 1.45
+    for k in range(8): a = math.radians(45 * k + 22.5); p, q, long = y * math.cos(a) + x * math.sin(a), np.abs(x * math.cos(a) - y * math.sin(a)), (4.9, 6.1)[k % 2]; out = np.minimum(out, np.maximum(-p, q - 1.75 * (1 - p / long)))
+    c.lay(step(.12, -.12, out), BLACK); c.lay(step(.1, -.1, np.minimum(np.abs(x) - .5, np.hypot(x, y) - 1.5)), PALE)
+def marked(mark): return lambda c, u, v: (c.lay(.9 * mark(u, v, .45), BLACK), c.lay(.97 * mark(u, v), PALE))
 def spark(u, v, more=0.): return step(.05, -.05, np.sqrt(np.abs(u) / 1.1) + np.sqrt(np.abs(v)) - 2.6 - .3 * more)
-SIGN = {'wing': (JET, canopy), 'beam': (LOZENGE, ray), 'star': (BURST, spark)}
+SIGN = {'wing': (JET, marked(canopy)), 'beam': (KITE, beam_), 'star': (BURST, marked(spark))}
+# It stays whole when the yard is hit, as one has to see whose base it was: what struck there has struck beside it
+CRATERS_ = CRATERS | {'damaged': [(34.6, 56.8, 4.6), (38.4, 23.4, 2.4), (38, 47.8, 2.1), (48.6, 7.4, 1.5)], 'ruin': [(33.6, 57.2, 5.2), (37.6, 21.8, 3.5), (37.6, 48.2, 2.7), (49.2, 9.4, 1.9), (10, 50.5, 1.7)]}
+FIRES_ = FIRES | {'ruin': [f for f in FIRES['ruin'] if f[:2] != (12, 38)] + [(0, 47, 1, 5, 1)]}
 
 def ground_sign(b, who, form):
-    """A thin plate of that outline on the yard, so its edge is sharp from any distance; where a shell has hit the yard it is torn away"""
-    shape, mark = SIGN[who]; M = put((*AT, 1.36)); shape = [(-u, v) for u, v in shape]; first = len(b.pieces)
-    def skin(c): u, v = AT[0] - c.x, c.y - AT[1]; army(c); worn = step(.56, .8, cloud(c.P, .5, 11, 3)); c.lay(.25 * worn, SAND); c.lay(.9 * mark(u, v, .45), BLACK); c.lay(.97 * mark(u, v), PALE); c.lay(.97 * step(1.05, .85, c.edge), BLACK); c.lay(.3 * np.maximum(band(-4.9, -2.9, v, .5), band(2.9, 4.9, v, .5)) * cloud(c.P, .3, 5, 2), BLACK); c.edge = c.edge * 0 + 9; c.lies -= .6
-    b.add([panel(M, shape), rim(M, shape, .4)], skin, fine=1.6); near = [(x, y, 1.3, r * 1.05) for x, y, r in CRATERS[form] if math.hypot(x - AT[0], y - AT[1]) < 15 + r]
-    if near: torn(b, first, near, 1.6); b.pieces[first:] = [setattr(p, 'paint', skin) or p for p in b.pieces[first:]]          # without the pale edge that broken concrete has
+    """A thin plate of that outline on the yard, so its edge is sharp from any distance. Hit, it has a scratch or two and dust on it, no more"""
+    shape, mark = SIGN[who]; M = put((*AT, 1.36)); shape = [(-u, v) for u, v in shape]
+    def skin(c):
+        u, v = AT[0] - c.x, c.y - AT[1]; army(c); worn = step(.56, .8, cloud(c.P, .5, 11, 3)); c.lay(.25 * worn, SAND); mark(c, u, v); c.lay(.97 * step(1.05, .85, c.edge), BLACK); c.lay(.3 * np.maximum(band(-4.9, -2.9, v, .5), band(2.9, 4.9, v, .5)) * cloud(c.P, .3, 5, 2), BLACK); c.edge = c.edge * 0 + 9; c.lies -= .6
+        if form != 'whole': k = (.3 if form == 'damaged' else .45) * step(.54, .7, cloud(c.P, .22, 15, 3)); c.lay(k, rgb(72, 62, 50)); c.lay(.7 * step(.2, .1, np.abs(v - .5 * u - 4.4 + .5 * np.sin(u))) * band(-7, 2, u, .5), SAND * .8)
+    b.add([panel(M, shape), rim(M, shape, .4)], skin, fine=1.6)
 
 # ---------------------------------------------------------------- landmarks, on one foot of concrete
 def windsock(b, lean):
@@ -56,8 +60,8 @@ def rack(b, lean):
 LANDMARK = {'wing': windsock, 'beam': lamp, 'star': rack}
 
 def make(state='wing'):
-    who, form = STATES[state]; b = command_usa.make(form); b.without.append(BONE[who]); since = len(b.pieces); ground_sign(b, who, form); b.on('body')
+    who, form = STATES[state]; held = command_usa.CRATERS, command_usa.FIRES; command_usa.CRATERS, command_usa.FIRES = CRATERS_, FIRES_; b = command_usa.make(form); command_usa.CRATERS, command_usa.FIRES = held; b.without.append(BONE[who]); ground_sign(b, who, form); b.pieces[-1].paint = frosted(b.pieces[-1].paint); since = len(b.pieces); b.on('body')
     b.stack([(CORNER[0] + x, CORNER[1] + y) for x, y in box(-4.6, 4.6, -4.6, 4.6)], [(-1, 0), (1.9, .5)], concrete(SAND * 1.03, None, 2))
     LANDMARK[who](b, put((*CORNER, 1.9), turned(*{'whole': (('x', 0),), 'damaged': (('x', -13), ('y', 8)), 'ruin': (('x', -34), ('y', 21))}[form]))); b.on('body')
-    for p in b.pieces[since:]: p.paint = frosted(p.paint) if form == 'whole' else scorched(frosted(p.paint), FIRES[form], *((.55, .3) if form == 'damaged' else (.56, .26)))
+    for p in b.pieces[since:]: p.paint = frosted(p.paint) if form == 'whole' else scorched(frosted(p.paint), FIRES_[form], *((.55, .3) if form == 'damaged' else (.56, .26)))
     return b

@@ -183,12 +183,12 @@ def ridge(b, o, paint, z=-.2, past=.7, gap=None, n=1, bends=()):
     x = sorted({*np.linspace(o.x[0] - past, o.x[1] + past, n + 1), *bends, *(gap or ())}); at = lambda q: (q, o.y, o.at(1, (q - o.x[0]) / (o.x[1] - o.x[0]), 1, z)[2])
     for a, e in zip(x, x[1:]):
         if not (gap and gap[0] <= (a + e) / 2 <= gap[1]): b.bar(at(a), at(e), [(-.95, 0), (.95, 0), (.75, 1.1), (-.75, 1.1)], paint, w=.2 if n == 1 else .1)
-def gable_roof(b, o, paint=None, edge=None, n=13, rows=6, at=None, **k):
-    """Tiles on both slopes, a board along the eaves and the ends. at: the columns of its net, 0 to 1 along the ridge, closer where it is torn."""
+def gable_roof(b, o, paint=None, edge=None, n=13, rows=6, at=None, hang=1., **k):
+    """Tiles on both slopes, a board along the eaves and the ends. at: the columns of its net, 0 to 1 along the ridge, closer where it is torn. hang: how far the board along the eaves hangs down; it hides the wall from above."""
     edge = edge if edge is not None else HIP
     for s in (1, -1):
         u, v = np.linspace(0, 1, n) if at is None else np.asarray(at), np.linspace(0, 1, rows); b.add(sheet_up(o.at(s, u[None], v[:, None])), o.slope(s, paint or tiled()), **k)
-        low = [o.at(s, u, q, h) for q, h in ((-.012, -1.), (-.02, .3), (.075, .5), (.08, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, len(u), 3))) for p, q, w in zip(low, low[1:], (V(0, s, 0), V(0, 0, 1.), V(0, -s, 0)))], edge, fine=.7)
+        low = [o.at(s, u, q, h) for q, h in ((-.012, -hang), (-.02, .3), (.075, .5), (.08, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, len(u), 3))) for p, q, w in zip(low, low[1:], (V(0, s, 0), V(0, 0, 1.), V(0, -s, 0)))], edge, fine=.7)
         for e, out in ((0, -1), (1, 1)):                                  # the board along the slope at each end
             long = o.x[1] - o.x[0]; line = [o.at(s, e + out * d / long, v, h) for d, h in ((.25, -1.3), (.3, .45), (-1.5, .5), (-1.6, .1))]; b.add([grid(np.stack([p, q]), np.broadcast_to(w, (2, rows, 3))) for p, q, w in zip(line, line[1:], (V(out, 0, 0), V(0, 0, 1.), V(-out, 0, 0)))], edge, fine=.7)
 def horn(b, a, out, long=4.2, high=3., wide=.95, paint=None):
