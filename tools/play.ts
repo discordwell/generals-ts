@@ -102,6 +102,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
   isByHand?: boolean
+  /** The page gets the folder as a player chooses it, and reads the files itself. Without it Chromium's gets them from the server of the tools, as with the download: for whoever measures what reading costs. */
+  isFolderChosen?: boolean
   /** By hand alone: Graphics in the settings of the start page. */
   graphics?: Settings['graphics'] | undefined
   /** The link of a room, or the page, from a server that is there already (tools/page.ts, or the download), with its ticket behind the #. */
@@ -396,8 +398,8 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: late }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, kept, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs), kept && resolve(kept))
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isFolderChosen = browser !== 'chromium', isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, kept, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, isFolderChosen ? null : resolve(games), maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs), kept && resolve(kept))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
@@ -458,11 +460,11 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   const begun = page.waitForEvent('worker')
   if (isByHand || more.isCardIdle) await page.addInitScript(more.isCardIdle ? () => void Object.assign(window, { hasEyes: true, isBlind: true }) : () => void Object.assign(window, { hasEyes: true }))
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
-  if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
+  if (!isFolderChosen && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
     // Behind a player's own link stands his place in the room, or the word for a machine, which says nothing of files.
-    const isOwn = /^(seat|pass)=/.test(ticket), hasGames = browser === 'chromium' && ticket !== '' && !isOwn
+    const isOwn = /^(seat|pass)=/.test(ticket), hasGames = !isFolderChosen && ticket !== '' && !isOwn
     await page.goto(`${address}${!link ? '' : hasGames || isOwn ? `#${ticket}` : more.isGenerals ? '#generals' : ''}`) // The link of a room says it when its game is the first one.
     if (!hasGames || !link) await page.locator('#folder').setInputFiles(resolve(games))
     const play = page.locator(more.isGenerals ? '#first' : '#play')

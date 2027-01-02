@@ -95,3 +95,33 @@ export function mapsOf(id: number): MapKind[] {
   for (const map of all.values()) map.shared = Math.max(0, map.shared - map.private)
   return [...all.values()].sort((a, b) => b.private + b.shared + b.swapped - a.private - a.shared - a.swapped)
 }
+
+const GIGA = 2 ** 30
+/**
+ * Bytes that a page's process has here, by what it has them for: Chromium gives its maps names. The objects of all workers lie in the first four gigabytes of V8's sandbox. Each memory of WebAssembly has eight gigabytes of addresses for
+ * itself, of which the part behind it is closed: "program" and a number that stays as long as it is there. Behind the objects lie the buffers, and outside of it is what the browser has for itself.
+ */
+export function sharesOf(id: number): Map<string, number> {
+  let text = ''
+  try {
+    text = readFileSync(`/proc/${id}/smaps`, 'utf8')
+  } catch {
+    return new Map()
+  }
+  const maps: { from: number; to: number; rights: string; name: string; bytes: number }[] = []
+  for (const line of text.split('\n')) {
+    const head = /^([\da-f]+)-([\da-f]+) (\S+) \S+ \S+ \d+\s*(.*)$/.exec(line), here = /^(?:Pss|SwapPss):\s+(\d+) kB/.exec(line)
+    if (head) maps.push({ from: parseInt(head[1]!, 16), to: parseInt(head[2]!, 16), rights: head[3]!, name: head[4]!, bytes: 0 })
+    else if (here) maps.at(-1)!.bytes += 1024 * Number(here[1])
+  }
+  const SANDBOX = '[anon:v8-sandbox]', closed = '---p', first = maps.find(({ name, rights }) => name === SANDBOX && rights !== closed)?.from ?? 0, begin = first - first % (4 * GIGA)
+  const shares = new Map<string, number>()
+  for (const [at, { from, to, rights, name, bytes }] of maps.entries()) {
+    if (bytes === 0) continue
+    const next = maps[at + 1], isProgram = name === SANDBOX && from >= begin + 4 * GIGA && next?.from === to && next.rights === closed && next.to - from > 7 * GIGA
+    const what = isProgram ? `program ${Math.round((from - begin) / GIGA)}` : name === SANDBOX && from < begin + 4 * GIGA ? 'objects' : first > 0 && from >= begin && from < begin + 1024 * GIGA ? 'buffers'
+      : name === '[anon:partition_alloc]' || name === '[heap]' ? "the browser's own" : /chrom|headless/i.test(name) ? "the browser's program" : rights.includes('x') ? 'code' : name.includes('shared') || rights.endsWith('s') ? 'shared' : 'other'
+    shares.set(what, (shares.get(what) ?? 0) + bytes)
+  }
+  return shares
+}
