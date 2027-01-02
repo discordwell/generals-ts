@@ -47,8 +47,8 @@ M1: AMD EPYC ..., 8 at 4.3 GHz, 32 MB cache; 33 GB; Debian GNU/Linux 13 (trixie)
 ```
 
 - **What is taken away** is what Linux calls "steal": whoever rents the machine out has given the same processors to others too. A match makes sixty steps a second, all threads do each of them together, some thirty parts of it, and each part waits for the last one. So it stands still where a single processor is gone for some milliseconds. More than 2 % is a NO.
-- **How quick it is** it finds out with a battle of 10,000 units between 64 armies, on one thread and on all (`host curve` in rust/host). That is as much as the fullest minutes of a match of sixty-four hard computers. Where sixty steps a second are too many a match goes on as fast with thirty. It is a NO where those fill more than 90 % of the time. A processor with 4.3 GHz of which nothing is taken away comes to some 65 to 75 %.
-- It takes about a minute, in which all its processors work, so it is not for a machine on which somebody plays. It refuses one that is among the four.
+- **How quick it is** it finds out with a battle of 10,000 units between 64 armies, on one thread and on all (`host curve` in rust/host). That is as much as the fullest minutes of a match of sixty-four hard computers. Where sixty steps a second are too many a match goes on as fast with thirty. It is a NO where those fill more than 90 % of the time. A processor with 4.3 GHz of which nothing is taken away comes to some 65 to 75 %. The clock alone says little: one rented machine that gave 4.2 GHz, with 3 to 8 % taken away, was not half as quick, probably since somebody else worked on the other half of each of its processors, of which nobody is told.
+- It takes a minute, or two where it is slow, in which all its processors work, so it is not for a machine on which somebody plays. It refuses one that is among the four.
 
 ## The page beside the host
 

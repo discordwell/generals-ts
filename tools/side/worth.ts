@@ -3,7 +3,7 @@
 import { on } from './there.ts'
 
 /** A battle that is as much for the rules as the fullest minutes of a match of sixty-four: `host curve` in rust/host. */
-const BATTLE = 'people=0 computers=64 level=H seed=7 totals=10000 second=10 lasts=5 rounds=1'
+const BATTLE = 'people=0 computers=64 level=H seed=7 totals=10000 second=10 lasts=3 rounds=1'
 /** So many milliseconds a step of it takes one thread of a processor with 4.3 GHz of which nothing is taken away (1 January 2027). */
 const OURS = 53
 /** A match makes sixty steps a second, or thirty when those fill more than it has, and they take the rules so much less: TWICE in rust/host/src/rate.rs. */
