@@ -1,4 +1,4 @@
-//! Not in the original: the numbers by which a computer player of the level Brutal plays, in one place. They are out of some thousand battles against Hard on five maps for two, with each of the three sides (judge/levels.ts). Minutes and
+//! Not in the original: the numbers by which a computer player of the level Brutal plays, in one place. They are out of some ten thousand battles against Hard on maps for two, with each of the three sides, in which each number was drawn by chance out of two (judge/levels.ts). Minutes and
 //! seconds are those of the game, whatever number of steps a second it has; what is in money is by what things cost.
 
 use std::cell::Cell;
@@ -24,13 +24,13 @@ ways! {
     /// With less at home than so many times what an enemy has there, all money goes into soldiers.
     ALARM = 2.6;
     /// An armor is worth so many times what it would have kept away in the last minutes. 0: what has hurt its soldiers does not count
-    ARMORS = 0.0;
+    ARMORS = 1.0;
     /// The share of its money for soldiers and guns
     ARMY = 2.0;
     /// So much more with each minute
     ARMY_LATER = 0.5;
     /// Minutes until it wants a second barracks, when the first is always at work
-    BARRACKS = 0.3;
+    BARRACKS = 5.0;
     /// The share for factories and what lets them train more
     BASE = 0.3;
     /// It meets whoever comes in the open when it has so many times what he has, and beside its guns otherwise.
@@ -44,7 +44,7 @@ ways! {
     /// The most of them in the first minutes
     CENTERS_EARLY = 2.0;
     /// So much at most may somebody who gathers cost if there is to be one more at each supply center
-    CHEAP = 10000.0;
+    CHEAP = 400.0;
     /// He who keeps his distance (crews.rs) reckons with it that the others come nearer at this share of their speed at least. They can turn.
     CHASE = 0.0;
     /// Who is out comes home with less than so many times what stands against him.
@@ -70,7 +70,7 @@ ways! {
     /// The most of those who find what hides, when it looks for the last ones of somebody. 0: it trains none, and forgets a house that hides again.
     FINDERS = 0.0;
     /// Minutes until the first factory for vehicles
-    FIRST_FACTORY = 1.5;
+    FIRST_FACTORY = 0.9;
     /// What a flame thrower on wheels achieves against what its numbers say
     FLAMES = 0.5;
     /// Who builds or gathers flees from an enemy who is so near.
@@ -92,7 +92,7 @@ ways! {
     /// Minutes until the first of them
     HACKERS_FROM = 5.0;
     /// How many times more a house out of which men shoot is worth among guns than what it shoots by itself. 0: as it shoots
-    HOUSES = 0.0;
+    HOUSES = 3.0;
     /// Above 0: who reaches farther than those before him and is faster keeps his distance.
     HAND = 0.0;
     /// The most orders to a group of them in a second
@@ -110,7 +110,7 @@ ways! {
     /// With less than this share of its health a vehicle lets everybody out, and who keeps his distance stays behind the others.
     LAST = 0.3;
     /// Above 0: who is told to go home leaves first what he is at. Without it he goes for twenty seconds and then turns round.
-    LEAVES = 0.0;
+    LEAVES = 1.0;
     /// Above 0: who can lock his weapon on to a vehicle does so.
     LOCK = 1.0;
     /// So much farther than others has he to reach who keeps his distance from them.
@@ -142,7 +142,7 @@ ways! {
     /// Minutes until it wants more than the first supply centers
     MORE_CENTERS = 4.0;
     /// The most guns
-    MOST_GUARDS = 4.0;
+    MOST_GUARDS = 8.0;
     /// Seconds in which what somebody has taken from it fades
     MOURNS = 150.0;
     /// Another way has to bring so much more in a second than the one on which a group is, or it gets no order.
@@ -168,7 +168,7 @@ ways! {
     /// Minutes until the first
     RAIDS_FROM = 2.0;
     /// Where its soldiers wait: this share of the way to the edge of its base
-    RALLY = 0.5;
+    RALLY = 1.3;
     /// What a vehicle that fires fast achieves against what its numbers say
     RAPID = 3.0;
     /// A vehicle counts for so many, where it can be repaired.
@@ -212,7 +212,7 @@ ways! {
     /// Soldiers that it is wise to have for each minute after WISE_FROM, in money
     WISE = 1800.0;
     /// Until this minute nobody comes, and it buys nothing but what earns.
-    WISE_FROM = 1.3;
+    WISE_FROM = 2.0;
 }
 type Numbers = [f32; NAMES.len()];
 
@@ -232,23 +232,43 @@ impl Manner {
         TRIED[self as usize].get().unwrap_or([&BRUTAL, &WAITS, &PRESSES][self as usize])
     }
 }
-const WAITS: Numbers = but(&[
-    (Way::HOLD, 12.0),
-    (Way::SMALLEST_ATTACK, 12000.0),
-    (Way::CAUTION, 1.3),
-    (Way::COURAGE, 0.6),
-    (Way::PATIENCE, 60.0),
-    (Way::GUARDS_FROM, 2.0),
-    (Way::GUARDS, 1.0),
-    (Way::MOST_GUARDS, 8.0),
-    (Way::MORE_CENTERS, 3.0),
-    (Way::CENTERS, 6.0),
-]);
-const PRESSES: Numbers =
-    but(&[(Way::SMALLEST_ATTACK, 1000.0), (Way::CAUTION, 0.0), (Way::COURAGE, 0.0), (Way::PATIENCE, 0.0), (Way::GUARDS, 0.0), (Way::WISE_FROM, 0.7)]);
+/// By these numbers Brutal played when the two were made. They stay: whoever measures by them asks the same as before.
+const AS_THEN: [(Way, f32); 9] = [
+    (Way::LEAVES, 0.0),
+    (Way::HOUSES, 0.0),
+    (Way::WISE_FROM, 1.3),
+    (Way::MOST_GUARDS, 4.0),
+    (Way::CHEAP, 10000.0),
+    (Way::ARMORS, 0.0),
+    (Way::FIRST_FACTORY, 1.5),
+    (Way::BARRACKS, 0.3),
+    (Way::RALLY, 0.5),
+];
+const WAITS: Numbers = over(
+    but(&AS_THEN),
+    &[
+        (Way::HOLD, 12.0),
+        (Way::SMALLEST_ATTACK, 12000.0),
+        (Way::CAUTION, 1.3),
+        (Way::COURAGE, 0.6),
+        (Way::PATIENCE, 60.0),
+        (Way::GUARDS_FROM, 2.0),
+        (Way::GUARDS, 1.0),
+        (Way::MOST_GUARDS, 8.0),
+        (Way::MORE_CENTERS, 3.0),
+        (Way::CENTERS, 6.0),
+    ],
+);
+const PRESSES: Numbers = over(
+    but(&AS_THEN),
+    &[(Way::SMALLEST_ATTACK, 1000.0), (Way::CAUTION, 0.0), (Way::COURAGE, 0.0), (Way::PATIENCE, 0.0), (Way::GUARDS, 0.0), (Way::WISE_FROM, 0.7)],
+);
 /// As Brutal plays, but for these
 const fn but(own: &[(Way, f32)]) -> Numbers {
-    let (mut all, mut i) = (BRUTAL, 0);
+    over(BRUTAL, own)
+}
+const fn over(mut all: Numbers, own: &[(Way, f32)]) -> Numbers {
+    let mut i = 0;
     while i < own.len() {
         all[own[i].0 as usize] = own[i].1;
         i += 1

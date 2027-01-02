@@ -104,7 +104,7 @@ Its numbers stand in one table, each with what it means: `rust/computer/src/ways
 
 "Takes for 1 lost" is in money, units and buildings together.
 
-**These battles and those below are older than two repairs.** Its soldiers could not break off a fight: whoever was called home while he fought turned round after twenty seconds at most and attacked again. And America's rockets did not lock on to vehicles: with the lock plain America won 29 of 120 battles against Hard that nobody had turned a number on, and 12 of the same 120 without it.
+**These battles and those below are older than two repairs.** Its soldiers could not break off a fight: whoever was called home while he fought turned round after twenty seconds at most and attacked again. And America's rockets did not lock on to vehicles: with the lock plain America won 29 of 120 battles against Hard with beginnings of their own on the first five maps, and 12 of the same 120 without it.
 
 **With the wells** (since 2 January 2027; the tables above are older). On the nine maps for two by which nothing had been chosen, 288 battles, all twelve armies against all twelve of Hard, and the same 288 by Brutal as it was before:
 
@@ -136,6 +136,17 @@ Its numbers had been chosen on the first five of these fifteen maps; on the othe
 | The one who presses against Medium | 64:32 | 0.94 |
 
 **How it plays beside people:** with `--write FOLDER` judge/levels.ts writes each battle down second by second: who stands where, in what, who hurts whom and who falls by whom. `node judge/port.ts ... --watch FILE` writes the same lines of a recording of people. So one can ask both the same questions: when the first gun stands, how many gather, when somebody goes out for the first time and with how much, who sits in a house and who walks.
+
+**On maps by which nobody has chosen,** the nine that `--maps closed` names: all twelve armies of Brutal against all twelve of Hard, 324 whole battles with each row's numbers and the same ones for both (2 January 2027). The newer numbers are out of some ten thousand battles on the open maps, in which each of some forty numbers was drawn by chance out of two, so that one battle says something of all of them. What they change: it builds its first vehicles half a minute sooner and a second barracks late, waits at the edge of its base and not in its middle, builds up to eight guns and of these first those out of which men shoot, buys the armour that would have kept away what has hurt its soldiers lately, and sends one more to gather only where he costs little. Who is called home out of a fight comes home.
+
+| Of 100 against Hard | The four of America | The four of China | The four of the GLA | All | Takes for 1 lost |
+|---|---:|---:|---:|---:|---:|
+| With the numbers before | 26 ± 4 | 27 ± 4 | 41 ± 5 | **31 ± 3** | 1.22 ± 0.03 |
+| With the newer ones | 34 ± 5 | 30 ± 4 | 61 ± 5 | **42 ± 3** | 1.34 ± 0.04 |
+
+Both rows take their wells as soon as they can. On the open maps, where the numbers were chosen, the same step is from 47 to 58, with the three plain armies alone.
+
+**What it lacks most, by gifts:** in 2,700 battles each of fourteen things was given to Brutal or not, by chance. In the mean of all, guns of Hard that harm nobody are worth 16 points of 100, soldiers half as fast again 16, supply centers that nobody can harm 15, a third less harm in its own base 12 and elsewhere 13, 15 of 100 more money 6, who gathers or builds unharmed 3 each. Training in half the time is worth 1, and to see the whole map nothing: what it knows is not what it lacks.
 
 **From night to night,** the newest Brutal in 96 whole battles against each of the five, all twelve armies with both seats, on four of the open maps by lot and with other beginnings each night. Won of 100, each ± 5:
 
